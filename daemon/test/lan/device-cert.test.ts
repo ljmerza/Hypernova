@@ -28,7 +28,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }))
 const DAY = 24 * 3600 * 1000
 const FILES = ['ca.crt', 'ca.key', 'server.crt', 'server.key']
 const DEVICE = 'dev-4c1a9e2b'
-const identity = tls.serverIdentity()!
+const identity = tls.serverKeys()!
 const caX = new X509Certificate(identity.caDer)
 const deviceKey = ecKey(work)
 const goodCsr = csrDer(work, deviceKey, DEVICE)
@@ -37,10 +37,10 @@ function assertBadCsr(what: string, deviceId: string, csrBase64: string): void {
   let issued: unknown = undefined
   assert.throws(
     () => {
-      issued = tls.issueDeviceCert(deviceId, csrBase64)
+      issued = tls.issuePhoneCredential(deviceId, csrBase64)
     },
     (e: unknown) => {
-      assert.ok(e instanceof tls.TlsError, `${what}: a TlsError`)
+      assert.ok(e instanceof tls.CertFault, `${what}: a TlsError`)
       assert.equal(e.code, 'cert_request_wrong', `${what}: code`)
       return true
     },
@@ -52,7 +52,7 @@ function assertBadCsr(what: string, deviceId: string, csrBase64: string): void {
 describe('§5 issueDeviceCert', () => {
   test('a sound request gives a client certificate for CN=<id>, signed by the CA, valid about two years', () => {
     const before = Date.now()
-    const got = tls.issueDeviceCert(DEVICE, goodCsr.toString('base64'))
+    const got = tls.issuePhoneCredential(DEVICE, goodCsr.toString('base64'))
     const x = new X509Certificate(got.cert)
     assert.equal(x.subject, `CN=${DEVICE}`, 'subject exactly CN=<id>')
     assert.equal(x.issuer, caX.subject, 'issuer is the CA’s subject')
@@ -71,13 +71,13 @@ describe('§5 issueDeviceCert', () => {
     assert.ok(got.ca.equals(identity.caDer), 'ca is the CA certificate (DER)')
     assert.equal(got.fingerprint, identity.fingerprint, 'fingerprint is the server’s')
     assert.equal(got.certFingerprint, sha256Hex(got.cert), 'certFingerprint is the new certificate’s')
-    assert.equal(got.certFingerprint, tls.certFingerprint(got.cert))
+    assert.equal(got.certFingerprint, tls.credentialFingerprint(got.cert))
     assert.equal(got.expiresAt, x.validToDate.getTime(), 'expiresAt is its end in epoch ms')
   })
 
   test('two requests for the same device give two different certificates', () => {
-    const a = tls.issueDeviceCert(DEVICE, goodCsr.toString('base64'))
-    const b = tls.issueDeviceCert(DEVICE, goodCsr.toString('base64'))
+    const a = tls.issuePhoneCredential(DEVICE, goodCsr.toString('base64'))
+    const b = tls.issuePhoneCredential(DEVICE, goodCsr.toString('base64'))
     assert.ok(!a.cert.equals(b.cert))
     assert.notEqual(a.certFingerprint, b.certFingerprint)
     assert.notEqual(new X509Certificate(a.cert).serialNumber, new X509Certificate(b.cert).serialNumber)
@@ -112,10 +112,10 @@ describe('§5 issueDeviceCert', () => {
     tampered[tampered.length - 1] = tampered[tampered.length - 1]! ^ 0x01 // the last byte is the signature's
     assertBadCsr('tampered signature', DEVICE, tampered.toString('base64'))
     // and the untouched request still works, so it is the signature that was refused
-    assert.equal(new X509Certificate(tls.issueDeviceCert(DEVICE, goodCsr.toString('base64')).cert).subject, `CN=${DEVICE}`)
+    assert.equal(new X509Certificate(tls.issuePhoneCredential(DEVICE, goodCsr.toString('base64')).cert).subject, `CN=${DEVICE}`)
   })
 
   test('none of it leaves a file behind: TLS_DIR holds the four files', () => {
-    assert.deepEqual(readdirSync(tls.TLS_DIR).sort(), FILES)
+    assert.deepEqual(readdirSync(tls.CERT_HOME).sort(), FILES)
   })
 })

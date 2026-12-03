@@ -18,7 +18,7 @@ const PAIRING_LIMIT = 500
 /** The modes an Always may carry in a setMode entry. Everything else is refused. */
 const SAFE_MODES: ReadonlySet<string> = new Set(['plan', 'default', 'manual', 'dontAsk', 'acceptEdits', 'auto'])
 
-type Ev = Record<string, unknown>
+type HookBody = Record<string, unknown>
 
 function nonEmpty(v: unknown): string | null {
   return typeof v === 'string' && v !== '' ? v : null
@@ -77,7 +77,7 @@ export function openHookEvents(host: HookHost): HookEvents {
     return kept
   }
 
-  async function permissionRequest(id: string, ev: Ev, dropped: (f: () => void) => void): Promise<object> {
+  async function permissionRequest(id: string, ev: HookBody, dropped: (f: () => void) => void): Promise<object> {
     const tool = nonEmpty(ev.tool_name)
     if (tool === null) return {}
     const input = asObject(ev.tool_input) ?? {}
@@ -163,7 +163,7 @@ export function openHookEvents(host: HookHost): HookEvents {
   }
 
   async function handle(event: unknown, dropped: (f: () => void) => void): Promise<object> {
-    const ev: Ev = asObject(event) ?? {}
+    const ev: HookBody = asObject(event) ?? {}
     const sessionField = ev.session_id
     host.trace({ hook: ev.hook_event_name, session: typeof sessionField === 'string' ? sessionField : undefined, tool: ev.tool_name })
 

@@ -2,7 +2,7 @@ process.env.TZ = 'Europe/London'
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextOccurrence } from '../../src/deferred/deferred.ts'
+import { nextFiring } from '../../src/deferred/deferred.ts'
 import { harness, HOUR, DAY } from './helpers.ts'
 
 test('the TZ for this process is London', () => {
@@ -11,10 +11,10 @@ test('the TZ for this process is London', () => {
 
 test('spring forward (29 March 2026, 01:00 GMT -> 02:00 BST)', () => {
   const sat = new Date(2026, 2, 28, 12, 0).getTime()
-  assert.equal(new Date(nextOccurrence([0], '01:30', sat)!).toISOString(), '2026-03-29T01:00:00.000Z')
-  assert.equal(new Date(nextOccurrence([0], '00:59', sat)!).toISOString(), '2026-03-29T00:59:00.000Z')
-  assert.equal(new Date(nextOccurrence([0], '02:00', sat)!).toISOString(), '2026-03-29T01:00:00.000Z')
-  assert.equal(new Date(nextOccurrence([0], '09:00', sat)!).toISOString(), '2026-03-29T08:00:00.000Z')
+  assert.equal(new Date(nextFiring([0], '01:30', sat)!).toISOString(), '2026-03-29T01:00:00.000Z')
+  assert.equal(new Date(nextFiring([0], '00:59', sat)!).toISOString(), '2026-03-29T00:59:00.000Z')
+  assert.equal(new Date(nextFiring([0], '02:00', sat)!).toISOString(), '2026-03-29T01:00:00.000Z')
+  assert.equal(new Date(nextFiring([0], '09:00', sat)!).toISOString(), '2026-03-29T08:00:00.000Z')
 })
 
 test('fall back (25 October 2026, 02:00 BST -> 01:00 GMT): goes once, the first time', async () => {

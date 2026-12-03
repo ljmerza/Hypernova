@@ -3,18 +3,18 @@
 
 import { randomUUID } from 'node:crypto'
 import type {
-  Answer, Approval, ApprovalAsk, Approvals, ApprovalsHost, AwayRule, HandedBackAsk,
+  Ruling, Permit, PermitAsk, Approvals, ApprovalsHost, AwayRule, HandedBackAsk,
 } from './contract.ts'
 
 export type {
-  AlwaysScope, RuleValue, AlwaysChoice, Why, Approval, ApprovalAsk, AwayRule, Answer, HandedBackAsk,
+  AlwaysScope, RuleValue, AlwaysChoice, Why, Permit as Approval, PermitAsk as ApprovalAsk, AwayRule, Ruling as Answer, HandedBackAsk,
   ApprovalsHost, Approvals,
 } from './contract.ts'
 
-export const AWAY_MS = 600_000
-export const AWAY_MESSAGE =
+export const ABSENT_MS = 600_000
+export const ABSENT_TEXT =
   "The user didn't respond within 10 minutes and is probably away from their phone. Don't retry or work around this. Stop here and wait until they come back."
-export const SESSION_TOOLS: readonly string[] = Object.freeze(['WebFetch', 'WebSearch', 'Read', 'Glob', 'Grep', 'LS'])
+export const CHAT_TOOLS: readonly string[] = Object.freeze(['WebFetch', 'WebSearch', 'Read', 'Glob', 'Grep', 'LS'])
 export const HANDED_BACK = Object.freeze({
   terminal: 'Still waiting for your answer: the question is now in the session’s terminal. Open the terminal to answer it.',
   card: 'Still waiting for your answer below.',
@@ -37,11 +37,11 @@ const WIRE_ACTOR: Record<By, 'handset' | 'computer' | 'tty' | 'timed_out'> = {
 }
 
 type Open = {
-  approval: Approval
+  approval: Permit
   toolUseId: string | null
   rule: AwayRule
   timer: ReturnType<typeof setTimeout> | null
-  resolve: (a: Answer) => void
+  resolve: (a: Ruling) => void
   unlisten: (() => void) | null
   seenOnScreen: boolean
   looksWithout: number
@@ -58,8 +58,8 @@ type HandBackNotice = {
 const id8 = (s: string): string => s.slice(0, 8)
 
 // The log is not the wire: it keeps the words it had before the wire's rename.
-const LOG_KIND: Record<Approval['category'], string> = { call: 'tool', inquiry: 'question', proposal: 'plan' }
-const LOG_DECISION: Record<Answer['verdict'], string> = {
+const LOG_KIND: Record<Permit['category'], string> = { call: 'tool', inquiry: 'question', proposal: 'plan' }
+const LOG_DECISION: Record<Ruling['verdict'], string> = {
   allow: 'allow', refuse: 'deny', remember: 'always', chat: 'session', timed_out: 'timeout', terminal: 'terminal',
 }
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim()
@@ -130,7 +130,7 @@ export function openApprovals(host: ApprovalsHost): Approvals {
 
   // ---- the one close ---------------------------------------------------------
 
-  const close = (id: string, ans: Answer, by: By, how?: string): boolean => {
+  const close = (id: string, ans: Ruling, by: By, how?: string): boolean => {
     const o = open.get(id)
     if (!o) return false
     const a = o.approval
@@ -220,7 +220,7 @@ export function openApprovals(host: ApprovalsHost): Approvals {
 
   // ---- opening ---------------------------------------------------------------
 
-  const requestApproval = (ask: ApprovalAsk, toolUseId: string | null, signal?: AbortSignal, away?: AwayRule): Promise<Answer> => {
+  const requestApproval = (ask: PermitAsk, toolUseId: string | null, signal?: AbortSignal, away?: AwayRule): Promise<Ruling> => {
     const s = ask.chatRef
     if (ask.category === 'call' && allowedTools.get(s)?.has(ask.function)) {
       host.log(`approval not asked in ${id8(s)}: ${ask.function} allowed for the session`)
@@ -233,11 +233,11 @@ export function openApprovals(host: ApprovalsHost): Approvals {
 
     const rule: AwayRule = away ?? (isCodex(s) ? 'deny' : 'terminal')
     const now = Date.now()
-    const approval: Approval = {
+    const approval: Permit = {
       ref: randomUUID(),
       chatRef: s,
       madeTime: now,
-      lapseTime: rule === 'never' ? null : now + AWAY_MS,
+      lapseTime: rule === 'never' ? null : now + ABSENT_MS,
       autoDeny: rule === 'deny',
       category: ask.category,
       function: ask.function,
@@ -248,7 +248,7 @@ export function openApprovals(host: ApprovalsHost): Approvals {
       alwaysRules: ask.canRemember ? [...(ask.alwaysRules ?? [])] : [],
       alwaysScope: ask.canRemember ? (ask.alwaysScope ?? null) : null,
       because: ask.category === 'call' ? (ask.because ?? null) : null,
-      canForChat: ask.category === 'call' && SESSION_TOOLS.includes(ask.function),
+      canForChat: ask.category === 'call' && CHAT_TOOLS.includes(ask.function),
       inquiries: ask.inquiries,
       proposal: ask.proposal,
       workerRef: ask.workerRef ?? null,
@@ -256,14 +256,14 @@ export function openApprovals(host: ApprovalsHost): Approvals {
     }
     const id = approval.ref
 
-    let resolveFn!: (a: Answer) => void
-    const promise = new Promise<Answer>(r => { resolveFn = r })
+    let resolveFn!: (a: Ruling) => void
+    const promise = new Promise<Ruling>(r => { resolveFn = r })
     const o: Open = {
       approval, toolUseId, rule, timer: null, resolve: resolveFn, unlisten: null, seenOnScreen: false, looksWithout: 0,
     }
 
     // 1. the timer
-    if (rule !== 'never') o.timer = setTimeout(() => { close(id, { verdict: 'timed_out' }, 'timeout') }, AWAY_MS)
+    if (rule !== 'never') o.timer = setTimeout(() => { close(id, { verdict: 'timed_out' }, 'timeout') }, ABSENT_MS)
     // 2. held as open, and the log line
     open.set(id, o)
     const what = approval.category === 'call' ? `tool ${approval.function}` : LOG_KIND[approval.category]
@@ -290,7 +290,7 @@ export function openApprovals(host: ApprovalsHost): Approvals {
 
   // ---- answering -------------------------------------------------------------
 
-  const answerApproval = (id: string, ans: Answer, by: 'phone' | 'mac'): boolean => {
+  const answerApproval = (id: string, ans: Ruling, by: 'phone' | 'mac'): boolean => {
     const o = open.get(id)
     if (ans.verdict === 'chat') {
       if (!o || !o.approval.canForChat) return close(id, { ...ans, verdict: 'allow' }, by)

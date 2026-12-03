@@ -12,9 +12,9 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 const dump = process.env.HN_SYNC_DUMP
@@ -28,7 +28,7 @@ await usePorts()
 
 const T = '[Hypernova test]'
 const SIDE = 'The side answer, from the fake provider.'
-const { CANNED, startFake } = await import('./fake-provider/server.ts')
+const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   // Side questions get their own words; a "slow" one takes 20 s, so it's still being answered when the next comes.
@@ -45,21 +45,21 @@ writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnbo
 
 const hub = await import('../src/hub.ts')
 const { settings } = await import('../src/store.ts')
-const { attachAgentsTerm, createAgentsSession, pressKeys, relayPhone, scanTerms, termOf, termScreen, typeInto, watchMenus } = await import('../src/terms.ts')
+const { attachAgentsTerm, createAgentsSession, pushKeys: pressKeys, bridgePhone: relayPhone, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, enterText: typeInto, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
 const { askAside, asideOf, readAside } = await import('../src/aside.ts')
 /** Any /btw panel on a screen (its footer offering to close it), whatever its question. */
 const panelOf = (text: string) => /esc to close/i.test(text) && /^ {0,8}\/btw\s/m.test(text)
-const { findBox } = await import('../src/termkeep/screen.ts')
+const { locateBox: findBox } = await import('../src/termkeep/screen.ts')
 const pty = await import('node-pty')
 const { Terminal } = (await import('@xterm/headless')).default
 const { UnicodeGraphemesAddon } = (await import('@xterm/addon-unicode-graphemes')).default
 
 const until = waiter({ ms: 60_000, every: 150 })
 const transcript = (id: string) => {
-  const r = hub.getSession(id)
+  const r = hub.getChat(id)
   if (!r) return ''
-  const p = hub.transcriptPathFor(r.workFolder, id)
+  const p = hub.transcriptFile(r.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 const replied = (id: string) => transcript(id).includes(CANNED)
@@ -68,7 +68,7 @@ const timers: NodeJS.Timeout[] = []
 const others: { kill: (s?: string) => void }[] = []
 before(() => {
   if (skip) return
-  timers.push(setInterval(hub.pollRegistry, 400), setInterval(hub.pollTranscripts, 300), setInterval(pollClaudeAgents, 1000), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
+  timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(pollClaudeAgents, 1000), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -100,7 +100,7 @@ const save = (name: string, text: string) => {
 const lines = async (tid: string) => (await termScreen(tid))?.text.split('\n') ?? []
 /** The job's registry entry says it waits (a /btw panel or a dialog is open). */
 const waiting = (id: string) => {
-  const pid = (hub.getSession(id) as any)?.pid
+  const pid = (hub.getChat(id) as any)?.pid
   try {
     return JSON.parse(readFileSync(join(claudeDir, 'sessions', `${pid}.json`), 'utf8')).status === 'waiting'
   } catch {
@@ -181,7 +181,7 @@ async function fromTheBox(): Promise<void> {
     if (await panelOf((await lines(tid)).join('\n'))) pressKeys(tid, ' ')
     await sleep(500)
   }
-  await until('the session at rest', () => hub.getSession(id)?.condition === 'resting' && !waiting(id), 30_000)
+  await until('the session at rest', () => hub.getChat(id)?.condition === 'resting' && !waiting(id), 30_000)
 }
 
 test('a phone opening a job’s terminal that another `claude attach` drew last sees it drawn for its own size', { skip, timeout: 240_000 }, async () => {

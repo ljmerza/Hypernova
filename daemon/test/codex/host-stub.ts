@@ -2,16 +2,16 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Card, ChatEvent, CodexHost, OwnerAnswer, Parsed, QueueItem, Rec, SessionState } from '../../src/codex/contract.ts'
+import type { Card, ChatEvent, CodexHost, OwnerAnswer, Parsed, QueueItem, ChatRecord, ChatState } from '../../src/codex/contract.ts'
 
 export type Ask = { card: Card; toolUseId: string | null; signal: AbortSignal; answer(a: OwnerAnswer): void; settled: Promise<OwnerAnswer> }
 
 export type StubHost = CodexHost & {
-  sessions: Map<string, Rec>
+  sessions: Map<string, ChatRecord>
   chats: Map<string, Parsed>
   sent: ChatEvent[]
   resent: { id: string; evId: string; at: number }[]
-  states: { id: string; state: SessionState; activity: string | null | undefined }[]
+  states: { id: string; state: ChatState; activity: string | null | undefined }[]
   logs: string[]
   traces: { area: string; event: string; fields?: object }[]
   broadcasts: any[]
@@ -38,7 +38,7 @@ export function makeHost(opts: { stateDir?: string; homeDir?: string; codexOn?: 
   const own: string[] = []
   const stateDir = opts.stateDir ?? (() => { const d = tempDir('codex-state-'); own.push(d); return d })()
   const homeDir = opts.homeDir ?? (() => { const d = tempDir('codex-home-'); own.push(d); return d })()
-  const sessions = new Map<string, Rec>()
+  const sessions = new Map<string, ChatRecord>()
   const chats = new Map<string, Parsed>()
   const askWaiters: ((a: Ask) => void)[] = []
   let noticeN = 0

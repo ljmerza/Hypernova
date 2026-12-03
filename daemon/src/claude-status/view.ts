@@ -50,7 +50,7 @@ const SETTINGS_SOURCE = /^(User settings|Project settings|Project local settings
 const mask = (s: string) => maskText(s)
 
 /** Newer than or the same as [than], both `major.minor.patch`. */
-export function atLeast(version: string | null, than: string): boolean {
+export function notOlderThan(version: string | null, than: string): boolean {
   if (!version) return false
   const a = version.split('.').map((n) => Number.parseInt(n, 10))
   const b = than.split('.').map((n) => Number.parseInt(n, 10))
@@ -110,7 +110,7 @@ export function fileOfName(name: string, configDir: string): string | null {
 }
 
 /** One `⚠` item as a problem: its file where one is named or can be told, and Claude Code's words. */
-export function problemOf(text: string, configDir: string): StatusProblem {
+export function issueOf(text: string, configDir: string): StatusProblem {
   const file = /^(\/\S.*?) (not loaded|frontmatter): (.+)$/s.exec(text)
   if (file) {
     const subject = file[1]!
@@ -140,7 +140,7 @@ export function statusFacts(screen: StatusScreen, configDir: string): ClaudeStat
   for (const d of screen.diagnostics) {
     const more = /^… \+(\d+) problems?$/.exec(d)
     if (more) moreProblems += Number(more[1])
-    else problems.push(problemOf(d, configDir))
+    else problems.push(issueOf(d, configDir))
   }
   const memory = rowValue(screen, 'Memory')
   return {
@@ -150,7 +150,7 @@ export function statusFacts(screen: StatusScreen, configDir: string): ClaudeStat
     settingSources: listOf(rowValue(screen, 'Setting sources') ?? '').map(mask),
     mcp: mcp === null ? null : mask(mcp.replace(/\s*·\s*\/mcp\s*$/, '')),
     memory: maskOr(memory),
-    problemsShown: atLeast(version, PROBLEMS_SINCE),
+    problemsShown: notOlderThan(version, PROBLEMS_SINCE),
     problems,
     moreProblems,
     rows: screen.rows.filter((r) => !LEFT_OUT.has(r.label) && !TAKEN.has(r.label)).map((r) => ({ label: r.label, value: mask(r.value) })),

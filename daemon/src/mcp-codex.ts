@@ -11,12 +11,12 @@ import { spawn } from 'node:child_process'
 import { isDeepStrictEqual } from 'node:util'
 import { isTable, own } from './agent-settings.ts'
 import { CODEX_MIN } from './codex-link.ts'
-import { codexBinary, connected } from './codex-link.ts'
+import { codexExecutable, codexOnline } from './codex-link.ts'
 import { changesWhatRuns, cliWords, commandLine, formConfig, loginStart, McpRefused, readLast, rememberLast, forgetLast, runCli, serial, OPERATION, type McpUndo } from './mcp-edit.ts'
 import { factsOf, type ServerFacts } from './mcp-tools.ts'
-import { configHash, maskArgs, maskText, maskUrl, HOME_FOLDER, type RawConfig, type ServerSetup, type Transport } from './mcp-view.ts'
+import { configHash, maskArgs, maskText, maskUrl, HOME_FOLDER, type RawConfig, type ServerSetup, type Carrier } from './mcp-view.ts'
 import { liveWire, type LiveServer, type LiveStatus } from './mcp-probe.ts'
-import { childEnv } from './runner.ts'
+import { spawnEnv } from './runner.ts'
 import { HOME, log } from './util.ts'
 import { MACHINE } from './platform.ts'
 
@@ -38,7 +38,7 @@ export const useCodex = (s: Stand | null) => {
  * takes for a prompt and stops with "No such device or address", so a status would say only that Codex stopped.
  */
 export function codexBin(): string {
-  const b = codexBinary()
+  const b = codexExecutable()
   if (!b.path) throw new McpRefused(409, 'codex_missing', `Codex isn’t installed on this ${MACHINE}.`)
   if (!b.ok) throw new McpRefused(409, 'codex_outdated', `The Codex on the ${MACHINE} is ${b.version ? `version ${b.version}` : 'an old one that doesn’t say its version'}. This needs ${CODEX_MIN} or newer, so update Codex there and try again.`, { foundRelease: b.version, leastRelease: CODEX_MIN })
   return b.path
@@ -52,7 +52,7 @@ const RPC_MS = 30_000
 export function withAppServer<T>(work: (req: Req) => Promise<T>): Promise<T> {
   if (stand.rpc) return stand.rpc(work)
   return new Promise<T>((resolve, reject) => {
-    const child = spawn(codexBin(), ['app-server'], { cwd: HOME, env: childEnv({}), stdio: ['pipe', 'pipe', 'ignore'] })
+    const child = spawn(codexBin(), ['app-server'], { cwd: HOME, env: spawnEnv({}), stdio: ['pipe', 'pipe', 'ignore'] })
     const started = dbgProc(codexBin(), ['app-server'], { via: 'mcp' })
     child.once('exit', (code, signal) => started(code, signal))
     let next = 1
@@ -131,7 +131,7 @@ async function readAll(): Promise<Raw[]> {
   }
 }
 
-const transportWord = (raw: Raw): Transport | null => (raw.transport?.type === 'stdio' ? 'stdio' : raw.transport?.type === 'streamable_http' ? 'http' : null)
+const transportWord = (raw: Raw): Carrier | null => (raw.transport?.type === 'stdio' ? 'stdio' : raw.transport?.type === 'streamable_http' ? 'http' : null)
 
 /** What's kept in `config.toml` for a server, values and all: what an edit starts from and Undo puts back. */
 function tableOf(raw: Raw): RawConfig {
@@ -253,7 +253,7 @@ export async function codexServer(name: string) {
 
 // ── Status and tools, from a short-lived app-server ──────────────────────
 
-const FRESH_MS = 20_000
+const STALE_AFTER_MS = 20_000
 let liveCache: { at: number; data: any[] } | null = null
 let liveAsk: Promise<any[]> | null = null
 export const forgetCodexLive = () => {
@@ -261,7 +261,7 @@ export const forgetCodexLive = () => {
 }
 
 async function rawStatus(fresh = false): Promise<any[]> {
-  if (!fresh && liveCache && Date.now() - liveCache.at < FRESH_MS) return liveCache.data
+  if (!fresh && liveCache && Date.now() - liveCache.at < STALE_AFTER_MS) return liveCache.data
   liveAsk ??= withAppServer(async (req) => {
     const out: any[] = []
     let cursor: string | undefined
@@ -283,7 +283,7 @@ async function rawStatus(fresh = false): Promise<any[]> {
   return liveAsk
 }
 
-function liveOf(s: any, enabled: boolean): LiveServer | null {
+function runningServer(s: any, enabled: boolean): LiveServer | null {
   if (typeof s?.name !== 'string' || !SHOWN_NAME.test(s.name)) return null
   const tools = isTable(s.tools) ? Object.values(s.tools) : []
   const status: LiveStatus = !enabled ? 'disabled' : s.toolsError ? (s.authStatus === 'notLoggedIn' ? 'needs-auth' : 'failed') : s.authStatus === 'notLoggedIn' ? 'needs-auth' : s.serverInfo || tools.length ? 'connected' : 'failed'
@@ -313,7 +313,7 @@ const RUNTIME: Record<string, LiveStatus> = { connected: 'connected', starting: 
  * under it says `failed`, and the others stay `connected`). Null: no connection to the app-server, or the thread isn't loaded there ("thread not found").
  */
 export async function codexThreadStatus(threadId: string): Promise<LiveServer[] | null> {
-  const c = threadRpc.call ?? connected()?.call.bind(connected())
+  const c = threadRpc.call ?? codexOnline()?.call.bind(codexOnline())
   if (!c) return null
   const data: any[] = []
   try {
@@ -330,7 +330,7 @@ export async function codexThreadStatus(threadId: string): Promise<LiveServer[] 
     return null
   }
   return data.flatMap((s) => {
-    const live = liveOf(s, s?.runtimeStatus !== 'disabled')
+    const live = runningServer(s, s?.runtimeStatus !== 'disabled')
     if (!live) return []
     const status = RUNTIME[String(s?.runtimeStatus)] ?? live.status
     return [{ ...live, status, ...(status !== 'failed' ? { error: undefined } : {}) }]
@@ -347,7 +347,7 @@ export async function codexLive(fresh: boolean): Promise<LiveServer[]> {
   const all = await readAll()
   const off = new Set(all.filter((r) => r.enabled === false).map((r) => r.name))
   const data = await rawStatus(fresh)
-  const servers = data.flatMap((s) => liveOf(s, !off.has(s?.name)) ?? [])
+  const servers = data.flatMap((s) => runningServer(s, !off.has(s?.name)) ?? [])
   // A server Codex won't start isn't in its answer.
   for (const r of all) if (typeof r.name === 'string' && !servers.some((s) => s.name === r.name) && SHOWN_NAME.test(r.name)) servers.push({ name: r.name, status: r.enabled === false ? 'disabled' : 'failed', source: 'user', tools: [] })
   return servers
@@ -375,7 +375,7 @@ async function writeTable(name: string, value: RawConfig | null): Promise<void> 
 }
 /** Whether the daemon's connection took it. No connection: there's nothing running here to tell. */
 export async function reloadShared(): Promise<boolean> {
-  const c = threadRpc.call ?? connected()?.call.bind(connected())
+  const c = threadRpc.call ?? codexOnline()?.call.bind(codexOnline())
   if (!c) return false
   try {
     await c('config/mcpServer/reload')

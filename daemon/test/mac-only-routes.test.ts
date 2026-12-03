@@ -25,10 +25,10 @@ process.env.CLAUDE_BIN = fakeClaude
 
 const { api: API } = await usePorts()
 
-const { startServers } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 const hub = await import('../src/hub.ts')
-const { UNAVAILABLE } = await import('../src/platform.ts')
+const { MISSING_HERE: UNAVAILABLE } = await import('../src/platform.ts')
 settings.lanAccess = false
 const TOKEN = 'maconly-test-device-token-0123456789abcdef'
 addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
@@ -61,7 +61,7 @@ const skip = !LINUX && 'a Mac has these features'
 
 test('POST …/show-window on Linux: 501 feature_missing {capability: "showWindow"} with its sentence; a session with no shared terminal is 409 no_terminal first', { skip }, async () => {
   // A session in a shared terminal (its holder needn't run: the feature is checked before the terminal is looked up).
-  hub.upsertSession('sess-term', { workFolder: scratch, startedIn: 'tty', heading: 'In a terminal', condition: 'resting', tty: { ref: 'f0f0f0f0f0', computerCols: 0, handsetCols: 0 } })
+  hub.upsertChat('sess-term', { workFolder: scratch, startedIn: 'tty', heading: 'In a terminal', condition: 'resting', tty: { ref: 'f0f0f0f0f0', computerCols: 0, handsetCols: 0 } })
   const r = await call('POST', '/api/chats/sess-term/show-window', {})
   assert.equal(r.status, 501)
   assert.equal(r.json.refusal.cause, 'feature_missing')
@@ -69,7 +69,7 @@ test('POST …/show-window on Linux: 501 feature_missing {capability: "showWindo
   assert.equal(r.json.refusal.sentence, UNAVAILABLE.showWindow)
   assert.match(r.json.refusal.sentence, /hn attach/)
 
-  hub.upsertSession('sess-sdk', { workFolder: scratch, startedIn: 'this_app', heading: 'No terminal', condition: 'resting' })
+  hub.upsertChat('sess-sdk', { workFolder: scratch, startedIn: 'this_app', heading: 'No terminal', condition: 'resting' })
   const none = await call('POST', '/api/chats/sess-sdk/show-window', {})
   assert.equal(none.status, 409)
   assert.equal(none.json.refusal.cause, 'tty_missing')

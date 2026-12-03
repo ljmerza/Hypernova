@@ -1,18 +1,18 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import type { CheckRow, Machine, Mark } from './contract.ts'
+import type { CheckRow, Machine, Tick } from './contract.ts'
 
-const SYMBOLS: Record<Mark, string> = { ok: '✓', warn: '!', fail: '✗', info: '·', doing: '→' }
-const COLOURS: Record<Mark, string> = { ok: '\x1b[32m', warn: '\x1b[33m', fail: '\x1b[31m', info: '\x1b[2m', doing: '\x1b[36m' }
-const RESET = '\x1b[0m'
+const SYMBOLS: Record<Tick, string> = { ok: '✓', warn: '!', fail: '✗', info: '·', doing: '→' }
+const COLOURS: Record<Tick, string> = { ok: '\x1b[32m', warn: '\x1b[33m', fail: '\x1b[31m', info: '\x1b[2m', doing: '\x1b[36m' }
+const ANSI_PLAIN = '\x1b[0m'
 
-export function printRow(m: Pick<Machine, 'terminal' | 'tools'>, mark: Mark, text: string, fix?: string): void {
-  const sym = m.terminal ? `${COLOURS[mark]}${SYMBOLS[mark]}${RESET}` : SYMBOLS[mark]
+export function printRow(m: Pick<Machine, 'terminal' | 'tools'>, mark: Tick, text: string, fix?: string): void {
+  const sym = m.terminal ? `${COLOURS[mark]}${SYMBOLS[mark]}${ANSI_PLAIN}` : SYMBOLS[mark]
   m.tools.print(`  ${sym} ${text}`)
   if (fix !== undefined) {
     for (const line of fix.split('\n')) {
-      m.tools.print(m.terminal ? `      \x1b[2m${line}${RESET}` : `      ${line}`)
+      m.tools.print(m.terminal ? `      \x1b[2m${line}${ANSI_PLAIN}` : `      ${line}`)
     }
   }
 }
@@ -22,7 +22,7 @@ export function printCheckRow(m: Pick<Machine, 'terminal' | 'tools'>, row: Check
 }
 
 export function boldText(m: Pick<Machine, 'terminal'>, s: string): string {
-  return m.terminal ? `\x1b[1m${s}${RESET}` : s
+  return m.terminal ? `\x1b[1m${s}${ANSI_PLAIN}` : s
 }
 
 export function tildePath(m: Pick<Machine, 'home'>, p: string): string {

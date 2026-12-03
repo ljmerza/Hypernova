@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const { menuOf } = await import('../src/term-link.ts')
+const { dialogOf: menuOf } = await import('../src/term-link.ts')
 const fixtures = join(import.meta.dirname, 'fixtures')
 const screen = (path: string) => readFileSync(join(fixtures, path), 'utf8').split('\n')
 

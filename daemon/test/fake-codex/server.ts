@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { WebSocket, WebSocketServer } from 'ws'
 
-export type Call = { method: string; params: any; ws: WebSocket }
+export type Recorded = { method: string; params: any; ws: WebSocket }
 
 /** The Codex version the stand-in claims to be, unless told otherwise. */
 export const DEFAULT_VERSION = '0.163.0'
@@ -53,7 +53,7 @@ function shellQuote(s: string): string {
  * `codex-cli <version>` when run with `--version` first, and otherwise
  * prints nothing; it always exits 0. Returns `path`.
  */
-export function fakeCodexBin(path: string, version: string = DEFAULT_VERSION): string {
+export function fakeCodexExe(path: string, version: string = DEFAULT_VERSION): string {
   const script = [
     '#!/bin/sh',
     'if [ "$1" = "--version" ]; then',
@@ -67,7 +67,7 @@ export function fakeCodexBin(path: string, version: string = DEFAULT_VERSION): s
   return path
 }
 
-type Usage = {
+type TokenUse = {
   totalTokens: number
   inputTokens: number
   cachedInputTokens: number
@@ -76,7 +76,7 @@ type Usage = {
   reasoningOutputTokens: number
 }
 
-function usage(turns: number): Usage {
+function usage(turns: number): TokenUse {
   const input = TURN_INPUT_TOKENS * turns
   const output = TURN_OUTPUT_TOKENS * turns
   return {
@@ -92,16 +92,16 @@ function usage(turns: number): Usage {
 type Waiter = {
   method: string
   test: (params: any) => boolean
-  resolve: (call: Call) => void
+  resolve: (call: Recorded) => void
 }
 
 function nowSeconds(): number {
   return Math.floor(Date.now() / 1000)
 }
 
-export class FakeCodex {
+export class StandInCodex {
   /** Every request from a client, in arrival order. */
-  calls: Call[] = []
+  calls: Recorded[] = []
   /** Clients' answers to this stand-in's requests: id → result (or error). */
   answers: Map<number | string, unknown> = new Map()
   /** Threads with nothing written down yet (`thread/resume` refuses them). */
@@ -178,7 +178,7 @@ export class FakeCodex {
   }
 
   private handleRequest(ws: WebSocket, id: number | string, method: string, params: any): void {
-    const call: Call = { method, params, ws }
+    const call: Recorded = { method, params, ws }
     this.calls.push(call)
     this.wake(call)
     const handler = this.handlers[method]
@@ -221,7 +221,7 @@ export class FakeCodex {
 
   // ---- looking at calls --------------------------------------------------
 
-  waitFor(method: string, test: (params: any) => boolean = () => true, ms = 5000): Promise<Call> {
+  waitFor(method: string, test: (params: any) => boolean = () => true, ms = 5000): Promise<Recorded> {
     const made = this.calls.find((c) => c.method === method && test(c.params))
     if (made) return Promise.resolve(made)
     return new Promise((resolve, reject) => {
@@ -241,7 +241,7 @@ export class FakeCodex {
     })
   }
 
-  private wake(call: Call): void {
+  private wake(call: Recorded): void {
     const left: Waiter[] = []
     for (const w of this.waiters) {
       let passes = false

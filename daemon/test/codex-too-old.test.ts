@@ -31,10 +31,10 @@ process.env.HYPERNOVA_CODEX = OLD
 
 const { api: API } = await usePorts()
 
-const { startServers } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { CODEX_MIN, findCodex } = await import('../src/codex-link.ts')
-const { codexBinary } = await import('../src/codex-link.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { CODEX_MIN, locateCodex: findCodex } = await import('../src/codex-link.ts')
+const { codexExecutable: codexBinary } = await import('../src/codex-link.ts')
 settings.lanAccess = false
 const TOKEN = 'codex-too-old-test-device-token-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })

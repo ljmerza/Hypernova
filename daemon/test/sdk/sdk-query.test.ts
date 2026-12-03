@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { QuietProcessTimeoutError, withQuietProcess } from '../../src/sdk-query.ts'
-import { SdkMissingError } from '../../src/sdk.ts'
+import { SdkAbsentError } from '../../src/sdk.ts'
 import { emptyInit, fakeSdk, untilAborted } from './fake-sdk.ts'
 import { settle, track } from './helpers.ts'
 
@@ -138,7 +138,7 @@ describe('withQuietProcess', () => {
   })
 
   test('a missing SDK passes the same error through, and query is never called', LIMIT, async () => {
-    const missing = new SdkMissingError()
+    const missing = new SdkAbsentError()
     const fake = fakeSdk()
     let worked = false
     await assert.rejects(

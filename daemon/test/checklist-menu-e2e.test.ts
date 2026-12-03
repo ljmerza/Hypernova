@@ -7,9 +7,9 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 const scratch = scratchDir('hn-checklist-')
@@ -33,7 +33,7 @@ const answered = (body: Record<string, any>): string | null => {
   if (!result) return null
   return typeof result.content === 'string' ? result.content : JSON.stringify(result.content)
 }
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   script: (_sid, body) => {
@@ -50,9 +50,9 @@ const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: t
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [mcpDir]: trusted, [askDir]: trusted } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice } = await import('../src/store.ts')
-const { createSharedSession, scanTerms, termOf, termScreen, watchMenus } = await import('../src/terms.ts')
-const { startServers } = await import('../src/http.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
+const { createSharedChat: createSharedSession, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'test-device-token-checklist-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
@@ -61,7 +61,7 @@ const pick = async (id: string, body: Record<string, unknown>) => {
   const r = await fetch(`http://127.0.0.1:${API}/api/chats/${id}/dialog`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, body: JSON.stringify(body) })
   return { status: r.status, json: (await r.json()) as any }
 }
-const menu = (id: string) => hub.getSession(id)?.dialog ?? null
+const menu = (id: string) => hub.getChat(id)?.dialog ?? null
 const ticks = (id: string) => menu(id)?.alternatives.map((o: { caption: string; ticked?: boolean }) => [o.caption, o.ticked ?? null])
 const screen = async (id: string) => (await termScreen(termOf(id)!))?.text ?? ''
 // No hooks of the owner's: nothing reaches the owner's own daemon or phone.
@@ -72,7 +72,7 @@ let closeServers: (() => Promise<void>) | null = null
 before(() => {
   if (skip) return
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)

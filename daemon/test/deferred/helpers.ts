@@ -18,7 +18,7 @@ export async function settle(): Promise<void> {
   for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r))
 }
 
-type Pending = { id: string; sessionId: string | null; newSession: NewSession | null; text: string; resolve: (r: DeliverResult) => void }
+type Awaiting = { id: string; sessionId: string | null; newSession: NewSession | null; text: string; resolve: (r: DeliverResult) => void }
 
 export type Harness = {
   store: DeferredStore
@@ -26,7 +26,7 @@ export type Harness = {
   sessions: Map<string, SessionView>
   setSession(id: string, v: Partial<SessionView>): void
   delivered: { id: string; sessionId: string | null; newSession: NewSession | null; text: string; at: number }[]
-  pending: Pending[]
+  pending: Awaiting[]
   /** Results to return, in order; when empty, `defaultResult` is used. */
   results: (DeliverResult | 'pending' | Error)[]
   defaultResult: DeliverResult | 'pending'

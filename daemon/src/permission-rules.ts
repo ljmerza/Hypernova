@@ -69,7 +69,7 @@ type Read = { state: 'ok'; value: unknown } | { state: Exclude<RuleFile['state']
  * checked to be a regular file under [FILE_MAX] on the open file itself, then parsed. Also used for the
  * owner's `spinnerVerbs` (spinner-words.ts), which keeps that one key and nothing else.
  */
-export function readSettings(path: string): Read {
+export function loadSettings(path: string): Read {
   let fd: number
   try {
     fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK)
@@ -138,7 +138,7 @@ export function rulesOf(source: RuleSource, path: string | null, value: unknown)
 }
 
 function fileRules(source: RuleSource, path: string): { file: RuleFile; managedOnly: boolean } {
-  const r = readSettings(path)
+  const r = loadSettings(path)
   if (r.state !== 'ok') return { file: empty(source, path, r.state), managedOnly: false }
   const file = rulesOf(source, path, r.value)
   // Only the managed policy's word counts; at the top or under permissions (unsure which Claude

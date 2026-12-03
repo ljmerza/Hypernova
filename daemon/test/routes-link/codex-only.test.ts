@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, realpathSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { callDaemon, clearAgentEnv, scratchDir, sleep, throwawayEnv, usePorts, waiter } from '../helpers/e2e.ts'
-import { FakeCodex, fakeCodexBin } from '../fake-codex/server.ts'
+import { StandInCodex, fakeCodexExe } from '../fake-codex/server.ts'
 
 // ── The world, before any of the server's modules load ────────────────────────────────────────────────
 const scratch = scratchDir('hn-routes-codex-', false)
@@ -26,18 +26,18 @@ throwawayEnv(scratch, { HOME: home, CLAUDE_CONFIG_DIR: claudeConfig })
 delete process.env.CLAUDE_BIN
 // No Claude Code anywhere the server looks: its usual places are under the (empty) home.
 process.env.PATH = '/usr/bin:/bin'
-process.env.HYPERNOVA_CODEX = fakeCodexBin(join(codexDir, 'codex'))
+process.env.HYPERNOVA_CODEX = fakeCodexExe(join(codexDir, 'codex'))
 const codexSocket = join(scratch, 'cx.sock')
 process.env.HYPERNOVA_CODEX_SOCKET = codexSocket
 
-const codex = new FakeCodex()
+const codex = new StandInCodex()
 await codex.start(codexSocket)
 
 const ports = await usePorts()
 
-const { settings, adminToken } = await import('../../src/store.ts')
-const { listSessions } = await import('../../src/hub.ts')
-const { startServers } = await import('../../src/http.ts')
+const { settings, ownerToken: adminToken } = await import('../../src/store.ts')
+const { listChats: listSessions } = await import('../../src/hub.ts')
+const { openListeners: startServers } = await import('../../src/http.ts')
 
 // Codex on for the server, and the home as the projects folder (the project folder is inside it).
 settings.codex = true

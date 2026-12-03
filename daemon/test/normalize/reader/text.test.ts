@@ -1,7 +1,7 @@
 // Part 1: text in content, colour, entities and pasted text.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { allText, decodeEntities, stripColour, textBlocks, unwrapPasted as unwrapDirect } from '../../../src/normalize/text.ts'
+import { allText, decodeEntities, stripColour, textPieces, unwrapPasted as unwrapDirect } from '../../../src/normalize/text.ts'
 import { makeReader } from './ports.ts'
 
 const { r } = makeReader()
@@ -17,10 +17,10 @@ test('all the text: strings, text blocks, images, empty ones left out', () => {
 })
 
 test('the text blocks: strings only', () => {
-  assert.deepEqual(textBlocks('one'), ['one'])
-  assert.deepEqual(textBlocks(['a', { type: 'text', text: 'b' }, { type: 'text', text: 3 }, { type: 'image' }, '']), ['a', 'b', ''])
-  assert.deepEqual(textBlocks({ type: 'text', text: 'x' }), [])
-  assert.deepEqual(textBlocks(undefined), [])
+  assert.deepEqual(textPieces('one'), ['one'])
+  assert.deepEqual(textPieces(['a', { type: 'text', text: 'b' }, { type: 'text', text: 3 }, { type: 'image' }, '']), ['a', 'b', ''])
+  assert.deepEqual(textPieces({ type: 'text', text: 'x' }), [])
+  assert.deepEqual(textPieces(undefined), [])
 })
 
 test('colour taken out: CSI, OSC (BEL, ESC \\, unterminated) and single ESC sequences', () => {

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openTranscriptReader } from '../../../src/normalize/reader.ts'
 import type { ReaderPorts } from '../../../src/normalize/contract.ts'
-import type { AgentLink, Ev, Rec, ToolEv, TranscriptsHost } from '../../../src/hub/transcripts/contract.ts'
+import type { AgentLink, Ev, ChatRecord, ToolEv, TranscriptsHost } from '../../../src/hub/transcripts/contract.ts'
 import { openTranscripts } from '../../../src/hub/transcripts/transcripts.ts'
 
 export const keepEnd = (s: string, max = 65536): string => (s.length > max ? '…\n' + s.slice(s.length - max) : s)
@@ -35,7 +35,7 @@ export const postOut = (ev: Ev): Record<string, unknown> => {
   return { ref: id, category: kind, stamp: ts, ...rest }
 }
 
-export type Call = { fn: string; args: unknown[] }
+export type Recorded = { fn: string; args: unknown[] }
 
 export type Managed = { id: string; cwd: string; createdAt: number; engine?: 'term' | 'sdk'; providerAt?: number; providerFrom?: string }
 
@@ -45,15 +45,15 @@ export type Stand = {
   root: string
   claudeDir: string
   tasksDir: string
-  recs: Map<string, Rec>
-  calls: Call[]
+  recs: Map<string, ChatRecord>
+  calls: Recorded[]
   sent: any[]
-  upserts: { id: string; patch: Partial<Rec>; quiet: boolean }[]
+  upserts: { id: string; patch: Partial<ChatRecord>; quiet: boolean }[]
   logs: unknown[][]
   links: { id: string; links: AgentLink[]; quiet: boolean }[]
   opts: Opts
   of(fn: string): unknown[][]
-  rec(id: string, extra?: Partial<Rec>): Rec
+  rec(id: string, extra?: Partial<ChatRecord>): ChatRecord
   transcript(id: string, lines: unknown[], folder?: string): string
   append(path: string, lines: unknown[]): void
   close(): void
@@ -67,7 +67,7 @@ export type Opts = {
   hidden: Set<string>
   offered: Set<string>
   managed: Managed[]
-  model: (r: Rec, m: string | null) => string | null
+  model: (r: ChatRecord, m: string | null) => string | null
   launchedBg: Set<string>
 }
 
@@ -77,8 +77,8 @@ export function makeHost(): Stand {
   const tasksDir = join(root, 'tasks')
   mkdirSync(join(claudeDir, 'projects'), { recursive: true })
   mkdirSync(tasksDir, { recursive: true })
-  const recs = new Map<string, Rec>()
-  const calls: Call[] = []
+  const recs = new Map<string, ChatRecord>()
+  const calls: Recorded[] = []
   const sent: any[] = []
   const upserts: Stand['upserts'] = []
   const logs: unknown[][] = []
@@ -91,7 +91,7 @@ export function makeHost(): Stand {
   const note = (fn: string, ...args: unknown[]): void => {
     calls.push({ fn, args })
   }
-  const fresh = (id: string, cwd?: string): Rec => {
+  const fresh = (id: string, cwd?: string): ChatRecord => {
     const c = cwd ?? root
     return {
       ref: id, heading: 'New session', workFolder: c, startedIn: 'tty', condition: 'resting', backendRef: 'sub', llm: null, latestWords: null,

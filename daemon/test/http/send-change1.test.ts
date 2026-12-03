@@ -5,7 +5,7 @@ import { rmSync, mkdirSync } from 'node:fs'
 import { openSending, type Sending } from '../../src/http/send.ts'
 import { makeStand, type Stand } from './send-host.ts'
 import { openDoor, type Door } from './send-http.ts'
-import type { Call } from '../../src/http/kit.ts'
+import type { Exchange } from '../../src/http/kit.ts'
 
 let st: Stand
 let sx: Sending
@@ -16,7 +16,7 @@ beforeEach(async () => {
   st = makeStand()
   sx = openSending(st.host, { sleep: async () => {} })
   arrived = 0
-  door = await openDoor(async (call: Call) => {
+  door = await openDoor(async (call: Exchange) => {
     if (call.path.endsWith('/pick-up')) arrived++
     return sx.routes(call)
   })

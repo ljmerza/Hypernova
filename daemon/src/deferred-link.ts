@@ -2,12 +2,12 @@
 // sessions and limits, how a message goes, and what clients hear. docs/PROTOCOL.md, "Deferred messages".
 import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
-import { SUPPORT, log } from './util.ts'
-import { broadcast, getSession, listSessions, notice, pendingApprovals, tapBroadcast, type Session } from './hub.ts'
-import { getAccount } from './account.ts'
-import { codexState } from './codex-link.ts'
+import { STATE_DIR, log } from './util.ts'
+import { fanOut, getChat, listChats, notice, pendingPermits, tapFanOut, type Chat } from './hub.ts'
+import { getIdentity } from './account.ts'
+import { codexSummary } from './codex-link.ts'
 import { wentOn } from './rewound.ts'
-import { attachmentFile, splitAttachments, withAttachments, type Attachment } from './attachments.ts'
+import { enclosurePath, splitEnclosures, withEnclosures, type Attachment } from './attachments.ts'
 import { approvedMcp, approvedMcpArgs, type ApprovedMcp } from './mcp-view.ts'
 import { startMode } from './start-modes.ts'
 import { DeferredError, openDeferred, type Deferred, type DeferredStore, type DeliverResult, type NewSession, type SessionView, type When } from './deferred/deferred.ts'
@@ -30,11 +30,11 @@ type WireWindow = { percentUsed: number; refillTime: number } | null | undefined
 /** What this file reads of Codex's state and the account, under the wire's names (codex-link.ts and account.ts make them). */
 type CodexSeen = { allowance?: { capped?: boolean; shortWindow?: WireWindow; weeklyWindow?: WireWindow } | null } | null
 type AccountSeen = { condition: string; cap?: { bucket: string; refillTime: number | null; onCredits: boolean } | null }
-const codexNow = (): CodexSeen => codexState() as unknown as CodexSeen
-const accountNow = (): AccountSeen => getAccount() as unknown as AccountSeen
+const codexNow = (): CodexSeen => codexSummary() as unknown as CodexSeen
+const accountNow = (): AccountSeen => getIdentity() as unknown as AccountSeen
 
 /** Stopped by a usage limit, with the reset if it's known (Infinity: limited, reset unknown); null: not limited. */
-function limitedUntil(r: NonNullable<ReturnType<typeof getSession>>): number | null {
+function limitedUntil(r: NonNullable<ReturnType<typeof getChat>>): number | null {
   if (r.engine === 'codex') {
     const u = codexNow()?.allowance
     if (!u?.capped) return null
@@ -47,12 +47,12 @@ function limitedUntil(r: NonNullable<ReturnType<typeof getSession>>): number | n
 
 function sessionView(id: string): SessionView {
   const sid = current(id)
-  const r = getSession(sid)
+  const r = getChat(sid)
   if (!r) return { exists: false, busy: false, needsPerson: false, limitedUntil: null }
   return {
     exists: true,
     busy: r.condition === 'busy' || r.condition === 'launching',
-    needsPerson: r.condition === 'your_turn' || !!r.dialog || pendingApprovals().some((a) => a.chatRef === sid),
+    needsPerson: r.condition === 'your_turn' || !!r.dialog || pendingPermits().some((a) => a.chatRef === sid),
     limitedUntil: limitedUntil(r),
   }
 }
@@ -72,9 +72,9 @@ function accountLimitedUntil(): number | null {
 
 // The prompt route's and New session's refusals (http.ts), by their wire codes, as the store's results.
 const NEEDS_PERSON = new Set(['permit_open', 'dialog_open'])
-const BUSY = new Set(['still_launching', 'unsent_text', 'tty_occupied'])
+const TRY_LATER = new Set(['still_launching', 'unsent_text', 'tty_occupied'])
 const GONE = new Set(['chat_missing', 'moved_on', 'folder_gone', 'workspace_missing'])
-const REFUSED = new Set(['tty_missing', 'computer_privacy', 'opening_refused', 'workspace_not_given', 'words_missing', 'unknown_engine', 'ask_mode_wrong', 'skip_asking_as_root', 'depth_unknown', 'codex_missing', 'codex_outdated', 'agent_kit_absent', 'backend_missing'])
+const GIVE_UP = new Set(['tty_missing', 'computer_privacy', 'opening_refused', 'workspace_not_given', 'words_missing', 'unknown_engine', 'ask_mode_wrong', 'skip_asking_as_root', 'depth_unknown', 'codex_missing', 'codex_outdated', 'agent_kit_absent', 'backend_missing'])
 
 /**
  * What a client sees of a message, under the wire's names (docs/PROTOCOL.md, "Deferred messages"). The store
@@ -121,7 +121,7 @@ function whenOut(w: When): WireWhen {
 }
 
 export function deferredView(item: Deferred): DeferredView {
-  const { text, files } = splitAttachments(item.text)
+  const { text, files } = splitEnclosures(item.text)
   const ns = item.newSession
   return {
     ref: item.id,
@@ -147,14 +147,14 @@ export function deferredView(item: Deferred): DeferredView {
  * words and [files] the files. What the store can't take (a text that isn't one, nothing at all) it refuses.
  */
 export function editedText(item: Deferred, text: unknown, files?: string[]): unknown {
-  const was = splitAttachments(item.text)
+  const was = splitEnclosures(item.text)
   const words = text === undefined ? was.text : text
-  return typeof words === 'string' ? withAttachments(words.trim(), files ?? was.files.map((f) => f.location)) : words
+  return typeof words === 'string' ? withEnclosures(words.trim(), files ?? was.files.map((f) => f.location)) : words
 }
 
 /** The files messages still to go will need: the 30-day cleanup leaves them. A sent or cancelled message's aren't here. */
 export function waitingAttachments(): string[] {
-  return deferred().list().filter((i) => i.status !== 'sent').flatMap((i) => splitAttachments(i.text).files.map((f) => f.location))
+  return deferred().list().filter((i) => i.status !== 'sent').flatMap((i) => splitEnclosures(i.text).files.map((f) => f.location))
 }
 
 /** What was last said for a folder about MCP servers held back, so a repeat doesn't say it every day (a restart says it once more). */
@@ -182,7 +182,7 @@ function sayHeld(sessionId: string, folder: string, guard: ApprovedMcp): void {
   notice(sessionId, words, 'warn')
   if (saidHeld.get(folder) === words) return
   saidHeld.set(folder, words)
-  broadcast({ topic: 'notice.raised', notice: { ref: `no_${randomUUID()}`, routineRef: null, executionRef: null, handle: 'Scheduled session', content: `Started in ${basename(folder)}. ${words}`, toward: 'handset', moment: Date.now(), checkFirst: null } })
+  fanOut({ topic: 'notice.raised', notice: { ref: `no_${randomUUID()}`, routineRef: null, executionRef: null, handle: 'Scheduled session', content: `Started in ${basename(folder)}. ${words}`, toward: 'handset', moment: Date.now(), checkFirst: null } })
 }
 
 /** Start the new session for a scheduled message: only approved MCP servers, a mode never set to Bypass by itself. */
@@ -206,12 +206,12 @@ async function deliver(item: { id: string; sessionId: string | null; newSession:
   // Never on the store's own stack: sending changes the session, and that comes back to it.
   await Promise.resolve()
   if (!ops) return { ok: false, code: 'error', message: 'Not ready yet.' }
-  const { text, files } = splitAttachments(item.text)
-  const gone = files.find((f) => !attachmentFile(f.location))
+  const { text, files } = splitEnclosures(item.text)
+  const gone = files.find((f) => !enclosurePath(f.location))
   if (gone) return { ok: false, code: 'refused', message: `${gone.handle} is no longer on this server.` }
   try {
     // Built again rather than sent as stored: the store trims, and a prompt of files alone must end in its space.
-    const prompt = withAttachments(text, files.map((f) => f.location))
+    const prompt = withEnclosures(text, files.map((f) => f.location))
     if (item.newSession) {
       if (item.newSession.agent === 'codex' && codexNow()?.allowance?.capped) return { ok: false, code: 'limited', message: 'Codex is at its limit.' }
       return { ok: true, sessionId: await startFresh(item.newSession, prompt) }
@@ -222,9 +222,9 @@ async function deliver(item: { id: string; sessionId: string | null; newSession:
     const code = (e as { code?: unknown }).code
     const message = (e as Error).message
     if (typeof code === 'string' && NEEDS_PERSON.has(code)) return { ok: false, code: 'needs_person', message }
-    if (typeof code === 'string' && BUSY.has(code)) return { ok: false, code: 'busy', message }
+    if (typeof code === 'string' && TRY_LATER.has(code)) return { ok: false, code: 'busy', message }
     if (typeof code === 'string' && GONE.has(code)) return { ok: false, code: 'gone', message }
-    if (typeof code === 'string' && REFUSED.has(code)) return { ok: false, code: 'refused', message }
+    if (typeof code === 'string' && GIVE_UP.has(code)) return { ok: false, code: 'refused', message }
     return { ok: false, code: 'error', message }
   }
 }
@@ -235,7 +235,7 @@ function notifyHeld(item: Deferred): void {
   const text = item.status === 'failed'
     ? (fresh ? 'A scheduled session couldn’t start. Open Scheduled to see why.' : 'A waiting message couldn’t be sent. Open it to see why.')
     : (fresh ? 'A scheduled session needs you before it can start.' : 'A waiting message needs you before it can go.')
-  broadcast({ topic: 'notice.raised', notice: { ref: `no_${randomUUID()}`, routineRef: null, executionRef: null, handle: fresh ? 'Scheduled session' : 'Waiting message', content: text, toward: 'handset', moment: Date.now(), checkFirst: null } })
+  fanOut({ topic: 'notice.raised', notice: { ref: `no_${randomUUID()}`, routineRef: null, executionRef: null, handle: fresh ? 'Scheduled session' : 'Waiting message', content: text, toward: 'handset', moment: Date.now(), checkFirst: null } })
 }
 
 let store: DeferredStore | null = null
@@ -243,12 +243,12 @@ let store: DeferredStore | null = null
 /** The daemon's one store, opened on first use (the routes may come before [startDeferred]). */
 export function deferred(): DeferredStore {
   store ??= openDeferred({
-    storeFile: join(SUPPORT, 'deferred.json'),
+    storeFile: join(STATE_DIR, 'deferred.json'),
     deliver,
     session: sessionView,
     nextLimitReset,
     accountLimitedUntil,
-    onChange: (items) => broadcast({ topic: 'later.changed', scheduled: items.map(deferredView) }),
+    onChange: (items) => fanOut({ topic: 'later.changed', scheduled: items.map(deferredView) }),
     onHeld: notifyHeld,
     warn: (m) => log('deferred:', m),
   })
@@ -270,14 +270,14 @@ export function sendNow(id: string): Deferred {
 }
 
 const seen = new Map<string, string>()
-const keyOf = (s: Session) => JSON.stringify([s.condition, s.openPermitRefs.length, !!s.dialog, s.heldUp?.cause ?? null, s.heldUp?.refillTime ?? null])
+const dedupKey = (s: Chat) => JSON.stringify([s.condition, s.openPermitRefs.length, !!s.dialog, s.heldUp?.cause ?? null, s.heldUp?.refillTime ?? null])
 const inTurn = (state: string) => state === 'busy' || state === 'launching' || state === 'your_turn'
 
 /** What's waiting for session [id], by the id each item names (a rewind or /clear can have moved it on). */
 const waitingOn = (id: string) => [...new Set(deferred().list().filter((i) => i.status !== 'sent' && i.sessionId != null && current(i.sessionId) === id).map((i) => i.sessionId!))]
 
-function sessionSeen(s: Session): void {
-  const key = keyOf(s)
+function sessionSeen(s: Chat): void {
+  const key = dedupKey(s)
   const before = seen.get(s.ref)
   if (key === before) return
   seen.set(s.ref, key)
@@ -294,10 +294,10 @@ const stopped = (state: string) => state === 'capped' || state === 'credit_out'
 /** Starts the store and its taps: after the sessions are known, or items would look at sessions not read yet. */
 export function startDeferred(): void {
   const s = deferred()
-  for (const v of listSessions()) seen.set(v.ref, keyOf(v))
+  for (const v of listChats()) seen.set(v.ref, dedupKey(v))
   let accountLimited = stopped(accountNow().condition)
   let codexLimited = codexNow()?.allowance?.capped === true
-  tapBroadcast((m: any) => {
+  tapFanOut((m: any) => {
     if (m.topic === 'chat.changed') sessionSeen(m.chat)
     else if (m.topic === 'chat.gone') {
       seen.delete(m.ref)

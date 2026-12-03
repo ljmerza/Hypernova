@@ -1,5 +1,5 @@
 // Part 1: text in content. Pure readings with no ports.
-import type { TaskEnd as TaskEndT } from './contract.ts'
+import type { TaskFinish as TaskEndT } from './contract.ts'
 
 export function isObj(v: unknown): v is Record<string, any> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -26,7 +26,7 @@ export function allText(content: unknown): string {
 }
 
 /** The text blocks: a string is one; an array gives its strings and its text blocks' texts. */
-export function textBlocks(content: unknown): string[] {
+export function textPieces(content: unknown): string[] {
   if (typeof content === 'string') return [content]
   if (!Array.isArray(content)) return []
   const out: string[] = []
@@ -37,20 +37,20 @@ export function textBlocks(content: unknown): string[] {
   return out
 }
 
-const COLOUR = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[@A-Z\\^_]/g
+const ANSI_CODES = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[@A-Z\\^_]/g
 
 /** Terminal control sequences taken out. */
 export function stripColour(s: string): string {
   if (typeof s !== 'string') return ''
-  return s.replace(COLOUR, '')
+  return s.replace(ANSI_CODES, '')
 }
 
-const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" }
+const HTML_ESCAPES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" }
 
 /** The five entities read; nothing else changes. */
 export function decodeEntities(s: string): string {
   if (typeof s !== 'string') return ''
-  return s.replace(/&(?:amp|lt|gt|quot|#39);/g, m => ENTITIES[m])
+  return s.replace(/&(?:amp|lt|gt|quot|#39);/g, m => HTML_ESCAPES[m])
 }
 
 // ---- Pasted text ----
@@ -146,7 +146,7 @@ export function shortPath(p: unknown): string {
   return folder + '/' + file
 }
 
-export function firstLine(s: string): string {
+export function topLine(s: string): string {
   const i = s.indexOf('\n')
   const l = i < 0 ? s : s.slice(0, i)
   return l.endsWith('\r') ? l.slice(0, -1) : l
@@ -184,14 +184,14 @@ export function readWaitingWords(summary: string | null, note: string | null): b
   return null
 }
 
-const STATUSES = ['completed', 'failed', 'killed', 'stopped']
+const STANDINGS = ['completed', 'failed', 'killed', 'stopped']
 
 
 export function readTaskEnd(text: unknown): TaskEndT | null {
   if (typeof text !== 'string' || !text.trimStart().startsWith('<task-notification>')) return null
   const taskId = tagText(text, 'task-id')
   const status = tagText(text, 'status')
-  if (!taskId || status === null || !STATUSES.includes(status)) return null
+  if (!taskId || status === null || !STANDINGS.includes(status)) return null
   const usage = tagText(text, 'usage')
   const num = (name: string): number | null => {
     if (usage === null) return null

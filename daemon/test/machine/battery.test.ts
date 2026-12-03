@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import {
-  parsePmset,
-  parseIoreg,
-  batteryNews,
-  steadyMinutes,
+  readPmset,
+  readIoreg,
+  powerNews,
+  stableMinutes,
   openBattery,
   type Battery,
   type BatteryRead,
@@ -60,59 +60,59 @@ const IOREG_SAMPLE = ioreg(152, 65535)
 
 describe('parsePmset', () => {
   test('discharging 84%, 5:12 remaining', () => {
-    assert.deepEqual(parsePmset(DIS_84), { charge: 84, plugged: false, onMains: false, runtimeLeft: 312 })
+    assert.deepEqual(readPmset(DIS_84), { charge: 84, plugged: false, onMains: false, runtimeLeft: 312 })
   })
   test('the same with spaces for the tab', () => {
-    assert.deepEqual(parsePmset(DIS_84_SPACES), { charge: 84, plugged: false, onMains: false, runtimeLeft: 312 })
+    assert.deepEqual(readPmset(DIS_84_SPACES), { charge: 84, plugged: false, onMains: false, runtimeLeft: 312 })
   })
   test('20:00 is the cap (null); 19:59 is 1199', () => {
-    assert.equal(parsePmset(DIS_84_2000)!.runtimeLeft, null)
-    assert.equal(parsePmset(DIS_84_1959)!.runtimeLeft, 1199)
+    assert.equal(readPmset(DIS_84_2000)!.runtimeLeft, null)
+    assert.equal(readPmset(DIS_84_1959)!.runtimeLeft, 1199)
   })
   test('(no estimate)', () => {
-    assert.deepEqual(parsePmset(DIS_84_NOEST), { charge: 84, plugged: false, onMains: false, runtimeLeft: null })
+    assert.deepEqual(readPmset(DIS_84_NOEST), { charge: 84, plugged: false, onMains: false, runtimeLeft: null })
   })
   test('charging 56%, 1:23 on AC', () => {
-    assert.deepEqual(parsePmset(CHG_56), { charge: 56, plugged: true, onMains: true, runtimeLeft: 83 })
+    assert.deepEqual(readPmset(CHG_56), { charge: 56, plugged: true, onMains: true, runtimeLeft: 83 })
   })
   test('finishing charge 98%, 0:09', () => {
-    assert.deepEqual(parsePmset(FIN_98), { charge: 98, plugged: true, onMains: true, runtimeLeft: 9 })
+    assert.deepEqual(readPmset(FIN_98), { charge: 98, plugged: true, onMains: true, runtimeLeft: 9 })
   })
   test('charged 100%', () => {
-    assert.deepEqual(parsePmset(FULL_100), { charge: 100, plugged: false, onMains: true, runtimeLeft: null })
+    assert.deepEqual(readPmset(FULL_100), { charge: 100, plugged: false, onMains: true, runtimeLeft: null })
   })
   test('AC attached 80%', () => {
-    assert.deepEqual(parsePmset(HOLD_80), { charge: 80, plugged: false, onMains: true, runtimeLeft: null })
+    assert.deepEqual(readPmset(HOLD_80), { charge: 80, plugged: false, onMains: true, runtimeLeft: null })
   })
   test('discharging 28% at 20:00 with ioreg toEmpty 402, toFull 65535', () => {
-    const times = parseIoreg(ioreg(402, 65535))
-    assert.deepEqual(parsePmset(DIS_28_CAP, times), { charge: 28, plugged: false, onMains: false, runtimeLeft: 402 })
+    const times = readIoreg(ioreg(402, 65535))
+    assert.deepEqual(readPmset(DIS_28_CAP, times), { charge: 28, plugged: false, onMains: false, runtimeLeft: 402 })
   })
   test('the same at 27% with toEmpty 152', () => {
-    const b = parsePmset(DIS_27_CAP, parseIoreg(IOREG_SAMPLE))
+    const b = readPmset(DIS_27_CAP, readIoreg(IOREG_SAMPLE))
     assert.deepEqual(b, { charge: 27, plugged: false, onMains: false, runtimeLeft: 152 })
   })
   test('discharging 28% at 20:00 without times', () => {
-    assert.equal(parsePmset(DIS_28_CAP)!.runtimeLeft, null)
-    assert.equal(parsePmset(DIS_28_CAP, null)!.runtimeLeft, null)
+    assert.equal(readPmset(DIS_28_CAP)!.runtimeLeft, null)
+    assert.equal(readPmset(DIS_28_CAP, null)!.runtimeLeft, null)
   })
   test('discharging 84%, both 65535', () => {
-    const times = parseIoreg(ioreg(65535, 65535))
+    const times = readIoreg(ioreg(65535, 65535))
     assert.deepEqual(times, { toEmpty: null, toFull: null })
-    assert.equal(parsePmset(DIS_84, times)!.runtimeLeft, null)
+    assert.equal(readPmset(DIS_84, times)!.runtimeLeft, null)
   })
   test('charging 56%, toEmpty 65535, toFull 47', () => {
-    assert.equal(parsePmset(CHG_56, parseIoreg(ioreg(65535, 47)))!.runtimeLeft, 47)
-    assert.equal(parsePmset(CHG_56, { toEmpty: null, toFull: 47 })!.runtimeLeft, 47)
+    assert.equal(readPmset(CHG_56, readIoreg(ioreg(65535, 47)))!.runtimeLeft, 47)
+    assert.equal(readPmset(CHG_56, { toEmpty: null, toFull: 47 })!.runtimeLeft, 47)
   })
   test('charging 56%, both 65535', () => {
-    assert.equal(parsePmset(CHG_56, parseIoreg(ioreg(65535, 65535)))!.runtimeLeft, null)
+    assert.equal(readPmset(CHG_56, readIoreg(ioreg(65535, 65535)))!.runtimeLeft, null)
   })
   test('charged 100%, toEmpty 65535, toFull 0', () => {
-    assert.equal(parsePmset(FULL_100, parseIoreg(ioreg(65535, 0)))!.runtimeLeft, null)
+    assert.equal(readPmset(FULL_100, readIoreg(ioreg(65535, 0)))!.runtimeLeft, null)
   })
   test('AC attached 80%, toEmpty 300, toFull 120', () => {
-    assert.deepEqual(parsePmset(HOLD_80, { toEmpty: 300, toFull: 120 }), {
+    assert.deepEqual(readPmset(HOLD_80, { toEmpty: 300, toFull: 120 }), {
       charge: 80,
       plugged: false,
       onMains: true,
@@ -127,31 +127,31 @@ describe('parsePmset', () => {
     ['empty', ''],
   ] as const) {
     test(`${name} → null, with any times`, () => {
-      assert.equal(parsePmset(out), null)
-      assert.equal(parsePmset(out, { toEmpty: 100, toFull: 100 }), null)
-      assert.equal(parsePmset(out, { toEmpty: null, toFull: null }), null)
+      assert.equal(readPmset(out), null)
+      assert.equal(readPmset(out, { toEmpty: 100, toFull: 100 }), null)
+      assert.equal(readPmset(out, { toEmpty: null, toFull: null }), null)
     })
   }
   test('present: FALSE in any case → null', () => {
-    assert.equal(parsePmset(AC + ' -InternalBattery-0 (id=1)\t50%; AC attached; not charging Present: False\n'), null)
+    assert.equal(readPmset(AC + ' -InternalBattery-0 (id=1)\t50%; AC attached; not charging Present: False\n'), null)
   })
   test('without the first line, on AC is any state but discharging', () => {
-    assert.equal(parsePmset(line('84%; discharging; 5:12 remaining'))!.onMains, false)
-    assert.equal(parsePmset(line('56%; charging; 1:23 remaining'))!.onMains, true)
-    assert.equal(parsePmset(line('100%; charged; 0:00 remaining'))!.onMains, true)
-    assert.equal(parsePmset(line('80%; AC attached; not charging'))!.onMains, true)
+    assert.equal(readPmset(line('84%; discharging; 5:12 remaining'))!.onMains, false)
+    assert.equal(readPmset(line('56%; charging; 1:23 remaining'))!.onMains, true)
+    assert.equal(readPmset(line('100%; charged; 0:00 remaining'))!.onMains, true)
+    assert.equal(readPmset(line('80%; AC attached; not charging'))!.onMains, true)
   })
   test('states in any case; discharging is not charging', () => {
-    const b = parsePmset(BATT + line('50%; DISCHARGING; 1:00 remaining'))!
+    const b = readPmset(BATT + line('50%; DISCHARGING; 1:00 remaining'))!
     assert.equal(b.plugged, false)
     assert.equal(b.runtimeLeft, 60)
-    assert.equal(parsePmset(AC + line('50%; Finishing Charge; 0:30 remaining'))!.plugged, true)
+    assert.equal(readPmset(AC + line('50%; Finishing Charge; 0:30 remaining'))!.plugged, true)
   })
   test('0:00 remaining while discharging is no estimate', () => {
-    assert.equal(parsePmset(BATT + line('5%; discharging; 0:00 remaining'))!.runtimeLeft, null)
+    assert.equal(readPmset(BATT + line('5%; discharging; 0:00 remaining'))!.runtimeLeft, null)
   })
   test('percentage kept within 0–100', () => {
-    assert.equal(parsePmset(AC + line('130%; charged; 0:00 remaining'))!.charge, 100)
+    assert.equal(readPmset(AC + line('130%; charged; 0:00 remaining'))!.charge, 100)
   })
 })
 
@@ -159,22 +159,22 @@ describe('parsePmset', () => {
 
 describe('parseIoreg', () => {
   test('the sample: toEmpty 152, toFull null', () => {
-    assert.deepEqual(parseIoreg(IOREG_SAMPLE), { toEmpty: 152, toFull: null })
+    assert.deepEqual(readIoreg(IOREG_SAMPLE), { toEmpty: 152, toFull: null })
   })
   test("'' → null", () => {
-    assert.equal(parseIoreg(''), null)
+    assert.equal(readIoreg(''), null)
   })
   test('keys only inside a nested dictionary → null', () => {
-    assert.equal(parseIoreg(ioreg(null, null)), null)
+    assert.equal(readIoreg(ioreg(null, null)), null)
   })
   test('one key missing reads as null', () => {
-    assert.deepEqual(parseIoreg(ioreg(null, 47)), { toEmpty: null, toFull: 47 })
+    assert.deepEqual(readIoreg(ioreg(null, 47)), { toEmpty: null, toFull: 47 })
   })
   test('0 and 65535 are no estimate; 65534 is minutes', () => {
-    assert.deepEqual(parseIoreg(ioreg(0, 65534)), { toEmpty: null, toFull: 65534 })
+    assert.deepEqual(readIoreg(ioreg(0, 65534)), { toEmpty: null, toFull: 65534 })
   })
   test('more than 6 digits is not read', () => {
-    assert.equal(parseIoreg('  "AvgTimeToEmpty" = 1234567\n'), null)
+    assert.equal(readIoreg('  "AvgTimeToEmpty" = 1234567\n'), null)
   })
 })
 
@@ -182,34 +182,34 @@ describe('parseIoreg', () => {
 
 describe('batteryNews', () => {
   const b: Battery = { charge: 50, plugged: false, onMains: false, runtimeLeft: 100 }
-  test('both null: false', () => assert.equal(batteryNews(null, null), false))
+  test('both null: false', () => assert.equal(powerNews(null, null), false))
   test('coming or going', () => {
-    assert.equal(batteryNews(null, b), true)
-    assert.equal(batteryNews(b, null), true)
+    assert.equal(powerNews(null, b), true)
+    assert.equal(powerNews(b, null), true)
   })
   test('percent by 1 or more', () => {
-    assert.equal(batteryNews(b, { ...b, charge: 51 }), true)
-    assert.equal(batteryNews(b, { ...b, charge: 49 }), true)
-    assert.equal(batteryNews(b, { ...b, charge: 50.5 }), false)
+    assert.equal(powerNews(b, { ...b, charge: 51 }), true)
+    assert.equal(powerNews(b, { ...b, charge: 49 }), true)
+    assert.equal(powerNews(b, { ...b, charge: 50.5 }), false)
   })
   test('charging or power source', () => {
-    assert.equal(batteryNews(b, { ...b, plugged: true }), true)
-    assert.equal(batteryNews(b, { ...b, onMains: true }), true)
+    assert.equal(powerNews(b, { ...b, plugged: true }), true)
+    assert.equal(powerNews(b, { ...b, onMains: true }), true)
   })
   test('not the minutes alone', () => {
-    assert.equal(batteryNews(b, { ...b, runtimeLeft: 3 }), false)
-    assert.equal(batteryNews(b, { ...b, runtimeLeft: null }), false)
+    assert.equal(powerNews(b, { ...b, runtimeLeft: 3 }), false)
+    assert.equal(powerNews(b, { ...b, runtimeLeft: null }), false)
   })
 })
 
 // ---- Steadying ----
 
 describe('steadyMinutes', () => {
-  test('[] → null', () => assert.equal(steadyMinutes([]), null))
+  test('[] → null', () => assert.equal(stableMinutes([]), null))
   test('nothing to go: the newest minutes', () => {
-    assert.equal(steadyMinutes([{ at: 0, charging: true, percent: 100, minutes: 5 }]), 5)
+    assert.equal(stableMinutes([{ at: 0, charging: true, percent: 100, minutes: 5 }]), 5)
     assert.equal(
-      steadyMinutes([
+      stableMinutes([
         { at: 0, charging: false, percent: 40, minutes: 100 },
         { at: 1, charging: false, percent: 0, minutes: 7 },
       ]),
@@ -219,7 +219,7 @@ describe('steadyMinutes', () => {
   test('the pace, not the minutes, is averaged', () => {
     // 20% over 200 min and 19% over 95 min: mean pace 0.15 %/min → 19 / 0.15 = 126.7
     assert.equal(
-      steadyMinutes([
+      stableMinutes([
         { at: 0, charging: false, percent: 20, minutes: 200 },
         { at: 60_000, charging: false, percent: 19, minutes: 95 },
       ]),
@@ -228,7 +228,7 @@ describe('steadyMinutes', () => {
   })
   test('at least 1', () => {
     assert.equal(
-      steadyMinutes([
+      stableMinutes([
         { at: 0, charging: false, percent: 1, minutes: 1 },
         { at: 1, charging: false, percent: 1, minutes: 1 },
       ]),
@@ -711,6 +711,6 @@ describe('change 1: the wire names', () => {
     assert.deepEqual(Object.keys(b).sort(), ['charge', 'onMains', 'plugged', 'runtimeLeft'])
     assert.deepEqual(b, { charge: 56, plugged: true, onMains: true, runtimeLeft: 47 })
     for (const old of ['percent', 'charging', 'onAC', 'minutesLeft']) assert.equal(old in b, false, old)
-    assert.deepEqual(Object.keys(parsePmset(DIS_84)!).sort(), ['charge', 'onMains', 'plugged', 'runtimeLeft'])
+    assert.deepEqual(Object.keys(readPmset(DIS_84)!).sort(), ['charge', 'onMains', 'plugged', 'runtimeLeft'])
   })
 })

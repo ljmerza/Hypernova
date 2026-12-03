@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { openSessionUsage } from '../../../src/usage/session/session.ts'
-import type { UsageHost, Window } from '../../../src/usage/session/contract.ts'
-import { append, assistant, compaction, fakeHost, layout, prompt, STRIP_KEYS, UNITS_KEYS, WINDOW_KEYS, WINDOW_TOKENS_KEYS, writeStatus } from './helpers.ts'
+import type { UsageHost, Bucket } from '../../../src/usage/session/contract.ts'
+import { append, replyLine, compaction, fakeHost, layout, prompt, STRIP_KEYS, UNITS_KEYS, WINDOW_KEYS, WINDOW_TOKENS_KEYS, writeStatus } from './helpers.ts'
 
 const OLD_NAMES = ['model', 'modelName', 'context', 'tokens', 'agentTokens', 'costUsd', 'costExact', 'fiveHour', 'sevenDay', 'usageSource',
   'updatedAt', 'used', 'window', 'pct', 'exact', 'input', 'output', 'cacheRead', 'cacheWrite', 'resetsAt', 'official', 'none', 'stale']
@@ -20,7 +20,7 @@ function allKeys(v: unknown, out: string[] = []): string[] {
 /** A session with one counted reply of 30,005 prompt tokens; its strip has a known context window. */
 function withReply(t: { after(fn: () => void): void }) {
   const l = layout(t)
-  append(l.transcript, prompt() + assistant('m1', 'claude-opus-5-5', { input_tokens: 5, output_tokens: 10, cache_read_input_tokens: 30_000 }))
+  append(l.transcript, prompt() + replyLine('m1', 'claude-opus-5-5', { input_tokens: 5, output_tokens: 10, cache_read_input_tokens: 30_000 }))
   return l
 }
 
@@ -64,7 +64,7 @@ test('change 3: a strip with no context window (none yet, after a compaction, an
   assert.deepEqual(Object.keys(empty.units), UNITS_KEYS)
   assert.equal(empty.windowTokens, null)
 
-  append(l.transcript, prompt() + assistant('m1', 'claude-opus-5-5', { input_tokens: 10 }) + compaction())
+  append(l.transcript, prompt() + replyLine('m1', 'claude-opus-5-5', { input_tokens: 10 }) + compaction())
   const compacted = u.sessionUsage(l.rec)
   assert.deepEqual(Object.keys(compacted), STRIP_KEYS)
   assert.equal(compacted.windowTokens, null)
@@ -80,8 +80,8 @@ test('change 3: a strip with no context window (none yet, after a compaction, an
 
 test('change 3: each source word, as the host gives it, reaches the strip', (t) => {
   const l = withReply(t)
-  const short: Window = { percentUsed: 100, refillTime: 1_800_000_000_000 }
-  const weekly: Window = { percentUsed: 62, refillTime: 1_800_100_000_000 }
+  const short: Bucket = { percentUsed: 100, refillTime: 1_800_000_000_000 }
+  const weekly: Bucket = { percentUsed: 62, refillTime: 1_800_100_000_000 }
   const cases = [
     { comesFrom: 'from_anthropic' as const, shortWindow: short, weeklyWindow: weekly },
     { comesFrom: 'outdated' as const, shortWindow: short, weeklyWindow: weekly },

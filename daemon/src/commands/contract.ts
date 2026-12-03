@@ -1,10 +1,10 @@
 // Types only: the "/" list's contract with the rest of the daemon and with phones.
 
 import type { Query, SDKControlInitializeResponse } from '@anthropic-ai/claude-agent-sdk'
-import type { ClaudeSdk } from '../sdk.ts'
+import type { AgentSdk } from '../sdk.ts'
 
 /** One entry of the "/" list, as phones receive it (GET /api/shortcuts). Field names are the wire's. */
-export type Command = {
+export type Shortcut = {
   /** The command's name, without the "/". */
   handle: string
   /** Its description, trimmed. */
@@ -33,7 +33,7 @@ export type CommandListHost = {
   /** The word for this machine in "Claude Code isn’t installed on this …." ("server", "Mac"). */
   machine: string
   /** The SDK. Rejects with the loader's SdkMissingError while it isn't there. */
-  loadSdk(): Promise<Pick<ClaudeSdk, 'query'>>
+  loadSdk(): Promise<Pick<AgentSdk, 'query'>>
   /** The extra command-line flags for a process that isn't a person's session in [folder] (its hooks
    *  off, and no project MCP server nobody has approved). The list passes them on untouched. */
   guardArgs(folder: string): Promise<Record<string, string | null>>
@@ -50,8 +50,8 @@ export type CommandListHost = {
 }
 
 export type CommandList = {
-  listCommands(folder: string): Promise<Command[]>
-  refreshCommands(folder: string): Promise<Command[]>
+  listCommands(folder: string): Promise<Shortcut[]>
+  refreshCommands(folder: string): Promise<Shortcut[]>
   onClaudeInit(listener: (init: SDKControlInitializeResponse) => void): void
 }
 

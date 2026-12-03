@@ -14,7 +14,7 @@ import { statusFacts, type ClaudeStatusFacts, type SignInKind } from './view.ts'
 
 export type ScreenText = { text: string }
 export type MenuSeen = { title: string | null; options: { label: string }[] }
-export type Typed = { ok: true } | { ok: false; reason: string }
+export type KeysSent = { ok: true } | { ok: false; reason: string }
 
 export type StatusHost = {
   /** The probe's own folder (`<support>/status-probe`). */
@@ -39,7 +39,7 @@ export type StatusHost = {
   linkTerminal(id: string): void
   terminalScreen(id: string): Promise<ScreenText | null>
   terminalAlive(id: string, pid: number | null): boolean
-  typeInto(id: string, text: string): Promise<Typed>
+  typeInto(id: string, text: string): Promise<KeysSent>
   pressKeys(id: string, keys: string): void
   endTerminal(id: string): Promise<boolean>
   killProcess(pid: number): void
@@ -123,14 +123,14 @@ const BEFORE_TYPING_MS = 700
 /** From typing to a settled tab. */
 const TAB_WAIT_MS = 25_000
 /** The diagnostics come after the rows: the tab is taken once it has been there this long… */
-const SETTLE_MIN_MS = 2_500
+const QUIET_FLOOR_MS = 2_500
 /** …and hasn't changed for this long. */
 const STILL_MS = 1_200
 /** MCP servers still connecting are waited on up to this long after the tab showed. */
 const MCP_PENDING_MS = 12_000
 
 /** A read is kept this long: opening the page again within it answers from it. */
-export const KEEP_MS = 5 * 60_000
+export const RETAIN_MS = 5 * 60_000
 /** A failed read is kept this long, so a page opened again doesn't start one after another. */
 const ERROR_KEEP_MS = 60_000
 /** Read again within this long of the last answers from it. */
@@ -256,7 +256,7 @@ export function openStatusProbe(host: StatusHost, clock: StatusClock = realClock
           best = { screen, text: shot.text }
           if (!still || still.text !== shot.text) still = { text: shot.text, since: now }
           const pending = /\bpending\b/.test(screen.rows.find((r) => r.label === 'MCP servers')?.value ?? '')
-          const settled = now - firstAt >= SETTLE_MIN_MS && now - still.since >= STILL_MS
+          const settled = now - firstAt >= QUIET_FLOOR_MS && now - still.since >= STILL_MS
           if (settled && (!pending || now - firstAt >= MCP_PENDING_MS)) return best
         }
       }
@@ -316,7 +316,7 @@ export function openStatusProbe(host: StatusHost, clock: StatusClock = realClock
   function kept(): boolean {
     const now = clock.now()
     if (lastError) return now - lastError.at < ERROR_KEEP_MS
-    return last !== null && now - last.at < KEEP_MS
+    return last !== null && now - last.at < RETAIN_MS
   }
 
   async function get(): Promise<ClaudeStatus> {

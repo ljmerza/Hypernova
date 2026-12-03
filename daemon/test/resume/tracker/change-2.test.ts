@@ -1,10 +1,10 @@
 // Change 2: every 12-hour bound means strictly more than 12 hours.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { LimitNotice } from '../../../src/resume/contract.ts'
+import type { CapAlert } from '../../../src/resume/contract.ts'
 import { addSession, entry, HOUR, makeHost, open, rec, T0 } from './helpers.ts'
 
-const ready: LimitNotice = { kind: 'ready', why: 'slept', text: 'notice words' }
+const ready: CapAlert = { kind: 'ready', why: 'slept', text: 'notice words' }
 
 test('change 2: a record whose session isn’t known stays at exactly 12 h and goes at 12 h and 1 ms', async (t) => {
   const h = makeHost(t, {

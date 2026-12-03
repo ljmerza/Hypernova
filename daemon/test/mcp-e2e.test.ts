@@ -6,9 +6,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as httpServer } from 'node:http'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, findClaude, scratchDir, usePorts } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, locateClaude, scratchDir, usePorts } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 
@@ -27,8 +27,8 @@ mkdirSync(CLAUDE, { recursive: true })
 
 const { api: API } = await usePorts()
 
-const { startServers } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 const { folderId } = await import('../src/mcp-view.ts')
 const { backupDir } = await import('../src/agent-settings-edit.ts')
 settings.lanAccess = false

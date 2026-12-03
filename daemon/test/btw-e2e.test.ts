@@ -8,9 +8,9 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 const dump = process.env.HN_BTW_DUMP
@@ -24,7 +24,7 @@ await usePorts()
 
 const T = '[Hypernova test]'
 const SIDE = 'The side answer, from the fake provider.'
-const { CANNED, startFake } = await import('./fake-provider/server.ts')
+const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   // The side question gets its own words, so the panel's answer can't be the session's last reply read from elsewhere.
@@ -40,15 +40,15 @@ writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnbo
 
 const hub = await import('../src/hub.ts')
 const { settings } = await import('../src/store.ts')
-const { createAgentsSession, createSharedSession, scanTerms, termOf, termScreen, watchMenus } = await import('../src/terms.ts')
+const { createAgentsSession, createSharedChat: createSharedSession, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
 const { askAside, asideOf, readAside } = await import('../src/aside.ts')
 
 const until = waiter({ ms: 60_000, every: 150 })
 const transcript = (id: string) => {
-  const r = hub.getSession(id)
+  const r = hub.getChat(id)
   if (!r) return ''
-  const p = hub.transcriptPathFor(r.workFolder, id)
+  const p = hub.transcriptFile(r.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 const replied = (id: string) => transcript(id).includes(CANNED)
@@ -56,7 +56,7 @@ const replied = (id: string) => transcript(id).includes(CANNED)
 const timers: NodeJS.Timeout[] = []
 before(() => {
   if (skip) return
-  timers.push(setInterval(hub.pollRegistry, 400), setInterval(hub.pollTranscripts, 300), setInterval(pollClaudeAgents, 1000), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
+  timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(pollClaudeAgents, 1000), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -77,7 +77,7 @@ after(async () => {
 
 /** Asks [question] as the phone does and waits for the daemon's reading; the panel as it was read, for the record. */
 async function ask(id: string, question: string, name: string): Promise<void> {
-  await until('the session at rest', () => hub.getSession(id)?.condition === 'resting')
+  await until('the session at rest', () => hub.getChat(id)?.condition === 'resting')
   await sleep(800)
   const a = await askAside(id, question)
   assert.equal(a.condition, 'thinking_it_over')

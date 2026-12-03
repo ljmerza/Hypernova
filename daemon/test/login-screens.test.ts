@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const { boxLines, loginScreen, menuOf } = await import('../src/term-link.ts')
+const { boxLines, loginScreen, dialogOf: menuOf } = await import('../src/term-link.ts')
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const screen = (dir: string, name: string) => readFileSync(join(fixtures, dir, `${name}.txt`), 'utf8').split('\n')

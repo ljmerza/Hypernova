@@ -1,7 +1,7 @@
 // Types only: the shapes the server's side of the holders exchanges with the server.
-import type { KeeperMeta, KeeperState, TerminalApp } from '../../termkeep/wire.ts'
+import type { KeeperMeta, KeeperState, TtyApp } from '../../termkeep/wire.ts'
 
-export type { KeeperMeta, KeeperState, TerminalApp }
+export type { KeeperMeta, KeeperState, TtyApp as TerminalApp }
 
 /** A session's terminal, under the wire's `Session.term` names (`ref`, `computerCols`, `handsetCols`, `unqueue`). */
 export type SessionTerm = { ref: string; computerCols: number; handsetCols: number; unqueue?: true }
@@ -67,7 +67,7 @@ export type HoldersHost = {
   debugExit(termId: string, exit: number | null): void
 }
 
-export type Typed = {
+export type KeysSent = {
   ok: boolean
   reason?: 'not_started' | 'no_input' | 'busy_input' | 'not_seen' | 'not_sent' | 'unavailable' | 'unreachable' | 'menu_gone' | 'menu_moved'
   text?: string                 // busy_input: what's already in the box
@@ -154,7 +154,7 @@ export type Holders = {
   // Talking to a holder
   screen(id: string): Promise<string | null>
   termScreen(id: string): Promise<{ text: string; cols: number } | null>
-  request(id: string, msg: Record<string, unknown>): Promise<Typed>
+  request(id: string, msg: Record<string, unknown>): Promise<KeysSent>
   pressKeys(id: string, data: string): boolean
   endTerm(id: string): boolean
   moveTerm(from: string, to: string | null, text?: string): boolean

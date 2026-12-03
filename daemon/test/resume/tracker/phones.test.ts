@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Entry, SessionFacts } from '../../../src/resume/contract.ts'
+import type { Stoppage, SessionFacts } from '../../../src/resume/contract.ts'
 import type { Block } from '../../../src/resume/contract.ts'
 import { addSession, block, entry, HOUR, makeHost, MIN, OTHER, open, SEC, T0 } from './helpers.ts'
 
@@ -21,7 +21,7 @@ function wire(b: Block) {
   return { cause: CAUSE[b.kind], content: b.text, refillTime: b.resetsAt, wakeTime: b.autoResumeAt, pickUp: null }
 }
 
-function one(t: Parameters<typeof makeHost>[0], e: Entry | null, s: Partial<SessionFacts> = {}) {
+function one(t: Parameters<typeof makeHost>[0], e: Stoppage | null, s: Partial<SessionFacts> = {}) {
   const h = makeHost(t, { stored: e ? [e] : [] })
   const session = addSession(h, { id: 's1', providerId: e?.providerId, ...s })
   const tr = open(h)
@@ -152,7 +152,7 @@ test('resumeFor: the view when both the record and the session are known', (t) =
 })
 
 test('canCancel: armed and either the daemon’s or the session has a shared terminal', (t) => {
-  const cases: [Partial<Entry>, Partial<SessionFacts>, boolean][] = [
+  const cases: [Partial<Stoppage>, Partial<SessionFacts>, boolean][] = [
     [{ by: 'hypernova' }, { term: null }, true],
     [{ by: 'claude', noticed: true }, { term: { id: 'tty1' } }, true],
     [{ by: 'claude', noticed: true }, { term: null }, false],
@@ -180,7 +180,7 @@ test('canCancel and canArm: a Claude Code record with only host.terminalOf can b
 })
 
 test('canArm: only when off, for each case', (t) => {
-  const cases: [Partial<Entry>, Partial<SessionFacts>, boolean, string][] = [
+  const cases: [Partial<Stoppage>, Partial<SessionFacts>, boolean, string][] = [
     [{ by: 'claude', noticed: true, why: null }, {}, true, 'claude with a terminal'],
     [{ by: 'claude', noticed: true, why: 'setting' }, {}, true, 'claude, setting'],
     [{ by: 'claude', noticed: true, why: 'cancelled' }, {}, true, 'claude, cancelled'],

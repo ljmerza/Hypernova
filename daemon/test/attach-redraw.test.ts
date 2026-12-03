@@ -20,7 +20,7 @@ writeFileSync(claude, `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta
 chmodSync(claude, 0o755)
 
 const { spawnHolder } = await import('../src/term-link.ts')
-const { endTermAndWait, ensureTerm, switchTermMode, termScreen, typeInto } = await import('../src/terms.ts')
+const { endTtyAndWait: endTermAndWait, ensureTty: ensureTerm, changeTtyMode: switchTermMode, ttyScreen: termScreen, enterText: typeInto } = await import('../src/terms.ts')
 
 const started: string[] = []
 after(async () => {

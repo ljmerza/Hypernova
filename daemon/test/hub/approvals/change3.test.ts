@@ -2,7 +2,7 @@
 
 import { describe, it, beforeEach, afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { openApprovals, AWAY_MS, type Approvals } from '../../../src/hub/approvals/approvals.ts'
+import { openApprovals, ABSENT_MS, type Approvals } from '../../../src/hub/approvals/approvals.ts'
 import { standIn, toolAsk, S1, CODEX, type StandIn } from './host.ts'
 
 const T0 = 1_800_000_000_000
@@ -29,7 +29,7 @@ describe('change 3: a settled ask’s no is refuse', () => {
     h.clear()
     const timed = ap.requestApproval(toolAsk({ chatRef: CODEX, function: 'shell', toolArgs: { command: 'ls' } }), null)
     const t = ap.pendingIdsOf(CODEX)[0]!
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     assert.deepEqual(await timed, { verdict: 'timed_out' })
     assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: t, chatRef: CODEX, verdict: 'refuse', actor: 'timed_out' }])
     assert.equal(h.eventOf(CODEX, `a:${t}`)!.resolution, 'timeout')

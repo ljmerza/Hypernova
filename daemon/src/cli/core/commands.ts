@@ -2,7 +2,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import type { CheckRow, CliHost, CodexFacts, CommandExtra, CommandFlags, Machine, ParsedCommand } from './contract.ts'
-import { applyIntegration, claudeAgentsDefault, fetchClaude, findClaude, readClaudeLogin, readClaudeVersion } from './agents.ts'
+import { applyIntegration, claudeAgentsDefault, fetchClaude, locateClaude, readClaudeLogin, readClaudeVersion } from './agents.ts'
 import { allChecks, restartLine, startLine } from './checks.ts'
 import { CODEX_INSTALL_FIX, codexRows } from './codex.ts'
 import { DaemonCallError, daemonCall, daemonHealth, waitUntilAnswering } from './daemon-client.ts'
@@ -14,7 +14,7 @@ import { SERVICE_NAME, installUserService, isOurCommandFile, lingerIsOn, removeU
 import { sleep, timing } from './timing.ts'
 import { readWslNetworking, wslBehindNatFor, wslPairingHint, wslSystemdFix } from './wsl.ts'
 
-type Command = (m: Machine, host: CliHost, flags: CommandFlags, words: string[], extra?: CommandExtra) => Promise<number>
+type CliVerb = (m: Machine, host: CliHost, flags: CommandFlags, words: string[], extra?: CommandExtra) => Promise<number>
 
 export const HELP_TEXT = `hypernova: a control room for Claude Code and Codex, on this server
 
@@ -51,7 +51,7 @@ function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
-function loginShell(m: Machine): string | undefined {
+function userShell(m: Machine): string | undefined {
   try {
     const s = os.userInfo().shell
     if (s) return s
@@ -59,8 +59,8 @@ function loginShell(m: Machine): string | undefined {
   return m.env.SHELL
 }
 
-export function rcName(m: Machine, host: CliHost): string {
-  return host.shellFile(m.os, loginShell(m), m.env, m.home)?.name ?? '~/.bashrc'
+export function shellStartupFile(m: Machine, host: CliHost): string {
+  return host.shellFile(m.os, userShell(m), m.env, m.home)?.name ?? '~/.bashrc'
 }
 
 function localBinOnPath(m: Machine): boolean {
@@ -109,7 +109,7 @@ export async function cmdSetup(m: Machine, host: CliHost, flags: CommandFlags, _
   }
 
   // 3. Claude Code.
-  let claude = findClaude(m, host)
+  let claude = locateClaude(m, host)
   if (!claude && flags['no-claude']) {
     printRow(m, 'warn', 'Claude Code isn’t installed (skipped).', 'curl -fsSL https://claude.ai/install.sh | bash')
   } else if (!claude) {
@@ -207,7 +207,7 @@ export async function cmdSetup(m: Machine, host: CliHost, flags: CommandFlags, _
     try {
       const state = await applyIntegration(m, true)
       const supported = Boolean(state?.shell?.supported)
-      const text = `Hooks and the status line in Claude Code’s settings${supported ? `; the claude function in ${rcName(m, host)}` : ''}`
+      const text = `Hooks and the status line in Claude Code’s settings${supported ? `; the claude function in ${shellStartupFile(m, host)}` : ''}`
       printRow(m, state?.hooks?.installed ? 'ok' : 'warn', text,
         supported ? undefined : 'Your login shell isn’t bash or zsh, so `claude` stays plain; sessions from the phone are shared all the same.')
     } catch (e) {
@@ -258,7 +258,7 @@ export async function cmdIntegrate(m: Machine, _host: CliHost, _flags: CommandFl
 
 // ---------------------------------------------------------------- pair
 
-function timeOf(v: unknown): number {
+function toMillis(v: unknown): number {
   if (typeof v === 'number') return v
   if (typeof v === 'string') {
     const n = Date.parse(v)
@@ -343,7 +343,7 @@ export async function cmdPair(m: Machine, host: CliHost, flags: CommandFlags, _w
   }
   p('To paste instead, in Hypernova (Paste pairing link) or on a computer:')
   p(`  ${link}`)
-  const expiresAt = timeOf(answer?.expiresAt)
+  const expiresAt = toMillis(answer?.expiresAt)
   const minutes = Math.max(1, Math.round((expiresAt - Date.now()) / 60000) || 1)
   const until = new Date(expiresAt)
   const hhmm = Number.isNaN(until.getTime()) ? '--:--' : `${String(until.getHours()).padStart(2, '0')}:${String(until.getMinutes()).padStart(2, '0')}`
@@ -394,7 +394,7 @@ export async function cmdStatus(m: Machine, host: CliHost, flags: CommandFlags, 
   if (up) {
     try { st = await daemonCall(m, 'GET', '/local/status', undefined, 15000) } catch { st = null }
   }
-  const claude = findClaude(m, host)
+  const claude = locateClaude(m, host)
   const auth = claude ? await readClaudeLogin(m, claude) : null
   const logFile = path.join(m.logDir, 'daemon.log')
 
@@ -503,7 +503,7 @@ export async function cmdDoctor(m: Machine, host: CliHost, flags: CommandFlags, 
 
 const TAIL_LIMIT = 4 * 1024 * 1024
 
-function readTail(file: string): { text: string; size: number } {
+function lastBytes(file: string): { text: string; size: number } {
   const fd = fs.openSync(file, 'r')
   try {
     const size = fs.fstatSync(fd).size
@@ -571,7 +571,7 @@ export async function cmdLogs(m: Machine, _host: CliHost, flags: CommandFlags, _
   const given = flags.n ?? flags.lines
   const asNumber = typeof given === 'string' ? Number(given) : NaN
   const n = Number.isFinite(asNumber) && asNumber !== 0 ? Math.max(1, Math.floor(asNumber)) : 100
-  const { text, size } = readTail(file)
+  const { text, size } = lastBytes(file)
   for (const line of lastLogLines(text, n)) m.tools.print(line)
   if (flags.f || flags.follow) {
     await followLog(m, file, size, { signal: timing.followSignal })
@@ -691,7 +691,7 @@ export async function cmdCodex(m: Machine, host: CliHost, _flags: CommandFlags, 
     }
     for (const row of codexRows(st?.codex, alone)) printCheckRow(m, row)
     if (word === 'on' && st?.shell?.installed) {
-      printRow(m, 'info', `\`codex\` in a new terminal runs in a shared terminal your phone can see (${rcName(m, host)}).`)
+      printRow(m, 'info', `\`codex\` in a new terminal runs in a shared terminal your phone can see (${shellStartupFile(m, host)}).`)
     }
     return 0
   } catch (e) {
@@ -761,7 +761,7 @@ export async function cmdUninstall(m: Machine, host: CliHost, flags: CommandFlag
 
 // ---------------------------------------------------------------- dispatch
 
-const TABLE: Record<string, Command> = {
+const TABLE: Record<string, CliVerb> = {
   setup: cmdSetup,
   install: cmdSetup,
   integrate: cmdIntegrate,

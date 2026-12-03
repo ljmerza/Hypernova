@@ -4,9 +4,9 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, utimesSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn, type ChildProcess } from 'node:child_process'
-import type { JobDeath, JobSeen, Rec, RegistryHost, RemovalMark, ReplacedMark } from '../../../src/hub/registry/contract.ts'
+import type { JobDeath, JobSeen, ChatRecord, RegistryHost, RemovalMark, ReplacedMark } from '../../../src/hub/registry/contract.ts'
 
-export type Call = { fn: string; args: unknown[] }
+export type Recorded = { fn: string; args: unknown[] }
 
 export type FakeOptions = {
   sdk?: Set<string>
@@ -28,17 +28,17 @@ export type FakeOptions = {
 
 export type ReviewCall = { state: Record<string, unknown>; status: string | null }
 
-export type Fake = RegistryHost & {
+export type Double = RegistryHost & {
   dir: string
-  recs: Map<string, Rec>
-  calls: Call[]
+  recs: Map<string, ChatRecord>
+  calls: Recorded[]
   alive: Set<number>
   removals: Map<string, RemovalMark>
   replaced: Map<string, ReplacedMark & { by: string }>
   opts: Required<Omit<FakeOptions, 'beforeBoot' | 'reviews'>> & { beforeBoot: (s: unknown) => boolean }
   lastSeen: Map<string, string>
   reviewCalls: ReviewCall[]
-  called(fn: string): Call[]
+  called(fn: string): Recorded[]
   upserts(id?: string): Record<string, unknown>[]
   clearCalls(): void
   cleanup(): void
@@ -47,15 +47,15 @@ export type Fake = RegistryHost & {
   removeEntry(pid: number): void
   writeJobState(job: string, state: Record<string, unknown> | string): void
   writeTranscript(cwd: string, id: string, mtimeMs: number): void
-  addRec(id: string, fields?: Partial<Rec>): Rec
+  addRec(id: string, fields?: Partial<ChatRecord>): ChatRecord
 }
 
-export function makeFake(o: FakeOptions = {}): Fake {
+export function makeFake(o: FakeOptions = {}): Double {
   const dir = mkdtempSync(join(tmpdir(), 'registry-test-'))
   mkdirSync(join(dir, 'sessions'), { recursive: true })
   mkdirSync(join(dir, 'jobs'), { recursive: true })
-  const recs = new Map<string, Rec>()
-  const calls: Call[] = []
+  const recs = new Map<string, ChatRecord>()
+  const calls: Recorded[] = []
   const alive = new Set<number>([process.pid])
   const removals = new Map<string, RemovalMark>()
   const replaced = new Map<string, ReplacedMark & { by: string }>()
@@ -81,7 +81,7 @@ export function makeFake(o: FakeOptions = {}): Fake {
     calls.push({ fn, args })
   }
 
-  const fake: Fake = {
+  const fake: Double = {
     dir,
     recs,
     calls,
@@ -118,7 +118,7 @@ export function makeFake(o: FakeOptions = {}): Fake {
       utimesSync(p, mtimeMs / 1000, mtimeMs / 1000)
     },
     addRec(id, fields = {}) {
-      const r: Rec = {
+      const r: ChatRecord = {
         ref: id,
         heading: 'New session',
         workFolder: '/w',

@@ -10,12 +10,12 @@
 
 import { dbgProc } from './debug-log.ts'
 import type { Query } from '@anthropic-ai/claude-agent-sdk'
-import { maskSecrets } from './normalize.ts'
-import { childEnv } from './runner.ts'
-import { claudeSdk } from './sdk.ts'
+import { hideSecrets } from './normalize.ts'
+import { spawnEnv } from './runner.ts'
+import { loadSdk } from './sdk.ts'
 import { withQuietProcess } from './sdk-query.ts'
-import { getProvider, providerEnv } from './store.ts'
-import { findClaude, log } from './util.ts'
+import { getBackend, providerEnv } from './store.ts'
+import { locateClaude, log } from './util.ts'
 import { MACHINE } from './platform.ts'
 import { realpath } from 'node:fs/promises'
 import { isTable, own, repoRoot } from './agent-settings.ts'
@@ -52,10 +52,10 @@ export type ProbeQuery = Pick<Query, 'mcpServerStatus' | 'toggleMcpServer' | 're
 type Runner = <T>(cwd: string, waiting: readonly string[], work: (q: ProbeQuery) => Promise<T>) => Promise<T>
 
 const PROBE_MS = 30_000
-const SETTLE_MS = 12_000
+const QUIET_MS = 12_000
 const POLL_MS = 250
 const ERROR_MAX = 300
-const NAME_MAX = 128
+const LONGEST_NAME = 128
 
 /** A name from Claude Code's own list may be `plugin:x:y` or `claude.ai Gmail`, so it's wider than a name a person adds. */
 export const LIVE_NAME = /^[\p{L}\p{N}][\p{L}\p{N} _.:@/+-]{0,127}$/u
@@ -79,9 +79,9 @@ export async function guardArgs(cwd: string, also: readonly string[] = []): Prom
 }
 
 const realRunner: Runner = async (cwd, waiting, work) => {
-  const claude = findClaude()
+  const claude = locateClaude()
   if (!claude) throw Object.assign(new Error(`Claude Code isn’t installed on this ${MACHINE}.`), { status: 409, code: 'claude_missing' })
-  const sdk = await claudeSdk()
+  const sdk = await loadSdk()
   const started = dbgProc(claude, [], { via: 'sdk-probe' })
   try {
     const options = {
@@ -89,7 +89,7 @@ const realRunner: Runner = async (cwd, waiting, work) => {
       settingSources: ['user', 'project', 'local'] as ('user' | 'project' | 'local')[],
       extraArgs: await guardArgs(cwd, waiting),
       persistSession: false,
-      env: childEnv(providerEnv(getProvider(null))),
+      env: spawnEnv(providerEnv(getBackend(null))),
       pathToClaudeCodeExecutable: claude,
     }
     return await withQuietProcess(options, PROBE_MS, (q) => work(q), async () => sdk)
@@ -107,16 +107,16 @@ export const useProbe = (r: Runner | null) => {
 
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s)
 
-export function liveOf(raw: any): LiveServer | null {
+export function runningServer(raw: any): LiveServer | null {
   const name = typeof raw?.name === 'string' ? raw.name : ''
-  if (!LIVE_NAME.test(name) || maskSecrets(name) !== name) return null
+  if (!LIVE_NAME.test(name) || hideSecrets(name) !== name) return null
   const known: LiveStatus[] = ['connected', 'failed', 'needs-auth', 'pending', 'disabled']
   const status: LiveStatus = known.includes(raw.status) ? raw.status : 'failed'
   const tools: LiveTool[] = (Array.isArray(raw.tools) ? raw.tools : []).flatMap((t: any) => {
     const n = typeof t?.name === 'string' ? t.name : ''
     if (!n) return []
     const a = t.annotations ?? {}
-    return [{ name: clip(maskSecrets(n), NAME_MAX), ...(a.readOnly ? { readOnly: true } : {}), ...(a.destructive ? { destructive: true } : {}), ...(a.openWorld ? { openWorld: true } : {}) }]
+    return [{ name: clip(hideSecrets(n), LONGEST_NAME), ...(a.readOnly ? { readOnly: true } : {}), ...(a.destructive ? { destructive: true } : {}), ...(a.openWorld ? { openWorld: true } : {}) }]
   })
   const source = typeof raw.source === 'string' ? raw.source : typeof raw.scope === 'string' ? raw.scope : 'unknown'
   const info = raw.serverInfo ?? {}
@@ -124,8 +124,8 @@ export function liveOf(raw: any): LiveServer | null {
     name,
     status,
     source: clip(source, 32),
-    ...(typeof info.name === 'string' ? { serverName: clip(maskSecrets(info.name), NAME_MAX) } : {}),
-    ...(typeof info.version === 'string' ? { version: clip(maskSecrets(info.version), NAME_MAX) } : {}),
+    ...(typeof info.name === 'string' ? { serverName: clip(hideSecrets(info.name), LONGEST_NAME) } : {}),
+    ...(typeof info.version === 'string' ? { version: clip(hideSecrets(info.version), LONGEST_NAME) } : {}),
     // A connection's error can quote its URL or command.
     ...(typeof raw.error === 'string' && raw.error ? { error: clip(maskText(raw.error), ERROR_MAX) } : {}),
     tools,
@@ -135,7 +135,7 @@ export function liveOf(raw: any): LiveServer | null {
 }
 
 /** Waits out a server that's still connecting, for as long as a phone will. */
-export async function settled(q: Pick<ProbeQuery, 'mcpServerStatus'>, ms: number = SETTLE_MS): Promise<any[]> {
+export async function settled(q: Pick<ProbeQuery, 'mcpServerStatus'>, ms: number = QUIET_MS): Promise<any[]> {
   const end = Date.now() + ms
   for (;;) {
     const s: any[] = await q.mcpServerStatus()
@@ -144,7 +144,7 @@ export async function settled(q: Pick<ProbeQuery, 'mcpServerStatus'>, ms: number
   }
 }
 
-const FRESH_MS = 20_000
+const STALE_AFTER_MS = 20_000
 const cache = new Map<string, { at: number; servers: LiveServer[]; waiting: string }>()
 const inflight = new Map<string, Promise<LiveServer[]>>()
 
@@ -155,10 +155,10 @@ const inflight = new Map<string, Promise<LiveServer[]>>()
 export async function liveServers(folder: string, waiting: readonly string[], rejected: readonly string[], fresh = false): Promise<LiveServer[]> {
   const key = [...waiting].sort().join('\0')
   const hit = cache.get(folder)
-  if (!fresh && hit && hit.waiting === key && Date.now() - hit.at < FRESH_MS) return withHeld(hit.servers, waiting, rejected)
+  if (!fresh && hit && hit.waiting === key && Date.now() - hit.at < STALE_AFTER_MS) return withHeld(hit.servers, waiting, rejected)
   const asking =
     inflight.get(folder) ??
-    runner(folder, waiting, async (q) => (await settled(q)).flatMap((raw) => liveOf(raw) ?? []))
+    runner(folder, waiting, async (q) => (await settled(q)).flatMap((raw) => runningServer(raw) ?? []))
       .then((servers) => {
         cache.set(folder, { at: Date.now(), servers, waiting: key })
         return servers
@@ -260,7 +260,7 @@ export async function reconnectServer(folder: string, waiting: readonly string[]
       log('mcp reconnect: did not connect', name)
       void e
     }
-    return (await settled(q)).flatMap((raw) => liveOf(raw) ?? [])
+    return (await settled(q)).flatMap((raw) => runningServer(raw) ?? [])
   })
   cache.delete(folder)
   return r.find((s) => s.name === name) ?? null

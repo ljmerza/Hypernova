@@ -24,18 +24,18 @@ const { settings } = await import('../../src/store.ts')
 settings.lanAccess = true
 
 const until = waiter({ ms: 5000, every: 10 })
-const rec = recordingHandlers(lan.lanDevice)
-const DEFAULTS = { ...lan.lanLimits }
+const rec = recordingHandlers(lan.localnetPhone)
+const DEFAULTS = { ...lan.localnetLimits }
 const open: Watched[] = []
 
 /** Sets the limits, restarts the listener and returns its new port. */
-async function restartWith(limits: Partial<typeof lan.lanLimits>): Promise<number> {
-  Object.assign(lan.lanLimits, DEFAULTS, limits)
-  lan.setLanAccess(false)
-  assert.equal(lan.lanInfo(), null)
-  lan.setLanAccess(true)
-  await until('the restarted listener to bind', () => lan.lanInfo() !== null)
-  return lan.lanInfo()!.listenOn
+async function restartWith(limits: Partial<typeof lan.localnetLimits>): Promise<number> {
+  Object.assign(lan.localnetLimits, DEFAULTS, limits)
+  lan.setLocalnetAccess(false)
+  assert.equal(lan.localnetInfo(), null)
+  lan.setLocalnetAccess(true)
+  await until('the restarted listener to bind', () => lan.localnetInfo() !== null)
+  return lan.localnetInfo()!.listenOn
 }
 
 /** Resolves with how long after [from] the connection closed, or fails after [ms]. */
@@ -51,19 +51,19 @@ const track = <W extends Watched>(w: W): W => {
 }
 
 before(async () => {
-  lan.startLan(rec.handler, rec.upgrade)
-  await until('the listener to bind', () => lan.lanInfo() !== null)
+  lan.startLocalnet(rec.handler, rec.upgrade)
+  await until('the listener to bind', () => lan.localnetInfo() !== null)
 })
 
 afterEach(async () => {
   for (const c of open.splice(0)) c.socket.destroy()
-  Object.assign(lan.lanLimits, DEFAULTS)
+  Object.assign(lan.localnetLimits, DEFAULTS)
 })
 
 after(async () => {
-  Object.assign(lan.lanLimits, DEFAULTS)
+  Object.assign(lan.localnetLimits, DEFAULTS)
   rec.close()
-  await lan.stopLan()
+  await lan.stopLocalnet()
   rmSync(scratch, { recursive: true, force: true })
 })
 
@@ -222,7 +222,7 @@ describe('§7 the clocks', () => {
 
 describe('§7 the defaults come back', () => {
   test('lanLimits is back to its defaults after the tests above', async () => {
-    assert.deepEqual({ ...lan.lanLimits }, DEFAULTS)
+    assert.deepEqual({ ...lan.localnetLimits }, DEFAULTS)
     const port = await restartWith({})
     assert.equal((await tlsCall({ port })).status, 200)
   })

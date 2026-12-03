@@ -8,7 +8,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { clearAgentEnv, scratchDir, sleep, throwawayEnv } from '../helpers/e2e.ts'
 
-export type World = {
+export type Scene = {
   scratch: string
   home: string
   claudeDir: string
@@ -23,7 +23,7 @@ export type World = {
  * Makes one fresh folder under the system's temporary folder and points the server, Claude Code and the
  * shell at folders inside it: HYPERNOVA_SUPPORT, HYPERNOVA_LOGS, CLAUDE_CONFIG_DIR and HOME (all made).
  */
-export function makeWorld(name: string): World {
+export function makeWorld(name: string): Scene {
   const scratch = scratchDir(`hub-link-${name}-`)
   const claudeDir = join(scratch, 'claude-config')
   clearAgentEnv()
@@ -150,7 +150,7 @@ export class Transcript {
 
 // ── A client that keeps what it got ──────────────────────────────────────────────────────────────────
 
-export type Feed = {
+export type Inbox = {
   /** Every message so far, parsed, in the order sent. */
   got: any[]
   /** Messages from index [from] on. */
@@ -158,7 +158,7 @@ export type Feed = {
   remove(): void
 }
 
-export function listen(addClient: (c: { send(text: string): void }) => () => void): Feed {
+export function listen(addClient: (c: { send(text: string): void }) => () => void): Inbox {
   const got: any[] = []
   const remove = addClient({
     send(text: string) {

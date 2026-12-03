@@ -5,12 +5,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
-  Answer, ApiErrorFacts, Ask, AskOptions, Blocker, Ev, LiveSession, Managed, Parsed, PermissionResult, Provider,
-  QueryFn, QueryOptions, QueueEntry, RunnerHost, SdkQuery,
+  Ruling, ApiErrorFacts, Ask, AskOptions, Obstacle, Post, LiveSession, Managed, Parsed, PermissionResult, Provider,
+  QueryFn, QueryOptions, UpcomingEntry, RunnerHost, SdkQuery,
 } from '../../src/runner/contract.ts'
 import { openRunner } from '../../src/runner/core.ts'
 
-export type Call = { fn: string; args: unknown[] }
+export type Recorded = { fn: string; args: unknown[] }
 
 export type Deferred<T = void> = { promise: Promise<T>; resolve: (v: T) => void; reject: (e: unknown) => void }
 export function deferred<T = void>(): Deferred<T> {
@@ -24,7 +24,7 @@ export function deferred<T = void>(): Deferred<T> {
 }
 
 /** One step of a scripted stream. */
-export type Step =
+export type Beat =
   | { msg: unknown }
   | { wait: Promise<unknown> }
   | { throw: unknown }
@@ -42,7 +42,7 @@ export type FakeQuery = {
   fn: QueryFn
   calls: QueryCall[]
   /** Scripts for the next calls, in order. With none left, a turn yields one good result. */
-  scripts: Step[][]
+  scripts: Beat[][]
   interruptThrows: boolean
   modeThrows: 'sync' | 'async' | false
 }
@@ -102,7 +102,7 @@ export function fakeQuery(): FakeQuery {
 }
 
 export type TestHost = RunnerHost & {
-  calls: Call[]
+  calls: Recorded[]
   dir: string
   program: string
   sessions: Map<string, LiveSession & Record<string, unknown>>
@@ -112,7 +112,7 @@ export type TestHost = RunnerHost & {
   providers: Map<string, Provider>
   env: Record<string, string | undefined>
   fq: FakeQuery
-  answers: Array<Answer | unknown>
+  answers: Array<Ruling | unknown>
   asks: Ask[]
   /** Overridable behaviours. */
   claudePath: string | null
@@ -126,14 +126,14 @@ export type TestHost = RunnerHost & {
   /** What the stand-in `contextPct` answers (a number, or a function of its arguments), and whether it throws instead. */
   context: { answer: number | ((id: string, model: string | null, used: number) => number); throws: boolean }
   of(fn: string): unknown[][]
-  events(id: string): Ev[]
+  events(id: string): Post[]
   cleanup(): void
 }
 
 /** A server-like host with everything in memory; every call recorded. */
 export function makeHost(): TestHost {
   const dir = mkdtempSync(join(tmpdir(), 'runner-test-'))
-  const calls: Call[] = []
+  const calls: Recorded[] = []
   const rec = (fn: string, args: unknown[]) => calls.push({ fn, args })
   const fq = fakeQuery()
 
@@ -244,7 +244,7 @@ export function makeHost(): TestHost {
       }
       return p
     },
-    putEvent(id: string, ev: Ev) {
+    putEvent(id: string, ev: Post) {
       rec('putEvent', [id, ev])
       const s = h.sessions.get(id)
       if (!s) return
@@ -263,7 +263,7 @@ export function makeHost(): TestHost {
     seedFrom(id: string, parentId: string) {
       rec('seedFrom', [id, parentId])
     },
-    blockSession(id: string, b: Blocker) {
+    blockSession(id: string, b: Obstacle) {
       rec('blockSession', [id, b])
     },
     setBlocked(id: string, b: unknown, at: number) {
@@ -283,7 +283,7 @@ export function makeHost(): TestHost {
     },
     startTool(id: string, toolUseId: string, name: string, input: Record<string, unknown>) {
       rec('startTool', [id, toolUseId, name, input])
-      const ev: Ev = { id: toolUseId, kind: 'tool', ts: Date.now(), name, input, status: 'running' }
+      const ev: Post = { id: toolUseId, kind: 'tool', ts: Date.now(), name, input, status: 'running' }
       h.putEvent(id, ev)
       return { summary: 'sum(' + name + ')' }
     },
@@ -304,7 +304,7 @@ export function makeHost(): TestHost {
     promptTitle(prompt: string) {
       return prompt.split('\n')[0] ?? ''
     },
-    userEvent(eventId: string, ts: number, prompt: string): Ev {
+    userEvent(eventId: string, ts: number, prompt: string): Post {
       if (prompt.startsWith('[[files]]')) return { id: eventId, kind: 'user', ts, text: prompt.slice(9), files: ['a.png'] }
       if (prompt.startsWith('[[other]]')) return { id: eventId, kind: 'other', ts, text: prompt }
       return { id: eventId, kind: 'user', ts, text: prompt }
@@ -312,10 +312,10 @@ export function makeHost(): TestHost {
     typedCommand(text: string) {
       return text.startsWith('/') || text.startsWith('!') ? { command: text.split(' ')[0] } : null
     },
-    queueView(entries: QueueEntry[]) {
+    queueView(entries: UpcomingEntry[]) {
       return entries.map((e) => ({ id: e.id, text: e.content }))
     },
-    unsentPrompts(entries: QueueEntry[]) {
+    unsentPrompts(entries: UpcomingEntry[]) {
       return entries.map((e) => ({ text: e.content, clientId: e.clientId }))
     },
     toolSummary(name: string, input: Record<string, unknown>) {
@@ -325,7 +325,7 @@ export function makeHost(): TestHost {
       rec('feedAssistantBlock', [messageId, block, ts])
       const b = block as { type?: string; text?: string; thinking?: string }
       if (b.type === 'text') {
-        const ev: Ev = { id: 't:' + messageId, kind: 'assistant', ts, text: b.text }
+        const ev: Post = { id: 't:' + messageId, kind: 'assistant', ts, text: b.text }
         const old = p.byId.get(ev.id)
         if (old) Object.assign(old, ev)
         else {
@@ -334,18 +334,18 @@ export function makeHost(): TestHost {
         }
       }
     },
-    applyToolResult(ev: Ev, block: unknown, toolUseResult: unknown, ts: number) {
+    applyToolResult(ev: Post, block: unknown, toolUseResult: unknown, ts: number) {
       rec('applyToolResult', [ev.id, block, toolUseResult, ts])
       ev.status = 'done'
     },
-    resultLinks(ev: Ev, toolUseId: string, toolUseResult: unknown, ts: number, script: string | undefined, content: unknown) {
+    resultLinks(ev: Post, toolUseId: string, toolUseResult: unknown, ts: number, script: string | undefined, content: unknown) {
       rec('resultLinks', [ev.id, toolUseId, toolUseResult, ts, script, content])
       return [{ link: toolUseId, script }]
     },
     isLauncher(toolName: string) {
       return h.launchers.has(toolName)
     },
-    classifyApiError(facts: ApiErrorFacts): Blocker {
+    classifyApiError(facts: ApiErrorFacts): Obstacle {
       rec('classifyApiError', [facts])
       return { kind: 'k:' + facts.error, tone: 'error', text: 'blocked: ' + facts.error, facts }
     },
@@ -355,7 +355,7 @@ export function makeHost(): TestHost {
     async requestApproval(ask: Ask, toolUseId: string | null, signal: AbortSignal | undefined, away: 'never') {
       rec('requestApproval', [ask, toolUseId, signal, away])
       h.asks.push(ask)
-      return (h.answers.shift() ?? { decision: 'deny' }) as Answer
+      return (h.answers.shift() ?? { decision: 'deny' }) as Ruling
     },
     readsAttachment(toolName: string, input: Record<string, unknown>) {
       rec('readsAttachment', [toolName, input])

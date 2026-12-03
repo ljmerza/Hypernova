@@ -60,7 +60,7 @@ function addressOf(output: string): URL {
 }
 
 /** Starts a sign-in on pipes and waits for its prompt; returns it and its state. */
-async function startLogin(
+async function startSignin(
   extraEnv: Record<string, string | undefined> = {},
   args: string[] = [],
 ): Promise<{ run: Running; state: string }> {
@@ -303,7 +303,7 @@ describe('fake-claude.sh: auth login, the address depends only on the run number
 
 describe('fake-claude.sh: auth login, the older style on pipes', () => {
   test('an incomplete line gets the invalid-code line and it keeps reading; the right code signs in', async () => {
-    const { run, state } = await startLogin();
+    const { run, state } = await startSignin();
     run.write('not-a-code\n');
     await run.waitForOutput(INVALID_OLD);
     assert.ok(run.running, 'still reading');
@@ -318,7 +318,7 @@ describe('fake-claude.sh: auth login, the older style on pipes', () => {
   });
 
   test('it waits about a second before answering a code', async () => {
-    const { run, state } = await startLogin();
+    const { run, state } = await startSignin();
     const t0 = Date.now();
     run.write(`code#${state}\n`);
     await run.waitForExit(5000);
@@ -330,7 +330,7 @@ describe('fake-claude.sh: auth login, the older style on pipes', () => {
   test("another sign-in's code is refused", async () => {
     const first = await runSignIn(['auth', 'login'], env());
     const oldState = addressOf(first.stdout).searchParams.get('state');
-    const { run } = await startLogin();
+    const { run } = await startSignin();
     run.write(`code#${oldState}\n`);
     assert.equal(await run.waitForExit(5000), 1);
     assert.equal(run.stderr, `${FAILED_OLD}\n`);
@@ -339,7 +339,7 @@ describe('fake-claude.sh: auth login, the older style on pipes', () => {
   });
 
   test('a Wrong code is refused even with this state', async () => {
-    const { run, state } = await startLogin();
+    const { run, state } = await startSignin();
     run.write(`Wrong-code#${state}\n`);
     assert.equal(await run.waitForExit(5000), 1);
     assert.equal(run.stderr, `${FAILED_OLD}\n`);
@@ -347,7 +347,7 @@ describe('fake-claude.sh: auth login, the older style on pipes', () => {
   });
 
   test('a Held code gets the on-hold line', async () => {
-    const { run, state } = await startLogin();
+    const { run, state } = await startSignin();
     run.write(`Held-code#${state}\n`);
     assert.equal(await run.waitForExit(5000), 1);
     assert.equal(run.stderr, `${ON_HOLD}\n`);
@@ -363,7 +363,7 @@ describe('fake-claude.sh: auth login, the older style on pipes', () => {
   });
 
   test('stdout and stderr carry exactly their lines', async () => {
-    const { run, state } = await startLogin();
+    const { run, state } = await startSignin();
     run.write(`x\ncode#${state}\n`);
     await run.waitForExit(5000);
     const url = addressOf(run.stdout).href;
@@ -404,7 +404,7 @@ describe('fake-claude.sh: auth login, the 2.1.326 style', () => {
   const style = { FAKE_CLAUDE_STYLE: '2.1.326' };
 
   test('web addresses, an empty line and an incomplete line each get their answer and the prompt again', async () => {
-    const { run, state } = await startLogin(style);
+    const { run, state } = await startSignin(style);
     const prompts = () => run.stdout.split(PROMPT).length - 1;
     assert.equal(prompts(), 1);
     run.write('https://claude.ai/oauth/authorize?code=true\n');
@@ -428,7 +428,7 @@ describe('fake-claude.sh: auth login, the 2.1.326 style', () => {
   });
 
   test('Signing in… comes at once, the answer about a second later', async () => {
-    const { run, state } = await startLogin(style);
+    const { run, state } = await startSignin(style);
     const t0 = Date.now();
     run.write(`Good#${state}\n`);
     await run.waitForOutput(SIGNING_IN);
@@ -442,7 +442,7 @@ describe('fake-claude.sh: auth login, the 2.1.326 style', () => {
   });
 
   test('a refused code', async () => {
-    const { run } = await startLogin(style);
+    const { run } = await startSignin(style);
     run.write('Good#FakeState999notthisone0000000000000000000\n');
     assert.equal(await run.waitForExit(5000), 1);
     assert.ok(run.stdout.endsWith(`${PROMPT}${SIGNING_IN}\n`));
@@ -451,7 +451,7 @@ describe('fake-claude.sh: auth login, the 2.1.326 style', () => {
   });
 
   test('a Wrong code with this state is refused', async () => {
-    const { run, state } = await startLogin(style);
+    const { run, state } = await startSignin(style);
     run.write(`Wrong#${state}\n`);
     assert.equal(await run.waitForExit(5000), 1);
     assert.ok(run.stdout.endsWith(`${SIGNING_IN}\n`));
@@ -459,7 +459,7 @@ describe('fake-claude.sh: auth login, the 2.1.326 style', () => {
   });
 
   test('a Held code gets the on-hold line', async () => {
-    const { run, state } = await startLogin(style);
+    const { run, state } = await startSignin(style);
     run.write(`Held#${state}\n`);
     assert.equal(await run.waitForExit(5000), 1);
     assert.ok(run.stdout.endsWith(`${SIGNING_IN}\n`));

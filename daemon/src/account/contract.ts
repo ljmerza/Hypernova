@@ -3,22 +3,22 @@
 
 export type Method = 'subscription' | 'console'
 
-export type LimitWindow = 'five_hour' | 'seven_day' | 'model' | 'credits'
+export type CapKind = 'five_hour' | 'seven_day' | 'model' | 'credits'
 // A limit: label is Claude Code's own words ("session limit", "weekly limit", "Opus limit"); times are epoch ms
-export type Limit = { window: LimitWindow; label: string; resetsAt: number | null; autoResumeAt: number | null; usingCredits: boolean }
+export type Cap = { window: CapKind; label: string; resetsAt: number | null; autoResumeAt: number | null; usingCredits: boolean }
 
-export type AccountState = 'ok' | 'limited' | 'no_credit' | 'logged_out' | 'no_subscription' | 'on_hold' | 'unknown'
-export type AccountReason = 'expired' | 'revoked' | 'not_logged_in' | 'rejected' | 'ended' | 'trial_ended' | 'downgraded' | 'org_disabled' | 'out_of_credits' | 'spend_cap' | 'api_credit'
+export type IdentityState = 'ok' | 'limited' | 'no_credit' | 'logged_out' | 'no_subscription' | 'on_hold' | 'unknown'
+export type IdentityReason = 'expired' | 'revoked' | 'not_logged_in' | 'rejected' | 'ended' | 'trial_ended' | 'downgraded' | 'org_disabled' | 'out_of_credits' | 'spend_cap' | 'api_credit'
 
 // ---- The kept file and every input: today's names and words. A server rolled back reads the file. ----
 
 /** The account record as the state file keeps it (the view without the sign-in, in today's names). */
 export type KeptAccount = {
-  state: AccountState
+  state: IdentityState
   providerId: 'anthropic'            // always
   plan: string | null                // lowercase: "pro", "max", ...
-  limit: Limit | null
-  reason: AccountReason | null
+  limit: Cap | null
+  reason: IdentityReason | null
   text: string | null
   since: number | null               // when this episode began (epoch ms)
   sessionId: string | null
@@ -61,20 +61,20 @@ export type AccountView = {
 export type IdentityMessage = { topic: 'identity.changed'; identity: AccountView }
 export type BackendsMessage = { topic: 'backends.changed'; backends: unknown }
 
-export type ProviderState = 'no_credit' | 'bad_key' | 'limited' | 'down'
-export type ProviderStatus = { state: ProviderState; text: string; since: number; resetsAt: number | null; budget: boolean }
+export type BackendState = 'no_credit' | 'bad_key' | 'limited' | 'down'
+export type BackendStatus = { state: BackendState; text: string; since: number; resetsAt: number | null; budget: boolean }
 
-export type Blocker = {        // an API error, already classified by other code
+export type Obstacle = {        // an API error, already classified by other code
   kind: string | null          // what it does to a session; null: just a notice
   text: string                 // Claude Code's line, cleaned
-  account: { state: AccountState; reason: AccountReason | null; limit: Limit | null } | null
-  provider: ProviderState | null
+  account: { state: IdentityState; reason: IdentityReason | null; limit: Cap | null } | null
+  provider: BackendState | null
   resetsAt: number | null
   check: boolean               // worth asking the status command
   budget?: boolean
 }
-export type Blocked = { kind: string; text: string; resetsAt: number | null; autoResumeAt: number | null }
-export type LimitNotice =      // Claude Code's notices about carrying on after a limit
+export type HoldUp = { kind: string; text: string; resetsAt: number | null; autoResumeAt: number | null }
+export type CapAlert =      // Claude Code's notices about carrying on after a limit
   | { kind: 'armed'; autoResumeAt: number | null; text: string }
   | { kind: 'cancelled'; text: string }
   | { kind: 'off'; why: string; text: string }
@@ -100,7 +100,7 @@ export type AccountHost = {
                                                        // that usage window is used up (shown 100%) until resetsAt
   reviewBlocks(): void                                 // sessions' "blocked" notes are looked at again
   sessions(): { id: string; providerId: string; blocked: unknown; state: string }[]
-  blockSession(id: string, blocked: Blocked, at: number): void
+  blockSession(id: string, blocked: HoldUp, at: number): void
 
   // Providers
   isBuiltIn(providerId: string): boolean               // the person's own Claude login, not another provider
@@ -133,16 +133,16 @@ export type AccountHost = {
 export type AccountHandle = {
   view(): AccountView                                  // a fresh object each call
   usageStale(): boolean
-  sawBlocker(b: Blocker, o: { at: number; sessionId: string | null; providerId: string }): void
+  sawBlocker(b: Obstacle, o: { at: number; sessionId: string | null; providerId: string }): void
   sawReply(providerId: string, at: number, model: string): void
   sawLoginSuccess(at: number): void                    // "Login successful" in a terminal
-  sawLimitNotice(n: LimitNotice, at: number): void
+  sawLimitNotice(n: CapAlert, at: number): void
   sawTrialEnded(at: number, sessionId: string): void
   sawPlan(value: unknown): void                        // from the SDK's account info
-  blockHolds(b: Blocked, providerId: string, at: number, now?: number): boolean
+  blockHolds(b: HoldUp, providerId: string, at: number, now?: number): boolean
   keyRefused(id: string, text: string, at?: number): void
   clearProvider(id: string): void
-  providerStatus(id: string): ProviderStatus | null
+  providerStatus(id: string): BackendStatus | null
   providerDeleted(id: string, at?: number): void
   check(afterSignIn?: boolean): Promise<AccountView>
   applyCheckResult(r: StatusResult | null, afterSignIn: boolean, now?: number): void

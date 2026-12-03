@@ -97,7 +97,7 @@ export function lookAhead(srv: Server, aheadMs: number): void {
   const realNow = Date.now
   Date.now = () => realNow() + aheadMs
   try {
-    srv.agents.pollAgents()
+    srv.agents.pollWorkers()
   } finally {
     Date.now = realNow
   }
@@ -119,7 +119,7 @@ export function appendLines(path: string, lines: Line[]): void {
   appendFileSync(path, lines.map((l) => JSON.stringify(l) + '\n').join(''))
 }
 
-export function writeJson(path: string, value: unknown): void {
+export function storeJson(path: string, value: unknown): void {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, JSON.stringify(value, null, 2))
 }
@@ -133,7 +133,7 @@ export function touch(path: string): void {
 // ---------------------------------------------------------------------------------------------------------------
 // Task notifications
 
-export type Note = {
+export type TaskPing = {
   taskId: string
   toolUseId?: string
   outputFile?: string
@@ -145,7 +145,7 @@ export type Note = {
 }
 
 /** A `<task-notification>` block, its tags in Claude Code's order. */
-export function taskNote(n: Note): string {
+export function taskNote(n: TaskPing): string {
   const parts = ['<task-notification>', `<task-id>${n.taskId}</task-id>`]
   if (n.toolUseId) parts.push(`<tool-use-id>${n.toolUseId}</tool-use-id>`)
   if (n.outputFile) parts.push(`<output-file>${n.outputFile}</output-file>`)
@@ -211,7 +211,7 @@ export type Sess = {
 }
 
 /** A fresh session id with its paths under the scratch folder (nothing written yet). */
-export function newSession(srv: Server, name: string, clk: Clock): Sess {
+export function newChat(srv: Server, name: string, clk: Clock): Sess {
   const id = randomUUID()
   const cwd = join(srv.root, 'repos', name) // never created: the server only needs the path
   const project = join(srv.claude, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'))
@@ -225,8 +225,8 @@ export function newSession(srv: Server, name: string, clk: Clock): Sess {
 /** Makes the session known, as the server does when it finds one: its record, then its transcript read once. */
 export function openSession(s: Sess) {
   touch(s.transcript)
-  const r = s.srv.hub.upsertSession(s.id, { workFolder: s.cwd, transcriptPath: s.transcript, startedIn: 'tty', condition: 'busy' })
-  s.srv.hub.ensureParsed(r)
+  const r = s.srv.hub.upsertChat(s.id, { workFolder: s.cwd, transcriptPath: s.transcript, startedIn: 'tty', condition: 'busy' })
+  s.srv.hub.readerFor(r)
   return r
 }
 
@@ -319,18 +319,18 @@ export function subagent(s: Sess, o: { description: string; type?: string; dir?:
 }
 
 /** The agent's meta file: agentType and description from [a], plus [extra]. */
-export function writeMeta(a: Sub, extra: Record<string, unknown> = {}): void {
-  writeJson(a.metaPath, { agentType: a.type, description: a.description, ...extra })
+export function storeMeta(a: Sub, extra: Record<string, unknown> = {}): void {
+  storeJson(a.metaPath, { agentType: a.type, description: a.description, ...extra })
 }
 
-export type Usage = { input_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number; output_tokens: number }
+export type TokenUse = { input_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number; output_tokens: number }
 
 export type AgentLog = {
   prompt(text: string): void
   /** One line of a reply: one content block, logged under the reply's message id. */
-  block(msgId: string, block: Line, o?: { usage?: Usage; stop?: string | null; top?: Line }): void
-  say(text: string, o?: { usage?: Usage; stop?: string | null }): void
-  bash(command: string, o?: { description?: string; background?: boolean; usage?: Usage }): string
+  block(msgId: string, block: Line, o?: { usage?: TokenUse; stop?: string | null; top?: Line }): void
+  say(text: string, o?: { usage?: TokenUse; stop?: string | null }): void
+  bash(command: string, o?: { description?: string; background?: boolean; usage?: TokenUse }): string
   result(toolUseId: string, content: unknown, structured?: unknown): void
   /** A background command's call and its launch result; returns the call id and the command's id. */
   backgroundBash(command: string, description: string): { callId: string; shellId: string; outputFile: string }
@@ -401,7 +401,7 @@ export function hookBody(s: Sess, event: string, fields: Record<string, unknown>
 
 /** Calls the server's hook handler as Claude Code would, for every hook but PermissionRequest. */
 export function hook(s: Sess, event: string, fields: Record<string, unknown> = {}): Promise<object> {
-  return s.srv.hooks.handleHook(hookBody(s, event, fields), {} as never, {} as never)
+  return s.srv.hooks.onHookCall(hookBody(s, event, fields), {} as never, {} as never)
 }
 
 /** A hook from agent [a] (its agent_id and agent_type set). */
@@ -412,11 +412,11 @@ export function agentHook(a: Sub, event: string, fields: Record<string, unknown>
 // ---------------------------------------------------------------------------------------------------------------
 // A listening client
 
-export type Client = { got: any[]; stop(): void }
+export type Subscriber = { got: any[]; stop(): void }
 
-export function listen(hub: Hub): Client {
+export function listen(hub: Hub): Subscriber {
   const got: any[] = []
-  const stop = hub.addClient({ send: (text: string) => void got.push(JSON.parse(text)) })
+  const stop = hub.joinClient({ send: (text: string) => void got.push(JSON.parse(text)) })
   return { got, stop }
 }
 
@@ -439,32 +439,32 @@ export { delay }
 // Board and record lookups
 
 export function agentOn(s: Sess, agentId: string) {
-  return s.srv.agents.listAgents(s.id).workers.find((x) => x.ref === agentId)
+  return s.srv.agents.listWorkers(s.id).workers.find((x) => x.ref === agentId)
 }
 
 export function workflowOn(s: Sess, runId: string) {
-  return s.srv.agents.listAgents(s.id).pipelines.find((x) => x.ref === runId)
+  return s.srv.agents.listWorkers(s.id).pipelines.find((x) => x.ref === runId)
 }
 
 /** A background command on the session's board (`processes`), by its task id or, failing that, its call id. */
 export function processOn(s: Sess, shellId: string, callId?: string) {
-  const all = s.srv.agents.listAgents(s.id).processes
+  const all = s.srv.agents.listWorkers(s.id).processes
   return all.find((x) => x.ref === shellId) ?? (callId ? all.find((x) => x.callRef === callId) : undefined)
 }
 
 /** The session's count of running agents, as its record says. */
 export function count(s: Sess): number {
-  return s.srv.hub.getSession(s.id)!.busyWorkerCount
+  return s.srv.hub.getChat(s.id)!.busyWorkerCount
 }
 
 /** The main transcript's chat row for a tool call, if it is one. */
 export function row(s: Sess, toolUseId: string) {
-  const ev = s.srv.hub.getSession(s.id)?.parse?.byId.get(toolUseId)
+  const ev = s.srv.hub.getChat(s.id)?.parse?.byId.get(toolUseId)
   return ev && ev.kind === 'tool' ? ev : undefined
 }
 
 export function rawRow(s: Sess, id: string) {
-  return s.srv.hub.getSession(s.id)?.parse?.byId.get(id)
+  return s.srv.hub.getChat(s.id)?.parse?.byId.get(id)
 }
 
 /** The lines of daemon.log that hold every one of [parts]. */

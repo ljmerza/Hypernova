@@ -3,9 +3,9 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { openRegistry } from '../../../src/hub/registry/registry.ts'
-import { makeFake, entry, type Fake, type FakeOptions } from './helpers.ts'
+import { makeFake, entry, type Double, type FakeOptions } from './helpers.ts'
 
-let fakes: Fake[] = []
+let fakes: Double[] = []
 const fake = (o: FakeOptions = {}) => {
   const f = makeFake(o)
   fakes.push(f)
@@ -20,10 +20,10 @@ const JOB = { id: 'j1', sessionId: 's1', cwd: '/w', state: 'working', startedAt:
 const STATE = { job: 'j1', state: 'working', sessionId: 's1', prs: [{ n: 7 }] }
 
 /** Every upsert that carries `reviewPrCount`, for [id]. */
-const reviewUpserts = (h: Fake, id = 's1') => h.upserts(id).filter((p) => 'reviewPrCount' in p)
+const reviewUpserts = (h: Double, id = 's1') => h.upserts(id).filter((p) => 'reviewPrCount' in p)
 
 /** A job listed, then its process registered as Claude Code writes it, polled. */
-function jobWithProcess(o: FakeOptions, status: unknown, before?: (h: Fake) => void) {
+function jobWithProcess(o: FakeOptions, status: unknown, before?: (h: Double) => void) {
   const h = fake(o)
   before?.(h)
   h.writeJobState('j1', STATE)

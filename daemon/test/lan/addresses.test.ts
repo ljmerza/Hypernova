@@ -155,7 +155,7 @@ describe('§2 lanAddresses', () => {
       lo: [entry('127.0.0.1', true), entry('::1', true)],
       eth0: [entry('10.0.0.5', true), entry('fd00::5', true), entry('192.168.1.23')],
     }
-    assert.deepEqual(lan.lanAddresses(ifaces), ['192.168.1.23'])
+    assert.deepEqual(lan.localnetAddresses(ifaces), ['192.168.1.23'])
   })
 
   test('container bridges and VM networks (docker0, br-<hex>, virbr0) are left out though private; the Wi-Fi beside them is kept', () => {
@@ -166,14 +166,14 @@ describe('§2 lanAddresses', () => {
       wlan0: [entry('192.168.1.23')],
       eth0: [entry('10.0.0.7')],
     }
-    assert.deepEqual(lan.lanAddresses(ifaces), ['192.168.1.23', '10.0.0.7'])
+    assert.deepEqual(lan.localnetAddresses(ifaces), ['192.168.1.23', '10.0.0.7'])
   })
 
   test('every virtual interface name, in any case, is left out', () => {
     for (const name of VIRTUAL_NAMES) {
       for (const n of [name, name.toUpperCase(), name[0]!.toUpperCase() + name.slice(1)]) {
         const ifaces: Ifaces = { [n]: [entry('192.168.50.2'), entry('fd00:1::2')], en0: [entry('10.1.1.2')] }
-        assert.deepEqual(lan.lanAddresses(ifaces), ['10.1.1.2'], `interface ${n}`)
+        assert.deepEqual(lan.localnetAddresses(ifaces), ['10.1.1.2'], `interface ${n}`)
       }
     }
   })
@@ -194,14 +194,14 @@ describe('§2 lanAddresses', () => {
         entry('192.168.0.9'),
       ],
     }
-    assert.deepEqual(lan.lanAddresses(ifaces), ['10.1.2.3', '172.16.5.4', '172.31.0.2', '192.168.0.9'])
+    assert.deepEqual(lan.localnetAddresses(ifaces), ['10.1.2.3', '172.16.5.4', '172.31.0.2', '192.168.0.9'])
   })
 
   test('IPv6: only unique local, with the %zone removed; never ::1, link-local or global', () => {
     const ifaces: Ifaces = {
       eth0: [entry('::1'), entry('fe80::1%eth0'), entry('fe80::2'), entry('2001:db8::1'), entry('2606:4700::1'), entry('fd12:3456::5%eth0'), entry('fc00::7')],
     }
-    assert.deepEqual(lan.lanAddresses(ifaces), ['fd12:3456::5', 'fc00::7'])
+    assert.deepEqual(lan.localnetAddresses(ifaces), ['fd12:3456::5', 'fc00::7'])
   })
 
   test('the Tailscale range fd7a:115c:a1e0::/48 is left out however written, even on an ordinary interface; just outside it is kept', () => {
@@ -218,7 +218,7 @@ describe('§2 lanAddresses', () => {
         entry('fd7a:115d:a1e0::1'),
       ],
     }
-    assert.deepEqual(lan.lanAddresses(ifaces), ['fd7a:115c:a1df:ffff::1', 'fd7a:115c:a1e1::1', 'fd7a:115d:a1e0::1'])
+    assert.deepEqual(lan.localnetAddresses(ifaces), ['fd7a:115c:a1df:ffff::1', 'fd7a:115c:a1e1::1', 'fd7a:115d:a1e0::1'])
   })
 
   test('entries that are not addresses are left out without an error', () => {
@@ -234,7 +234,7 @@ describe('§2 lanAddresses', () => {
     ] as unknown as NetworkInterfaceInfo[]
     const ifaces: Ifaces = { eth0: junk, eth1: undefined, wlan0: [entry('192.168.4.4')] }
     let got: string[] = []
-    assert.doesNotThrow(() => (got = lan.lanAddresses(ifaces)))
+    assert.doesNotThrow(() => (got = lan.localnetAddresses(ifaces)))
     assert.deepEqual(got, ['192.168.4.4'])
   })
 
@@ -244,11 +244,11 @@ describe('§2 lanAddresses', () => {
       wlan0: [entry('10.0.0.2'), entry('fd00::2'), entry('192.168.1.5'), entry('fd00::1%wlan0')],
       en5: [entry('172.20.0.3'), entry('fd00::2')],
     }
-    assert.deepEqual(lan.lanAddresses(ifaces), ['192.168.1.5', '10.0.0.2', '172.20.0.3', 'fd00::1', 'fd00::2'])
+    assert.deepEqual(lan.localnetAddresses(ifaces), ['192.168.1.5', '10.0.0.2', '172.20.0.3', 'fd00::1', 'fd00::2'])
   })
 
   test('with no argument it reads this computer, and what it returns follows the same rules', () => {
-    const got = lan.lanAddresses()
+    const got = lan.localnetAddresses()
     assert.ok(Array.isArray(got))
     assert.equal(new Set(got).size, got.length, 'no address twice')
     let seenV6 = false
@@ -275,15 +275,15 @@ describe('§2 advertisedAddresses', () => {
   }
 
   test('behind WSL’s NAT: [] whatever the interfaces', () => {
-    assert.deepEqual(lan.advertisedAddresses(ifaces, true), [])
-    assert.deepEqual(lan.advertisedAddresses({ eth0: [entry('192.168.1.2')] }, true), [])
-    assert.deepEqual(lan.advertisedAddresses({ eth0: [entry('10.0.0.2')] }, true), [])
+    assert.deepEqual(lan.offeredAddresses(ifaces, true), [])
+    assert.deepEqual(lan.offeredAddresses({ eth0: [entry('192.168.1.2')] }, true), [])
+    assert.deepEqual(lan.offeredAddresses({ eth0: [entry('10.0.0.2')] }, true), [])
   })
 
   test('not behind WSL’s NAT: exactly lanAddresses(ifaces)', () => {
-    assert.deepEqual(lan.advertisedAddresses(ifaces, false), lan.lanAddresses(ifaces))
-    assert.deepEqual(lan.advertisedAddresses(ifaces, false), ['172.24.80.5', '192.168.1.40', '10.0.0.40', 'fd00:abcd::5'])
-    assert.deepEqual(lan.advertisedAddresses({}, false), [])
+    assert.deepEqual(lan.offeredAddresses(ifaces, false), lan.localnetAddresses(ifaces))
+    assert.deepEqual(lan.offeredAddresses(ifaces, false), ['172.24.80.5', '192.168.1.40', '10.0.0.40', 'fd00:abcd::5'])
+    assert.deepEqual(lan.offeredAddresses({}, false), [])
   })
 })
 

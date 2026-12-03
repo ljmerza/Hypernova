@@ -7,7 +7,7 @@
 import './sandbox.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { AccountReason, AccountState, Blocker, Limit } from '../../src/account/contract.ts'
+import type { IdentityReason, IdentityState, Obstacle, Cap } from '../../src/account/contract.ts'
 import { openAccount } from '../../src/account/core.ts'
 import { makeHost, waitFor } from './host.ts'
 import { FAST, H, rejects, signedOut, waitForCode } from './signin-helpers.ts'
@@ -52,9 +52,9 @@ test('the key lists written here are the protocol examples\' shapes', () => {
   assert.equal(shapePaths(REST_ACCOUNT_CHECK_IDENTITY).length, 11)
 })
 
-const fiveHour = (resetsAt: number | null): Limit => ({ window: 'five_hour', label: 'session limit', resetsAt, autoResumeAt: null, usingCredits: false })
-const limited = (limit: Limit): Blocker => ({ kind: 'limit', text: 'You’ve hit your session limit · resets 2am', account: { state: 'limited', reason: null, limit }, provider: null, resetsAt: limit.resetsAt, check: false })
-const loggedOut: Blocker = { kind: 'logged_out', text: 'Please run /login', account: { state: 'logged_out', reason: 'expired', limit: null }, provider: null, resetsAt: null, check: false }
+const fiveHour = (resetsAt: number | null): Cap => ({ window: 'five_hour', label: 'session limit', resetsAt, autoResumeAt: null, usingCredits: false })
+const limited = (limit: Cap): Obstacle => ({ kind: 'limit', text: 'You’ve hit your session limit · resets 2am', account: { state: 'limited', reason: null, limit }, provider: null, resetsAt: limit.resetsAt, check: false })
+const loggedOut: Obstacle = { kind: 'logged_out', text: 'Please run /login', account: { state: 'logged_out', reason: 'expired', limit: null }, provider: null, resetsAt: null, check: false }
 
 // ---- the fixtures ----
 
@@ -333,7 +333,7 @@ test('the view of every sign-in word, through the fake', async () => {
 
 test('Change 7: a blocker\'s state and reasons show the new words; the file holds today\'s', () => {
   const now = Date.now()
-  const cases: [AccountState, AccountReason | null, string, string | null][] = [
+  const cases: [IdentityState, IdentityReason | null, string, string | null][] = [
     ['unknown', null, 'unclear', null],
     ['on_hold', 'org_disabled', 'paused_now', 'org_blocked'],
     ['no_credit', 'out_of_credits', 'credit_out', 'credit_spent'],
@@ -343,7 +343,7 @@ test('Change 7: a blocker\'s state and reasons show the new words; the file hold
   for (const [state, reason, condition, cause] of cases) {
     const t = makeHost({ noClaude: true })
     const a = openAccount(t.host)
-    const b: Blocker = { kind: state, text: `Claude says ${state}`, account: { state, reason, limit: null }, provider: null, resetsAt: null, check: false }
+    const b: Obstacle = { kind: state, text: `Claude says ${state}`, account: { state, reason, limit: null }, provider: null, resetsAt: null, check: false }
     a.sawBlocker(b, { at: now - S, sessionId: 's1', providerId: 'anthropic' })
     const what = `${state} ${reason}`
     assert.equal(a.view().condition, condition, what)
@@ -393,7 +393,7 @@ test('change 8: a model limit reaches the wire with bucket llm_window; the file 
   const now = Date.now()
   const t = makeHost({ noClaude: true })
   const a = openAccount(t.host)
-  const opus: Limit = { window: 'model', label: 'Opus limit', resetsAt: now + H, autoResumeAt: null, usingCredits: false }
+  const opus: Cap = { window: 'model', label: 'Opus limit', resetsAt: now + H, autoResumeAt: null, usingCredits: false }
   a.sawBlocker(limited(opus), { at: now - S, sessionId: 's1', providerId: 'anthropic' })
   assert.equal(a.view().condition, 'capped')
   assert.equal(a.view().cap!.bucket, 'llm_window')

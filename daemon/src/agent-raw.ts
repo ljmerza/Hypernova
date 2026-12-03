@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { guardOf, shownValue, claudeFile, CLAUDE_SCOPES } from './agent-env.ts'
 import { isTable } from './agent-settings.ts'
-import { backupDir, jsonMembers, jsonValueEnd, pruneBackups, readCurrent, sha256, skipJsonSpace, textOf, writeAtomic, writeBackup, loosens } from './agent-settings-edit.ts'
+import { backupDir, jsonMembers, jsonValueEnd, pruneBackups, readCurrent, contentHash, skipJsonSpace, textOf, writeAtomic, writeBackup, loosens } from './agent-settings-edit.ts'
 import { McpRefused, serial } from './mcp-edit.ts'
 import { maskArgs, maskText, secretName } from './mcp-view.ts'
 import { CLAUDE_DIR, log } from './util.ts'
@@ -275,7 +275,7 @@ export const PLAIN_KEYS = new Set([
 
 /** Keys that would switch a permission check off for good, wherever they sit. What a phone can't set. */
 const REFUSED_KEY = /dangerous|^skipAutoPermissionPrompt$/i
-const MODES = new Set(['plan', 'default', 'manual', 'dontAsk', 'acceptEdits', 'auto'])
+const PERMISSION_LEVELS = new Set(['plan', 'default', 'manual', 'dontAsk', 'acceptEdits', 'auto'])
 
 export type Change = { path: string; take: 'refused' | 'check' | 'plain'; now: string }
 
@@ -339,7 +339,7 @@ function permissionChanges(a: Record<string, unknown>, b: Record<string, unknown
     if (k === 'defaultMode') {
       const to = b[k]
       if (to === undefined) add(['permissions', k], 'plain', to)
-      else if (typeof to !== 'string' || !MODES.has(to)) add(['permissions', k], 'refused', to)
+      else if (typeof to !== 'string' || !PERMISSION_LEVELS.has(to)) add(['permissions', k], 'refused', to)
       else {
         const from = a[k]
         const was = from === undefined ? ({ field: k, condition: 'unset' } as const) : typeof from === 'string' ? ({ field: k, condition: 'applied', setTo: from } as const) : ({ field: k, condition: 'unrecognised' } as const)
@@ -388,12 +388,12 @@ function current(file: string) {
 }
 
 export type RawUndo = { reach: string; directory: string | null; needsCheck: boolean }
-type Last = { file: string; scope: Scope; folderPath: string | null; wrote: string | null; backup: string | null }
+type PriorWrite = { file: string; scope: Scope; folderPath: string | null; wrote: string | null; backup: string | null }
 const lastFile = () => join(backupDir(), 'raw-last-claude.json')
-function readLast(): Last | null {
+function readLast(): PriorWrite | null {
   try {
     const l = JSON.parse(readFileSync(lastFile(), 'utf8'))
-    return isTable(l) && typeof l.file === 'string' ? (l as unknown as Last) : null
+    return isTable(l) && typeof l.file === 'string' ? (l as unknown as PriorWrite) : null
   } catch {
     return null
   }
@@ -471,11 +471,11 @@ export function rawSave(body: Record<string, unknown>, folder: string, dir: stri
       if (e instanceof McpRefused) throw e
       throw new McpRefused(500, 'write_failed', 'That couldn’t be written. Nothing changed.')
     }
-    const hash = sha256(text)
+    const hash = contentHash(text)
     try {
       mkdirSync(backupDir(), { recursive: true, mode: 0o700 })
       const tmp = `${lastFile()}.${randomBytes(6).toString('hex')}`
-      writeFileSync(tmp, JSON.stringify({ file, scope, folderPath: scope === 'user' ? null : folder, wrote: hash, backup } satisfies Last), { mode: 0o600 })
+      writeFileSync(tmp, JSON.stringify({ file, scope, folderPath: scope === 'user' ? null : folder, wrote: hash, backup } satisfies PriorWrite), { mode: 0o600 })
       renameSync(tmp, lastFile())
       pruneBackups('claude')
     } catch {}
@@ -502,7 +502,7 @@ export function rawUndo(body: Record<string, unknown>) {
     let hash: string | null = null
     if (!bytes) rmSync(file, { force: true })
     else {
-      hash = sha256(bytes)
+      hash = contentHash(bytes)
       writeAtomic(file, bytes, cur?.stat ?? null, () => {
         if ((readCurrent(file)?.hash ?? null) !== wrote) refuse(409, 'file_changed', 'That file changed on the server just now. Nothing was written.')
       })

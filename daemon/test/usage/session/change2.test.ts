@@ -3,10 +3,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { callCost, contextWindow, modelInfo } from '../../../src/usage/session/prices.ts'
+import { turnCost, contextSize, llmInfo } from '../../../src/usage/session/prices.ts'
 import { openSessionUsage } from '../../../src/usage/session/session.ts'
 import type { SessionRef } from '../../../src/usage/session/contract.ts'
-import { append, assistant, compaction, fakeHost, layout, prompt, setMtime, writeStatus } from './helpers.ts'
+import { append, replyLine, compaction, fakeHost, layout, prompt, setMtime, writeStatus } from './helpers.ts'
 
 const MB = 1024 * 1024
 const HOUR = 3600_000
@@ -19,7 +19,7 @@ function status(folder: string, id: string, model: string, window: number, mtime
 /** A session `id` in `l`'s project folder whose only reply is `model` with prompt `used`. */
 function session(l: ReturnType<typeof layout>, id: string, model: string, used: number, asked: string | null = null): SessionRef {
   const transcript = path.join(l.project, id + '.jsonl')
-  fs.writeFileSync(transcript, prompt() + assistant('m_' + id, model, { input_tokens: used }))
+  fs.writeFileSync(transcript, prompt() + replyLine('m_' + id, model, { input_tokens: used }))
   return { id, transcriptPath: transcript, providerId: 'anthropic', model: asked }
 }
 
@@ -31,19 +31,19 @@ function ctx(c: { bucket: number; percentUsed: number; precise: boolean } | null
 // 1. The table.
 
 test('change 2, table: Fable 5.2 has a name and a window but no price', () => {
-  const info = modelInfo('claude-fable-5-2')
+  const info = llmInfo('claude-fable-5-2')
   assert.equal(info?.name, 'Fable 5.2')
   assert.equal(info?.window, 1_000_000)
   assert.equal(info?.price, null)
-  assert.equal(modelInfo('claude-fable-5-1')?.name, 'Fable 5.1')
-  assert.equal(modelInfo('claude-fable-5')?.name, 'Fable 5')
-  assert.equal(contextWindow('claude-fable-5-2', 150_000, null), 1_000_000)
-  assert.equal(callCost('claude-fable-5-2', { input_tokens: 1000 }), null)
+  assert.equal(llmInfo('claude-fable-5-1')?.name, 'Fable 5.1')
+  assert.equal(llmInfo('claude-fable-5')?.name, 'Fable 5')
+  assert.equal(contextSize('claude-fable-5-2', 150_000, null), 1_000_000)
+  assert.equal(turnCost('claude-fable-5-2', { input_tokens: 1000 }), null)
 })
 
 test('change 2, table: a Fable 5.2 session on the subscription, nothing priced', (t) => {
   const l = layout(t)
-  append(l.transcript, prompt() + assistant('m1', 'claude-fable-5-2', { input_tokens: 150_000, output_tokens: 10 }))
+  append(l.transcript, prompt() + replyLine('m1', 'claude-fable-5-2', { input_tokens: 150_000, output_tokens: 10 }))
   const r = openSessionUsage(fakeHost(l.statusFolder)).sessionUsage(l.rec)
   assert.equal(r.llm, 'claude-fable-5-2')
   assert.equal(r.modelCaption, 'Fable 5.2')
@@ -326,11 +326,11 @@ function filler(n: number): string {
 
 function longTranscript(l: ReturnType<typeof layout>): void {
   fs.writeFileSync(l.transcript, prompt() +
-    assistant('msg_early', 'claude-sonnet-4-5', { input_tokens: 1000, output_tokens: 10 }) +
+    replyLine('msg_early', 'claude-sonnet-4-5', { input_tokens: 1000, output_tokens: 10 }) +
     filler(100) + // ~10 MB
-    assistant('msg_mid', 'claude-sonnet-4-5', { input_tokens: 2000, output_tokens: 20 }) +
+    replyLine('msg_mid', 'claude-sonnet-4-5', { input_tokens: 2000, output_tokens: 20 }) +
     filler(150) + // ~15 MB
-    assistant('msg_last', 'claude-opus-5-5', { input_tokens: 3, output_tokens: 30, cache_read_input_tokens: 123_000, cache_creation_input_tokens: 453 }))
+    replyLine('msg_last', 'claude-opus-5-5', { input_tokens: 3, output_tokens: 30, cache_read_input_tokens: 123_000, cache_creation_input_tokens: 453 }))
   assert.ok(fs.statSync(l.transcript).size > 2 * 8 * MB)
 }
 
@@ -357,7 +357,7 @@ test('change 2, first look: a compaction after the last reply empties the contex
 
 test('change 2, first look: no reply in the end: no context, the model read so far', (t) => {
   const l = layout(t)
-  fs.writeFileSync(l.transcript, prompt() + assistant('msg_early', 'claude-sonnet-4-5', { input_tokens: 1000 }) + filler(200))
+  fs.writeFileSync(l.transcript, prompt() + replyLine('msg_early', 'claude-sonnet-4-5', { input_tokens: 1000 }) + filler(200))
   const r = openSessionUsage(fakeHost(l.statusFolder)).sessionUsage(l.rec)
   assert.equal(r.windowTokens, null)
   assert.equal(r.llm, 'claude-sonnet-4-5')
@@ -367,12 +367,12 @@ test('change 2, first look: a reply appended while catching up shows; once caugh
   const l = layout(t)
   longTranscript(l)
   const agent = path.join(l.subagents, 'agent-a0123456789abcdef.jsonl')
-  append(agent, assistant('msg_g', 'claude-haiku-4-5-20251001', { input_tokens: 1000, output_tokens: 1000 }, { isSidechain: true }))
+  append(agent, replyLine('msg_g', 'claude-haiku-4-5-20251001', { input_tokens: 1000, output_tokens: 1000 }, { isSidechain: true }))
   const u = openSessionUsage(fakeHost(l.statusFolder))
   let r = u.sessionUsage(l.rec)
   assert.equal(r.windowTokens?.consumed, 123_456)
 
-  append(l.transcript, assistant('msg_new', 'claude-haiku-4-5-20251001', { input_tokens: 7, cache_read_input_tokens: 50_000 }))
+  append(l.transcript, replyLine('msg_new', 'claude-haiku-4-5-20251001', { input_tokens: 7, cache_read_input_tokens: 50_000 }))
   r = u.sessionUsage(l.rec)
   assert.equal(r.llm, 'claude-haiku-4-5-20251001')
   assert.deepEqual(r.windowTokens, { consumed: 50_007, bucket: 200_000, percentUsed: 25, precise: false })

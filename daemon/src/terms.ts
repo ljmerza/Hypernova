@@ -9,60 +9,60 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { WebSocket } from 'ws'
 import { dbg, dbgProc, debugOn, exitOf } from './debug-log.ts'
-import { CLAUDE_DIR, HOME, SUPPORT, findClaude, log } from './util.ts'
-import { getManaged, getProvider, isClaudeEffort, isSdk, isSubscription, providerEnv, saveManaged, settings, saveSettings, useProvider } from './store.ts'
+import { CLAUDE_DIR, HOME, STATE_DIR, locateClaude, log } from './util.ts'
+import { managedFor, getBackend, isClaudeEffort, runsInSdk, paysByPlan, providerEnv, storeManaged, settings, storeSettings, useBackend } from './store.ts'
 import * as hub from './hub.ts'
 import { undelete } from './deleted.ts'
 import { linkCleared } from './cleared.ts'
 import { moveHeld } from './held.ts'
 import { rulesInEffect } from './permission-rules.ts'
 import { whyFromRules } from './why.ts'
-import { maskSecrets, promptTitle, typedCommand } from './normalize.ts'
+import { hideSecrets, titleFromPrompt, typedShortcut } from './normalize.ts'
 import { mcpOwnMenu } from './mcp-screen.ts'
 import { trialEnded } from './blockers.ts'
-import { noteTrialEnded } from './account.ts'
-import { fromBeforeBoot } from './reboot.ts'
-import { menuOf } from './term-link.ts'
-import { CodexError, codexBinary, codexSocketPath, getThread, rpc } from './codex-link.ts'
-import { isHiddenCwd } from './term/hidden.ts'
-import { MACHINE, has, unavailable } from './platform.ts'
+import { noteTrialOver } from './account.ts'
+import { predatesBoot } from './reboot.ts'
+import { dialogOf } from './term-link.ts'
+import { CodexError, codexExecutable, codexPipe, codexRecordOf, rpc } from './codex-link.ts'
+import { concealedCwd } from './term/hidden.ts'
+import { MACHINE, has, missingError } from './platform.ts'
 import { openHolders, type PhoneSocket, type SessionTerm } from './terms/holders/holders.ts'
 import { openWindows } from './terms/window/window.ts'
 import { openSessions, type LiveSession, type Managed } from './terms/sessions/sessions.ts'
 import { noteScreen } from './spinner-link.ts'
 
-export type { Typed, LoginMethod } from './terms/holders/holders.ts'
+export type { KeysSent as Typed, LoginMethod } from './terms/holders/holders.ts'
 /** What a session's record says of its shared terminal (hub.ts sends it as `term`). */
-export type TermView = SessionTerm
+export type TtyView = SessionTerm
 
 const holders = openHolders({
   claudeDir: () => CLAUDE_DIR,
   homeDir: () => HOME,
-  findClaude: () => findClaude(),
+  findClaude: () => locateClaude(),
   machineWord: () => MACHINE,
   terminalApp: () => settings.terminalApp ?? null,
   setTerminalApp: (app) => {
     settings.terminalApp = app
-    saveSettings()
+    storeSettings()
   },
-  fromBeforeBoot: (at) => fromBeforeBoot(at),
-  isHidden: (cwd) => isHiddenCwd(cwd),
-  defaultProviderEnv: () => providerEnv(getProvider(null)),
+  fromBeforeBoot: (at) => predatesBoot(at),
+  isHidden: (cwd) => concealedCwd(cwd),
+  defaultProviderEnv: () => providerEnv(getBackend(null)),
   loadPty: () => import('node-pty'),
-  getSession: (id) => hub.getSession(id) as any,
-  listSessions: () => hub.listSessionRecs() as any,
-  upsertSession: (id, patch) => hub.upsertSession(id, patch as any) as any,
-  isSdk: (id) => isSdk(id),
+  getSession: (id) => hub.getChat(id) as any,
+  listSessions: () => hub.listChatRecs() as any,
+  upsertSession: (id, patch) => hub.upsertChat(id, patch as any) as any,
+  isSdk: (id) => runsInSdk(id),
   linkCleared: (from, to) => linkCleared(from, to),
   moveHeld: (from, to) => moveHeld(from, to),
   carryClearedTitle: (from, to) => hub.carryClearedTitle(from, to),
-  codexBinary: () => codexBinary().path ?? null,
-  codexSocket: () => codexSocketPath() ?? null,
+  codexBinary: () => codexExecutable().path ?? null,
+  codexSocket: () => codexPipe() ?? null,
   codexReady: async () => {
     await rpc()
   },
   codexThread: (id) => {
-    const t = getThread(id)
+    const t = codexRecordOf(id)
     return t ? { cwd: t.cwd, started: !!t.started } : null
   },
   codexError: (status, code, message) => new CodexError(status, code, message),
@@ -72,13 +72,13 @@ const holders = openHolders({
 })
 
 const windows = openWindows({
-  supportDir: SUPPORT,
+  supportDir: STATE_DIR,
   nodePath: process.execPath,
   hnScript: join(dirname(fileURLToPath(import.meta.url)), 'termkeep', 'hn.ts'),
   env: process.env,
-  findClaude: () => findClaude(),
+  findClaude: () => locateClaude(),
   canOpenWindows: () => has('openWindow'),
-  unavailable: () => unavailable('openWindow'),
+  unavailable: () => missingError('openWindow'),
   terminalApp: () => settings.terminalApp ?? null,
   holder: (id) => {
     const t = holders.info(id)
@@ -108,29 +108,29 @@ const sessions = openSessions({
       return text
     },
   },
-  getSession: (id) => hub.getSession(id) as LiveSession | undefined,
-  listSessions: () => hub.listSessionRecs() as LiveSession[],
-  upsertSession: (id, patch) => hub.upsertSession(id, patch as any) as LiveSession,
-  ensureParsed: (s) => void hub.ensureParsed(s as any),
+  getSession: (id) => hub.getChat(id) as LiveSession | undefined,
+  listSessions: () => hub.listChatRecs() as LiveSession[],
+  upsertSession: (id, patch) => hub.upsertChat(id, patch as any) as LiveSession,
+  ensureParsed: (s) => void hub.readerFor(s as any),
   pendingApprovals: (s) => hub.view(s as any).openPermitRefs.length,
-  isCodex: (s) => hub.isCodexRec(s as any),
+  isCodex: (s) => hub.isCodexChat(s as any),
   agentJobOf: (id) => hub.agentJobOf(id),
   sessionOfAgentJob: (job) => hub.sessionOfAgentJob(job),
   agentJobState: (job) => hub.agentJobState(job),
   noteAgentJob: (id, job) => hub.noteAgentJob(id, job),
   claudeAgentsOn: () => settings.claudeAgents === true,
-  notePaste: (term, client, text) => hub.notePaste(term, client, text),
-  forgetPaste: (term, client, ms) => hub.forgetPaste(term, client, ms),
+  notePaste: (term, client, text) => hub.rememberPaste(term, client, text),
+  forgetPaste: (term, client, ms) => hub.dropPaste(term, client, ms),
   keepTyped: (term, client, ms) => hub.keepTyped(term, client, ms),
-  typedCommand: (text) => typedCommand(text, () => null),
-  promptTitle: (prompt) => promptTitle(prompt),
+  typedCommand: (text) => typedShortcut(text, () => null),
+  promptTitle: (prompt) => titleFromPrompt(prompt),
   // A person's own /mcp (its list, a server's page, its tools) isn't a menu for the phones: it's not a question Claude asks, and a
   // page prints a server's whole command line.
   readMenu: (lines) => {
-    const m = menuOf(lines)
+    const m = dialogOf(lines)
     return mcpOwnMenu(m, lines) ? null : (m as any)
   },
-  maskText: (text) => maskSecrets(text),
+  maskText: (text) => hideSecrets(text),
   noteScreenTokens: (id, tokens, seconds) => hub.noteScreenTokens(id, tokens, seconds),
   noteDialogOnScreen: (id, dialog) => hub.noteDialogOnScreen(id, dialog),
   noteTermDialog: (id, dialog, card) => hub.noteTermDialog(id, dialog, card),
@@ -143,9 +143,9 @@ const sessions = openSessions({
     }
   },
   trialEnded: (title) => !!title && trialEnded(title),
-  isSubscription: (id) => isSubscription(id),
-  noteTrialEnded: (at, id) => noteTrialEnded(at, id),
-  findClaude: () => findClaude(),
+  isSubscription: (id) => paysByPlan(id),
+  noteTrialEnded: (at, id) => noteTrialOver(at, id),
+  findClaude: () => locateClaude(),
   runClaude: (file, args, cwd) =>
     new Promise((resolve) => {
       const ended = dbgProc(file, args)
@@ -154,9 +154,9 @@ const sessions = openSessions({
         resolve(`${out}\n${err}`)
       })
     }),
-  getManaged: (id) => getManaged(id) as Managed | undefined,
-  saveManaged: (m) => saveManaged(m as any),
-  useProvider: (id) => useProvider(id) as any,
+  getManaged: (id) => managedFor(id) as Managed | undefined,
+  saveManaged: (m) => storeManaged(m as any),
+  useProvider: (id) => useBackend(id) as any,
   providerEnv: (p) => providerEnv(p as any),
   isClaudeEffort: (e): e is string => isClaudeEffort(e),
   undelete: (id) => undelete(id),
@@ -164,49 +164,49 @@ const sessions = openSessions({
 })
 
 // ── Holders ──────────────────────────────────────────────────────────────
-export const scanTerms = (): void => holders.scan()
-export const ensureTerm = (id: string): void => holders.ensure(id)
-export const waitForTerm = (id: string, ms?: number): Promise<boolean> => holders.waitFor(id, ms)
-export const onTermExit = (id: string, f: (code: number | null, text: string | null) => void): void => holders.onExit(id, f)
-export const termAlive = (id: string, pid: number | null): boolean => holders.alive(id, pid)
-export const termOf = (sessionId: string): string | null => holders.termOf(sessionId)
-export const termChildPid = (id: string): number | null => holders.childPid(id)
-export const bypassAllowed = (args: string[] | undefined): boolean => holders.bypassAllowed(args)
-export const useCodexHolders = (h: { follow: (id: string, cwd: string, origin: 'terminal' | 'hypernova') => Promise<boolean> }): void => holders.useCodexFollower(h)
-export const termScreen = (id: string) => holders.termScreen(id)
-export const pressKeys = (id: string, data: string): boolean => holders.pressKeys(id, data)
+export const scanTtys = (): void => holders.scan()
+export const ensureTty = (id: string): void => holders.ensure(id)
+export const awaitTty = (id: string, ms?: number): Promise<boolean> => holders.waitFor(id, ms)
+export const onTtyExit = (id: string, f: (code: number | null, text: string | null) => void): void => holders.onExit(id, f)
+export const ttyAlive = (id: string, pid: number | null): boolean => holders.alive(id, pid)
+export const ttyOf = (sessionId: string): string | null => holders.termOf(sessionId)
+export const ttyChildPid = (id: string): number | null => holders.childPid(id)
+export const bypassOk = (args: string[] | undefined): boolean => holders.bypassAllowed(args)
+export const swapCodexHolders = (h: { follow: (id: string, cwd: string, origin: 'terminal' | 'hypernova') => Promise<boolean> }): void => holders.useCodexFollower(h)
+export const ttyScreen = (id: string) => holders.termScreen(id)
+export const pushKeys = (id: string, data: string): boolean => holders.pressKeys(id, data)
 /** A `claude attach` holder's agent made to draw for [size] (default its own): another client may have drawn it last. */
 export const redrawAttach = (id: string, size?: { cols: number; rows: number }): Promise<boolean> => holders.redrawFor(id, size)
-export const endTerm = (id: string): boolean => holders.endTerm(id)
-export const moveTerm = (from: string, to: string | null, text?: string): boolean => holders.moveTerm(from, to, text)
-export const stopTerm = (id: string, pid: number | null): void => holders.stopTerm(id, pid)
-export const endTermAndWait = (id: string, ms?: number): Promise<boolean> => holders.endTermAndWait(id, ms)
-export const startTermSession = (o: { sessionId: string; cwd: string; args: string[]; env: Record<string, string>; origin: 'terminal' | 'hypernova' }): string => holders.startTermSession(o)
-export const startLoginTerm = (method: 'subscription' | 'console') => holders.startLoginTerm(method)
-export const endLoginTerms = (): void => holders.endLoginTerms()
-export const startCodexTerm = (o: { sessionId: string | null; cwd: string; args: string[]; origin: 'terminal' | 'hypernova'; autoTrust: boolean; env?: Record<string, string> }): string => holders.startCodexTerm(o)
-export const openCodexTerminal = (id: string): Promise<string> => holders.openCodexTerminal(id)
-export const sharedTerminalsAvailable = (): Promise<boolean> => holders.sharedTerminalsAvailable()
-export const terminalTicket = (termId: string, device: string | null): string => holders.terminalTicket(termId, device)
-export const redeemTicket = (ticket: string) => holders.redeemTicket(ticket)
-export const relayPhone = (termId: string, ws: WebSocket, cols: number, rows: number): void => holders.relayPhone(termId, ws as unknown as PhoneSocket, cols, rows)
+export const endTty = (id: string): boolean => holders.endTerm(id)
+export const moveTty = (from: string, to: string | null, text?: string): boolean => holders.moveTerm(from, to, text)
+export const stopTty = (id: string, pid: number | null): void => holders.stopTerm(id, pid)
+export const endTtyAndWait = (id: string, ms?: number): Promise<boolean> => holders.endTermAndWait(id, ms)
+export const startTtyChat = (o: { sessionId: string; cwd: string; args: string[]; env: Record<string, string>; origin: 'terminal' | 'hypernova' }): string => holders.startTermSession(o)
+export const startSigninTty = (method: 'subscription' | 'console') => holders.startLoginTerm(method)
+export const endSigninTtys = (): void => holders.endLoginTerms()
+export const startCodexTty = (o: { sessionId: string | null; cwd: string; args: string[]; origin: 'terminal' | 'hypernova'; autoTrust: boolean; env?: Record<string, string> }): string => holders.startCodexTerm(o)
+export const openCodexTty = (id: string): Promise<string> => holders.openCodexTerminal(id)
+export const sharedTtysReady = (): Promise<boolean> => holders.sharedTerminalsAvailable()
+export const ttyTicket = (termId: string, device: string | null): string => holders.terminalTicket(termId, device)
+export const cashTicket = (ticket: string) => holders.redeemTicket(ticket)
+export const bridgePhone = (termId: string, ws: WebSocket, cols: number, rows: number): void => holders.relayPhone(termId, ws as unknown as PhoneSocket, cols, rows)
 export const isScroll = (data: unknown): data is string => holders.isScroll(data)
 
 // ── The `hn` file, Claude Code's subcommands, a window on the Mac ────────
-export const HN_BIN = windows.hnPath
-export const writeHnBin = (): void => windows.writeHnBin()
-export const refreshClaudeCommands = (): void => windows.refreshClaudeCommands()
-export const openOnMac = (termId: string): Promise<{ app: string; already: boolean }> => windows.openOnMac(termId)
+export const HN_PATH = windows.hnPath
+export const writeHnLauncher = (): void => windows.writeHnBin()
+export const refreshClaudeShortcuts = (): void => windows.refreshClaudeCommands()
+export const openOnComputer = (termId: string): Promise<{ app: string; already: boolean }> => windows.openOnMac(termId)
 
 // ── Sessions in shared terminals ─────────────────────────────────────────
-export const typeInto = (id: string, text: string, replace = false, clientId?: string) => sessions.typeInto(id, text, replace, clientId)
+export const enterText = (id: string, text: string, replace = false, clientId?: string) => sessions.typeInto(id, text, replace, clientId)
 export const unqueue = (id: string) => sessions.unqueue(id)
-export const switchTermMode = (id: string, mode: string) => sessions.switchTermMode(id, mode)
+export const changeTtyMode = (id: string, mode: string) => sessions.switchTermMode(id, mode)
 export const drawnForTyping = (id: string): Promise<void> => sessions.drawnForTyping(id)
-export const watchMenus = (): Promise<void> => sessions.watchMenus()
+export const watchDialogs = (): Promise<void> => sessions.watchMenus()
 export const menusQuiet: Set<string> = sessions.menusQuiet
 /** The callers' pick (choice, alt, cancel) in the terminal piece's words (selection, alternate, backOut). */
-export const answerMenu = (id: string, menuId: string, pick: { choice?: number; alt?: boolean; cancel?: boolean; move?: -1 | 1; step?: number }) =>
+export const pickInDialog = (id: string, menuId: string, pick: { choice?: number; alt?: boolean; cancel?: boolean; move?: -1 | 1; step?: number }) =>
   sessions.answerMenu(id, menuId, {
     ...(pick.choice !== undefined ? { selection: pick.choice } : {}),
     ...(pick.alt !== undefined ? { alternate: pick.alt } : {}),
@@ -219,5 +219,5 @@ export const attachAgentsTerm = (sessionId: string, cwd: string, job: string, ms
 export const watchHandedBack = (sessionId: string): Promise<void> => sessions.watchHandedBack(sessionId)
 export const attachWaitingJobs = (): void => sessions.attachWaitingJobs()
 export const createAgentsSession = (o: Parameters<typeof sessions.createAgentsSession>[0]): Promise<string> => sessions.createAgentsSession(o)
-export const createSharedSession = (o: Parameters<typeof sessions.createSharedSession>[0]): string => sessions.createSharedSession(o)
-export const startedTerm = (sessionId: string): string | null => sessions.startedTerm(sessionId)
+export const createSharedChat = (o: Parameters<typeof sessions.createSharedSession>[0]): string => sessions.createSharedSession(o)
+export const startedTty = (sessionId: string): string | null => sessions.startedTerm(sessionId)

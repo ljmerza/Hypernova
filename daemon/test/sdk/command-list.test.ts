@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test, type TestContext } from 'node:test'
 import type { AccountInfo, Query, SlashCommand } from '@anthropic-ai/claude-agent-sdk'
 import { openCommandList, serverPrefix, type Command, type CommandListHost } from '../../src/commands/list.ts'
-import { SdkMissingError } from '../../src/sdk.ts'
+import { SdkAbsentError } from '../../src/sdk.ts'
 import { emptyInit, fakeSdk, untilAborted, type Script } from './fake-sdk.ts'
 import { settle, track } from './helpers.ts'
 
@@ -94,7 +94,7 @@ describe('rules 1 and 2: refusals before anything starts', () => {
   })
 
   test('a missing SDK’s error is passed through untouched, and nothing is started', LIMIT, async () => {
-    const missing = new SdkMissingError()
+    const missing = new SdkAbsentError()
     const { list, record, fake } = fakeHost({ loadSdk: () => Promise.reject(missing) })
     const error = await rejection(list.refreshCommands(FOLDER))
     assert.equal(error, missing)

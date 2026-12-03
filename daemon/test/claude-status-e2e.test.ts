@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { CLAUDE_MISSING, addPhone, clearAgentEnv, findClaude, phoneCalls, scratchDir, throwawayEnv, usePorts } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, throwawayEnv, usePorts } from './helpers/e2e.ts'
 
 const scratch = scratchDir('hn-cc-status-')
 /** The holder answers the folder-trust question only for a program called claude, as it's always installed: a build named by its version gets a link of that name. */
@@ -18,14 +18,14 @@ const realClaude = ((found) => {
   mkdirSync(join(scratch, 'bin'), { recursive: true })
   symlinkSync(found, join(scratch, 'bin', 'claude'))
   return join(scratch, 'bin', 'claude')
-})(findClaude())
+})(locateClaude())
 clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
 for (const d of ['home', 'zdot', 'tmp', 'claude']) mkdirSync(join(scratch, d), { recursive: true })
 throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
 const { api: API } = await usePorts()
 
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const prompts: string[] = []
 const fake = await startFake({ dir: join(scratch, 'fake'), onMessages: (sid) => void prompts.push(sid) })
 writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' }, permissions: { allow: [], notASetting: true } }))
@@ -42,9 +42,9 @@ put('commands/broken-command.md', '---\ndescription: "unterminated\nallowed-tool
 put('output-styles/list-style.md', '---\n- one\n---\n[Hypernova test] a style.\n')
 put('keybindings.json', JSON.stringify({ bindings: [{ context: 'Chat', bindings: { 'ctrl+shift+q': 'nonexistent:action' } }] }))
 
-const { addDevice } = await import('../src/store.ts')
-const { startServers } = await import('../src/http.ts')
-const { STATUS_DIR } = await import('../src/claude-status.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { STATUS_PROBE_HOME: STATUS_DIR } = await import('../src/claude-status.ts')
 const hub = await import('../src/hub.ts')
 const terms = await import('../src/terms.ts')
 const TOKEN = 'test-device-token-claude-status-0123456789'
@@ -82,9 +82,9 @@ test('real Claude Code: /status read by the server, problems each with its file,
   // What the daemon does meanwhile: find holders and read Claude Code's registry. No session ever shows.
   const shown: string[] = []
   const watch = setInterval(() => {
-    terms.scanTerms()
-    hub.pollRegistry()
-    for (const v of hub.listSessions()) shown.push(v.ref)
+    terms.scanTtys()
+    hub.scanRegistry()
+    for (const v of hub.listChats()) shown.push(v.ref)
   }, 100)
   let r: Awaited<ReturnType<typeof call>>
   try {

@@ -7,15 +7,15 @@
 // this file only keeps the line and works through it.
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { SUPPORT, log, readJson, writeJson } from './util.ts'
-import { splitAttachments, withAttachments, type Attachment } from './attachments.ts'
+import { STATE_DIR, log, loadJson, storeJson } from './util.ts'
+import { splitEnclosures, withEnclosures, type Attachment } from './attachments.ts'
 
 /**
  * One held prompt: the prompt as Claude Code gets it (attachments as @-mentions first), and the phone
  * send it came from. [editing]: the owner has it open to change: it's never sent, nor anything behind it,
  * until they save or cancel, however long that takes and whatever Claude does meanwhile.
  */
-type Entry = { id: string; prompt: string; at: number; clientId: string | null; editing?: boolean }
+type HeldPrompt = { id: string; prompt: string; at: number; clientId: string | null; editing?: boolean }
 /**
  * As a session's `parked` shows it, under the wire's names: the text without its @-mentions, the files apart,
  * as the session's `upcoming` does. [Entry] keeps its own names: it is what held.json holds.
@@ -44,8 +44,8 @@ export const HELD_TICK_MS = 3000
 /** After a try the box didn't take, the next waits this long (a session changes many times a second while Claude works). */
 export const HELD_RETRY_MS = 1500
 
-const FILE = join(SUPPORT, 'held.json')
-let held: Record<string, Entry[]> = load()
+const STORE_PATH = join(STATE_DIR, 'held.json')
+let held: Record<string, HeldPrompt[]> = load()
 let ops: HeldOps | null = null
 /** The prompt being typed now, by session: it can't be edited or removed meanwhile. */
 const sending = new Map<string, string>()
@@ -56,13 +56,13 @@ const kicks = new Map<string, NodeJS.Timeout>()
 const failedAt = new Map<string, number>()
 let ticker: NodeJS.Timeout | null = null
 
-function load(): Record<string, Entry[]> {
-  const o = readJson<Record<string, unknown> | null>(FILE, null)
-  const out: Record<string, Entry[]> = {}
+function load(): Record<string, HeldPrompt[]> {
+  const o = loadJson<Record<string, unknown> | null>(STORE_PATH, null)
+  const out: Record<string, HeldPrompt[]> = {}
   if (!o || typeof o !== 'object' || Array.isArray(o)) return out
   for (const [sid, list] of Object.entries(o)) {
     if (!Array.isArray(list)) continue
-    const ok = list.filter((e): e is Entry => !!e && typeof e.id === 'string' && typeof e.prompt === 'string').map((e) => ({ id: e.id, prompt: e.prompt, at: Number(e.at) || Date.now(), clientId: typeof e.clientId === 'string' ? e.clientId : null, ...(e.editing === true ? { editing: true } : {}) }))
+    const ok = list.filter((e): e is HeldPrompt => !!e && typeof e.id === 'string' && typeof e.prompt === 'string').map((e) => ({ id: e.id, prompt: e.prompt, at: Number(e.at) || Date.now(), clientId: typeof e.clientId === 'string' ? e.clientId : null, ...(e.editing === true ? { editing: true } : {}) }))
     if (ok.length) out[sid] = ok
   }
   return out
@@ -70,14 +70,14 @@ function load(): Record<string, Entry[]> {
 
 function save(): void {
   try {
-    writeJson(FILE, held)
+    storeJson(STORE_PATH, held)
   } catch (e) {
     log('held prompts not saved', e)
   }
 }
 
 /** The prompts held for a session, oldest first. */
-export const heldOf = (sessionId: string): readonly Entry[] => held[sessionId] ?? []
+export const heldOf = (sessionId: string): readonly HeldPrompt[] => held[sessionId] ?? []
 
 /** A session's `parked`, only when something is held: a session with none looks as it did before. */
 export function heldView(sessionId: string): { held?: HeldView[] } {
@@ -85,7 +85,7 @@ export function heldView(sessionId: string): { held?: HeldView[] } {
   if (!list?.length) return {}
   return {
     held: list.map((e) => {
-      const { text, files } = splitAttachments(e.prompt)
+      const { text, files } = splitEnclosures(e.prompt)
       return { ref: e.id, content: text, ...(files.length ? { documents: files } : {}), moment: e.at, sendRef: e.clientId, ...(e.editing ? { openForChange: true as const } : {}) }
     }),
   }
@@ -98,8 +98,8 @@ export function useHeldOps(o: HeldOps): void {
 }
 
 /** Hold [prompt] for session [sessionId], behind any held before it. */
-export function hold(sessionId: string, prompt: string, clientId: string | null): Entry {
-  const e: Entry = { id: randomUUID(), prompt, at: Date.now(), clientId }
+export function hold(sessionId: string, prompt: string, clientId: string | null): HeldPrompt {
+  const e: HeldPrompt = { id: randomUUID(), prompt, at: Date.now(), clientId }
   held[sessionId] = [...(held[sessionId] ?? []), e]
   save()
   ops?.changed(sessionId)
@@ -111,8 +111,8 @@ export function hold(sessionId: string, prompt: string, clientId: string | null)
  * Prompts taken out of a queue ahead of anything held (they were sent first): [editing] on the one the
  * owner opened. In the order given.
  */
-export function holdFirst(sessionId: string, list: { prompt: string; at: number; clientId: string | null; editing?: boolean }[]): Entry[] {
-  const made: Entry[] = list.map((e) => ({ id: randomUUID(), prompt: e.prompt, at: e.at, clientId: e.clientId, ...(e.editing ? { editing: true } : {}) }))
+export function holdFirst(sessionId: string, list: { prompt: string; at: number; clientId: string | null; editing?: boolean }[]): HeldPrompt[] {
+  const made: HeldPrompt[] = list.map((e) => ({ id: randomUUID(), prompt: e.prompt, at: e.at, clientId: e.clientId, ...(e.editing ? { editing: true } : {}) }))
   if (!made.length) return made
   held[sessionId] = [...made, ...(held[sessionId] ?? [])]
   save()
@@ -143,7 +143,7 @@ export function editHeld(sessionId: string, heldId: string, text: string): 'ok' 
   const e = held[sessionId]?.find((x) => x.id === heldId)
   if (!e) return 'gone'
   if (sending.get(sessionId) === heldId) return 'sending'
-  e.prompt = withAttachments(text, splitAttachments(e.prompt).files.map((f) => f.location))
+  e.prompt = withEnclosures(text, splitEnclosures(e.prompt).files.map((f) => f.location))
   delete e.editing
   save()
   ops?.changed(sessionId)
@@ -238,7 +238,7 @@ function drop(sessionId: string, why: string): void {
   ops?.unsent(sessionId, {
     reason: 'dropped',
     text: `${why}, so ${n === 1 ? 'a held message wasn’t' : `${n} held messages weren’t`} sent.`,
-    prompts: list.map((e) => ({ text: splitAttachments(e.prompt).text, clientId: e.clientId })),
+    prompts: list.map((e) => ({ text: splitEnclosures(e.prompt).text, clientId: e.clientId })),
   })
 }
 
@@ -273,7 +273,7 @@ export async function drain(sessionId: string, now = Date.now): Promise<void> {
     if (code === 'unnoticed' || code === 'undelivered') {
       take(sessionId, [e.id])
       ops.changed(sessionId)
-      ops.unsent(sessionId, { reason: 'returned', text: 'A held message is in the terminal’s input box but wasn’t sent. Open the terminal to send it.', prompts: [{ text: splitAttachments(e.prompt).text, clientId: e.clientId }] })
+      ops.unsent(sessionId, { reason: 'returned', text: 'A held message is in the terminal’s input box but wasn’t sent. Open the terminal to send it.', prompts: [{ text: splitEnclosures(e.prompt).text, clientId: e.clientId }] })
       return
     }
     if (code === 'moved_on') return drop(sessionId, 'This conversation went on in another session')

@@ -22,13 +22,13 @@
 //
 // The footer wraps on a narrow terminal, and the status line's right side shares its rows.
 import { randomUUID } from 'node:crypto'
-import { agentJobOf, getSession, pendingApprovals } from './hub.ts'
-import { attachAgentsTerm, attachDrifted, pressKeys, redrawAttach, termOf, termScreen, typeInto, type Typed } from './terms.ts'
-import { menuOf, type Menu } from './term-link.ts'
-import { isSdk, settings } from './store.ts'
-import { isCodex } from './codex-link.ts'
+import { agentJobOf, getChat, pendingPermits } from './hub.ts'
+import { attachAgentsTerm, attachDrifted, pushKeys, redrawAttach, ttyOf, ttyScreen, enterText, type Typed } from './terms.ts'
+import { dialogOf, type Dialog } from './term-link.ts'
+import { runsInSdk, settings } from './store.ts'
+import { codexKnows } from './codex-link.ts'
 import { log } from './util.ts'
-import { maskSecrets } from './normalize.ts'
+import { hideSecrets } from './normalize.ts'
 import { MACHINE } from './platform.ts'
 
 /**
@@ -39,7 +39,7 @@ import { MACHINE } from './platform.ts'
  * past what the screen shows.
  */
 /** A side question as it is kept here, in the server's words; [asideWire] gives a phone its names. */
-type Kept = {
+type HeldQuestion = {
   id: string
   question: string
   state: 'asking' | 'answered' | 'failed' | 'unseen'
@@ -52,8 +52,8 @@ type Kept = {
 
 /** A side question as a phone reads it (mapping.tsv's Aside rows). */
 export type Aside = { ref: string; inquiry: string; condition: string; explanation: string | null; trouble: string | null; clipped: boolean; posedTime: number; moment: number }
-const CONDITION: Record<Kept['state'], string> = { asking: 'thinking_it_over', answered: 'replied', failed: 'broke', unseen: 'unseen' }
-const asideWire = (a: Kept): Aside => ({ ref: a.id, inquiry: a.question, condition: CONDITION[a.state], explanation: a.answer, trouble: a.error, clipped: a.clipped, posedTime: a.askedAt, moment: a.at })
+const CONDITION: Record<HeldQuestion['state'], string> = { asking: 'thinking_it_over', answered: 'replied', failed: 'broke', unseen: 'unseen' }
+const asideWire = (a: HeldQuestion): Aside => ({ ref: a.id, inquiry: a.question, condition: CONDITION[a.state], explanation: a.answer, trouble: a.error, clipped: a.clipped, posedTime: a.askedAt, moment: a.at })
 
 /** The last side question of a session, in the wire's names. */
 export function asideOf(id: string): Aside | null {
@@ -82,13 +82,13 @@ export class AsideError extends Error {
 export const ASIDE_MAX = 2000
 const POLL_MS = 500
 /** How long an answer is waited for (Claude Code itself gives a side question minutes). */
-const ANSWER_MS = 4 * 60_000
+const REPLY_WAIT_MS = 4 * 60_000
 
 /** The last side question per session. */
-const asides = new Map<string, Kept>()
+const asides = new Map<string, HeldQuestion>()
 
 /** Session [id]'s last side question, or null. */
-function keptOf(id: string): Kept | null {
+function keptOf(id: string): HeldQuestion | null {
   return asides.get(id) ?? null
 }
 
@@ -101,27 +101,27 @@ function keptOf(id: string): Kept | null {
  * `terminal_busy` (no `claude attach`, or a holder that shows another session), and the prompt
  * route's `waiting`, `typing` (with `pending`), `starting`, `not_sent`.
  */
-async function ask(id: string, question: string, o: { answerMs?: number; pollMs?: number } = {}): Promise<Kept> {
+async function ask(id: string, question: string, o: { answerMs?: number; pollMs?: number } = {}): Promise<HeldQuestion> {
   const q = question.replace(/\s+/g, ' ').trim()
   if (!q) throw new AsideError(400, 'nothing_given', 'Write a question first.')
   if (q.length > ASIDE_MAX) throw new AsideError(400, 'question_overlong', 'That’s too long for a side question.')
-  const rec = getSession(id)
+  const rec = getChat(id)
   if (!rec) throw new AsideError(404, 'chat_missing', 'That session no longer exists.')
-  if (isCodex(id)) throw new AsideError(409, 'engine_cannot', 'Codex sessions can’t do this.')
+  if (codexKnows(id)) throw new AsideError(409, 'engine_cannot', 'Codex sessions can’t do this.')
   const last = asides.get(id)
   if (last?.state === 'asking') throw new AsideError(409, 'asking', 'Claude is still answering your last side question.')
-  if (pendingApprovals().some((a) => a.chatRef === id)) throw new AsideError(409, 'permit_open', 'Claude is waiting for your answer above. Answer it first.')
-  let tid = termOf(id)
+  if (pendingPermits().some((a) => a.chatRef === id)) throw new AsideError(409, 'permit_open', 'Claude is waiting for your answer above. Answer it first.')
+  let tid = ttyOf(id)
   // A `claude agents` job: through `claude attach`, as a prompt goes (a holder that drifted is replaced).
   const job = settings.claudeAgents === true && (!tid || attachDrifted(tid, id)) ? agentJobOf(id) : null
   if (job) {
     tid = await attachAgentsTerm(id, rec.workFolder, job)
     if (!tid) throw new AsideError(409, 'tty_occupied', 'The background session didn’t open. Try again in a moment.')
   }
-  if (!tid) throw new AsideError(409, 'tty_missing', isSdk(id) ? 'Side questions need a session in a terminal.' : 'This session isn’t running in a shared terminal.')
+  if (!tid) throw new AsideError(409, 'tty_missing', runsInSdk(id) ? 'Side questions need a session in a terminal.' : 'This session isn’t running in a shared terminal.')
   // Still another session's view (`claude attach` that opened on the agent list): typing there would ask another job.
   if (attachDrifted(tid, id)) throw new AsideError(409, 'tty_occupied', 'The terminal shows another session. Try again in a moment.')
-  let r = await typeInto(tid, `/btw ${q}`)
+  let r = await enterText(tid, `/btw ${q}`)
   // No input box: find out what's there instead, put away a /btw panel that's done, and type once more; else say what
   // it is.
   if (!r.ok && r.reason === 'no_input') r = await clearTheWay(id, tid, q)
@@ -138,9 +138,9 @@ async function ask(id: string, question: string, o: { answerMs?: number; pollMs?
     throw new AsideError(409, code, message, r.reason === 'busy_input' && r.text ? { pending: r.text } : undefined)
   }
   const now = Date.now()
-  const a: Kept = { id: randomUUID(), question: q, state: 'asking', answer: null, error: null, clipped: false, askedAt: now, at: now }
+  const a: HeldQuestion = { id: randomUUID(), question: q, state: 'asking', answer: null, error: null, clipped: false, askedAt: now, at: now }
   asides.set(id, a)
-  void watchAside(id, tid, a, o.answerMs ?? ANSWER_MS, o.pollMs ?? POLL_MS)
+  void watchAside(id, tid, a, o.answerMs ?? REPLY_WAIT_MS, o.pollMs ?? POLL_MS)
   return a
 }
 
@@ -152,7 +152,7 @@ const REDRAW_EVERY_MS = 5000
 const PUT_AWAY_MS = 3000
 
 /** What a side question's reading made of a screen: settled from [p] (an answer, or Claude Code's words). */
-function settledFrom(p: AsideScreen, cols: number): Partial<Kept> {
+function settledFrom(p: AsideScreen, cols: number): Partial<HeldQuestion> {
   // The answer wraps a few columns short of its indent's room: 75 to 77 of 84 on the owner's phone.
   return p.state === 'answered' ? { state: 'answered', answer: reflow(p.text, cols - 7), clipped: p.clipped } : { state: 'failed', error: p.text.replace(/\s+/g, ' ').trim() }
 }
@@ -164,13 +164,13 @@ function settledFrom(p: AsideScreen, cols: number): Partial<Kept> {
  */
 async function putAway(id: string, tid: string, question: string): Promise<boolean> {
   const showing = async () => {
-    const s = await termScreen(tid)
+    const s = await ttyScreen(tid)
     return !!s && readAside(s.text, question) !== null
   }
   for (let round = 0; round < 2; round++) {
     if (!(await showing())) return true
-    if (termOf(id) !== tid || attachDrifted(tid, id)) return false
-    pressKeys(tid, ' ')
+    if (ttyOf(id) !== tid || attachDrifted(tid, id)) return false
+    pushKeys(tid, ' ')
     for (const t0 = Date.now(); Date.now() - t0 < PUT_AWAY_MS; ) {
       await wait(200)
       if (!(await showing())) return true
@@ -186,12 +186,12 @@ async function putAway(id: string, tid: string, question: string): Promise<boole
  * (a `claude attach` drawn for another client's size scrambles it) gets the terminal drawn again for its own size. Every
  * way out puts the panel away when it's still there and the terminal still this session's, so it never stays open.
  */
-async function watchAside(id: string, tid: string, a: Kept, answerMs: number, pollMs: number): Promise<void> {
+async function watchAside(id: string, tid: string, a: HeldQuestion, answerMs: number, pollMs: number): Promise<void> {
   const mine = () => asides.get(id)?.id === a.id
-  const settle = (p: Partial<Kept>) => {
+  const settle = (p: Partial<HeldQuestion>) => {
     if (mine()) asides.set(id, { ...a, ...p, at: Date.now() })
   }
-  const ours = () => termOf(id) === tid && !attachDrifted(tid, id)
+  const ours = () => ttyOf(id) === tid && !attachDrifted(tid, id)
   const t0 = Date.now()
   let seenAt = t0
   let redrawnAt = 0
@@ -203,7 +203,7 @@ async function watchAside(id: string, tid: string, a: Kept, answerMs: number, po
         log('side question: its terminal went or shows another session; not read')
         break
       }
-      const s = await termScreen(tid)
+      const s = await ttyScreen(tid)
       const p = s && readAside(s.text, a.question)
       const now = Date.now()
       if (p) seenAt = now
@@ -224,7 +224,7 @@ async function watchAside(id: string, tid: string, a: Kept, answerMs: number, po
   try {
     if (ours()) {
       await redrawAttach(tid)
-      const s = await termScreen(tid)
+      const s = await ttyScreen(tid)
       const p = s && readAside(s.text, a.question)
       if (s && p && p.state !== 'asking') settle(settledFrom(p, s.cols))
       if (p && !(await putAway(id, tid, a.question))) log('side question: its panel didn’t go')
@@ -255,8 +255,8 @@ export function panelOf(screen: string): { question: string; read: AsideScreen }
  * after it when there is one ("Bash command: Do you want to proceed?"); else its first line. Each masked for secrets before
  * it's cut, as it goes to the phone.
  */
-export function menuWords(m: Pick<Menu, 'heading' | 'mainText' | 'alternatives'>): { title: string; options: string[] } {
-  const one = (s: string) => maskSecrets(s.replace(/\s+/g, ' ').trim())
+export function menuWords(m: Pick<Dialog, 'heading' | 'mainText' | 'alternatives'>): { title: string; options: string[] } {
+  const one = (s: string) => hideSecrets(s.replace(/\s+/g, ' ').trim())
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
   const title = one(m.heading ?? '')
   const asks = [...m.mainText].reverse().map(one).find((l) => l.endsWith('?') && l !== title)
@@ -273,7 +273,7 @@ export function menuWords(m: Pick<Menu, 'heading' | 'mainText' | 'alternatives'>
  */
 async function clearTheWay(id: string, tid: string, q: string): Promise<Typed> {
   await redrawAttach(tid)
-  const s = await termScreen(tid)
+  const s = await ttyScreen(tid)
   if (!s) return { ok: false, reason: 'unreachable' }
   const panel = panelOf(s.text)
   if (panel && panel.read.state === 'asking') {
@@ -286,15 +286,15 @@ async function clearTheWay(id: string, tid: string, q: string): Promise<Typed> {
     }
     log('side question: a /btw panel was left open in the terminal; putting it away')
     if (!(await putAway(id, tid, panel.question))) return { ok: false, reason: 'no_input' }
-    return typeInto(tid, `/btw ${q}`)
+    return enterText(tid, `/btw ${q}`)
   }
-  const menu = menuOf(s.text.split('\n'))
+  const menu = dialogOf(s.text.split('\n'))
   if (menu) {
     const { title, options } = menuWords(menu)
     const choices = options.length ? ` (${options.map((o, i) => `${i + 1}. ${o}`).join(' · ')})` : ''
     throw new AsideError(409, 'dialog_open', `Claude is asking in the terminal: “${title}”${choices}. Answer it first, in the chat or in the terminal.`, { onScreen: { category: 'dialog', heading: title, alternatives: options } })
   }
-  return typeInto(tid, `/btw ${q}`)
+  return enterText(tid, `/btw ${q}`)
 }
 
 /** What the /btw panel on a screen says for [question], or null when it isn't showing it. */

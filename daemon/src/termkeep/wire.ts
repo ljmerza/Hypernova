@@ -7,7 +7,7 @@ import { supportDir, agentConfigDir } from './host.ts'
 
 export const FRAME_BYTES = 1
 export const FRAME_JSON = 2
-export const MAX_FRAME = 32 * 1024 * 1024
+export const FRAME_CAP = 32 * 1024 * 1024
 
 export const termsDir: string = path.join(supportDir, 'terms')
 fs.mkdirSync(termsDir, { recursive: true, mode: 0o700 })
@@ -18,7 +18,7 @@ try { fs.chmodSync(termsDir, 0o700) } catch {}
 
 export function packFrame(type: number, payload: Buffer | string): Buffer {
   const body = typeof payload === 'string' ? Buffer.from(payload, 'utf8') : payload
-  if (body.length > MAX_FRAME) throw new Error(`frame too large: ${body.length} bytes`)
+  if (body.length > FRAME_CAP) throw new Error(`frame too large: ${body.length} bytes`)
   const head = Buffer.alloc(5)
   head[0] = type & 0xff
   head.writeUInt32BE(body.length, 1)
@@ -41,7 +41,7 @@ export class FrameReader {
     this.buf = this.buf.length === 0 ? chunk : Buffer.concat([this.buf, chunk])
     while (this.buf.length >= 5) {
       const len = this.buf.readUInt32BE(1)
-      if (len > MAX_FRAME) {
+      if (len > FRAME_CAP) {
         this.buf = Buffer.alloc(0)
         throw new Error(`frame too large: ${len} bytes`)
       }
@@ -88,13 +88,13 @@ export const freshKeeperId = (): string => {
 // ---------------------------------------------------------------------------
 // Types
 
-export type Role = 'tty' | 'phone' | 'control'
-export type TerminalApp = { app: string | null; socket?: string | null }
+export type PeerKind = 'tty' | 'phone' | 'control'
+export type TtyApp = { app: string | null; socket?: string | null }
 export type KeeperSpec = {
   id: string; cwd: string; file: string; args: string[]; env: Record<string, string>; cols: number; rows: number
   origin: 'terminal' | 'hypernova'
   sessionId: string | null
-  terminal: TerminalApp
+  terminal: TtyApp
   waitForTty: boolean
   autoTrust: boolean
   agent?: 'codex'
@@ -103,7 +103,7 @@ export type KeeperSpec = {
 export type KeeperMeta = {
   v: 1; id: string; pid: number; childPid: number | null; cwd: string; args: string[]
   origin: 'terminal' | 'hypernova'
-  sessionId: string | null; createdAt: number; terminal: TerminalApp; title: string; tty: number; phone: number
+  sessionId: string | null; createdAt: number; terminal: TtyApp; title: string; tty: number; phone: number
   agent?: 'codex'
 }
 export type KeeperState = {

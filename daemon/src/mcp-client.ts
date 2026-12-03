@@ -8,7 +8,7 @@
 
 import { dbgProc } from './debug-log.ts'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { childEnv } from './runner.ts'
+import { spawnEnv } from './runner.ts'
 import { HOME } from './util.ts'
 
 export type RawFacts = { serverInfo?: { name?: unknown; version?: unknown }; instructions?: unknown; tools: unknown[]; prompts: unknown[]; resources: unknown[] }
@@ -26,7 +26,7 @@ export class TalkFailed extends Error {
 const TALK_MS = 15_000
 const PAGES_MAX = 10
 const LINE_MAX = 8 * 1024 * 1024
-const PROTOCOL = '2025-06-18'
+const MCP_REVISION = '2025-06-18'
 
 /** `${VAR}` and `${VAR:-default}` as Claude Code expands them in a server's command, args, env, URL and headers. A variable that isn't there stays as written. */
 export function expandVars(s: string, env: Record<string, string | undefined> = process.env): string {
@@ -38,7 +38,7 @@ type Wire = { request(method: string, params: unknown): Promise<any>; notify(met
 function stdioWire(command: string, args: string[], env: Record<string, string>, cwd: string, stop: Promise<never>): Wire {
   let child: ChildProcess
   try {
-    child = spawn(command, args, { cwd, env: { ...childEnv({}), ...env }, stdio: ['pipe', 'pipe', 'ignore'] })
+    child = spawn(command, args, { cwd, env: { ...spawnEnv({}), ...env }, stdio: ['pipe', 'pipe', 'ignore'] })
     const started = dbgProc(command, args, { via: 'mcp' })
     child.once('exit', (code, signal) => started(code, signal))
   } catch {
@@ -265,7 +265,7 @@ export async function talkTo(config: Record<string, unknown>, cwd: string = HOME
       wire = type === 'http' ? httpWire(url, strings(config.headers), abort.signal) : await Promise.race([sseWire(url, strings(config.headers), abort.signal), stopped])
     } else throw new TalkFailed('no_direct')
     const go = async (w: Wire): Promise<RawFacts> => {
-      const init = await w.request('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'hypernova', version: '1' } })
+      const init = await w.request('initialize', { protocolVersion: MCP_REVISION, capabilities: {}, clientInfo: { name: 'hypernova', version: '1' } })
       w.notify('notifications/initialized', {})
       const caps = init?.capabilities ?? {}
       const tools = caps.tools === undefined ? [] : await listAll(w, 'tools/list', 'tools')

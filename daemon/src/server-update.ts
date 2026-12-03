@@ -27,9 +27,9 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSy
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { downloadTo, type ServerRelease } from './releases.ts'
-import { settings, saveSettings } from './store.ts'
-import { HOME, LOCAL_PORT, LOGS, SUPPORT, VERSION, log, readJson, writeJson } from './util.ts'
-import { PLATFORM, type Platform, inContainer, systemdUserDir } from './platform.ts'
+import { settings, storeSettings } from './store.ts'
+import { HOME, CLI_PORT, JOURNAL_DIR, STATE_DIR, APP_RELEASE, log, loadJson, storeJson } from './util.ts'
+import { THIS_OS, type OsKind, containerized, userUnitHome } from './platform.ts'
 import { CARRIED_VARS as CARRIED, userManagerEnv as userBusEnv } from './cli/core/index.ts'
 
 const run = promisify(execFile)
@@ -80,7 +80,7 @@ export type ServerOutcome =
   | { kind: 'cancelled'; tag: string }
   | { kind: 'launched'; tag: string }
 
-type Saved = {
+type Stored = {
   /** An install handed to the unit, waiting for the new daemon to start. */
   pending?: { tag: string; from: string; to: string; at: number } | null
   last?: LastUpdate | null
@@ -100,7 +100,7 @@ export function newer(a: [number, number, number], b: [number, number, number]):
 }
 
 /** Where the installer put the daemon (cli/core/machine.ts: HYPERNOVA_APP, else <support>/app). */
-export function appDirOf(env: NodeJS.ProcessEnv = process.env, support = SUPPORT): string {
+export function appDirOf(env: NodeJS.ProcessEnv = process.env, support = STATE_DIR): string {
   const a = env.HYPERNOVA_APP
   return a && a.startsWith('/') ? a : join(support, 'app')
 }
@@ -110,7 +110,7 @@ export type InstallMarker = { source: 'package' | 'checkout'; version?: string; 
 export const MARKER = 'install.json'
 
 export type InstallFacts = {
-  platform: Platform
+  platform: OsKind
   env: NodeJS.ProcessEnv
   /** The running daemon's own folder (daemon/). */
   self: string
@@ -139,7 +139,7 @@ export function installKind(f: InstallFacts): Managed {
   // A Mac doesn't, on purpose (owner, 2026-11-01): the update has never run on one, and a broken
   // update on a machine nobody can reach is worse than none.
   if (f.platform !== 'linux') return { ok: false, reason: `A Mac doesn’t update itself yet: that has never been tried on a Mac. Update it by hand: ${GET_SH}` }
-  if (inContainer(f.env, exists)) return { ok: false, reason: 'This server runs in a container: build its image again to update it (docs/LINUX.md, "Updating the container").' }
+  if (containerized(f.env, exists)) return { ok: false, reason: 'This server runs in a container: build its image again to update it (docs/LINUX.md, "Updating the container").' }
   const installed = join(f.appDir, 'daemon')
   if (real(f.self) !== real(installed)) return { ok: false, reason: 'This daemon doesn’t run from its installed copy (a checkout or a test copy): update it the way it was started.' }
   let marker: InstallMarker | null = null
@@ -161,11 +161,11 @@ export function installKind(f: InstallFacts): Managed {
 /** This daemon's own install, as [installKind] judges it. */
 export function thisInstall(): Managed {
   return installKind({
-    platform: PLATFORM,
+    platform: THIS_OS,
     env: process.env,
     self: resolve(import.meta.dirname, '..'),
     appDir: appDirOf(),
-    unitFile: join(systemdUserDir(process.env, HOME), 'hypernova.service'),
+    unitFile: join(userUnitHome(process.env, HOME), 'hypernova.service'),
   })
 }
 
@@ -192,10 +192,10 @@ export type UpdaterOptions = {
 
 /** One updater (the daemon has one, [startServerUpdate]; tests make their own). */
 export function serverUpdater(o: UpdaterOptions = {}) {
-  const version = o.version ?? VERSION
-  const dir = o.dir ?? join(SUPPORT, 'updates')
-  const stateFile = o.stateFile ?? join(SUPPORT, 'server-update.json')
-  const logFile = o.logFile ?? join(LOGS, 'update.log')
+  const version = o.version ?? APP_RELEASE
+  const dir = o.dir ?? join(STATE_DIR, 'updates')
+  const stateFile = o.stateFile ?? join(STATE_DIR, 'server-update.json')
+  const logFile = o.logFile ?? join(JOURNAL_DIR, 'update.log')
   const enabled = o.enabled ?? (() => settings.autoUpdate !== false)
   const now = o.now ?? Date.now
   const watchMs = o.watchMs ?? 5000
@@ -212,14 +212,14 @@ export function serverUpdater(o: UpdaterOptions = {}) {
     return managedWas
   })
 
-  let saved: Saved = readJson<Saved>(stateFile, {})
+  let saved: Stored = loadJson<Stored>(stateFile, {})
   let state: UpdateView['state'] = saved.pending ? 'installing' : 'idle'
   let target: string | null = saved.pending?.tag ?? null
   let attempt: Promise<ServerOutcome> | null = null
   let lastLogged = ''
   let watching: ReturnType<typeof setInterval> | null = null
 
-  const save = () => writeJson(stateFile, saved)
+  const save = () => storeJson(stateFile, saved)
   const set = (s: UpdateView['state'], t: string | null) => {
     if (s === state && t === target) return
     state = s
@@ -260,7 +260,7 @@ export function serverUpdater(o: UpdaterOptions = {}) {
   /** The unit's verdict, `{tag, code, at}` (server-update.sh), or null while it runs. */
   const resultFile = join(dir, 'result.json')
   function result(tag: string): { code: number; at: number } | null {
-    const r = readJson<{ tag?: string; code?: number; at?: number } | null>(resultFile, null)
+    const r = loadJson<{ tag?: string; code?: number; at?: number } | null>(resultFile, null)
     return r && r.tag === tag && typeof r.code === 'number' ? { code: r.code, at: r.at ?? 0 } : null
   }
   const RESULT_WORDS: Record<number, string> = {
@@ -352,7 +352,7 @@ export function serverUpdater(o: UpdaterOptions = {}) {
       }
       const top = readdirSync(unpacked, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => join(unpacked, d.name))
       const root = top.length === 1 ? top[0]! : null
-      const pkg = root ? readJson<{ version?: unknown } | null>(join(root, 'daemon', 'package.json'), null) : null
+      const pkg = root ? loadJson<{ version?: unknown } | null>(join(root, 'daemon', 'package.json'), null) : null
       const inside = typeof pkg?.version === 'string' ? semver(pkg.version) : null
       if (!root || !existsSync(join(root, 'scripts', 'install-linux.sh')) || !inside || inside.join('.') !== wanted.join('.')) {
         failed(tag, `the package isn’t Hypernova’s server ${tag} (its daemon says ${String(pkg?.version ?? 'nothing')})`)
@@ -422,7 +422,7 @@ export function serverUpdater(o: UpdaterOptions = {}) {
    */
   function setEnabled(on: boolean): void {
     settings.autoUpdate = on
-    saveSettings()
+    storeSettings()
     if (on && saved.fails) {
       saved.fails = null
       save()
@@ -452,7 +452,7 @@ export async function launchUnit(job: ApplyJob): Promise<void> {
   const keep = ['HOME', 'USER', 'LOGNAME', 'PATH', 'LANG', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'XDG_RUNTIME_DIR', ...CARRIED]
   const setenv = keep.flatMap((k) => (env[k] ? [`--setenv=${k}=${env[k]}`] : []))
   const pid = String(process.pid)
-  await run('systemd-run', ['--user', `--unit=${UPDATE_UNIT}`, `--description=Hypernova updating itself to ${job.tag}`, '--collect', '--quiet', ...setenv, '/bin/bash', script, job.unpacked, job.tag, job.result, appDirOf(), String(LOCAL_PORT), job.logFile, pid], { env, timeout: 30_000 })
+  await run('systemd-run', ['--user', `--unit=${UPDATE_UNIT}`, `--description=Hypernova updating itself to ${job.tag}`, '--collect', '--quiet', ...setenv, '/bin/bash', script, job.unpacked, job.tag, job.result, appDirOf(), String(CLI_PORT), job.logFile, pid], { env, timeout: 30_000 })
 }
 
 // ── The daemon's own ──────────────────────────────────────────────────────

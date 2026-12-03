@@ -45,14 +45,14 @@ export function lessonOf(parsed: unknown): { model: string; window: number } | n
 }
 
 /** One learned window, and the modification time of the file it was learned from. */
-type Entry = { window: number; from: number }
+type SizeMark = { window: number; from: number }
 
 /** The file's shape: `{ "version": 1, "windows": { "<model id>": { "window": n, "from": ms } } }`. */
-type FileShape = { version: 1; windows: Record<string, Entry> }
+type FileShape = { version: 1; windows: Record<string, SizeMark> }
 
 export class LearnedWindows {
   readonly file: string
-  private entries = new Map<string, Entry>()
+  private entries = new Map<string, SizeMark>()
   private loaded = false
   /** Memory holds something the file doesn't (a change not yet written, or a failed write). */
   private dirty = false
@@ -124,7 +124,7 @@ export class LearnedWindows {
   /** Write the file when memory holds something it doesn't. Atomic: a temporary file, renamed over it. */
   save(): void {
     if (!this.dirty) return
-    const windows: Record<string, Entry> = {}
+    const windows: Record<string, SizeMark> = {}
     for (const [k, v] of this.entries) windows[k] = { window: v.window, from: v.from }
     const body: FileShape = { version: 1, windows }
     const dir = path.dirname(this.file)

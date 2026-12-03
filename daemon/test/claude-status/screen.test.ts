@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readStatusScreen } from '../../src/claude-status/screen.ts'
-import { atLeast, fileOfName, problemOf, statusFacts } from '../../src/claude-status/view.ts'
+import { notOlderThan, fileOfName, issueOf, statusFacts } from '../../src/claude-status/view.ts'
 import { screen } from './fake-host.ts'
 
 const WORLD = '/tmp/hn-status-rec-'
@@ -142,21 +142,21 @@ test('a /name’s file is told from Claude Code’s folder: a skill, then a comm
   assert.equal(fileOfName('plain', cfg), join(cfg, 'commands', 'plain.md'))
   assert.equal(fileOfName('plugin:other', cfg), null)
   assert.equal(fileOfName('../etc', cfg), null)
-  assert.deepEqual(problemOf('/tidy frontmatter: is a list or a single value, not a table', cfg), {
+  assert.deepEqual(issueOf('/tidy frontmatter: is a list or a single value, not a table', cfg), {
     file: join(cfg, 'skills', 'tidy', 'SKILL.md'), subject: '/tidy', message: 'frontmatter: is a list or a single value, not a table',
   })
 })
 
 test('problems of other kinds: a large memory file, the sandbox, another settings source', () => {
-  assert.deepEqual(problemOf('Large /home/someone/CLAUDE.md will impact performance (45.1k chars > 40.0k)', cfg), {
+  assert.deepEqual(issueOf('Large /home/someone/CLAUDE.md will impact performance (45.1k chars > 40.0k)', cfg), {
     file: '/home/someone/CLAUDE.md', subject: null, message: 'Large /home/someone/CLAUDE.md will impact performance (45.1k chars > 40.0k)',
   })
-  assert.deepEqual(problemOf('Sandbox not running: bubblewrap is missing', cfg), { file: null, subject: 'Sandbox not running', message: 'bubblewrap is missing' })
-  assert.deepEqual(problemOf('Project settings: hooks is ignored outside hooks', cfg), { file: null, subject: 'Project settings', message: 'hooks is ignored outside hooks' })
+  assert.deepEqual(issueOf('Sandbox not running: bubblewrap is missing', cfg), { file: null, subject: 'Sandbox not running', message: 'bubblewrap is missing' })
+  assert.deepEqual(issueOf('Project settings: hooks is ignored outside hooks', cfg), { file: null, subject: 'Project settings', message: 'hooks is ignored outside hooks' })
 })
 
 test('anything secret-looking is masked, as tool rows are', () => {
-  const p = problemOf('Keybindings: bad binding near sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789', cfg)
+  const p = issueOf('Keybindings: bad binding near sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789', cfg)
   assert.ok(!p.message.includes('abcdefghijklmnop'))
   assert.match(p.message, /•••/)
   const s = readStatusScreen(screen('327-clean.txt').replace('http://127.0.0.1:48279', 'http://user:hunter22@127.0.0.1:48279'))
@@ -172,10 +172,10 @@ test('a subscription’s sign-in, and one that isn’t in use, as /status writes
 })
 
 test('versions are compared by number', () => {
-  assert.equal(atLeast('2.1.327', '2.1.327'), true)
-  assert.equal(atLeast('2.1.400', '2.1.327'), true)
-  assert.equal(atLeast('2.2.0', '2.1.327'), true)
-  assert.equal(atLeast('2.1.326', '2.1.327'), false)
-  assert.equal(atLeast('2.1.99', '2.1.327'), false)
-  assert.equal(atLeast(null, '2.1.327'), false)
+  assert.equal(notOlderThan('2.1.327', '2.1.327'), true)
+  assert.equal(notOlderThan('2.1.400', '2.1.327'), true)
+  assert.equal(notOlderThan('2.2.0', '2.1.327'), true)
+  assert.equal(notOlderThan('2.1.326', '2.1.327'), false)
+  assert.equal(notOlderThan('2.1.99', '2.1.327'), false)
+  assert.equal(notOlderThan(null, '2.1.327'), false)
 })

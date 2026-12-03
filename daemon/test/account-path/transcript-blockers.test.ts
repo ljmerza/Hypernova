@@ -11,8 +11,8 @@ const fixtures = join(import.meta.dirname, '..', 'fixtures')
 const world = await makeWorld('hn-transcript-blockers-', join(fixtures, 'fake-claude.sh'))
 
 // The product, only after the environment.
-const { parseTranscript } = await import('../../src/normalize.ts')
-const { cancelLogin } = await import('../../src/account.ts')
+const { wholeTranscript: parseTranscript } = await import('../../src/normalize.ts')
+const { cancelSignin: cancelLogin } = await import('../../src/account.ts')
 
 after(async () => {
   await endWorld(world, cancelLogin)

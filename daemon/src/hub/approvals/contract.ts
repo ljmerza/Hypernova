@@ -7,7 +7,7 @@ export type AlwaysChoice = { scope: AlwaysScope; rules: RuleValue[] | null }
 /** Why it asked (owned by another piece; passed through). Wire names (Why rows). */
 export type Why = { category: string; content: string; policy?: string; comesFrom: string }
 /** An approval as phones receive it (wire names: the Approval rows). */
-export type Approval = {
+export type Permit = {
   ref: string
   chatRef: string
   madeTime: number
@@ -29,7 +29,7 @@ export type Approval = {
   workerCaption: string | null
 }
 /** What the hooks ask with: an Approval without what this module adds. */
-export type ApprovalAsk = Omit<Approval, 'ref' | 'madeTime' | 'lapseTime' | 'autoDeny' | 'canForChat' | 'workerRef' | 'workerCaption' | 'alwaysRules' | 'alwaysScope' | 'because'> & {
+export type PermitAsk = Omit<Permit, 'ref' | 'madeTime' | 'lapseTime' | 'autoDeny' | 'canForChat' | 'workerRef' | 'workerCaption' | 'alwaysRules' | 'alwaysScope' | 'because'> & {
   workerRef?: string | null
   workerCaption?: string | null
   alwaysRules?: string[]
@@ -44,7 +44,7 @@ export type AwayRule = 'terminal' | 'deny' | 'never'
  * `timed_out` is Event.resolution's wire name for a timeout (Change 1, kept: Answer is on the wire);
  * `terminal` has no row and is kept. `always` (the key) has no row and AlwaysChoice stays as it is.
  */
-export type Answer = {
+export type Ruling = {
   verdict: 'allow' | 'refuse' | 'remember' | 'chat' | 'timed_out' | 'terminal'
   sentence?: string
   responses?: Record<string, string>
@@ -87,10 +87,10 @@ export type ApprovalsHost = {
 }
 
 export type Approvals = {
-  requestApproval(a: ApprovalAsk, toolUseId: string | null, signal?: AbortSignal, away?: AwayRule): Promise<Answer>
-  answerApproval(id: string, ans: Answer, by: 'phone' | 'mac'): boolean
+  requestApproval(a: PermitAsk, toolUseId: string | null, signal?: AbortSignal, away?: AwayRule): Promise<Ruling>
+  answerApproval(id: string, ans: Ruling, by: 'phone' | 'mac'): boolean
   allowSeveral(sessionId: string, ids: string[], by: 'phone' | 'mac'): { allowed: string[]; gone: string[] } | null
-  pendingApprovals(): Approval[]
+  pendingApprovals(): Permit[]
   pendingIdsOf(sessionId: string): string[]
   hasPending(sessionId: string): boolean
   hasPairedDevice(): boolean

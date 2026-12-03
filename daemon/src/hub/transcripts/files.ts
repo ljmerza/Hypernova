@@ -24,7 +24,7 @@ export function openRegular(path: string, noLink = false): { fd: number; size: n
 }
 
 // Reads up to `max` bytes at `pos`; fewer when the file ends first.
-export function readAt(fd: number, pos: number, max: number): Buffer {
+export function bytesAt(fd: number, pos: number, max: number): Buffer {
   const buf = Buffer.allocUnsafe(max)
   let got = 0
   while (got < max) {

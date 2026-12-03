@@ -36,7 +36,7 @@ function writeCache(o: object): void {
   renameSync(CACHE + '.tmp', CACHE)
 }
 const list = (state = 'done') => hub.applyAgentList([{ id: JOB, sessionId: ID, cwd: scratch, state }])
-const shown = () => hub.listSessions().find((s) => s.ref === ID) as Record<string, unknown> | undefined
+const shown = () => hub.listChats().find((s) => s.ref === ID) as Record<string, unknown> | undefined
 
 test('a done job with an open pull request failing its checks is sent with reviewPrCount, then without when it passes', () => {
   settings.claudeAgents = true
@@ -52,7 +52,7 @@ test('a done job with an open pull request failing its checks is sent with revie
   const cache = JSON.parse(readFileSync(CACHE, 'utf8'))
   cache[P41].checks = { passed: 4, failed: 0, pending: 0 }
   writeCache(cache)
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(shown()?.reviewPrCount, undefined)
   assert.ok(!('reviewPrCount' in shown()!))
 })
@@ -62,16 +62,16 @@ test('changes requested again: back in review at the next poll; the cache gone o
   writeJob()
   writeCache({ [P41]: { number: 41, title: 'x', state: 'OPEN', checks: { passed: 1, failed: 0, pending: 0 }, review: 'CHANGES_REQUESTED', additions: 1, deletions: 1 } })
   list()
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(shown()?.reviewPrCount, 1)
   writeFileSync(CACHE, '{ not json')
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(shown()?.reviewPrCount, undefined)
   writeCache({ [P41]: { number: 41, title: 'x', state: 'OPEN', checks: { passed: 1, failed: 0, pending: 0 }, review: 'CHANGES_REQUESTED', additions: 1, deletions: 1 } })
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(shown()?.reviewPrCount, 1)
   rmSync(CACHE)
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(shown()?.reviewPrCount, undefined)
 })
 
@@ -82,9 +82,9 @@ test('a job that wakes itself is never in review; the setting off takes the fiel
   list()
   assert.equal(shown()?.reviewPrCount, undefined)
   writeJob()
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(shown()?.reviewPrCount, 1)
   settings.claudeAgents = false
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(shown()?.reviewPrCount, undefined)
 })

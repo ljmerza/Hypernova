@@ -4,7 +4,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { openSessionUsage } from '../../../src/usage/session/session.ts'
 import { MAX_PENDING, MAX_READ, TranscriptFile } from '../../../src/usage/session/transcript.ts'
-import { append, assistant, fakeHost, layout, prompt, tempDir } from './helpers.ts'
+import { append, replyLine, fakeHost, layout, prompt, tempDir } from './helpers.ts'
 
 const M = 'claude-opus-5-5'
 const MB = 1024 * 1024
@@ -24,19 +24,19 @@ function bigAssistant(id: string, bytes: number, usage: Record<string, unknown>,
 test('reading only what was added: an appended line is counted once', (t) => {
   const l = layout(t)
   const u = openSessionUsage(fakeHost(l.statusFolder))
-  append(l.transcript, prompt() + assistant('m1', M, { input_tokens: 10 }))
+  append(l.transcript, prompt() + replyLine('m1', M, { input_tokens: 10 }))
   assert.equal(u.sessionUsage(l.rec).units.promptUnits, 10)
-  append(l.transcript, assistant('m2', M, { input_tokens: 5 }))
+  append(l.transcript, replyLine('m2', M, { input_tokens: 5 }))
   assert.equal(u.sessionUsage(l.rec).units.promptUnits, 15)
   assert.equal(u.sessionUsage(l.rec).units.promptUnits, 15)
-  append(l.transcript, assistant('m3', M, { input_tokens: 1 }))
+  append(l.transcript, replyLine('m3', M, { input_tokens: 1 }))
   assert.equal(u.sessionUsage(l.rec).units.promptUnits, 16)
 })
 
 test('reading only what was added: bytes before the offset are never read again', (t) => {
   const dir = tempDir(t)
   const p = path.join(dir, 'a.jsonl')
-  fs.writeFileSync(p, prompt('z'.repeat(2000)) + assistant('m1', M, { input_tokens: 10 }))
+  fs.writeFileSync(p, prompt('z'.repeat(2000)) + replyLine('m1', M, { input_tokens: 10 }))
   const f = new TranscriptFile(p, true)
   f.update()
   assert.equal(f.tokens.input, 10)
@@ -45,7 +45,7 @@ test('reading only what was added: bytes before the offset are never read again'
   const old = fs.readFileSync(p, 'utf8')
   const altered = old.replace('"input_tokens":10', '"input_tokens":90')
   assert.notEqual(altered, old)
-  fs.writeFileSync(p, altered + assistant('m2', M, { input_tokens: 1 }))
+  fs.writeFileSync(p, altered + replyLine('m2', M, { input_tokens: 1 }))
   f.update()
   assert.equal(f.tokens.input, 11)
 })
@@ -53,11 +53,11 @@ test('reading only what was added: bytes before the offset are never read again'
 test('a replaced file (another inode) starts over', (t) => {
   const l = layout(t)
   const u = openSessionUsage(fakeHost(l.statusFolder))
-  append(l.transcript, assistant('m1', M, { input_tokens: 10 }) + assistant('m2', M, { input_tokens: 20 }))
+  append(l.transcript, replyLine('m1', M, { input_tokens: 10 }) + replyLine('m2', M, { input_tokens: 20 }))
   assert.equal(u.sessionUsage(l.rec).units.promptUnits, 30)
   // A longer file renamed over it.
   const tmp = l.transcript + '.new'
-  fs.writeFileSync(tmp, assistant('m1', M, { input_tokens: 1 }) + assistant('m9', M, { input_tokens: 2 }) + assistant('m8', M, { input_tokens: 4 }))
+  fs.writeFileSync(tmp, replyLine('m1', M, { input_tokens: 1 }) + replyLine('m9', M, { input_tokens: 2 }) + replyLine('m8', M, { input_tokens: 4 }))
   fs.renameSync(tmp, l.transcript)
   assert.equal(u.sessionUsage(l.rec).units.promptUnits, 7)
 })
@@ -65,10 +65,10 @@ test('a replaced file (another inode) starts over', (t) => {
 test('a file that got shorter starts over', (t) => {
   const l = layout(t)
   const u = openSessionUsage(fakeHost(l.statusFolder))
-  append(l.transcript, assistant('m1', M, { input_tokens: 10 }) + assistant('m2', M, { input_tokens: 20 }))
+  append(l.transcript, replyLine('m1', M, { input_tokens: 10 }) + replyLine('m2', M, { input_tokens: 20 }))
   assert.equal(u.sessionUsage(l.rec).units.promptUnits, 30)
   fs.truncateSync(l.transcript, 0)
-  fs.appendFileSync(l.transcript, assistant('m1', M, { input_tokens: 3 }))
+  fs.appendFileSync(l.transcript, replyLine('m1', M, { input_tokens: 3 }))
   const r = u.sessionUsage(l.rec)
   assert.equal(r.units.promptUnits, 3, 'the old message ids are forgotten too')
   assert.equal(r.windowTokens?.consumed, 3)
@@ -77,10 +77,10 @@ test('a file that got shorter starts over', (t) => {
 test('a file rewritten in place with the same inode and a different start starts over', (t) => {
   const l = layout(t)
   const u = openSessionUsage(fakeHost(l.statusFolder))
-  append(l.transcript, assistant('m1', M, { input_tokens: 10 }))
+  append(l.transcript, replyLine('m1', M, { input_tokens: 10 }))
   assert.equal(u.sessionUsage(l.rec).units.promptUnits, 10)
   const fd = fs.openSync(l.transcript, 'r+')
-  const other = assistant('zz', M, { input_tokens: 2 }) + assistant('zy', M, { input_tokens: 4 })
+  const other = replyLine('zz', M, { input_tokens: 2 }) + replyLine('zy', M, { input_tokens: 4 })
   fs.writeSync(fd, other, 0)
   fs.closeSync(fd)
   assert.equal(u.sessionUsage(l.rec).units.promptUnits, 6)
@@ -89,8 +89,8 @@ test('a file rewritten in place with the same inode and a different start starts
 test('a half-written last line is kept, and counted once when finished', (t) => {
   const l = layout(t)
   const u = openSessionUsage(fakeHost(l.statusFolder))
-  const line = assistant('m1', M, { input_tokens: 10, output_tokens: 3 })
-  append(l.transcript, assistant('m0', M, { input_tokens: 1 }) + line.slice(0, 40))
+  const line = replyLine('m1', M, { input_tokens: 10, output_tokens: 3 })
+  append(l.transcript, replyLine('m0', M, { input_tokens: 1 }) + line.slice(0, 40))
   assert.equal(u.sessionUsage(l.rec).units.promptUnits, 1)
   append(l.transcript, line.slice(40, 90))
   assert.equal(u.sessionUsage(l.rec).units.promptUnits, 1)
@@ -172,7 +172,7 @@ test('a 3 MB line written in pieces counts once, with bounded memory between cal
 test('8 MB per call: a long transcript seen for the first time catches up over a few calls', (t) => {
   const l = layout(t)
   const u = openSessionUsage(fakeHost(l.statusFolder))
-  const line = assistant('', M, { input_tokens: 1 }).replace('"id":""', '"id":"ID"')
+  const line = replyLine('', M, { input_tokens: 1 }).replace('"id":""', '"id":"ID"')
   const pad = 'y'.repeat(100_000 - line.length)
   const lines: string[] = []
   for (let i = 0; i < 200; i++) {
@@ -196,9 +196,9 @@ test('8 MB per call: a long transcript seen for the first time catches up over a
 test('a 20 MB assistant line counts, across several calls, holding little memory', (t) => {
   const dir = tempDir(t)
   const p = path.join(dir, 'a.jsonl')
-  fs.writeFileSync(p, assistant('m0', M, { input_tokens: 1 }) +
+  fs.writeFileSync(p, replyLine('m0', M, { input_tokens: 1 }) +
     bigAssistant('m_huge', 20 * MB, { input_tokens: 3, output_tokens: 5, cache_creation_input_tokens: 2 }) +
-    assistant('m2', M, { input_tokens: 100 }))
+    replyLine('m2', M, { input_tokens: 100 }))
   const f = new TranscriptFile(p, true)
   let calls = 0
   for (;;) {

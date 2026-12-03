@@ -9,8 +9,8 @@ import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
-import { HOME, SUPPORT, log } from './util.ts'
-import { hiddenDir } from './term/hidden.ts'
+import { HOME, STATE_DIR, log } from './util.ts'
+import { concealedDir } from './term/hidden.ts'
 
 /** What, in [dir] or a folder above it, would give Claude Code a project there: a git work tree or a `.claude` folder. Null: nothing. */
 export function projectAbove(dir: string): string | null {
@@ -37,7 +37,7 @@ const within = (dir: string, root: string): boolean => {
 export function probeRoot(o: { candidates?: string[]; home?: string; support?: string; uid?: number } = {}): string {
   const candidates = o.candidates ?? [tmpdir(), '/var/tmp', '/tmp']
   const home = o.home ?? HOME
-  const support = o.support ?? SUPPORT
+  const support = o.support ?? STATE_DIR
   const uid = o.uid ?? (process.getuid ? process.getuid() : 0)
   const there = candidates.filter((c) => existsSync(c))
   const clean = there.find((c) => !within(c, home) && projectAbove(c) === null)
@@ -66,7 +66,7 @@ export function readyProbeFolder(dir: string): string {
     if ((st.mode & 0o077) !== 0) chmodSync(p, 0o700)
   }
   mine(root)
-  hiddenDir(dir)
+  concealedDir(dir)
   mine(dir)
   return dir
 }

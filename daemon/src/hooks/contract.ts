@@ -134,7 +134,7 @@ export type IntegrationHost = {
   writeTextAtomic(path: string, text: string, mode: number): void
 }
 
-export type Integration = {
+export type HookSetup = {
   status(): IntegrationStatus
   install(): IntegrationStatus
   uninstall(): IntegrationStatus

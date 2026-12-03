@@ -6,7 +6,7 @@ import { recordedNodePath } from './node-runtime.ts'
 import { integrationHome } from './program.ts'
 import { lastLines } from './output.ts'
 
-export function findClaude(m: Machine, host: CliHost): string | null {
+export function locateClaude(m: Machine, host: CliHost): string | null {
   let found: string | null = null
   const given = m.env.CLAUDE_BIN
   if (given && fs.existsSync(given)) found = given
@@ -47,7 +47,7 @@ export async function fetchClaude(m: Machine, host: CliHost): Promise<string> {
   if (r.code !== 0) {
     throw new Error(`Claude Code’s installer stopped (exit ${r.code}). Run it yourself to see why: curl -fsSL https://claude.ai/install.sh | bash`)
   }
-  const found = findClaude(m, host)
+  const found = locateClaude(m, host)
   if (!found) throw new Error('Claude Code’s installer finished, but there’s no claude in ~/.local/bin.')
   return found
 }

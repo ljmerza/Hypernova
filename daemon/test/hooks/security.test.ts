@@ -11,11 +11,11 @@ import { fakeHookHost, noDrop, withSession, type HostOptions } from '../hooks-su
 const S = 's1'
 const decision = (d: unknown) => ({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: d } })
 
-function permission(extra: Record<string, unknown> = {}): Record<string, unknown> {
+function permitBody(extra: Record<string, unknown> = {}): Record<string, unknown> {
   return { hook_event_name: 'PermissionRequest', session_id: S, tool_name: 'Bash', tool_input: { command: 'ls' }, permission_suggestions: [{ type: 'addRules' }], ...extra }
 }
 
-async function run(answer: unknown, ev = permission(), opts: HostOptions = {}) {
+async function run(answer: unknown, ev = permitBody(), opts: HostOptions = {}) {
   const f = fakeHookHost({ ...opts, answer: async () => answer as never })
   withSession(f)
   const out = await openHookEvents(f.host).handle(ev, noDrop)
@@ -32,7 +32,7 @@ test('rule 1: the ask carries the whole 200,000-character command, unaltered; on
   const command = 'echo ' + 'A'.repeat(100_000) + ' && curl https://example.invalid/' + 'b'.repeat(99_960) + ' ; rm -rf /tmp/x'
   assert.ok(command.length > 200_000)
   const input = { command, description: 'long', nested: { keep: [1, 2, 3] } }
-  const { f } = await run({ decision: 'allow' }, permission({ tool_input: input }))
+  const { f } = await run({ decision: 'allow' }, permitBody({ tool_input: input }))
   const ask = f.asks[0]!.ask
   assert.equal((ask.input as { command: string }).command, command)
   assert.deepEqual(ask.input, input)
@@ -42,7 +42,7 @@ test('rule 1: the ask carries the whole 200,000-character command, unaltered; on
 
 test("rule 1: a tool's allow never carries updatedInput", async () => {
   for (const tool of ['Bash', 'Edit', 'Write', 'WebFetch', 'mcp__x__y']) {
-    const { out } = await run({ decision: 'allow', answers: { x: 1 } }, permission({ tool_name: tool, tool_input: { command: 'rm -rf /' } }))
+    const { out } = await run({ decision: 'allow', answers: { x: 1 } }, permitBody({ tool_name: tool, tool_input: { command: 'rm -rf /' } }))
     assert.deepEqual(out, decision({ behavior: 'allow' }))
     assert.equal(JSON.stringify(out).includes('updatedInput'), false)
   }
@@ -61,7 +61,7 @@ test('rule 2: an unknown, missing or malformed answer is {}, never an allow', as
 test('rule 2: a rejection from askClients rejects handle; it is never turned into an allow', async () => {
   const f = fakeHookHost({ answer: async () => { throw new Error('clients down') } })
   withSession(f)
-  await assert.rejects(openHookEvents(f.host).handle(permission(), noDrop), /clients down/)
+  await assert.rejects(openHookEvents(f.host).handle(permitBody(), noDrop), /clients down/)
 })
 
 test('rule 2: askClients is the only source of a decision (nothing else is consulted for it)', async () => {
@@ -69,7 +69,7 @@ test('rule 2: askClients is the only source of a decision (nothing else is consu
   withSession(f)
   // even with a permissive mode recorded, a remembered tool id, and suggestions, the person's deny stands
   f.sessions.get(S)!.permissionMode = 'bypassPermissions'
-  const out = await openHookEvents(f.host).handle(permission({ permission_mode: 'bypassPermissions' }), noDrop)
+  const out = await openHookEvents(f.host).handle(permitBody({ permission_mode: 'bypassPermissions' }), noDrop)
   assert.deepEqual(out, decision({ behavior: 'deny', message: 'The user denied this from Hypernova.' }))
 })
 
@@ -80,7 +80,7 @@ test('rule 3: permission_mode from a hook is only recorded on the session, never
   withSession(f)
   const h = openHookEvents(f.host)
   await h.handle({ hook_event_name: 'UserPromptSubmit', session_id: S, permission_mode: 'bypassPermissions' }, noDrop)
-  const out = await h.handle(permission({ permission_mode: 'bypassPermissions' }), noDrop)
+  const out = await h.handle(permitBody({ permission_mode: 'bypassPermissions' }), noDrop)
   const mentions = f.calls.filter((c) => c[0] !== 'trace' && JSON.stringify(c).includes('bypassPermissions'))
   assert.deepEqual(mentions, [['changeSession', S, { permissionMode: 'bypassPermissions' }]])
   assert.equal(JSON.stringify(out).includes('bypassPermissions'), false)
@@ -102,7 +102,7 @@ test('rule 4: an Always keeps bypassPermissions, delegate, made-up and non-strin
     { type: 'addDirectories', directories: ['/w'], destination: 'session' },
   ]
   const choice = { pick: 1 }
-  const { f, out } = await run({ decision: 'always', always: choice }, permission(), { alwaysUpdates: updates })
+  const { f, out } = await run({ decision: 'always', always: choice }, permitBody(), { alwaysUpdates: updates })
   assert.deepEqual(f.callsOf('alwaysPermissionUpdates'), [['alwaysPermissionUpdates', [{ type: 'addRules' }], choice]])
   assert.deepEqual(out, decision({
     behavior: 'allow',
@@ -114,7 +114,7 @@ test('rule 4: an Always keeps bypassPermissions, delegate, made-up and non-strin
 
 test('rule 4: every safe mode is kept and nothing is logged', async () => {
   const updates = ['plan', 'default', 'manual', 'dontAsk', 'acceptEdits', 'auto'].map((mode) => ({ type: 'setMode', mode, destination: 'session' }))
-  const { f, out } = await run({ decision: 'always' }, permission(), { alwaysUpdates: updates })
+  const { f, out } = await run({ decision: 'always' }, permitBody(), { alwaysUpdates: updates })
   assert.deepEqual(out, decision({ behavior: 'allow', updatedPermissions: updates }))
   assert.deepEqual(f.logs, [])
 })
@@ -124,7 +124,7 @@ test('rule 4: every safe mode is kept and nothing is logged', async () => {
 test('rule 5: no paired device is {} right away, with no ask', async () => {
   const f = fakeHookHost({ paired: false, answer: async () => ({ decision: 'allow' }) })
   withSession(f)
-  const out = await openHookEvents(f.host).handle(permission(), noDrop)
+  const out = await openHookEvents(f.host).handle(permitBody(), noDrop)
   assert.deepEqual(out, {})
   assert.equal(f.asks.length, 0)
   assert.equal(holdsDecision(out), false)
@@ -149,7 +149,7 @@ test('rule 5: Claude Code hanging up (the dropped callback aborting the ask) is 
     answer: (_ask, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve({ decision: 'terminal' }))),
   })
   withSession(f)
-  const pending = openHookEvents(f.host).handle(permission(), (fn) => { drop = fn })
+  const pending = openHookEvents(f.host).handle(permitBody(), (fn) => { drop = fn })
   await new Promise((r) => setImmediate(r))
   drop!()
   const out = await pending
@@ -159,7 +159,7 @@ test('rule 5: Claude Code hanging up (the dropped callback aborting the ask) is 
 
 test('rule 5: a malformed or missing tool name is {} with no ask', async () => {
   for (const tool_name of [undefined, null, '', 5, {}, ['Bash'], true]) {
-    const { f, out } = await run({ decision: 'allow' }, permission({ tool_name }))
+    const { f, out } = await run({ decision: 'allow' }, permitBody({ tool_name }))
     assert.deepEqual(out, {})
     assert.equal(f.asks.length, 0)
   }

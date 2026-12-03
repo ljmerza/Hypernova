@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { KEEP_MS, STATUS_COLS, STATUS_ROWS, openStatusProbe, whyWords } from '../../src/claude-status/probe.ts'
+import { RETAIN_MS, STATUS_COLS, STATUS_ROWS, openStatusProbe, whyWords } from '../../src/claude-status/probe.ts'
 import { fakeClock, fakeHost, screen } from './fake-host.ts'
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'hn-status-probe-')))
@@ -103,7 +103,7 @@ test('a read is kept 5 minutes; Read again reads afresh, but not twice within 5 
   const probe = openStatusProbe(host, clock)
   const first = await probe.get()
   assert.equal(first.moment, clock.now())
-  clock.t += KEEP_MS - 1
+  clock.t += RETAIN_MS - 1
   assert.equal((await probe.get()).moment, first.moment)
   assert.equal(seen.started.length, 1)
   clock.t += 1
@@ -122,7 +122,7 @@ test('a failed read keeps the last good facts, says why, and is tried again afte
   const probe = openStatusProbe(h.host, clock)
   const good = await probe.get()
   h.set({ start: 'nothing' })
-  clock.t += KEEP_MS
+  clock.t += RETAIN_MS
   const failed = await probe.get()
   assert.equal(failed.trouble, 'Claude Code didn’t open its prompt in time.')
   assert.equal(failed.moment, good.moment)

@@ -2,7 +2,7 @@ import { createServer, request } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Refusal, answer, bodyJson } from '../../src/http/kit.ts'
-import type { Call, Route } from '../../src/http/kit.ts'
+import type { Exchange, Route } from '../../src/http/kit.ts'
 
 /**
  * A minimal front door on 127.0.0.1 (port 0). Who a request is comes from test-only headers
@@ -17,7 +17,7 @@ export async function serve(routes: Route[]): Promise<TestServer> {
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://dummy.invalid')
     let bodyRead: Promise<any> | null = null
-    const call: Call = {
+    const call: Exchange = {
       req,
       res,
       url,
@@ -52,9 +52,9 @@ export async function serve(routes: Route[]): Promise<TestServer> {
   }
 }
 
-export type Reply = { status: number; headers: Record<string, string | string[] | undefined>; text: string; json: any }
+export type Got = { status: number; headers: Record<string, string | string[] | undefined>; text: string; json: any }
 
-export function call(port: number, method: string, path: string, opts: { body?: unknown; raw?: string; headers?: Record<string, string> } = {}): Promise<Reply> {
+export function call(port: number, method: string, path: string, opts: { body?: unknown; raw?: string; headers?: Record<string, string> } = {}): Promise<Got> {
   return new Promise((resolve, reject) => {
     const payload = opts.raw ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body))
     const headers: Record<string, string> = { ...(opts.headers ?? {}) }

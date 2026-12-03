@@ -6,7 +6,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { API_PORT, LOCAL_PORT, SUPPORT, VERSION, claudeCached, claudeVersion, installedClaudeVersion, log, macName, randomToken, systemZone, tail } from './util.ts'
+import { LOOPBACK_PORT, CLI_PORT, STATE_DIR, APP_RELEASE, knownClaude, claudeRelease, installedClaudeVersion, log, computerName, freshToken, localZone, tail } from './util.ts'
 import * as store from './store.ts'
 import * as hub from './hub.ts'
 import * as lan from './lan.ts'
@@ -14,14 +14,14 @@ import * as tls from './tls.ts'
 import * as terms from './terms.ts'
 import * as runner from './runner.ts'
 import * as codex from './codex-link.ts'
-import { commitSwitch, previewSwitch, useShared } from './switch-link.ts'
-import { linkOf } from './switch-book.ts'
+import { commitMove, dryRunMove, swapShared } from './switch-link.ts'
+import { hopOf } from './switch-book.ts'
 import { undelete } from './deleted.ts'
 import * as account from './account.ts'
-import { handleHook, hookPathOk, installIntegration, integrationStatus, uninstallIntegration } from './hooks.ts'
-import { createPreview, createProject, listProjects, sendFile, servePreview } from './services.ts'
+import { onHookCall, hookSecretOk, setupIntegration, hookSetupStatus, removeIntegration } from './hooks.ts'
+import { openPeek, createWorkspace, listWorkspaces, serveDocument, servePeek } from './services.ts'
 import * as files from './files.ts'
-import { qaPage, qaSave, qaShot, qaShotPath, qaState } from './qa.ts'
+import { qaHtml, qaStore, qaPicture, qaPicturePath, qaNow } from './qa.ts'
 import * as attach from './attachments.ts'
 import * as clientLogs from './client-logs.ts'
 import * as agents from './agents.ts'
@@ -36,12 +36,12 @@ import { ledger, noteDecision, noteInbound } from './activity-link.ts'
 import { periodFrom } from './activity/ledger.ts'
 import { deferred, deferredView, editedText, sendNow, useDeferredOps } from './deferred-link.ts'
 import { DeferredError } from './deferred/deferred.ts'
-import { getBattery } from './battery.ts'
-import { refreshUsage } from './usage-probe.ts'
-import { changesOf, diffOf } from './changes.ts'
-import { toolPath } from './normalize.ts'
+import { getPower } from './battery.ts'
+import { refreshAllowance } from './usage-probe.ts'
+import { editsOf, patchOf } from './changes.ts'
+import { toolTarget } from './normalize.ts'
 import { startMode } from './start-modes.ts'
-import { continueText, setAutoContinue, setLoginContinue, typeContinue } from './resume.ts'
+import { continueText, setKeepGoing, setLoginContinue, typeCarryOn } from './resume.ts'
 import { blockedWire, dismissBlocked, retryBlocked } from './blocked.ts'
 import { askAside, asideOf } from './aside.ts'
 import { changeRule, isRuleChange } from './agent-rules.ts'
@@ -49,20 +49,20 @@ import { rulesForPhones, rulesInEffect } from './permission-rules.ts'
 import { providerToWire } from './http/settings-wire.ts'
 import { maskedRule } from './rule-text.ts'
 import { readAlwaysChoice } from './always.ts'
-import { checkBalance, hasBalance, providerSaved } from './balance.ts'
-import { checkProvider } from './providers-check.ts'
-import { claudeChoicesNow, claudeModelsNow, listModels } from './models.ts'
-import { sessionUsage } from './session-usage.ts'
-import { todosOf } from './todos.ts'
+import { askBalance, canAskCredit, backendSaved } from './balance.ts'
+import { checkBackend } from './providers-check.ts'
+import { claudeChoicesNow, claudeModelsNow, listLlms } from './models.ts'
+import { chatSpend } from './session-usage.ts'
+import { tasksOf } from './todos.ts'
 import { searchHistory } from './search.ts'
-import { rewindTo } from './rewind.ts'
+import { backtrackTo } from './rewind.ts'
 import { replacedOf, replacedSessions, wentOn } from './rewound.ts'
-import { claudeSdk, sdkState } from './sdk.ts'
-import { MACHINE, PLATFORM, RELEASES, UNAVAILABLE, bypassBlockedByRoot, has, unavailable } from './platform.ts'
+import { loadSdk, sdkPresence } from './sdk.ts'
+import { MACHINE, THIS_OS, DOWNLOAD_PAGE, MISSING_HERE, bypassRefusedForRoot, has, missingError } from './platform.ts'
 import { editHeld, heldOf, hold, holdsIt, kickHeld, removeHeld, setHeldEditing, useHeldOps } from './held.ts'
 import { clearedTo, noteCleared, unnoteCleared } from './cleared.ts'
 import { rebuildingQueue, takeFromQueue } from './queue-edit.ts'
-import { isImmediateCommand, listCommands, splitCommand, waitsInQueue } from './commands.ts'
+import { isImmediateCommand, listShortcuts, splitCommand, waitsInQueue } from './commands.ts'
 import { typeAsking } from './model-confirm.ts'
 import { keepDefaultAround } from './keep-default.ts'
 import { agentJobCommand, ranAsJob, setClaudeAgents } from './claude-agents.ts'
@@ -85,8 +85,8 @@ const tracingOf = (v: { on: boolean; until: number | null }) => ({ engaged: v.on
 /** The wire's version (GET /api/health's wireVersion, the Protocol header): 2 since the names changed. The legacy door's GET /v1/health still says 1. */
 const WIRE_VERSION = 2
 import { statusRoute } from './claude-status.ts'
-import { groupedHex, openPairing } from './http/pairing.ts'
-import { DEDUP_WINDOW_MS, openSending } from './http/send.ts'
+import { spacedHex, openPairing } from './http/pairing.ts'
+import { RESEND_GUARD_MS, openSending } from './http/send.ts'
 import { openSessionRoutes } from './http/sessions.ts'
 import { openSettings } from './http/settings.ts'
 import { nameKeptIn } from './own-names.ts'
@@ -121,42 +121,42 @@ const isDir = (p: string) => {
 // ── Pairing, the device certificate, the app's download ─────────────────
 const pairing = openPairing({
   now: () => Date.now(),
-  apiPort: API_PORT,
+  apiPort: LOOPBACK_PORT,
   get machine() {
     return MACHINE
   },
-  machineName: () => macName(),
+  machineName: () => computerName(),
   serverId: () => store.identity.id,
-  version: VERSION,
-  releasesUrl: RELEASES,
-  apkPlaces: { own: join(SUPPORT, 'android', 'hypernova.apk'), bundled: join(here, '..', 'android', 'hypernova.apk'), devDir: join(here, '..', '..', 'dist') },
+  version: APP_RELEASE,
+  releasesUrl: DOWNLOAD_PAGE,
+  apkPlaces: { own: join(STATE_DIR, 'android', 'hypernova.apk'), bundled: join(here, '..', 'android', 'hypernova.apk'), devDir: join(here, '..', '..', 'dist') },
   env: (name) => process.env[name],
-  randomToken: (bytes) => randomToken(bytes),
+  randomToken: (bytes) => freshToken(bytes),
   knownSecret: (v) => knownSecret(v),
   // The pairing piece takes the listener's facts under its own names (the pairing link keeps its words).
   lanInfo: () => {
-    const l = lan.lanInfo()
+    const l = lan.localnetInfo()
     return l ? { port: l.listenOn, addresses: l.ips, fingerprint: l.certHash } : null
   },
-  serverFingerprint: () => tls.serverIdentity()?.fingerprint ?? null,
+  serverFingerprint: () => tls.serverKeys()?.fingerprint ?? null,
   advertised: () => lan.advertised(),
   pickLanAddress: (a) => lan.pickLanAddress(a),
   pairingAddresses: (a) => lan.pairingAddresses(a),
   lanOrigin: (a, port) => lan.lanOrigin(a, port),
   plainIp: (ip) => lan.plainIp(ip),
-  pairAllowed: (ip) => lan.pairAllowed(ip),
-  pairFailed: (ip) => lan.pairFailed(ip),
-  listDevices: () => as(store.listDevices()),
-  addDevice: (d, token) => store.addDevice(as(d), token),
-  removeDevice: (id) => store.removeDevice(id),
-  setDeviceCert: (id, fp, until) => store.setDeviceCert(id, fp, until),
+  pairAllowed: (ip) => lan.enrolAllowed(ip),
+  pairFailed: (ip) => lan.enrolFailed(ip),
+  listDevices: () => as(store.listPhones()),
+  addDevice: (d, token) => store.storePhone(as(d), token),
+  removeDevice: (id) => store.removePhone(id),
+  setDeviceCert: (id, fp, until) => store.setPhoneCredential(id, fp, until),
   forgetDevice: (id) => servers.forgetDevice(id),
   certReplaced: (id, fp) => servers.certReplaced(id, fp),
-  issueDeviceCert: (id, csr) => tls.issueDeviceCert(id, csr),
+  issueDeviceCert: (id, csr) => tls.issuePhoneCredential(id, csr),
   // tls.ts names its refusals as the apps read them; the pairing piece asks by the reason itself.
-  tlsRefusal: (e) => (e instanceof tls.TlsError ? { code: e.code === 'cert_request_wrong' ? 'bad_csr' : 'no_tls', message: e.message } : null),
-  broadcast: (msg) => hub.broadcast(msg),
-  sendFile: (req, res, f, download, name) => files.sendChecked(req, res, as(f), download, name),
+  tlsRefusal: (e) => (e instanceof tls.CertFault ? { code: e.code === 'cert_request_wrong' ? 'bad_csr' : 'no_tls', message: e.message } : null),
+  broadcast: (msg) => hub.fanOut(msg),
+  sendFile: (req, res, f, download, name) => files.serveChecked(req, res, as(f), download, name),
   log: (...parts) => log(...parts),
   dbg: (area, event, fields) => debugLine(area as Tag, event, fields as Fields),
 })
@@ -167,71 +167,71 @@ const settingsPiece = openSettings({
   get machine() {
     return MACHINE
   },
-  apiPort: API_PORT,
-  version: VERSION,
+  apiPort: LOOPBACK_PORT,
+  version: APP_RELEASE,
   get home() {
     return process.env.HOME ?? ''
   },
   serverId: () => store.identity.id,
-  machineName: () => macName(),
-  claudeVersion: () => claudeVersion(),
+  machineName: () => computerName(),
+  claudeVersion: () => claudeRelease(),
   claudeInstalledVersion: () => installedClaudeVersion(),
-  claudeFound: () => claudeCached(),
-  sdkState: () => sdkState(),
-  hooksInstalled: () => integrationStatus().hooks.installed,
-  timeZone: () => systemZone(),
-  battery: () => getBattery(),
-  platform: PLATFORM,
-  unavailable: UNAVAILABLE,
+  claudeFound: () => knownClaude(),
+  sdkState: () => sdkPresence(),
+  hooksInstalled: () => hookSetupStatus().hooks.installed,
+  timeZone: () => localZone(),
+  battery: () => getPower(),
+  platform: THIS_OS,
+  unavailable: MISSING_HERE,
   has: (feature) => has(as(feature)),
-  unavailableRefusal: (feature) => unavailable(as(feature)),
+  unavailableRefusal: (feature) => missingError(as(feature)),
   get settings() {
     return store.settings
   },
-  saveSettings: () => store.saveSettings(),
-  usage: () => hub.getUsage(),
-  listSessions: () => hub.listSessions(),
+  saveSettings: () => store.storeSettings(),
+  usage: () => hub.getAllowance(),
+  listSessions: () => hub.listChats(),
   replacedSessions: () => replacedSessions(),
-  pendingApprovals: () => hub.pendingApprovals(),
-  listProjects: () => listProjects(),
-  createProject: (name, git) => createProject(name, git),
-  listProviders: () => as(store.listProviders()),
-  account: () => account.getAccount(),
-  lanInfo: () => lan.lanInfo(),
-  hasDeviceCert: (deviceId) => store.hasDeviceCert(store.getDevice(deviceId)),
+  pendingApprovals: () => hub.pendingPermits(),
+  listProjects: () => listWorkspaces(),
+  createProject: (name, git) => createWorkspace(name, git),
+  listProviders: () => as(store.listBackends()),
+  account: () => account.getIdentity(),
+  lanInfo: () => lan.localnetInfo(),
+  hasDeviceCert: (deviceId) => store.hasPhoneCredential(store.getPhone(deviceId)),
   appInfo: () => pairing.appInfo(),
-  filesState: () => files.filesState(),
+  filesState: () => files.browseSetting(),
   updateView: () => updateView(),
   debugView: () => tracingOf(debugView()),
-  codexState: () => codex.codexState(),
+  codexState: () => codex.codexSummary(),
   claudeStartMode: () => startMode('claude'),
   updateNotice: (agent, version) => updateNotice(agent, version),
-  listDevices: () => store.listDevices(),
-  clientCount: () => hub.clientCount(),
+  listDevices: () => store.listPhones(),
+  clientCount: () => hub.audienceSize(),
   apkInfo: () => pairing.apkInfo(),
   downloadTarget: (base) => pairing.downloadTarget(base),
-  integrationStatus: () => integrationStatus(),
-  installIntegration: () => installIntegration(),
-  uninstallIntegration: () => uninstallIntegration(),
-  broadcast: (msg) => hub.broadcast(msg),
+  integrationStatus: () => hookSetupStatus(),
+  installIntegration: () => setupIntegration(),
+  uninstallIntegration: () => removeIntegration(),
+  broadcast: (msg) => hub.fanOut(msg),
   log: (...parts) => log(...parts),
   dbg: (area, event, fields) => debugLine(area as Tag, event, fields as Fields),
-  codexInstalled: () => codex.codexBinary().ok,
-  setCodexEnabled: (on) => void codex.setCodexEnabled(on),
-  sendCodexState: () => void codex.sendCodex(),
+  codexInstalled: () => codex.codexExecutable().ok,
+  setCodexEnabled: (on) => void codex.switchCodex(on),
+  sendCodexState: () => void codex.announceCodex(),
   setClaudeAgents: (on) => void setClaudeAgents(on),
   setLoginContinue: (on) => void setLoginContinue(on),
-  setBrowseOutside: (on) => void files.setBrowseOutside(on),
+  setBrowseOutside: (on) => void files.setBeyondAllowed(on),
   setAutoUpdate: (on) => void setAutoUpdate(on),
   checkReleaseNow: () => checkReleaseNow(),
-  setLanAccess: (on) => lan.setLanAccess(on),
+  setLanAccess: (on) => lan.setLocalnetAccess(on),
   debugHours: DEBUG_HOURS,
   setDebug: (on, hours, by) => tracingOf(setDebug(on, hours, by)),
   onDebugChange: (f) => onDebugChange(f),
   startAgentUpdates: (onChange, daily, notice) => startAgentUpdates(onChange, daily, notice),
-  refreshCodexAccount: () => codex.refreshCodexAccount(),
-  codexModels: (fresh) => codex.codexModels(fresh),
-  refreshUsage: () => refreshUsage(),
+  refreshCodexAccount: () => codex.refreshCodexIdentity(),
+  codexModels: (fresh) => codex.codexLlms(fresh),
+  refreshUsage: () => refreshAllowance(),
   activityPeriod: (text) => periodFrom(text),
   activityReport: (period) => ledger().report(as(period)),
   searchHistory: (query, stop) => searchHistory(query, stop),
@@ -248,30 +248,30 @@ const settingsPiece = openSettings({
   versionRoute: (path, method, url, res, json, deps) => versionRoute(path, method, url, res, json, deps),
   mcpRoute: (path, method, url, res, json, deps) => mcpRoute(path, method, url, res, json, deps),
   extrasRoute: (path, method, url, res, json, deps) => extrasRoute(path, method, url, res, json, deps),
-  listModels: (provider) => listModels(provider),
-  listCommands: (folder) => listCommands(folder),
-  allowedPath: (p) => files.allowedPath(p),
+  listModels: (provider) => listLlms(provider),
+  listCommands: (folder) => listShortcuts(folder),
+  allowedPath: (p) => files.openablePath(p),
   exists: (p) => existsSync(p),
-  editProvider: (body, id) => as(providerCause(() => store.editProvider(body, id))),
-  deleteProvider: (id) => store.deleteProvider(id),
-  findProvider: (id) => as(store.findProvider(id)),
+  editProvider: (body, id) => as(providerCause(() => store.editBackend(body, id))),
+  deleteProvider: (id) => store.deleteBackend(id),
+  findProvider: (id) => as(store.findBackend(id)),
   cleanBaseUrl: (raw) => providerCause(() => store.cleanBaseUrl(raw)),
   cleanKey: (raw) => providerCause(() => store.cleanKey(raw) ?? null),
   openRouterUrl: store.OPENROUTER_URL,
-  checkProvider: (o) => as(checkProvider(as(o))),
-  hasBalance: (p) => hasBalance(as(p)),
-  checkBalance: (id, now) => as(checkBalance(id, now)),
-  providerSaved: (id, newKey) => providerSaved(id, newKey),
-  clearProviderStatus: (id) => account.clearProviderStatus(id),
-  noteProviderRemoved: (id) => account.noteProviderRemoved(id),
-  providerKeyRefused: (id, text) => account.providerKeyRefused(id, text),
-  requestCheck: () => account.requestCheck(),
+  checkProvider: (o) => as(checkBackend(as(o))),
+  hasBalance: (p) => canAskCredit(as(p)),
+  checkBalance: (id, now) => as(askBalance(id, now)),
+  providerSaved: (id, newKey) => backendSaved(id, newKey),
+  clearProviderStatus: (id) => account.clearBackendStatus(id),
+  noteProviderRemoved: (id) => account.noteBackendRemoved(id),
+  providerKeyRefused: (id, text) => account.backendKeyRefused(id, text),
+  requestCheck: () => account.askSigninCheck(),
   // The settings piece asks in its own words; the account (account.ts) takes the wire's place and way.
-  startLogin: (where, o) => (account.startLogin as (w: string, x: object) => unknown)(where === 'mac' ? 'computer' : 'handset', { ...o, method: o.method === 'console' ? 'console' : 'plan_signin' }),
-  cancelLogin: () => account.cancelLogin(),
-  sendLoginCode: (code) => account.sendLoginCode(code),
+  startLogin: (where, o) => (account.startSignin as (w: string, x: object) => unknown)(where === 'mac' ? 'computer' : 'handset', { ...o, method: o.method === 'console' ? 'console' : 'plan_signin' }),
+  cancelLogin: () => account.cancelSignin(),
+  sendLoginCode: (code) => account.submitSigninCode(code),
   maxAttachment: attach.MAX_ATTACHMENT,
-  saveAttachment: (name, body) => attach.saveAttachment(name, body),
+  saveAttachment: (name, body) => attach.saveEnclosure(name, body),
   maxClientLog: clientLogs.MAX_CLIENT_LOG,
   isClientLogType: (type) => clientLogs.isClientLogType(type),
   takeClientLogSlot: (deviceId) => clientLogs.takeClientLogSlot(deviceId),
@@ -279,16 +279,16 @@ const settingsPiece = openSettings({
     const l = await clientLogs.saveClientLog(deviceId, body)
     return { location: l.path, handle: l.name, byteCount: l.size, moment: l.at }
   },
-  listDir: (p) => files.listDir(p),
+  listDir: (p) => files.readFolder(p),
   listFolders: (p, hidden) => files.listFolders(p, hidden),
   downloadMax: files.DOWNLOAD_MAX,
-  fileFor: (p, max) => files.fileFor(p, max),
-  sendChecked: (req, res, f, download) => files.sendChecked(req, res, as(f), download),
+  fileFor: (p, max) => files.documentFor(p, max),
+  sendChecked: (req, res, f, download) => files.serveChecked(req, res, as(f), download),
   // services.ts takes the share link's body and gives its answer under its own names: the wire's are made here.
   createPreview: (body, base) => {
     const b = (body ?? {}) as { location?: string; listenOn?: number }
     try {
-      return { link: createPreview({ path: b.location, port: b.listenOn }, base).url }
+      return { link: openPeek({ path: b.location, port: b.listenOn }, base).url }
     } catch (e) {
       const err = e as { code?: string }
       if (typeof err.code === 'string' && err.code in PREVIEW_CODES) err.code = PREVIEW_CODES[err.code]
@@ -306,70 +306,70 @@ const sending = openSending({
   claudeAgentsOn: () => store.settings.claudeAgents === true,
   exists: (p) => existsSync(p),
   isDir: (p) => isDir(p),
-  getSession: (id) => as(hub.getSession(id)),
-  sessionView: (id) => hub.listSessions().find((s) => s.ref === id),
-  upsertSession: (id, patch) => void hub.upsertSession(id, as(patch)),
-  pendingApproval: (id) => hub.pendingApprovals().some((a) => a.chatRef === id),
-  isLiveTerminal: (id) => hub.isLiveTerminal(id),
-  isRestarting: (id) => hub.isRestarting(id),
-  markRestarting: (id, pid, ms) => hub.markRestarting(id, pid, ms),
-  clearRestarting: (id) => hub.clearRestarting(id),
-  resolveSession: (id) => hub.resolveSession(id),
-  endSessionAgents: (id) => agents.endSessionAgents(id),
+  getSession: (id) => as(hub.getChat(id)),
+  sessionView: (id) => hub.listChats().find((s) => s.ref === id),
+  upsertSession: (id, patch) => void hub.upsertChat(id, as(patch)),
+  pendingApproval: (id) => hub.pendingPermits().some((a) => a.chatRef === id),
+  isLiveTerminal: (id) => hub.isLiveTty(id),
+  isRestarting: (id) => hub.comingBack(id),
+  markRestarting: (id, pid, ms) => hub.flagRestart(id, pid, ms),
+  clearRestarting: (id) => hub.unflagRestart(id),
+  resolveSession: (id) => hub.settleChatPermits(id),
+  endSessionAgents: (id) => agents.endChatWorkers(id),
   noteEffortSet: (id) => hub.noteEffortSet(id),
   // The sending piece makes its notices in the wire's names; the reader keeps events in its own (posts.ts).
-  putEvent: (id, ev) => hub.putEvent(id, as(postIn(ev))),
-  switchedTo: (id) => linkOf(id).to ?? null,
+  putEvent: (id, ev) => hub.putPost(id, as(postIn(ev))),
+  switchedTo: (id) => hopOf(id).to ?? null,
   undelete: (id) => undelete(id),
-  isSdk: (id) => store.isSdk(id),
-  isCodex: (id) => codex.isCodex(id),
-  getManaged: (id) => as(store.getManaged(id)),
-  saveManaged: (m) => store.saveManaged(as(m)),
-  setManagedProvider: (id, providerId) => store.setManagedProvider(id, providerId),
-  needSdk: async () => void (await claudeSdk()),
-  runPrompt: (id, text, clientId) => runner.sendPrompt(id, text, undefined, clientId),
-  createRun: (o) => runner.createSession(as(o)),
-  runIsBusy: (id) => runner.isRunning(id),
+  isSdk: (id) => store.runsInSdk(id),
+  isCodex: (id) => codex.codexKnows(id),
+  getManaged: (id) => as(store.managedFor(id)),
+  saveManaged: (m) => store.storeManaged(as(m)),
+  setManagedProvider: (id, providerId) => store.setManagedBackend(id, providerId),
+  needSdk: async () => void (await loadSdk()),
+  runPrompt: (id, text, clientId) => runner.deliverPrompt(id, text, undefined, clientId),
+  createRun: (o) => runner.createChat(as(o)),
+  runIsBusy: (id) => runner.busyNow(id),
   setRunEffort: (id, effort) => runner.setEffort(id, as(effort)),
-  prepareFork: (id, cwd, providerId, title) => runner.prepareFork(id, cwd, providerId, as(title)),
-  sharedTerminalsAvailable: () => terms.sharedTerminalsAvailable(),
-  hooksInstalled: () => integrationStatus().hooks.installed,
-  termOf: (id) => terms.termOf(id),
+  prepareFork: (id, cwd, providerId, title) => runner.readyFork(id, cwd, providerId, as(title)),
+  sharedTerminalsAvailable: () => terms.sharedTtysReady(),
+  hooksInstalled: () => hookSetupStatus().hooks.installed,
+  termOf: (id) => terms.ttyOf(id),
   attachDrifted: (term, id) => terms.attachDrifted(term, id),
   agentJobOf: (id) => hub.agentJobOf(id),
   attachAgentsTerm: (id, cwd, job) => terms.attachAgentsTerm(id, cwd, job),
   ranAsJob: (path) => ranAsJob(path),
-  createSharedTerminal: (o) => terms.createSharedSession(o),
+  createSharedTerminal: (o) => terms.createSharedChat(o),
   createAgentsJob: (o) => terms.createAgentsSession(o),
-  typeInto: (term, text, replace, clientId) => terms.typeInto(term, text, replace, clientId),
-  pressKeys: (term, keys) => void terms.pressKeys(term, keys),
-  typeContinue: (io, text) => typeContinue(as(io), text),
+  typeInto: (term, text, replace, clientId) => terms.enterText(term, text, replace, clientId),
+  pressKeys: (term, keys) => void terms.pushKeys(term, keys),
+  typeContinue: (io, text) => typeCarryOn(as(io), text),
   continueText: (id) => continueText(id),
   typeAsking: (term, kind, command, confirm) => (kind === 'model' ? keepDefaultAround(command, () => typeAsking(term, kind, command, confirm)) : typeAsking(term, kind, command, confirm)),
-  endTermAndWait: (term) => terms.endTermAndWait(term),
-  termChildPid: (term) => terms.termChildPid(term),
-  scanTerms: () => terms.scanTerms(),
-  promptCodex: (id, text, clientId) => codex.promptCodex(id, text, clientId),
+  endTermAndWait: (term) => terms.endTtyAndWait(term),
+  termChildPid: (term) => terms.ttyChildPid(term),
+  scanTerms: () => terms.scanTtys(),
+  promptCodex: (id, text, clientId) => codex.askCodex(id, text, clientId),
   resumeCodex: (id) => codex.resumeCodex(id),
-  codexModels: () => as(codex.codexModels()),
-  setCodexModel: (id, model, effort) => codex.setCodexModel(id, model, effort),
-  isCodexMode: (mode) => codex.isCodexMode(mode),
-  codexInstalled: () => codex.codexBinary().ok,
+  codexModels: () => as(codex.codexLlms()),
+  setCodexModel: (id, model, effort) => codex.setCodexLlm(id, model, effort),
+  isCodexMode: (mode) => codex.isCodexSandbox(mode),
+  codexInstalled: () => codex.codexExecutable().ok,
   claudeHere: () => settingsPiece.claudeHere(),
-  createCodexSession: (o) => codex.createCodexSession(as(o)),
+  createCodexSession: (o) => codex.createCodexChat(as(o)),
   // The send piece reads a provider in the wire's names (providerToWire drops any key), and a model's price in its
   // own (input, output), as its host type has it.
-  findProvider: (id) => as(providerToWire(store.findProvider(id))),
-  getProvider: (id) => as(providerToWire(store.getProvider(id))),
-  listModels: async (providerId) => (await listModels(providerId)).map((list) => ({ ...list, llms: list.llms.map(sendPrice) })) as never,
+  findProvider: (id) => as(providerToWire(store.findBackend(id))),
+  getProvider: (id) => as(providerToWire(store.getBackend(id))),
+  listModels: async (providerId) => (await listLlms(providerId)).map((list) => ({ ...list, llms: list.llms.map(sendPrice) })) as never,
   isClaudeEffort: (v): v is string => store.isClaudeEffort(v),
-  bypassBlockedByRoot: () => bypassBlockedByRoot(),
-  allowedPath: (p) => files.allowedPath(p),
-  folderOpens: (p) => files.folderOpens(p),
-  createProject: (name, git) => ({ path: createProject(name, git).location }),
-  attachDir: attach.ATTACH_DIR,
-  attachmentFile: (p) => !!attach.attachmentFile(p),
-  withAttachments: (text, list) => attach.withAttachments(text, list),
+  bypassBlockedByRoot: () => bypassRefusedForRoot(),
+  allowedPath: (p) => files.openablePath(p),
+  folderOpens: (p) => files.folderReachable(p),
+  createProject: (name, git) => ({ path: createWorkspace(name, git).location }),
+  attachDir: attach.ENCLOSURE_DIR,
+  attachmentFile: (p) => !!attach.enclosurePath(p),
+  withAttachments: (text, list) => attach.withEnclosures(text, list),
   hold: (id, text, clientId) => hold(id, text, clientId),
   heldCount: (id) => heldOf(id).length,
   rebuildingQueue: (id) => rebuildingQueue(id),
@@ -391,43 +391,43 @@ const sessionRoutes = openSessionRoutes({
   },
   claudeAgentsOn: () => store.settings.claudeAgents === true,
   log: (...parts) => log(...parts),
-  broadcast: (msg) => hub.broadcast(msg),
-  getSession: (id) => as(hub.getSession(id)),
-  listSessions: () => as(hub.listSessions()),
-  sessionView: (id) => hub.listSessions().find((s) => s.ref === id),
-  upsertSession: (id, patch) => void hub.upsertSession(id, as(patch)),
+  broadcast: (msg) => hub.fanOut(msg),
+  getSession: (id) => as(hub.getChat(id)),
+  listSessions: () => as(hub.listChats()),
+  sessionView: (id) => hub.listChats().find((s) => s.ref === id),
+  upsertSession: (id, patch) => void hub.upsertChat(id, as(patch)),
   // The routes get a session's events in the wire's names (posts.ts); the reader keeps its own.
-  events: (rec) => as(postsOut(hub.ensureParsed(as(rec)).events)),
+  events: (rec) => as(postsOut(hub.readerFor(as(rec)).events)),
   tail: (text, max) => tail(text, max),
-  pendingApproval: (id) => hub.pendingApprovals().some((a) => a.chatRef === id),
-  isLiveTerminal: (id) => hub.isLiveTerminal(id),
-  isSdk: (id) => store.isSdk(id),
-  isCodex: (id) => codex.isCodex(id),
-  isCodexMode: (mode) => codex.isCodexMode(mode),
-  getManagedModel: (id) => store.getManaged(id)?.model ?? null,
+  pendingApproval: (id) => hub.pendingPermits().some((a) => a.chatRef === id),
+  isLiveTerminal: (id) => hub.isLiveTty(id),
+  isSdk: (id) => store.runsInSdk(id),
+  isCodex: (id) => codex.codexKnows(id),
+  isCodexMode: (mode) => codex.isCodexSandbox(mode),
+  getManagedModel: (id) => store.managedFor(id)?.model ?? null,
   removeFromHome: (id, pid, leaveOpen) => hub.removeFromHome(id, pid, leaveOpen),
-  backgroundRunning: (id) => agents.backgroundRunning(id),
-  termOf: (id) => terms.termOf(id),
+  backgroundRunning: (id) => agents.detachedRunning(id),
+  termOf: (id) => terms.ttyOf(id),
   attachDrifted: (term, id) => terms.attachDrifted(term, id),
   agentJobOf: (id) => hub.agentJobOf(id),
   attachAgentsTerm: (id, cwd, job) => terms.attachAgentsTerm(id, cwd, job),
-  endTermAndWait: (term) => terms.endTermAndWait(term),
+  endTermAndWait: (term) => terms.endTtyAndWait(term),
   agentJobCommand: (verb, job) => agentJobCommand(verb, job),
-  pressKeys: (term, keys) => void terms.pressKeys(term, keys),
-  answerMenu: (term, menuId, pick) => terms.answerMenu(term, menuId, pick),
-  switchTermMode: (term, mode) => terms.switchTermMode(term, mode),
-  terminalTicket: (term, deviceId) => terms.terminalTicket(term, deviceId),
-  openOnComputer: (term) => terms.openOnMac(term),
-  interruptRun: (id) => runner.interrupt(id),
-  setRunMode: (id, mode) => runner.setMode(id, as(mode)),
-  ensureCodexHistory: (id) => codex.ensureCodexHistory(id),
+  pressKeys: (term, keys) => void terms.pushKeys(term, keys),
+  answerMenu: (term, menuId, pick) => terms.pickInDialog(term, menuId, pick),
+  switchTermMode: (term, mode) => terms.changeTtyMode(term, mode),
+  terminalTicket: (term, deviceId) => terms.ttyTicket(term, deviceId),
+  openOnComputer: (term) => terms.openOnComputer(term),
+  interruptRun: (id) => runner.halt(id),
+  setRunMode: (id, mode) => runner.changeMode(id, as(mode)),
+  ensureCodexHistory: (id) => codex.loadCodexPast(id),
   // Where Codex's new name is kept, in the wire's words: codex stays, hypernova is this_app (the rename answer's rows).
   renameCodex: async (id, name) => nameKeptIn(await codex.renameCodex(id, name)),
-  interruptCodex: (id) => codex.interruptCodex(id),
+  interruptCodex: (id) => codex.haltCodex(id),
   removeCodex: (id) => codex.removeCodex(id),
-  openCodexTerminal: (id) => terms.openCodexTerminal(id),
-  setCodexMode: (id, mode) => codex.setCodexMode(id, as(mode)),
-  codexSessionUsage: (rec) => codex.codexSessionUsage(as(rec)),
+  openCodexTerminal: (id) => terms.openCodexTty(id),
+  setCodexMode: (id, mode) => codex.setCodexSandbox(id, as(mode)),
+  codexSessionUsage: (rec) => codex.codexChatSpend(as(rec)),
   promptSession: (id, text, o) => sending.promptSession(id, text, o),
   restartShared: (id) => sending.restartShared(id),
   // The routes hand over a scheduled start in the store's names; the sending piece checks it in the wire's.
@@ -445,22 +445,22 @@ const sessionRoutes = openSessionRoutes({
   sessionMcpLive: (id, o) => sessionMcpLive(id, o),
   sessionMcpTools: (id, name) => sessionMcpTools(id, name),
   sessionMcpAct: (id, action, name) => as(sessionMcpAct(id, action, name)),
-  listAgents: (id) => agents.listAgents(id),
-  validAgentId: (id) => agents.validAgentId(id),
+  listAgents: (id) => agents.listWorkers(id),
+  validAgentId: (id) => agents.validWorkerId(id),
   agentEvents: (id, agentId, limit, after) => {
-    const r = agents.agentEvents(id, agentId, limit, after) as { posts?: unknown } | null
+    const r = agents.workerPosts(id, agentId, limit, after) as { posts?: unknown } | null
     return r && r.posts !== undefined ? { ...r, posts: postsOut(r.posts) } : r
   },
   // The usage piece reads a session in the server's own names.
-  sessionUsage: (rec) => sessionUsage({ id: rec.ref, transcriptPath: rec.transcriptPath, providerId: rec.backendRef ?? 'anthropic', model: rec.llm ?? null }),
-  todosOf: (events) => todosOf(as((events as unknown[]).map(postIn))),
-  rewindTo: (rec, eventId, shared) => rewindTo(as(rec), eventId, shared),
-  changesOf: (cwd, wrote, all) => changesOf(cwd, wrote, all),
-  diffOf: (cwd, path) => diffOf(cwd, path),
-  toolPath: (name, input) => toolPath(name ?? '', as(input)) ?? null,
-  previewSwitch: (id, to, context) => previewSwitch(id, to, as(context)),
-  commitSwitch: (id, body) => commitSwitch(id, body),
-  setAutoContinue: (id, on) => setAutoContinue(id, on),
+  sessionUsage: (rec) => chatSpend({ id: rec.ref, transcriptPath: rec.transcriptPath, providerId: rec.backendRef ?? 'anthropic', model: rec.llm ?? null }),
+  todosOf: (events) => tasksOf(as((events as unknown[]).map(postIn))),
+  rewindTo: (rec, eventId, shared) => backtrackTo(as(rec), eventId, shared),
+  changesOf: (cwd, wrote, all) => editsOf(cwd, wrote, all),
+  diffOf: (cwd, path) => patchOf(cwd, path),
+  toolPath: (name, input) => toolTarget(name ?? '', as(input)) ?? null,
+  previewSwitch: (id, to, context) => dryRunMove(id, to, as(context)),
+  commitSwitch: (id, body) => commitMove(id, body),
+  setAutoContinue: (id, on) => setKeepGoing(id, on),
   blockedList: (id) => blockedWire(id),
   retryBlocked: (id, blockedId, send) => retryBlocked(id, blockedId, send),
   dismissBlocked: (id, blockedId) => dismissBlocked(id, blockedId),
@@ -474,7 +474,7 @@ const sessionRoutes = openSessionRoutes({
     return r ? { granted: r.allowed, vanished: r.gone } : null
   },
   readAlwaysChoice: (body) => readAlwaysChoice(body),
-  answerApproval: (id, ans, by) => hub.answerApproval(id, as(ans), by),
+  answerApproval: (id, ans, by) => hub.settlePermit(id, as(ans), by),
   noteDecision: (call) => noteDecision({ deviceId: call.deviceId, local: call.admin }),
   holdsIt: (id, heldId) => holdsIt(id, heldId),
   editHeld: (id, heldId, text) => editHeld(id, heldId, text),
@@ -485,63 +485,63 @@ const sessionRoutes = openSessionRoutes({
   deferredView: (item) => as(deferredView(as(item))),
   editedText: (item, text, list) => editedText(as(item), text, list),
   sendNow: (id) => as(sendNow(id)),
-  withAttachments: (text, list) => attach.withAttachments(text, list),
+  withAttachments: (text, list) => attach.withEnclosures(text, list),
   deferredRefusal: (e) => (e instanceof DeferredError ? { code: e.code, message: e.message } : null),
 })
 
 // ── The legacy door: what the apps of protocol 1 are told (legacy-door.ts) ──
 const door = openDoor({
   serverId: () => store.identity.id,
-  machineName: () => macName(),
+  machineName: () => computerName(),
   machine: MACHINE,
-  version: VERSION,
-  platform: PLATFORM,
+  version: APP_RELEASE,
+  platform: THIS_OS,
   appInfo: () => pairing.appInfo(),
   pingMs: () => wsTiming.pingMs,
 })
 
 // ── The listeners ────────────────────────────────────────────────────────
 const servers = openServers({
-  apiPort: API_PORT,
-  localPort: LOCAL_PORT,
+  apiPort: LOOPBACK_PORT,
+  localPort: CLI_PORT,
   protocol: WIRE_VERSION,
   get machine() {
     return MACHINE
   },
-  machineName: () => macName(),
+  machineName: () => computerName(),
   get adminToken() {
-    return store.adminToken
+    return store.ownerToken
   },
-  deviceForToken: (token) => store.deviceForToken(token),
+  deviceForToken: (token) => store.phoneForToken(token),
   lanDevice: (socket) => {
-    const d = lan.lanDevice(socket)
+    const d = lan.localnetPhone(socket)
     return d ? { id: d.id, certFingerprint: d.certFingerprint ?? '' } : null
   },
-  startLan: (onRequest, onUpgrade) => lan.startLan(onRequest, onUpgrade),
-  stopLan: () => lan.stopLan(),
-  sessionExists: (id) => !!hub.getSession(id),
+  startLan: (onRequest, onUpgrade) => lan.startLocalnet(onRequest, onUpgrade),
+  stopLan: () => lan.stopLocalnet(),
+  sessionExists: (id) => !!hub.getChat(id),
   wasReplaced: (id) => !!replacedOf(id),
   replacement: (id) => wentOn(id),
   openRoutes: [pairing.open],
   pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, sending.routes, sessionRoutes],
   localRoutes: [pairing.local, settingsPiece.local],
-  servePreview: (req, res, token, rest, setCookie) => servePreview(req, res, token, rest, setCookie),
-  hookPathOk: (path) => hookPathOk(path),
-  handleHook: (ev, req, res) => handleHook(ev, req, res),
-  qaPage: () => qaPage(),
-  qaState: () => qaState(),
-  qaSave: (body) => qaSave(body),
-  qaShot: (target, bytes, type) => qaShot(target, bytes, type),
-  qaShotPath: (name) => qaShotPath(name),
-  sendFile: (res, path) => sendFile(res, path),
+  servePreview: (req, res, token, rest, setCookie) => servePeek(req, res, token, rest, setCookie),
+  hookPathOk: (path) => hookSecretOk(path),
+  handleHook: (ev, req, res) => onHookCall(ev, req, res),
+  qaPage: () => qaHtml(),
+  qaState: () => qaNow(),
+  qaSave: (body) => qaStore(body),
+  qaShot: (target, bytes, type) => qaPicture(target, bytes, type),
+  qaShotPath: (name) => qaPicturePath(name),
+  sendFile: (res, path) => serveDocument(res, path),
   appInfo: () => pairing.appInfo(),
   legacy: (call) => door.legacy(call),
   legacyFeed: (ws, device, admin) => door.legacyFeed(ws, device, admin),
   legacyRefusal: () => door.legacyRefusal(),
   snapshot: (deviceId) => settingsPiece.snapshot(deviceId),
-  addClient: (c) => hub.addClient(c),
-  redeemTicket: (ticket) => terms.redeemTicket(ticket),
-  relayPhone: (term, ws, cols, rows) => terms.relayPhone(term, ws, cols, rows),
+  addClient: (c) => hub.joinClient(c),
+  redeemTicket: (ticket) => terms.cashTicket(ticket),
+  relayPhone: (term, ws, cols, rows) => terms.bridgePhone(term, ws, cols, rows),
   started: () => {
     settingsPiece.start()
     return pairing.watchApp()
@@ -554,18 +554,18 @@ const servers = openServers({
 })
 
 // What a session's held prompts, a scheduled message and switching agents borrow from sending.
-useShared(() => sending.sharedTerminals())
+swapShared(() => sending.sharedTerminals())
 useHeldOps(sending.heldOps)
 useDeferredOps(sending.deferredOps)
-hub.tapBroadcast((msg) => sending.onBroadcast(msg))
+hub.tapFanOut((msg) => sending.onBroadcast(msg))
 
 // ── The names the daemon and its tests import ────────────────────────────
 /** Starts the listeners (the local-network one too); the function returned closes them. */
-export function startServers(): () => Promise<void> {
+export function openListeners(): () => Promise<void> {
   const started = servers.start()
   return () => started.close()
 }
-export { wsTiming, groupedHex, DEDUP_WINDOW_MS }
-export const { startPairing, cancelPairing, downloadUrl, downloadTarget, appInfo, announceApp, apkInfo } = pairing
-export const { claudeHere, sendClaudeStartMode } = settingsPiece
-export const { promptSession, promptOrHold, heldReady, dedupSend, moveSession, setSessionModel } = sending
+export { wsTiming, spacedHex as groupedHex, RESEND_GUARD_MS as DEDUP_WINDOW_MS }
+export const { startPairing: startEnrolment, cancelPairing: cancelEnrolment, downloadUrl: appUrl, downloadTarget: appTarget, appInfo: appFacts, announceApp, apkInfo: apkFacts } = pairing
+export const { claudeHere: claudeOnServer, sendClaudeStartMode } = settingsPiece
+export const { promptSession: promptChat, promptOrHold, heldReady, dedupSend: deliverOnce, moveSession: moveChat, setSessionModel: setChatLlm } = sending

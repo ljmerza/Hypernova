@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Call } from '../../src/http/kit.ts'
+import type { Exchange } from '../../src/http/kit.ts'
 import { openPairing } from '../../src/http/pairing.ts'
 import { fakeHost } from './pairing-host.ts'
 import { call, LAN } from './pairing-server.ts'
@@ -124,7 +124,7 @@ test('change 1: an old /v1/… path is not answered by this piece', async () => 
     const p = openPairing(h)
     const { code } = await p.startPairing()
     let bodyRead = false
-    const stub = (method: string, path: string): Call => ({
+    const stub = (method: string, path: string): Exchange => ({
       req: {} as IncomingMessage,
       res: {} as ServerResponse,
       url: new URL(path, 'http://dummy.invalid'),

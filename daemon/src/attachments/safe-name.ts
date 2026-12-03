@@ -23,7 +23,7 @@ function cutChars(chars: string[], max: number): string[] {
 }
 
 /** The name an upload is saved under: one plain file name, never a path, never disguised. */
-export function safeName(input: string): string {
+export function tidyName(input: string): string {
   const raw = String(input ?? '')
   const parts = raw.split(/[/\\]/)
   let name = (parts[parts.length - 1] ?? '').normalize('NFC')

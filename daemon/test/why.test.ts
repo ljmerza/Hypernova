@@ -23,10 +23,10 @@ for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFI
 
 const why = await import('../src/why.ts')
 const rules = await import('../src/permission-rules.ts')
-const { menuOf } = await import('../src/term-link.ts')
+const { dialogOf: menuOf } = await import('../src/term-link.ts')
 const hub = await import('../src/hub.ts')
-const { handleHook } = await import('../src/hooks.ts')
-const { addDevice } = await import('../src/store.ts')
+const { onHookCall: handleHook } = await import('../src/hooks.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
 rules.useManagedDir(join(scratch, 'managed'))
 addDevice({ id: 'phone', name: 'Phone', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, 'why-test-device-token-0123456789abcdef')
 
@@ -171,11 +171,11 @@ test('managed rules only: the other sources are set aside; a source that isn’t
 function ask(sid: string, tool: string, input: object, suggestions: unknown[] = [], mode = 'default') {
   const res = { on: () => {}, writableEnded: false }
   const answer = handleHook({ session_id: sid, cwd: join(scratch, 'projects', sid), hook_event_name: 'PermissionRequest', permission_mode: mode, tool_name: tool, tool_input: input, permission_suggestions: suggestions }, {} as never, res as never)
-  const a = hub.pendingApprovals().filter((p) => p.chatRef === sid).at(-1)!
+  const a = hub.pendingPermits().filter((p) => p.chatRef === sid).at(-1)!
   return { answer, a }
 }
 async function done(x: { answer: Promise<object>; a: { ref: string } }) {
-  hub.answerApproval(x.a.ref, { verdict: 'allow' }, 'phone')
+  hub.settlePermit(x.a.ref, { verdict: 'allow' }, 'phone')
   await x.answer
 }
 function project(sid: string, local: object | null, user: object | null = null) {
@@ -205,7 +205,7 @@ test('a hook’s ask: Claude Code’s folder suggestion first; no allow rule; no
   await done(plain)
   const q = ask('why-dir', 'AskUserQuestion', { questions: [{ question: 'Which?', header: 'W', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] }] })
   assert.equal(q.a.because, null)
-  hub.answerApproval(q.a.ref, { verdict: 'refuse' }, 'phone')
+  hub.settlePermit(q.a.ref, { verdict: 'refuse' }, 'phone')
   await q.answer
 })
 

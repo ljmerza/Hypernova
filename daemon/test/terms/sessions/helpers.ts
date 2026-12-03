@@ -75,9 +75,9 @@ export function scenario(dirs: Dirs, name: string, scn: Record<string, unknown>)
   fs.renameSync(p + '.tmp', p)
 }
 
-export type Rec = { argv: string[]; cwd: string; env: Record<string, string | null>; sizes: string[]; keys: string; lines: string[]; picks: string[]; drawn: number }
+export type Spawned = { argv: string[]; cwd: string; env: Record<string, string | null>; sizes: string[]; keys: string; lines: string[]; picks: string[]; drawn: number }
 
-export function rec(dirs: Dirs, termId: string): Rec | null {
+export function rec(dirs: Dirs, termId: string): Spawned | null {
   try {
     return JSON.parse(fs.readFileSync(path.join(dirs.bin, 'rec', `${termId}.json`), 'utf8'))
   } catch {

@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setup, fakeClock, parseOf, SESSION_KEYS } from './host.ts'
-import type { Menu } from '../../../src/hub/records/records.ts'
+import type { Dialog } from '../../../src/hub/records/records.ts'
 
-const dialog: Menu = { ref: 'm1', permission: { function: 'Bash', invocation: 'rm -rf build', inquiry: 'Allow?', because: null } }
+const dialog: Dialog = { ref: 'm1', permission: { function: 'Bash', invocation: 'rm -rf build', inquiry: 'Allow?', because: null } }
 
 test('private parts never reach a phone: no transcript path, parse, pid or private turn state in any view or message', (t) => {
   const clock = fakeClock(t)

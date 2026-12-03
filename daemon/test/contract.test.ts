@@ -12,7 +12,7 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer as httpServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
-import { fakeCodexBin } from './fake-codex/server.ts'
+import { fakeCodexExe } from './fake-codex/server.ts'
 import { addPhone, callDaemon, scratchDir, usePorts } from './helpers/e2e.ts'
 
 // A zone where it's mid-day, for the whole file: the phone's counts below and the transcripts must all
@@ -51,7 +51,7 @@ for (const d of [HOME, process.env.ZDOTDIR, process.env.FAKE_AGENTS_DIR, process
 const registry = join(process.env.CLAUDE_CONFIG_DIR, 'sessions')
 mkdirSync(registry, { recursive: true })
 // Codex installed (a stand-in that only says its version) and off: the snapshot's `codex`.
-process.env.HYPERNOVA_CODEX = fakeCodexBin(join(scratch, 'codex'), '0.163.0')
+process.env.HYPERNOVA_CODEX = fakeCodexExe(join(scratch, 'codex'), '0.163.0')
 
 // Claude Code as its install lays it out (a file named for its version, `claude` a link to it), a
 // stand-in from claude-agents.test.ts cut down to what these routes need: `claude attach <job>`
@@ -122,23 +122,23 @@ writeFileSync(join(apkDir, 'hypernova.apk'), 'not really an apk')
 writeFileSync(join(apkDir, 'hypernova.json'), JSON.stringify({ versionCode: 4200, versionName: '0.42.0' }))
 
 const store = await import('../src/store.ts')
-const { addDevice, settings } = store
+const { storePhone: addDevice, settings } = store
 settings.claudeAgents = true
 // The local listener off until its own test turns it on: whether it starts by itself depends on this machine's network.
 settings.lanAccess = false
 const hub = await import('../src/hub.ts')
-const { handleHook, installIntegration, integrationStatus, uninstallIntegration } = await import('../src/hooks.ts')
-const { startServers, startPairing, announceApp } = await import('../src/http.ts')
-const { menuOf } = await import('../src/term-link.ts')
+const { onHookCall: handleHook, setupIntegration: installIntegration, hookSetupStatus: integrationStatus, removeIntegration: uninstallIntegration } = await import('../src/hooks.ts')
+const { openListeners: startServers, startEnrolment: startPairing, announceApp } = await import('../src/http.ts')
+const { dialogOf: menuOf } = await import('../src/term-link.ts')
 const { todoNow } = await import('../src/todos.ts')
 const { hold } = await import('../src/held.ts')
 const agents = await import('../src/agents.ts')
-const { listProjects, createProject } = await import('../src/services.ts')
+const { listWorkspaces: listProjects, createWorkspace: createProject } = await import('../src/services.ts')
 const { providerToWire } = await import('../src/http/settings-wire.ts')
-const { sendCodex } = await import('../src/codex-link.ts')
-const { setLanAccess } = await import('../src/lan.ts')
-const { getAccount } = await import('../src/account.ts')
-const { useClaudeProbe, noteClaudeModels } = await import('../src/models.ts')
+const { announceCodex: sendCodex } = await import('../src/codex-link.ts')
+const { setLocalnetAccess: setLanAccess } = await import('../src/lan.ts')
+const { getIdentity: getAccount } = await import('../src/account.ts')
+const { swapClaudeProbe: useClaudeProbe, noteClaudeLlms: noteClaudeModels } = await import('../src/models.ts')
 // Claude Code's own model list, as its initialize answer gives it (no Claude Code is started).
 useClaudeProbe(async () =>
   noteClaudeModels([
@@ -164,14 +164,14 @@ const feed: any[] = []
 /** WIRE_TAP=<file>: every answer and message the phones get here, one JSON document a line, for the wire plan's old-name check. */
 const TAP = process.env.WIRE_TAP
 const tap = (v: unknown) => { if (TAP && v !== null && v !== undefined) appendFileSync(TAP, JSON.stringify(v) + '\n') }
-hub.addClient({ send: (s) => { feed.push(JSON.parse(s)); tap(JSON.parse(s)) }, phone: true })
+hub.joinClient({ send: (s) => { feed.push(JSON.parse(s)); tap(JSON.parse(s)) }, phone: true })
 /** The last message the phones heard with this topic (the wire's tag, kind t of mapping.tsv) that [f] picks. */
 const heard = (topic: string, f: (m: any) => boolean = () => true) => feed.filter((m) => m.topic === topic && f(m)).at(-1)
 
 const procs: ChildProcess[] = []
 after(async () => {
   // Nothing waits on an answer any more (an ask's 10-minute timer would hold the run open).
-  for (const s of hub.listSessions()) hub.resolveSession(s.ref)
+  for (const s of hub.listChats()) hub.settleChatPermits(s.ref)
   await closeServers()
   setLanAccess(false)
   for (const p of procs) p.kill('SIGKILL')
@@ -423,7 +423,7 @@ const queueOp = (operation: string, content: string) => ({ type: 'queue-operatio
 const typedLater = [queueOp('enqueue', 'Run the linter too'), queueOp('enqueue', 'Check the lexer as well'), queueOp('popAll', 'Run the linter too')]
 // A session Claude Code's usage limit stopped: its API error line, a notice with the block it puts on.
 const limitCwd = join(PROJECTS, 'app')
-const limitPath = hub.transcriptPathFor(limitCwd, LIMITED)
+const limitPath = hub.transcriptFile(limitCwd, LIMITED)
 mkdirSync(dirname(limitPath), { recursive: true })
 writeFileSync(limitPath, [
   { type: 'user', uuid: 'l1', parentUuid: null, timestamp: at(), isSidechain: false, sessionId: LIMITED, message: { role: 'user', content: 'Port the plugin' } },
@@ -434,7 +434,7 @@ writeFileSync(limitPath, [
     message: { id: 'm-l2', model: '<synthetic>', role: 'assistant', type: 'message', stop_reason: 'stop_sequence', content: [{ type: 'text', text: "You've hit your session limit · resets 2am" }] },
   },
 ].map(line).join(''))
-const transcriptPath = hub.transcriptPathFor(cwd, MAIN)
+const transcriptPath = hub.transcriptFile(cwd, MAIN)
 mkdirSync(dirname(transcriptPath), { recursive: true })
 writeFileSync(transcriptPath, transcript.map(line).join(''))
 // The agent's own transcript and meta, and a workflow agent in its run's folder.
@@ -477,7 +477,7 @@ const NPM = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm t
 function ask(sid: string, tool: string, input: object, suggestions: unknown[] = NPM) {
   const res = { on: () => {}, writableEnded: false }
   void handleHook({ session_id: sid, cwd, hook_event_name: 'PermissionRequest', tool_name: tool, tool_input: input, permission_suggestions: suggestions }, {} as never, res as never)
-  return hub.pendingApprovals().filter((p) => p.chatRef === sid).at(-1)!
+  return hub.pendingPermits().filter((p) => p.chatRef === sid).at(-1)!
 }
 
 // ── Snapshot ─────────────────────────────────────────────────────────────
@@ -485,41 +485,41 @@ let mainApproval: { ref: string }
 let usageHeard: unknown
 test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage without a five-hour window, the app offer, Claude Code and Codex', async () => {
   // The main session: in a turn, its effort and model known, its transcript read (todo, agents).
-  const r = hub.upsertSession(MAIN, { workFolder: cwd, transcriptPath, startedIn: 'tty', heading: 'Fix the parser', condition: 'busy', llm: 'claude-opus-5-5', depth: 'high', askMode: 'acceptEdits', contextUsedPercent: 42.5, dollars: 1.25 })
-  hub.ensureParsed(r)
+  const r = hub.upsertChat(MAIN, { workFolder: cwd, transcriptPath, startedIn: 'tty', heading: 'Fix the parser', condition: 'busy', llm: 'claude-opus-5-5', depth: 'high', askMode: 'acceptEdits', contextUsedPercent: 42.5, dollars: 1.25 })
+  hub.readerFor(r)
   writeFileSync(transcriptPath, readFileSync(transcriptPath, 'utf8') + typedLater.map(line).join(''))
-  hub.pollTranscripts()
-  hub.upsertSession(MAIN, { todo: todoNow(r.parse!.events) })
-  agents.pollAgents()
-  agents.listAgents(MAIN)
+  hub.scanTranscripts()
+  hub.upsertChat(MAIN, { todo: todoNow(r.parse!.events) })
+  agents.pollWorkers()
+  agents.listWorkers(MAIN)
   // An ask from its hook (Claude Code's suggestion for Always, why it asked).
   mainApproval = ask(MAIN, 'Bash', { command: 'npm test --prefix daemon', description: 'Run the daemon tests' })
 
   // Claude Code's own permission dialog on a terminal's screen (an ask rule over auto mode), with
   // when it came up, as the menu watch puts it on (a notification's answer names it).
-  hub.upsertSession('sess-dialog', { workFolder: cwd, startedIn: 'tty', heading: 'Smoke-check the pages', condition: 'your_turn', dialog: { ...menuOf(screen('permission-screens/attach-ask-rule.txt'))!, appearTime: Date.now() } })
+  hub.upsertChat('sess-dialog', { workFolder: cwd, startedIn: 'tty', heading: 'Smoke-check the pages', condition: 'your_turn', dialog: { ...menuOf(screen('permission-screens/attach-ask-rule.txt'))!, appearTime: Date.now() } })
   // AskUserQuestion's form of two questions in the terminal: the menu's steps.
-  hub.upsertSession('sess-form', { workFolder: cwd, startedIn: 'tty', heading: 'Pick a version', condition: 'your_turn', dialog: menuOf(screen('question-screens/two-questions.txt')) })
+  hub.upsertChat('sess-form', { workFolder: cwd, startedIn: 'tty', heading: 'Pick a version', condition: 'your_turn', dialog: menuOf(screen('question-screens/two-questions.txt')) })
   // Claude Code's checklist of new project MCP servers: each row's tick and the submit item.
-  hub.upsertSession('sess-checklist', { workFolder: cwd, startedIn: 'tty', heading: 'Look at the servers', condition: 'your_turn', dialog: menuOf(screen('checklist-screens/mcp-on-submit.txt')) })
+  hub.upsertChat('sess-checklist', { workFolder: cwd, startedIn: 'tty', heading: 'Look at the servers', condition: 'your_turn', dialog: menuOf(screen('checklist-screens/mcp-on-submit.txt')) })
   // A job that ended its turn on a question in words: what `claude agents` says (`question`) and Claude's own question (`questionText`).
-  hub.upsertSession('sess-reply', { workFolder: cwd, startedIn: 'tty', heading: 'Ship the heading', condition: 'your_turn', inquiry: 'install it now or hold it?', busyWith: 'install it now or hold it?' })
-  hub.loadHistory('sess-reply', [{ id: 'reply-a1', kind: 'assistant', ts: 1, text: 'The heading change is ready.\n\n**Do you want it installed now, or held for the next batch?**', streaming: false }])
+  hub.upsertChat('sess-reply', { workFolder: cwd, startedIn: 'tty', heading: 'Ship the heading', condition: 'your_turn', inquiry: 'install it now or hold it?', busyWith: 'install it now or hold it?' })
+  hub.loadPast('sess-reply', [{ id: 'reply-a1', kind: 'assistant', ts: 1, text: 'The heading change is ready.\n\n**Do you want it installed now, or held for the next batch?**', streaming: false }])
   // Stopped by a usage limit (as the parser's blocker sets it; one read from a transcript, which
   // also puts the account on the limit, comes after the snapshot).
-  hub.upsertSession('sess-limit', { workFolder: cwd, startedIn: 'tty', heading: 'Port the plugin', condition: 'resting' })
-  hub.setBlocked('sess-limit', { cause: 'cap_hit', content: 'You’ve hit your session limit · resets 2am', refillTime: Date.now() + 3600_000, wakeTime: null })
+  hub.upsertChat('sess-limit', { workFolder: cwd, startedIn: 'tty', heading: 'Port the plugin', condition: 'resting' })
+  hub.setHoldUp('sess-limit', { cause: 'cap_hit', content: 'You’ve hit your session limit · resets 2am', refillTime: Date.now() + 3600_000, wakeTime: null })
   // A prompt held until Claude Code's input box is back, while a question waits (it says no by itself).
-  hub.upsertSession('sess-held', { workFolder: cwd, startedIn: 'tty', heading: 'Answer the question', condition: 'resting' })
-  void hub.requestApproval({ chatRef: 'sess-held', category: 'inquiry', function: 'AskUserQuestion', gist: 'Which version?', toolArgs: {}, cause: null, canRemember: false, inquiries: [{ inquiry: 'Which version comes first?', chip: 'Version', pickMany: false, alternatives: [{ caption: '1.0', about: 'The stable one' }, { caption: '2.0', about: 'The new parser' }] }], proposal: null }, 'toolu_q', undefined, 'deny')
+  hub.upsertChat('sess-held', { workFolder: cwd, startedIn: 'tty', heading: 'Answer the question', condition: 'resting' })
+  void hub.requestPermit({ chatRef: 'sess-held', category: 'inquiry', function: 'AskUserQuestion', gist: 'Which version?', toolArgs: {}, cause: null, canRemember: false, inquiries: [{ inquiry: 'Which version comes first?', chip: 'Version', pickMany: false, alternatives: [{ caption: '1.0', about: 'The stable one' }, { caption: '2.0', about: 'The new parser' }] }], proposal: null }, 'toolu_q', undefined, 'deny')
   hold('sess-held', 'Also run the linter', 'client-held-1')
   // A plan to approve, which waits for the phone (no countdown).
-  hub.upsertSession('sess-plan', { workFolder: cwd, startedIn: 'this_app', heading: 'Plan the refactor', condition: 'resting' })
-  void hub.requestApproval({ chatRef: 'sess-plan', category: 'proposal', function: 'ExitPlanMode', gist: 'Plan: split the parser', toolArgs: {}, cause: null, canRemember: false, inquiries: null, proposal: '1. Split the lexer out\n2. Trim the input' }, 'toolu_plan', undefined, 'never')
+  hub.upsertChat('sess-plan', { workFolder: cwd, startedIn: 'this_app', heading: 'Plan the refactor', condition: 'resting' })
+  void hub.requestPermit({ chatRef: 'sess-plan', category: 'proposal', function: 'ExitPlanMode', gist: 'Plan: split the parser', toolArgs: {}, cause: null, canRemember: false, inquiries: null, proposal: '1. Split the lexer out\n2. Trim the input' }, 'toolu_plan', undefined, 'never')
 
   // `claude agents` jobs: one on an older Claude Code, one that died.
   job('sess-job', 'old00001', 'busy', { version: '2.1.312', name: 'Old job' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const dead = { id: 'died0001', sessionId: 'sess-died', cwd, state: 'working', name: 'Crashy' }
   listed.push(dead)
   hub.applyAgentList([...listed])
@@ -538,8 +538,8 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
   hub.applyAgentList([...listed])
 
   // Usage from the status line with the week only (no five-hour window), and a model's own week.
-  hub.offerUsage(null, { percentUsed: 62, refillTime: Date.now() + 3 * 86400_000 }, Date.now(), false, true)
-  hub.offerModelUsage([{ caption: 'Sonnet', percentUsed: 12, refillTime: Date.now() + 3 * 86400_000 }])
+  hub.offerAllowance(null, { percentUsed: 62, refillTime: Date.now() + 3 * 86400_000 }, Date.now(), false, true)
+  hub.offerLlmAllowance([{ caption: 'Sonnet', percentUsed: 12, refillTime: Date.now() + 3 * 86400_000 }])
   usageHeard = heard('allowance.changed')
 
   const snap = await ok(get('/api/overview'))
@@ -558,7 +558,7 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
 test('{t:"session"}, {t:"session.removed"} and {t:"job.died"}', () => {
   contract('ws-session', heard('chat.changed', (m) => m.chat.ref === 'sess-died'))
   contract('ws-job-died', heard('job.died'))
-  hub.upsertSession('sess-gone', { workFolder: cwd, startedIn: 'tty' })
+  hub.upsertChat('sess-gone', { workFolder: cwd, startedIn: 'tty' })
   hub.forgetSession('sess-gone')
   contract('ws-session-removed', heard('chat.gone'))
 })
@@ -573,7 +573,7 @@ test('{t:"event"} of each kind the transcript brings, a notice, and {t:"event.re
 })
 
 test('{t:"event"} a stopped turn\'s line, who stopped it from Claude Code\'s Interrupt hook', async () => {
-  hub.upsertSession('sess-stopped', { workFolder: cwd, startedIn: 'tty', condition: 'busy' })
+  hub.upsertChat('sess-stopped', { workFolder: cwd, startedIn: 'tty', condition: 'busy' })
   await handleHook(
     { session_id: 'sess-stopped', cwd, hook_event_name: 'Interrupt', source: 'user', reason: 'stop', via: 'terminal', prompt_id: '9c1dc5e9-9b49-46c4-bc7b-051d73a2166a' },
     {} as never,
@@ -596,9 +596,9 @@ test('{t:"usage"}, {t:"agent"} and {t:"workflow"}', () => {
 })
 
 test('a usage limit in a transcript: its notice (GET …/events), the session it blocks, the account on the limit', async () => {
-  const lim = hub.upsertSession(LIMITED, { workFolder: limitCwd, transcriptPath: limitPath, startedIn: 'tty', condition: 'resting' })
-  hub.ensureParsed(lim)
-  hub.pollTranscripts()
+  const lim = hub.upsertChat(LIMITED, { workFolder: limitCwd, transcriptPath: limitPath, startedIn: 'tty', condition: 'resting' })
+  hub.readerFor(lim)
+  hub.scanTranscripts()
   contract('rest-session-events-limit', await ok(get(`/api/chats/${LIMITED}/posts?most=300&tail=4000`)))
   contract('ws-session-limited', heard('chat.changed', (m) => m.chat.ref === LIMITED))
   // The meter says the five-hour window is used up.
@@ -609,7 +609,7 @@ test('{t:"projects"}, {t:"providers"}, {t:"account"}, {t:"codex"}', () => {
   createProject('demo', false)
   contract('ws-projects', heard('workspaces.changed'))
   // As every place that sends them builds them (account.ts, balance.ts, http.ts).
-  contract('ws-providers', { topic: 'backends.changed', backends: store.listProviders().map(providerToWire) })
+  contract('ws-providers', { topic: 'backends.changed', backends: store.listBackends().map(providerToWire) })
   contract('ws-account', { topic: 'identity.changed', identity: getAccount() })
   sendCodex()
   contract('ws-codex', heard('codex.changed'))
@@ -690,7 +690,7 @@ test('GET …/agents and an agent’s events, and one just started (starting)', 
     { ...assistant(`as-${call}`, [toolUse(call, 'Bash', { command, description, run_in_background: true })]), sessionId: SHELLS },
     { ...result(`ur-${call}`, call, `Command running in background with ID: ${id}. Output is being written to: /tmp/claude-1000/-app/${SHELLS}/tasks/${id}.output. You will be notified when it completes.`, { stdout: '', stderr: '', interrupted: false, isImage: false, noOutputExpected: false, backgroundTaskId: id }), sessionId: SHELLS },
   ]
-  const shellsPath = hub.transcriptPathFor(cwd, SHELLS)
+  const shellsPath = hub.transcriptFile(cwd, SHELLS)
   writeFileSync(shellsPath, [
     ...shellLines('bserver01', 'toolu_shell1', 'API_TOKEN=sk-ant-api03-FAKEFAKEFAKEFAKEFAKEFAKE npm run dev', 'Dev server'),
     ...shellLines('bbuild002', 'toolu_shell2', './gradlew assembleDebug', 'Build the app'),
@@ -698,11 +698,11 @@ test('GET …/agents and an agent’s events, and one just started (starting)', 
     ...shellLines('bgone0003', 'toolu_shell3', 'sleep 600', 'Sleep'),
     { type: 'queue-operation', operation: 'enqueue', timestamp: at(), sessionId: SHELLS, content: '<task-notification>\n<task-id>bgone0003</task-id>\n<tool-use-id>toolu_shell3</tool-use-id>\n<status>stopped</status>\n<summary>Background shell command didn\'t finish before the previous session ended</summary>\n</task-notification>' },
   ].map(line).join(''))
-  hub.upsertSession(SHELLS, { workFolder: cwd, transcriptPath: shellsPath, startedIn: 'tty', heading: 'Run the dev server', condition: 'resting', recentTime: Date.now() })
+  hub.upsertChat(SHELLS, { workFolder: cwd, transcriptPath: shellsPath, startedIn: 'tty', heading: 'Run the dev server', condition: 'resting', recentTime: Date.now() })
   contract('rest-agents-shells', await ok(get(`/api/chats/${SHELLS}/workers`)))
   // Read as it comes: a message of its own.
   appendFileSync(shellsPath, shellLines('bwatch004', 'toolu_shell4', 'tail -f app.log', 'Watch the log').map(line).join(''))
-  hub.pollTranscripts()
+  hub.scanTranscripts()
   contract('ws-shell', heard('process.changed', (m) => m.process.ref === 'bwatch004'))
   contract('ws-session-shells', heard('chat.changed', (m) => m.chat.ref === SHELLS && m.chat.shellsRunning === 1))
   // A Monitor beside it: among the shells, and said apart, so it counts as Working (Session.busy).
@@ -710,7 +710,7 @@ test('GET …/agents and an agent’s events, and one just started (starting)', 
     { ...assistant('as-mon', [toolUse('toolu_mon5', 'Monitor', { description: 'Watch the build', command: 'tail -f build.log', timeout_ms: 900000, persistent: false })]), sessionId: SHELLS },
     { ...result('ur-mon', 'toolu_mon5', 'Monitor started (task bmon00005, expires in 15m unless the source ends first).', { taskId: 'bmon00005', timeoutMs: 900000, persistent: false }), sessionId: SHELLS },
   ].map(line).join(''))
-  hub.pollTranscripts()
+  hub.scanTranscripts()
   contract('ws-session-monitors', heard('chat.changed', (m) => m.chat.ref === SHELLS && m.chat.monitorsRunning === 1))
   hub.forgetSession(SHELLS)
   contract('rest-agent-events', await ok(get(`/api/chats/${MAIN}/workers/${PLAIN}/posts?most=300`)))
@@ -721,8 +721,8 @@ test('GET …/agents and an agent’s events, and one just started (starting)', 
     { ...result('r8', 'toolu_agent2', `Async agent launched successfully.\nagentId: ${STARTING} (internal metadata, never quote)`, { isAsync: true, status: 'async_launched', agentId: STARTING, description: 'Write the docs' }), timestamp: now },
   ]
   writeFileSync(transcriptPath, readFileSync(transcriptPath, 'utf8') + launch.map(line).join(''))
-  hub.pollTranscripts()
-  agents.listAgents(MAIN)
+  hub.scanTranscripts()
+  agents.listWorkers(MAIN)
   contract('rest-agent-events-starting', await ok(get(`/api/chats/${MAIN}/workers/${STARTING}/posts?most=300`)))
 })
 
@@ -744,7 +744,7 @@ test('POST …/prompt with hold while a question waits: held, and the session wi
 })
 
 test('POST …/allow: several asks allowed at once', async () => {
-  hub.upsertSession('sess-allow', { workFolder: cwd, startedIn: 'tty', heading: 'Run the checks', condition: 'busy' })
+  hub.upsertChat('sess-allow', { workFolder: cwd, startedIn: 'tty', heading: 'Run the checks', condition: 'busy' })
   const a = ask('sess-allow', 'Bash', { command: 'npm test' })
   const b = ask('sess-allow', 'Bash', { command: 'npm run lint' })
   contract('rest-allow', await ok(post('/api/chats/sess-allow/grant-all', { refs: [a.ref, b.ref] })))
@@ -752,7 +752,7 @@ test('POST …/allow: several asks allowed at once', async () => {
 
 test('POST …/effort on a claude agents job', async () => {
   job('sess-effort', 'eff00001', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('rest-session-effort', await ok(post('/api/chats/sess-effort/depth', { depth: 'max' })))
 })
 
@@ -770,7 +770,7 @@ test('GET /v1/models: each provider’s models for the pickers', async () => {
 
 test('POST …/model on a claude agents job', async () => {
   job('sess-model', 'eff00002', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('rest-session-model', await ok(post('/api/chats/sess-model/llm', { llm: 'sonnet' })))
 })
 
@@ -779,7 +779,7 @@ test('POST …/model where Claude Code asks "Switch model?": refused with its wo
   mkdirSync(join(process.env.FAKE_AGENTS_DIR!, 'model'), { recursive: true })
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'ask'), '')
   job('sess-model-ask', 'model001', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('rest-session-model-confirm', await refused(post('/api/chats/sess-model-ask/llm', { llm: 'sonnet' }), 409))
   const yes = await ok(post('/api/chats/sess-model-ask/llm', { llm: 'sonnet', okToSwitch: true }))
   assert.equal(yes.chat.llm, 'claude-sonnet-5-5')
@@ -792,7 +792,7 @@ test('POST …/effort where Claude Code asks "Change effort level?": refused wit
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'ask'), '')
   rmSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), { force: true })
   job('sess-effort-ask', 'model002', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('rest-session-effort-confirm', await refused(post('/api/chats/sess-effort-ask/depth', { depth: 'low' }), 409))
   const yes = await ok(post('/api/chats/sess-effort-ask/depth', { depth: 'low', okToSwitch: true }))
   assert.equal(yes.depth, 'low')
@@ -801,19 +801,19 @@ test('POST …/effort where Claude Code asks "Change effort level?": refused wit
 
 test('POST …/mode on a claude agents job', async () => {
   job('sess-mode', 'mode0001', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('rest-session-mode', await ok(post('/api/chats/sess-mode/ask-mode', { askMode: 'plan' })))
 })
 
 test('POST …/rename on a claude agents job', async () => {
   job('sess-rename', 'eff00003', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('rest-session-rename', await ok(post('/api/chats/sess-rename/retitle', { handle: 'Parser fix' })))
 })
 
 test('POST and GET …/btw: a side question, asked, then answered', async () => {
   job('sess-btw', 'btw00001', 'busy', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('rest-btw-ask', await ok(post('/api/chats/sess-btw/aside', { inquiry: 'Why does the parser wrap around?' })))
   let a: any = null
   for (const t0 = Date.now(); Date.now() - t0 < 6000; await new Promise((r) => setTimeout(r, 150))) {
@@ -827,7 +827,7 @@ test('POST …/stop, …/respawn and /v1/jobs/respawn', async () => {
   job('sess-stop', 'stop0001', 'busy', { name: 'Mine' })
   job('sess-respawn', 'resp0001', 'idle', { name: 'Mine', version: '2.1.312' })
   job('sess-all', 'all00001', 'idle', { name: 'Mine', version: '2.1.300' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('rest-session-stop', await ok(post('/api/chats/sess-stop/end')))
   contract('rest-session-respawn', await ok(post('/api/chats/sess-respawn/relaunch')))
   contract('rest-jobs-respawn', await ok(post('/api/background-jobs/relaunch', { refs: ['sess-all'] })))
@@ -839,7 +839,7 @@ test('{t:"session"} for a terminal Hypernova doesn’t hold, and DELETE …, whi
   procs.push(p)
   const entry = join(registry, `${p.pid}.json`)
   writeFileSync(entry, JSON.stringify({ pid: p.pid, sessionId: 'sess-elsewhere', cwd, kind: 'interactive', status: 'idle', startedAt: Date.now() - 60_000, updatedAt: Date.now() }))
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('ws-session-elsewhere', heard('chat.changed', (m) => m.chat.ref === 'sess-elsewhere'))
   contract('rest-session-remove-elsewhere', await ok(call('DELETE', '/api/chats/sess-elsewhere')))
   assert.equal(p.exitCode, null)
@@ -863,12 +863,12 @@ function named(v: unknown, ids: Record<string, string>): any {
 }
 
 test('the providers: saved and checked, checked without saving, a balance, an edit that drops the key, the list, deleted, a refusal', async () => {
-  const { useCheckFetch } = await import('../src/providers-check.ts')
+  const { swapCheckFetch: useCheckFetch } = await import('../src/providers-check.ts')
   const balance = await import('../src/balance.ts')
   // The providers' own servers, answered here: nothing leaves this machine.
   const answer = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }))
   useCheckFetch((url) => (url.pathname.endsWith('/v1/models') ? answer(200, { data: [{ id: 'gateway-large' }, { id: 'gateway-small' }] }) : answer(404, {})))
-  balance.useFetch(() => answer(200, { data: { label: 'never kept', limit: 10, limit_remaining: 4.2, usage_daily: 0.31, free_model_daily_requests: { used: 13, limit: 50, remaining: 37 } } }))
+  balance.swapFetch(() => answer(200, { data: { label: 'never kept', limit: 10, limit_remaining: 4.2, usage_daily: 0.31, free_model_daily_requests: { used: 13, limit: 50, remaining: 37 } } }))
   try {
     const gw = await ok(post('/api/backends', { handle: 'Gateway', category: 'self_hosted', endpoint: 'https://gateway.example.com/v1', secretKey: 'gw-key-0123', llms: { main: 'gateway-large', haiku: 'gateway-small' } }))
     const or = await ok(post('/api/backends', { handle: 'OpenRouter', category: 'openrouter', secretKey: 'sk-or-0123', llms: { main: 'anthropic/claude-sonnet-5' } }))
@@ -898,7 +898,7 @@ test('the providers: saved and checked, checked without saving, a balance, an ed
     assert.deepEqual([tryPlain.status, tryPlain.json.refusal.cause], [400, 'address_not_safe'])
   } finally {
     useCheckFetch((u, i) => fetch(u, i))
-    balance.useFetch((u, i) => fetch(u, i))
+    balance.swapFetch((u, i) => fetch(u, i))
   }
 })
 
@@ -1204,7 +1204,7 @@ test('POST /v1/attachments, then a prompt (without hold) that carries it, and on
   attached = a.upload.location
   assert.equal(readFileSync(attached, 'utf8'), 'Trim before splitting.\n')
   job('sess-prompt', 'prm00001', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('rest-prompt', await ok(post('/api/chats/sess-prompt/say', { content: 'Read my notes', sendRef: 'client-plain-1', uploads: [attached] })))
   await until('the prompt typed', () => typed('prm00001').includes('Read my notes'))
   assert.ok(typed('prm00001').startsWith(`@"${attached}" `), typed('prm00001'))
@@ -1253,7 +1253,7 @@ test('PUT and DELETE …/held/{id}: a held prompt’s new words, then taken back
 })
 
 test('POST /v1/approvals/{id}: answered, and answered again', async () => {
-  hub.upsertSession('sess-answer', { workFolder: cwd, startedIn: 'tty', heading: 'Run the checks', condition: 'your_turn' })
+  hub.upsertChat('sess-answer', { workFolder: cwd, startedIn: 'tty', heading: 'Run the checks', condition: 'your_turn' })
   const a = ask('sess-answer', 'Bash', { command: 'npm run lint' })
   contract('rest-approval-answer', await ok(post(`/api/permits/${a.ref}`, { verdict: 'refuse', sentence: 'Not now' })))
   contract('rest-approval-already', await refused(post(`/api/permits/${a.ref}`, { verdict: 'grant' }), 409))
@@ -1261,7 +1261,7 @@ test('POST /v1/approvals/{id}: answered, and answered again', async () => {
 
 test('POST …/terminal and …/interrupt on a claude agents job: the ticket, then Esc in its terminal', async () => {
   job('sess-term', 'esc00001', 'busy', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('rest-session-terminal', await ok(post('/api/chats/sess-term/tty')))
   contract('rest-session-interrupt', await ok(post('/api/chats/sess-term/halt')))
   const keys = () => (existsSync(join(process.env.FAKE_AGENTS_DIR!, 'keys-esc00001')) ? readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'keys-esc00001'), 'utf8') : '')
@@ -1272,19 +1272,19 @@ test('POST …/terminal and …/interrupt on a claude agents job: the ticket, th
 
 test('POST …/continue on a claude agents job: “I’m back” typed in', async () => {
   job('sess-back', 'bck00001', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('rest-session-continue', await ok(post('/api/chats/sess-back/proceed', {})))
   await until('the continue typed', () => typed('bck00001').includes("I'm back. Please continue where you left off."))
 })
 
 test('DELETE …/{id}, POST …/resume: off Home into History, and back', async () => {
   const id = 'sess-history'
-  hub.upsertSession(id, { workFolder: cwd, startedIn: 'tty', condition: 'resting', heading: 'Parked for now', madeTime: 1800000000000, recentTime: 1800000000000 })
+  hub.upsertChat(id, { workFolder: cwd, startedIn: 'tty', condition: 'resting', heading: 'Parked for now', madeTime: 1800000000000, recentTime: 1800000000000 })
   contract('rest-session-remove', await ok(call('DELETE', `/api/chats/${id}`)))
-  assert.equal(hub.getSession(id)?.condition, 'over')
+  assert.equal(hub.getChat(id)?.condition, 'over')
   assert.ok((await ok(get('/api/overview'))).chats.some((s: { ref: string }) => s.ref === id), 'still listed, for History')
   contract('rest-session-resume', await ok(post(`/api/chats/${id}/pick-up`, {})))
-  assert.notEqual(hub.getSession(id)?.condition, 'over')
+  assert.notEqual(hub.getChat(id)?.condition, 'over')
   assert.equal((await refused(post('/api/chats/no-such/pick-up', {}), 404)).refusal.cause, 'chat_missing')
 })
 
@@ -1295,7 +1295,7 @@ test('GET …/usage and …/todos: the chat’s strip and its to-do list', async
 
 test('POST …/rewind: the conversation goes on from before a message, in a new session', async () => {
   const id = 'c0ffee00-0000-4000-8000-0000000000aa'
-  const path = hub.transcriptPathFor(cwd, id)
+  const path = hub.transcriptFile(cwd, id)
   const e = (uuid: string, parentUuid: string | null, type: 'user' | 'assistant', content: string) => ({
     type, uuid, parentUuid, isSidechain: false, timestamp: at(), sessionId: id, cwd, userType: 'external', version: '2.1.314',
     message: type === 'user' ? { role: 'user', content } : { id: `m-${uuid}`, role: 'assistant', model: 'claude-opus-5-5', type: 'message', content: [{ type: 'text', text: content }] },
@@ -1306,7 +1306,7 @@ test('POST …/rewind: the conversation goes on from before a message, in a new 
     e('11111111-0000-4000-8000-000000000003', '11111111-0000-4000-8000-000000000002', 'user', 'Now make it faster'),
     e('11111111-0000-4000-8000-000000000004', '11111111-0000-4000-8000-000000000003', 'assistant', 'Done.'),
   ].map(line).join(''))
-  hub.ensureParsed(hub.upsertSession(id, { workFolder: cwd, transcriptPath: path, startedIn: 'tty', heading: 'Lexer', condition: 'resting' }))
+  hub.readerFor(hub.upsertChat(id, { workFolder: cwd, transcriptPath: path, startedIn: 'tty', heading: 'Lexer', condition: 'resting' }))
   const users = (await ok(get(`/api/chats/${id}/posts?most=300`))).posts.filter((x: { category: string }) => x.category === 'user')
   assert.equal(users.length, 2)
   assert.equal((await refused(post(`/api/chats/${id}/go-back`, { postRef: users[0].ref }), 409)).refusal.cause, 'needs_opening_words')
@@ -1325,7 +1325,7 @@ test('POST …/rewind: the conversation goes on from before a message, in a new 
 test('GET …/blocked, Allow & retry and Dismiss', async () => {
   const { noteBlocked } = await import('../src/blocked.ts')
   job('sess-blocked', 'boxblk01', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   noteBlocked('sess-blocked', { tool: 'Bash', input: { command: 'git push origin main' }, reason: 'auto_mode', why: 'Pushes to the default branch', toolUseId: 'toolu_blk1' })
   noteBlocked('sess-blocked', { tool: 'WebFetch', input: { url: 'https://example.com/spec' }, reason: 'auto_mode', why: null, toolUseId: 'toolu_blk2' })
   const list = await ok(get('/api/chats/sess-blocked/stopped-calls'))
@@ -1487,7 +1487,7 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         const played = playedTerm({ answers: { '/mcp reconnect broken': '  ⎿  Failed to reconnect to broken', '/mcp reconnect many': '  ⎿  Successfully reconnected to many' } })
         useTermOps(played)
         // Each time: the daemon's scan takes a terminal it can't reach off its session.
-        const inTerminal = () => hub.upsertSession('sess-mcp-term', { workFolder: cwd, startedIn: 'tty', heading: 'A terminal', condition: 'resting', tty: { ref: 'term-mcp', computerCols: 0, handsetCols: 0 } as never })
+        const inTerminal = () => hub.upsertChat('sess-mcp-term', { workFolder: cwd, startedIn: 'tty', heading: 'A terminal', condition: 'resting', tty: { ref: 'term-mcp', computerCols: 0, handsetCols: 0 } as never })
         inTerminal()
         const session = (v: unknown) => JSON.parse(JSON.stringify(stable(v)).replaceAll(folderId(cwd), 'folder-of-the-session'))
         const reply = await ok(get('/api/chats/sess-mcp-term/tool-servers/connected'))
@@ -1780,7 +1780,7 @@ esac
         writeFileSync(claudeFile, before)
       }
       const usual = process.env.HYPERNOVA_CODEX
-      process.env.HYPERNOVA_CODEX = fakeCodexBin(join(scratch, 'old-codex'), '0.39.0')
+      process.env.HYPERNOVA_CODEX = fakeCodexExe(join(scratch, 'old-codex'), '0.39.0')
       contract('rest-codex-too-old', asServer(await refused(get('/api/engines/tool-servers?engine=codex'), 409)))
       process.env.HYPERNOVA_CODEX = usual
       contract('rest-mcp-no-server', await refused(get('/api/engines/tool-servers/one?engine=claude&handle=nope&reach=user'), 404))
@@ -1797,10 +1797,10 @@ esac
 test('POST …/auto-continue and …/provider on a session another provider’s limit stopped', async () => {
   const { classifyApiError } = await import('../src/blockers.ts')
   const id = 'c0ffee00-0000-4000-8000-0000000000ab'
-  const p = store.saveProvider({ name: 'OpenRouter', kind: 'openrouter', apiKey: 'test-only-not-a-key', models: {} })
-  store.saveManaged({ id, cwd, providerId: p.id, model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'sdk' })
-  hub.upsertSession(id, { workFolder: cwd, startedIn: 'this_app', backendRef: p.id, condition: 'resting', heading: 'Port the parser' })
-  hub.blockSession(id, classifyApiError({ error: 'rate_limit', status: 429, text: 'API Error: 429 Too many requests. Please try again in 5 minutes.', builtIn: false, at: Date.now() }))
+  const p = store.saveBackend({ name: 'OpenRouter', kind: 'openrouter', apiKey: 'test-only-not-a-key', models: {} })
+  store.storeManaged({ id, cwd, providerId: p.id, model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'sdk' })
+  hub.upsertChat(id, { workFolder: cwd, startedIn: 'this_app', backendRef: p.id, condition: 'resting', heading: 'Port the parser' })
+  hub.stallChat(id, classifyApiError({ error: 'rate_limit', status: 429, text: 'API Error: 429 Too many requests. Please try again in 5 minutes.', builtIn: false, at: Date.now() }))
   // The provider's id is random: named for both suites.
   const named = (v: unknown) => JSON.parse(JSON.stringify(v).split(p.id).join('openrouter-1'))
   contract('rest-session-auto-continue', named(await ok(post(`/api/chats/${id}/carry-on`, { engaged: false }))))
@@ -1872,7 +1872,7 @@ test('Linux: POST …/open is 501 unavailable with its feature', async (t) => {
     return
   }
   // A session in a shared terminal: the feature is checked before the terminal itself.
-  hub.upsertSession('sess-open', { workFolder: cwd, startedIn: 'tty', heading: 'Open it on the server', condition: 'resting', tty: { ref: 'f0f0f0f0f0', computerCols: 0, handsetCols: 0 } })
+  hub.upsertChat('sess-open', { workFolder: cwd, startedIn: 'tty', heading: 'Open it on the server', condition: 'resting', tty: { ref: 'f0f0f0f0f0', computerCols: 0, handsetCols: 0 } })
   const open = await post('/api/chats/sess-open/show-window')
   assert.equal(open.status, 501)
   contract('rest-session-open-unavailable', open.json)
@@ -1881,7 +1881,7 @@ test('Linux: POST …/open is 501 unavailable with its feature', async (t) => {
 
 test('a Mac’s {t:"battery"}, from its battery reading', async () => {
   // The battery as pmset reports it on a MacBook, through the daemon's reading (battery.ts).
-  const { readBattery, noteBattery } = await import('../src/battery.ts')
+  const { readPower: readBattery, notePower: noteBattery } = await import('../src/battery.ts')
   await readBattery(async () => ({ pmset: "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=7209059)\t84%; discharging; 5:12 remaining present: true\n", ioreg: null }))
   contract('ws-battery', heard('power.changed', (m) => m.power))
   noteBattery(null)
@@ -1889,8 +1889,8 @@ test('a Mac’s {t:"battery"}, from its battery reading', async () => {
 
 // ── Codex, files ───────────
 test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a switch’s preview, two refusals and the switch', async () => {
-  const { FakeCodex } = await import('./fake-codex/server.ts')
-  const fake = new FakeCodex()
+  const { StandInCodex } = await import('./fake-codex/server.ts')
+  const fake = new StandInCodex()
   const socket = join(scratch, 'cx.sock')
   process.env.HYPERNOVA_CODEX_SOCKET = socket
   await fake.start(socket)
@@ -1913,7 +1913,7 @@ test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a 
     contract('rest-codex-models', await ok(get('/api/codex-engine/llms?recheck=1')))
     fake.reply = 'Made notes.txt'
     const cx = (await ok(post('/api/chats', { engine: 'codex', workspacePath: cwd, prompt: '[Hypernova test] make notes.txt', sendRef: 'client-cx' }))).chat.ref
-    const idle = () => hub.listSessions().find((s) => s.ref === cx)?.condition === 'resting' && hub.listSessions().find((s) => s.ref === cx)?.latestWords === 'Made notes.txt'
+    const idle = () => hub.listChats().find((s) => s.ref === cx)?.condition === 'resting' && hub.listChats().find((s) => s.ref === cx)?.latestWords === 'Made notes.txt'
     for (let i = 0; i < 150 && !idle(); i++) await new Promise((r) => setTimeout(r, 20))
     assert.ok(idle(), 'the Codex turn ended')
     contract('rest-codex-session-model', await ok(post(`/api/chats/${cx}/llm`, { llm: 'gpt-other', depth: 'medium' })))
@@ -1932,9 +1932,9 @@ test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a 
     const line = (await ok(post('/api/chats', { engine: 'codex', workspacePath: cwd, prompt: '[Hypernova test] the turn', sendRef: 'client-cx-2' }))).chat.ref
     for (let i = 0; i < 150 && !fake.running.has(line); i++) await new Promise((r) => setTimeout(r, 20))
     for (const [text, clientId] of [['Run the tests too', 'client-cx-3'], ['And the linter', 'client-cx-4']]) await ok(post(`/api/chats/${line}/say`, { content: text, sendRef: clientId }))
-    const waiting = hub.listSessions().find((s) => s.ref === line)!.upcoming
+    const waiting = hub.listChats().find((s) => s.ref === line)!.upcoming
     assert.equal(waiting.length, 2)
-    assert.equal(hub.listSessions().find((s) => s.ref === line)!.upcomingEdit, true)
+    assert.equal(hub.listChats().find((s) => s.ref === line)!.upcomingEdit, true)
     contract('rest-queue-remove', await ok(call('DELETE', `/api/chats/${line}/upcoming/${waiting[1]!.ref}`)))
     const edit = await ok(post(`/api/chats/${line}/upcoming/${waiting[0]!.ref}/reopen`, {}))
     contract('rest-queue-edit', edit)
@@ -1963,30 +1963,30 @@ test('GET /v1/files: a project folder, its folders first, a key file greyed', as
 })
 
 test('{t:"session"} in a turn: Session.turn, what its opened status bar says', () => {
-  hub.upsertSession(IN_TURN, { workFolder: limitCwd, startedIn: 'tty', condition: 'busy', busyWith: 'Bash: gh run watch 123' })
-  hub.ensureParsed(hub.getSession(IN_TURN)!)
-  hub.startTool(IN_TURN, 'toolu_turn_1', 'Bash', { command: 'cd ~/Projects/app && gh run watch 123\necho done' })
-  hub.startTool(IN_TURN, 'toolu_turn_2', 'Bash', { command: 'npm test' })
+  hub.upsertChat(IN_TURN, { workFolder: limitCwd, startedIn: 'tty', condition: 'busy', busyWith: 'Bash: gh run watch 123' })
+  hub.readerFor(hub.getChat(IN_TURN)!)
+  hub.openTool(IN_TURN, 'toolu_turn_1', 'Bash', { command: 'cd ~/Projects/app && gh run watch 123\necho done' })
+  hub.openTool(IN_TURN, 'toolu_turn_2', 'Bash', { command: 'npm test' })
   hub.noteScreenTokens(IN_TURN, 2900)
   contract('ws-session-turn', heard('chat.changed', (m) => m.chat.ref === IN_TURN))
   // Stopped for the owner's answer: the clock holds (no call running here, so the step is gone too).
   for (const id of ['toolu_turn_1', 'toolu_turn_2']) {
-    ;(hub.getSession(IN_TURN)!.parse!.byId.get(id) as { status: string }).status = 'done'
-    hub.emitEvent(IN_TURN, id)
+    ;(hub.getChat(IN_TURN)!.parse!.byId.get(id) as { status: string }).status = 'done'
+    hub.emitPost(IN_TURN, id)
   }
-  hub.setState(IN_TURN, 'your_turn', 'wants to run git push')
+  hub.setCondition(IN_TURN, 'your_turn', 'wants to run git push')
   contract('ws-session-turn-waiting', heard('chat.changed', (m) => m.chat.ref === IN_TURN))
-  hub.setState(IN_TURN, 'resting')
+  hub.setCondition(IN_TURN, 'resting')
 })
 
 test('{t:"session"} with Claude Code’s own working word: Session.verb, read off its terminal’s spinner', async () => {
   const link = spinner
   link.useLearnedFile(join(scratch, 'contract-learned.json'))
-  hub.upsertSession(IN_TURN, { workFolder: limitCwd, startedIn: 'tty', condition: 'busy', busyWith: 'Thinking', tty: { ref: 'term-verb', computerCols: 0, handsetCols: 0 } as never })
+  hub.upsertChat(IN_TURN, { workFolder: limitCwd, startedIn: 'tty', condition: 'busy', busyWith: 'Thinking', tty: { ref: 'term-verb', computerCols: 0, handsetCols: 0 } as never })
   link.noteScreen('term-verb', screen('spinner-screens/verb-2.1.327-time-tool.txt').join('\n'), () => false)
   contract('ws-session-verb', heard('chat.changed', (m) => m.chat.ref === IN_TURN && m.chat.verb === 'Ruminating'))
-  hub.upsertSession(IN_TURN, { tty: null })
-  hub.setState(IN_TURN, 'resting')
+  hub.upsertChat(IN_TURN, { tty: null })
+  hub.setCondition(IN_TURN, 'resting')
   // Nothing learned here reaches the contract's other sessions.
   link.useLearnedFile(join(scratch, 'learned-none.json'), 0)
 })
@@ -1994,7 +1994,7 @@ test('{t:"session"} with Claude Code’s own working word: Session.verb, read of
 // Next to last, so the session it adds counts in no other fixture (projects, folders).
 test('POST …/btw with a dialog in the terminal: refused, naming its question and choices', async () => {
   job('sess-btw-menu', 'btwmenu1', 'waiting', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   contract('rest-btw-refused-menu', await refused(post('/api/chats/sess-btw-menu/aside', { inquiry: 'Why does the build take so long?' }), 409))
 })
 

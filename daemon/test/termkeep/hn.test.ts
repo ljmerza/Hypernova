@@ -9,7 +9,7 @@ import { termsDir, metaPathOf, codexBridgePathOf, freshKeeperId } from '../../sr
 import { codexStateFile, agentConfigDir } from '../../src/termkeep/host.ts'
 import { sessionIdFromArgs, terminalFromEnv, ageText, isInteractive, RESET_MODES } from '../../src/termkeep/hn.ts'
 import {
-  launch, agentSpec, Client, sleep, until, alive, waitGone, tmpFile, events, wrapper, hnPty, hnPlain,
+  launch, agentSpec, HolderPeer, sleep, until, alive, waitGone, tmpFile, events, wrapper, hnPty, hnPlain,
 } from './helpers.ts'
 
 const CLEAR = '\x1b[H\x1b[2J\x1b[3J'
@@ -37,7 +37,7 @@ function hiddenFolder(): string {
 }
 
 /** A separate state folder with hand-written meta files (pid = this process, so they look alive). */
-function fakeState(metas: any[], registry: Record<string, object> = {}): Record<string, string> {
+function stubState(metas: any[], registry: Record<string, object> = {}): Record<string, string> {
   const dir = fs.mkdtempSync(path.join(scratch, 'fake-'))
   fs.mkdirSync(path.join(dir, 'terms'), { recursive: true })
   fs.mkdirSync(path.join(dir, 'agent', 'sessions'), { recursive: true })
@@ -128,16 +128,16 @@ describe('hn without a terminal', () => {
   })
 
   test('ls with none running', async () => {
-    const r = await hnPlain(['ls'], { env: fakeState([]) })
+    const r = await hnPlain(['ls'], { env: stubState([]) })
     assert.equal(r.code, 0)
     assert.equal(r.stdout, 'No shared terminals are running.\n')
-    const r2 = await hnPlain(['list'], { env: fakeState([meta({ pid: 999999 }), meta({ cwd: hiddenFolder() }), { id: 'nopid' }]) })
+    const r2 = await hnPlain(['list'], { env: stubState([meta({ pid: 999999 }), meta({ cwd: hiddenFolder() }), { id: 'nopid' }]) })
     assert.equal(r2.stdout, 'No shared terminals are running.\n')
   })
 
   test('ls output exactly', async () => {
     const now = Date.now()
-    const env = fakeState([
+    const env = stubState([
       meta({ id: 'aaaaaaaaaa', cwd: '/x/oldest', createdAt: now - 3 * 86400_000 }),
       meta({ id: 'bbbbbbbbbb', cwd: '/x/proj', createdAt: now - 30_000, tty: 1, sessionId: 'fedcba98-7654' }),
       meta({ id: 'cccccccccc', cwd: '/x/codexy', createdAt: now - 45 * 60_000, phone: 2, agent: 'codex', childPid: 4242, sessionId: 'thread-123456789' }),
@@ -199,7 +199,7 @@ describe('hn run', () => {
     r.write('typed keys')
     await until(() => events(ev).some(e => e.got === 'typed keys'))
     // window resize
-    const ctl = await Client.open(id, { role: 'control' })
+    const ctl = await HolderPeer.open(id, { role: 'control' })
     r.p.resize(70, 20)
     await until(() => ctl.lastState()?.cols === 70 && ctl.lastState()?.rows === 20, 3000, 'resized')
     r.write('EXIT5')
@@ -290,11 +290,11 @@ describe('hn attach', () => {
   })
 
   test('several match, no match, pick one, none at all', async () => {
-    const none = await hnPty(['attach'], { env: fakeState([]) })
+    const none = await hnPty(['attach'], { env: stubState([]) })
     assert.equal(await none.exited(), 1)
     assert.match(none.out, /^No shared terminals are running\.\r\n$/)
 
-    const env = fakeState([
+    const env = stubState([
       meta({ id: 'aaaa000001', cwd: '/x/one', createdAt: 3 }),
       meta({ id: 'aaaa000002', cwd: '/x/two', createdAt: 2, tty: 1 }),
       meta({ id: 'bbbb000003', cwd: '/x/three', createdAt: 1 }),
@@ -308,14 +308,14 @@ describe('hn attach', () => {
     const no = await hnPty(['attach', 'Zzz'], { env })
     assert.equal(await no.exited(), 1)
     assert.equal(no.out, 'Nothing matches “Zzz”. Running:\r\n  hn attach aaaa000001   one\r\n  hn attach aaaa000002   two (window open)\r\n  hn attach bbbb000003   three\r\n')
-    const env2 = fakeState([meta({ id: 'cccc000001', cwd: '/x/one', tty: 1 })])
+    const env2 = stubState([meta({ id: 'cccc000001', cwd: '/x/one', tty: 1 })])
     const pick = await hnPty(['attach'], { env: env2 })
     assert.equal(await pick.exited(), 1)
     assert.equal(pick.out, 'Pick one:\r\n  hn attach cccc000001   one (window open)\r\n')
   })
 
   test('already inside; a just-ended one', async () => {
-    const env = fakeState([meta({ id: 'dddd000001', cwd: '/x/one' })])
+    const env = stubState([meta({ id: 'dddd000001', cwd: '/x/one' })])
     const inside = await hnPty(['attach', 'dddd'], { env: { ...env, HYPERNOVA_TERM: 'dddd000001' } })
     assert.equal(await inside.exited(), 1)
     assert.equal(inside.out, "You're already inside that session.\r\n")
@@ -329,9 +329,9 @@ describe('hn attach', () => {
     const b = await liveKeeper('moveto', { title: 'B' })
     const r = await hnPty(['attach', a.id])
     await r.waitFor('READY')
-    const ctl = await Client.open(a.id, { role: 'control' })
+    const ctl = await HolderPeer.open(a.id, { role: 'control' })
     // b's screen has something distinctive
-    const pb = await Client.open(b.id, { role: 'control' })
+    const pb = await HolderPeer.open(b.id, { role: 'control' })
     pb.send({ t: 'keys', data: 'ON-B-SCREEN' })
     await sleep(200)
     const mark = r.out.length
@@ -354,7 +354,7 @@ describe('hn attach', () => {
     const a = await liveKeeper('movenone')
     const r = await hnPty(['attach', a.id])
     await r.waitFor('READY')
-    const ctl = await Client.open(a.id, { role: 'control' })
+    const ctl = await HolderPeer.open(a.id, { role: 'control' })
     ctl.send({ t: 'move', to: null, text: 'Continued elsewhere.' })
     assert.equal(await r.exited(), 0)
     assert.ok(r.out.endsWith(RESET_MODES + '\r\n' + dim('[hn] Continued elsewhere.') + '\r\n'), JSON.stringify(r.out.slice(-120)))
@@ -363,7 +363,7 @@ describe('hn attach', () => {
     const b = await liveKeeper('movegone')
     const r2 = await hnPty(['attach', b.id])
     await r2.waitFor('READY')
-    const ctl2 = await Client.open(b.id, { role: 'control' })
+    const ctl2 = await HolderPeer.open(b.id, { role: 'control' })
     ctl2.send({ t: 'move', to: 'ffffffffff' })
     assert.equal(await r2.exited(8000), 1)
     assert.ok(r2.out.endsWith(RESET_MODES + '\r\n' + dim('[hn] This conversation moved to another session. Open it from the app, or `hn attach ffffffffff`.') + '\r\n'))

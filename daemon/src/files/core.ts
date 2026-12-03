@@ -4,7 +4,7 @@ import * as fsp from 'node:fs/promises'
 import * as path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type {
-  Decision, FileInfo, FilesHost, FolderStanding, Listing, PickerPage, PickerRow, Row, SendInfo, Setting, Standing,
+  Decision, FileInfo, FilesHost, FolderStanding, DirPage, PickerPage, PickerRow, DirItem, SendInfo, Setting, Standing,
 } from './contract.ts'
 import { holdsKeys, isReadablePlan, keyPlacePathsUnder } from './keep-back.ts'
 import { dispositionHeader, readRangeHeader } from './headers.ts'
@@ -13,7 +13,7 @@ export const VIEWER_LIMIT = 20 * 1024 * 1024
 export const DOWNLOAD_LIMIT = 500 * 1024 * 1024
 export const ROW_LIMIT = 2000
 
-const CACHE_MS = 10_000
+const MEMO_MS = 10_000
 const CACHE_ENTRIES = 2000
 const BATCH = 64
 const SNIFF_BYTES = 8192
@@ -83,7 +83,7 @@ export function diskFailure(err: unknown, what: 'folder' | 'file', machine: stri
 
 const collator = new Intl.Collator(undefined, { numeric: false })
 
-type Entry<T> = { value: T; at: number }
+type Memo<T> = { value: T; at: number }
 
 export function openFiles(host: FilesHost) {
   const machine = host.machine
@@ -92,14 +92,14 @@ export function openFiles(host: FilesHost) {
 
   function fresh(at: number): boolean {
     const age = host.now() - at
-    return age >= 0 && age <= CACHE_MS
+    return age >= 0 && age <= MEMO_MS
   }
 
-  const rootCache = new Map<string, Entry<string>>()
-  const standingCache = new Map<string, Entry<FolderStanding>>()
-  let keyPlaceCache: Entry<string[]> | null = null
+  const rootCache = new Map<string, Memo<string>>()
+  const standingCache = new Map<string, Memo<FolderStanding>>()
+  let keyPlaceCache: Memo<string[]> | null = null
 
-  function remember<T>(map: Map<string, Entry<T>>, key: string, value: T): T {
+  function remember<T>(map: Map<string, Memo<T>>, key: string, value: T): T {
     if (map.size >= CACHE_ENTRIES) map.clear()
     map.set(key, { value, at: host.now() })
     return value
@@ -353,7 +353,7 @@ export function openFiles(host: FilesHost) {
 
   // ---- listings ----
 
-  async function folderPage(p: string): Promise<Listing> {
+  async function folderPage(p: string): Promise<DirPage> {
     const d = decide(p)
     const refusal = refusalFor(d)
     if (refusal || !d.allowed) throw refusal
@@ -381,7 +381,7 @@ export function openFiles(host: FilesHost) {
     return { location: full, listing: rows, cutShort: kept.length < total, count: total }
   }
 
-  async function buildRow(folder: string, entry: fs.Dirent): Promise<Row> {
+  async function buildRow(folder: string, entry: fs.Dirent): Promise<DirItem> {
     const name = entry.name
     const p = path.join(folder, name)
     let size = 0
@@ -395,14 +395,14 @@ export function openFiles(host: FilesHost) {
     } catch {
       // a broken link, or gone: the defaults stand
     }
-    const category: Row['category'] = isDir ? 'directory' : 'document'
+    const category: DirItem['category'] = isDir ? 'directory' : 'document'
     let mime: string | null = null
     if (!isDir) {
       mime = host.typeByName(p)
       if (mime === null && host.needsContent(p) && size > 0) mime = await typeByFirstBytes(p)
     }
     const keys = (x: string) => (isDir ? holdsKeys(path.join(x, '_')) : holdsKeys(x))
-    let locked: Row['guardedBy']
+    let locked: DirItem['guardedBy']
     let decided: Decision | null = null
     let real = p
     if (entry.isSymbolicLink()) {
@@ -414,7 +414,7 @@ export function openFiles(host: FilesHost) {
     } else if ((decided && !decided.allowed) || isKeyPlace(real) || keys(p) || keys(real)) {
       locked = isDir ? 'directory' : 'private'
     }
-    const row: Row = { handle: name, location: p, category, byteCount: size, modifiedTime: mtime, mediaType: mime }
+    const row: DirItem = { handle: name, location: p, category, byteCount: size, modifiedTime: mtime, mediaType: mime }
     if (locked) row.guardedBy = locked
     return row
   }

@@ -1,9 +1,9 @@
 // Pure translation of Codex's thread items into chat events. No state, no I/O.
-import type { ChatEvent, Diff, Hunk, TimelineHelpers } from './contract.ts'
+import type { ChatEvent, Patch, Hunk, TimelineHelpers } from './contract.ts'
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
 
-export function parseUnifiedDiff(path: string, patch: string): Diff | null {
+export function parseUnifiedDiff(path: string, patch: string): Patch | null {
   const hunks: Hunk[] = []
   let current: Hunk | null = null
   let added = 0

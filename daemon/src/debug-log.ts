@@ -8,12 +8,12 @@
 import { appendFileSync } from 'node:fs'
 import { appendFile, chmod, mkdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { adminToken, hookSecret, saveSettings, settings } from './store.ts'
-import { LOGS, log } from './util.ts'
+import { ownerToken, hookKey, storeSettings, settings } from './store.ts'
+import { JOURNAL_DIR, log } from './util.ts'
 import { binOf, errorParts, flagsOf, formatLine, knownSecret, subOf, type Fields } from './debug-scrub.ts'
 
 export const DEBUG_HOURS = 24
-const HOUR = 3600_000
+const SIXTY_MINUTES = 3600_000
 /** Each file, and how many: about 20 MB in all, the oldest going first. */
 export const DEBUG_FILE_BYTES = 5 * 1024 * 1024
 export const DEBUG_FILES = 4
@@ -23,7 +23,7 @@ const BATCH = 64 * 1024
 /** What may wait for a slow disk; lines past it are counted and dropped, never waited for. */
 const QUEUE_MAX = 2 * 1024 * 1024
 
-export const debugFile = () => join(LOGS, 'debug.log')
+export const debugFile = () => join(JOURNAL_DIR, 'debug.log')
 
 export type Tag = 'debug' | 'http' | 'ws' | 'tls' | 'pair' | 'session' | 'hook' | 'proc' | 'usage' | 'release' | 'update' | 'mcp' | 'plugin' | 'error'
 
@@ -180,8 +180,8 @@ function settle(to: number): void {
   until = to
   if (to) {
     settings.debugUntil = to
-    knownSecret(adminToken)
-    knownSecret(hookSecret)
+    knownSecret(ownerToken)
+    knownSecret(hookKey)
     arm()
   } else {
     delete settings.debugUntil
@@ -189,7 +189,7 @@ function settle(to: number): void {
     watch = null
     void writer.flush()
   }
-  saveSettings()
+  storeSettings()
 }
 
 /** Turned on for [hours] (24 at most, the default), or off. [by]: who, for the logs: `cli`, or a device's id. */
@@ -203,7 +203,7 @@ export function setDebug(on: boolean, hours: number = DEBUG_HOURS, by = 'cli'): 
     }
     return debugView()
   }
-  const to = Date.now() + Math.min(hours, DEBUG_HOURS) * HOUR
+  const to = Date.now() + Math.min(hours, DEBUG_HOURS) * SIXTY_MINUTES
   const fresh = until === 0
   settle(to)
   log(`debug log on until ${new Date(to).toISOString()} (${by})`)
@@ -219,10 +219,10 @@ function restore(): void {
   const now = Date.now()
   if (typeof saved !== 'number' || !(saved > now)) {
     delete settings.debugUntil
-    saveSettings()
+    storeSettings()
     return
   }
-  settle(Math.min(saved, now + DEBUG_HOURS * HOUR))
+  settle(Math.min(saved, now + DEBUG_HOURS * SIXTY_MINUTES))
   dbg('debug', 'resumed', { until: new Date(until).toISOString() })
 }
 

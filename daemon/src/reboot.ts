@@ -4,26 +4,26 @@
 import { readFileSync } from 'node:fs'
 import { uptime } from 'node:os'
 import { join } from 'node:path'
-import { inContainer } from './platform.ts'
-import { SUPPORT, log, writeJson } from './util.ts'
+import { containerized } from './platform.ts'
+import { STATE_DIR, log, storeJson } from './util.ts'
 import { openRestarts } from './machine/reboot.ts'
 
-export { CUT_KEEP_MS, CUT_MAX, CUT_RECENT_MS, OPEN_GRACE_MS, containerStartedAt, cutShort } from './machine/reboot.ts'
-export type { OpenFile } from './machine/contract.ts'
+export { HALTED_RETAIN_MS as CUT_KEEP_MS, HALTED_CAP as CUT_MAX, HALTED_RECENT_MS as CUT_RECENT_MS, OPEN_SLACK_MS as OPEN_GRACE_MS, containerBootTime as containerStartedAt, stoppedEarly as cutShort } from './machine/reboot.ts'
+export type { OpenDocument as OpenFile } from './machine/contract.ts'
 
 const restarts = openRestarts({
-  file: join(SUPPORT, 'open-sessions.json'),
-  writeJson: (path, value) => writeJson(path, value),
+  file: join(STATE_DIR, 'open-sessions.json'),
+  writeJson: (path, value) => storeJson(path, value),
   log,
   hostBootedAt: () => Math.round(Date.now() - uptime() * 1000),
   bootedAtOverride: process.env.HYPERNOVA_BOOTED_AT,
-  inContainer: () => inContainer(),
+  inContainer: () => containerized(),
   readText: (path) => readFileSync(path, 'utf8'),
 })
 
-export const bootedAt = restarts.bootedAt
-export const fromBeforeBoot = restarts.fromBeforeBoot
-export const startAfterBoot = restarts.startAfterBoot
-export const noteOpen = restarts.noteOpen
-export const runsAgain = restarts.runsAgain
-export const cutByRestart = restarts.cutByRestart
+export const systemStart = restarts.bootedAt
+export const predatesBoot = restarts.fromBeforeBoot
+export const beginAfterBoot = restarts.startAfterBoot
+export const rememberOpen = restarts.noteOpen
+export const restartsOnBoot = restarts.runsAgain
+export const endedByRestart = restarts.cutByRestart

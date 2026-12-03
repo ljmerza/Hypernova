@@ -3,7 +3,7 @@
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { answer, bodyJson } from '../../src/http/kit.ts'
-import type { Call } from '../../src/http/kit.ts'
+import type { Exchange } from '../../src/http/kit.ts'
 import { openSettings } from '../../src/http/settings.ts'
 import type { SettingsPiece } from '../../src/http/settings.ts'
 import { standIn } from './settings-host.ts'
@@ -12,13 +12,13 @@ import type { Stand } from './settings-host.ts'
 export const ADMIN = 'admin-token'
 export const DEVICE = (id: string) => `device-token:${id}`
 
-export type Reply = { status: number; headers: http.IncomingHttpHeaders; body: any; text: string }
+export type Got = { status: number; headers: http.IncomingHttpHeaders; body: any; text: string }
 
 export type Rig = Stand & {
   piece: SettingsPiece
   port: number
   /** One request. `token` is ADMIN, DEVICE(id) or nothing. */
-  ask(method: string, path: string, o?: { token?: string; body?: unknown; raw?: string | Buffer; headers?: Record<string, string> }): Promise<Reply>
+  ask(method: string, path: string, o?: { token?: string; body?: unknown; raw?: string | Buffer; headers?: Record<string, string> }): Promise<Got>
   close(): Promise<void>
 }
 
@@ -37,7 +37,7 @@ export async function rig(over: Parameters<typeof standIn>[0] = {}): Promise<Rig
     const url = new URL(req.url ?? '/', 'http://x.invalid')
     const { deviceId, admin } = who(req)
     let read: Promise<any> | null = null
-    const call: Call = {
+    const call: Exchange = {
       req,
       res,
       url,
@@ -71,7 +71,7 @@ export async function rig(over: Parameters<typeof standIn>[0] = {}): Promise<Rig
   const port = (server.address() as AddressInfo).port
 
   const ask: Rig['ask'] = (method, path, o = {}) =>
-    new Promise<Reply>((resolve, reject) => {
+    new Promise<Got>((resolve, reject) => {
       const headers: Record<string, string> = { ...(o.headers ?? {}) }
       if (o.token) headers.authorization = `Bearer ${o.token}`
       let payload: string | Buffer | undefined

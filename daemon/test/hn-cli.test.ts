@@ -20,7 +20,7 @@ const project = join(scratch, 'parser-app')
 mkdirSync(project)
 
 const { spawnHolder } = await import('../src/term-link.ts')
-const { waitForTerm, termAlive } = await import('../src/terms.ts')
+const { awaitTty: waitForTerm, ttyAlive: termAlive } = await import('../src/terms.ts')
 
 const CLI = join(import.meta.dirname, '..', 'src', 'termkeep', 'hn.ts')
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

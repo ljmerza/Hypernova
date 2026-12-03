@@ -10,15 +10,15 @@ import type { WebSocket as WsSocket, WebSocketServer as WsServer, RawData } from
 import {
   FRAME_BYTES, FRAME_JSON, packFrame, packJson, FrameReader,
   socketPathOf, metaPathOf, codexBridgePathOf, agentBusy,
-  type KeeperSpec, type KeeperMeta, type KeeperState, type Role,
+  type KeeperSpec, type KeeperMeta, type KeeperState, type PeerKind,
 } from './wire.ts'
-import { findBox, typedFromRow, splitForTyping, looksBusy, readMode, type Row } from './screen.ts'
+import { locateBox, typedFromRow, splitForTyping, looksBusy, readMode, type BufferLine } from './screen.ts'
 import { logDir, rotateLog, writeJsonFile, connectCodexSocket } from './host.ts'
 
 // ---------------------------------------------------------------------------
 // Timings and limits (all fixed by the contract)
 
-export const T = {
+export const WAITS = {
   waitForTty: 6000,
   metaDelay: 250,
   windowClosed: 30_000,
@@ -100,7 +100,7 @@ export function boxShows(boxText: string, typed: string): boolean {
 
 /** The idle rule, checked once a minute. */
 export function idleDue(now: number, lastWatched: number, lastOutput: number, viewers: number, running: boolean): boolean {
-  return viewers === 0 && running && now - lastWatched >= T.idleWatched && now - lastOutput >= T.idleOutput
+  return viewers === 0 && running && now - lastWatched >= WAITS.idleWatched && now - lastOutput >= WAITS.idleOutput
 }
 
 /** Finds the program to run: a path to it, or why it can't be. */
@@ -133,7 +133,7 @@ const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 // ---------------------------------------------------------------------------
 // Types for the dynamically loaded packages (loaded at start-up so a failure can exit 1)
 
-type IPty = {
+type PtyHandle = {
   pid: number
   onData(cb: (d: string) => void): unknown
   onExit(cb: (e: { exitCode: number; signal?: number }) => void): unknown
@@ -141,8 +141,8 @@ type IPty = {
   resize(cols: number, rows: number): void
   kill(signal?: string): void
 }
-type PtyModule = { spawn(file: string, args: string[], opts: Record<string, unknown>): IPty }
-type BufLine = Row & { isWrapped: boolean; translateToString(trimRight?: boolean): string }
+type PtyModule = { spawn(file: string, args: string[], opts: Record<string, unknown>): PtyHandle }
+type BufLine = BufferLine & { isWrapped: boolean; translateToString(trimRight?: boolean): string }
 type Emulator = {
   cols: number; rows: number
   buffer: { active: { viewportY: number; getLine(y: number): BufLine | undefined } }
@@ -156,10 +156,10 @@ type Emulator = {
 }
 type Serializer = { serialize(o?: { scrollback?: number }): string }
 
-type Client = {
+type Attached = {
   n: number
   sock: net.Socket
-  role: Role
+  role: PeerKind
   hello: boolean
   cols: number
   rows: number
@@ -257,7 +257,7 @@ async function main(): Promise<void> {
   const createdAt = Date.now()
   let title = ''
   let sessionId: string | null = typeof spec.sessionId === 'string' ? spec.sessionId : null
-  let pty: IPty | null = null
+  let pty: PtyHandle | null = null
   let childPid: number | null = null
   let agentStarted = false
   let ended: End | null = null
@@ -271,15 +271,15 @@ async function main(): Promise<void> {
   let lastTyped: string | null = null
   let closeTimer: NodeJS.Timeout | null = null
   let metaTimer: NodeJS.Timeout | null = null
-  const clients = new Set<Client>()
+  const clients = new Set<Attached>()
   let waitTimer: NodeJS.Timeout | null = null
   let closeBridge: (() => void) | null = null
   let server: net.Server
 
   const running = (): boolean => pty !== null && ended === null
-  const isViewer = (c: Client): boolean => c.hello && (c.role === 'tty' || c.role === 'phone')
-  const viewers = (): Client[] => [...clients].filter(isViewer)
-  const count = (r: Role): number => [...clients].filter(c => c.hello && c.role === r).length
+  const isViewer = (c: Attached): boolean => c.hello && (c.role === 'tty' || c.role === 'phone')
+  const viewers = (): Attached[] => [...clients].filter(isViewer)
+  const count = (r: PeerKind): number => [...clients].filter(c => c.hello && c.role === r).length
 
   function state(): KeeperState {
     const s: KeeperState = {
@@ -307,7 +307,7 @@ async function main(): Promise<void> {
     metaTimer = setTimeout(() => {
       metaTimer = null
       writeMeta()
-    }, T.metaDelay)
+    }, WAITS.metaDelay)
   }
   function sendState(): void {
     const frame = packJson({ t: 'state', ...state() })
@@ -316,15 +316,15 @@ async function main(): Promise<void> {
   }
 
   // ------------------------------------------------------------------ writing to clients
-  function writeNow(c: Client, frame: Buffer): void {
+  function writeNow(c: Attached, frame: Buffer): void {
     if (c.gone || c.sock.destroyed) return
     c.sock.write(frame)
-    if (c.sock.writableLength > T.maxUnread) {
+    if (c.sock.writableLength > WAITS.maxUnread) {
       log(`client ${c.n} (${c.role}) stopped reading; dropping it`)
       c.sock.destroy()
     }
   }
-  function send(c: Client, frame: Buffer): void {
+  function send(c: Attached, frame: Buffer): void {
     if (c.gone || c.sock.destroyed) return
     if (c.held) c.held.push(frame)
     else writeNow(c, frame)
@@ -357,7 +357,7 @@ async function main(): Promise<void> {
     if (!running()) return null
     const r = visibleRows()
     const lines = r.map(l => (l ? l.translateToString(true) : ''))
-    const at = findBox(lines)
+    const at = locateBox(lines)
     if (!at) return null
     const parts: string[] = []
     for (let i = at.top + 1; i < at.bottom; i++) {
@@ -371,7 +371,7 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------------ sizes
   function workOutSize(): boolean {
-    let best: Client | null = null
+    let best: Attached | null = null
     for (const c of viewers()) {
       if (!(c.cols > 0 && c.rows > 0)) continue
       if (!best || c.use > best.use || (c.use === best.use && c.n > best.n)) best = c
@@ -436,13 +436,13 @@ async function main(): Promise<void> {
       done = true
       exitBroadcast = true
       for (const c of clients) sendExit(c)
-      setTimeout(shutdown, T.afterExit)
+      setTimeout(shutdown, WAITS.afterExit)
     }
     term.write('', go)
-    setTimeout(go, T.exitFlushMax)
+    setTimeout(go, WAITS.exitFlushMax)
   }
 
-  function sendExit(c: Client): void {
+  function sendExit(c: Attached): void {
     if (!ended || c.exitSent) return
     c.exitSent = true
     const m: Record<string, unknown> = { t: 'exit', code: ended.code, signal: ended.signal }
@@ -470,7 +470,7 @@ async function main(): Promise<void> {
         log('the agent outlived SIGHUP; killing it')
         process.kill(pid, 'SIGKILL')
       } catch {}
-    }, T.killAfter)
+    }, WAITS.killAfter)
     t.unref()
   }
 
@@ -487,7 +487,7 @@ async function main(): Promise<void> {
     for (const f of [socketPathOf(id), metaPathOf(id), ...(codex ? [codexBridgePathOf(id)] : [])]) {
       try { fs.rmSync(f, { force: true }) } catch {}
     }
-    setTimeout(() => process.exit(0), T.shutdownExit)
+    setTimeout(() => process.exit(0), WAITS.shutdownExit)
   }
 
   // The terminal's own answers when no viewer can give them.
@@ -505,7 +505,7 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------------ the suspend check
   function suspendCheck(): void {
-    for (const ms of T.suspendChecks) {
+    for (const ms of WAITS.suspendChecks) {
       setTimeout(() => {
         if (!running() || childPid === null) return
         const pid = childPid
@@ -527,7 +527,7 @@ async function main(): Promise<void> {
     if (!kind) return
     const since = Date.now()
     const timer = setInterval(() => {
-      if (!running() || Date.now() - since > T.trustFor) {
+      if (!running() || Date.now() - since > WAITS.trustFor) {
         clearInterval(timer)
         return
       }
@@ -539,11 +539,11 @@ async function main(): Promise<void> {
         clearInterval(timer)
         void answerCodexTrust()
       }
-    }, T.trustPoll)
+    }, WAITS.trustPoll)
     timer.unref()
   }
   async function answerClaudeTrust(): Promise<void> {
-    await sleep(T.trustClaudeWait)
+    await sleep(WAITS.trustClaudeWait)
     for (let i = 0; i < 6 && running(); i++) {
       if (plainLines().some(l => /❯\s+(?:\d+\.\s+)?Yes, I trust this folder/u.test(l))) {
         writeAgent('\r')
@@ -551,12 +551,12 @@ async function main(): Promise<void> {
         return
       }
       writeAgent('\x1b[B')
-      await sleep(T.trustClaudeStep)
+      await sleep(WAITS.trustClaudeStep)
     }
     log('could not find the trust answer under the cursor; left the prompt alone')
   }
   async function answerCodexTrust(): Promise<void> {
-    await sleep(T.trustCodexWait)
+    await sleep(WAITS.trustCodexWait)
     if (running() && plainLines().some(l => /›\s+1\.\s+Trust and continue/u.test(l))) {
       writeAgent('\r')
       log("answered Codex's trust prompt")
@@ -572,7 +572,7 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------------ typing
   let opChain: Promise<void> = Promise.resolve()
-  function enqueueOp(c: Client, answerType: 'pasted' | 'moded', msgId: unknown, run: () => Promise<PasteResult | ModeResult>): void {
+  function enqueueOp(c: Attached, answerType: 'pasted' | 'moded', msgId: unknown, run: () => Promise<PasteResult | ModeResult>): void {
     opChain = opChain.then(async () => {
       let result: PasteResult | ModeResult
       try {
@@ -705,7 +705,7 @@ async function main(): Promise<void> {
   }
 
   // ------------------------------------------------------------------ clients
-  function onMessage(c: Client, m: Record<string, unknown>): void {
+  function onMessage(c: Attached, m: Record<string, unknown>): void {
     switch (m.t) {
       case 'hello': return onHello(c, m)
       case 'resize': {
@@ -736,7 +736,7 @@ async function main(): Promise<void> {
         const frame = packJson({ t: 'moved', to, text })
         for (const v of viewers()) send(v, frame)
         log(`the conversation moves to ${to}`)
-        setTimeout(() => endSession('moved'), T.moveDelay)
+        setTimeout(() => endSession('moved'), WAITS.moveDelay)
         return
       }
       case 'screen': send(c, packJson({ t: 'screen', text: plainText(), title })); return
@@ -744,13 +744,13 @@ async function main(): Promise<void> {
     }
   }
 
-  function used(c: Client): void {
+  function used(c: Attached): void {
     c.use = ++useSeq
     if (!isViewer(c)) return
     if (workOutSize()) sendState()
   }
 
-  function onHello(c: Client, m: Record<string, unknown>): void {
+  function onHello(c: Attached, m: Record<string, unknown>): void {
     if (c.hello) return
     c.hello = true
     c.role = m.role === 'tty' || m.role === 'phone' ? m.role : 'control'
@@ -783,7 +783,7 @@ async function main(): Promise<void> {
     sendState()
   }
 
-  function onClose(c: Client): void {
+  function onClose(c: Attached): void {
     if (c.gone) return
     c.gone = true
     clients.delete(c)
@@ -795,7 +795,7 @@ async function main(): Promise<void> {
       closeTimer = setTimeout(() => {
         closeTimer = null
         if (viewers().length === 0) endSession('its window closed')
-      }, T.windowClosed)
+      }, WAITS.windowClosed)
     }
     if (c.hello) {
       workOutSize()
@@ -804,7 +804,7 @@ async function main(): Promise<void> {
   }
 
   server = net.createServer(sock => {
-    const c: Client = {
+    const c: Attached = {
       n: ++clientSeq, sock, role: 'control', hello: false, cols: 0, rows: 0, use: 0,
       detached: false, held: null, exitSent: false, gone: false,
     }
@@ -987,7 +987,7 @@ async function main(): Promise<void> {
           log('no window came to start the agent; giving up')
           shutdown()
         }
-      }, T.waitForTty)
+      }, WAITS.waitForTty)
     }
   })
 
@@ -996,7 +996,7 @@ async function main(): Promise<void> {
     const v = viewers().length
     if (v > 0) lastWatched = Date.now()
     if (idleDue(Date.now(), lastWatched, lastOutput, v, running())) endSession('idle')
-  }, T.idleTick)
+  }, WAITS.idleTick)
   idle.unref()
 }
 

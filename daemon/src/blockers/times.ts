@@ -2,7 +2,7 @@
 // each optionally followed by a zone in parentheses. Pure: `now` is given; local time uses the
 // machine's own time zone.
 
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const JAN_TO_DEC = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const DAY = 86_400_000
 
 // Anchored and bounded: only position 0 is tried, and each part can match in one way only.
@@ -11,7 +11,7 @@ const CLOCK =
 
 type Wall = { y: number; mo: number; d: number; h: number; mi: number }
 
-function validZone(zone: string | undefined): string | undefined {
+function knownZone(zone: string | undefined): string | undefined {
   if (!zone) return undefined
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: zone })
@@ -47,7 +47,7 @@ function wallAt(t: number, zone: string | undefined): Wall {
 }
 
 /** How far the zone's wall clock is ahead of UTC at `t`, in ms (seconds ignored). */
-function offsetAt(t: number, zone: string): number {
+function zoneShift(t: number, zone: string): number {
   const w = wallAt(t, zone)
   const asUtc = Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi)
   return asUtc - Math.floor(t / 60_000) * 60_000
@@ -61,8 +61,8 @@ function epochOf(y: number, mo: number, d: number, h: number, mi: number, zone: 
     return dt.getTime()
   }
   const guess = Date.UTC(y, mo - 1, d, h, mi)
-  const first = guess - offsetAt(guess, zone)
-  return guess - offsetAt(first, zone)
+  const first = guess - zoneShift(guess, zone)
+  return guess - zoneShift(first, zone)
 }
 
 export function readClockText(s: string, now: number): number | null {
@@ -76,11 +76,11 @@ export function readClockText(s: string, now: number): number | null {
   const minute = minuteText === undefined ? 0 : Number(minuteText)
   if (hour12 > 12 || minute > 59) return null
   const hour = (hour12 % 12) + (ampm!.toLowerCase() === 'p' ? 12 : 0)
-  const zone = validZone(zoneText?.trim())
+  const zone = knownZone(zoneText?.trim())
   const wall = wallAt(now, zone)
 
   if (monthWord !== undefined) {
-    const month = MONTHS.indexOf(monthWord.slice(0, 3).toLowerCase())
+    const month = JAN_TO_DEC.indexOf(monthWord.slice(0, 3).toLowerCase())
     if (month < 0) return null
     const day = Number(dayText)
     if (yearText !== undefined) return epochOf(Number(yearText), month + 1, day, hour, minute, zone)

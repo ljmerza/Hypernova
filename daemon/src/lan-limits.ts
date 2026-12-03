@@ -1,5 +1,5 @@
 // Small decisions of the listener, kept apart so tests can drive them directly.
-import { plainIp, privateAddress } from './lan-address.ts'
+import { bareIp, isPrivateIp } from './lan-address.ts'
 
 // ---------------------------------------------------------------------------------------------------------------
 // Who may connect
@@ -16,7 +16,7 @@ export function acceptDecision(
   fromSource: number,
   limits: { connections: number; perSource: number },
 ): DropReason | null {
-  if (!privateAddress(ip)) return 'not-private'
+  if (!isPrivateIp(ip)) return 'not-private'
   if (open >= limits.connections) return 'too-many'
   if (fromSource >= limits.perSource) return 'too-many'
   return null
@@ -56,7 +56,7 @@ export class PairLimiter {
   }
 
   failed(rawIp: string, now = Date.now()): void {
-    const ip = plainIp(rawIp)
+    const ip = bareIp(rawIp)
     this.prune(now)
     const times = this.recent(ip, now)
     times.push(now)
@@ -71,7 +71,7 @@ export class PairLimiter {
   }
 
   allowed(rawIp: string, now = Date.now()): { ok: true } | { ok: false; retryAfterSeconds: number } {
-    const ip = plainIp(rawIp)
+    const ip = bareIp(rawIp)
     this.prune(now)
     const times = this.recent(ip, now)
     if (times.length < PAIR_MAX_WRONG) return { ok: true }

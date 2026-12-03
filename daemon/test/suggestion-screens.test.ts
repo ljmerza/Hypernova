@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import xterm from '@xterm/headless'
-import { boxLines, boxText, menuOf, typedOf } from '../src/term-link.ts'
+import { boxLines, boxText, dialogOf, typedOf } from '../src/term-link.ts'
 
 const dir = join(import.meta.dirname, 'fixtures', 'suggestion-screens')
 const text = (f: string) => readFileSync(join(dir, f), 'utf8').split('\n')
@@ -42,7 +42,7 @@ test('a job drawn for another client’s size has no box and nothing to answer, 
   // A holder 100 by 34, after a second `claude attach` at 84 by 59: the frame's box falls below its last row.
   const stale = text('job-drawn-for-another-size-2.1.322.txt')
   assert.equal(boxLines(stale), null)
-  assert.equal(menuOf(stale), null)
+  assert.equal(dialogOf(stale), null)
   // The same holder once Claude Code drew it for its own size: the box, with the suggestion in it.
   const again = text('job-drawn-again-2.1.322.txt')
   const at = boxLines(again)

@@ -1,5 +1,5 @@
 /** On the wire (the upload's answer, a message's files): new names per wire/mapping.tsv, rows `Attachment`. */
-export type Attachment = { location: string; handle: string; mediaType: string | null; byteCount: number }
+export type Enclosure = { location: string; handle: string; mediaType: string | null; byteCount: number }
 
 export type AttachmentsHost = {
   /** The attachments folder (`<state>/attachments`); it may not exist yet. Given as an absolute path, not necessarily a real one. */
@@ -12,11 +12,11 @@ export type AttachmentsHost = {
 }
 
 export type Attachments = {
-  saveAttachment(name: string, body: AsyncIterable<Buffer>): Promise<Attachment>
+  saveAttachment(name: string, body: AsyncIterable<Buffer>): Promise<Enclosure>
   attachmentFile(p: string): string | null
   readsAttachment(tool: unknown, input: any): boolean
   attachmentReadInput(session: string, input: any): Record<string, unknown> | null
   withAttachments(text: string, files: string[]): string
-  splitAttachments(text: string): { text: string; files: Attachment[] }
+  splitAttachments(text: string): { text: string; files: Enclosure[] }
   reapAttachments(keep?: readonly string[]): void
 }

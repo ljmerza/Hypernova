@@ -1,7 +1,7 @@
 // Part 6: the queue.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Claim, QueueEntry } from '../../../src/normalize/contract.ts'
+import type { OwnedText, UpcomingEntry } from '../../../src/normalize/contract.ts'
 import { makeReader, J, ts, at, user, qop } from './ports.ts'
 
 const P = (x: string) => `<pasted_content id="abcd">\n${x}\n</pasted_content id="abcd">`
@@ -41,7 +41,7 @@ test('enqueue: claims, bash, and lent entries reclaimed', () => {
   const { r } = makeReader()
   const st = r.openState()
   const asked: [string | null, number][] = []
-  let answer: Claim | null = { clientId: 'phone-1', bash: true, text: 'ls -la' }
+  let answer: OwnedText | null = { clientId: 'phone-1', bash: true, text: 'ls -la' }
   st.claim = (content, t) => { asked.push([content, t]); return answer }
   // no content: a lent entry, keys in order
   r.readLine(st, qop('enqueue', 1))
@@ -238,8 +238,8 @@ test('absorbed prompts: lines that come, visibleQueue, releaseHeld', () => {
 
 test('popAll: each case, with and without popCatch', () => {
   const { r } = makeReader()
-  const e = (id: string, content: string, extra: Partial<QueueEntry> = {}): QueueEntry => ({ id, content, at: 1, clientId: `c-${id}`, ...extra })
-  const fresh = (q: QueueEntry[]) => { const st = r.openState(); st.queue = q; return st }
+  const e = (id: string, content: string, extra: Partial<UpcomingEntry> = {}): UpcomingEntry => ({ id, content, at: 1, clientId: `c-${id}`, ...extra })
+  const fresh = (q: UpcomingEntry[]) => { const st = r.openState(); st.queue = q; return st }
   // empty queue: nothing
   const s0 = fresh([])
   r.readLine(s0, qop('popAll', 1, 'x'))
@@ -276,7 +276,7 @@ test('popAll: each case, with and without popCatch', () => {
   assert.equal(s6.queueChanged, false)
   // popCatch: added to it, no notice
   const s7 = fresh([e('1', 'one'), e('2', '')])
-  const caught: QueueEntry[] = [e('0', 'earlier')]
+  const caught: UpcomingEntry[] = [e('0', 'earlier')]
   s7.popCatch = caught
   r.readLine(s7, qop('popAll', 8))
   assert.equal(s7.popCatch, caught)
@@ -312,7 +312,7 @@ test('unsentWords, unsentList, queueForClients', () => {
   assert.equal(r.unsentWords('returned', 4), '4 queued messages went back to the terminal’s input box.')
   assert.equal(r.unsentWords('dropped', 1), 'A queued message wasn’t sent.')
   assert.equal(r.unsentWords('dropped', 2), '2 queued messages weren’t sent.')
-  const entries: QueueEntry[] = [
+  const entries: UpcomingEntry[] = [
     { id: 'q:1', content: 'look\n[file: /up/a.png]', at: 5, clientId: 'c1' },
     { id: 'q:2', content: '', at: 6, clientId: null },
     { id: 'q:3', content: 'ls', at: 7, clientId: null, bash: true },

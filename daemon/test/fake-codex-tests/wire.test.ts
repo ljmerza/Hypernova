@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { FakeCodex } from '../fake-codex/server.ts'
-import { Client, delay, setup } from './helpers.ts'
+import { StandInCodex } from '../fake-codex/server.ts'
+import { WsPeer, delay, setup } from './helpers.ts'
 
 test('a request is answered with its id and recorded with its params and socket', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   c.sendRaw({ id: 'abc', method: 'thread/unsubscribe', params: { threadId: 't1' } })
   const answer = await c.next((m) => m.id === 'abc')
   assert.deepEqual(answer, { id: 'abc', result: { status: 'unsubscribed' } })
@@ -23,8 +23,8 @@ test('a request is answered with its id and recorded with its params and socket'
 test('calls are recorded in arrival order, each with its own socket', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const a = await Client.connect(socket)
-  const b = await Client.connect(socket, '/some/other/path')
+  const a = await WsPeer.connect(socket)
+  const b = await WsPeer.connect(socket, '/some/other/path')
   await a.call('one', { n: 1 })
   await b.call('two', { n: 2 })
   await a.call('three')
@@ -37,7 +37,7 @@ test('calls are recorded in arrival order, each with its own socket', async (t) 
 test('an unknown method answers {}', async (t) => {
   const { socket, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   assert.deepEqual(await c.call('no/such/method', {}), { id: 1, result: {} })
 })
 
@@ -56,7 +56,7 @@ test('a handler that throws a coded value, a plain Error, or a non-error answers
   fake.handlers['stringCode'] = () => {
     throw Object.assign(new Error('odd code'), { code: 'EODD' })
   }
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   assert.deepEqual(await c.call('coded'), { id: 1, error: { code: -32001, message: 'busy' } })
   assert.deepEqual(await c.call('plain'), { id: 2, error: { code: -32603, message: 'it broke' } })
   assert.deepEqual(await c.call('text'), { id: 3, error: { code: -32603, message: 'just words' } })
@@ -73,7 +73,7 @@ test('a replaced or added handler is used, synchronously with (params, ws), its 
     return { mine: true, list: [1, 2] }
   }
   fake.handlers['custom/thing'] = () => 42
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   assert.deepEqual(await c.call('initialize', { clientInfo: { name: 'x' } }), { id: 1, result: { mine: true, list: [1, 2] } })
   assert.deepEqual(seen[0], { clientInfo: { name: 'x' } })
   assert.equal(seen[1], fake.calls[0]!.ws)
@@ -83,7 +83,7 @@ test('a replaced or added handler is used, synchronously with (params, ws), its 
 test("a client's notification is not recorded and not answered", async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   c.sendRaw({ method: 'initialized', params: {} })
   c.sendRaw({ method: 'initialized' })
   await c.call('after')
@@ -94,7 +94,7 @@ test("a client's notification is not recorded and not answered", async (t) => {
 test("a client's answer to request() lands in answers: result, and error", async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   const id1 = fake.request('item/commandExecution/requestApproval', { threadId: 't' })
   const id2 = fake.request('item/fileChange/requestApproval', { threadId: 't' })
   const r1 = await c.next((m) => m.id === id1)
@@ -114,8 +114,8 @@ test("a client's answer to request() lands in answers: result, and error", async
 test('notify and request reach every connected client; request ids count up from 1000', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const a = await Client.connect(socket)
-  const b = await Client.connect(socket)
+  const a = await WsPeer.connect(socket)
+  const b = await WsPeer.connect(socket)
   fake.notify('some/event', { x: 1 })
   const ids = [fake.request('first', { y: 2 }), fake.request('second', null), fake.request('third', {})]
   assert.deepEqual(ids, [1000, 1001, 1002])
@@ -129,17 +129,17 @@ test('notify and request reach every connected client; request ids count up from
 })
 
 test('request ids belong to each stand-in and keep counting', async () => {
-  const fake = new FakeCodex()
+  const fake = new StandInCodex()
   assert.equal(fake.request('a', {}), 1000) // no clients: still counts
   assert.equal(fake.request('b', {}), 1001)
-  assert.equal(new FakeCodex().request('a', {}), 1000)
+  assert.equal(new StandInCodex().request('a', {}), 1000)
   await fake.close()
 })
 
 test('waitFor: a call already made, one arriving later, the test, and count', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   await c.call('thread/read', { threadId: 'a' })
   const already = await fake.waitFor('thread/read')
   assert.deepEqual(already.params, { threadId: 'a' })
@@ -169,7 +169,7 @@ test('waitFor rejects after ms with an Error naming the method and time', async 
   })
   assert.ok(Date.now() - started >= 90)
   // A test that never passes also rejects, even though calls of the method exist.
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   await c.call('turn/start', { threadId: 'x' })
   await assert.rejects(fake.waitFor('turn/start', (p) => p.threadId === 'y', 50), /turn\/start/)
 })
@@ -177,26 +177,26 @@ test('waitFor rejects after ms with an Error naming the method and time', async 
 test('close() ends the clients at once and frees the socket path for another stand-in', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const a = await Client.connect(socket)
-  const b = await Client.connect(socket)
+  const a = await WsPeer.connect(socket)
+  const b = await WsPeer.connect(socket)
   const closedA = a.closed()
   const closedB = b.closed()
   await fake.close()
   await Promise.all([closedA, closedB])
   assert.equal(existsSync(socket), false)
-  await assert.rejects(Client.connect(socket))
+  await assert.rejects(WsPeer.connect(socket))
 
-  const second = new FakeCodex()
+  const second = new StandInCodex()
   await second.start(socket)
   t.after(() => second.close())
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   assert.deepEqual(await c.call('thread/unsubscribe'), { id: 1, result: { status: 'unsubscribed' } })
   assert.equal(fake.calls.length, 0)
   assert.equal(second.calls.length, 1)
 })
 
 test('close() is safe without start and when called twice', async (t) => {
-  await new FakeCodex().close()
+  await new StandInCodex().close()
   const { fake, done } = await setup()
   t.after(done)
   await fake.close()
@@ -206,7 +206,7 @@ test('close() is safe without start and when called twice', async (t) => {
 test('start rejects when the socket path is taken', async (t) => {
   const { socket, done } = await setup()
   t.after(done)
-  const other = new FakeCodex()
+  const other = new StandInCodex()
   await assert.rejects(other.start(socket))
   await other.close()
 })

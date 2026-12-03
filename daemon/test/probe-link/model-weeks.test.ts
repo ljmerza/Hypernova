@@ -13,12 +13,12 @@ after(() => world.remove())
 
 const HOUR = 3_600_000
 const WEEK = 7 * 24 * HOUR
-const weeks = (): ModelWindow[] => (hub.getUsage().perLlm ?? []).map((m) => ({ caption: m.caption, percentUsed: m.percentUsed, refillTime: m.refillTime }))
+const weeks = (): ModelWindow[] => (hub.getAllowance().perLlm ?? []).map((m) => ({ caption: m.caption, percentUsed: m.percentUsed, refillTime: m.refillTime }))
 
 test('model weeks roll at their reset, are replaced whole by each look, and a status-line reading leaves them alone', () => {
   const now = Date.now()
 
-  hub.offerModelUsage([
+  hub.offerLlmAllowance([
     { caption: 'Opus', percentUsed: 38, refillTime: now - HOUR },
     { caption: 'Haiku', percentUsed: 21, refillTime: now + HOUR },
   ])
@@ -28,12 +28,12 @@ test('model weeks roll at their reset, are replaced whole by each look, and a st
   ]
   assert.deepEqual(weeks(), rolled, 'a week whose reset passed reads empty, its reset one week on; the other as given')
 
-  hub.offerUsage({ percentUsed: 52, refillTime: now + 2 * HOUR }, null, now + 5_000)
+  hub.offerAllowance({ percentUsed: 52, refillTime: now + 2 * HOUR }, null, now + 5_000)
   assert.deepEqual(weeks(), rolled, 'a status-line reading keeps both model weeks')
 
-  hub.offerModelUsage([{ caption: 'Haiku', percentUsed: 64, refillTime: now + WEEK }])
+  hub.offerLlmAllowance([{ caption: 'Haiku', percentUsed: 64, refillTime: now + WEEK }])
   assert.deepEqual(weeks(), [{ caption: 'Haiku', percentUsed: 64, refillTime: now + WEEK }], 'a look with one week replaces both')
 
-  hub.offerModelUsage([{ caption: 'Opus', percentUsed: 9, refillTime: null }])
+  hub.offerLlmAllowance([{ caption: 'Opus', percentUsed: 9, refillTime: null }])
   assert.deepEqual(weeks(), [{ caption: 'Opus', percentUsed: 9, refillTime: null }], 'a week with no reset is kept as it is')
 })

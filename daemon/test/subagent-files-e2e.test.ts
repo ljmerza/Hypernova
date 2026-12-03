@@ -8,9 +8,9 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 const scratch = scratchDir('hn-subfiles-')
@@ -30,7 +30,7 @@ Object.assign(process.env, {
 
 const T = '[Hypernova test]'
 const text = (m: any): string => (typeof m?.content === 'string' ? m.content : (m?.content ?? []).map((b: any) => (b.type === 'text' ? b.text : '')).join('\n'))
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   // The second turn: a command with a large output, then an agent, then words. The agent's own request answers at once.
@@ -100,22 +100,22 @@ test('a session resumed from another folder: its agents and its saved output are
   assert.equal(second.session_id, id, 'the same session')
 
   // Its transcript stays where it began.
-  const transcriptPath = hub.transcriptPathFor(proj, id)
+  const transcriptPath = hub.transcriptFile(proj, id)
   assert.ok(existsSync(transcriptPath), 'the transcript is in the first folder’s project folder')
   const folder = join(dirname(transcriptPath), id)
 
   // The agent: in the session's own subagents folder, and the daemon reads it from there.
-  const r = hub.upsertSession(id, { workFolder: other, transcriptPath, startedIn: 'tty', condition: 'resting' })
-  hub.ensureParsed(r)
+  const r = hub.upsertChat(id, { workFolder: other, transcriptPath, startedIn: 'tty', condition: 'resting' })
+  hub.readerFor(r)
   const files = readdirSync(join(folder, 'subagents')).filter((f) => /^agent-.+\.jsonl$/.test(f))
   assert.equal(files.length, 1, 'one agent transcript')
   const agentId = files[0]!.slice('agent-'.length, -'.jsonl'.length)
-  assert.equal(agents.agentFile(id, agentId), realpathSync(join(folder, 'subagents', files[0]!)))
-  assert.ok(JSON.stringify(agents.agentEvents(id, agentId)?.posts ?? []).includes('agent finished'), 'its events are read')
+  assert.equal(agents.workerTranscript(id, agentId), realpathSync(join(folder, 'subagents', files[0]!)))
+  assert.ok(JSON.stringify(agents.workerPosts(id, agentId)?.posts ?? []).includes('agent finished'), 'its events are read')
 
   // The large output: Claude Code names the file it saved it in.
   const saved = /saved to: (\S+)/.exec(readFileSync(transcriptPath, 'utf8'))?.[1]?.replace(/\\n.*$/, '')
   assert.ok(saved && existsSync(saved), `the saved output is where the transcript says: ${saved}`)
   if (atLeast(version(), [2, 1, 323])) assert.equal(dirname(saved!), join(folder, 'tool-results'), 'beside the transcript')
-  assert.ok(!existsSync(join(dirname(hub.transcriptPathFor(other, id)), id, 'subagents')), 'no agents under the second folder')
+  assert.ok(!existsSync(join(dirname(hub.transcriptFile(other, id)), id, 'subagents')), 'no agents under the second folder')
 })

@@ -3,14 +3,14 @@
 import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { addDays, dayKey, HOUR, isDayKey, keyStart, midnightOf, MINUTE } from './calendar.ts'
-import { computeLive, projectKey, projectOf, type LiveData, type LiveDay } from './live.ts'
+import { shiftDate, dateKey, SIXTY_MINUTES, isDayKey, keyStart, midnightOf, MINUTE } from './calendar.ts'
+import { computeLive, projectKey, workspaceOf, type LiveData, type LiveDay } from './live.ts'
 import {
   emptyCodexDay, emptyHostDay, emptyStore, importPrior, parseStore, writeAtomic,
-  type ClaudeDay, type CodexDay, type HostDay, type LimitEpisode, type ProjectTotals, type Run, type StoreData,
+  type ClaudeDay, type CodexDaily, type HostDay, type LimitEpisode, type ProjectTotals, type Stint, type StoreData,
 } from './store.ts'
 import { Ownership } from './copies.ts'
-import { addTally, groupTool, readAppended, tallySum, TranscriptFile, zeroTally, type Tally as TokenTally } from './transcript.ts'
+import { addTally, groupTool, readAppended, tallySum, TranscriptFile, zeroTally, type TokenCounts as TokenTally } from './transcript.ts'
 
 // The words clients use (Change 3). The old words (day, week, month, year) are no longer accepted.
 export type Period = 'today' | 'last7' | 'last30' | 'sinceJanuary' | 'lifetime'
@@ -31,17 +31,17 @@ export type LedgerOptions = {
   warn?: (message: string) => void
 }
 
-export type CodexTurn = {
+export type CodexRound = {
   thread: string; title: string; cwd: string; at: number; ms: number | null
   ownerMessages: number; tools: Record<string, number>; filesEdited: number
 }
-export type CodexUsage = {
+export type CodexAllowance = {
   thread: string; cwd: string; at: number
   threadTotal: { input: number; cached: number; output: number }
 }
 
 // The report's wire names (Change 3). Internally, and in every file, the old names stay (see TokenTally).
-export type Tally = { newUnits: number; outUnits: number; reusedUnits: number; cacheStored: number }   // tokens
+export type TokenSums = { newUnits: number; outUnits: number; reusedUnits: number; cacheStored: number }   // tokens
 type AgentTotals = { ms: number; tokens: number; sessions: number; asked: number; toolRuns: number }
 type EngineTotals = { timeSpent: number; units: number; chats: number; prompted: number; toolRuns: number }
 export type ActivityReport = {
@@ -50,7 +50,7 @@ export type ActivityReport = {
   firstWorkDay: string | null
   localCountsSince: number
   timeUse: { summedMs: number; elapsedMs: number; helperMs: number }
-  unitTotals: Tally
+  unitTotals: TokenSums
   newChats: number; helpersStarted: number
   prompted: { overall: number; viaApp: number; spoken: number }
   toolRuns: { overall: number; leaders: { function: string; tally: number }[] }
@@ -66,7 +66,7 @@ export type ActivityReport = {
   earlierVersions?: { startDay: string; firstCountedDay: string; chats: number; toolRuns: number }
 }
 
-const toWireTally = (t: TokenTally): Tally =>
+const toWireTally = (t: TokenTally): TokenSums =>
   ({ newUnits: t.fresh, outUnits: t.written, reusedUnits: t.cacheRead, cacheStored: t.cacheStored })
 const toEngine = (a: AgentTotals): EngineTotals =>
   ({ timeSpent: a.ms, units: a.tokens, chats: a.sessions, prompted: a.asked, toolRuns: a.toolRuns })
@@ -78,14 +78,14 @@ export type Ledger = {
   noteInbound(input: { paired: boolean; dictated: boolean }): void
   noteDecision(input: { paired: boolean }): void
   noteLimit(kind: string, at?: number, resetsAt?: number | null): boolean
-  noteCodexTurn(turn: CodexTurn): void
-  noteCodexUsage(usage: CodexUsage): void
+  noteCodexTurn(turn: CodexRound): void
+  noteCodexUsage(usage: CodexAllowance): void
   noteCodexBaseline(input: { thread: string; threadTotal: { input: number; cached: number; output: number } }): void
   flush(): void
 }
 
 const REUSE_MS = 15_000
-const CODEX_TURN_CAP = 6 * HOUR
+const CODEX_TURN_CAP = 6 * SIXTY_MINUTES
 const LIMIT_MERGE_MS = 30 * MINUTE
 const SAVE_DELAY_MS = 2_000
 const MAX_DIR_DEPTH = 8
@@ -106,7 +106,7 @@ function toKept(d: LiveDay): ClaudeDay {
 function hasClaudeWork(d: ClaudeDay | undefined): boolean {
   return !!d && (d.ms > 0 || tallySum(d.tokens) > 0 || d.sessions > 0 || d.toolRuns > 0 || d.asked > 0 || d.helpers > 0)
 }
-function hasCodexWork(d: CodexDay | undefined): boolean {
+function hasCodexWork(d: CodexDaily | undefined): boolean {
   return !!d && (d.ms > 0 || tallySum(d.tokens) > 0 || d.sessions > 0 || d.toolRuns > 0 || d.asked > 0)
 }
 function hasHostCounts(d: HostDay | undefined): boolean {
@@ -114,7 +114,7 @@ function hasHostCounts(d: HostDay | undefined): boolean {
     d.limits.short > 0 || d.limits.weekly > 0 || d.limits.model > 0)
 }
 
-const better = (a: Run | null, b: Run | null): Run | null => (!b || b.ms <= 0 ? a : !a || b.ms > a.ms ? b : a)
+const better = (a: Stint | null, b: Stint | null): Stint | null => (!b || b.ms <= 0 ? a : !a || b.ms > a.ms ? b : a)
 
 export function openLedger(options: LedgerOptions): Ledger {
   const now = options.now ?? Date.now
@@ -326,7 +326,7 @@ export function openLedger(options: LedgerOptions): Ledger {
   // ---------- the look: read, keep finished days ----------
 
   function keepFinished(live: LiveData): void {
-    const today = dayKey(now())
+    const today = dateKey(now())
     for (const [key, d] of live.days) {
       if (key >= today) continue
       const kept = store.days[key]
@@ -372,7 +372,7 @@ export function openLedger(options: LedgerOptions): Ledger {
 
   function buildReport(period: Period, live: LiveData): ActivityReport {
     const nowMs = now()
-    const today = dayKey(nowMs)
+    const today = dateKey(nowMs)
     const keys = new Set<string>([...live.days.keys(), ...Object.keys(store.days), ...Object.keys(store.codex), ...Object.keys(store.host)])
     const sortedKeys = [...keys].filter((k) => k <= today).sort()
 
@@ -395,7 +395,7 @@ export function openLedger(options: LedgerOptions): Ledger {
       case 'sinceJanuary': periodStart = new Date(d0.getFullYear(), 0, 1).getTime(); break
       default: periodStart = firstWorkDay ? keyStart(firstWorkDay) : midnightOf(nowMs)
     }
-    const startKey = period === 'lifetime' ? '' : dayKey(periodStart)
+    const startKey = period === 'lifetime' ? '' : dateKey(periodStart)
     const inPeriod = (k: string): boolean => k >= startKey && k <= today
 
     const usage = zeroTally()
@@ -408,8 +408,8 @@ export function openLedger(options: LedgerOptions): Ledger {
     const limits = { shortWindow: 0, weeklyWindow: 0, modelWindow: 0 }
     const projects = new Map<string, ProjectTotals>()
     let peak: { date: string; ms: number; tokens: number } | null = null
-    let longest: Run | null = null
-    const codexThreads = new Map<string, Run>()
+    let longest: Stint | null = null
+    const codexThreads = new Map<string, Stint>()
 
     const addProjects = (from: Record<string, ProjectTotals>): void => {
       for (const [k, p] of Object.entries(from)) {
@@ -522,15 +522,15 @@ export function openLedger(options: LedgerOptions): Ledger {
       }
     }
     const trailing30 = []
-    for (let i = 29; i >= 0; i--) trailing30.push(dayTotals(addDays(today, -i)))
+    for (let i = 29; i >= 0; i--) trailing30.push(dayTotals(shiftDate(today, -i)))
 
     let runOfDays = 0
     let k = today
-    if (dayTotals(k).timeSpent < MINUTE) k = addDays(k, -1)
+    if (dayTotals(k).timeSpent < MINUTE) k = shiftDate(k, -1)
     const earliest = sortedKeys[0] ?? today
     while (k >= earliest && dayTotals(k).timeSpent >= MINUTE) {
       runOfDays++
-      k = addDays(k, -1)
+      k = shiftDate(k, -1)
     }
 
     // older days: kept from Claude Code's summary, before the first day the ledger counted
@@ -578,7 +578,7 @@ export function openLedger(options: LedgerOptions): Ledger {
   // ---------- host-reported counters ----------
 
   function hostDay(at: number): HostDay {
-    return (store.host[dayKey(at)] ??= emptyHostDay())
+    return (store.host[dateKey(at)] ??= emptyHostDay())
   }
   function codexTotals(total: { input: number; cached: number; output: number }): { fresh: number; cached: number; output: number } {
     return {
@@ -587,11 +587,11 @@ export function openLedger(options: LedgerOptions): Ledger {
       output: fin(total.output),
     }
   }
-  function codexDay(at: number): CodexDay {
-    return (store.codex[dayKey(at)] ??= emptyCodexDay())
+  function codexDay(at: number): CodexDaily {
+    return (store.codex[dateKey(at)] ??= emptyCodexDay())
   }
-  function codexProject(d: CodexDay, cwd: string): ProjectTotals {
-    const p = projectOf(cwd)
+  function codexProject(d: CodexDaily, cwd: string): ProjectTotals {
+    const p = workspaceOf(cwd)
     return (d.projects[projectKey(p)] ??= { name: p.name, path: p.path, ms: 0, tokens: 0, sessions: 0 })
   }
   const validAt = (at: unknown): number => (typeof at === 'number' && Number.isFinite(at) ? at : now())
@@ -602,7 +602,7 @@ export function openLedger(options: LedgerOptions): Ledger {
     flush()
   }
 
-  function start(firstLookMs = 90_000, everyMs = 6 * HOUR): void {
+  function start(firstLookMs = 90_000, everyMs = 6 * SIXTY_MINUTES): void {
     stop()
     const tick = (): void => {
       look().catch((e) => warn(`periodic look failed: ${(e as Error).message}`))
@@ -664,7 +664,7 @@ export function openLedger(options: LedgerOptions): Ledger {
         }
       }
       store.limitEpisodes.push({ kind: k, at: when, lastAt: when, resetsAt: resets })
-      const cutoff = now() - 30 * 24 * HOUR
+      const cutoff = now() - 30 * 24 * SIXTY_MINUTES
       store.limitEpisodes = store.limitEpisodes.filter((e) => e.lastAt >= cutoff || e.at >= cutoff)
       hostDay(when).limits[window]++
       cache.clear()

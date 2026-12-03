@@ -42,7 +42,7 @@ export function fileStat(p: string | null, root: string): FileStat | null {
 }
 
 /** The names in a folder (sorted), or null. */
-export function listDir(p: string): string[] | null {
+export function readFolder(p: string): string[] | null {
   try {
     return fs.readdirSync(p).sort()
   } catch {

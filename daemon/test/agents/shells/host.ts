@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openShells } from '../../../src/agents/shells/shells.ts'
-import type { Shell, ShellCounts, ShellMessage, ShellStart, Shells, ShellsHost, TaskEnd } from '../../../src/agents/shells/shells.ts'
+import type { DetachedRun, ShellCounts, ShellMessage, ShellStart, Shells, ShellsHost, TaskFinish } from '../../../src/agents/shells/shells.ts'
 
 export const T0 = 1_800_000_000_000
 
@@ -13,7 +13,7 @@ export type TestHost = {
   shells: Shells
   states: Map<string, string>
   counts: { sessionId: string; counts: ShellCounts }[]
-  sent: Shell[]
+  sent: DetachedRun[]
   /** Every message as sent, whole (Change 2: `{ topic, process }`). */
   messages: ShellMessage[]
   timers: { fn: () => void; ms: number }[]
@@ -22,13 +22,13 @@ export type TestHost = {
   setQuiet(q: boolean): void
   fire(): void
   advance(ms: number): void
-  take(): Shell[]
+  take(): DetachedRun[]
 }
 
 export function makeHost(sessions: Record<string, string> = { S: 'working' }): TestHost {
   const states = new Map(Object.entries(sessions))
   const counts: { sessionId: string; counts: ShellCounts }[] = []
-  const sent: Shell[] = []
+  const sent: DetachedRun[] = []
   const messages: ShellMessage[] = []
   const timers: { fn: () => void; ms: number }[] = []
   const masked: string[] = []
@@ -73,7 +73,7 @@ export function start(taskId: string, more: Partial<ShellStart> = {}): ShellStar
   }
 }
 
-export function end(taskId: string, status: string, summary: string | null = null): TaskEnd {
+export function end(taskId: string, status: string, summary: string | null = null): TaskFinish {
   return {
     taskId, toolUseId: null, status, summary, result: null, tokens: null, toolUses: null,
     durationMs: null, agentCount: null, agentsError: null, waiting: null,
@@ -94,7 +94,7 @@ export function writeOutput(dir: string, taskId: string, content: string, mtime:
   return path
 }
 
-export function shellOf(t: TestHost, sessionId: string, id: string): Shell {
+export function shellOf(t: TestHost, sessionId: string, id: string): DetachedRun {
   const s = t.shells.list(sessionId).find(x => x.ref === id)
   if (!s) throw new Error(`no command ${id}`)
   return s

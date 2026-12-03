@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { openWindows } from '../../../src/terms/window/window.ts'
-import { standIn, tempDir, type Call, type StandIn } from './standin.ts'
+import { standIn, tempDir, type Recorded, type StandIn } from './standin.ts'
 
 const B = {
   alacritty: '/Applications/Alacritty.app',
@@ -32,11 +32,11 @@ function setup(opts: { app?: string | null; socket?: string | null; windows?: nu
   return { t, s, w, argv, runDir, cmdFile }
 }
 
-const c = (file: string, args: string[], timeoutMs = 10000): Call => ({ file, args, timeoutMs })
+const c = (file: string, args: string[], timeoutMs = 10000): Recorded => ({ file, args, timeoutMs })
 const noPs = (s: StandIn) => s.calls.filter((x) => x.file !== PS)
 
 test('mac: each app opens with its exact commands', async () => {
-  const cases: [string, string, (argv: string[], cmdFile: string) => Call[]][] = [
+  const cases: [string, string, (argv: string[], cmdFile: string) => Recorded[]][] = [
     ['ghostty', 'Ghostty', (argv) => [c(OPEN, ['-na', B.ghostty, '--args', '-e', ...argv])]],
     ['kitty', 'kitty', (argv) => [c(OPEN, ['-na', B.kitty, '--args', '-e', ...argv])]],
     ['wezterm', 'WezTerm', (argv) => [c(OPEN, ['-na', B.wezterm, '--args', 'start', '--', ...argv])]],

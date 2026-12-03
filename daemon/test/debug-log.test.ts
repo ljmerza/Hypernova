@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { createServer as createHttpServer, request, type Server } from 'node:http'
 import { join } from 'node:path'
 import WebSocket from 'ws'
-import { addPhone, freePort, scratchDir } from './helpers/e2e.ts'
+import { addPhone, unusedPort, scratchDir } from './helpers/e2e.ts'
 
 const scratch = scratchDir('hypernova-debug-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
@@ -19,16 +19,16 @@ process.env.HOME = join(scratch, 'home')
 process.env.ZDOTDIR = join(scratch, 'zdot')
 process.env.HYPERNOVA_NO_DEV_APK = '1'
 mkdirSync(process.env.HOME, { recursive: true })
-const API = await freePort()
-const LOCAL = await freePort()
+const API = await unusedPort()
+const LOCAL = await unusedPort()
 process.env.HYPERNOVA_API_PORT = String(API)
 process.env.HYPERNOVA_LOCAL_PORT = String(LOCAL)
 process.env.HYPERNOVA_LAN_PORT = '0'
 
 const { dbg, dbgError, dbgProc, debugFile, debugOn, debugView, DebugWriter, flushDebug, setDebug } = await import('../src/debug-log.ts')
 const scrub = await import('../src/debug-scrub.ts')
-const { startServers } = await import('../src/http.ts')
-const { addDevice, adminToken, hookSecret, settings } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, ownerToken: adminToken, hookKey: hookSecret, settings } = await import('../src/store.ts')
 const { cmdLogs, openMachine } = await import('../src/cli/core/index.ts')
 const { cliHost } = await import('../src/cli/host.ts')
 const { debug, bundle } = await import('../src/cli/debug.ts')
@@ -411,7 +411,7 @@ test('no line is made from a string built at the call: every event is a fixed wo
       if (/^\w+\s*:/.test(m[1]!)) continue
       calls++
       const event = /^(?:area|'[a-z]+'), '([a-z-]+)'/.exec(m[1]!)?.[1]
-      assert.ok(event && scrub.EVENTS.has(event), `${f}: dbg(${m[1]}`)
+      assert.ok(event && scrub.LOG_WORDS.has(event), `${f}: dbg(${m[1]}`)
     }
   }
   assert.ok(calls > 35, `only ${calls} calls found`)

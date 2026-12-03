@@ -14,7 +14,7 @@ export class DaemonCallError extends Error {
   }
 }
 
-function adminToken(m: Pick<Machine, 'stateDir'>): string | null {
+function ownerToken(m: Pick<Machine, 'stateDir'>): string | null {
   try {
     const t = fs.readFileSync(path.join(m.stateDir, 'admin-token'), 'utf8').trim()
     return t || null
@@ -23,7 +23,7 @@ function adminToken(m: Pick<Machine, 'stateDir'>): string | null {
   }
 }
 
-function parseJson(text: string): any {
+function objectFromText(text: string): any {
   if (!text) return null
   try { return JSON.parse(text) } catch { return null }
 }
@@ -46,7 +46,7 @@ function refusalOf(json: any): { code: string; message: string } {
 
 export async function daemonCall(m: Machine, method: string, urlPath: string, body?: unknown, timeoutMs = 10000): Promise<any> {
   const headers: Record<string, string> = {}
-  const token = adminToken(m)
+  const token = ownerToken(m)
   if (token) headers.authorization = `Bearer ${token}`
   if (body !== undefined) headers['content-type'] = 'application/json'
   if (urlPath.startsWith('/api/')) headers.protocol = WIRE_PROTOCOL
@@ -64,7 +64,7 @@ export async function daemonCall(m: Machine, method: string, urlPath: string, bo
   } catch {
     throw new DaemonCallError(0, 'not_running', `The daemon isn’t answering on 127.0.0.1:${m.localPort}.`)
   }
-  const json = parseJson(text)
+  const json = objectFromText(text)
   if (status < 200 || status > 299) {
     const { code: c, message: msg } = refusalOf(json)
     const code = c || 'error'
@@ -79,7 +79,7 @@ export async function daemonHealth(port: number, timeoutMs = 3000): Promise<{ ok
     const res = await fetch(`http://127.0.0.1:${port}/v1/health`, { signal: AbortSignal.timeout(timeoutMs) })
     const text = await res.text()
     if (!res.ok) return null
-    const json = parseJson(text)
+    const json = objectFromText(text)
     if (!json || typeof json !== 'object' || !json.ok) return null
     return json
   } catch {

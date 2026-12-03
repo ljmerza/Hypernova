@@ -8,7 +8,7 @@ import type {
   AccountFacts,
   Block,
   DeliveryOutcome,
-  Entry,
+  Stoppage,
   ProviderTrouble,
   ResumeHost,
   ScreenReaders,
@@ -50,7 +50,7 @@ export type Host = ResumeHost & {
   loginOn: boolean
   stored: unknown
   loadThrows: boolean
-  saves: Entry[][]
+  saves: Stoppage[][]
   publishes: string[]
   logs: (string | number)[][]
   timers: FakeTimer[]
@@ -63,7 +63,7 @@ export type Host = ResumeHost & {
   setSettings(content: string | null): void
   activeTimers(): FakeTimer[]
   activeEverys(): FakeTimer[]
-  lastSaved(): Entry[]
+  lastSaved(): Stoppage[]
 }
 
 export const WORDS_FOR = {
@@ -126,7 +126,7 @@ export function makeHost(t: TestContext, opts: { stored?: unknown } = {}): Host 
       return h.stored
     },
     saveStored(entries) {
-      h.saves.push(JSON.parse(JSON.stringify(entries)) as Entry[])
+      h.saves.push(JSON.parse(JSON.stringify(entries)) as Stoppage[])
     },
     session(id) {
       return h.sessions.get(id) ?? null
@@ -240,7 +240,7 @@ export function block(kind: Block['kind'], over: Partial<Block> = {}): Block {
   return { kind, text: `limit text ${SECRET}`, resetsAt: null, autoResumeAt: null, ...over }
 }
 
-export function entry(over: Partial<Entry> & { sid: string }): Entry {
+export function entry(over: Partial<Stoppage> & { sid: string }): Stoppage {
   return {
     providerId: SUB,
     since: T0,
@@ -262,7 +262,7 @@ export function entry(over: Partial<Entry> & { sid: string }): Entry {
 }
 
 /** The stored record of a session, from the latest save. */
-export function rec(h: Host, sid: string): Entry | undefined {
+export function rec(h: Host, sid: string): Stoppage | undefined {
   if (h.saves.length === 0) return undefined
   return h.lastSaved().find((e) => e.sid === sid)
 }
@@ -309,7 +309,7 @@ export type FakeTerm = TerminalPort & {
   onChoose: (() => void) | null
 }
 
-export function fakeTerm(): FakeTerm {
+export function fakeTty(): FakeTerm {
   const ft: FakeTerm = {
     history: ['Usage limit reached'],
     box: '',

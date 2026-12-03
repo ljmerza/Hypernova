@@ -338,7 +338,7 @@ test('codex: the daemon down, and an error', async (t) => {
 
 // ------------------------------------------------------------------ uninstall
 
-async function installed(t: Parameters<typeof kit>[0], o: Parameters<typeof kit>[1] = {}) {
+async function afterSetup(t: Parameters<typeof kit>[0], o: Parameters<typeof kit>[1] = {}) {
   const k = await kit(t, o)
   const nodeBin = path.join(k.m.nodesDir, 'v24.30.0', 'bin', 'node')
   writeFile(nodeBin, '')
@@ -353,14 +353,14 @@ async function installed(t: Parameters<typeof kit>[0], o: Parameters<typeof kit>
 }
 
 test('uninstall refuses without a terminal to ask in', async (t) => {
-  const k = await installed(t)
+  const k = await afterSetup(t)
   assert.equal(await cmdUninstall(k.m, k.host, {}, []), 1)
   assert.deepEqual(k.tools.lines, ['Uninstall asks first, and there is no terminal to ask in. Run it with --yes to remove Hypernova without asking (add --purge for the paired phones and settings too).'])
   assert.ok(fs.existsSync(k.m.commandFile) && fs.existsSync(k.m.daemonDir))
 })
 
 test('uninstall asks, and a no removes nothing', async (t) => {
-  const k = await installed(t, { stdinTerminal: true, askAnswer: ' No ' })
+  const k = await afterSetup(t, { stdinTerminal: true, askAnswer: ' No ' })
   assert.equal(await cmdUninstall(k.m, k.host, { purge: true }, []), 1)
   assert.deepEqual(k.tools.asked, ['Remove Hypernova, its paired phones and settings from this server? [y/N] '])
   assert.deepEqual(k.tools.lines, ['Nothing removed.'])
@@ -368,14 +368,14 @@ test('uninstall asks, and a no removes nothing', async (t) => {
 })
 
 test('uninstall asks, and a yes removes it', async (t) => {
-  const k = await installed(t, { stdinTerminal: true, askAnswer: 'YES\n' })
+  const k = await afterSetup(t, { stdinTerminal: true, askAnswer: 'YES\n' })
   assert.equal(await cmdUninstall(k.m, k.host, {}, []), 0)
   assert.deepEqual(k.tools.asked, ['Remove Hypernova (its paired phones and settings stay) from this server? [y/N] '])
   assert.ok(!fs.existsSync(k.m.commandFile))
 })
 
 test('uninstall --yes keeps the state', async (t) => {
-  const k = await installed(t)
+  const k = await afterSetup(t)
   assert.equal(await cmdUninstall(k.m, k.host, { yes: true }, []), 0)
   assert.deepEqual(k.tools.lines, [
     '  ✓ Hooks, status line and the claude function removed',
@@ -396,7 +396,7 @@ test('uninstall --yes keeps the state', async (t) => {
 })
 
 test('uninstall --yes --purge removes the state and logs', async (t) => {
-  const k = await installed(t, { systemd: { linger: 'no' } })
+  const k = await afterSetup(t, { systemd: { linger: 'no' } })
   assert.equal(await cmdUninstall(k.m, k.host, { yes: true, purge: true }, []), 0)
   assert.ok(k.tools.lines.includes('  ✓ Paired phones, settings and logs removed'))
   assert.ok(!k.text().includes('Lingering stays on'))
@@ -405,14 +405,14 @@ test('uninstall --yes --purge removes the state and logs', async (t) => {
 })
 
 test('uninstall leaves someone else’s file at the command path alone', async (t) => {
-  const k = await installed(t)
+  const k = await afterSetup(t)
   fs.writeFileSync(k.m.commandFile, '#!/bin/sh\necho not ours\n')
   await cmdUninstall(k.m, k.host, { yes: true }, [])
   assert.equal(fs.readFileSync(k.m.commandFile, 'utf8'), '#!/bin/sh\necho not ours\n')
 })
 
 test('uninstall with a Node.js of its own elsewhere, and the notes', async (t) => {
-  const k = await installed(t, { daemon: false, systemd: { failOn: 'disable', failText: 'Access denied' } })
+  const k = await afterSetup(t, { daemon: false, systemd: { failOn: 'disable', failText: 'Access denied' } })
   recordNodePath(k.m, process.execPath)
   assert.equal(await cmdUninstall(k.m, k.host, { yes: true }, []), 0)
   const out = k.tools.lines
@@ -425,7 +425,7 @@ test('uninstall with a Node.js of its own elsewhere, and the notes', async (t) =
 })
 
 test('uninstall on a Mac', async (t) => {
-  const k = await installed(t, { os: 'darwin', systemd: 'none', macOver: { remove: async () => ['launchctl bootout: 5: Input/output error'] } })
+  const k = await afterSetup(t, { os: 'darwin', systemd: 'none', macOver: { remove: async () => ['launchctl bootout: 5: Input/output error'] } })
   assert.equal(await cmdUninstall(k.m, k.host, { '--yes': true, yes: true }, []), 0)
   assert.ok(k.tools.lines.includes('  ✓ the LaunchAgent stopped and removed'))
   assert.equal(k.tools.lines.at(-1), '  ! launchctl bootout: 5: Input/output error')

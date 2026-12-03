@@ -1,21 +1,21 @@
 // The server's snapshot, settings, agents, providers, account, files and the local API's own routes.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Refusal, answer, publicBase } from './kit.ts'
-import type { Call, Route } from './kit.ts'
+import type { Exchange, Route } from './kit.ts'
 import { obj, given, within, kb } from './settings-util.ts'
-import { providerRoutes, providerViews, background } from './settings-providers.ts'
+import { providerRoutes, providerViews, runDetached } from './settings-providers.ts'
 import { appOfferToWire } from './settings-wire.ts'
 
-type Agent = 'claude' | 'codex'
+type EngineKind = 'claude' | 'codex'
 type Json = (res: ServerResponse, status: number, body: unknown) => void
 /** What an agent's settings function answers (another piece's answer, in the wire's names). */
 type Changed = { altered?: boolean; engine: string; field: string; [k: string]: unknown }
 type Undone = { engine: string; field: string; [k: string]: unknown }
 export type Provider = { id: string; name: string; kind: 'anthropic' | 'openrouter' | 'custom'; builtIn?: boolean; baseUrl?: string | null; apiKey?: string | null; [k: string]: unknown }
 export type ProviderView = { id: string; balance?: { remaining?: number | null; error: string | null; [k: string]: unknown } | null; [k: string]: unknown }
-export type ProviderSaved = { provider: Provider; keyChanged: boolean; addressChanged: boolean; keyDropped: boolean }
+export type BackendStored = { provider: Provider; keyChanged: boolean; addressChanged: boolean; keyDropped: boolean }
 /** A key check's verdict, as the wire shows it (`ProviderCheck`). */
-export type ProviderCheck = { condition: string; content: string; llms: unknown; credit: unknown; verifiedTime: number; [k: string]: unknown }
+export type BackendTrial = { condition: string; content: string; llms: unknown; credit: unknown; verifiedTime: number; [k: string]: unknown }
 
 export type SettingsHost = {
   now(): number
@@ -54,7 +54,7 @@ export type SettingsHost = {
   debugView(): unknown
   codexState(): { release?: string | null; [k: string]: unknown } | null
   claudeStartMode(): string
-  updateNotice(agent: Agent, version: string | null): unknown
+  updateNotice(agent: EngineKind, version: string | null): unknown
   listDevices(): unknown[]
   clientCount(): number
   apkInfo(): unknown
@@ -77,7 +77,7 @@ export type SettingsHost = {
   debugHours: number
   setDebug(on: boolean, hours: number, by?: string): unknown
   onDebugChange(f: () => void): void
-  startAgentUpdates(onChange: (agent: Agent) => void, daily: { codexOn: () => boolean; versionNow: (agent: Agent) => string | null }, notice: (agent: Agent) => void): void
+  startAgentUpdates(onChange: (agent: EngineKind) => void, daily: { codexOn: () => boolean; versionNow: (agent: EngineKind) => string | null }, notice: (agent: EngineKind) => void): void
   refreshCodexAccount(): Promise<unknown>
   codexModels(fresh?: boolean): Promise<unknown>
   refreshUsage(): Promise<unknown>
@@ -89,25 +89,25 @@ export type SettingsHost = {
   settingsReply(models: unknown, claudeModels: unknown, claudeChoices: unknown): Promise<unknown>
   isRuleChange(body: unknown): boolean
   changeRule(body: unknown): Changed
-  changeSetting(body: unknown, models: (agent: Agent) => Promise<unknown>): Promise<Changed>
+  changeSetting(body: unknown, models: (agent: EngineKind) => Promise<unknown>): Promise<Changed>
   undoChange(body: unknown): Undone
-  settingsForm(agent: Agent, models: (agent: Agent) => Promise<unknown>): Promise<unknown>
-  changeFormSetting(body: unknown, models: (agent: Agent) => Promise<unknown>): Promise<Changed>
+  settingsForm(agent: EngineKind, models: (agent: EngineKind) => Promise<unknown>): Promise<unknown>
+  changeFormSetting(body: unknown, models: (agent: EngineKind) => Promise<unknown>): Promise<Changed>
   undoFormChange(body: unknown): Undone
-  versionRoute(path: string, method: string, url: URL, res: ServerResponse, json: Json, deps: { body: () => Promise<any>; running: (agent: Agent) => number }): Promise<boolean>
-  mcpRoute(path: string, method: string, url: URL, res: ServerResponse, json: Json, deps: { folders: () => string[]; body: () => Promise<any>; changed: (agent: Agent) => void }): Promise<boolean>
-  extrasRoute(path: string, method: string, url: URL, res: ServerResponse, json: Json, deps: { folders: () => string[]; body: () => Promise<any>; changed: (agent: Agent) => void }): Promise<boolean>
+  versionRoute(path: string, method: string, url: URL, res: ServerResponse, json: Json, deps: { body: () => Promise<any>; running: (agent: EngineKind) => number }): Promise<boolean>
+  mcpRoute(path: string, method: string, url: URL, res: ServerResponse, json: Json, deps: { folders: () => string[]; body: () => Promise<any>; changed: (agent: EngineKind) => void }): Promise<boolean>
+  extrasRoute(path: string, method: string, url: URL, res: ServerResponse, json: Json, deps: { folders: () => string[]; body: () => Promise<any>; changed: (agent: EngineKind) => void }): Promise<boolean>
   listModels(provider: string | null): Promise<unknown>
   listCommands(folder: string): Promise<unknown>
   allowedPath(p: string): string | null
   exists(p: string): boolean
-  editProvider(body: any, id?: string): ProviderSaved
+  editProvider(body: any, id?: string): BackendStored
   deleteProvider(id: string): boolean
   findProvider(id: string): Provider | null
   cleanBaseUrl(raw: string): string
   cleanKey(raw: unknown): string | null
   openRouterUrl: string
-  checkProvider(o: { kind: string; name?: string | null; baseUrl: string; apiKey: string | null }): Promise<ProviderCheck>
+  checkProvider(o: { kind: string; name?: string | null; baseUrl: string; apiKey: string | null }): Promise<BackendTrial>
   hasBalance(p: Provider | null): boolean
   checkBalance(id: string, now: boolean): Promise<void>
   providerSaved(id: string, newKey: boolean): Promise<void>
@@ -164,7 +164,7 @@ function startModeMoved(where: 'Sandbox' | 'Starting permission mode'): Refusal 
 }
 
 /** Device only: without a paired device (the admin token included), 401 and nothing else happens. */
-function deviceOnly(call: Call, words: string): string {
+function deviceOnly(call: Exchange, words: string): string {
   if (typeof call.deviceId !== 'string' || call.deviceId === '') throw new Refusal(401, 'not_signed', words)
   return call.deviceId
 }
@@ -244,7 +244,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
   }
 
   /** A notice told: every client hears the agent's state. */
-  function tell(agent: Agent): void {
+  function tell(agent: EngineKind): void {
     if (agent === 'claude') host.broadcast({ topic: 'claude.changed', claude: claudeState() })
     else host.broadcast({ topic: 'codex.changed', codex: host.codexState() })
   }
@@ -263,7 +263,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
   /** A setting changed through an agent's settings route. */
   function settingChanged(agent: string, key: string): void {
     moduleChanged(agent)
-    if (agent === 'codex' && CODEX_MODEL_KEYS.has(key)) background(() => host.codexModels(true))
+    if (agent === 'codex' && CODEX_MODEL_KEYS.has(key)) runDetached(() => host.codexModels(true))
   }
 
   function codexModelsForSettings(): Promise<unknown> {
@@ -271,12 +271,12 @@ export function openSettings(host: SettingsHost): SettingsPiece {
   }
 
   /** An agent's models for the settings' functions. */
-  function modelsFor(agent: Agent): Promise<unknown> {
+  function modelsFor(agent: EngineKind): Promise<unknown> {
     if (agent === 'claude') return Promise.resolve(host.claudeChoicesNow())
     return codexModelsForSettings()
   }
 
-  function running(agent: Agent): number {
+  function running(agent: EngineKind): number {
     return host.listSessions().filter((s) => (s.engine === 'codex' ? 'codex' : 'claude') === agent && s.condition !== ENDED).length
   }
 
@@ -351,7 +351,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
 
   // ---- Routes ----
 
-  async function stateRoutes(call: Call): Promise<boolean> {
+  async function stateRoutes(call: Exchange): Promise<boolean> {
     const { path, method, res } = call
     switch (path) {
       case '/api/overview':
@@ -454,7 +454,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
     return false
   }
 
-  async function historySearch(call: Call): Promise<void> {
+  async function historySearch(call: Exchange): Promise<void> {
     const q = (call.url.searchParams.get('find') ?? '').trim()
     const length = [...q].length
     if (length < 2 || length > 200) throw new Refusal(400, 'bad_query', 'Ask for 2 to 200 characters.')
@@ -477,7 +477,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
     }
   }
 
-  async function workRoutes(call: Call): Promise<boolean> {
+  async function workRoutes(call: Exchange): Promise<boolean> {
     const { path, method, res, url } = call
     if (path === '/api/stats' && method === 'GET') {
       const period = host.activityPeriod(url.searchParams.get('span'))
@@ -520,7 +520,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
     return false
   }
 
-  async function agentRoutes(call: Call): Promise<boolean> {
+  async function agentRoutes(call: Exchange): Promise<boolean> {
     const { path, method, res, url } = call
     const json: Json = answer
     if (path === '/api/engines/preferences') {
@@ -579,7 +579,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
     }
     if (isModuleRoute(path)) {
       deviceOnly(call, READ_WORDS)
-      const deps = { folders, body: () => call.body(), changed: (agent: Agent) => moduleChanged(agent) }
+      const deps = { folders, body: () => call.body(), changed: (agent: EngineKind) => moduleChanged(agent) }
       const answered = (await host.mcpRoute(path, method, url, res, json, deps)) || (await host.extrasRoute(path, method, url, res, json, deps))
       if (!answered) return false
       const area = path === MCP || path.startsWith(`${MCP}/`) ? 'mcp' : 'plugin'
@@ -589,7 +589,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
     return false
   }
 
-  async function accountRoutes(call: Call): Promise<boolean> {
+  async function accountRoutes(call: Exchange): Promise<boolean> {
     const { path, method, res } = call
     if (path === '/api/identity/verify' && method === 'POST') {
       answer(res, 200, { identity: await host.requestCheck() })
@@ -626,7 +626,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
     return false
   }
 
-  async function fileRoutes(call: Call): Promise<boolean> {
+  async function fileRoutes(call: Exchange): Promise<boolean> {
     const { path, method, res, req, url } = call
     if (path === '/api/uploads' && method === 'POST') {
       const length = declaredLength(req)
@@ -718,7 +718,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
     }
   }
 
-  async function localSettings(call: Call): Promise<void> {
+  async function localSettings(call: Exchange): Promise<void> {
     const body = obj(await call.body())
     const most = host.debugHours
     // 1. checked before anything changes

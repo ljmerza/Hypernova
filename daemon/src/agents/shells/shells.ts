@@ -1,7 +1,7 @@
 // A session's background commands: their records, their statuses, their counts, and
 // every change sent to the phones. See NOTES.md for the design.
 
-import type { Shell, ShellKind, ShellStart, Shells, ShellsHost, ShellStatus, TaskEnd } from './contract.ts'
+import type { DetachedRun, ShellKind, ShellStart, Shells, ShellsHost, ShellStatus, TaskFinish } from './contract.ts'
 import { lookAtOutput, type FileEnd, type LookState } from './outputfile.ts'
 
 export type * from './contract.ts'
@@ -32,7 +32,7 @@ const KIND_OUT: Record<'shell' | 'monitor', ShellKind> = { shell: 'process', mon
 /** Change 2: the message's topic. */
 const TOPIC = 'process.changed'
 
-type Rec = {
+type DetachedRecord = {
   id: string
   sessionId: string
   toolUseId: string | null
@@ -56,12 +56,12 @@ type Rec = {
   look: LookState
 }
 
-type Pending = { end: TaskEnd; at: number }
+type Unclaimed = { end: TaskFinish; at: number }
 
-type Session = {
+type Chat = {
   id: string
-  cmds: Map<string, Rec>
-  pending: Pending[]
+  cmds: Map<string, DetachedRecord>
+  pending: Unclaimed[]
   processStart: number | null
   published: { shells: number; monitors: number }
   dirty: Set<string>
@@ -115,10 +115,10 @@ function finite(n: unknown): n is number {
 // ---------------------------------------------------------------- the module
 
 export function openShells(host: ShellsHost): Shells {
-  const sessions = new Map<string, Session>()
+  const sessions = new Map<string, Chat>()
   let seq = 0
 
-  function session(id: string): Session {
+  function session(id: string): Chat {
     let s = sessions.get(id)
     if (!s) {
       s = {
@@ -148,7 +148,7 @@ export function openShells(host: ShellsHost): Shells {
   const keepCommand = (t: unknown) => keep(t, COMMAND_MAX, true)
   const keepDescription = (t: unknown) => keep(t, DESCRIPTION_MAX, false)
 
-  function view(r: Rec): Shell {
+  function view(r: DetachedRecord): DetachedRun {
     // Change 2: the new names and words, in the order of SPEC.md's `Shell`.
     return {
       ref: r.id,
@@ -167,12 +167,12 @@ export function openShells(host: ShellsHost): Shells {
   // ------------------------------------------------------------ out to the phones
 
   /** Marks a command changed; `now` when it must go out at once (new, or its status changed). */
-  function touch(s: Session, r: Rec, now: boolean): void {
+  function touch(s: Chat, r: DetachedRecord, now: boolean): void {
     s.dirty.add(r.id)
     if (now) s.urgent = true
   }
 
-  function flush(s: Session): void {
+  function flush(s: Chat): void {
     const ids = [...s.dirty]
     s.dirty.clear()
     s.urgent = false
@@ -184,13 +184,13 @@ export function openShells(host: ShellsHost): Shells {
     }
   }
 
-  function drop(s: Session): void {
+  function drop(s: Chat): void {
     s.dirty.clear()
     s.urgent = false
   }
 
   /** Called at the end of every operation: sends what must go now, schedules the rest. */
-  function out(s: Session): void {
+  function out(s: Chat): void {
     if (s.dirty.size === 0) {
       s.urgent = false
       return
@@ -214,7 +214,7 @@ export function openShells(host: ShellsHost): Shells {
    * Applies an end. `word`: Claude Code's word (always applies); else a guess, which
    * never changes a command whose current end is Claude Code's word.
    */
-  function applyEnd(s: Session, r: Rec, status: Ended | 'unknown', exitCode: number | null, at: number, word: boolean): void {
+  function applyEnd(s: Chat, r: DetachedRecord, status: Ended | 'unknown', exitCode: number | null, at: number, word: boolean): void {
     if (!word && r.word) return
     const before = r.status
     let endedAt: number | null
@@ -230,7 +230,7 @@ export function openShells(host: ShellsHost): Shells {
     if (changed) touch(s, r, status !== before)
   }
 
-  function runAgain(s: Session, r: Rec): void {
+  function runAgain(s: Chat, r: DetachedRecord): void {
     if (r.status === 'running') return
     r.status = 'running'
     r.endedAt = null
@@ -239,19 +239,19 @@ export function openShells(host: ShellsHost): Shells {
     touch(s, r, true)
   }
 
-  function look(r: Rec, force: boolean): FileEnd | null {
+  function look(r: DetachedRecord, force: boolean): FileEnd | null {
     return lookAtOutput(r.output, r.id, r.look, force)
   }
 
   /** Looks at the output file and applies what it says; true when it ended the command. */
-  function fileEnds(s: Session, r: Rec, force: boolean): boolean {
+  function fileEnds(s: Chat, r: DetachedRecord, force: boolean): boolean {
     const end = look(r, force)
     if (!end) return false
     applyEnd(s, r, end.status, end.exitCode, end.at, false)
     return true
   }
 
-  function applyNotification(s: Session, r: Rec, end: TaskEnd, at: number): void {
+  function applyNotification(s: Chat, r: DetachedRecord, end: TaskFinish, at: number): void {
     const w = readWord(end.status)
     const summary = typeof end.summary === 'string' ? end.summary : ''
     const said = typeof end.status === 'string' ? end.status.trim().toLowerCase() : ''
@@ -342,7 +342,7 @@ export function openShells(host: ShellsHost): Shells {
     out(s)
   }
 
-  function notified(sessionId: string, end: TaskEnd, at: number): void {
+  function notified(sessionId: string, end: TaskFinish, at: number): void {
     if (!end || typeof end !== 'object' || !acceptedId(end.taskId)) return
     if (typeof sessionId !== 'string') return
     const s = session(sessionId)
@@ -374,8 +374,8 @@ export function openShells(host: ShellsHost): Shells {
     out(s)
   }
 
-  function carried(sessionId: string, id: string): Rec | null {
-    let best: Rec | null = null
+  function carried(sessionId: string, id: string): DetachedRecord | null {
+    let best: DetachedRecord | null = null
     for (const other of sessions.values()) {
       if (other.id === sessionId) continue
       const r = other.cmds.get(id)
@@ -494,7 +494,7 @@ export function openShells(host: ShellsHost): Shells {
     publish(sessionId)
   }
 
-  function list(sessionId: string): Shell[] {
+  function list(sessionId: string): DetachedRun[] {
     const s = sessions.get(sessionId)
     if (!s) return []
     const all = [...s.cmds.values()].sort((a, b) => b.startedAt - a.startedAt || b.seq - a.seq)

@@ -3,23 +3,23 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
-const AGENT_ID = /^a[0-9a-f]{16}$/
-const RUN_ID = /^wf_[0-9a-f-]{1,40}$/
-const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/
+const WORKER_ID = /^a[0-9a-f]{16}$/
+const PIPELINE_REF = /^wf_[0-9a-f-]{1,40}$/
+const PLAIN_REF = /^[A-Za-z0-9_-]{1,64}$/
 
 /** `a` and exactly 16 lower-case hex digits. */
 export function isAgentId(v: unknown): boolean {
-  return typeof v === 'string' && AGENT_ID.test(v)
+  return typeof v === 'string' && WORKER_ID.test(v)
 }
 
 /** `wf_` and 1 to 40 characters of lower-case hex or `-`. */
 export function isRunId(v: unknown): boolean {
-  return typeof v === 'string' && RUN_ID.test(v)
+  return typeof v === 'string' && PIPELINE_REF.test(v)
 }
 
 /** 1 to 64 ASCII letters, digits, `_` or `-`. */
 export function isSafeId(v: unknown): boolean {
-  return typeof v === 'string' && SAFE_ID.test(v)
+  return typeof v === 'string' && PLAIN_REF.test(v)
 }
 
 /** The session's subagents folder, beside its main transcript. */
@@ -39,7 +39,7 @@ export function runSummariesFolder(transcriptPath: string, sessionId: string): s
   return path.join(path.dirname(subagentsFolder(transcriptPath, sessionId)), 'workflows')
 }
 
-const MAX_DEPTH = 5
+const DEEPEST = 5
 const MAX_FOLDERS = 200
 
 /** A name is only ever one plain path component: nothing that could lead elsewhere. */
@@ -99,7 +99,7 @@ export function findIn(folder: string, name: string): string | null {
     for (const e of entries) {
       if (e.name === name && e.isFile()) return path.join(dir, e.name)
     }
-    if (depth >= MAX_DEPTH) continue
+    if (depth >= DEEPEST) continue
     for (const e of entries) {
       if (!e.isDirectory()) continue // a Dirent is lstat-like: a link is never a directory here
       if (entered >= MAX_FOLDERS) break

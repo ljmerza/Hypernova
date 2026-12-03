@@ -1,10 +1,10 @@
 // Change 4: the contract types the account as it now comes. Behaviour is exactly as after Change 3.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { AccountFacts, Entry, ResumeHost, SessionFacts } from '../../../src/resume/contract.ts'
+import type { AccountFacts, Stoppage, ResumeHost, SessionFacts } from '../../../src/resume/contract.ts'
 import { addSession, block, makeHost, MIN, open, rec, SEC, T0 } from './helpers.ts'
 
-function one(t: Parameters<typeof makeHost>[0], e: Entry | null, s: Partial<SessionFacts> = {}) {
+function one(t: Parameters<typeof makeHost>[0], e: Stoppage | null, s: Partial<SessionFacts> = {}) {
   const h = makeHost(t, { stored: e ? [e] : [] })
   const session = addSession(h, { id: 's1', ...s })
   const tr = open(h)

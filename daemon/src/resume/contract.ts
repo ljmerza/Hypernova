@@ -20,14 +20,14 @@ export type Block = {
   resume?: ResumeView | null
 }
 
-export type LimitNotice =
+export type CapAlert =
   | { kind: 'armed'; autoResumeAt: number | null; text: string }
   | { kind: 'cancelled'; text: string }
   | { kind: 'off'; why: 'setting' | 'far' | 'repeated' | 'exited'; text: string }
   | { kind: 'ready'; why: 'slept' | 'dropped'; text: string }
   | { kind: 'reset'; text: string }
 
-export type Entry = {
+export type Stoppage = {
   sid: string
   providerId: string
   since: number
@@ -101,7 +101,7 @@ export type ResumeHost = {
   setTimer(fn: () => void, ms: number): { cancel(): void }
   every(fn: () => void, ms: number): { cancel(): void }
   loadStored(): unknown
-  saveStored(entries: Entry[]): void
+  saveStored(entries: Stoppage[]): void
   session(id: string): SessionFacts | null
   publish(id: string): void
   jobStopped(id: string): boolean

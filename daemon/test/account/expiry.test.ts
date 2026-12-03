@@ -1,7 +1,7 @@
 import './sandbox.ts'
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
-import type { Limit } from '../../src/account/contract.ts'
+import type { Cap } from '../../src/account/contract.ts'
 import { openAccount } from '../../src/account/core.ts'
 import { readLoginExpiry } from '../../src/account/status-expiry.ts'
 import { makeHost, waitFor } from './host.ts'
@@ -14,7 +14,7 @@ const DAY = 24 * H
 const ISO = '2026-12-04T17:21:09.000Z'
 const ISO_MS = Date.parse(ISO)
 
-const fiveHour = (resetsAt: number): Limit => ({ window: 'five_hour', label: 'session limit', resetsAt, autoResumeAt: null, usingCredits: false })
+const fiveHour = (resetsAt: number): Cap => ({ window: 'five_hour', label: 'session limit', resetsAt, autoResumeAt: null, usingCredits: false })
 
 // ---- reading ----
 

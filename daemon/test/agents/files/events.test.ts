@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { openAgentView } from '../../../src/agents/files/view.ts'
-import type { AgentEvents } from '../../../src/agents/files/contract.ts'
+import type { WorkerPosts } from '../../../src/agents/files/contract.ts'
 import { A1, A2, L, RUN, jsonl, makeHost, put, session, tmp } from './helpers.ts'
 
 const NAME = `agent-${A1}.jsonl`
@@ -19,7 +19,7 @@ function setup() {
   return { t, host, sub, file, view, append }
 }
 
-const ids = (a: AgentEvents | null) => a!.posts.map((e) => e.id)
+const ids = (a: WorkerPosts | null) => a!.posts.map((e) => e.id)
 const CURSOR = /^[0-9a-f]{8}\.[0-9]+$/
 const gen = (c: string) => c.split('.')[0]
 const num = (c: string) => Number(c.split('.')[1])
@@ -453,7 +453,7 @@ test('every function works when taken off the object', () => {
     assert.equal(agentFile('S1', A1), file)
     const a = agentEvents('S1', A1)!
     assert.deepEqual(ids(a), ['u1'])
-    const unbound = Reflect.apply(agentEvents, undefined, ['S1', A1, 200, a.pageMark]) as AgentEvents
+    const unbound = Reflect.apply(agentEvents, undefined, ['S1', A1, 200, a.pageMark]) as WorkerPosts
     assert.equal(unbound.whole, false)
     assert.equal(Reflect.apply(agentFile, null, ['S1', A1]), file)
     prune(host.clock + 600_001)

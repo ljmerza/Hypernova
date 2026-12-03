@@ -1,13 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Refusal, answer, publicBase } from './kit.ts'
-import type { Call, Route } from './kit.ts'
+import type { Exchange, Route } from './kit.ts'
 import { CodeStore, codeStores } from './pairing-codes.ts'
-import { HashCache, findApk, readAppInfo } from './pairing-apk.ts'
+import { HashCache, locateApk, readAppInfo } from './pairing-apk.ts'
 import type { ApkFile } from './pairing-apk.ts'
-import { downloadPage, noApkPage, pairPage } from './pairing-html.ts'
+import { downloadPage, noApkPage, enrolPage } from './pairing-html.ts'
 
-export type Device = { id: string; name: string; model: string; createdAt: number; lastSeenAt: number; appVersion?: string; client?: string; installId?: string; [k: string]: unknown }
-export type LanInfo = { port: number; addresses: string[]; fingerprint: string }
+export type PhoneRecord = { id: string; name: string; model: string; createdAt: number; lastSeenAt: number; appVersion?: string; client?: string; installId?: string; [k: string]: unknown }
+export type LocalNetFacts = { port: number; addresses: string[]; fingerprint: string }
 
 export type PairingHost = {
   now(): number
@@ -22,7 +22,7 @@ export type PairingHost = {
   env(name: string): string | undefined
   randomToken(bytes: number): string
   knownSecret(value: string): void
-  lanInfo(): LanInfo | null
+  lanInfo(): LocalNetFacts | null
   serverFingerprint(): string | null
   advertised(): { address: string; port: number | null } | null
   pickLanAddress(addresses: string[]): string | null
@@ -31,8 +31,8 @@ export type PairingHost = {
   plainIp(ip: string | undefined): string
   pairAllowed(ip: string): { ok: true } | { ok: false; retryAfterSeconds: number }
   pairFailed(ip: string): void
-  listDevices(): Device[]
-  addDevice(d: Device, token: string): void
+  listDevices(): PhoneRecord[]
+  addDevice(d: PhoneRecord, token: string): void
   removeDevice(id: string): boolean
   setDeviceCert(id: string, certFingerprint: string, expiresAt: number): void
   forgetDevice(id: string): void
@@ -67,7 +67,7 @@ export type Pairing = {
 }
 
 /** "ab12 cd34 ef": a hex string in groups of four, one space between groups, no space at the ends. */
-export function groupedHex(hex: string): string {
+export function spacedHex(hex: string): string {
   const groups: string[] = []
   for (let i = 0; i < hex.length; i += 4) groups.push(hex.slice(i, i + 4))
   return groups.join(' ')
@@ -116,7 +116,7 @@ function appOffer(info: AppInfo | null): AppOffer | null {
 /** The kit's body refusals under the wire's codes, for the /api/… routes (the kit itself is shared and unchanged). */
 const KIT_BODY_CODES: Record<string, string> = { bad_json: 'unparsable_text', too_large: 'oversized', aborted: 'called_off' }
 
-async function apiBody(call: Call): Promise<Record<string, unknown>> {
+async function apiBody(call: Exchange): Promise<Record<string, unknown>> {
   try {
     return asObject(await call.body())
   } catch (e) {
@@ -208,7 +208,7 @@ export function openPairing(host: PairingHost): Pairing {
   }
 
   function apk(): ApkFile | null {
-    return findApk(host.apkPlaces, !!host.env('HYPERNOVA_NO_DEV_APK'))
+    return locateApk(host.apkPlaces, !!host.env('HYPERNOVA_NO_DEV_APK'))
   }
 
   function appInfoOf(f: ApkFile | null): AppInfo | null {
@@ -256,7 +256,7 @@ export function openPairing(host: PairingHost): Pairing {
     }
   }
 
-  async function pair(call: Call): Promise<void> {
+  async function pair(call: Exchange): Promise<void> {
     const body = await apiBody(call)
     const source = host.plainIp(call.req.socket.remoteAddress)
     if (call.lan) {
@@ -300,7 +300,7 @@ export function openPairing(host: PairingHost): Pairing {
     }
 
     const now = host.now()
-    const device: Device = {
+    const device: PhoneRecord = {
       id: deviceId,
       name: cut(text(body.phoneName, 'Phone'), 60),
       model: cut(text(body.llm, ''), 60),
@@ -318,7 +318,7 @@ export function openPairing(host: PairingHost): Pairing {
     answer(call.res, 200, { secret: token, phoneRef: deviceId, computer: { ref: host.serverId(), handle: host.machineName() } })
   }
 
-  function pairingPage(call: Call): void {
+  function pairingPage(call: Exchange): void {
     const code = call.url.searchParams.get('c') ?? ''
     const live = codes.isLive(code)
     let base: string
@@ -336,7 +336,7 @@ export function openPairing(host: PairingHost): Pairing {
     const ex = live ? extras() : ''
     const q = `pair?v=1&u=${enc(base)}&c=${enc(code)}&n=${enc(name)}${ex}`
     const download = `${base}/download/android`
-    html(call.res, 200, pairPage({
+    html(call.res, 200, enrolPage({
       name,
       appLink: `hypernova://${q}`,
       intentLink: `intent://${q}#Intent;scheme=hypernova;package=com.prudnikweb.hypernova;S.browser_fallback_url=${enc(download)};end`,
@@ -344,7 +344,7 @@ export function openPairing(host: PairingHost): Pairing {
     }))
   }
 
-  function downloadAndroid(call: Call): void {
+  function downloadAndroid(call: Exchange): void {
     const f = apk()
     if (!f) {
       html(call.res, 404, noApkPage(host.releasesUrl))
@@ -356,11 +356,11 @@ export function openPairing(host: PairingHost): Pairing {
     html(call.res, 200, downloadPage({
       versionLine: `${version} · ${builtAt(f.mtime)} · ${(f.size / 1048576).toFixed(1)} MB`,
       sha256: sha,
-      groupedSha: groupedHex(sha),
+      groupedSha: spacedHex(sha),
     }))
   }
 
-  async function sendApk(call: Call): Promise<void> {
+  async function sendApk(call: Exchange): Promise<void> {
     const f = apk()
     if (!f) {
       answer(call.res, 404, { error: { code: 'no_apk', message: `The Android app isn’t on this computer: get hypernova-client-<tag>-android.apk from ${host.releasesUrl}` } })

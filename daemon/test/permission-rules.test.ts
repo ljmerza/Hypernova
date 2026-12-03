@@ -21,8 +21,8 @@ for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFI
 const { api: API } = await usePorts()
 
 const hub = await import('../src/hub.ts')
-const { addDevice, saveManaged } = await import('../src/store.ts')
-const { startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, storeManaged: saveManaged } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const rules = await import('../src/permission-rules.ts')
 const TOKEN = 'perm-rules-test-device-token-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })
@@ -35,7 +35,7 @@ const SECRET = 'sk-ant-api03-TOPSECRET-do-not-leak-0123456789'
 function project(name: string, sessionId: string): string {
   const cwd = join(scratch, 'projects', name)
   mkdirSync(join(cwd, '.claude'), { recursive: true })
-  hub.upsertSession(sessionId, { workFolder: cwd })
+  hub.upsertChat(sessionId, { workFolder: cwd })
   return cwd
 }
 const put = (path: string, v: unknown) => writeFileSync(path, typeof v === 'string' ? v : JSON.stringify(v))
@@ -198,10 +198,10 @@ test('the session’s own: "this session" answers', async () => {
   const cwd = join(scratch, 'projects', 'own')
   mkdirSync(cwd, { recursive: true })
   saveManaged({ id: 'perm-own', cwd, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
-  hub.upsertSession('perm-own', { workFolder: cwd })
-  const asked = hub.requestApproval({ chatRef: 'perm-own', category: 'call', function: 'WebFetch', gist: 'WebFetch: x', toolArgs: {}, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
-  const a = hub.pendingApprovals().find((p) => p.chatRef === 'perm-own')!
-  assert.ok(hub.answerApproval(a.ref, { verdict: 'chat' }, 'phone'))
+  hub.upsertChat('perm-own', { workFolder: cwd })
+  const asked = hub.requestPermit({ chatRef: 'perm-own', category: 'call', function: 'WebFetch', gist: 'WebFetch: x', toolArgs: {}, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
+  const a = hub.pendingPermits().find((p) => p.chatRef === 'perm-own')!
+  assert.ok(hub.settlePermit(a.ref, { verdict: 'chat' }, 'phone'))
   await asked
   const r = await call('GET', '/api/chats/perm-own/rules-in-force')
   const own = r.json.rulesInForce.settingFiles.find((x: any) => x.layer === 'chat')

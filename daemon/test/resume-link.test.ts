@@ -29,7 +29,7 @@ writeFileSync(join(process.env.HYPERNOVA_SUPPORT, 'resume.json'), JSON.stringify
   { sid: 'kept-claude', providerId: 'anthropic', since: started, kind: 'limit', text: 'stopped', resetsAt: null, state: 'armed', at: started + 5000, by: 'claude', why: null, rearms: 0, createdAt: started, noticed: true, noticeAt: started, firedAt: null, liftedAt: null },
 ]))
 
-const { classifyApiError, CONTINUE_TEXT } = await import('../src/blockers.ts')
+const { classifyApiError, CARRY_ON_TEXT: CONTINUE_TEXT } = await import('../src/blockers.ts')
 const hub = await import('../src/hub.ts')
 const store = await import('../src/store.ts')
 const account = await import('../src/account.ts')
@@ -39,22 +39,22 @@ const { ResumeRefusal } = await import('../src/resume/contract.ts')
 after(() => rmSync(home, { recursive: true, force: true }))
 
 let clockAt = started
-resume.useClock(() => clockAt, () => 0.5)
+resume.swapClock(() => clockAt, () => 0.5)
 const typed: Array<{ id: string; text: string }> = []
-resume.useDeliver(async (s, text) => {
+resume.swapDelivery(async (s, text) => {
   typed.push({ id: s.id, text })
   return 'ok'
 })
 
-const other = store.saveProvider({ name: 'Elsewhere', kind: 'openrouter', apiKey: 'test-only-not-a-key', models: {} })
+const other = store.saveBackend({ name: 'Elsewhere', kind: 'openrouter', apiKey: 'test-only-not-a-key', models: {} })
 let count = 0
 function fresh(providerId: string = other.id): string {
   const id = `link-${++count}`
-  store.saveManaged({ id, cwd: home, providerId, model: null, permissionMode: 'default', createdAt: clockAt, engine: 'sdk' })
-  hub.upsertSession(id, { workFolder: home, startedIn: 'this_app', backendRef: providerId, condition: 'resting' })
+  store.storeManaged({ id, cwd: home, providerId, model: null, permissionMode: 'default', createdAt: clockAt, engine: 'sdk' })
+  hub.upsertChat(id, { workFolder: home, startedIn: 'this_app', backendRef: providerId, condition: 'resting' })
   return id
 }
-const blockedOf = (id: string) => hub.listSessions().find((s) => s.ref === id)!.heldUp as any
+const blockedOf = (id: string) => hub.listChats().find((s) => s.ref === id)!.heldUp as any
 const limitedError = (ms: number, at: number) => classifyApiError({ error: 'rate_limit', status: 429, text: `API Error: 429 Please try again in ${Math.round(ms / 60_000)} minutes.`, builtIn: false, at })
 
 beforeEach(() => {
@@ -62,13 +62,13 @@ beforeEach(() => {
 })
 
 test('a resume.json from before the rewrite comes back as it was, and what was armed carries on once', async () => {
-  for (const sid of ['kept-off', 'kept-ready', 'kept-claude', 'kept-fired']) hub.upsertSession(sid, { workFolder: home, startedIn: 'this_app', backendRef: 'anthropic', condition: 'resting' })
-  hub.upsertSession('kept-armed', { workFolder: home, startedIn: 'this_app', backendRef: 'kept-provider', condition: 'resting', tty: { ref: 't-kept', computerCols: 1, handsetCols: 0 } })
-  assert.deepEqual(resume.resumeFor('kept-armed'), { condition: 'scheduled', moment: started + 30_000, actor: 'this_app', canAbort: true, canSchedule: false, because: null })
-  assert.deepEqual(resume.resumeFor('kept-off'), { condition: 'inactive', moment: started + 3_600_000, actor: 'claude', canAbort: false, canSchedule: false, because: 'called_off' })
-  assert.equal(resume.resumeFor('kept-ready')?.because, 'discarded')
-  assert.equal(resume.resumeFor('kept-claude')?.condition, 'scheduled')
-  assert.equal(resume.resumeFor('kept-fired'), null)
+  for (const sid of ['kept-off', 'kept-ready', 'kept-claude', 'kept-fired']) hub.upsertChat(sid, { workFolder: home, startedIn: 'this_app', backendRef: 'anthropic', condition: 'resting' })
+  hub.upsertChat('kept-armed', { workFolder: home, startedIn: 'this_app', backendRef: 'kept-provider', condition: 'resting', tty: { ref: 't-kept', computerCols: 1, handsetCols: 0 } })
+  assert.deepEqual(resume.carryOnFor('kept-armed'), { condition: 'scheduled', moment: started + 30_000, actor: 'this_app', canAbort: true, canSchedule: false, because: null })
+  assert.deepEqual(resume.carryOnFor('kept-off'), { condition: 'inactive', moment: started + 3_600_000, actor: 'claude', canAbort: false, canSchedule: false, because: 'called_off' })
+  assert.equal(resume.carryOnFor('kept-ready')?.because, 'discarded')
+  assert.equal(resume.carryOnFor('kept-claude')?.condition, 'scheduled')
+  assert.equal(resume.carryOnFor('kept-fired'), null)
   assert.equal(blockedOf('kept-armed')?.pickUp?.condition, 'scheduled', 'the block clients see carries it')
   clockAt = started + 31_000
   await resume.tick()
@@ -81,12 +81,12 @@ test('a resume.json from before the rewrite comes back as it was, and what was a
 test('a rate limit through the real hub and account arms at its reset and types the provider words', async () => {
   const id = fresh()
   const at = clockAt
-  hub.blockSession(id, limitedError(5 * 60_000, at), at)
+  hub.stallChat(id, limitedError(5 * 60_000, at), at)
   const r = blockedOf(id)!.pickUp!
   assert.equal(r.condition, 'scheduled')
   assert.equal(r.actor, 'this_app')
   clockAt = r.moment! + 1
-  account.tickAccount(clockAt)
+  account.tickIdentity(clockAt)
   await resume.tick()
   assert.deepEqual(typed, [{ id, text: CONTINUE_TEXT.provider }])
   assert.equal(blockedOf(id), null)
@@ -95,18 +95,18 @@ test('a rate limit through the real hub and account arms at its reset and types 
 test('a session a rewind replaced is never carried on: it would come back to Home', async () => {
   const id = fresh()
   const at = clockAt
-  hub.blockSession(id, limitedError(3 * 60_000, at), at)
+  hub.stallChat(id, limitedError(3 * 60_000, at), at)
   assert.equal(blockedOf(id)?.pickUp?.condition, 'scheduled')
   hub.replaceSession(id, fresh(), null)
   clockAt += 10 * 60_000
-  account.tickAccount(clockAt)
+  account.tickIdentity(clockAt)
   await resume.tick()
   assert.deepEqual(typed, [])
-  assert.equal(hub.getSession(id), undefined)
+  assert.equal(hub.getChat(id), undefined)
 })
 
 test('a refusal is the ResumeError the routes catch, with its status and code', async () => {
-  await assert.rejects(resume.setAutoContinue('no-such-session', true), (e: unknown) => {
+  await assert.rejects(resume.setKeepGoing('no-such-session', true), (e: unknown) => {
     assert.ok(e instanceof resume.ResumeError)
     assert.ok(e instanceof ResumeRefusal)
     assert.equal(e.status, 404)
@@ -143,11 +143,11 @@ function standIn(names: string[]) {
 }
 
 test('the screen readers find the box and the menu on real screens: armed means the newest line', () => {
-  assert.deepEqual(resume.armedOnScreen(screenLines('armed')), { armed: true, time: '4:30pm (America/Toronto)', count: 1 })
-  assert.equal(resume.armedOnScreen(screenLines('cancelled')).armed, false)
-  assert.deepEqual(resume.armedOnScreen(screenLines('rearmed')), { armed: true, time: '4:30pm (America/Toronto)', count: 2 })
-  assert.equal(resume.armedOnScreen(screenLines('fired-working')).armed, false)
-  assert.equal(resume.armedOnScreen(screenLines('stale-prefill')).armed, false)
+  assert.deepEqual(resume.waitArmed(screenLines('armed')), { armed: true, time: '4:30pm (America/Toronto)', count: 1 })
+  assert.equal(resume.waitArmed(screenLines('cancelled')).armed, false)
+  assert.deepEqual(resume.waitArmed(screenLines('rearmed')), { armed: true, time: '4:30pm (America/Toronto)', count: 2 })
+  assert.equal(resume.waitArmed(screenLines('fired-working')).armed, false)
+  assert.equal(resume.waitArmed(screenLines('stale-prefill')).armed, false)
 })
 
 test('Don’t on the real screens: Esc once, confirmed by the cancelled line', async () => {
@@ -178,10 +178,10 @@ test('Continue clears Claude Code’s own “continue” and no other text, as t
     return { ok: true }
   }
   const io = { type, keys: (d: string) => { pressed.push(d); box = '' }, sleep: async () => {} }
-  assert.deepEqual(await resume.typeContinue(io, CONTINUE_TEXT.manual), { ok: true })
+  assert.deepEqual(await resume.typeCarryOn(io, CONTINUE_TEXT.manual), { ok: true })
   assert.deepEqual([pressed, lines], [['\x7f'.repeat('continue'.length)], [CONTINUE_TEXT.manual]])
   box = 'continue with the parser'
   pressed.length = 0
-  assert.deepEqual(await resume.typeContinue(io, CONTINUE_TEXT.manual), { ok: false, reason: 'busy_input', text: 'continue with the parser' })
+  assert.deepEqual(await resume.typeCarryOn(io, CONTINUE_TEXT.manual), { ok: false, reason: 'busy_input', text: 'continue with the parser' })
   assert.deepEqual(pressed, [])
 })

@@ -14,7 +14,7 @@ import { once } from 'node:events'
 import { chmodSync, createWriteStream, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { settings } from './store.ts'
-import { SUPPORT, VERSION, log } from './util.ts'
+import { STATE_DIR, APP_RELEASE, log } from './util.ts'
 
 export const RELEASE_REPO = 'ljmerza/Hypernova'
 /** GitHub's API; a test points it at a fake one (HYPERNOVA_GITHUB_API, or the checker's `api`). */
@@ -22,7 +22,7 @@ export const GITHUB_API = process.env.HYPERNOVA_GITHUB_API ?? 'https://api.githu
 export const CHECK_EVERY = 6 * 3600_000
 /** The first look, a little after start (the servers up, the network there after a boot). */
 const FIRST_CHECK = 30_000
-const NOTE_MAX = 64 * 1024
+const NOTES_CAP = 64 * 1024
 const APK_MAX = 256 * 1024 * 1024
 
 /**
@@ -88,7 +88,7 @@ export function parseNote(v: unknown): ReleaseNote | null {
  * most [max] bytes, and exactly [size] when the release lists one. [what] names it in the errors.
  */
 export async function downloadTo(url: string, tmp: string, o: { size: number | null; max: number; what: string; signal: AbortSignal }): Promise<string> {
-  const res = await fetch(url, { headers: { accept: 'application/octet-stream', 'user-agent': `hypernova-daemon/${VERSION}` }, signal: o.signal })
+  const res = await fetch(url, { headers: { accept: 'application/octet-stream', 'user-agent': `hypernova-daemon/${APP_RELEASE}` }, signal: o.signal })
   if (!res.ok || !res.body) {
     await res.body?.cancel()
     throw new Error(`${o.what} answered ${res.status}`)
@@ -119,7 +119,7 @@ export async function downloadTo(url: string, tmp: string, o: { size: number | n
 export function releaseChecker(o: CheckerOptions) {
   const api = (o.api ?? GITHUB_API).replace(/\/+$/, '')
   const repo = o.repo ?? RELEASE_REPO
-  const dir = o.dir ?? join(SUPPORT, 'android')
+  const dir = o.dir ?? join(STATE_DIR, 'android')
   const now = o.now ?? Date.now
   const enabled = o.enabled ?? (() => settings.releaseCheck !== false)
   // A look at all: for the APK, or for the server's own update (which works with releaseCheck off).
@@ -135,7 +135,7 @@ export function releaseChecker(o: CheckerOptions) {
   let first: ReturnType<typeof setTimeout> | null = null
   let timer: ReturnType<typeof setInterval> | null = null
 
-  const headers = (accept: string): Record<string, string> => ({ accept, 'user-agent': `hypernova-daemon/${VERSION}` })
+  const headers = (accept: string): Record<string, string> => ({ accept, 'user-agent': `hypernova-daemon/${APP_RELEASE}` })
   const timeout = (long = false) => AbortSignal.timeout(o.timeoutMs ?? (long ? 10 * 60_000 : 30_000))
   const okUrl = (u: unknown): u is string => {
     if (typeof u !== 'string') return false
@@ -180,12 +180,12 @@ export function releaseChecker(o: CheckerOptions) {
       await res.body?.cancel()
       throw new Error(`the version note answered ${res.status}`)
     }
-    if (Number(res.headers.get('content-length')) > NOTE_MAX) {
+    if (Number(res.headers.get('content-length')) > NOTES_CAP) {
       await res.body?.cancel()
       throw new Error('the version note is too big')
     }
     const buf = Buffer.from(await res.arrayBuffer())
-    if (buf.length > NOTE_MAX) throw new Error('the version note is too big')
+    if (buf.length > NOTES_CAP) throw new Error('the version note is too big')
     try {
       return parseNote(JSON.parse(buf.toString('utf8')))
     } catch {

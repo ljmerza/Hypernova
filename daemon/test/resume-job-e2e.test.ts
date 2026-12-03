@@ -8,9 +8,9 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, findClaude, phoneCalls, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const scratch = scratchDir('hn-rj-')
 // A test run from inside a session has that session's own in its environment, its job's folder above all.
 clearAgentEnv()
@@ -21,17 +21,17 @@ for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj', 'worktree']) mkdirSync
 throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
 const { api: API } = await usePorts()
 
-const { CANNED, startFake } = await import('./fake-provider/server.ts')
+const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake') })
 writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
 const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true }
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: trusted, [other]: trusted } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { createAgentsSession, createSharedSession, endTermAndWait, scanTerms, termOf } = await import('../src/terms.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { createAgentsSession, createSharedChat: createSharedSession, endTtyAndWait: endTermAndWait, scanTtys: scanTerms, ttyOf: termOf } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-resume-job-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
@@ -54,7 +54,7 @@ function said(path: string, role: 'user' | 'assistant'): string[] {
   }
   return out
 }
-const pathOf = (id: string) => hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+const pathOf = (id: string) => hub.transcriptFile(hub.getChat(id)!.workFolder, id)
 const providerCalls = async () => {
   const r = await fetch(`${fake.url}/_fake/faults`, { headers: { 'x-fake-token': fake.token } })
   return ((await r.json()) as { log: { path: string }[] }).log.filter((l) => l.path === '/v1/messages').length
@@ -101,7 +101,7 @@ async function removedJob(cwd: string, words: string): Promise<string> {
   await until('the daemon to read the list', () => hub.agentJobOf(id) != null)
   const r = await call('DELETE', `/api/chats/${id}`)
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  assert.equal(hub.getSession(id)?.condition, 'over')
+  assert.equal(hub.getChat(id)?.condition, 'over')
   assert.equal(await listed(id), undefined, '`claude rm` took it off `claude agents`')
   assert.ok(Object.hasOwn(removedFile(), id))
   return id
@@ -109,9 +109,9 @@ async function removedJob(cwd: string, words: string): Promise<string> {
 
 test('real Claude Code: a job taken off the list and written in comes back on claude agents, in its own transcript, with the words; a plain session and a folder gone don’t', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 240_000 }, async () => {
   settings.claudeAgents = true
-  hooks.installIntegration()
+  hooks.setupIntegration()
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(pollClaudeAgents, 1000))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(pollClaudeAgents, 1000))
 
   // ── A job comes back as a job ──
   const id = await removedJob(proj, '[Hypernova test] first words')
@@ -135,20 +135,20 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   await until('its reply', () => said(file, 'assistant').filter((t) => t.includes(CANNED)).length >= 2)
   assert.ok((await providerCalls()) > calls, 'the provider heard it')
   assert.equal(readdirSync(join(claudeDir, 'projects', file.split('/').at(-2)!)).filter((f) => f.endsWith('.jsonl')).length, 1, 'no second transcript')
-  await until('the daemon to say it runs', () => hub.getSession(id)?.condition !== 'over' && hub.agentJobOf(id) === job)
+  await until('the daemon to say it runs', () => hub.getChat(id)?.condition !== 'over' && hub.agentJobOf(id) === job)
 
   // ── A plain session stays out of `claude agents` ──
   const plain = createSharedSession({ cwd: proj, prompt: '[Hypernova test] plain words' })
-  const plainFile = () => hub.transcriptPathFor(proj, plain)
+  const plainFile = () => hub.transcriptFile(proj, plain)
   await until('the plain session’s reply', () => said(plainFile(), 'assistant').some((t) => t.includes(CANNED)))
   await until('its terminal', () => {
     scanTerms()
     return termOf(plain) != null
   })
   assert.ok(await endTermAndWait(termOf(plain)!))
-  await until('it to end', () => hub.getSession(plain)?.condition === 'over')
+  await until('it to end', () => hub.getChat(plain)?.condition === 'over')
   // It had been in Bypass: writing in it brings it back in Ask, named.
-  hub.upsertSession(plain, { askMode: 'bypassPermissions' })
+  hub.upsertChat(plain, { askMode: 'bypassPermissions' })
   const p = await call('POST', `/api/chats/${plain}/say`, { content: '[Hypernova test] plain again' })
   assert.equal(p.status, 200, JSON.stringify(p.json))
   assert.equal(p.json.chat.runsAsJob, undefined)
@@ -165,7 +165,7 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   const g = await call('POST', `/api/chats/${gone}/say`, { content: '[Hypernova test] too late' })
   assert.equal(g.status, 409)
   assert.equal(g.json.refusal.cause, 'folder_gone')
-  assert.equal(hub.getSession(gone)?.condition, 'over')
+  assert.equal(hub.getChat(gone)?.condition, 'over')
   assert.ok(Object.hasOwn(removedFile(), gone))
   assert.equal(await listed(gone), undefined)
 })

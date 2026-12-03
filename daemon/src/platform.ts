@@ -5,16 +5,16 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, isAbsolute } from 'node:path'
 
-export type Platform = 'darwin' | 'linux'
+export type OsKind = 'darwin' | 'linux'
 
-export const RELEASES = 'https://github.com/ljmerza/Hypernova/releases/latest'
+export const DOWNLOAD_PAGE = 'https://github.com/ljmerza/Hypernova/releases/latest'
 
-export const platformOf = (os: NodeJS.Platform | string): Platform => (os === 'darwin' ? 'darwin' : 'linux')
+export const osKindOf = (os: NodeJS.Platform | string): OsKind => (os === 'darwin' ? 'darwin' : 'linux')
 
 // ---------------------------------------------------------------------------------------------------------------
 // Where things live
 
-export type Places = { support: string; logs: string }
+export type StateDirs = { support: string; logs: string }
 
 /** An XDG variable counts only when it's a non-empty absolute path. */
 const xdg = (env: NodeJS.ProcessEnv, name: string, fallback: string): string => {
@@ -22,7 +22,7 @@ const xdg = (env: NodeJS.ProcessEnv, name: string, fallback: string): string => 
   return typeof v === 'string' && v !== '' && isAbsolute(v) ? v : fallback
 }
 
-export function places(platform: Platform, env: NodeJS.ProcessEnv, home: string): Places {
+export function places(platform: OsKind, env: NodeJS.ProcessEnv, home: string): StateDirs {
   let support: string
   let logs: string
   if (platform === 'darwin') {
@@ -37,24 +37,24 @@ export function places(platform: Platform, env: NodeJS.ProcessEnv, home: string)
   return { support, logs }
 }
 
-export const systemdUserDir = (env: NodeJS.ProcessEnv, home: string): string =>
+export const userUnitHome = (env: NodeJS.ProcessEnv, home: string): string =>
   join(xdg(env, 'XDG_CONFIG_HOME', join(home, '.config')), 'systemd', 'user')
 
 export const LAUNCH_LABEL = 'com.prudnikweb.hypernova.daemon'
 export const launchAgentsDir = (home: string): string => join(home, 'Library', 'LaunchAgents')
-export const userBinDir = (home: string): string => join(home, '.local', 'bin')
+export const localBinDir = (home: string): string => join(home, '.local', 'bin')
 
 // ---------------------------------------------------------------------------------------------------------------
 // What a Linux machine lacks
 
-export type Feature = 'battery' | 'openWindow'
+export type Capability = 'battery' | 'openWindow'
 
-export const LINUX_REASONS: Record<Feature, string> = Object.freeze({
+export const LINUX_WHY_NOT: Record<Capability, string> = Object.freeze({
   battery: 'Hypernova shows the battery of a Mac only.',
   openWindow: 'This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH.',
 })
 
-export const WSL_REASONS: Partial<Record<Feature, string>> = Object.freeze({
+export const WSL_WHY_NOT: Partial<Record<Capability, string>> = Object.freeze({
   openWindow: 'Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach.',
 })
 
@@ -62,40 +62,40 @@ export const WSL_REASONS: Partial<Record<Feature, string>> = Object.freeze({
 export type FeatureName = 'power' | 'showWindow'
 
 /** The code's feature names (what callers pass in) to the apps' names (what goes on the wire). */
-export const FEATURE_NAMES: Readonly<Record<Feature, FeatureName>> = Object.freeze({
+export const FEATURE_NAMES: Readonly<Record<Capability, FeatureName>> = Object.freeze({
   battery: 'power',
   openWindow: 'showWindow',
 })
 
-const FEATURES = Object.keys(FEATURE_NAMES) as Feature[]
+const CAPABILITIES = Object.keys(FEATURE_NAMES) as Capability[]
 
 /** A feature named either way (the code's word or the apps' word), as the code's word; undefined when it's neither. */
-const featureOf = (f: Feature | FeatureName): Feature | undefined =>
-  FEATURES.includes(f as Feature) ? (f as Feature) : FEATURES.find((k) => FEATURE_NAMES[k] === f)
+const featureOf = (f: Capability | FeatureName): Capability | undefined =>
+  CAPABILITIES.includes(f as Capability) ? (f as Capability) : CAPABILITIES.find((k) => FEATURE_NAMES[k] === f)
 
 /** What the apps receive as `missingFeatures`: keyed by the apps' feature names. */
-export const unavailableOn = (platform: Platform, wsl?: boolean): Partial<Record<FeatureName, string>> => {
+export const missingOn = (platform: OsKind, wsl?: boolean): Partial<Record<FeatureName, string>> => {
   if (platform === 'darwin') return {}
-  const reasons: Partial<Record<Feature, string>> = wsl ? { ...LINUX_REASONS, ...WSL_REASONS } : { ...LINUX_REASONS }
+  const reasons: Partial<Record<Capability, string>> = wsl ? { ...LINUX_WHY_NOT, ...WSL_WHY_NOT } : { ...LINUX_WHY_NOT }
   const out: Partial<Record<FeatureName, string>> = {}
-  for (const f of FEATURES) {
+  for (const f of CAPABILITIES) {
     const reason = reasons[f]
     if (reason !== undefined) out[FEATURE_NAMES[f]] = reason
   }
   return out
 }
 
-export const machineWord = (platform: Platform): string => (platform === 'darwin' ? 'Mac' : 'server')
+export const machineWord = (platform: OsKind): string => (platform === 'darwin' ? 'Mac' : 'server')
 
 // ---------------------------------------------------------------------------------------------------------------
 // Programs
 
-export const LINUX_BIN_DIRS: string[] = ['/usr/local/bin', '/usr/bin', '/bin', '/usr/local/sbin', '/usr/sbin', '/sbin']
+export const LINUX_PATHS: string[] = ['/usr/local/bin', '/usr/bin', '/bin', '/usr/local/sbin', '/usr/sbin', '/sbin']
 
 const realExists = (p: string): boolean => existsSync(p)
 const realReaddir = (p: string): string[] => readdirSync(p)
 
-export function findTool(name: string, dirs: string[] = LINUX_BIN_DIRS, exists: (p: string) => boolean = realExists): string | null {
+export function locateTool(name: string, dirs: string[] = LINUX_PATHS, exists: (p: string) => boolean = realExists): string | null {
   for (const dir of dirs) {
     const p = join(dir, name)
     if (exists(p)) return p
@@ -122,7 +122,7 @@ const compareNewestFirst = (a: string, b: string): number => {
   return 0
 }
 
-export function packageBinDirs(home: string, readdir: (p: string) => string[] = realReaddir): string[] {
+export function npmBinDirs(home: string, readdir: (p: string) => string[] = realReaddir): string[] {
   const nvmRoot = join(home, '.nvm', 'versions', 'node')
   let entries: string[] = []
   try {
@@ -145,25 +145,25 @@ export function packageBinDirs(home: string, readdir: (p: string) => string[] = 
 }
 
 /** Only builds paths: nothing here ever runs what it names. */
-export function claudeCandidates(platform: Platform, home: string, readdir?: (p: string) => string[]): string[] {
+export function claudeSpots(platform: OsKind, home: string, readdir?: (p: string) => string[]): string[] {
   const own =
     platform === 'darwin'
       ? [join(home, '.local', 'bin', 'claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude']
       : [join(home, '.local', 'bin', 'claude'), '/usr/local/bin/claude', '/usr/bin/claude']
-  return [...own, ...packageBinDirs(home, readdir).map((d) => join(d, 'claude'))]
+  return [...own, ...npmBinDirs(home, readdir).map((d) => join(d, 'claude'))]
 }
 
-export const loginShell = (platform: Platform, exists: (p: string) => boolean = realExists): string =>
+export const userShell = (platform: OsKind, exists: (p: string) => boolean = realExists): string =>
   platform === 'darwin' ? '/bin/zsh' : exists('/bin/bash') ? '/bin/bash' : '/bin/sh'
 
 // ---------------------------------------------------------------------------------------------------------------
 // The shell startup file
 
-export type ShellRc = { kind: 'zsh' | 'bash'; path: string; name: string }
+export type StartupFile = { kind: 'zsh' | 'bash'; path: string; name: string }
 
 export const MAC_PATH_LINE = '[[ ":$PATH:" == *":$HOME/.local/bin:"* ]] || export PATH="$HOME/.local/bin:$PATH"'
 
-export function shellRc(platform: Platform, shell: string | null | undefined, env: NodeJS.ProcessEnv, home: string): ShellRc | null {
+export function startupFile(platform: OsKind, shell: string | null | undefined, env: NodeJS.ProcessEnv, home: string): StartupFile | null {
   if (typeof shell !== 'string') return null
   if (shell.endsWith('zsh')) {
     const zdot = env.ZDOTDIR
@@ -216,25 +216,25 @@ const RANGES: { base: number; mask: number }[] = NOT_PUBLIC.map(([base, bits]) =
   return { base: (ipv4Number(base)! & mask) >>> 0, mask }
 })
 
-export function publicIPv4(ip: string): boolean {
+export function routableIp(ip: string): boolean {
   const n = ipv4Number(ip)
   if (n === null) return false
   return !RANGES.some((r) => ((n & r.mask) >>> 0) === r.base)
 }
 
-export function lanByDefault(
-  platform: Platform,
+export function localnetByDefault(
+  platform: OsKind,
   ifaces: NodeJS.Dict<NetworkInterfaceInfo[]>,
   where?: { container?: boolean; cloud?: boolean; wslNat?: boolean },
 ): boolean {
   if (platform === 'darwin') return true
-  const w = where ?? { container: inContainer(), cloud: onCloudVm(), wslNat: wslBehindNatHere() }
+  const w = where ?? { container: containerized(), cloud: cloudHosted(), wslNat: windowsNatNow() }
   if (w.container === true || w.cloud === true || w.wslNat === true) return false
   for (const list of Object.values(ifaces)) {
     for (const a of list ?? []) {
       const family = a.family as unknown
       const v4 = family === 'IPv4' || family === 4
-      if (v4 && !a.internal && publicIPv4(a.address)) return false
+      if (v4 && !a.internal && routableIp(a.address)) return false
     }
   }
   return true
@@ -245,12 +245,12 @@ const VIRTUAL_PREFIXES = [
   'tailscale', 'utun',
 ]
 
-export const virtualInterface = (name: string): boolean => {
+export const virtualNic = (name: string): boolean => {
   const n = String(name).toLowerCase()
   return VIRTUAL_PREFIXES.some((p) => n.startsWith(p))
 }
 
-export function inContainer(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = realExists): boolean {
+export function containerized(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = realExists): boolean {
   if (env.HYPERNOVA_CONTAINER === '1') return true
   if (env.HYPERNOVA_CONTAINER === '0') return false
   return exists('/.dockerenv') || exists('/run/.containerenv')
@@ -264,13 +264,13 @@ const readDmi = (name: string): string => {
   }
 }
 
-const CLOUD_VENDORS = [
+const CLOUD_HOSTS = [
   'amazon ec2', 'google', 'digitalocean', 'hetzner', 'vultr', 'openstack', 'oracle', 'alibaba', 'linode', 'akamai', 'scaleway', 'ovh',
   'upcloud', 'exoscale', 'tencent', 'huawei cloud',
 ]
 const AZURE_ASSET_TAG = '7783-7084-3265-9085-8269-3286-77'
 
-export function onCloudVm(read: (f: string) => string = readDmi): boolean {
+export function cloudHosted(read: (f: string) => string = readDmi): boolean {
   if (process.env.HYPERNOVA_CLOUD === '1') return true
   if (process.env.HYPERNOVA_CLOUD === '0') return false
   const safe = (f: string): string => {
@@ -282,16 +282,16 @@ export function onCloudVm(read: (f: string) => string = readDmi): boolean {
     }
   }
   const text = [safe('sys_vendor'), safe('product_name'), safe('bios_vendor')].join('\n').toLowerCase()
-  if (CLOUD_VENDORS.some((v) => text.includes(v))) return true
+  if (CLOUD_HOSTS.some((v) => text.includes(v))) return true
   return safe('chassis_asset_tag') === AZURE_ASSET_TAG
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // WSL
 
-export type Wsl = { version: 1 | 2 }
+export type LinuxOnWindows = { version: 1 | 2 }
 
-const readProcVersion = (): string => {
+const kernelBanner = (): string => {
   try {
     return readFileSync('/proc/version', 'utf8')
   } catch {
@@ -306,7 +306,7 @@ const kernelRelease = (text: string): string => {
   return text.slice(prefix.length).split(/\s+/)[0] ?? ''
 }
 
-export function wslOf(env: NodeJS.ProcessEnv = process.env, read: () => string = readProcVersion): Wsl | null {
+export function linuxOnWindows(env: NodeJS.ProcessEnv = process.env, read: () => string = kernelBanner): LinuxOnWindows | null {
   if (env.HYPERNOVA_WSL === '0') return null
   let text = ''
   try {
@@ -323,11 +323,11 @@ export function wslOf(env: NodeJS.ProcessEnv = process.env, read: () => string =
   return null
 }
 
-export const isWsl = (env?: NodeJS.ProcessEnv, read?: () => string): boolean => wslOf(env, read) !== null
+export const underWindows = (env?: NodeJS.ProcessEnv, read?: () => string): boolean => linuxOnWindows(env, read) !== null
 
-export const onWindowsDrive = (p: string): boolean => /^\/mnt\/[A-Za-z]\//.test(p)
+export const onDriveMount = (p: string): boolean => /^\/mnt\/[A-Za-z]\//.test(p)
 
-const askWslinfo = (): string | null => {
+const netModeQuery = (): string | null => {
   const tool = ['/usr/bin/wslinfo', '/bin/wslinfo'].find((p) => existsSync(p))
   if (!tool) return null
   try {
@@ -337,7 +337,7 @@ const askWslinfo = (): string | null => {
   }
 }
 
-export function wslNetworking(env: NodeJS.ProcessEnv = process.env, ask: () => string | null = askWslinfo): string | null {
+export function windowsNetMode(env: NodeJS.ProcessEnv = process.env, ask: () => string | null = netModeQuery): string | null {
   let text: string | null | undefined = env.HYPERNOVA_WSL_NETWORKING
   if (!text) {
     try {
@@ -350,50 +350,50 @@ export function wslNetworking(env: NodeJS.ProcessEnv = process.env, ask: () => s
   return /^[a-z]+$/.test(t) ? t : null
 }
 
-export const wslBehindNat = (wsl: Wsl | null, networking: string | null): boolean =>
+export const natBehindWindows = (wsl: LinuxOnWindows | null, networking: string | null): boolean =>
   wsl !== null && wsl.version === 2 && networking !== 'mirrored' && networking !== 'bridged'
 
-let facts: { wsl: Wsl | null; networking: string | null } | null = null
+let facts: { wsl: LinuxOnWindows | null; networking: string | null } | null = null
 
-export function wslFacts(): { wsl: Wsl | null; networking: string | null } {
+export function windowsFacts(): { wsl: LinuxOnWindows | null; networking: string | null } {
   if (facts) return facts
-  const wsl = process.platform === 'linux' || process.env.HYPERNOVA_WSL === '1' ? wslOf() : null
-  const networking = wsl !== null ? wslNetworking() : null
+  const wsl = process.platform === 'linux' || process.env.HYPERNOVA_WSL === '1' ? linuxOnWindows() : null
+  const networking = wsl !== null ? windowsNetMode() : null
   facts = { wsl, networking }
   return facts
 }
 
-export const wslBehindNatHere = (): boolean => {
-  const f = wslFacts()
-  return wslBehindNat(f.wsl, f.networking)
+export const windowsNatNow = (): boolean => {
+  const f = windowsFacts()
+  return natBehindWindows(f.wsl, f.networking)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Root
 
-export function bypassBlockedByRoot(uid: number | undefined = process.getuid?.(), env: NodeJS.ProcessEnv = process.env): boolean {
+export function bypassRefusedForRoot(uid: number | undefined = process.getuid?.(), env: NodeJS.ProcessEnv = process.env): boolean {
   return uid === 0 && env.IS_SANDBOX !== '1'
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // This machine (worked out once, at import)
 
-export const PLATFORM: Platform = platformOf(process.platform)
-export const ON_MAC: boolean = PLATFORM === 'darwin'
-export const MACHINE: string = machineWord(PLATFORM)
-export const UNAVAILABLE: Partial<Record<FeatureName, string>> = Object.freeze(unavailableOn(PLATFORM, PLATFORM === 'linux' && isWsl()))
+export const THIS_OS: OsKind = osKindOf(process.platform)
+export const ON_COMPUTER: boolean = THIS_OS === 'darwin'
+export const MACHINE: string = machineWord(THIS_OS)
+export const MISSING_HERE: Partial<Record<FeatureName, string>> = Object.freeze(missingOn(THIS_OS, THIS_OS === 'linux' && underWindows()))
 
 /** Whether this machine has [f]; [f] may be the code's name (`battery`) or the apps' (`power`). */
-export const has = (f: Feature | FeatureName): boolean => {
+export const has = (f: Capability | FeatureName): boolean => {
   const k = featureOf(f)
-  return k === undefined || !Object.prototype.hasOwnProperty.call(UNAVAILABLE, FEATURE_NAMES[k])
+  return k === undefined || !Object.prototype.hasOwnProperty.call(MISSING_HERE, FEATURE_NAMES[k])
 }
 
 /** The refusal for an unavailable feature (code `feature_missing`); its extra field carries the apps' feature name, as `capability`. */
-export function unavailable(f: Feature | FeatureName): Error & { status: number; code: string; extra: Record<string, unknown> } {
-  const k = featureOf(f) ?? (f as Feature)
+export function missingError(f: Capability | FeatureName): Error & { status: number; code: string; extra: Record<string, unknown> } {
+  const k = featureOf(f) ?? (f as Capability)
   const name = FEATURE_NAMES[k] ?? f
-  const message = UNAVAILABLE[name] ?? LINUX_REASONS[k]
+  const message = MISSING_HERE[name] ?? LINUX_WHY_NOT[k]
   const err = new Error(message) as Error & { status: number; code: string; extra: Record<string, unknown> }
   err.status = 501
   err.code = 'feature_missing'

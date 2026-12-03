@@ -6,7 +6,7 @@ import type { KeyObject } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MACHINE } from './platform.ts'
-import { SUPPORT, log } from './util.ts'
+import { STATE_DIR, log } from './util.ts'
 import { identity } from './store.ts'
 import {
   OID,
@@ -31,9 +31,9 @@ import {
 } from './tls-der.ts'
 import type { DerNode } from './tls-der.ts'
 
-export const TLS_DIR: string = join(SUPPORT, 'tls')
+export const CERT_HOME: string = join(STATE_DIR, 'tls')
 
-export type ServerIdentity = {
+export type ServerKeys = {
   key: string
   cert: string
   ca: string
@@ -41,7 +41,7 @@ export type ServerIdentity = {
   fingerprint: string
 }
 
-export class TlsError extends Error {
+export class CertFault extends Error {
   code: 'cert_request_wrong' | 'needs_https'
   constructor(code: 'cert_request_wrong' | 'needs_https', message: string) {
     super(message)
@@ -50,10 +50,10 @@ export class TlsError extends Error {
   }
 }
 
-export const certFingerprint = (der: Buffer): string => createHash('sha256').update(der).digest('hex')
+export const credentialFingerprint = (der: Buffer): string => createHash('sha256').update(der).digest('hex')
 
 /** expiresAt: when the device certificate runs out (epoch ms). */
-export type IssuedCert = { cert: Buffer; ca: Buffer; fingerprint: string; certFingerprint: string; expiresAt: number }
+export type IssuedCredential = { cert: Buffer; ca: Buffer; fingerprint: string; certFingerprint: string; expiresAt: number }
 
 const DAY = 24 * 60 * 60 * 1000
 const SERVER_DAYS = 3650
@@ -113,7 +113,7 @@ function subjectKeyIdentifier(spki: Buffer): Buffer {
   return extension(OID.subjectKeyIdentifier, false, octetString(createHash('sha1').update(bits.content.subarray(1)).digest()))
 }
 
-function newEcKey(): { keyPem: string; key: KeyObject; spki: Buffer } {
+function freshEcKey(): { keyPem: string; key: KeyObject; spki: Buffer } {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
   return {
     keyPem: privateKey.export({ type: 'sec1', format: 'pem' }) as string,
@@ -141,8 +141,8 @@ type Pair = { keyPem: string; key: KeyObject; cert: X509Certificate }
 
 /** Reads a key and its certificate, making both anew when either file is missing. */
 function loadPair(keyFile: string, certFile: string, make: () => { keyPem: string; certDer: Buffer }, made: string): Pair {
-  const keyPath = join(TLS_DIR, keyFile)
-  const certPath = join(TLS_DIR, certFile)
+  const keyPath = join(CERT_HOME, keyFile)
+  const certPath = join(CERT_HOME, certFile)
   if (!existsSync(keyPath) || !existsSync(certPath)) {
     const fresh = make()
     const pem = new X509Certificate(fresh.certDer).toString()
@@ -160,7 +160,7 @@ function loadPair(keyFile: string, certFile: string, make: () => { keyPem: strin
 }
 
 function makeServerPair(): { keyPem: string; certDer: Buffer } {
-  const k = newEcKey()
+  const k = freshEcKey()
   const name = commonNameName(`Hypernova ${identity.id}`)
   const certDer = buildCertificate({
     issuer: name,
@@ -174,7 +174,7 @@ function makeServerPair(): { keyPem: string; certDer: Buffer } {
 }
 
 function makeCaPair(): { keyPem: string; certDer: Buffer } {
-  const k = newEcKey()
+  const k = freshEcKey()
   const name = commonNameName(`Hypernova device CA ${identity.id}`)
   const certDer = buildCertificate({
     issuer: name,
@@ -187,7 +187,7 @@ function makeCaPair(): { keyPem: string; certDer: Buffer } {
   return { keyPem: k.keyPem, certDer }
 }
 
-type Loaded = { identity: ServerIdentity; ca: Pair; caSubject: Buffer }
+type Loaded = { identity: ServerKeys; ca: Pair; caSubject: Buffer }
 
 /** undefined: not worked out yet; null: no certificates for this process's life. */
 let loaded: Loaded | null | undefined
@@ -195,8 +195,8 @@ let loaded: Loaded | null | undefined
 function load(): Loaded | null {
   if (loaded !== undefined) return loaded
   try {
-    mkdirSync(TLS_DIR, { recursive: true, mode: 0o700 })
-    chmodSync(TLS_DIR, 0o700)
+    mkdirSync(CERT_HOME, { recursive: true, mode: 0o700 })
+    chmodSync(CERT_HOME, 0o700)
     const server = loadPair('server.key', 'server.crt', makeServerPair, 'tls: made the server certificate')
     const ca = loadPair('ca.key', 'ca.crt', makeCaPair, 'tls: made the device CA')
     if (!ca.cert.ca) throw new Error('ca.crt is not a certificate authority')
@@ -207,7 +207,7 @@ function load(): Loaded | null {
         cert: server.cert.toString(),
         ca: ca.cert.toString(),
         caDer,
-        fingerprint: certFingerprint(Buffer.from(server.cert.raw)),
+        fingerprint: credentialFingerprint(Buffer.from(server.cert.raw)),
       },
       ca,
       caSubject: Buffer.from(certificateParts(caDer).subject.raw),
@@ -219,14 +219,14 @@ function load(): Loaded | null {
   return loaded
 }
 
-export function serverIdentity(): ServerIdentity | null {
+export function serverKeys(): ServerKeys | null {
   return load()?.identity ?? null
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Device certificates
 
-const MSG = {
+const CERT_TEXT = {
   noTls: (): string => `This ${MACHINE} has no certificates for the local network.`,
   notDer: 'Send the certificate request as base64 DER.',
   invalid: 'That certificate request is not valid.',
@@ -270,17 +270,17 @@ function isP256(key: KeyObject): boolean {
   return key.asymmetricKeyType === 'ec' && key.asymmetricKeyDetails?.namedCurve === 'prime256v1'
 }
 
-export function issueDeviceCert(deviceId: string, csrBase64: string): IssuedCert {
+export function issuePhoneCredential(deviceId: string, csrBase64: string): IssuedCredential {
   const state = load()
-  if (!state) throw new TlsError('needs_https', MSG.noTls())
+  if (!state) throw new CertFault('needs_https', CERT_TEXT.noTls())
   try {
     const der = Buffer.from(String(csrBase64 ?? ''), 'base64')
-    if (der.length < 64 || der.length > 8192 || der[0] !== 0x30) throw new TlsError('cert_request_wrong', MSG.notDer)
+    if (der.length < 64 || der.length > 8192 || der[0] !== 0x30) throw new CertFault('cert_request_wrong', CERT_TEXT.notDer)
     const request = readRequest(der)
-    if (!request) throw new TlsError('cert_request_wrong', MSG.invalid)
+    if (!request) throw new CertFault('cert_request_wrong', CERT_TEXT.invalid)
     const id = typeof deviceId === 'string' ? deviceId : ''
-    if (id === '' || soleCommonName(request.subject) !== id) throw new TlsError('cert_request_wrong', MSG.subject)
-    if (!isP256(request.publicKey)) throw new TlsError('cert_request_wrong', MSG.key)
+    if (id === '' || soleCommonName(request.subject) !== id) throw new CertFault('cert_request_wrong', CERT_TEXT.subject)
+    if (!isP256(request.publicKey)) throw new CertFault('cert_request_wrong', CERT_TEXT.key)
 
     const spki = request.publicKey.export({ type: 'spki', format: 'der' })
     const certDer = buildCertificate({
@@ -299,18 +299,18 @@ export function issueDeviceCert(deviceId: string, csrBase64: string): IssuedCert
     const made = new X509Certificate(certDer)
     const madeName = soleCommonName(certificateParts(certDer).subject)
     if (!made.verify(state.ca.cert.publicKey) || !made.checkIssued(state.ca.cert) || madeName !== id) {
-      throw new TlsError('cert_request_wrong', MSG.made)
+      throw new CertFault('cert_request_wrong', CERT_TEXT.made)
     }
     return {
       cert: certDer,
       ca: Buffer.from(state.identity.caDer),
       fingerprint: state.identity.fingerprint,
-      certFingerprint: certFingerprint(certDer),
+      certFingerprint: credentialFingerprint(certDer),
       expiresAt: made.validToDate.getTime(),
     }
   } catch (e) {
-    if (e instanceof TlsError) throw e
+    if (e instanceof CertFault) throw e
     log('tls: device certificate request refused', e instanceof Error ? e.message : String(e))
-    throw new TlsError('cert_request_wrong', MSG.failed)
+    throw new CertFault('cert_request_wrong', CERT_TEXT.failed)
   }
 }

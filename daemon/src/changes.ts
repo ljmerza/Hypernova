@@ -5,10 +5,10 @@ import { isSecretFile } from './secretfiles.ts'
 import { MACHINE } from './platform.ts'
 import { openChanges } from './changes/changes.ts'
 
-export { ChangeError, MAX_DIFF, gitLineTimeout } from './changes/changes.ts'
-export type { ChangedFile, Changes, FileDiff } from './changes/contract.ts'
+export { EditsError as ChangeError, PATCH_CAP as MAX_DIFF, gitLineTimeout } from './changes/changes.ts'
+export type { ChangedDocument as ChangedFile, Edits as Changes, DocumentDiff as FileDiff } from './changes/contract.ts'
 
 const changes = openChanges({ isSecretFile: (p) => isSecretFile(p), machine: MACHINE })
 
-export const changesOf = changes.changesOf
-export const diffOf = changes.diffOf
+export const editsOf = changes.changesOf
+export const patchOf = changes.diffOf

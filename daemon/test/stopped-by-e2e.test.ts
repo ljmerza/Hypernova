@@ -8,11 +8,11 @@ import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 /** The real Claude Code's version: its file's name, as its installer names it, else what --version says. */
-function versionOf(bin: string): string | null {
+function semverOf(bin: string): string | null {
   const name = basename(realpathSync(bin))
   if (/^\d+\.\d+\.\d+$/.test(name)) return name
   try {
@@ -21,7 +21,7 @@ function versionOf(bin: string): string | null {
     return null
   }
 }
-const version = realClaude ? versionOf(realClaude) : null
+const version = realClaude ? semverOf(realClaude) : null
 const scratch = scratchDir('hn-stopby-')
 clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
@@ -32,7 +32,7 @@ const { api: API } = await usePorts()
 
 let slowMs = 0
 let slowAsked = 0
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   script: (_sid, body) => {
@@ -48,11 +48,11 @@ writeFileSync(settingsFile, JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice } = await import('../src/store.ts')
-const { scanTerms, termOf, watchMenus } = await import('../src/terms.ts')
-const { startServers } = await import('../src/http.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
+const { scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
-const { atLeast } = await import('../src/claude-status/view.ts')
+const { notOlderThan: atLeast } = await import('../src/claude-status/view.ts')
 const TOKEN = 'test-device-token-stopby-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
@@ -65,9 +65,9 @@ let closeServers: (() => Promise<void>) | null = null
 const skip = !realClaude ? CLAUDE_MISSING : !atLeast(version, hooks.INTERRUPT_SINCE) ? `Claude Code ${version ?? '(unknown)'} has no Interrupt hook` : false
 before(() => {
   if (skip) return
-  hooks.installIntegration()
+  hooks.setupIntegration()
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 400), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
+  timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -87,7 +87,7 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const view = (id: string) => hub.listSessions().find((s: any) => s.ref === id) as any
+const view = (id: string) => hub.listChats().find((s: any) => s.ref === id) as any
 const posts = async (id: string) => ((await call('GET', `/api/chats/${id}/posts`)).json?.posts ?? []) as any[]
 const stopLines = async (id: string) => (await posts(id)).filter((p) => p.category === 'heads_up' && p.haltedBy !== undefined)
 
@@ -103,7 +103,7 @@ test('the app\'s Stop (Esc in the session\'s terminal): one line, the turn\'s la
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const id = r.json.chat.ref as string
   await until('its first reply', () => {
-    const f = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+    const f = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
     return existsSync(f) && readFileSync(f, 'utf8').includes('All done.')
   })
   await until('its terminal, at rest', () => {
@@ -148,7 +148,7 @@ test('claude -p told over stream-json that another session stopped it: the line 
   await until('the turn under way', () => sid !== null && slowAsked > asked)
   await sleep(1500)
   child.stdin!.write(JSON.stringify({ type: 'control_request', request_id: 'stop-1', request: { subtype: 'interrupt' }, interrupted_by: 'session' }) + '\n')
-  await until('the stopped turn\'s line', async () => !!hub.getSession(sid!) && (await stopLines(sid!)).length > 0, 30_000)
+  await until('the stopped turn\'s line', async () => !!hub.getChat(sid!) && (await stopLines(sid!)).length > 0, 30_000)
   const lines = await stopLines(sid!)
   assert.equal(lines.length, 1, JSON.stringify(lines))
   assert.equal(lines[0].haltedBy, 'other_chat')

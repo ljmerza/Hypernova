@@ -19,9 +19,9 @@ mkdirSync(process.env.HOME, { recursive: true })
 after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const su: Record<string, any> = await import('../src/session-usage.ts')
-const { sessionUsage } = su
+const { chatSpend: sessionUsage } = su
 const { handleMessage } = await import('../src/runner/stream.ts')
-const { getSession, upsertSession } = await import('../src/hub.ts')
+const { getChat: getSession, upsertChat: upsertSession } = await import('../src/hub.ts')
 const { ownView, patchIn } = await import('../src/own-names.ts')
 type Turn = import('../src/runner/stream.ts').Turn
 type RunnerHost = import('../src/runner/contract.ts').RunnerHost
@@ -44,7 +44,7 @@ function session(model: string, used: number): { sid: string; path: string } {
   writeFileSync(path, lines(prompt(sid, 'go'), reply(sid, 'm1', model, { input_tokens: 5, cache_read_input_tokens: used - 5, output_tokens: 7 })))
   return { sid, path }
 }
-function statusLine(sid: string, model: string, window: number, ageMs = 0): void {
+function writeStatusBar(sid: string, model: string, window: number, ageMs = 0): void {
   const file = join(statusDir, `${sid}.json`)
   writeFileSync(file, JSON.stringify({ session_id: sid, model: { id: model, display_name: 'Some model' }, context_window: { context_window_size: window } }))
   if (ageMs > 0) {
@@ -58,7 +58,7 @@ const ask = (s: { sid: string; path: string }, model: string | null = null) =>
 // Before any other call: the first look learns from every status line in the folder, not only the asked session's.
 test('a window is learned from any session’s status line, even one never asked about', () => {
   const other = randomUUID()
-  statusLine(other, 'claude-opus-9-9', 1_000_000)
+  writeStatusBar(other, 'claude-opus-9-9', 1_000_000)
   const s = session('claude-opus-9-9', 150_000)
   const u = ask(s)
   assert.deepEqual(u.windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
@@ -71,7 +71,7 @@ test('a window is learned from any session’s status line, even one never asked
 test('a Fable 5.2 session at 150k reads 15% with its status line missing or stale, never 75%', () => {
   const s = session('claude-fable-5-2', 150_000)
   assert.deepEqual(ask(s).windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
-  statusLine(s.sid, 'claude-fable-5-2', 1_000_000, 7 * 3600_000)
+  writeStatusBar(s.sid, 'claude-fable-5-2', 1_000_000, 7 * 3600_000)
   assert.deepEqual(ask(s).windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
   // Its name is known now; its price isn't, so its cost stays unpriced as before.
   const u = ask(s)
@@ -82,11 +82,11 @@ test('a Fable 5.2 session at 150k reads 15% with its status line missing or stal
 
 test('a learned window is used for another session of the same model; the session’s own fresh status line still wins', () => {
   const a = session('claude-sonnet-9-9', 100_000)
-  statusLine(a.sid, 'claude-sonnet-9-9', 1_000_000)
+  writeStatusBar(a.sid, 'claude-sonnet-9-9', 1_000_000)
   assert.deepEqual(ask(a).windowTokens, { consumed: 100_000, bucket: 1_000_000, percentUsed: 10, precise: true })
   const b = session('claude-sonnet-9-9', 150_000)
   assert.deepEqual(ask(b).windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
-  statusLine(b.sid, 'claude-sonnet-9-9', 500_000)
+  writeStatusBar(b.sid, 'claude-sonnet-9-9', 500_000)
   assert.deepEqual(ask(b).windowTokens, { consumed: 150_000, bucket: 500_000, percentUsed: 30, precise: true })
 })
 

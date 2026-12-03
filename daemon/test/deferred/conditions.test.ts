@@ -72,7 +72,7 @@ test('limit: met on limitReset when the reset time is unknown', async () => {
   const r = h.store.add({ sessionId: 's', text: 'go', when: { kind: 'limit' } })
   assert.equal(r.status, 'waiting')
   assert.equal(r.nextAt, null)
-  await h.advance(DAYS(3))
+  await h.advance(DATE_SPAN(3))
   assert.equal(h.delivered.length, 0)
   h.store.limitReset()
   await h.advance(0)
@@ -251,7 +251,7 @@ test('a session that is gone fails its items', async () => {
   assert.equal(h.delivered.length, 0)
 })
 
-function DAYS(n: number) { return n * 24 * HOUR }
+function DATE_SPAN(n: number) { return n * 24 * HOUR }
 
 test('if the host never reports idle after a send, a not-busy view a while later lets the next go', async () => {
   const h = harness()

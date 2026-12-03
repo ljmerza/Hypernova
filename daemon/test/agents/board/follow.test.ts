@@ -2,15 +2,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import {
-  world, A1, T0, SEC, MIN, end, launch, writeJson, writeLines, appendLines, metaFile, agentFile, said, answered, iso,
+  world, A1, T0, SEC, MIN, end, launch, storeJson, writeLines, appendLines, metaFile, workerTranscript, said, answered, iso,
 } from './host.ts'
 
 function setup() {
   const w = world()
   w.session('S1')
   const ev = launch(w, 'S1', A1, 'toolu_1')
-  writeJson(metaFile(w, 'S1', A1), { agentType: 'Explore', description: 'Review the parser', toolUseId: 'toolu_1' }, T0)
-  return { w, ev, file: agentFile(w, 'S1', A1) }
+  storeJson(metaFile(w, 'S1', A1), { agentType: 'Explore', description: 'Review the parser', toolUseId: 'toolu_1' }, T0)
+  return { w, ev, file: workerTranscript(w, 'S1', A1) }
 }
 
 test('activity from a tool call, but not over a newer hook', () => {
@@ -200,7 +200,7 @@ test('the recorded agent with two background commands: started through the shell
     const text = fs.readFileSync(new URL('../../fixtures/background-shells/agent.jsonl', import.meta.url), 'utf8')
       .replaceAll('@SID@', 'S1').replaceAll('@TMP@', '/tmp/x')
     fs.mkdirSync(w.sub('S1'), { recursive: true })
-    fs.writeFileSync(agentFile(w, 'S1', id), text)
+    fs.writeFileSync(workerTranscript(w, 'S1', id), text)
     w.clock.now = Date.parse('2026-11-03T21:12:45.000Z')
     w.board.pollAgents()
     const shells = w.host.shells.list('S1').map(s => s.ref).sort()

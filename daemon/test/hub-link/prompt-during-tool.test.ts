@@ -17,22 +17,22 @@ const doneRes = { on() {}, writableEnded: true } as never
 test('a prompt arriving mid tool call keeps the activity, and after the session goes idle it reads Thinking', async () => {
   const id = randomUUID()
   const cwd = world.folder('tide-tables')
-  const rec = hub.upsertSession(id, {
+  const rec = hub.upsertChat(id, {
     workFolder: cwd,
     transcriptPath: world.transcriptFor(cwd, id), // never written: the record only needs a place
     startedIn: 'tty',
   })
-  hub.ensureParsed(rec)
+  hub.readerFor(rec)
 
-  hub.startTool(id, `toolu_${randomUUID().replace(/-/g, '').slice(0, 20)}`, 'Bash', { command: 'du -sh ./harbour-charts', description: 'Size the chart folder' })
+  hub.openTool(id, `toolu_${randomUUID().replace(/-/g, '').slice(0, 20)}`, 'Bash', { command: 'du -sh ./harbour-charts', description: 'Size the chart folder' })
   const words = 'Measuring harbour charts'
-  hub.setState(id, 'busy', words)
-  assert.equal(hub.getSession(id)!.busyWith, words, 'the activity set while the tool runs is what the session says')
+  hub.setCondition(id, 'busy', words)
+  assert.equal(hub.getChat(id)!.busyWith, words, 'the activity set while the tool runs is what the session says')
 
-  await hooks.handleHook({ session_id: id, hook_event_name: 'UserPromptSubmit', cwd, prompt: 'and list the oldest chart too' }, noReq, doneRes)
-  assert.equal(hub.getSession(id)!.busyWith, words, 'a prompt during the tool call does not replace what the session says it is doing')
+  await hooks.onHookCall({ session_id: id, hook_event_name: 'UserPromptSubmit', cwd, prompt: 'and list the oldest chart too' }, noReq, doneRes)
+  assert.equal(hub.getChat(id)!.busyWith, words, 'a prompt during the tool call does not replace what the session says it is doing')
 
-  hub.setState(id, 'resting')
-  await hooks.handleHook({ session_id: id, hook_event_name: 'UserPromptSubmit', cwd, prompt: 'now compare tide heights for May' }, noReq, doneRes)
-  assert.equal(hub.getSession(id)!.busyWith, 'Thinking', 'a prompt to an idle session makes it say Thinking')
+  hub.setCondition(id, 'resting')
+  await hooks.onHookCall({ session_id: id, hook_event_name: 'UserPromptSubmit', cwd, prompt: 'now compare tide heights for May' }, noReq, doneRes)
+  assert.equal(hub.getChat(id)!.busyWith, 'Thinking', 'a prompt to an idle session makes it say Thinking')
 })

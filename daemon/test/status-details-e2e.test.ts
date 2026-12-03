@@ -7,9 +7,9 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const scratch = scratchDir('hn-sd-')
 clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
@@ -18,9 +18,9 @@ for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj']) mkdirSync(join(scratc
 throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
 const { api: API } = await usePorts()
 
-const { startFake } = await import('./fake-provider/server.ts')
-type Reply = { blocks: Array<{ text: string } | { tool: string; input: Record<string, unknown> }>; outputTokens?: number; waitMs?: number }
-const plan: Reply[] = []
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
+type CannedTurn = { blocks: Array<{ text: string } | { tool: string; input: Record<string, unknown> }>; outputTokens?: number; waitMs?: number }
+const plan: CannedTurn[] = []
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   // The main loop's requests come with tools; a title's or a suggestion's don't.
@@ -30,9 +30,9 @@ writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPI
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { scanTerms, termOf, termScreen, watchMenus } = await import('../src/terms.ts')
-const { startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const { boxLines, spinnerOf } = await import('../src/term-link.ts')
 const TOKEN = 'test-device-token-status-details-0123456789'
@@ -60,7 +60,7 @@ after(async () => {
 })
 
 const bash = (command: string) => ({ tool: 'Bash', input: { command } })
-const viewOf = (id: string) => hub.view(hub.getSession(id)!)
+const viewOf = (id: string) => hub.view(hub.getChat(id)!)
 /** The turn's time as the app works it out (StatusModel.kt, turnClockMs). */
 function clockS(id: string): number {
   const s = viewOf(id)
@@ -92,10 +92,10 @@ async function start(prompt: string): Promise<string> {
 const idle = (id: string) => until('the turn’s end', () => viewOf(id).condition === 'resting' && !viewOf(id).round, 60_000)
 
 test('real Claude Code: the app’s turn clock and tokens against its spinner', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 240_000 }, async () => {
-  hooks.installIntegration()
+  hooks.setupIntegration()
   settings.claudeAgents = false
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 
   // ── Several tool calls in a row: neither clock restarts, tokens add up ──
   plan.push({ blocks: [{ text: 'One.' }, bash('sleep 5')], outputTokens: 1500 }, { blocks: [bash('sleep 5')], outputTokens: 1400 }, { blocks: [bash('sleep 5')], outputTokens: 900 }, { blocks: [{ text: 'Done.' }], outputTokens: 60, waitMs: 2000 })

@@ -3,43 +3,43 @@
 
 import * as path from 'node:path'
 import type {
-  Agent, AgentLink, AgentStatus, Board, BoardHost, LiveSession, TaskEnd, WireStatus, Workflow, WorkflowPhase,
+  Worker, WorkerLink, WorkerStatus, Roster, BoardHost, LiveSession, TaskEnd, WireStatus, Pipeline, PipelineStage,
 } from './contract.ts'
 import {
   agentFileIn, isAgentId, isRunId, isSafeId, metaFileIn, runSummariesFolder, subagentsFolder,
 } from '../files/where.ts'
-import { dirTime, fileStat, listDir, parseLine, readRange, readSmall, startsLine, takeLines, type LineState } from './files.ts'
+import { dirTime, fileStat, readFolder, parseLine, readRange, readSmall, startsLine, takeLines, type LineState } from './files.ts'
 
 export type * from './contract.ts'
 
 // ---------------------------------------------------------------- limits
 
-const SEC = 1000
-const MIN = 60 * SEC
-const HOUR = 60 * MIN
+const ONE_SECOND = 1000
+const ONE_MINUTE = 60 * ONE_SECOND
+const SIXTY_MINUTES = 60 * ONE_MINUTE
 
 const REPORT_MAX = 600
 const LABEL_MAX = 120
 const ACTIVITY_MAX = 200
-const NAME_MAX = 80
+const LONGEST_NAME = 80
 const SUMMARY_MAX = 300
 const PHASE_TITLE_MAX = 60
 const PHASE_DETAIL_MAX = 200
 
-const RECENT_MS = 15 * MIN
-const QUIET_LIVE_MS = 10 * MIN
-const QUIET_ENDED_MS = 2 * MIN
-const QUIET_API_ERROR_MS = 2 * MIN
-const QUIET_BLOCKED_MS = 1 * MIN
-const ON_TOOL_MAX_MS = 2 * HOUR
-const RECHECK_MS = 1 * MIN
-const WAIT_CAP_MS = 2 * HOUR
-const WAIT_MONITOR_EXTRA_MS = 10 * MIN
-const WAIT_CAP_MAX_MS = 12 * HOUR
-const LIST_GRACE_MS = 2 * SEC
-const STOP_GRACE_MS = 2 * SEC
-const WORKFLOW_STILL_ENDED_MS = 2 * MIN
-const WORKFLOW_STILL_LIVE_MS = 2 * HOUR
+const FRESH_SPAN_MS = 15 * ONE_MINUTE
+const QUIET_LIVE_MS = 10 * ONE_MINUTE
+const QUIET_ENDED_MS = 2 * ONE_MINUTE
+const QUIET_API_ERROR_MS = 2 * ONE_MINUTE
+const QUIET_BLOCKED_MS = 1 * ONE_MINUTE
+const ON_TOOL_MAX_MS = 2 * SIXTY_MINUTES
+const RETEST_MS = 1 * ONE_MINUTE
+const WAIT_CAP_MS = 2 * SIXTY_MINUTES
+const WAIT_MONITOR_EXTRA_MS = 10 * ONE_MINUTE
+const WAIT_CAP_MAX_MS = 12 * SIXTY_MINUTES
+const LIST_GRACE_MS = 2 * ONE_SECOND
+const STOP_GRACE_MS = 2 * ONE_SECOND
+const WORKFLOW_STILL_ENDED_MS = 2 * ONE_MINUTE
+const WORKFLOW_STILL_LIVE_MS = 2 * SIXTY_MINUTES
 const SDK_HOOK_HOLD_MS = 1500
 const FIRST_TAIL = 256 * 1024
 const FOLLOW_MAX = 2 * 1024 * 1024
@@ -115,7 +115,7 @@ type A = {
   type: string | null
   model: string | null
   background: boolean
-  status: AgentStatus
+  status: WorkerStatus
   activity: string | null
   startedAt: number
   endedAt: number | null
@@ -166,8 +166,8 @@ type W = {
   taskId: string | null
   name: string
   summary: string | null
-  status: AgentStatus
-  phases: WorkflowPhase[]
+  status: WorkerStatus
+  phases: PipelineStage[]
   startedAt: number
   endedAt: number | null
   seq: number
@@ -204,7 +204,7 @@ type S = {
   urgent: boolean
   timerPending: boolean
   lastBatch: number
-  sent: Map<string, { json: string; status: AgentStatus }>
+  sent: Map<string, { json: string; status: WorkerStatus }>
   listed: boolean
 }
 
@@ -212,7 +212,7 @@ type Where = { sess: LiveSession; sub: string; sum: string; live: boolean; block
 
 // ---------------------------------------------------------------- the board
 
-export function openBoard(host: BoardHost): Board {
+export function openBoard(host: BoardHost): Roster {
   const sessions = new Map<string, S>()
   const said = new Set<string>()
   let quietDepth = 0
@@ -381,10 +381,10 @@ export function openBoard(host: BoardHost): Board {
   }
 
   /** The word clients see for a status (Change 2). Inside the board, and in `agentOnBoard`, the old words stay. */
-  const WIRE: Record<AgentStatus, WireStatus> = { running: 'in_flight', done: 'finished', error: 'broke', stopped: 'halted' }
+  const WIRE: Record<WorkerStatus, WireStatus> = { running: 'in_flight', done: 'finished', error: 'broke', stopped: 'halted' }
 
-  function viewA(a: A): Agent {
-    const v: Agent = {
+  function viewA(a: A): Worker {
+    const v: Worker = {
       ref: a.id,
       chatRef: a.sessionId,
       callRef: a.toolUseId,
@@ -415,7 +415,7 @@ export function openBoard(host: BoardHost): Board {
     return out
   }
 
-  function viewW(s: S, w: W): Workflow {
+  function viewW(s: S, w: W): Pipeline {
     const counted = countedOf(s, w)
     const stages = w.phases.map(p => ({ heading: p.title, subline: p.detail }))
     const titles = new Set(stages.map(p => p.heading))
@@ -1174,7 +1174,7 @@ export function openBoard(host: BoardHost): Board {
         if (w.toolUseId !== null && toolUseId !== null && w.toolUseId !== toolUseId) startAgain(s, w, toolUseId, ts)
         if (w.toolUseId === null) w.toolUseId = toolUseId
         if (isSafeId(l.taskId)) rememberTask(s, w, l.taskId)
-        const name = keep(l.name, NAME_MAX)
+        const name = keep(l.name, LONGEST_NAME)
         if (name !== null) w.name = name
         if (w.summary === null) w.summary = keep(l.summary, SUMMARY_MAX)
         if (w.phases.length === 0 && Array.isArray(l.phases) && l.phases.length > 0) w.phases = phasesOf(l.phases, false)
@@ -1232,8 +1232,8 @@ export function openBoard(host: BoardHost): Board {
     }
   }
 
-  function phasesOf(list: unknown[], cutThem: boolean): WorkflowPhase[] {
-    const out: WorkflowPhase[] = []
+  function phasesOf(list: unknown[], cutThem: boolean): PipelineStage[] {
+    const out: PipelineStage[] = []
     for (const p of list) {
       const o = obj(p)
       if (!o || typeof o.title !== 'string' || o.title.trim() === '') continue
@@ -1317,7 +1317,7 @@ export function openBoard(host: BoardHost): Board {
 
   function readMetasIn(s: S, wh: Where, dir: string, runId: string | null): boolean {
     let ok = true
-    for (const name of listDir(dir) ?? []) {
+    for (const name of readFolder(dir) ?? []) {
       const m = /^agent-(.+)\.meta\.json$/.exec(name)
       if (!m || !isAgentId(m[1])) continue
       if (readMeta(s, wh, path.join(dir, name), runId) === 'retry') ok = false
@@ -1404,7 +1404,7 @@ export function openBoard(host: BoardHost): Board {
     if (!o) return 'ok'
     const w = workflow(s, runId, finite(o.startTime) ? o.startTime : mtime)
     if (finite(o.startTime)) w.startedAt = o.startTime
-    const name = keep(o.workflowName, NAME_MAX)
+    const name = keep(o.workflowName, LONGEST_NAME)
     if (name !== null) w.name = name
     const summary = keep(o.summary, SUMMARY_MAX)
     if (summary !== null) w.summary = summary
@@ -1463,7 +1463,7 @@ export function openBoard(host: BoardHost): Board {
     const runsTime = dirTime(runsDir)
     if (runsTime !== null && runsTime !== s.runsSeen) {
       s.runsSeen = runsTime
-      for (const name of listDir(runsDir) ?? []) {
+      for (const name of readFolder(runsDir) ?? []) {
         if (!isRunId(name)) continue
         const t = dirTime(path.join(runsDir, name))
         if (t === null) continue
@@ -1491,7 +1491,7 @@ export function openBoard(host: BoardHost): Board {
     if (sumTime !== null && sumTime !== s.sumSeen) {
       s.sumSeen = sumTime
       let ok = true
-      for (const name of listDir(wh.sum) ?? []) {
+      for (const name of readFolder(wh.sum) ?? []) {
         const m = /^(.+)\.json$/.exec(name)
         if (!m || !isRunId(m[1])) continue
         const p = path.join(wh.sum, name)
@@ -1548,7 +1548,7 @@ export function openBoard(host: BoardHost): Board {
     const apiError = a.lastWord === 'apiError'
     const threshold = wh.blocked ? QUIET_BLOCKED_MS : apiError ? QUIET_API_ERROR_MS : wh.live ? QUIET_LIVE_MS : QUIET_ENDED_MS
     if (!gone && still < threshold) return
-    if (!gone && !wh.blocked && !apiError && a.lastCheckAt !== null && t - a.lastCheckAt < RECHECK_MS) return
+    if (!gone && !wh.blocked && !apiError && a.lastCheckAt !== null && t - a.lastCheckAt < RETEST_MS) return
     a.lastCheckAt = t
     if (a.lastWord === null && a.file !== null) readTail(s, wh, a)
     const cutOff = wh.blocked || a.lastWord === 'apiError'
@@ -1568,7 +1568,7 @@ export function openBoard(host: BoardHost): Board {
       : wh.blocked ? 'its session is blocked'
       : 'its file went quiet'
     endAgent(s, a, status, ft ?? a.lastActivityAt, false)
-    logOnce(`quiet|${s.id}|${a.id}|${why}`, `agent ended ${status}: ${why}:`, a.id, 'in', s.id, `(last write ${Math.round(still / MIN)} min ago)`)
+    logOnce(`quiet|${s.id}|${a.id}|${why}`, `agent ended ${status}: ${why}:`, a.id, 'in', s.id, `(last write ${Math.round(still / ONE_MINUTE)} min ago)`)
   }
 
   /** Change 3: the task ids of the session's commands the shells piece has `in_flight`. */
@@ -1620,7 +1620,7 @@ export function openBoard(host: BoardHost): Board {
     return isAgentId(id)
   }
 
-  function applyLinks(sessionId: string, links: AgentLink[], quietly = false): void {
+  function applyLinks(sessionId: string, links: WorkerLink[], quietly = false): void {
     if (typeof sessionId !== 'string' || !Array.isArray(links) || links.length === 0) return
     const s = session(sessionId)
     withQuiet(quietly === true, () => {
@@ -1890,7 +1890,7 @@ export function openBoard(host: BoardHost): Board {
       if (typeof id !== 'string') continue
       try {
         const going = sess.state === 'working' || sess.state === 'needs_you' || sess.state === 'starting'
-        const recent = finite(sess.lastActivityAt) && t - sess.lastActivityAt < RECENT_MS
+        const recent = finite(sess.lastActivityAt) && t - sess.lastActivityAt < FRESH_SPAN_MS
         if (!going && !recent && !backgroundRunning(id) && !(host.shells.running(id) > 0)) continue
         const s = session(id)
         const wh = where(s)
@@ -1903,7 +1903,7 @@ export function openBoard(host: BoardHost): Board {
     }
   }
 
-  function listAgents(sessionId: string): { workers: Agent[]; pipelines: Workflow[]; processes: ReturnType<BoardHost['shells']['list']> } {
+  function listAgents(sessionId: string): { workers: Worker[]; pipelines: Pipeline[]; processes: ReturnType<BoardHost['shells']['list']> } {
     let sess: LiveSession | undefined
     try {
       sess = host.getSession(sessionId)
@@ -1975,7 +1975,7 @@ export function openBoard(host: BoardHost): Board {
     return a.label ?? a.type ?? null
   }
 
-  function agentOnBoard(sessionId: string, agentId: string): { workflowId: string | null; status: AgentStatus; startedAt: number } | null {
+  function agentOnBoard(sessionId: string, agentId: string): { workflowId: string | null; status: WorkerStatus; startedAt: number } | null {
     const a = sessions.get(sessionId)?.agents.get(agentId)
     return a ? { workflowId: a.workflowId, status: a.status, startedAt: a.startedAt } : null
   }

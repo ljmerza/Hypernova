@@ -122,7 +122,7 @@ export function publicBase(req: IncomingMessage, fallbackPort: number): string {
 }
 
 /** One request as a route sees it. */
-export type Call = {
+export type Exchange = {
   req: IncomingMessage
   res: ServerResponse
   url: URL                 // the request's URL parsed against a dummy origin (only path and query matter)
@@ -136,4 +136,4 @@ export type Call = {
 }
 
 /** A route piece: answers the call and resolves true, or resolves false when the call isn't its own. Refusals are thrown. */
-export type Route = (call: Call) => Promise<boolean>
+export type Route = (call: Exchange) => Promise<boolean>

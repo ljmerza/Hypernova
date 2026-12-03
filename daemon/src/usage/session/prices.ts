@@ -1,18 +1,18 @@
 /** Pure: the model table, context windows and list-price cost of one API call. */
-import type { ModelInfo, Price } from './contract.ts'
+import type { ModelInfo, Cost } from './contract.ts'
 
-export type { ModelInfo, Price }
+export type { ModelInfo, Cost as Price }
 
 const SEARCH = 0.01
 
-function price(input: number, output: number, write5m: number, write1h: number, read: number): Price {
+function price(input: number, output: number, write5m: number, write1h: number, read: number): Cost {
   return { input, output, write5m, write1h, read, search: SEARCH }
 }
 
-type Row = { key: string; info: ModelInfo; re: RegExp }
+type PriceRule = { key: string; info: ModelInfo; re: RegExp }
 
 /** A null price: the model's name and window are known, its prices aren't. */
-const RAW: Array<[string, string, Price | null, number]> = [
+const RAW: Array<[string, string, Cost | null, number]> = [
   ['opus-5-5', 'Opus 5.5', price(4, 20, 5, 8, 0.2), 1_000_000],
   ['opus-5', 'Opus 5', price(5, 25, 6.25, 10, 0.5), 1_000_000],
   ['opus-4-8', 'Opus 4.8', price(5, 25, 6.25, 10, 0.5), 1_000_000],
@@ -46,17 +46,17 @@ const RAW: Array<[string, string, Price | null, number]> = [
  * another digit. A bare major version (`opus-4`) additionally must not be followed by `-` and a
  * single digit (a minor version), so `claude-opus-4-20250514` is Opus 4 but `claude-opus-4-9` is not.
  */
-const ROWS: Row[] = RAW.map(([key, name, p, window]) => {
+const ROWS: PriceRule[] = RAW.map(([key, name, p, window]) => {
   const bareMajor = /^[a-z]+-\d+$/.test(key)
   const tail = bareMajor ? '(?!\\d)(?!-\\d(?!\\d))' : '(?!\\d)'
   return { key, info: { name, price: p, window }, re: new RegExp(`(?:^|[^a-z0-9])${key}${tail}`) }
 })
 
-export function modelInfo(model: string | null | undefined): ModelInfo | null {
+export function llmInfo(model: string | null | undefined): ModelInfo | null {
   if (typeof model !== 'string' || model === '') return null
   const id = model.toLowerCase()
   if (!id.includes('claude') && !/^(?:opus|sonnet|haiku|fable|mythos)/.test(id)) return null
-  let best: Row | null = null
+  let best: PriceRule | null = null
   for (const row of ROWS) {
     if (best && row.key.length <= best.key.length) continue
     if (row.re.test(id)) best = row
@@ -67,8 +67,8 @@ export function modelInfo(model: string | null | undefined): ModelInfo | null {
 const DEFAULT_WINDOW = 200_000
 const BIG_WINDOW = 1_000_000
 
-export function contextWindow(model: string | null, used: number, asked: string | null): number {
-  const usual = modelInfo(model)?.window ?? DEFAULT_WINDOW
+export function contextSize(model: string | null, used: number, asked: string | null): number {
+  const usual = llmInfo(model)?.window ?? DEFAULT_WINDOW
   const big = /\[1m\]/i.test(asked ?? '') || /\[1m\]/i.test(model ?? '')
   if (big || used > usual) return Math.max(BIG_WINDOW, usual)
   return usual
@@ -83,8 +83,8 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
-export function callCost(model: string | null, usage: Record<string, any>): number | null {
-  const p = modelInfo(model)?.price
+export function turnCost(model: string | null, usage: Record<string, any>): number | null {
+  const p = llmInfo(model)?.price
   if (!p) return null
   const u: Record<string, unknown> = isObject(usage) ? usage : {}
   const input = count(u.input_tokens)

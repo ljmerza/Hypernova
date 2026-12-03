@@ -45,11 +45,11 @@ export const TERMINAL_COMMANDS = freeze([
   'upgrade', 'usage', 'usage-credits', 'web-setup', 'wellbeing', 'workflows',
 ])
 
-const LOCAL = new Set(LOCAL_COMMANDS)
+const IN_CLI = new Set(LOCAL_COMMANDS)
 const IMMEDIATE = new Set(IMMEDIATE_COMMANDS)
 const RUNS_NOW = new Set(RUNS_NOW_COMMANDS)
 const TAKES_NO_WORDS = new Set(TAKES_NO_WORDS_COMMANDS)
-const HIDDEN = new Set(HIDDEN_COMMANDS)
+const UNLISTED = new Set(HIDDEN_COMMANDS)
 const TERMINAL = new Set(TERMINAL_COMMANDS)
 
 /** `/`, a command name (a lower-case letter, then word characters and `-`), then whitespace or the end. */
@@ -60,8 +60,8 @@ const LEADING_WORD = /^\s*\/([^\s/]+)(?=\s|$)/
 const COMMAND_WITH_WORDS = /^\/([a-z][\w-]*)\s+(\S[\s\S]*)$/
 
 /** True when `name` (without its `/`) is one of Claude Code's local commands. Exact match only. */
-export function isBuiltinCommand(name: string): boolean {
-  return LOCAL.has(name)
+export function isBuiltinShortcut(name: string): boolean {
+  return IN_CLI.has(name)
 }
 
 /** True when the text starts (after leading whitespace) with a command Claude Code runs at once. */
@@ -85,7 +85,7 @@ export function splitCommand(text: string): { command: string; words: string } |
 
 /** Used by the "/" list: a built-in command that a phone shouldn't be offered. */
 export function isHiddenCommand(name: string): boolean {
-  return HIDDEN.has(name)
+  return UNLISTED.has(name)
 }
 
 /** Used by the "/" list: a built-in command that opens a screen of its own in the terminal. */

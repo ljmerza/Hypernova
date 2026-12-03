@@ -38,12 +38,12 @@ export function parseStatusOutput(out: string): StatusResult | null {
   }
 }
 
-function screenLines(screen: string): string[] {
+function screenRows(screen: string): string[] {
   return screen.split('\n').map((l) => (l.endsWith('\r') ? l.slice(0, -1) : l))
 }
 
 export function findSignInPage(screen: string, cols: number): { url: string; atLineEnd: boolean } | null {
-  const lines = screenLines(screen)
+  const lines = screenRows(screen)
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     const m = LINK.exec(line)
@@ -108,14 +108,14 @@ export function answerBelowPrompt(screen: string, live: boolean = false): string
   const at = screen.lastIndexOf(PROMPT)
   if (at < 0) return null
   const nl = screen.indexOf('\n', at)
-  const promptLine = screenLines(nl < 0 ? screen.slice(at) : screen.slice(at, nl))[0]
+  const promptLine = screenRows(nl < 0 ? screen.slice(at) : screen.slice(at, nl))[0]
   const lines: string[] = []
   const gt = promptLine.indexOf('>', PROMPT.length)
   if (gt >= 0) {
     const own = promptLine.slice(gt + 1).trim()
     if (/\s/.test(own)) lines.push(own) // a code has no whitespace; an answer is a sentence
   }
-  if (nl >= 0) lines.push(...screenLines(screen.slice(nl + 1)).map((l) => l.trim()))
+  if (nl >= 0) lines.push(...screenRows(screen.slice(nl + 1)).map((l) => l.trim()))
   const kept = lines.filter((l) => l !== '' && !NOT_ACCEPTED.test(l) && !PROGRESS.test(l) && (!live || /\s/.test(l)))
   return kept.length ? kept.join('\n') : null
 }

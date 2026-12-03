@@ -26,13 +26,13 @@ process.env.CLAUDE_BIN = fakeClaude
 
 const { api: API } = await usePorts()
 
-const { approvalOf, claudeList, configHash, folderId, HOME_FOLDER, maskArgs, maskUrl, MASK, restoreArgs, setupOf } = await import('../src/mcp-view.ts')
+const { approvalOf, claudeServers: claudeList, configHash, folderId, HOME_FOLDER, maskArgs, maskUrl, MASK, restoreArgs, setupOf } = await import('../src/mcp-view.ts')
 const { useProbe, forgetLive } = await import('../src/mcp-probe.ts')
 const { expandVars, talkTo, TalkFailed } = await import('../src/mcp-client.ts')
 const { factsOf } = await import('../src/mcp-tools.ts')
 const { forgetTools } = await import('../src/mcp-routes.ts')
-const { startServers } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'mcp-view-test-device-token-0123456789abcdef'
 addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })

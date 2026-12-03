@@ -2,32 +2,32 @@
 
 import { execFile } from 'node:child_process'
 import type {
-  Battery,
+  Power,
   BatteryClock,
   BatteryHost,
-  BatteryRead,
+  PowerRead,
   BatteryReader,
-  BatteryTimes,
-  Estimate,
+  PowerTimes,
+  Forecast,
 } from './contract.ts'
 
 export type {
-  Battery,
+  Power as Battery,
   BatteryClock,
   BatteryHost,
   BatteryMessage,
-  BatteryRead,
+  PowerRead as BatteryRead,
   BatteryReader,
-  BatteryTimes,
-  Estimate,
+  PowerTimes as BatteryTimes,
+  Forecast as Estimate,
 } from './contract.ts'
 
 /** pmset's own estimate caps here (20 hours): at or over it, it's no estimate. */
-const PMSET_CAP_MIN = 20 * 60
+const PMSET_CEILING_MIN = 20 * 60
 /** The battery's "no estimate". */
 const NO_ESTIMATE = 65535
 /** The battery's own estimate is steadied over this long. */
-const STEADY_MS = 5 * 60_000
+const STABLE_MS = 5 * 60_000
 const READ_EVERY_MS = 60_000
 const LOOK_EVERY_MS = 10_000
 const RUN_TIMEOUT_MS = 5_000
@@ -35,7 +35,7 @@ const RUN_MAX_BUFFER = 256 * 1024
 
 // ---- Parsing ----
 
-export function parsePmset(out: string, times: BatteryTimes | null = null): Battery | null {
+export function readPmset(out: string, times: PowerTimes | null = null): Power | null {
   const lines = out.split(/\r?\n/)
   const line = lines.find(l => l.includes('InternalBattery'))
   if (line === undefined) return null
@@ -63,14 +63,14 @@ export function parsePmset(out: string, times: BatteryTimes | null = null): Batt
       const r = /(\d+):(\d{2})\s*remaining/i.exec(rest)
       if (r) {
         const m = Number(r[1]) * 60 + Number(r[2])
-        if (m > 0 && m < PMSET_CAP_MIN) minutesLeft = m
+        if (m > 0 && m < PMSET_CEILING_MIN) minutesLeft = m
       }
     }
   }
   return { charge: percent, plugged: charging, onMains: onAC, runtimeLeft: minutesLeft }
 }
 
-export function parseIoreg(out: string): BatteryTimes | null {
+export function readIoreg(out: string): PowerTimes | null {
   let toEmpty: number | null = null
   let toFull: number | null = null
   let found = false
@@ -86,7 +86,7 @@ export function parseIoreg(out: string): BatteryTimes | null {
   return found ? { toEmpty, toFull } : null
 }
 
-export function batteryNews(prev: Battery | null, next: Battery | null): boolean {
+export function powerNews(prev: Power | null, next: Power | null): boolean {
   if (prev === null || next === null) return prev !== next
   return (
     Math.abs(next.charge - prev.charge) >= 1 ||
@@ -101,7 +101,7 @@ function toGo(e: { charging: boolean; percent: number }): number {
   return e.charging ? 100 - e.percent : e.percent
 }
 
-export function steadyMinutes(recent: Estimate[]): number | null {
+export function stableMinutes(recent: Forecast[]): number | null {
   if (recent.length === 0) return null
   const newest = recent[recent.length - 1]!
   const going = recent.filter(e => toGo(e) > 0 && e.minutes > 0)
@@ -135,35 +135,35 @@ export function openBattery(host: BatteryHost, clock: BatteryClock = {}): Batter
   const pmsetPath = host.pmsetPath ?? '/usr/bin/pmset'
   const ioregPath = host.ioregPath ?? '/usr/sbin/ioreg'
 
-  let current: Battery | null = null
-  let kept: Estimate[] = []
+  let current: Power | null = null
+  let kept: Forecast[] = []
   let reading = false
   let lastRead: number | null = null
   let started = false
   let dead = false
   let timer: unknown = null
 
-  function steadyBattery(b: Battery | null, fromBattery: boolean, at: number): Battery | null {
+  function steadyBattery(b: Power | null, fromBattery: boolean, at: number): Power | null {
     if (b === null || b.runtimeLeft === null || !fromBattery) {
       kept = []
       return b
     }
-    kept = kept.filter(e => e.charging === b.plugged && e.at <= at && at - e.at < STEADY_MS)
+    kept = kept.filter(e => e.charging === b.plugged && e.at <= at && at - e.at < STABLE_MS)
     kept.push({ at, charging: b.plugged, percent: b.charge, minutes: b.runtimeLeft })
-    return { ...b, runtimeLeft: steadyMinutes(kept) }
+    return { ...b, runtimeLeft: stableMinutes(kept) }
   }
 
-  function getBattery(): Battery | null {
+  function getBattery(): Power | null {
     return current
   }
 
-  function noteBattery(next: Battery | null): void {
+  function noteBattery(next: Power | null): void {
     const prev = current
     current = next
-    if (batteryNews(prev, next)) host.broadcast({ topic: 'power.changed', power: next })
+    if (powerNews(prev, next)) host.broadcast({ topic: 'power.changed', power: next })
   }
 
-  async function runPrograms(): Promise<BatteryRead> {
+  async function runPrograms(): Promise<PowerRead> {
     const [p, i] = await Promise.allSettled([
       run(pmsetPath, ['-g', 'batt']),
       run(ioregPath, ['-rn', 'AppleSmartBattery']),
@@ -180,12 +180,12 @@ export function openBattery(host: BatteryHost, clock: BatteryClock = {}): Batter
     timer = null
   }
 
-  async function readBattery(read: () => Promise<BatteryRead> = runPrograms): Promise<void> {
+  async function readBattery(read: () => Promise<PowerRead> = runPrograms): Promise<void> {
     if (reading) return
     reading = true
     lastRead = now()
     try {
-      let got: BatteryRead
+      let got: PowerRead
       try {
         got = await read()
       } catch (e) {
@@ -196,8 +196,8 @@ export function openBattery(host: BatteryHost, clock: BatteryClock = {}): Batter
         return
       }
       if (got.pmset === null) return
-      const times = got.ioreg === null ? null : parseIoreg(got.ioreg)
-      noteBattery(steadyBattery(parsePmset(got.pmset, times), times !== null, now()))
+      const times = got.ioreg === null ? null : readIoreg(got.ioreg)
+      noteBattery(steadyBattery(readPmset(got.pmset, times), times !== null, now()))
     } finally {
       reading = false
     }

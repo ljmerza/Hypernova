@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { world, A1, A2, RUN, T0, SEC, MIN, workflowLink, launch, writeJson, writeLines, metaFile, agentFile, said, answered, subagentStopLine } from './host.ts'
+import { world, A1, A2, RUN, T0, SEC, MIN, workflowLink, launch, storeJson, writeLines, metaFile, workerTranscript, said, answered, subagentStopLine } from './host.ts'
 
 test('task_started: an agent (with its parent); a workflow or shell type ignored; an unsafe id ignored', () => {
   const w = world()
@@ -43,7 +43,7 @@ test('task_progress: tokens, tool count, activity held back 1.5 s after a hook',
     assert.equal(a.callCount, 3)
     assert.equal(a.busyWith, 'Reading parser.ts')
     assert.equal(a.recentTime, T0 + 5 * SEC)
-    writeJson(metaFile(w, 'S1', A1), { description: 'x' }, T0)
+    storeJson(metaFile(w, 'S1', A1), { description: 'x' }, T0)
     w.clock.now = T0 + 10 * SEC
     w.board.hookActivity('S1', A1, 'Explore', 'Bash', 'make')
     w.clock.now = T0 + 11 * SEC
@@ -81,7 +81,7 @@ test('task_updated: an agent, a workflow, a command; done while waiting not endi
 
     // done while it waits on its own command: not ended.
     launch(w, 'S1', A2, 'toolu_2')
-    writeLines(agentFile(w, 'S1', A2), [
+    writeLines(workerTranscript(w, 'S1', A2), [
       said({ ts: T0, tools: [{ id: 'c', name: 'Bash', input: { command: 'sleep 99', run_in_background: true } }] }),
       answered({ ts: T0 + 100, toolUseId: 'c', result: { backgroundTaskId: 'b2' } }),
       said({ ts: T0 + SEC, text: 'Waiting.', stop: 'end_turn' }),

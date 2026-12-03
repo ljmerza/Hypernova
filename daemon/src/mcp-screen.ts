@@ -31,7 +31,7 @@ export type McpToolsScreen = { tools: McpToolLine[]; total: number | null; moreB
 const GLYPHS: Record<string, McpRowStatus> = { '✔': 'connected', '✘': 'failed', '⚠': 'needs-auth', '…': 'pending', '◯': 'disabled' }
 const ROW = /^\s*(❯\s+)?([✔✘⚠…◯])\s+(\S.*?)\s*$/u
 const SECTION = /^\s*(Active agent|Agent|Built-in|Enterprise|Local|Managed|Project|User) MCPs\b/
-const SOURCES: Record<string, string> = { 'Active agent': 'agent', Agent: 'agent', 'Built-in': 'builtin', Enterprise: 'managed', Local: 'local', Managed: 'managed', Project: 'project', User: 'user' }
+const ORIGIN_KINDS: Record<string, string> = { 'Active agent': 'agent', Agent: 'agent', 'Built-in': 'builtin', Enterprise: 'managed', Local: 'local', Managed: 'managed', Project: 'project', User: 'user' }
 const CUT = '…'
 const moreOf = (line: string, arrow: '↓' | '↑') => {
   const m = new RegExp(`^\\s*${arrow}\\s*(\\d+) more\\s*$`).exec(line)
@@ -71,7 +71,7 @@ export function readMcpList(text: string): McpListScreen | null {
     }
     const section = SECTION.exec(line)
     if (section) {
-      source = SOURCES[section[1]!] ?? 'unknown'
+      source = ORIGIN_KINDS[section[1]!] ?? 'unknown'
       continue
     }
     moreBelow = moreOf(line, '↓') || moreBelow

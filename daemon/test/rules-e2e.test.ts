@@ -7,9 +7,9 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir, sleep } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 clearAgentEnv()
 
@@ -25,7 +25,7 @@ mkdirSync(CWD, { recursive: true })
 mkdirSync(CLAUDE, { recursive: true })
 const SETTINGS = join(CLAUDE, 'settings.json')
 
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const { judgeRule } = await import('../src/rule-text.ts')
 const { changeRule } = await import('../src/agent-rules.ts')
 

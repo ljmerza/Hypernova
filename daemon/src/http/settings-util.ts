@@ -36,7 +36,7 @@ export function within<T>(start: () => Promise<T> | T, ms: number): Promise<T | 
 const DEFAULT_PORTS: Record<string, string> = { 'http:': '80', 'https:': '443', 'ws:': '80', 'wss:': '443' }
 
 /** `host:port` of an address, the host lower-cased and the port made explicit; null when it isn't an address. */
-export function hostKey(address: string): string | null {
+export function hostOnly(address: string): string | null {
   let u: URL
   try {
     u = new URL(address)
@@ -52,8 +52,8 @@ export function hostKey(address: string): string | null {
 
 /** The two addresses name the same host and port (case aside). Anything unreadable is never the same. */
 export function sameHost(a: string, b: string): boolean {
-  const ka = hostKey(a)
-  const kb = hostKey(b)
+  const ka = hostOnly(a)
+  const kb = hostOnly(b)
   return ka !== null && kb !== null && ka === kb
 }
 

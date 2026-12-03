@@ -8,7 +8,7 @@ const note = (id: string) => `<task-notification><task-id>${id}</task-id><tool-u
 
 // Every kind of per-state memory: latest time, when the person last asked, the first command's title,
 // queue ids, dequeues, token counts, notifications, workflow scripts, inherited lines and rewinds.
-function transcript(tag: string): any[] {
+function seedLog(tag: string): any[] {
   return [
     user(`${tag}c`, 'p0', 1, '<command-name>/init</command-name>'),
     qop('enqueue', 2, `queued ${tag}`),
@@ -43,15 +43,15 @@ function snapshot(r: TranscriptReader, st: TranscriptState) {
 test('two states through one reader, interleaved, each the same as read alone', () => {
   const alone = makeReader()
   const A = alone.r.openState()
-  for (const l of transcript('A')) alone.r.readLine(A, l)
+  for (const l of seedLog('A')) alone.r.readLine(A, l)
   const B = alone.r.openState()
-  for (const l of transcript('B')) alone.r.readLine(B, l)
+  for (const l of seedLog('B')) alone.r.readLine(B, l)
 
   const { r } = makeReader()
   const a = r.openState()
   const b = r.openState()
-  const la = transcript('A')
-  const lb = transcript('B')
+  const la = seedLog('A')
+  const lb = seedLog('B')
   // B starts first and they alternate
   for (let i = 0; i < Math.max(la.length, lb.length); i++) {
     if (lb[i]) r.readLine(b, lb[i])

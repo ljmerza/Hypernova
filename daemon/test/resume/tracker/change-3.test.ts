@@ -1,10 +1,10 @@
 // Change 3: the names clients see. Expectations are written out here, not read from anywhere.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Entry, SessionFacts } from '../../../src/resume/contract.ts'
-import { addSession, block, entry, fakeTerm, HOUR, makeHost, MIN, open, rec, rejects, SEC, SUB, T0 } from './helpers.ts'
+import type { Stoppage, SessionFacts } from '../../../src/resume/contract.ts'
+import { addSession, block, entry, fakeTty, HOUR, makeHost, MIN, open, rec, rejects, SEC, SUB, T0 } from './helpers.ts'
 
-function one(t: Parameters<typeof makeHost>[0], e: Entry | null, s: Partial<SessionFacts> = {}) {
+function one(t: Parameters<typeof makeHost>[0], e: Stoppage | null, s: Partial<SessionFacts> = {}) {
   const h = makeHost(t, { stored: e ? [e] : [] })
   const session = addSession(h, { id: 's1', ...s })
   const tr = open(h)
@@ -83,7 +83,7 @@ test('change 3: each kind word', (t) => {
 })
 
 test('change 3: each state, who and why word, in resumeFor and in pickUp', (t) => {
-  const states: [Entry['state'], string][] = [
+  const states: [Stoppage['state'], string][] = [
     ['armed', 'scheduled'],
     ['off', 'inactive'],
     ['ready', 'due'],
@@ -93,7 +93,7 @@ test('change 3: each state, who and why word, in resumeFor and in pickUp', (t) =
     assert.equal(tr.resumeFor('s1')!.condition, condition, state)
     assert.equal(tr.blockForClients(session)!.pickUp!.condition, condition, state)
   }
-  const whos: [Entry['by'], string][] = [
+  const whos: [Stoppage['by'], string][] = [
     ['claude', 'claude'],
     ['hypernova', 'this_app'],
   ]
@@ -102,7 +102,7 @@ test('change 3: each state, who and why word, in resumeFor and in pickUp', (t) =
     assert.equal(tr.resumeFor('s1')!.actor, actor, by)
     assert.equal(tr.blockForClients(session)!.pickUp!.actor, actor, by)
   }
-  const whys: [NonNullable<Entry['why']>, string][] = [
+  const whys: [NonNullable<Stoppage['why']>, string][] = [
     ['cancelled', 'called_off'],
     ['setting', 'preference'],
     ['far', 'way_off'],
@@ -133,10 +133,10 @@ test('change 3: each renamed code where it is thrown (statuses and words unchang
   const claudeOff = () => entry({ sid: 's1', by: 'claude', noticed: true, state: 'off', resetsAt: T0 + HOUR, at: T0 + HOUR })
   {
     const { h, tr } = one(t, claudeOff(), { state: 'working' })
-    await rejects(tr.setAutoContinue('s1', true, fakeTerm()), 409, 'cap_not_hit', 'Claude is working again: the limit is over.')
+    await rejects(tr.setAutoContinue('s1', true, fakeTty()), 409, 'cap_not_hit', 'Claude is working again: the limit is over.')
     h.sessions.get('s1')!.state = 'idle'
     h.approvals.add('s1')
-    await rejects(tr.setAutoContinue('s1', true, fakeTerm()), 409, 'permit_open', 'Claude is waiting for your answer above. Answer it first.')
+    await rejects(tr.setAutoContinue('s1', true, fakeTty()), 409, 'permit_open', 'Claude is waiting for your answer above. Answer it first.')
   }
   {
     // the session's term disappears between the view and the terminal lookup (see switch.test.ts)
@@ -149,17 +149,17 @@ test('change 3: each renamed code where it is thrown (statuses and words unchang
   {
     // one at a time: the second switch while the first runs
     const { tr } = one(t, claudeOff())
-    const first = fakeTerm()
+    const first = fakeTty()
     let release!: () => void
     const gate = new Promise<void>((r) => { release = r })
     first.sleep = () => gate
     const p = tr.setAutoContinue('s1', true, first)
     await new Promise((r) => setImmediate(r))
-    await rejects(tr.setAutoContinue('s1', true, fakeTerm()), 409, 'dialog_open', 'The terminal is still being changed. Try again in a moment.')
+    await rejects(tr.setAutoContinue('s1', true, fakeTty()), 409, 'dialog_open', 'The terminal is still being changed. Try again in a moment.')
     release()
     await p.catch(() => undefined)
   }
-  const failures: [string, (ft: ReturnType<typeof fakeTerm>) => void, string, string, unknown][] = [
+  const failures: [string, (ft: ReturnType<typeof fakeTty>) => void, string, string, unknown][] = [
     ['working', (ft) => { ft.busy = true }, 'cap_not_hit', 'Claude is working again: the limit is over.', undefined],
     ['waiting', (ft) => { ft.menu = { title: 'Allow this?', options: ['Yes'] } }, 'dialog_open', 'Claude is showing something in the terminal. Open it to answer.', undefined],
     ['typing', (ft) => { ft.box = 'half' }, 'unsent_text', 'There’s unsent text in the terminal. Open it to finish.', { pending: 'half' }],
@@ -169,7 +169,7 @@ test('change 3: each renamed code where it is thrown (statuses and words unchang
   ]
   for (const [name, setup, code, words, extra] of failures) {
     const { h, tr } = one(t, claudeOff())
-    const ft = fakeTerm()
+    const ft = fakeTty()
     setup(ft)
     await rejects(tr.setAutoContinue('s1', true, ft), 409, code, words, extra)
     // the log keeps the switch's own result word

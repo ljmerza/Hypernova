@@ -3,7 +3,7 @@
 import { closeSync, lstatSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { MB, openRegular, readAt } from './files.ts'
+import { MB, openRegular, bytesAt } from './files.ts'
 
 export const WATCH_EVERY_MS = 300
 export const WATCH_MAX_LOOKS = 6000
@@ -24,7 +24,7 @@ export type WatchPorts = {
 export type Taken = Set<string>
 
 // Candidate output files for a session, oldest born first, not yet taken, born no earlier than `since`.
-function candidates(tasksDir: string, sessionId: string, since: number, taken: Taken): string[] {
+function possibleFiles(tasksDir: string, sessionId: string, since: number, taken: Taken): string[] {
   const found: { path: string; birth: number }[] = []
   let folders: string[]
   try {
@@ -92,7 +92,7 @@ export function watchOutput(sessionId: string, ports: WatchPorts, taken: Taken, 
     try {
       if (!ports.running() || looks > WATCH_MAX_LOOKS) return stop()
       if (fd === null) {
-        for (const p of candidates(ports.tasksDir(), sessionId, startedAt - BORN_BEFORE_MS, taken)) {
+        for (const p of possibleFiles(ports.tasksDir(), sessionId, startedAt - BORN_BEFORE_MS, taken)) {
           let file: ReturnType<typeof openRegular> = null
           try {
             file = openRegular(p, true)
@@ -108,7 +108,7 @@ export function watchOutput(sessionId: string, ports: WatchPorts, taken: Taken, 
         }
       }
       if (fd !== null) {
-        const chunk = readAt(fd, pos, LOOK_MAX)
+        const chunk = bytesAt(fd, pos, LOOK_MAX)
         if (chunk.length) {
           pos += chunk.length
           text = ports.keepEnd(text + decoder.write(chunk))

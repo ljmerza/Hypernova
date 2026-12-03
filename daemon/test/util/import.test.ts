@@ -4,8 +4,8 @@ import { chmodSync, copyFileSync, mkdirSync, writeFileSync, statSync } from 'nod
 import { join } from 'node:path'
 import { withSandbox, NODE_DIR, WORK } from './helpers.ts'
 
-const CONSTS = `return { HOME: u.HOME, SUPPORT: u.SUPPORT, LOGS: u.LOGS, CLAUDE_DIR: u.CLAUDE_DIR, API_PORT: u.API_PORT,
-  LOCAL_PORT: u.LOCAL_PORT, PROTOCOL: u.PROTOCOL, LOG_MAX_BYTES: u.LOG_MAX_BYTES, VERSION: u.VERSION, PATH: process.env.PATH }`
+const CONSTS = `return { HOME: u.HOME, SUPPORT: u.STATE_DIR, LOGS: u.JOURNAL_DIR, CLAUDE_DIR: u.CLAUDE_DIR, API_PORT: u.LOOPBACK_PORT,
+  LOCAL_PORT: u.CLI_PORT, PROTOCOL: u.MCP_REVISION, LOG_MAX_BYTES: u.LOG_CAP_BYTES, VERSION: u.APP_RELEASE, PATH: process.env.PATH }`
 
 const mode = (p: string): number => statSync(p).mode & 0o777
 
@@ -107,14 +107,14 @@ test('VERSION: from the package file above the module folder', () =>
   withSandbox((s) => {
     const util = copied(s.root)
     writeFileSync(join(s.root, 'package.json'), JSON.stringify({ name: 'x', version: '3.4.5-rc.1' }))
-    assert.equal(s.run('return u.VERSION', { util }), '3.4.5-rc.1')
+    assert.equal(s.run('return u.APP_RELEASE', { util }), '3.4.5-rc.1')
   }))
 
 test("VERSION: '0.0.0' when the package file is missing, not JSON, or its version is absent, empty or not a string", () =>
   withSandbox((s) => {
     const util = copied(s.root)
     const pkg = join(s.root, 'package.json')
-    assert.equal(s.run('return u.VERSION', { util }), '0.0.0', 'missing')
+    assert.equal(s.run('return u.APP_RELEASE', { util }), '0.0.0', 'missing')
     for (const [what, content] of [
       ['not JSON', '{ nope'],
       ['no version', '{"name":"x"}'],
@@ -123,6 +123,6 @@ test("VERSION: '0.0.0' when the package file is missing, not JSON, or its versio
       ['null JSON', 'null'],
     ] as const) {
       writeFileSync(pkg, content)
-      assert.equal(s.run('return u.VERSION', { util }), '0.0.0', what)
+      assert.equal(s.run('return u.APP_RELEASE', { util }), '0.0.0', what)
     }
   }))

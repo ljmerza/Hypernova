@@ -25,9 +25,9 @@ throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: join(scratch, 'claude'), CLAUDE_BIN: 
 const { api: API } = await usePorts()
 
 const hub = await import('../src/hub.ts')
-const { addDevice } = await import('../src/store.ts')
-const { createSharedSession, scanTerms, termOf, watchMenus } = await import('../src/terms.ts')
-const { startServers } = await import('../src/http.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
+const { createSharedChat: createSharedSession, scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const PHONE = 'test-device-token-menu-answer-in-process-0123456'
 addPhone(addDevice, PHONE, { name: 'Phone', model: 'P' })
 
@@ -62,7 +62,7 @@ before(async () => {
   timers.push(setInterval(scanTerms, 300), setInterval(watchMenus, 200))
   scenario({ screen: 'box' })
   id = createSharedSession({ cwd: proj, permissionMode: 'default' })
-  await until('its terminal on the session', () => !!hub.getSession(id)?.tty && !!termOf(id))
+  await until('its terminal on the session', () => !!hub.getChat(id)?.tty && !!termOf(id))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { groupedHex, openPairing } from '../../src/http/pairing.ts'
+import { spacedHex, openPairing } from '../../src/http/pairing.ts'
 import { fakeHost } from './pairing-host.ts'
 import type { FakeHost } from './pairing-host.ts'
 import { call } from './pairing-server.ts'
@@ -127,7 +127,7 @@ test('download page with an APK: version line, button, grouped checksum, warning
     assert.ok(r.text.includes('<h1>Get Hypernova for Android.</h1>'))
     assert.ok(r.text.includes('href="/download/android/Hypernova.apk" download="Hypernova.apk">Download the app</a>'))
     assert.ok(r.text.includes(`SHA-256 of the file<br>`))
-    assert.ok(r.text.includes(groupedHex(sha(bytes))))
+    assert.ok(r.text.includes(spacedHex(sha(bytes))))
     assert.ok(r.text.includes('Opened over your own Wi‑Fi, your browser can\'t vouch for this page (the computer\'s certificate is its own), so the checksum above must be the one shown next to the code on your computer. If it isn\'t, don\'t install.'))
     assert.ok(r.text.includes('#E8B341') && r.text.includes('max-width: 440px'))
     assert.ok(r.text.includes('<li>Tap <b>Download the app</b>. If your browser asks whether to keep the file, keep it.</li>'))

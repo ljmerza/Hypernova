@@ -10,8 +10,8 @@
 // stays gone. Its own small module, so hub.ts and hooks.ts can both use it.
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { SUPPORT, readJson, trimText, writeJson } from './util.ts'
-import { maskSecrets, trimInput, type ToolEv } from './normalize.ts'
+import { STATE_DIR, loadJson, clipText, storeJson } from './util.ts'
+import { hideSecrets, clipInput, type ToolEv } from './normalize.ts'
 
 export type BlockedReason = 'auto_mode' | 'away'
 export type BlockedCall = {
@@ -28,7 +28,7 @@ export type BlockedCall = {
   at: number
   toolUseId: string | null
 }
-type Row = BlockedCall & { key: string; raw: string; toolUseIds: string[] }
+type HeldCall = BlockedCall & { key: string; raw: string; toolUseIds: string[] }
 
 /** A session keeps this many, newest first. */
 const MAX_ROWS = 20
@@ -37,12 +37,12 @@ const MAX_AGE_MS = 24 * 3600_000
 /** How long the owner's Allow & retry answers the same call's next approval by itself. */
 const GRANT_MS = 10 * 60_000
 
-const rows = new Map<string, Row[]>()
+const rows = new Map<string, HeldCall[]>()
 const grants = new Map<string, { key: string; until: number }[]>()
 const retrying = new Set<string>()
 
-const FILE = join(SUPPORT, 'blocked-settled.json')
-let settled: Record<string, number> = readJson<Record<string, number>>(FILE, {})
+const STORE_PATH = join(STATE_DIR, 'blocked-settled.json')
+let settled: Record<string, number> = loadJson<Record<string, number>>(STORE_PATH, {})
 if (!settled || typeof settled !== 'object' || Array.isArray(settled)) settled = {}
 
 let changed: (sessionId: string) => void = () => {}
@@ -71,7 +71,7 @@ function whyOf(text: string): string | null {
   const rest = p ? t.slice(p.length) : t
   const end = rest.indexOf(AUTO_END)
   const why = (end > 0 ? rest.slice(0, end) : rest.split('\n')[0]!).trim()
-  return why ? trimText(why, 200) : null
+  return why ? clipText(why, 200) : null
 }
 
 /** A tool result's text as a refusal this list keeps, or null. */
@@ -111,7 +111,7 @@ function targetOf(tool: string, input: Record<string, unknown>): string {
       try {
         json = JSON.stringify(i)
       } catch {}
-      return trimText(json === '{}' ? '' : json, 300) ?? ''
+      return clipText(json === '{}' ? '' : json, 300) ?? ''
     }
   }
 }
@@ -119,24 +119,24 @@ function targetOf(tool: string, input: Record<string, unknown>): string {
  * The same call, whichever sighting brought it: the tool and what it touches. The transcript's input
  * is cut for the wire at 2000 characters, the hook's isn't, so only the start counts.
  */
-const keyOf = (tool: string, input: Record<string, unknown>) => `${tool}\n${targetOf(tool, input).slice(0, 1500)}`
+const dedupKey = (tool: string, input: Record<string, unknown>) => `${tool}\n${targetOf(tool, input).slice(0, 1500)}`
 
 /** A string, or a string anywhere inside, with keys masked as titles mask them. */
 function masked(v: unknown): unknown {
-  if (typeof v === 'string') return maskSecrets(v)
+  if (typeof v === 'string') return hideSecrets(v)
   if (Array.isArray(v)) return v.map(masked)
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, masked(x)]))
   return v
 }
 function safeInput(input: Record<string, unknown>): Record<string, unknown> {
   try {
-    return masked(trimInput(input)) as Record<string, unknown>
+    return masked(clipInput(input)) as Record<string, unknown>
   } catch {
     return {}
   }
 }
 
-const view = (r: Row): BlockedCall => {
+const view = (r: HeldCall): BlockedCall => {
   const { key: _k, raw: _r, toolUseIds: _t, ...call } = r
   return call
 }
@@ -153,7 +153,7 @@ export function noteBlocked(sessionId: string, s: { tool: string; input: unknown
   if (Date.now() - at > MAX_AGE_MS) return
   const why = s.why ? whyOf(s.why) : null
   const list = rows.get(sessionId) ?? []
-  const key = keyOf(tool, input)
+  const key = dedupKey(tool, input)
   // Seen before: by its id (the hook and the transcript), or the same call refused again.
   const same = list.find((r) => (toolUseId && r.toolUseIds.includes(toolUseId)) || r.key === key)
   if (same) {
@@ -172,7 +172,7 @@ export function noteBlocked(sessionId: string, s: { tool: string; input: unknown
     return tell(sessionId)
   }
   const raw = targetOf(tool, input)
-  list.unshift({ id: randomUUID(), sessionId, tool, target: maskSecrets(trimText(raw, 2000) ?? ''), input: safeInput(input), reason: s.reason, why, at, toolUseId, key, raw, toolUseIds: toolUseId ? [toolUseId] : [] })
+  list.unshift({ id: randomUUID(), sessionId, tool, target: hideSecrets(clipText(raw, 2000) ?? ''), input: safeInput(input), reason: s.reason, why, at, toolUseId, key, raw, toolUseIds: toolUseId ? [toolUseId] : [] })
   list.sort((a, b) => b.at - a.at)
   rows.set(sessionId, list.slice(0, MAX_ROWS))
   tell(sessionId)
@@ -192,7 +192,7 @@ export function sawToolResult(sessionId: string, ev: ToolEv): void {
   }
   const list = rows.get(sessionId)
   if (!list?.length) return
-  const key = keyOf(ev.name, ev.input)
+  const key = dedupKey(ev.name, ev.input)
   const left = list.filter((r) => !(r.key === key && r.at <= end))
   if (left.length === list.length) return
   rows.set(sessionId, left)
@@ -219,7 +219,7 @@ const wireView = (c: BlockedCall): BlockedCallView => ({
 export const blockedWire = (sessionId: string): BlockedCallView[] => blockedList(sessionId).map(wireView)
 
 /** Off the list for good: a transcript read again doesn't bring it back. */
-function settle(sessionId: string, row: Row): void {
+function settle(sessionId: string, row: HeldCall): void {
   const list = rows.get(sessionId) ?? []
   rows.set(
     sessionId,
@@ -229,7 +229,7 @@ function settle(sessionId: string, row: Row): void {
   for (const id of row.toolUseIds) settled[id] = now
   // Older than any transcript sighting is let in: they can't come back anyway.
   for (const [id, at] of Object.entries(settled)) if (now - at > 2 * MAX_AGE_MS) delete settled[id]
-  writeJson(FILE, settled)
+  storeJson(STORE_PATH, settled)
   tell(sessionId)
 }
 
@@ -247,7 +247,7 @@ export function dismissBlocked(sessionId: string, id: string): boolean {
  * consent, so the call is named whole, as it was.
  */
 export function retryText(call: { tool: string; raw: string; reason: BlockedReason }): string {
-  const what = trimText(call.raw, 4000) || '(no input)'
+  const what = clipText(call.raw, 4000) || '(no input)'
   const head = call.reason === 'away' ? 'I’m back, and I approve the call you were waiting on.' : 'I approve this call that auto mode blocked.'
   return `${head} Run it again now, exactly as it was:\n\n${call.tool}: ${what}`
 }
@@ -289,7 +289,7 @@ export async function retryBlocked<T>(sessionId: string, id: string, send: (sess
 export function takeRetryGrant(sessionId: string, tool: string, input: unknown): boolean {
   const list = grants.get(sessionId)
   if (!list?.length) return false
-  const key = keyOf(tool, input && typeof input === 'object' ? (input as Record<string, unknown>) : {})
+  const key = dedupKey(tool, input && typeof input === 'object' ? (input as Record<string, unknown>) : {})
   const i = list.findIndex((g) => g.key === key && g.until > Date.now())
   if (i < 0) return false
   list.splice(i, 1)

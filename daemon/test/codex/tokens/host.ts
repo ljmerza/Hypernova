@@ -1,15 +1,15 @@
 // A stand-in host: records every call it is told, starts nothing, and has a
 // clock moved by hand.
-import type { TokenHost, Window } from '../../../src/codex/tokens.ts'
+import type { TokenHost, Bucket } from '../../../src/codex/tokens.ts'
 
-export type Call = { fn: string; args: unknown[] }
+export type Recorded = { fn: string; args: unknown[] }
 
 export type FakeHost = TokenHost & {
-  calls: Call[]
+  calls: Recorded[]
   clock: number
   turn: { inTurn: boolean; turnStart: number; lastEnd: number }
   cwds: Map<string, string>
-  windows: { fiveHour: Window | null; sevenDay: Window | null } | null
+  windows: { fiveHour: Bucket | null; sevenDay: Bucket | null } | null
   names: Map<string, string>
   /** Calls to the given host function, in order. */
   of(fn: string): unknown[][]
@@ -63,7 +63,7 @@ export function fakeHost(start = 1_000_000): FakeHost {
 }
 
 /** The host calls an update makes, without the plain reads. */
-export function effects(h: FakeHost): Call[] {
+export function effects(h: FakeHost): Recorded[] {
   const reads = new Set(['now', 'turnClock', 'cwdOf', 'limits', 'modelName'])
   return h.calls.filter((c) => !reads.has(c.fn))
 }

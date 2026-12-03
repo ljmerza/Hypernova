@@ -145,7 +145,7 @@ process.stderr.write('fake claude: unknown command\n')
 process.exit(2)
 `
 
-export type Fake = {
+export type Double = {
   path: string
   stateDir: string
   env: Record<string, string>
@@ -160,7 +160,7 @@ export type Fake = {
 }
 
 /** The fake program, in a folder of its own; `env` carries its state folder and a throwaway home. */
-export function makeFake(extraEnv: Record<string, string> = {}): Fake {
+export function makeFake(extraEnv: Record<string, string> = {}): Double {
   const bin = freshDir('bin')
   const stateDir = freshDir('fake-state')
   const home = freshDir('fake-home')

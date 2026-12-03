@@ -6,8 +6,8 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { WebSocketServer, WebSocket } from 'ws'
 
-export type Call = { method: string; params: any; ws: WebSocket; id?: number | string; at: number }
-export type Handler = (params: any, call: Call) => any
+export type Recorded = { method: string; params: any; ws: WebSocket; id?: number | string; at: number }
+export type RequestFn = (params: any, call: Recorded) => any
 export type FakeThread = {
   id: string
   empty: boolean
@@ -22,8 +22,8 @@ const tick = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export class FakeAppServer {
   dir: string
   socketPath: string
-  calls: Call[] = []
-  handlers: Record<string, Handler> = {}
+  calls: Recorded[] = []
+  handlers: Record<string, RequestFn> = {}
   answers = new Map<number | string, any>()
   threads = new Map<string, FakeThread>()
   autoPlay = true
@@ -35,7 +35,7 @@ export class FakeAppServer {
   #clients = new Set<WebSocket>()
   #nextRequest = 1000
   #nextTurn = 0
-  #waiters: { method: string; test?: (c: Call) => boolean; resolve: (c: Call) => void }[] = []
+  #waiters: { method: string; test?: (c: Recorded) => boolean; resolve: (c: Recorded) => void }[] = []
 
   private constructor() {
     this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake codex '))
@@ -66,7 +66,7 @@ export class FakeAppServer {
       let m: any
       try { m = JSON.parse(data.toString()) } catch { return }
       if (typeof m.method === 'string') {
-        const call: Call = { method: m.method, params: m.params, ws, id: m.id, at: Date.now() }
+        const call: Recorded = { method: m.method, params: m.params, ws, id: m.id, at: Date.now() }
         this.calls.push(call)
         for (const w of [...this.#waiters]) {
           if (w.method === call.method && (!w.test || w.test(call))) {
@@ -81,7 +81,7 @@ export class FakeAppServer {
     })
   }
 
-  async #answer(call: Call): Promise<void> {
+  async #answer(call: Recorded): Promise<void> {
     const h = this.handlers[call.method]
     let msg: object
     try {
@@ -95,7 +95,7 @@ export class FakeAppServer {
   }
 
   /** Waits for a call (one already made counts). */
-  waitFor(method: string, test?: (c: Call) => boolean, ms = 3000): Promise<Call> {
+  waitFor(method: string, test?: (c: Recorded) => boolean, ms = 3000): Promise<Recorded> {
     const done = this.calls.find((c) => c.method === method && (!test || test(c)))
     if (done) return Promise.resolve(done)
     return new Promise((resolve, reject) => {
@@ -103,18 +103,18 @@ export class FakeAppServer {
         this.#waiters.splice(this.#waiters.indexOf(w), 1)
         reject(new Error(`fake app-server: no ${method} within ${ms} ms`))
       }, ms)
-      const w = { method, test, resolve: (c: Call) => { clearTimeout(timer); resolve(c) } }
+      const w = { method, test, resolve: (c: Recorded) => { clearTimeout(timer); resolve(c) } }
       this.#waiters.push(w)
     })
   }
 
   /** Waits for the n-th call (1-based) of a method. */
-  waitForCount(method: string, n: number, ms = 3000): Promise<Call> {
+  waitForCount(method: string, n: number, ms = 3000): Promise<Recorded> {
     return this.waitFor(method, (c) => this.calls.filter((x) => x.method === method).indexOf(c) === n - 1, ms)
   }
 
   count(method: string): number { return this.calls.filter((c) => c.method === method).length }
-  callsOf(method: string): Call[] { return this.calls.filter((c) => c.method === method) }
+  callsOf(method: string): Recorded[] { return this.calls.filter((c) => c.method === method) }
 
   notify(method: string, params: object): void {
     const text = JSON.stringify({ method, params })

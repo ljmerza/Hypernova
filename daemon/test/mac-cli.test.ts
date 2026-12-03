@@ -16,23 +16,23 @@ import { cliHost } from '../src/cli/host.ts'
 import { agentPath, agentState, agentTarget, disabledIn, guiDomain, guiSession, installAgent, parseLaunchPrint, plistText, removeAgent, restartHint, serviceName, startHint, stderrLog } from '../src/cli/launchd.ts'
 import { LAUNCH_LABEL, MAC_PATH_LINE, launchAgentsDir, places } from '../src/platform.ts'
 
-type Flags = Record<string, string | boolean>
-const setup = (c: Cli, f: Flags) => cmdSetup(c, cliHost, f, [])
-const status = (c: Cli, f: Flags) => cmdStatus(c, cliHost, f, [])
-const pair = (c: Cli, f: Flags) => cmdPair(c, cliHost, f, [])
-const logs = (c: Cli, f: Flags) => cmdLogs(c, cliHost, f, [])
-const uninstall = (c: Cli, f: Flags) => cmdUninstall(c, cliHost, f, [])
-const doctor = (c: Cli, f: Flags, o: { listeners?: (port: number) => string[] | null } = {}) => cmdDoctor(c, cliHost, f, [], { listenersOn: o.listeners })
+type Switches = Record<string, string | boolean>
+const setup = (c: Cli, f: Switches) => cmdSetup(c, cliHost, f, [])
+const status = (c: Cli, f: Switches) => cmdStatus(c, cliHost, f, [])
+const pair = (c: Cli, f: Switches) => cmdPair(c, cliHost, f, [])
+const logs = (c: Cli, f: Switches) => cmdLogs(c, cliHost, f, [])
+const uninstall = (c: Cli, f: Switches) => cmdUninstall(c, cliHost, f, [])
+const doctor = (c: Cli, f: Switches, o: { listeners?: (port: number) => string[] | null } = {}) => cmdDoctor(c, cliHost, f, [], { listenersOn: o.listeners })
 
 const scratch = mkdtempSync(join(tmpdir(), 'hypernova-mac-cli-'))
 after(() => rmSync(scratch, { recursive: true, force: true }))
 const DAEMON = join(import.meta.dirname, '..')
 
-type Ran = { code: number | null; out: string; err: string; missing: boolean }
-type Call = { cmd: string; args: string[]; o?: ExecOptions }
-type Answer = Partial<Ran> | null
-function fakeSys(answer: (cmd: string, args: string[]) => Answer, have: string[] = []): Tools & { calls: Call[]; out: string[] } {
-  const calls: Call[] = []
+type Outcome = { code: number | null; out: string; err: string; missing: boolean }
+type Recorded = { cmd: string; args: string[]; o?: ExecOptions }
+type Scripted = Partial<Outcome> | null
+function stubSystem(answer: (cmd: string, args: string[]) => Scripted, have: string[] = []): Tools & { calls: Recorded[]; out: string[] } {
+  const calls: Recorded[] = []
   const out: string[] = []
   return {
     calls,
@@ -63,7 +63,7 @@ function ctx(sys: Tools, o: Partial<Cli> = {}, env: NodeJS.ProcessEnv = {}): Cli
 /** A launchctl with a loaded or absent agent, in a session at the screen or not. */
 function launchd(o: { gui?: boolean; loaded?: boolean; print?: string; disabled?: string; bootstrapFails?: number } = {}) {
   const st = { gui: o.gui ?? true, loaded: o.loaded ?? false, fails: o.bootstrapFails ?? 0 }
-  const answer = (cmd: string, args: string[]): Answer => {
+  const answer = (cmd: string, args: string[]): Scripted => {
     if (cmd !== 'launchctl') return {}
     const [verb, what] = args
     if (verb === 'print') {
@@ -136,33 +136,33 @@ before(async () => {
   }
 })
 after(() => Promise.all(servers.map((s) => new Promise<void>((r) => s.close(() => r())))).then(() => {}))
-async function deadPort(): Promise<number> {
+async function closedPort(): Promise<number> {
   const s = createServer()
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r))
   const p = (s.address() as any).port
   await new Promise<void>((r) => s.close(() => r()))
   return p
 }
-const claudeSays = (signedIn: boolean) => (cmd: string, args: string[]): Answer => {
+const claudeSays = (signedIn: boolean) => (cmd: string, args: string[]): Scripted => {
   if (cmd === 'claude' && args[0] === '--version') return { out: '2.1.302 (Claude Code)\n' }
   if (cmd === 'claude' && args[0] === 'auth') return { code: signedIn ? 0 : 1, out: JSON.stringify({ loggedIn: signedIn, subscriptionType: signedIn ? 'max' : null }) }
   return null
 }
-const nodeSays = (cmd: string, args: string[]): Answer => {
+const nodeSays = (cmd: string, args: string[]): Scripted => {
   if (args[0] === '--version') return { out: 'v24.99.0\n' }
   if (args[0] === '-e') return { code: 0 } // node-pty works
   return null
 }
 /** launchctl, Claude Code and Node answered; [node] by this test's own program name. */
-function machine(l: ReturnType<typeof launchd>, signedIn = false, more: (cmd: string, args: string[]) => Answer = () => null) {
+function machine(l: ReturnType<typeof launchd>, signedIn = false, more: (cmd: string, args: string[]) => Scripted = () => null) {
   const own = process.execPath.split('/').pop()
-  return (cmd: string, args: string[]): Answer => more(cmd, args) ?? claudeSays(signedIn)(cmd, args) ?? (cmd === 'node' || cmd === own ? nodeSays(cmd, args) : null) ?? l.answer(cmd, args)
+  return (cmd: string, args: string[]): Scripted => more(cmd, args) ?? claudeSays(signedIn)(cmd, args) ?? (cmd === 'node' || cmd === own ? nodeSays(cmd, args) : null) ?? l.answer(cmd, args)
 }
 
 // ── Where things go ───────────────────────────────────────────────────────
 
 test('a Mac’s folders: Library’s, with the plist named for its label; HYPERNOVA_ variables still win', () => {
-  const c = ctx(fakeSys(() => ({})))
+  const c = ctx(stubSystem(() => ({})))
   assert.equal(c.stateDir, join(c.home, 'Library/Application Support/Hypernova'))
   assert.equal(c.logDir, join(c.home, 'Library/Logs/Hypernova'))
   assert.equal(c.serviceDir, launchAgentsDir(c.home))
@@ -187,7 +187,7 @@ test('the words for the service: its label and launchctl on a Mac, its unit and 
 // ── The plist ─────────────────────────────────────────────────────────────
 
 test('the plist: runs the installed daemon with its Node, kept alive, started at load, holders left alone, logs apart', () => {
-  const c = ctx(fakeSys(() => ({})))
+  const c = ctx(stubSystem(() => ({})))
   const t = plistText(c, '/opt/node/bin/node')
   assert.ok(t.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist'))
   assert.match(t, new RegExp(`<key>Label</key>\\s*<string>${LAUNCH_LABEL.replace(/\./g, '\\.')}</string>`))
@@ -210,13 +210,13 @@ test('the plist: runs the installed daemon with its Node, kept alive, started at
 })
 
 test('the plist escapes what XML would take for markup, and carries a test daemon’s variables', () => {
-  const c = ctx(fakeSys(() => ({})), { daemonDir: '/Users/a&b/<x>/daemon' }, { HYPERNOVA_SUPPORT: '/tmp/a&b', HYPERNOVA_API_PORT: '47999' })
+  const c = ctx(stubSystem(() => ({})), { daemonDir: '/Users/a&b/<x>/daemon' }, { HYPERNOVA_SUPPORT: '/tmp/a&b', HYPERNOVA_API_PORT: '47999' })
   const t = plistText(c, '/opt/n&de/node')
   assert.match(t, /<string>\/opt\/n&amp;de\/node<\/string>/)
   assert.match(t, /<string>\/Users\/a&amp;b\/&lt;x&gt;\/daemon<\/string>/)
   assert.match(t, /<key>HYPERNOVA_SUPPORT<\/key>\s*<string>\/tmp\/a&amp;b<\/string>/)
   assert.match(t, /<key>HYPERNOVA_API_PORT<\/key>\s*<string>47999<\/string>/)
-  assert.doesNotMatch(plistText(ctx(fakeSys(() => ({}))), '/n'), /HYPERNOVA_/)
+  assert.doesNotMatch(plistText(ctx(stubSystem(() => ({}))), '/n'), /HYPERNOVA_/)
 })
 
 test('the agent’s PATH: its Node first, then ~/.local/bin, Homebrew’s, the system’s, no repeats', () => {
@@ -247,8 +247,8 @@ test('launchctl print-disabled: both the words and the booleans older systems pr
 })
 
 test('whether there’s a session at the screen, in launchctl’s words when there isn’t', async () => {
-  assert.deepEqual(await guiSession({ tools: fakeSys(launchd().answer), uid: 501 }), { ok: true, why: '' })
-  const no = await guiSession({ tools: fakeSys(launchd({ gui: false }).answer), uid: 501 })
+  assert.deepEqual(await guiSession({ tools: stubSystem(launchd().answer), uid: 501 }), { ok: true, why: '' })
+  const no = await guiSession({ tools: stubSystem(launchd({ gui: false }).answer), uid: 501 })
   assert.equal(no.ok, false)
   assert.match(no.why, /Could not find domain/)
 })
@@ -257,7 +257,7 @@ test('whether there’s a session at the screen, in launchctl’s words when the
 
 test('installing writes the plist 0644, unloads what’s there, enables and bootstraps it in the gui domain', async () => {
   const l = launchd({ loaded: true })
-  const sys = fakeSys(l.answer)
+  const sys = stubSystem(l.answer)
   const c = ctx(sys)
   await installAgent(c, '/opt/node', { stepMs: 0 })
   assert.equal(statSync(c.serviceFile).mode & 0o777, 0o644)
@@ -271,16 +271,16 @@ test('installing writes the plist 0644, unloads what’s there, enables and boot
 })
 
 test('bootstrap is tried again while launchd lets go of the old job, and its own words come out when it never does', async () => {
-  const sys = fakeSys(launchd({ bootstrapFails: 2 }).answer)
+  const sys = stubSystem(launchd({ bootstrapFails: 2 }).answer)
   await installAgent(ctx(sys), '/opt/node', { stepMs: 0 })
   assert.equal(sys.calls.filter((x) => x.args[0] === 'bootstrap').length, 3)
-  const stuck = fakeSys(launchd({ bootstrapFails: 99 }).answer)
+  const stuck = stubSystem(launchd({ bootstrapFails: 99 }).answer)
   await assert.rejects(installAgent(ctx(stuck), '/opt/node', { stepMs: 0 }), /launchctl bootstrap gui\/501: Bootstrap failed: 5: Input\/output error/)
   assert.equal(stuck.calls.filter((x) => x.args[0] === 'bootstrap').length, 4)
 })
 
 test('removing unloads the agent and takes its plist; one launchd keeps is said', async () => {
-  const sys = fakeSys(launchd({ loaded: true }).answer)
+  const sys = stubSystem(launchd({ loaded: true }).answer)
   const c = ctx(sys)
   mkdirSync(c.serviceDir, { recursive: true })
   writeFileSync(c.serviceFile, 'x')
@@ -288,37 +288,37 @@ test('removing unloads the agent and takes its plist; one launchd keeps is said'
   assert.ok(!existsSync(c.serviceFile))
   assert.ok(sys.calls.some((x) => x.args[0] === 'bootout'))
   // Not loaded: no bootout to run, and nothing to say.
-  const idle = fakeSys(launchd().answer)
+  const idle = stubSystem(launchd().answer)
   assert.deepEqual(await removeAgent(ctx(idle), { stepMs: 0 }), [])
   assert.ok(!idle.calls.some((x) => x.args[0] === 'bootout'))
   // launchd won't let go.
-  const keeps = fakeSys((cmd, args) => (args[0] === 'print' ? { out: PRINT } : {}))
+  const keeps = stubSystem((cmd, args) => (args[0] === 'print' ? { out: PRINT } : {}))
   const notes = await removeAgent(ctx(keeps), { stepMs: 0 })
   assert.match(notes[0]!, /launchd still has com\.prudnikweb\.hypernova\.daemon: launchctl bootout/)
 })
 
 test('the agent’s state: loaded and running, disabled, stopped, or not loaded at all', async () => {
-  const running = ctx(fakeSys(launchd({ loaded: true, print: PRINT }).answer))
+  const running = ctx(stubSystem(launchd({ loaded: true, print: PRINT }).answer))
   mkdirSync(running.serviceDir, { recursive: true })
   writeFileSync(running.serviceFile, 'x')
   assert.deepEqual(await agentState(running), { installed: true, enabled: true, active: true, pid: 4242 })
 
-  const off = ctx(fakeSys(launchd({ loaded: true, print: PRINT, disabled: `"${LAUNCH_LABEL}" => disabled` }).answer))
+  const off = ctx(stubSystem(launchd({ loaded: true, print: PRINT, disabled: `"${LAUNCH_LABEL}" => disabled` }).answer))
   mkdirSync(off.serviceDir, { recursive: true })
   writeFileSync(off.serviceFile, 'x')
   assert.equal((await agentState(off)).enabled, false)
 
-  const stopped = ctx(fakeSys(launchd({ loaded: true, print: 'x = {\n\tstate = waiting\n}\n' }).answer))
+  const stopped = ctx(stubSystem(launchd({ loaded: true, print: 'x = {\n\tstate = waiting\n}\n' }).answer))
   assert.deepEqual(await agentState(stopped), { installed: false, enabled: false, active: false, pid: null })
 
-  assert.deepEqual(await agentState(ctx(fakeSys(launchd().answer))), { installed: false, enabled: false, active: false, pid: null })
+  assert.deepEqual(await agentState(ctx(stubSystem(launchd().answer))), { installed: false, enabled: false, active: false, pid: null })
 })
 
 // ── The commands ──────────────────────────────────────────────────────────
 
 test('setup then uninstall on a Mac: the daemon, the command, the LaunchAgent, the integration; no systemd, no lingering', async () => {
   const l = launchd({ print: PRINT })
-  const sys = fakeSys(machine(l), ['npm', 'claude'])
+  const sys = stubSystem(machine(l), ['npm', 'claude'])
   const c = ctx(sys, { apiPort: api, localPort: loc })
   assert.equal(await setup(c, { from: DAEMON }), 0, sys.out.join('\n'))
   const text = sys.out.join('\n')
@@ -352,7 +352,7 @@ test('setup then uninstall on a Mac: the daemon, the command, the LaunchAgent, t
 })
 
 test('setup with nobody logged in at the screen says how, installs no agent and still finishes', async () => {
-  const sys = fakeSys(machine(launchd({ gui: false })), ['npm', 'claude'])
+  const sys = stubSystem(machine(launchd({ gui: false })), ['npm', 'claude'])
   const c = ctx(sys, { apiPort: api, localPort: loc })
   assert.equal(await setup(c, { from: DAEMON }), 0, sys.out.join('\n'))
   const text = sys.out.join('\n')
@@ -364,7 +364,7 @@ test('setup with nobody logged in at the screen says how, installs no agent and 
 })
 
 test('setup when launchd refuses: launchctl’s words and where macOS may have turned it off', async () => {
-  const sys = fakeSys(machine(launchd({ bootstrapFails: 99 })), ['npm', 'claude'])
+  const sys = stubSystem(machine(launchd({ bootstrapFails: 99 })), ['npm', 'claude'])
   const c = ctx(sys, { apiPort: api, localPort: loc })
   assert.equal(await setup(c, { from: DAEMON }), 1)
   const text = sys.out.join('\n')
@@ -374,10 +374,10 @@ test('setup when launchd refuses: launchctl’s words and where macOS may have t
 })
 
 test('a Mac’s terminal module comes prebuilt: no build tools asked for, and if it fails, Apple’s Command Line Tools are named', async () => {
-  assert.deepEqual(missingBuildTools(ctx(fakeSys(() => ({})))), [])
+  assert.deepEqual(missingBuildTools(ctx(stubSystem(() => ({})))), [])
   const own = process.execPath.split('/').pop()
   const l = launchd()
-  const sys = fakeSys((cmd, args) => ((cmd === 'node' || cmd === own) && args[0] === '-e' ? { code: 1, err: 'dlopen failed' } : machine(l)(cmd, args)), ['npm', 'claude'])
+  const sys = stubSystem((cmd, args) => ((cmd === 'node' || cmd === own) && args[0] === '-e' ? { code: 1, err: 'dlopen failed' } : machine(l)(cmd, args)), ['npm', 'claude'])
   const c = ctx(sys, { apiPort: api, localPort: loc })
   assert.equal(await setup(c, { from: DAEMON }), 1)
   const text = sys.out.join('\n')
@@ -388,7 +388,7 @@ test('a Mac’s terminal module comes prebuilt: no build tools asked for, and if
 })
 
 test('status on a Mac: the agent, its pid, when it starts', async () => {
-  const sys = fakeSys(machine(launchd({ loaded: true, print: PRINT })))
+  const sys = stubSystem(machine(launchd({ loaded: true, print: PRINT })))
   const c = ctx(sys, { apiPort: api, localPort: loc })
   mkdirSync(c.serviceDir, { recursive: true })
   writeFileSync(c.serviceFile, 'x')
@@ -396,7 +396,7 @@ test('status on a Mac: the agent, its pid, when it starts', async () => {
   const text = sys.out.join('\n')
   assert.match(text, new RegExp(`Daemon +running \\(pid 4242\\), ${LAUNCH_LABEL.replace(/\./g, '\\.')} active, starts when you log in`))
   assert.match(text, /Log +~\/Library\/Logs\/Hypernova\/daemon\.log/)
-  const json = fakeSys(machine(launchd({ loaded: true, print: PRINT })))
+  const json = stubSystem(machine(launchd({ loaded: true, print: PRINT })))
   const cj = ctx(json, { apiPort: api, localPort: loc })
   mkdirSync(cj.serviceDir, { recursive: true })
   writeFileSync(cj.serviceFile, 'x')
@@ -405,28 +405,28 @@ test('status on a Mac: the agent, its pid, when it starts', async () => {
 })
 
 test('status and pair on a Mac with the daemon stopped say launchctl, not systemctl', async () => {
-  const dead = await deadPort()
-  const s = fakeSys(machine(launchd()))
+  const dead = await closedPort()
+  const s = stubSystem(machine(launchd()))
   assert.equal(await status(ctx(s, { apiPort: dead, localPort: dead }), {}), 1)
   const text = s.out.join('\n')
   assert.match(text, /Daemon +not running, no service installed/)
   assert.match(text, new RegExp(`Start it: launchctl kickstart -k gui/501/${LAUNCH_LABEL.replace(/\./g, '\\.')} \\(or hypernova run\\)`))
   assert.doesNotMatch(text, /systemctl/)
-  const p = fakeSys(machine(launchd()))
+  const p = stubSystem(machine(launchd()))
   assert.equal(await pair(ctx(p, { apiPort: dead, localPort: dead }), {}), 1)
   assert.match(p.out.join('\n'), /launchctl kickstart -k/)
   assert.doesNotMatch(p.out.join('\n'), /systemctl|menu bar/)
 })
 
 test('pair on a Mac makes its code like any server', async () => {
-  const sys = fakeSys(machine(launchd()))
+  const sys = stubSystem(machine(launchd()))
   assert.equal(await pair(ctx(sys, { apiPort: api, localPort: loc }), { 'no-wait': true, 'no-qr': true }), 0, sys.out.join('\n'))
   assert.match(sys.out.join('\n'), /https:\/\/192\.168\.1\.20:47323\/pair\?c=CODE/)
 })
 
 /** A Mac with the daemon installed, signed in and running. */
-function installedMac(l: ReturnType<typeof launchd>, more?: (cmd: string, args: string[]) => Answer, signedIn = true) {
-  const sys = fakeSys(machine(l, signedIn, more), ['openssl'])
+function installedMac(l: ReturnType<typeof launchd>, more?: (cmd: string, args: string[]) => Scripted, signedIn = true) {
+  const sys = stubSystem(machine(l, signedIn, more), ['openssl'])
   const c = ctx(sys, { apiPort: api, localPort: loc }, { CLAUDE_BIN: '/bin/sh' })
   sys.exec = ((orig) => (cmd: string, args: string[], o?: ExecOptions) => orig(cmd === '/bin/sh' ? 'claude' : cmd, args, o))(sys.exec)
   mkdirSync(join(c.daemonDir, 'src'), { recursive: true })
@@ -450,7 +450,7 @@ test('doctor on a Mac: the system, the agent, that it starts at login, no system
 })
 
 test('doctor on a Mac says what’s wrong: not loaded, disabled, nobody at the screen, no Command Line Tools, a failing terminal module', async () => {
-  const say = async (l: ReturnType<typeof launchd>, more?: (cmd: string, args: string[]) => Answer, drop?: (c: Cli) => void) => {
+  const say = async (l: ReturnType<typeof launchd>, more?: (cmd: string, args: string[]) => Scripted, drop?: (c: Cli) => void) => {
     const { sys, c } = installedMac(l, more)
     drop?.(c)
     const code = await doctor(c, { json: true }, { listeners: () => [] })
@@ -492,7 +492,7 @@ test('doctor on a Mac says what’s wrong: not loaded, disabled, nobody at the s
 })
 
 test('logs on a Mac read Library’s folder', async () => {
-  const sys = fakeSys(() => ({}))
+  const sys = stubSystem(() => ({}))
   const c = ctx(sys)
   assert.equal(await logs(c, {}), 1)
   assert.match(sys.out[0]!, /No log yet at ~\/Library\/Logs\/Hypernova\/daemon\.log/)

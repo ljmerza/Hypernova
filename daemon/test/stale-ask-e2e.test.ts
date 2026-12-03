@@ -10,9 +10,9 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const scratch = scratchDir('hn-stale-ask-')
 // A test run from inside a session has that session's own in its environment, its job's folder above all.
 clearAgentEnv()
@@ -22,10 +22,10 @@ for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj']) mkdirSync(join(scratc
 throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, CODEX_HOME: join(scratch, 'codex'), ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
 const { api: API } = await usePorts()
 
-const { CANNED, startFake } = await import('./fake-provider/server.ts')
-type Reply = { blocks: Array<{ text: string } | { tool: string; input: Record<string, unknown> }>; outputTokens?: number; verdict?: 'not_flagged' | 'flagged'; verdictWaitMs?: number }
+const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
+type CannedTurn = { blocks: Array<{ text: string } | { tool: string; input: Record<string, unknown> }>; outputTokens?: number; verdict?: 'not_flagged' | 'flagged'; verdictWaitMs?: number }
 /** Each case's first reply, by the words of its prompt: a session's later requests (a slow one's, under load) never take another's. */
-const plan = new Map<string, Reply>()
+const plan = new Map<string, CannedTurn>()
 const textOf = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b: { text?: string }) => b?.text ?? '').join(' ') : '')
 // Every reply carries the safety check's verdict, as the API does in auto mode: one without counts against auto mode.
 const fake = await startFake({
@@ -48,11 +48,11 @@ const fakeReply = (text: string) => fetch(`${fake.url}/_fake/reply`, { method: '
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { attachAgentsTerm, attachDrifted, createAgentsSession, createSharedSession, pressKeys, scanTerms, termOf, termScreen, watchMenus } = await import('../src/terms.ts')
-const { menuOf } = await import('../src/term-link.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { attachAgentsTerm, attachDrifted, createAgentsSession, createSharedChat: createSharedSession, pushKeys: pressKeys, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { dialogOf: menuOf } = await import('../src/term-link.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-stale-ask-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
@@ -65,9 +65,9 @@ let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
   // Nothing waits on an answer any more: an ask's hook would hold the server open for its 10 minutes.
-  for (const a of hub.pendingApprovals()) hub.resolveSession(a.chatRef)
+  for (const a of hub.pendingPermits()) hub.settleChatPermits(a.chatRef)
   // A Bash row left running (a case that failed mid-command) is watched for its output for half an hour.
-  for (const s of hub.listSessions()) for (const e of hub.getSession(s.ref)?.parse?.byId.values() ?? []) if (e.kind === 'tool' && e.status === 'running') e.status = 'error'
+  for (const s of hub.listChats()) for (const e of hub.getChat(s.ref)?.parse?.byId.values() ?? []) if (e.kind === 'tool' && e.status === 'running') e.status = 'error'
   await closeServers?.()
   if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
   for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
@@ -99,8 +99,8 @@ const firedFor = (id: string): string[] =>
     }
   })
 const logOf = (id: string) => readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8').split('\n').filter((l) => /approval (opened|closed)/.test(l) && l.includes(` in ${id.slice(0, 8)}`))
-const waitingIn = (id: string) => hub.pendingApprovals().filter((a) => a.chatRef === id)
-const stateOf = (id: string) => hub.getSession(id)?.condition
+const waitingIn = (id: string) => hub.pendingPermits().filter((a) => a.chatRef === id)
+const stateOf = (id: string) => hub.getChat(id)?.condition
 
 /**
  * Claude Code's own permission dialog on the terminal [tid] shows; the keys answer it, as a person at
@@ -121,7 +121,7 @@ const YES = ['\r']
 const NO = ['\x1b[B', '\x1b[B', '\r']
 
 test('real Claude Code in auto mode: an approval settled anywhere else leaves at once (a long command allowed in the terminal too), one that waits still shows, and a question in words needs you with none', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 400_000 }, async () => {
-  hooks.installIntegration()
+  hooks.setupIntegration()
   // The daemon's hooks, a recorder beside them for every event, and an ask rule over auto mode, as the owner has.
   const s = JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8').trim() || '{}')
   for (const e of ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'PermissionDenied', 'Stop', 'UserPromptSubmit', 'SessionStart', 'SessionEnd']) {
@@ -131,8 +131,8 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ ...s, env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' }, permissions: { ...s.permissions, ask: ['Bash(curl:*)'] } }))
   settings.claudeAgents = true
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800), setInterval(pollClaudeAgents, 1000))
-  const bash = (command: string): Reply => ({ blocks: [{ tool: 'Bash', input: { command, description: 'Make a marker' } }], outputTokens: 20, verdict: 'not_flagged' })
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800), setInterval(pollClaudeAgents, 1000))
+  const bash = (command: string): CannedTurn => ({ blocks: [{ tool: 'Bash', input: { command, description: 'Make a marker' } }], outputTokens: 20, verdict: 'not_flagged' })
   // Named, as the owner's job is: an unnamed job's `claude attach` titled itself "Claude Code" here, not the
   // job's name (its first prompt), so the daemon took it for a holder that drifted and read no dialog off it.
   const job = async (words: string) => {
@@ -164,7 +164,7 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   const slowTerm = await jobTerm(slow)
   await answerInTerminal(slowTerm, YES)
   const said = async () => {
-    const lines = existsSync(hub.transcriptPathFor(proj, slow)) ? readFileSync(hub.transcriptPathFor(proj, slow), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
+    const lines = existsSync(hub.transcriptFile(proj, slow)) ? readFileSync(hub.transcriptFile(proj, slow), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
     const kinds = lines.map((o) => [o.type, o.subtype, o.data?.type, o.attachment?.type, o.toolUseID ?? o.parentToolUseID, Array.isArray(o.message?.content) ? o.message.content.map((b: { type: string }) => b.type).join('+') : null].filter(Boolean).join(':'))
     return `term ${termOf(slow)}, attached ${slowTerm}, drifted ${attachDrifted(slowTerm, slow)}; fired ${JSON.stringify(firedFor(slow))}; transcript ${JSON.stringify(kinds)}; screen ${JSON.stringify((await termScreen(slowTerm))?.text.split('\n').filter((l) => l.trim()).slice(-8))}`
   }
@@ -223,8 +223,8 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   assert.deepEqual(waitingIn(asks), [])
   assert.deepEqual(logOf(asks), [])
   assert.equal(firedFor(asks).includes('PermissionRequest'), false)
-  await until('its question', () => !!hub.view(hub.getSession(asks)!).inquiry)
+  await until('its question', () => !!hub.view(hub.getChat(asks)!).inquiry)
   // What the panel and the Home card say under "Waiting for your reply" (owner, 2026-11-11: option 1).
-  await until('Claude’s own question', () => hub.view(hub.getSession(asks)!).inquiryWords === 'Do you want it installed now, or held for later?')
+  await until('Claude’s own question', () => hub.view(hub.getChat(asks)!).inquiryWords === 'Do you want it installed now, or held for later?')
   await fakeReply(CANNED)
 })

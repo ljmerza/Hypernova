@@ -60,7 +60,7 @@ ${script}</body>
 `
 }
 
-export function pairPage(o: { name: string; appLink: string; intentLink: string; downloadLink: string }): string {
+export function enrolPage(o: { name: string; appLink: string; intentLink: string; downloadLink: string }): string {
   const body = `<h1>Pair with ${esc(o.name)}.</h1>
 <p class="quiet">Open Hypernova on this phone to finish pairing.</p>
 <a id="open" class="btn primary" href="${esc(o.intentLink)}">Open Hypernova</a>

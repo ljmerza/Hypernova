@@ -10,7 +10,7 @@ import {
 } from '../../termkeep/wire.ts'
 import type { KeeperSpec, KeeperMeta, KeeperState } from '../../termkeep/wire.ts'
 import type {
-  HoldersHost, Holders, HolderInfo, SessionTerm, SessionRec, Typed, LoginMethod, PhoneSocket, CodexFollower,
+  HoldersHost, Holders, HolderInfo, SessionTerm, SessionRec, KeysSent, LoginMethod, PhoneSocket, CodexFollower,
   StartHolderOptions, StartTermSessionOptions, StartCodexTermOptions, RegistryEntry,
 } from './contract.ts'
 
@@ -49,7 +49,7 @@ const validId = (id: unknown): id is string => typeof id === 'string' && ID_RE.t
 // ---------------------------------------------------------------------------
 // Pure helpers (also exported for tests and the second module).
 
-export function bypassAllowed(args: string[] | undefined): boolean {
+export function bypassOk(args: string[] | undefined): boolean {
   if (!Array.isArray(args)) return true
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
@@ -131,7 +131,7 @@ function pidAlive(pid: unknown): boolean {
   }
 }
 
-function readMeta(file: string): KeeperMeta | null {
+function holderMeta(file: string): KeeperMeta | null {
   try {
     const m = JSON.parse(fs.readFileSync(file, 'utf8'))
     if (!m || typeof m !== 'object' || Array.isArray(m)) return null
@@ -190,7 +190,7 @@ function statusError(message: string, fields: Record<string, unknown>): Error {
 // Internal records.
 
 type ScreenWaiter = { resolve: (t: string | null) => void; timer: NodeJS.Timeout }
-type RequestWaiter = { resolve: (t: Typed) => void; timer: NodeJS.Timeout }
+type RequestWaiter = { resolve: (t: KeysSent) => void; timer: NodeJS.Timeout }
 
 type Conn = {
   sock: net.Socket
@@ -273,7 +273,7 @@ export function openHolders(host: HoldersHost): Holders {
       const id = name.slice(0, -'.json'.length)
       if (!validId(id)) continue
       const metaFile = metaPathOf(id)
-      const meta = readMeta(metaFile)
+      const meta = holderMeta(metaFile)
       if (!meta) {
         // Being written, or not ours to judge: left alone. A holder we knew keeps its last meta.
         if (known.has(id)) found.add(id)
@@ -473,7 +473,7 @@ export function openHolders(host: HoldersHost): Holders {
         if (!w) return
         conn.requests.delete(m.id)
         clearTimeout(w.timer)
-        const r: Typed = { ok: m.ok === true }
+        const r: KeysSent = { ok: m.ok === true }
         if (m.reason !== undefined && m.reason !== null) r.reason = m.reason
         if (typeof m.text === 'string') r.text = m.text
         if (m.mode !== undefined) r.mode = typeof m.mode === 'string' ? m.mode : null
@@ -627,7 +627,7 @@ export function openHolders(host: HoldersHost): Holders {
 
   function setTermOf(rec: SessionRec, h: Holder | null): void {
     const tty = h ? termFor(h) : null
-    const bypass = h ? bypassAllowed(h.meta.args) : host.isSdk(rec.ref)
+    const bypass = h ? bypassOk(h.meta.args) : host.isSdk(rec.ref)
     if (!sameTerm(rec.tty, tty) || rec.canSkipAsking !== bypass) {
       host.upsertSession(rec.ref, { tty, canSkipAsking: bypass })
     }
@@ -678,7 +678,7 @@ export function openHolders(host: HoldersHost): Holders {
     return { text, cols: typeof c === 'number' && c > 0 ? c : 100 }
   }
 
-  function request(id: string, msg: Record<string, unknown>): Promise<Typed> {
+  function request(id: string, msg: Record<string, unknown>): Promise<KeysSent> {
     const conn = known.get(id)?.conn
     if (!conn || !conn.open || conn.closed) return Promise.resolve({ ok: false, reason: 'unreachable' })
     const rid = `hn-${reqSalt}-${++reqSeq}`
@@ -815,7 +815,7 @@ export function openHolders(host: HoldersHost): Holders {
       if (!name.endsWith('.json')) continue
       const id = name.slice(0, -'.json'.length)
       if (!validId(id)) continue
-      const meta = readMeta(metaPathOf(id))
+      const meta = holderMeta(metaPathOf(id))
       if (!meta || !Array.isArray(meta.args) || meta.args[0] !== 'auth' || meta.args[1] !== 'login') continue
       if (holderGone(meta)) continue
       if (endTerm(id)) continue
@@ -1184,7 +1184,7 @@ export function openHolders(host: HoldersHost): Holders {
       const h = known.get(id)
       return h ? childPidOf(h) : null
     },
-    bypassAllowed,
+    bypassAllowed: bypassOk,
     registry,
 
     screen,

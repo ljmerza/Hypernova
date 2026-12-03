@@ -31,7 +31,7 @@ const KEYS: Record<string, string> = {
   turn: 'round', turnStartedAt: 'roundLaunchTime',
 }
 const KEYS_BACK = flip(KEYS)
-const ORIGIN: Record<string, string> = { hypernova: 'this_app', terminal: 'tty' }
+const WHO_STARTED: Record<string, string> = { hypernova: 'this_app', terminal: 'tty' }
 const ENDED_BY: Record<string, string> = { mac_restart: 'computer_restart' }
 const TERM_KEYS: Record<string, string> = { id: 'ref', mac: 'computerCols', phone: 'handsetCols' }
 const QUEUE_KEYS: Record<string, string> = { id: 'ref', text: 'content', files: 'documents', at: 'moment', clientId: 'sendRef' }
@@ -106,7 +106,7 @@ export function blockOf(h: HeldUp | OwnBlock | null | undefined): OwnBlock | nul
 function valueIn(key: string, v: unknown): unknown {
   switch (key) {
     case 'state': return typeof v === 'string' ? conditionOf(v as OwnState) : v
-    case 'origin': return word(ORIGIN, v)
+    case 'origin': return word(WHO_STARTED, v)
     case 'endedBy': return word(ENDED_BY, v)
     case 'term': return isObj(v) ? rekey(v, TERM_KEYS) : v
     case 'blocked': return heldUpOf(v as OwnBlock | null)
@@ -118,7 +118,7 @@ function valueIn(key: string, v: unknown): unknown {
 function valueOut(key: string, v: unknown): unknown {
   switch (key) {
     case 'state': return typeof v === 'string' ? ownState(v) : v
-    case 'origin': return word(flip(ORIGIN), v)
+    case 'origin': return word(flip(WHO_STARTED), v)
     case 'endedBy': return word(flip(ENDED_BY), v)
     case 'term': return isObj(v) ? rekey(v, flip(TERM_KEYS)) : v
     case 'blocked': return blockOf(v as HeldUp | null)

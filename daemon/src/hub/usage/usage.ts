@@ -2,27 +2,27 @@
 // usage picture every phone is sent. Starts no process, reads no file.
 
 import type {
-  ModelWindow,
-  PlanWindow,
-  ProbeHealth,
-  Reading,
-  Usage,
+  LlmBucket,
+  PlanBucket,
+  ProbeVitals,
+  Gauge,
+  Allowance,
   UsageHost,
   UsageMeter,
-  Window,
+  Bucket,
   WindowKey,
 } from './contract.ts'
 
 export type {
-  ModelWindow,
-  PlanWindow,
-  ProbeHealth,
-  Rate,
-  Reading,
-  Usage,
+  LlmBucket as ModelWindow,
+  PlanBucket as PlanWindow,
+  ProbeVitals as ProbeHealth,
+  Pace as Rate,
+  Gauge as Reading,
+  Allowance as Usage,
   UsageHost,
   UsageMeter,
-  Window,
+  Bucket as Window,
   WindowKey,
 } from './contract.ts'
 
@@ -36,7 +36,7 @@ export const SAME_TIME_MS = 1000
 export const SCREEN_SLACK_MS = 5 * 60 * 1000
 
 type Slot = {
-  held: Window | null
+  held: Bucket | null
   /** When the held numbers were true (newest observedAt taken); 0 at first. */
   at: number
   /** Whether they came from a limit being hit. */
@@ -46,7 +46,7 @@ type Slot = {
 const HOST_NAME: Record<WindowKey, 'five_hour' | 'seven_day'> = { five: 'five_hour', seven: 'seven_day' }
 
 /** A window past its reset becomes a new, empty one; one not past it is as held. */
-export function rollWindow(w: Window, length: number, now: number): Window {
+export function rollWindow(w: Bucket, length: number, now: number): Bucket {
   if (!(now > w.refillTime)) return { percentUsed: w.percentUsed, refillTime: w.refillTime }
   const k = Math.max(1, Math.ceil((now - w.refillTime) / length))
   let refillTime = w.refillTime + k * length
@@ -59,26 +59,26 @@ function sameNumber(a: number, b: number): boolean {
   return a === b || (Number.isNaN(a) && Number.isNaN(b))
 }
 
-function sameWindow(a: Window | null, b: Window | null): boolean {
+function sameWindow(a: Bucket | null, b: Bucket | null): boolean {
   if (a === null || b === null) return a === b
   return sameNumber(a.percentUsed, b.percentUsed) && sameNumber(a.refillTime, b.refillTime)
 }
 
-function copyWindow(w: Window | null): Window | null {
+function copyWindow(w: Bucket | null): Bucket | null {
   return w === null ? null : { percentUsed: w.percentUsed, refillTime: w.refillTime }
 }
 
-function copyModel(m: ModelWindow): ModelWindow {
+function copyModel(m: LlmBucket): LlmBucket {
   return { caption: m.caption, percentUsed: m.percentUsed, refillTime: m.refillTime }
 }
 
 /** Turn a /usage screen window into a reading against the held window (or nothing). */
 export function screenReading(
-  w: PlanWindow | null | undefined,
-  cur: Window | null,
+  w: PlanBucket | null | undefined,
+  cur: Bucket | null,
   observedAt: number,
   length: number,
-): Reading | null {
+): Gauge | null {
   if (w == null || !Number.isFinite(w.pct)) return null
   let reset: number
   const r = w.resetsAt
@@ -103,16 +103,16 @@ export function openUsage(host: UsageHost): UsageMeter {
   }
   /** Newest time a reading said there is no 5-hour window. */
   let noFiveAt = 0
-  let models: ModelWindow[] = []
+  let models: LlmBucket[] = []
   let modelsObservedAt: number | null = null
   let modelsStale = false
-  let probe: ProbeHealth = { success: true, beganTime: null }
-  let source: Usage['comesFrom'] = 'nothing'
+  let probe: ProbeVitals = { success: true, beganTime: null }
+  let source: Allowance['comesFrom'] = 'nothing'
   let observedAt: number | null = null
   /** JSON of the last usage sent; null before the first send. */
   let lastSent: string | null = null
 
-  function getUsage(): Usage {
+  function getUsage(): Allowance {
     if (host.stale()) {
       return {
         shortWindow: copyWindow(slots.five.held),
@@ -147,7 +147,7 @@ export function openUsage(host: UsageHost): UsageMeter {
     }
   }
 
-  function send(usage: Usage): void {
+  function send(usage: Allowance): void {
     lastSent = JSON.stringify(usage)
     host.broadcast({ topic: 'allowance.changed', allowance: usage })
   }
@@ -162,7 +162,7 @@ export function openUsage(host: UsageHost): UsageMeter {
   }
 
   /** The offerUsage table: does this window take the offered reading? */
-  function takes(key: WindowKey, r: Reading | null, at: number, forced: boolean): boolean {
+  function takes(key: WindowKey, r: Gauge | null, at: number, forced: boolean): boolean {
     const slot = slots[key]
     // 1
     if (r == null || !Number.isFinite(r.percentUsed)) return false
@@ -185,7 +185,7 @@ export function openUsage(host: UsageHost): UsageMeter {
     return false
   }
 
-  function take(key: WindowKey, r: Reading, at: number, forced: boolean): void {
+  function take(key: WindowKey, r: Gauge, at: number, forced: boolean): void {
     const slot = slots[key]
     slot.at = Math.max(slot.at, at)
     slot.forced = forced
@@ -194,8 +194,8 @@ export function openUsage(host: UsageHost): UsageMeter {
   }
 
   function offerUsage(
-    five: Reading | null,
-    seven: Reading | null,
+    five: Gauge | null,
+    seven: Gauge | null,
     at: number,
     forced: boolean = false,
     noFive: boolean = false,
@@ -221,8 +221,8 @@ export function openUsage(host: UsageHost): UsageMeter {
   }
 
   function offerScreenUsage(
-    five: PlanWindow | null,
-    seven: PlanWindow | null,
+    five: PlanBucket | null,
+    seven: PlanBucket | null,
     at: number,
     noFive: boolean = false,
   ): void {
@@ -232,12 +232,12 @@ export function openUsage(host: UsageHost): UsageMeter {
   }
 
   function forceUsage(window: 'five_hour' | 'seven_day', resetsAt: number, at: number): void {
-    const r: Reading = { percentUsed: 100, refillTime: resetsAt }
+    const r: Gauge = { percentUsed: 100, refillTime: resetsAt }
     if (window === 'five_hour') offerUsage(r, null, at, true)
     else offerUsage(null, r, at, true)
   }
 
-  function offerModelUsage(list: ModelWindow[], now: number = Date.now()): void {
+  function offerModelUsage(list: LlmBucket[], now: number = Date.now()): void {
     models = list.map(copyModel)
     modelsObservedAt = now
     modelsStale = false

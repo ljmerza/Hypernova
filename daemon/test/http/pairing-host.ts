@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Device, LanInfo, PairingHost } from '../../src/http/pairing.ts'
+import type { PhoneRecord, LocalNetFacts, PairingHost } from '../../src/http/pairing.ts'
 
 export type Logged = unknown[]
 export type Dbg = { area: string; event: string; fields: Record<string, unknown> }
@@ -13,11 +13,11 @@ export type FakeHost = PairingHost & {
   clock: number
   dir: string
   envVars: Record<string, string>
-  lan: LanInfo | null
+  lan: LocalNetFacts | null
   fingerprint: string | null
   advertisedAddr: { address: string; port: number | null } | null
   blocked: Map<string, number>
-  devices: Device[]
+  devices: PhoneRecord[]
   tokens: Map<string, string>
   secrets: string[]
   logs: Logged[]
@@ -33,7 +33,7 @@ export type FakeHost = PairingHost & {
   cleanup(): void
 }
 
-export class TlsError extends Error {
+export class CertFault extends Error {
   code: 'no_tls' | 'bad_csr'
   constructor(code: 'no_tls' | 'bad_csr', message: string) {
     super(message)
@@ -101,7 +101,7 @@ export function fakeHost(): FakeHost {
     forgetDevice: id => { h.forgotten.push(id) },
     certReplaced: (id, fp) => { h.replacedCerts.push({ id, fp }) },
     issueDeviceCert: (id, csr) => h.issue(id, csr),
-    tlsRefusal: e => (e instanceof TlsError ? { code: e.code, message: e.message } : null),
+    tlsRefusal: e => (e instanceof CertFault ? { code: e.code, message: e.message } : null),
     broadcast: msg => { h.broadcasts.push(msg) },
     sendFile: async (_req, res, f, download, name) => {
       h.sent.push({ ...f, download, name })

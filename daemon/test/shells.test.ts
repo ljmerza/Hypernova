@@ -23,7 +23,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const hub = await import('../src/hub.ts')
 const agents = await import('../src/agents.ts')
-const { handleHook } = await import('../src/hooks.ts')
+const { onHookCall: handleHook } = await import('../src/hooks.ts')
 
 const here = dirname(fileURLToPath(import.meta.url))
 const fixtures = join(here, 'fixtures', 'background-shells')
@@ -54,16 +54,16 @@ function session(id: string, lines: object[], state = 'busy') {
   mkdirSync(join(dir, id, 'subagents'), { recursive: true })
   const transcriptPath = join(dir, `${id}.jsonl`)
   writeFileSync(transcriptPath, lines.map(line).join(''))
-  const r = hub.upsertSession(id, { workFolder: '/tmp/shells', transcriptPath, startedIn: 'tty', condition: state as never })
-  hub.ensureParsed(r)
-  agents.pollAgents()
+  const r = hub.upsertChat(id, { workFolder: '/tmp/shells', transcriptPath, startedIn: 'tty', condition: state as never })
+  hub.readerFor(r)
+  agents.pollWorkers()
   return {
     transcriptPath,
     sub: join(dir, id, 'subagents'),
     add(more: object[]) {
       appendFileSync(transcriptPath, more.map(line).join(''))
-      hub.pollTranscripts()
-      agents.pollAgents()
+      hub.scanTranscripts()
+      agents.pollWorkers()
     },
     /** The file a recorded result names for task [task]. */
     output: (task: string) => {
@@ -74,9 +74,9 @@ function session(id: string, lines: object[], state = 'busy') {
   }
 }
 const pick = (lines: any[], ...at: number[]) => at.map((i) => lines[i])
-const shells = (id: string) => agents.listAgents(id).processes
+const shells = (id: string) => agents.listWorkers(id).processes
 const one = (id: string, task: string) => shells(id).find((s) => s.ref === task)!
-const count = (id: string) => hub.getSession(id)!.shellsRunning
+const count = (id: string) => hub.getChat(id)!.shellsRunning
 const hook = (o: object) => handleHook(o as never, {} as never, {} as never)
 const registry = join(scratch, 'claude', 'sessions')
 /** Claude Code's registry entry for a process of [id]'s. */
@@ -102,9 +102,9 @@ test('started: each background command runs, as its call says it, its secret mas
   assert.equal(long.closeTime, null)
   assert.match(long.invocation!, /sleep 900; echo long done/)
   // What the phones get never holds the key.
-  assert.ok(!JSON.stringify(agents.listAgents(id)).includes('FAKEFAKE'))
-  assert.ok(!JSON.stringify(hub.view(hub.getSession(id)!)).includes('FAKEFAKE'))
-  assert.equal(hub.view(hub.getSession(id)!).shellsRunning, 4)
+  assert.ok(!JSON.stringify(agents.listWorkers(id)).includes('FAKEFAKE'))
+  assert.ok(!JSON.stringify(hub.view(hub.getChat(id)!)).includes('FAKEFAKE'))
+  assert.equal(hub.view(hub.getChat(id)!).shellsRunning, 4)
 })
 
 test('a command moved to the background by ctrl-B counts, a foreground Bash does not', () => {
@@ -223,7 +223,7 @@ test('a file\'s last line is read only for how it ended: another path in a resul
   const id2 = newId()
   const s2 = session(id2, pick(recorded(MAIN, id2), 1, 5))
   writeFileSync(s2.output(SHORT), 'the job was [killed] by the build\n')
-  agents.pollAgents()
+  agents.pollWorkers()
   assert.equal(one(id2, SHORT).progress, 'in_flight')
 })
 
@@ -233,24 +233,24 @@ test('a crash: the process goes with no word, so its commands are "not known"; m
   session(id, pick(lines, 0, 4))
   const claude = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' })
   const entry = registered(id, claude.pid!, Date.now() - 3_600_000)
-  hub.pollRegistry()
-  agents.pollAgents()
+  hub.scanRegistry()
+  agents.pollWorkers()
   assert.equal(one(id, LONG).progress, 'in_flight')
   // Its registry file caught mid-write: the process goes on, and so does the command.
   rmSync(entry)
-  hub.pollRegistry()
-  agents.pollAgents()
+  hub.scanRegistry()
+  agents.pollWorkers()
   registered(id, claude.pid!, Date.now() - 3_600_000)
-  hub.pollRegistry()
-  agents.pollAgents()
+  hub.scanRegistry()
+  agents.pollWorkers()
   assert.equal(one(id, LONG).progress, 'in_flight')
   assert.equal(count(id), 1)
   // Now it's gone.
   claude.kill('SIGKILL')
   await once(claude, 'exit')
   rmSync(entry)
-  hub.pollRegistry()
-  assert.equal(hub.getSession(id)!.condition, 'over')
+  hub.scanRegistry()
+  assert.equal(hub.getChat(id)!.condition, 'over')
   assert.equal(one(id, LONG).progress, 'unclear')
   assert.equal(count(id), undefined)
 })
@@ -283,8 +283,8 @@ test('a resumed transcript brings no old "running" back: Claude Code\'s own "did
   session(id4, pick(lines4, 0, 4))
   assert.equal(one(id4, LONG).progress, 'in_flight')
   const entry = registered(id4, process.pid, Date.now())
-  hub.pollRegistry()
-  agents.pollAgents()
+  hub.scanRegistry()
+  agents.pollWorkers()
   assert.equal(one(id4, LONG).progress, 'unclear')
   assert.equal(count(id4), undefined)
   rmSync(entry)
@@ -298,13 +298,13 @@ test('a resumed job takes its command over: Stop\'s list brings it back, and it 
   assert.equal(one(id, LONG).progress, 'unclear')
   // `claude respawn`: the same session in a new process, and nothing in the transcript about it.
   const entry = registered(id, process.pid, Date.now())
-  hub.pollRegistry()
-  agents.pollAgents()
+  hub.scanRegistry()
+  agents.pollWorkers()
   assert.equal(one(id, LONG).progress, 'unclear')
   await hook({ session_id: id, cwd: '/tmp/shells', hook_event_name: 'Stop', background_tasks: [lists[0]!.background_tasks[0]] })
   assert.equal(one(id, LONG).progress, 'in_flight')
   assert.equal(count(id), 1)
-  agents.pollAgents()
+  agents.pollWorkers()
   assert.equal(one(id, LONG).progress, 'in_flight')
   // Recorded on such a command: its exit code isn't known then, and no number is made up.
   const said = `<task-notification>\n<task-id>${LONG}</task-id>\n<tool-use-id>${lines[0].message.content[0].id}</tool-use-id>\n<status>completed</status>\n<summary>Background command "Long sleeper" completed (exit code -1)</summary>\n</task-notification>`
@@ -340,9 +340,9 @@ test('each Stop\'s list: names what the transcript hasn\'t, ends what it no long
   assert.equal(one(id, FAILING).progress, 'finished')
   assert.equal(one(id, KILLED).progress, 'finished')
   // Then a notification says how it really went.
-  const session2 = hub.getSession(id)!
+  const session2 = hub.getChat(id)!
   appendFileSync(session2.transcriptPath, line(lines[10]))
-  hub.pollTranscripts()
+  hub.scanTranscripts()
   assert.equal(one(id, FAILING).progress, 'broke')
   // And that word stands against a later list that names it.
   await hook({ session_id: id, cwd: '/tmp/shells', hook_event_name: 'Stop', background_tasks: [{ id: FAILING, type: 'shell', status: 'running', command: 'x' }] })
@@ -360,7 +360,7 @@ test('/clear: the process and its command go on under a new session id, whose St
   session(old, pick(lines, 0, 4))
   const started = one(old, LONG_).launchTime
   await hook({ session_id: old, cwd: '/tmp/shells', hook_event_name: 'SessionEnd', reason: 'clear' })
-  agents.pollAgents()
+  agents.pollWorkers()
   assert.equal(one(old, LONG_).progress, 'unclear')
   const fresh = newId()
   session(fresh, [])
@@ -379,9 +379,9 @@ test('an agent\'s own background command counts, from its file; its notice in th
   s.add([notice])
   writeFileSync(join(s.sub, `agent-${AGENT}.meta.json`), JSON.stringify({ agentType: 'general-purpose', description: 'Sub with shell', toolUseId: 'tu-agent' }))
   writeFileSync(join(s.sub, `agent-${AGENT}.jsonl`), recorded('agent.jsonl', id).map(line).join(''))
-  hub.upsertSession(id, { condition: 'busy' })
-  agents.pollAgents()
-  agents.pollAgents()
+  hub.upsertChat(id, { condition: 'busy' })
+  agents.pollWorkers()
+  agents.pollWorkers()
   assert.equal(one(id, 'b2nvyag9i').progress, 'in_flight')
   assert.match(one(id, 'b2nvyag9i').invocation!, /time\.sleep\(600\)/)
   assert.equal(one(id, 'bw6buvt9g').progress, 'finished')
@@ -397,12 +397,12 @@ test('a daemon restart reads the same answer back from the transcript, and takes
   const run = `
     const hub = await import(${JSON.stringify(join(here, '../src/hub.ts'))})
     const agents = await import(${JSON.stringify(join(here, '../src/agents.ts'))})
-    const r = hub.upsertSession(${JSON.stringify(id)}, { workFolder: '/tmp/shells', transcriptPath: ${JSON.stringify(transcriptPath)}, startedIn: 'tty', condition: 'resting' })
-    hub.ensureParsed(r)
-    const out = { live: agents.listAgents(${JSON.stringify(id)}).processes, count: hub.getSession(${JSON.stringify(id)}).shellsRunning }
-    hub.upsertSession(${JSON.stringify(id)}, { condition: 'over' })
-    agents.pollAgents()
-    out.ended = agents.listAgents(${JSON.stringify(id)}).processes
+    const r = hub.upsertChat(${JSON.stringify(id)}, { workFolder: '/tmp/shells', transcriptPath: ${JSON.stringify(transcriptPath)}, startedIn: 'tty', condition: 'resting' })
+    hub.readerFor(r)
+    const out = { live: agents.listWorkers(${JSON.stringify(id)}).processes, count: hub.getChat(${JSON.stringify(id)}).shellsRunning }
+    hub.upsertChat(${JSON.stringify(id)}, { condition: 'over' })
+    agents.pollWorkers()
+    out.ended = agents.listWorkers(${JSON.stringify(id)}).processes
     console.log(JSON.stringify(out))
     process.exit(0)
   `
@@ -421,5 +421,5 @@ test('a session with none says nothing: no count on the wire, an empty list', ()
   const id = newId()
   session(id, [])
   assert.deepEqual(shells(id), [])
-  assert.equal('shellsRunning' in JSON.parse(JSON.stringify(hub.view(hub.getSession(id)!))), false)
+  assert.equal('shellsRunning' in JSON.parse(JSON.stringify(hub.view(hub.getChat(id)!))), false)
 })

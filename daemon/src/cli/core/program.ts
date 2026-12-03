@@ -3,7 +3,7 @@ import * as path from 'node:path'
 import type { Machine } from './contract.ts'
 import { lastLines } from './output.ts'
 
-export const BUILD_TOOLS = ['make', 'g++', 'python3']
+export const COMPILERS = ['make', 'g++', 'python3']
 
 export function macHint(m: Pick<Machine, 'os'>): string {
   return m.os === 'darwin'
@@ -11,7 +11,7 @@ export function macHint(m: Pick<Machine, 'os'>): string {
     : ''
 }
 
-export function buildToolsMessage(missing: string[]): string {
+export function compilersMissingText(missing: string[]): string {
   return `Building the terminal module needs ${missing.join(', ')}. Install them with:\n  sudo apt-get install -y build-essential python3\nthen run hypernova setup again.`
 }
 
@@ -46,7 +46,7 @@ export function integrationHome(m: Pick<Machine, 'daemonDir' | 'selfDaemonDir'>,
 
 export function buildToolsMissing(m: Machine): string[] {
   if (m.os === 'darwin') return []
-  return BUILD_TOOLS.filter((t) => m.tools.locate(t) === null)
+  return COMPILERS.filter((t) => m.tools.locate(t) === null)
 }
 
 const PTY_PROBE = [
@@ -62,7 +62,7 @@ export async function terminalModuleWorks(m: Machine, node: string, dir: string)
   return { ok: r.code === 0, why }
 }
 
-export async function npmCi(m: Machine, node: string, dir: string): Promise<void> {
+export async function cleanInstall(m: Machine, node: string, dir: string): Promise<void> {
   const beside = path.join(path.dirname(node), 'npm')
   const npm = fs.existsSync(beside) ? beside : m.tools.locate('npm')
   if (!npm) {
@@ -113,9 +113,9 @@ export async function placeDaemonFiles(m: Machine, nodePath: string, from: strin
   if (sameDir(src, m.daemonDir)) {
     if ((await terminalModuleWorks(m, nodePath, m.daemonDir)).ok) return { copied: false, built: false }
     const missing = buildToolsMissing(m)
-    if (missing.length) throw new Error(buildToolsMessage(missing))
+    if (missing.length) throw new Error(compilersMissingText(missing))
     say(BUILDING)
-    await npmCi(m, nodePath, m.daemonDir)
+    await cleanInstall(m, nodePath, m.daemonDir)
     const check = await terminalModuleWorks(m, nodePath, m.daemonDir)
     if (!check.ok) throw new Error(`The terminal module (node-pty) doesn’t work after building: ${check.why}${macHint(m)}`)
     return { copied: false, built: true }
@@ -147,11 +147,11 @@ export async function placeDaemonFiles(m: Machine, nodePath: string, from: strin
     const missing = buildToolsMissing(m)
     if (missing.length) {
       fs.rmSync(fresh, { recursive: true, force: true })
-      throw new Error(buildToolsMessage(missing))
+      throw new Error(compilersMissingText(missing))
     }
     say(BUILDING)
     try {
-      await npmCi(m, nodePath, fresh)
+      await cleanInstall(m, nodePath, fresh)
     } catch (e) {
       fs.rmSync(fresh, { recursive: true, force: true })
       throw e

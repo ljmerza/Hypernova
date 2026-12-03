@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { openProviderCheck } from '../../src/providers/check.ts'
-import type { ProviderKind } from '../../src/providers/contract.ts'
-import { assertClean, guard, json, keyFor, logSink, namedError, secret, standInFetch, text, type Answer } from './helpers.ts'
+import type { BackendKind } from '../../src/providers/contract.ts'
+import { assertClean, guard, json, keyFor, logSink, namedError, secret, standInFetch, text, type Canned } from './helpers.ts'
 
 guard()
 
@@ -12,7 +12,7 @@ const GW_BASE = 'https://gw.example.com/anthropic'
 const GW_KEY = keyFor('sk-gw-check-222', `${GW_BASE}/v1/models`)
 const LABEL = secret('my key label 42')
 
-function setup(answer: Answer) {
+function setup(answer: Canned) {
   const sink = logSink()
   const fetch = standInFetch(() => answer)
   const { checkProvider } = openProviderCheck({ fetch, log: sink.log })   // taken off the object
@@ -73,7 +73,7 @@ test('custom: /v1/models with the key both ways and the version; models listed',
 })
 
 test('custom: no key sends none of the three headers', async () => {
-  for (const kind of ['custom', 'anthropic'] as ProviderKind[]) {
+  for (const kind of ['custom', 'anthropic'] as BackendKind[]) {
     const { fetch, checkProvider } = setup(() => json(200, { data: [{ id: 'one' }] }))
     const r = await checkProvider({ kind, baseUrl: 'http://localhost:4000', apiKey: null }, 1)
     assert.deepEqual(fetch.calls[0]!.headers, { accept: 'application/json' })
@@ -119,7 +119,7 @@ const statusRows: [number, string, string][] = [
 
 test('every answer row, both kinds', async () => {
   for (const [status, state, words] of statusRows) {
-    for (const kind of ['custom', 'openrouter'] as ProviderKind[]) {
+    for (const kind of ['custom', 'openrouter'] as BackendKind[]) {
       const s = setup(() => json(status, { error: { message: LABEL } }))
       const key = kind === 'openrouter' ? OR_KEY : GW_KEY
       const r = await s.checkProvider({ kind, name: ' Gate ', baseUrl: kind === 'openrouter' ? OR_BASE : GW_BASE, apiKey: key }, 4)

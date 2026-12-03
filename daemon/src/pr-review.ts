@@ -29,7 +29,7 @@ export type PrStatuses = ReadonlyMap<string, PrStatus>
 /** Claude Code's sections of its agents view, in its order. */
 export type AgentsSection = 'review' | 'blocked' | 'working' | 'done'
 
-const STATES = new Set(['OPEN', 'MERGED', 'CLOSED', 'DRAFT'])
+const PR_STATUSES = new Set(['OPEN', 'MERGED', 'CLOSED', 'DRAFT'])
 const REVIEWS = new Set(['APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED'])
 /** A link with a control character in it is no link (Claude Code passes such children over). */
 const CONTROL = /[\x00-\x1F\x7F-\x9F]/
@@ -43,7 +43,7 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 export function prStatusOf(v: unknown): PrStatus | null {
   if (!isObject(v)) return null
   const c = v.checks
-  if (!num(v.number) || typeof v.title !== 'string' || typeof v.state !== 'string' || !STATES.has(v.state)) return null
+  if (!num(v.number) || typeof v.title !== 'string' || typeof v.state !== 'string' || !PR_STATUSES.has(v.state)) return null
   if (!isObject(c) || !num(c.passed) || !num(c.failed) || !num(c.pending)) return null
   if (!(v.review === null || (typeof v.review === 'string' && REVIEWS.has(v.review)))) return null
   if (!num(v.additions) || !num(v.deletions)) return null

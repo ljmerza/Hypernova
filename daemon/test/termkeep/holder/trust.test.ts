@@ -6,7 +6,7 @@ import path from 'node:path'
 import { launch, stop, Conn, agent, agentEnvFor, root, until, readLog } from './helpers.ts'
 
 let n = 0
-type Ev = { k: string; data?: string; option?: string; at: number }
+type Happening = { k: string; data?: string; option?: string; at: number }
 
 /**
  * What a run waits for before its events are read:
@@ -19,7 +19,7 @@ type Done = 'chose' | RegExp | { reference: 'claude' | 'codex' }
 
 async function run(opts: {
   name?: string; autoTrust?: boolean; env?: Record<string, string>; codex?: boolean; done: Done
-}): Promise<{ events: Ev[]; screen: string; id: string; tChose: number | null; readEvents: () => Ev[] }> {
+}): Promise<{ events: Happening[]; screen: string; id: string; tChose: number | null; readEvents: () => Happening[] }> {
   const log = path.join(root, `trust-${++n}.jsonl`)
   const file = agent('trust', opts.name ?? 'claude')
   const h = await launch({
@@ -28,7 +28,7 @@ async function run(opts: {
     env: agentEnvFor({ TRUST_LOG: log, ...(opts.codex ? { TRUST_KIND: 'codex' } : {}), ...(opts.env ?? {}) }),
     ...(opts.codex ? { agent: 'codex' as const, codexSocket: path.join(root, 'no-codex-here.sock') } : {}),
   })
-  const events = (): Ev[] =>
+  const events = (): Happening[] =>
     fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []
   try {
     const ctl = await Conn.hello(h.id, 'control')
@@ -52,7 +52,7 @@ async function run(opts: {
   }
 }
 
-const keys = (ev: Ev[]): string[] => ev.filter(e => e.k === 'key').map(e => e.data as string)
+const keys = (ev: Happening[]): string[] => ev.filter(e => e.k === 'key').map(e => e.data as string)
 
 describe('the trust prompt', { concurrency: true }, () => {
   test('Claude Code: moves down to the answer under the cursor, then presses Enter', async () => {

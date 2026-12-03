@@ -1,12 +1,12 @@
 // The transcript reader: one object for every transcript, each state's memory kept beside it.
 import type {
-  AccountNote, AgentLink, Claim, Command, Diff, Ev, LimitNotice, QueueEntry, QueuedPrompt, ReaderPorts,
-  ShellStart, TaskEnd, ToolEv, TranscriptReader, TranscriptState, Unsent, UserText,
+  IdentityNote, WorkerLink, OwnedText, Shortcut, Patch, Post, CapAlert, UpcomingEntry, UpcomingPrompt, ReaderPorts,
+  ShellStart, TaskFinish, ToolPost, TranscriptReader, TranscriptState, Returned, TypedByUser,
 } from './contract.ts'
 import { maskForTitle } from './masking.ts'
 import {
-  allText, compareKey, decodeEntities, firstLine, isNum, isObj, modelNamedIn, readTaskEnd, readWaitingWords,
-  shortPath, stripColour, textBlocks, trimOrNull, unwrapPasted,
+  allText, compareKey, decodeEntities, topLine, isNum, isObj, modelNamedIn, readTaskEnd, readWaitingWords,
+  shortPath, stripColour, textPieces, trimOrNull, unwrapPasted,
 } from './text.ts'
 import { nameOfWorkflow, phasesOfWorkflow } from './workflow.ts'
 
@@ -20,7 +20,7 @@ const SECRET_KEY = /token|passw|secret|key|auth|cookie|credential|bearer|signatu
 const BIG_STRING_KEYS = new Set(['content', 'new_string', 'old_string'])
 const LAUNCHED = new Set(['async_launched', 'remote_launched'])
 const TASK_OUTPUT = /\/tasks\/[A-Za-z0-9_-]+\.output$/
-const RECORD_TAGS = ['command-message', 'command-name', 'command-args', 'skill-format', 'command-contents']
+const MARKUP_TAGS = ['command-message', 'command-name', 'command-args', 'skill-format', 'command-contents']
 const HIDDEN_STARTS = ['<system-reminder>', '<local-command-caveat>', '<task-notification>', 'Caveat:', '[Request interrupted']
 const CARRY_ON_WORDS: Record<string, string> = {
   limit: 'Continued by itself after the limit',
@@ -91,7 +91,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     const i: Record<string, unknown> = isObj(input) ? input : {}
     switch (n) {
       case 'Bash':
-        return firstLine(str(i.command))
+        return topLine(str(i.command))
       case 'Read': case 'Write': case 'Edit': case 'MultiEdit': case 'NotebookEdit':
         return shortPath(present(i.file_path) ? i.file_path : i.notebook_path)
       case 'Grep':
@@ -197,7 +197,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     return out
   }
 
-  function makeToolEvent(id: string, name: string, input: Record<string, unknown>, ts: number): ToolEv {
+  function makeToolEvent(id: string, name: string, input: Record<string, unknown>, ts: number): ToolPost {
     let shrunk: Record<string, unknown>
     try {
       shrunk = shrinkInput(input)
@@ -222,7 +222,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     return l
   }
 
-  function diffOf(ev: ToolEv, s: Record<string, any>): Diff | null {
+  function diffOf(ev: ToolPost, s: Record<string, any>): Patch | null {
     const path = typeof s.filePath === 'string' && s.filePath !== '' ? s.filePath : ev.path ?? ''
     if (Array.isArray(s.structuredPatch) && s.structuredPatch.length > 0) {
       let added = 0
@@ -247,7 +247,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     return null
   }
 
-  function recordResult(ev: ToolEv, block: any, structured: any, ts: number): void {
+  function recordResult(ev: ToolPost, block: any, structured: any, ts: number): void {
     if (!isObj(ev)) return
     const name = typeof ev.name === 'string' ? ev.name : ''
     const b: Record<string, any> = isObj(block) ? block : {}
@@ -294,7 +294,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
 
   // ---- Helpers, workflows and background commands ----
 
-  function finishLauncher(ev: ToolEv, end: Pick<TaskEnd, 'status' | 'summary' | 'durationMs'>, ts: number): boolean {
+  function finishLauncher(ev: ToolPost, end: Pick<TaskFinish, 'status' | 'summary' | 'durationMs'>, ts: number): boolean {
     if (!isObj(ev) || ev.status !== 'running') return false
     const e: Record<string, any> = isObj(end) ? end : {}
     const failed = e.status === 'failed'
@@ -327,13 +327,13 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     }
     return {
       taskId, toolUseId: toolUseId ?? null, monitor,
-      command: typeof i.command === 'string' ? firstLine(i.command) : null,
+      command: typeof i.command === 'string' ? topLine(i.command) : null,
       description: trimOrNull(i.description),
       until, output,
     }
   }
 
-  function linksFromResult(ev: ToolEv | undefined, toolUseId: string, structured: any, ts: number, script?: unknown, content?: unknown): AgentLink[] {
+  function linksFromResult(ev: ToolPost | undefined, toolUseId: string, structured: any, ts: number, script?: unknown, content?: unknown): WorkerLink[] {
     const e = isObj(ev) ? ev : undefined
     const name = e && typeof e.name === 'string' ? e.name : ''
     const input: Record<string, any> = e && isObj(e.input) ? e.input : {}
@@ -348,7 +348,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     }
     return []
 
-    function fromStructured(s: Record<string, any>): AgentLink[] {
+    function fromStructured(s: Record<string, any>): WorkerLink[] {
     const start = backgroundStart(name, e ? input : undefined, toolUseId, s, content, ts)
     if (start) return [{ kind: 'shell', ts, ...start }]
     const launched = LAUNCHED.has(s.status)
@@ -408,7 +408,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     for (;;) {
       while (pos < t.length && /\s/.test(t[pos])) pos++
       if (pos >= t.length) break
-      const tag = RECORD_TAGS.find(g => t.startsWith(`<${g}>`, pos))
+      const tag = MARKUP_TAGS.find(g => t.startsWith(`<${g}>`, pos))
       if (tag === undefined || Object.hasOwn(seen, tag)) return null
       const open = pos + tag.length + 2
       const close = `</${tag}>`
@@ -431,11 +431,11 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     return src.slice(i + open.length, j)
   }
 
-  function readUserContent(content: unknown): UserText | null {
-    const blocks = textBlocks(content)
+  function readUserContent(content: unknown): TypedByUser | null {
+    const blocks = textPieces(content)
     for (let i = blocks.length - 1; i >= 0; i--) {
       const t = blocks[i].trim()
-      if (!RECORD_TAGS.some(g => t.startsWith(`<${g}>`))) continue
+      if (!MARKUP_TAGS.some(g => t.startsWith(`<${g}>`))) continue
       const rec = readRecord(t)
       if (!rec) continue
       const name = (rec['command-name'] ?? '').trim()
@@ -481,13 +481,13 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     return text === '' ? null : { kind: 'prompt', text }
   }
 
-  function commandAsTyped(c: Command): string {
+  function commandAsTyped(c: Shortcut): string {
     if (!isObj(c)) return ''
     if (c.kind === 'bash') return `!${str(c.args)}`
     return `${str(c.name)} ${str(c.args)}`.trim()
   }
 
-  function commandInPrompt(text: string, builtin: (name: string) => boolean | null): Command | null {
+  function commandInPrompt(text: string, builtin: (name: string) => boolean | null): Shortcut | null {
     if (typeof text !== 'string') return null
     const t = text.trim()
     if (t.startsWith('!')) {
@@ -510,12 +510,12 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     return k && Object.hasOwn(CARRY_ON_WORDS, k) ? CARRY_ON_WORDS[k] : null
   }
 
-  function promptEvent(id: string, ts: number, prompt: string): Ev {
+  function promptEvent(id: string, ts: number, prompt: string): Post {
     const p = typeof prompt === 'string' ? prompt : ''
     const words = carryOn(p)
     if (words !== null) return { id, kind: 'notice', ts, text: words, tone: 'info' }
     const { text, files } = ports.splitFiles(unwrapPasted(p))
-    const ev: Ev = { id, kind: 'user', ts, text }
+    const ev: Post = { id, kind: 'user', ts, text }
     if (Array.isArray(files) && files.length > 0) ev.files = files
     return ev
   }
@@ -540,13 +540,13 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     return st
   }
 
-  function addEvent(st: TranscriptState, ev: Ev): void {
+  function addEvent(st: TranscriptState, ev: Post): void {
     if (!st.byId.has(ev.id)) st.events.push(ev)
     st.byId.set(ev.id, ev)
     mem(st).own.add(ev)
   }
 
-  function addNote(st: TranscriptState, note: AccountNote): void {
+  function addNote(st: TranscriptState, note: IdentityNote): void {
     if (mem(st).inherited) return
     if (!Array.isArray(st.account)) st.account = []
     const last = st.account[st.account.length - 1]
@@ -558,7 +558,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     if (st.account.length > MAX_ACCOUNT) st.account.splice(0, st.account.length - MAX_ACCOUNT)
   }
 
-  function setQueue(st: TranscriptState, q: QueueEntry[], changed = true): void {
+  function setQueue(st: TranscriptState, q: UpcomingEntry[], changed = true): void {
     st.queue = q
     if (changed) st.queueChanged = true
   }
@@ -588,13 +588,13 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     return u
   }
 
-  const matches = (e: QueueEntry, text: string) =>
+  const matches = (e: UpcomingEntry, text: string) =>
     isObj(e) && typeof e.content === 'string' && e.content !== '' && compareKey(e.content) === compareKey(text)
-  const isEmpty = (e: QueueEntry) => !isObj(e) || !e.content
+  const isEmpty = (e: UpcomingEntry) => !isObj(e) || !e.content
 
   type TakeMode = 'full' | 'noEmpty' | 'plain'
 
-  function takeEntry(st: TranscriptState, text: string, mode: TakeMode, dequeued = false, promptSource?: unknown): QueueEntry | null {
+  function takeEntry(st: TranscriptState, text: string, mode: TakeMode, dequeued = false, promptSource?: unknown): UpcomingEntry | null {
     const q = Array.isArray(st.queue) ? st.queue : []
     if (q.length === 0) return null
     let i = q.findIndex(e => matches(e, text))
@@ -609,42 +609,42 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     return e
   }
 
-  function unsentWords(reason: Unsent['reason'], n: number): string {
+  function unsentWords(reason: Returned['reason'], n: number): string {
     if (reason === 'dropped') return n === 1 ? 'A queued message wasn’t sent.' : `${n} queued messages weren’t sent.`
     return n === 1 ? 'A queued message went back to the terminal’s input box.' : `${n} queued messages went back to the terminal’s input box.`
   }
 
-  function entryText(e: QueueEntry): { text: string; files: any[] } {
+  function entryText(e: UpcomingEntry): { text: string; files: any[] } {
     const sp = ports.splitFiles(typeof e.content === 'string' ? e.content : '')
     let text = typeof sp.text === 'string' ? sp.text : ''
     if (e.bash && !text.startsWith('!')) text = '!' + text
     return { text, files: Array.isArray(sp.files) ? sp.files : [] }
   }
 
-  function unsentList(entries: QueueEntry[]): Unsent['prompts'] {
+  function unsentList(entries: UpcomingEntry[]): Returned['prompts'] {
     if (!Array.isArray(entries)) return []
     return entries.filter(isObj).map(e => ({ text: entryText(e).text, clientId: e.clientId ?? null }))
   }
 
-  function queueForClients(entries: QueueEntry[]): QueuedPrompt[] {
+  function queueForClients(entries: UpcomingEntry[]): UpcomingPrompt[] {
     if (!Array.isArray(entries)) return []
     return entries.filter(e => isObj(e) && e.content).map(e => {
       const { text, files } = entryText(e)
       const t = ports.shorten(text, 300) ?? ''
-      const out: QueuedPrompt = files.length > 0
+      const out: UpcomingPrompt = files.length > 0
         ? { id: e.id, text: t, files, at: e.at, clientId: e.clientId ?? null }
         : { id: e.id, text: t, at: e.at, clientId: e.clientId ?? null }
       return out
     })
   }
 
-  function visibleQueue(st: TranscriptState): QueueEntry[] {
-    const held: QueueEntry[] = []
+  function visibleQueue(st: TranscriptState): UpcomingEntry[] {
+    const held: UpcomingEntry[] = []
     for (const a of st.absorbed.values()) if (isObj(a) && a.entry) held.push(a.entry)
     return held.length === 0 ? st.queue : [...held, ...st.queue]
   }
 
-  function unsentNotice(st: TranscriptState, reason: Unsent['reason'], entries: QueueEntry[], time: number): void {
+  function unsentNotice(st: TranscriptState, reason: Returned['reason'], entries: UpcomingEntry[], time: number): void {
     if (entries.length === 0) return
     addEvent(st, {
       id: `qn:${time}:${st.events.length}`, kind: 'notice', ts: time, text: unsentWords(reason, entries.length),
@@ -653,18 +653,18 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     })
   }
 
-  function reclaim(st: TranscriptState, text: string): Claim | null {
+  function reclaim(st: TranscriptState, text: string): OwnedText | null {
     const i = st.queue.findIndex(e => e.lent && e.clientId && matches(e, text))
     if (i < 0) return null
     const e = st.queue[i]
-    const c: Claim = { clientId: e.clientId!, bash: !!e.bash, text: e.content }
+    const c: OwnedText = { clientId: e.clientId!, bash: !!e.bash, text: e.content }
     const q = st.queue.slice()
     q[i] = { id: e.id, content: '', at: e.at, clientId: null }
     setQueue(st, q)
     return c
   }
 
-  function askClaim(st: TranscriptState, content: string | null, time: number): Claim | null {
+  function askClaim(st: TranscriptState, content: string | null, time: number): OwnedText | null {
     if (typeof st.claim !== 'function') return null
     const c = st.claim(content, time)
     return isObj(c) ? c : null
@@ -680,7 +680,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     if (op === 'enqueue') {
       if (content === undefined || content === null || content === '') {
         const c = askClaim(st, null, time)
-        const e: QueueEntry = { id: `q:${++m.queueCounter}`, content: c && typeof c.text === 'string' ? c.text : '', at: time, clientId: c?.clientId ?? null }
+        const e: UpcomingEntry = { id: `q:${++m.queueCounter}`, content: c && typeof c.text === 'string' ? c.text : '', at: time, clientId: c?.clientId ?? null }
         if (c) e.lent = true
         if (c?.bash) e.bash = true
         setQueue(st, [...st.queue, e], !!c)
@@ -690,7 +690,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
       const t = personsText(content)
       if (t === null) return
       const c = askClaim(st, t, time) ?? reclaim(st, t)
-      const e: QueueEntry = { id: `q:${++m.queueCounter}`, content: t, at: time, clientId: c?.clientId ?? null }
+      const e: UpcomingEntry = { id: `q:${++m.queueCounter}`, content: t, at: time, clientId: c?.clientId ?? null }
       if (c?.bash) e.bash = true
       setQueue(st, [...st.queue, e])
       return
@@ -701,7 +701,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
       const reason = line.reason
       let i = st.queue.findIndex(e => matches(e, t))
       if (i < 0 && EMPTY_FALLBACK_REASONS.has(reason)) i = st.queue.findIndex(isEmpty)
-      let entry: QueueEntry | null = null
+      let entry: UpcomingEntry | null = null
       if (i >= 0) {
         entry = st.queue[i]
         if (isEmpty(entry)) entry = { ...entry, content: t }
@@ -717,13 +717,13 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     if (op === 'popAll') {
       if (st.queue.length === 0) return
       const c = personsText(content)
-      let back: QueueEntry[]
+      let back: UpcomingEntry[]
       const one = c !== null ? st.queue.find(e => matches(e, c)) : undefined
       if (one) back = [one]
       else if (c === null) back = st.queue.slice()
       else {
         const ck = compareKey(c)
-        const contained = (e: QueueEntry) => !isEmpty(e) && ck.includes(compareKey(e.content))
+        const contained = (e: UpcomingEntry) => !isEmpty(e) && ck.includes(compareKey(e.content))
         back = st.queue.filter(e => isEmpty(e) || contained(e))
         const inside = back.filter(contained)
         if (inside.length > 0 && inside.length < back.length && inside.map(e => compareKey(e.content)).join('') === ck) back = inside
@@ -752,7 +752,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
 
   // ---- Notifications ----
 
-  function noteEnd(st: TranscriptState, end: TaskEnd | null, time: number): void {
+  function noteEnd(st: TranscriptState, end: TaskFinish | null, time: number): void {
     if (!end) return
     const m = mem(st)
     const nums = end.tokens !== null || end.durationMs !== null
@@ -770,7 +770,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
 
   // ---- Applying what the person typed ----
 
-  function applyPerson(st: TranscriptState, id: string, parent: unknown, time: number, r: UserText, sender: string | null): void {
+  function applyPerson(st: TranscriptState, id: string, parent: unknown, time: number, r: TypedByUser, sender: string | null): void {
     if (st.byId.has(id)) return
     const m = mem(st)
     if (r.kind === 'prompt') {
@@ -787,7 +787,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     if (r.kind === 'command') {
       const c = r.command
       const text = commandAsTyped(c)
-      const ev: Ev = { id, kind: 'user', ts: time, text, command: c }
+      const ev: Post = { id, kind: 'user', ts: time, text, command: c }
       if (sender !== null) ev.clientId = sender
       addEvent(st, ev)
       if (st.firstPrompt === null || st.firstPrompt === undefined) {
@@ -797,7 +797,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
       }
       return
     }
-    const ev: Ev = { id, kind: 'notice', ts: time, text: r.text, tone: r.tone }
+    const ev: Post = { id, kind: 'notice', ts: time, text: r.text, tone: r.tone }
     if (typeof parent === 'string') ev.command = parent
     addEvent(st, ev)
     const model = modelNamedIn(r.text)
@@ -813,7 +813,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
 
   // ---- Part 5: lines ----
 
-  function applyLimit(st: TranscriptState, notice: LimitNotice, at: number): void {
+  function applyLimit(st: TranscriptState, notice: CapAlert, at: number): void {
     addNote(st, { kind: 'notice', at, notice })
     const b = st.blocker
     if (!b || !isObj(b.blocked) || !LIMIT_BLOCKERS.has(b.blocked.kind)) return
@@ -901,7 +901,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
       addNote(st, { kind: 'blocker', at: time, blocker: c })
       if (helper && !m.agentFile) return
       const id = uuid ?? (typeof msg.id === 'string' && msg.id !== '' ? `t:${msg.id}` : `t:${time}`)
-      const ev: Ev = { id, kind: 'notice', ts: time, text: ports.cleanWords(words, 1000) || c.text, tone: c.tone }
+      const ev: Post = { id, kind: 'notice', ts: time, text: ports.cleanWords(words, 1000) || c.text, tone: c.tone }
       if (c.kind) ev.blocker = c.kind
       addEvent(st, ev)
       if (c.kind && !m.inherited) st.blocker = { id, at: time, blocked: { kind: c.kind, text: c.text, resetsAt: c.resetsAt, autoResumeAt: null } }
@@ -980,7 +980,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
   /** Change 3: a stopped turn's one quiet line, unless the turn already has one. */
   function addStopLine(st: TranscriptState, m: Mem, line: Record<string, any>, content: unknown, time: number): void {
     if (m.agentFile) return
-    if (!textBlocks(content).join('\n').trim().startsWith('[Request interrupted')) return
+    if (!textPieces(content).join('\n').trim().startsWith('[Request interrupted')) return
     const id = maybeStr(line.uuid) ?? `stop:${time}`
     if (st.byId.has(id)) return
     for (let i = st.events.length - 1; i >= 0; i--) {
@@ -1017,7 +1017,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
       return
     }
     if (line.isMeta) {
-      const first = textBlocks(content)[0]
+      const first = textPieces(content)[0]
       if (!line.sourceToolUseID && typeof line.parentUuid === 'string' && typeof first === 'string' && first.startsWith('Base directory for this skill:')) {
         const p = st.byId.get(line.parentUuid)
         if (p && p.kind === 'user' && isObj(p.command) && p.command.kind !== 'bash' && p.command.kind !== 'skill') {
@@ -1031,7 +1031,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
         useDequeue(m)
         raiseTurn(st, time)
       }
-      takeEntry(st, unwrapPasted(textBlocks(content).join('\n')), 'noEmpty')
+      takeEntry(st, unwrapPasted(textPieces(content).join('\n')), 'noEmpty')
       return
     }
     if (line.isCompactSummary || line.isVisibleInTranscriptOnly || line.repeatsCompactSummary) return

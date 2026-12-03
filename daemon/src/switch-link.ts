@@ -1,56 +1,56 @@
 // Switching agents (docs/PROTOCOL.md, "Switching agents"), connected to this daemon. codex/switchover.ts
 // was written from a description; this file says where it reaches sessions and terminals.
-import { ensureParsed, getSession, isLiveTerminal, listSessions, pendingApprovals, upsertSession } from './hub.ts'
-import { createSession } from './runner.ts'
-import { createSharedSession, moveTerm, openCodexTerminal, startedTerm, stopTerm, termOf, useCodexHolders, waitForTerm } from './terms.ts'
-import { addLink, chainBefore, linkOf } from './switch-book.ts'
-import { projectNameOf } from './util.ts'
-import { codexBinary, createCodexSession, ensureCodexHistory, followTerminal, isCodex, isCodexMode, leave } from './codex-link.ts'
-import { openSwitching, type Agent } from './codex/switchover.ts'
+import { readerFor, getChat, isLiveTty, listChats, pendingPermits, upsertChat } from './hub.ts'
+import { createChat } from './runner.ts'
+import { createSharedChat, moveTty, openCodexTty, startedTty, stopTty, ttyOf, swapCodexHolders, awaitTty } from './terms.ts'
+import { addHop, hopsBefore, hopOf } from './switch-book.ts'
+import { workspaceNameOf } from './util.ts'
+import { codexExecutable, createCodexChat, loadCodexPast, followTty, codexKnows, isCodexSandbox, leave } from './codex-link.ts'
+import { openSwitching, type EngineKind } from './codex/switchover.ts'
 import type { SwitchHost } from './codex/contract.ts'
 import { ownView, patchIn, readableView } from './own-names.ts'
 
 export { SwitchRefused as SwitchError, framedContext as framed, CARRY_RECENT as RECENT, CARRY_MAX_BYTES as MAX_CONTEXT } from './codex/switchover.ts'
-export type { Agent }
+export type { EngineKind as Agent }
 
 // A shared terminal running Codex's TUI reports its thread (terms.ts): this piece takes it on. It's
 // here, not in codex-link.ts, because the terminal code uses codex-link.ts and a cycle would run this too early.
-useCodexHolders({ follow: followTerminal })
+swapCodexHolders({ follow: followTty })
 
 /** Phone sessions run in shared terminals when this computer can (http.ts). */
-let sharedNow: () => Promise<boolean> = async () => false
-export const useShared = (f: () => Promise<boolean>) => {
-  sharedNow = f
+let sharedCheck: () => Promise<boolean> = async () => false
+export const swapShared = (f: () => Promise<boolean>) => {
+  sharedCheck = f
 }
 
 const host: SwitchHost = {
   // The piece keeps the server's own names for a session's fields and states; the record has the wire's (own-names.ts).
-  session: (id) => ownView(getSession(id)) as ReturnType<SwitchHost['session']>,
-  chatEvents: (id) => ensureParsed(getSession(id)!).events,
-  updateSession: (id, patch) => void upsertSession(id, patchIn(patch as Record<string, unknown>)),
+  session: (id) => ownView(getChat(id)) as ReturnType<SwitchHost['session']>,
+  chatEvents: (id) => readerFor(getChat(id)!).events,
+  updateSession: (id, patch) => void upsertChat(id, patchIn(patch as Record<string, unknown>)),
   // The piece finds a session here by its id and terminal, and answers the switch with the one it found, as it is.
-  sessionsView: () => listSessions().map((s) => readableView(s)) as unknown as ReturnType<SwitchHost['sessionsView']>,
-  hasWaitingAsk: (id) => pendingApprovals().some((a) => a.chatRef === id),
-  runsInForeignTerminal: (id) => isLiveTerminal(id) && !termOf(id),
-  terminalOf: termOf,
-  projectName: projectNameOf,
-  startClaude: async (o) => ((await sharedNow()) ? createSharedSession(o) : createSession(o)),
-  openCodexTerminal,
-  terminalJustStarted: startedTerm,
-  waitForTerminal: waitForTerm,
-  moveTerminal: moveTerm,
-  stopTerminal: (id) => stopTerm(id, null),
-  links: { linkOf, addLink, chainBefore },
+  sessionsView: () => listChats().map((s) => readableView(s)) as unknown as ReturnType<SwitchHost['sessionsView']>,
+  hasWaitingAsk: (id) => pendingPermits().some((a) => a.chatRef === id),
+  runsInForeignTerminal: (id) => isLiveTty(id) && !ttyOf(id),
+  terminalOf: ttyOf,
+  projectName: workspaceNameOf,
+  startClaude: async (o) => ((await sharedCheck()) ? createSharedChat(o) : createChat(o)),
+  openCodexTerminal: openCodexTty,
+  terminalJustStarted: startedTty,
+  waitForTerminal: awaitTty,
+  moveTerminal: moveTty,
+  stopTerminal: (id) => stopTty(id, null),
+  links: { linkOf: hopOf, addLink: addHop, chainBefore: hopsBefore },
   codex: {
-    knows: isCodex,
-    loadHistory: ensureCodexHistory,
-    usable: () => codexBinary().ok,
-    isOfferedMode: isCodexMode,
-    startConversation: createCodexSession,
+    knows: codexKnows,
+    loadHistory: loadCodexPast,
+    usable: () => codexExecutable().ok,
+    isOfferedMode: isCodexSandbox,
+    startConversation: createCodexChat,
     stopFollowing: leave,
   },
 }
 
-const switching = openSwitching(host)
-export const previewSwitch = switching.preview
-export const commitSwitch = switching.commit
+const mover = openSwitching(host)
+export const dryRunMove = mover.preview
+export const commitMove = mover.commit

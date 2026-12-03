@@ -15,10 +15,10 @@ import { rulesReply } from './agent-rules.ts'
 import { cliWords, McpRefused, runCli, serial } from './mcp-edit.ts'
 import { codexBin, withAppServer } from './mcp-codex.ts'
 import { askProcess } from './mcp-probe.ts'
-import { folderPath, type McpDeps, agentOf } from './mcp-routes.ts'
+import { folderPath, type McpDeps, engineOf } from './mcp-routes.ts'
 import { claudeConfigFile } from './agent-settings.ts'
 import { folderId, heldBack, HOME_FOLDER, knownFolders, maskText, maskUrl, readClaudeConfig } from './mcp-view.ts'
-import { findClaude, HOME, log } from './util.ts'
+import { locateClaude, HOME, log } from './util.ts'
 import { MACHINE } from './platform.ts'
 
 const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?:@[A-Za-z0-9][A-Za-z0-9._/-]{0,127})?$/
@@ -28,7 +28,7 @@ const SKILL_NAME = /^[\p{L}\p{N}][\p{L}\p{N} _.:/-]{0,127}$/u
 const SOURCE = /^[^\s\u0000-\u001f-][^\s\u0000-\u001f]{0,1023}$/ // eslint-disable-line no-control-regex
 const SCOPES = ['user', 'project', 'local']
 const INSTALL_MS = 180_000
-const LIST_MS = 60_000
+const RELIST_GAP_MS = 60_000
 const AVAILABLE_MAX = 100
 const TEXT_MAX = 1000
 
@@ -39,8 +39,8 @@ const opt = <K extends string>(k: K, v: unknown, max = TEXT_MAX) => {
   return t === undefined ? {} : ({ [k]: t } as Record<K, string>)
 }
 
-type Cli = { code: number; stdout: string; stderr: string }
-let stand: ((agent: string, args: string[], cwd: string, input?: string) => Promise<Cli>) | null = null
+type ToolExit = { code: number; stdout: string; stderr: string }
+let stand: ((agent: string, args: string[], cwd: string, input?: string) => Promise<ToolExit>) | null = null
 /** Tests stand in for both binaries. */
 export const useExtrasCli = (f: typeof stand) => {
   stand = f
@@ -49,11 +49,11 @@ export const useExtrasCli = (f: typeof stand) => {
 
 function binOf(agent: 'claude' | 'codex'): string {
   if (agent === 'codex') return codexBin()
-  const b = findClaude()
+  const b = locateClaude()
   if (!b) throw new McpRefused(409, 'claude_missing', `Claude Code isn’t installed on this ${MACHINE}.`)
   return b
 }
-const run = (agent: 'claude' | 'codex', args: string[], cwd: string, input?: string, timeout = LIST_MS) => (stand ? stand(agent, args, cwd, input) : runCli(binOf(agent), args, cwd, {}, input, timeout))
+const run = (agent: 'claude' | 'codex', args: string[], cwd: string, input?: string, timeout = RELIST_GAP_MS) => (stand ? stand(agent, args, cwd, input) : runCli(binOf(agent), args, cwd, {}, input, timeout))
 
 /** The JSON a `--json` command printed: everything, or its last line that is an object. */
 function jsonOf(out: string): any {
@@ -71,7 +71,7 @@ function jsonOf(out: string): any {
 }
 
 /** A change's answer, in a line: a refusal says why, cleaned of anything that looks secret. */
-function outcome(r: Cli, fallback: string): { message?: string; raw: any } {
+function outcome(r: ToolExit, fallback: string): { message?: string; raw: any } {
   const j = jsonOf(r.stdout)
   if (r.code !== 0 || (j && typeof j.outcome === 'string' && j.outcome !== 'ok')) {
     if (j?.shownCommand) return { raw: j }
@@ -476,7 +476,7 @@ async function envList(agent: 'claude' | 'codex', id: string | null, deps: McpDe
 export async function extrasRoute(path: string, m: string, url: URL, res: ServerResponse, json: (res: ServerResponse, status: number, body: unknown) => void, deps: McpDeps): Promise<boolean> {
   const folderParam = async () => folderPath(param(url, 'directory'), deps)
   if (path === '/api/engines/settings-file' && m === 'GET') {
-    if (agentOf(param(url, 'engine')) === 'codex') throw new McpRefused(409, 'not_for_codex', 'Codex’s file isn’t offered as raw text: its inline tables can’t be masked safely.')
+    if (engineOf(param(url, 'engine')) === 'codex') throw new McpRefused(409, 'not_for_codex', 'Codex’s file isn’t offered as raw text: its inline tables can’t be masked safely.')
     const folder = await folderPath(param(url, 'directory'), deps)
     const folders = await foldersOf(deps)
     const label = folders.find((f) => f.ref === folderId(folder))?.handle ?? '~'
@@ -487,25 +487,25 @@ export async function extrasRoute(path: string, m: string, url: URL, res: Server
     if (m !== 'POST') return false
     const b = await deps.body()
     if (!isTable(b)) throw new McpRefused(400, 'malformed_request', 'Send what to change.')
-    if (agentOf(typeof b.engine === 'string' ? b.engine : null) === 'codex') throw new McpRefused(409, 'not_for_codex', 'Codex’s file isn’t offered as raw text.')
+    if (engineOf(typeof b.engine === 'string' ? b.engine : null) === 'codex') throw new McpRefused(409, 'not_for_codex', 'Codex’s file isn’t offered as raw text.')
     const out = path === '/api/engines/settings-file' ? await rawSave(b, await folderPath(typeof b.directory === 'string' ? b.directory : null, deps)) : await rawUndo(b)
     deps.changed('claude')
     json(res, 200, out)
     return true
   }
   if (path === '/api/engines/rule-lists' && m === 'GET') {
-    json(res, 200, await rulesReply(agentOf(param(url, 'engine'))))
+    json(res, 200, await rulesReply(engineOf(param(url, 'engine'))))
     return true
   }
   if (path === '/api/engines/env-vars' && m === 'GET') {
-    json(res, 200, await envList(agentOf(param(url, 'engine')), param(url, 'directory'), deps))
+    json(res, 200, await envList(engineOf(param(url, 'engine')), param(url, 'directory'), deps))
     return true
   }
   if (path === '/api/engines/env-vars' || path === '/api/engines/env-vars/drop' || path === '/api/engines/env-vars/revert') {
     if (m !== 'POST') return false
     const b = await deps.body()
     if (!isTable(b)) throw new McpRefused(400, 'malformed_request', 'Send what to change.')
-    const agent = agentOf(typeof b.engine === 'string' ? b.engine : null)
+    const agent = engineOf(typeof b.engine === 'string' ? b.engine : null)
     const folder = agent === 'claude' && path !== '/api/engines/env-vars/revert' ? await folderPath(typeof b.directory === 'string' ? b.directory : null, deps) : HOME
     let out: unknown
     if (path === '/api/engines/env-vars') out = agent === 'codex' ? await codexSet(b) : await claudeSet(b, folder)
@@ -516,7 +516,7 @@ export async function extrasRoute(path: string, m: string, url: URL, res: Server
     return true
   }
   if (m === 'GET') {
-    const agent = agentOf(param(url, 'engine'))
+    const agent = engineOf(param(url, 'engine'))
     let body: unknown
     if (path === '/api/engines/extensions') body = agent === 'codex' ? await codexPlugins(deps) : await claudePlugins(await folderParam(), deps)
     else if (path === '/api/engines/extensions/catalogue') body = await availablePlugins(agent, agent === 'codex' ? HOME : await folderParam(), param(url, 'find') ?? '', param(url, 'marketplace'))
@@ -534,7 +534,7 @@ export async function extrasRoute(path: string, m: string, url: URL, res: Server
   if (!isSkill && !sub) return false
   const b = await deps.body()
   if (!isTable(b)) throw new McpRefused(400, 'malformed_request', 'Send what to change.')
-  const agent = agentOf(typeof b.engine === 'string' ? b.engine : null)
+  const agent = engineOf(typeof b.engine === 'string' ? b.engine : null)
   let out: unknown
   if (isSkill) out = await serial(() => setSkill(agent, b, deps))
   else {

@@ -25,7 +25,7 @@ export function discard(res: Response): void {
 }
 
 /** The answer's JSON, or undefined when it isn't JSON. */
-export async function readJson(res: Response): Promise<unknown> {
+export async function loadJson(res: Response): Promise<unknown> {
   try {
     return await res.json()
   } catch {

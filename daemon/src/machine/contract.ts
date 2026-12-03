@@ -3,7 +3,7 @@
 // ---- The battery ----
 
 /** The computer's battery as the apps receive it (wire names: see wire/mapping.tsv, context `Battery`). */
-export type Battery = {
+export type Power = {
   /** The percentage, 0–100 (was `percent`). */
   charge: number
   /** Charging (was `charging`). */
@@ -15,15 +15,15 @@ export type Battery = {
 }
 
 /** The battery's own estimates, minutes. */
-export type BatteryTimes = { toEmpty: number | null; toFull: number | null }
+export type PowerTimes = { toEmpty: number | null; toFull: number | null }
 
-export type Estimate = { at: number; charging: boolean; percent: number; minutes: number }
+export type Forecast = { at: number; charging: boolean; percent: number; minutes: number }
 
 /** What the two programs printed (null: couldn't say this time). */
-export type BatteryRead = { pmset: string | null; ioreg: string | null }
+export type PowerRead = { pmset: string | null; ioreg: string | null }
 
 /** The live-feed message (was `{ t: 'battery'; battery }`). */
-export type BatteryMessage = { topic: 'power.changed'; power: Battery | null }
+export type BatteryMessage = { topic: 'power.changed'; power: Power | null }
 
 export type BatteryHost = {
   broadcast(msg: BatteryMessage): void
@@ -34,10 +34,10 @@ export type BatteryHost = {
 }
 
 export type BatteryReader = {
-  steadyBattery(b: Battery | null, fromBattery: boolean, now: number): Battery | null
-  getBattery(): Battery | null
-  noteBattery(next: Battery | null): void
-  readBattery(read?: () => Promise<BatteryRead>): Promise<void>
+  steadyBattery(b: Power | null, fromBattery: boolean, now: number): Power | null
+  getBattery(): Power | null
+  noteBattery(next: Power | null): void
+  readBattery(read?: () => Promise<PowerRead>): Promise<void>
   startBattery(): void
 }
 
@@ -53,7 +53,7 @@ export type BatteryClock = {
 
 // ---- Restarts ----
 
-export type OpenFile = { at: number; open: string[]; cut: Record<string, number> }
+export type OpenDocument = { at: number; open: string[]; cut: Record<string, number> }
 
 export type RestartHost = {
   /** The file: `<state>/open-sessions.json`. */

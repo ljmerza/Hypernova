@@ -4,18 +4,18 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { ON_MAC } from '../../src/platform.ts'
+import { ON_COMPUTER } from '../../src/platform.ts'
 import {
-  claudeSdk,
-  DAEMON_DIR,
-  SDK_MISSING_LINUX,
-  SDK_MISSING_MAC,
-  SDK_PACKAGE,
-  SDK_VERSION_FILE,
-  SdkMissingError,
-  sdkAt,
-  sdkLoader,
-  sdkState,
+  loadSdk,
+  SERVER_ROOT,
+  SDK_ABSENT_LINUX,
+  SDK_MISSING_COMPUTER,
+  SDK_NPM_NAME,
+  SDK_PIN_NAME,
+  SdkAbsentError,
+  sdkIn,
+  sdkOpener,
+  sdkPresence,
 } from '../../src/sdk.ts'
 import { scratch, writeFiles } from './helpers.ts'
 
@@ -46,17 +46,17 @@ const markerOf = (mod: unknown): unknown => (mod as { marker?: unknown }).marker
 
 describe('SdkMissingError', () => {
   test('is a 409 agent_kit_absent refusal whose default message suits this machine', () => {
-    const error = new SdkMissingError()
+    const error = new SdkAbsentError()
     assert.ok(error instanceof Error)
     assert.equal(error.status, 409)
     assert.equal(error.code, 'agent_kit_absent')
-    assert.equal(error.message, ON_MAC ? SDK_MISSING_MAC : SDK_MISSING_LINUX)
+    assert.equal(error.message, ON_COMPUTER ? SDK_MISSING_COMPUTER : SDK_ABSENT_LINUX)
     assert.equal(error.cause, undefined)
   })
 
   test('takes a message of its own and a standard cause', () => {
     const cause = new Error('underneath')
-    const error = new SdkMissingError('custom words', { cause })
+    const error = new SdkAbsentError('custom words', { cause })
     assert.equal(error.message, 'custom words')
     assert.equal(error.cause, cause)
     assert.equal(error.status, 409)
@@ -65,37 +65,37 @@ describe('SdkMissingError', () => {
 
   test('both messages are exact, use the typographic apostrophe and name hypernova setup', () => {
     assert.equal(
-      SDK_MISSING_MAC,
+      SDK_MISSING_COMPUTER,
       'Claude Code’s SDK isn’t installed on this Mac yet. Run hypernova setup again: it installs the daemon’s packages with npm.',
     )
     assert.equal(
-      SDK_MISSING_LINUX,
+      SDK_ABSENT_LINUX,
       'Claude Code’s SDK isn’t installed on this server. Run hypernova setup again: it installs the daemon’s packages with npm.',
     )
-    for (const message of [SDK_MISSING_MAC, SDK_MISSING_LINUX]) {
+    for (const message of [SDK_MISSING_COMPUTER, SDK_ABSENT_LINUX]) {
       assert.match(message, /hypernova setup/)
       assert.ok(!message.includes("'"), 'no straight apostrophe')
     }
   })
 
   test('the constants have their exact values', () => {
-    assert.equal(SDK_PACKAGE, '@anthropic-ai/claude-agent-sdk')
-    assert.equal(SDK_VERSION_FILE, 'sdk-version')
+    assert.equal(SDK_NPM_NAME, '@anthropic-ai/claude-agent-sdk')
+    assert.equal(SDK_PIN_NAME, 'sdk-version')
   })
 })
 
 describe('sdkLoader: load()', () => {
   test('a missing package is refused with SdkMissingError and the state says not installed', async (t) => {
     const root = scratch(t)
-    const loader = sdkLoader(root, PKG)
+    const loader = sdkOpener(root, PKG)
     const error = await loader.load().then(
       () => assert.fail('load() should reject'),
       (e: unknown) => e,
     )
-    assert.ok(error instanceof SdkMissingError)
+    assert.ok(error instanceof SdkAbsentError)
     assert.equal(error.status, 409)
     assert.equal(error.code, 'agent_kit_absent')
-    assert.ok([SDK_MISSING_MAC, SDK_MISSING_LINUX].includes(error.message))
+    assert.ok([SDK_MISSING_COMPUTER, SDK_ABSENT_LINUX].includes(error.message))
     assert.match(error.message, /hypernova setup/)
     assert.deepEqual(loader.state(0), { installed: false, version: null, wanted: null })
   })
@@ -103,9 +103,9 @@ describe('sdkLoader: load()', () => {
   test('a package that appears after a missing load is loaded by the next load(), then always the same module', async (t) => {
     const root = scratch(t)
     const key = `hn-appears-${randomUUID()}`
-    const loader = sdkLoader(root, PKG)
-    await assert.rejects(loader.load(), SdkMissingError)
-    await assert.rejects(loader.load(), SdkMissingError, 'nothing was remembered: it looks again')
+    const loader = sdkOpener(root, PKG)
+    await assert.rejects(loader.load(), SdkAbsentError)
+    await assert.rejects(loader.load(), SdkAbsentError, 'nothing was remembered: it looks again')
 
     writePackage(root, { version: '1.0.0', exports: './entry.mjs' }, { 'entry.mjs': moduleSource('appeared', key) })
     const first = await loader.load()
@@ -123,7 +123,7 @@ describe('sdkLoader: load()', () => {
     const root = scratch(t)
     const key = `hn-concurrent-${randomUUID()}`
     writePackage(root, { exports: { '.': './entry.mjs' } }, { 'entry.mjs': moduleSource('joined', key) })
-    const loader = sdkLoader(root, PKG)
+    const loader = sdkOpener(root, PKG)
     const [a, b, c] = await Promise.all([loader.load(), loader.load(), loader.load()])
     assert.equal(a, b)
     assert.equal(b, c)
@@ -138,15 +138,15 @@ describe('sdkLoader: load()', () => {
       { version: '2.0.0', main: 'entry.mjs' },
       { 'entry.mjs': `throw new Error('half-fetched build ${key}')\n` },
     )
-    const loader = sdkLoader(root, PKG)
+    const loader = sdkOpener(root, PKG)
     const error = await loader.load().then(
       () => assert.fail('load() should reject'),
       (e: unknown) => e,
     )
-    assert.ok(error instanceof SdkMissingError)
+    assert.ok(error instanceof SdkAbsentError)
     assert.equal(error.status, 409)
     assert.equal(error.code, 'agent_kit_absent')
-    assert.equal(error.message, ON_MAC ? SDK_MISSING_MAC : SDK_MISSING_LINUX)
+    assert.equal(error.message, ON_COMPUTER ? SDK_MISSING_COMPUTER : SDK_ABSENT_LINUX)
     assert.ok(error.cause instanceof Error)
     assert.equal(error.cause.message, `half-fetched build ${key}`)
 
@@ -155,7 +155,7 @@ describe('sdkLoader: load()', () => {
       () => assert.fail('load() should reject'),
       (e: unknown) => e,
     )
-    assert.ok(again instanceof SdkMissingError)
+    assert.ok(again instanceof SdkAbsentError)
     assert.notEqual(again, error)
 
     // The install fetched a good copy at the same path: the next load imports it afresh.
@@ -170,9 +170,9 @@ describe('sdkLoader: load()', () => {
     const root = scratch(t)
     const key = `hn-broken2-${randomUUID()}`
     writePackage(root, { main: 'entry.mjs' }, { 'entry.mjs': `throw new Error('broken ${key}')\n` })
-    await assert.rejects(sdkLoader(root, PKG).load(), SdkMissingError)
+    await assert.rejects(sdkOpener(root, PKG).load(), SdkAbsentError)
     writeFileSync(join(root, PKG_DIR, 'entry.mjs'), moduleSource('second loader', key))
-    assert.equal(markerOf(await sdkLoader(root, PKG).load()), 'second loader')
+    assert.equal(markerOf(await sdkOpener(root, PKG).load()), 'second loader')
   })
 })
 
@@ -226,10 +226,10 @@ describe('sdkLoader: the entry file', () => {
         { version: '3.1.4', ...c.manifest },
         Object.fromEntries(c.files.map((file) => [file, moduleSource(file, key)])),
       )
-      const loader = sdkLoader(root, PKG)
+      const loader = sdkOpener(root, PKG)
       if (c.expect === null) {
         assert.deepEqual(loader.state(0), { installed: false, version: null, wanted: null })
-        await assert.rejects(loader.load(), SdkMissingError)
+        await assert.rejects(loader.load(), SdkAbsentError)
         assert.equal(evaluations(key), 0)
       } else {
         assert.deepEqual(loader.state(0), { installed: true, version: '3.1.4', wanted: null })
@@ -241,15 +241,15 @@ describe('sdkLoader: the entry file', () => {
   test('a package.json that is not JSON is not there', async (t) => {
     const root = scratch(t)
     writeFiles(root, { [join(PKG_DIR, 'package.json')]: '{ "name": ', [join(PKG_DIR, 'index.js')]: 'export {}\n' })
-    const loader = sdkLoader(root, PKG)
+    const loader = sdkOpener(root, PKG)
     assert.equal(loader.state(0).installed, false)
-    await assert.rejects(loader.load(), SdkMissingError)
+    await assert.rejects(loader.load(), SdkAbsentError)
   })
 
   test('a version that is not a string is null', (t) => {
     const root = scratch(t)
     writePackage(root, { version: 7 }, { 'index.js': 'export {}\n' })
-    assert.deepEqual(sdkLoader(root, PKG).state(0), { installed: true, version: null, wanted: null })
+    assert.deepEqual(sdkOpener(root, PKG).state(0), { installed: true, version: null, wanted: null })
   })
 })
 
@@ -262,29 +262,29 @@ describe('sdkLoader: wanted', () => {
 
   test('from sdk-version, trimmed, before the lockfile', (t) => {
     const root = scratch(t)
-    writeFiles(root, { [SDK_VERSION_FILE]: '  \n0.4.2-pinned \t\n', 'package-lock.json': lockfile('0.1.0') })
-    assert.equal(sdkLoader(root, PKG).state(0).wanted, '0.4.2-pinned')
+    writeFiles(root, { [SDK_PIN_NAME]: '  \n0.4.2-pinned \t\n', 'package-lock.json': lockfile('0.1.0') })
+    assert.equal(sdkOpener(root, PKG).state(0).wanted, '0.4.2-pinned')
   })
 
   test('from the lockfile when sdk-version is empty after trimming', (t) => {
     const root = scratch(t)
-    writeFiles(root, { [SDK_VERSION_FILE]: ' \n\t\n', 'package-lock.json': lockfile('0.1.0') })
-    assert.equal(sdkLoader(root, PKG).state(0).wanted, '0.1.0')
+    writeFiles(root, { [SDK_PIN_NAME]: ' \n\t\n', 'package-lock.json': lockfile('0.1.0') })
+    assert.equal(sdkOpener(root, PKG).state(0).wanted, '0.1.0')
   })
 
   test('from the lockfile when there is no sdk-version', (t) => {
     const root = scratch(t)
     writeFiles(root, { 'package-lock.json': lockfile('0.2.0') })
-    assert.equal(sdkLoader(root, PKG).state(0).wanted, '0.2.0')
+    assert.equal(sdkOpener(root, PKG).state(0).wanted, '0.2.0')
   })
 
   test('null with neither, with a lockfile that does not record the package, or an unusable version', (t) => {
     const root = scratch(t)
-    assert.equal(sdkLoader(root, PKG).state(0).wanted, null)
+    assert.equal(sdkOpener(root, PKG).state(0).wanted, null)
     for (const lock of [lockfile(''), lockfile(12), { packages: {} }, 'not json at all']) {
       const other = scratch(t)
       writeFiles(other, { 'package-lock.json': lock })
-      assert.equal(sdkLoader(other, PKG).state(0).wanted, null)
+      assert.equal(sdkOpener(other, PKG).state(0).wanted, null)
     }
   })
 })
@@ -292,7 +292,7 @@ describe('sdkLoader: wanted', () => {
 describe('sdkLoader: state()', () => {
   test('looks at most once in 5 s by its now, again after 5 s', (t) => {
     const root = scratch(t)
-    const loader = sdkLoader(root, PKG)
+    const loader = sdkOpener(root, PKG)
     assert.equal(loader.state(10_000).installed, false)
 
     writePackage(root, { version: '5.0.0' }, { 'index.js': 'export {}\n' })
@@ -307,7 +307,7 @@ describe('sdkLoader: state()', () => {
 
   test('a successful load throws the kept look away; installed stays true, version follows the folder', async (t) => {
     const root = scratch(t)
-    const loader = sdkLoader(root, PKG)
+    const loader = sdkOpener(root, PKG)
     assert.equal(loader.state(1_000).installed, false)
     writePackage(root, { version: '6.0.0' }, { 'index.js': moduleSource('six', `hn-state-${randomUUID()}`) })
     assert.equal(loader.state(1_001).installed, false, 'still the kept look')
@@ -321,7 +321,7 @@ describe('sdkLoader: state()', () => {
 
   test('a caller changing the answer does not change the kept look', (t) => {
     const root = scratch(t)
-    const loader = sdkLoader(root, PKG)
+    const loader = sdkOpener(root, PKG)
     const answer = loader.state(0)
     answer.installed = true
     assert.equal(loader.state(1).installed, false)
@@ -332,27 +332,27 @@ describe('the daemon’s own loader', () => {
   test('DAEMON_DIR is the folder above the one sdk.ts sits in', () => {
     // This test file sits two folders below the daemon's folder, as sdk.ts sits one below.
     const here = dirname(fileURLToPath(import.meta.url))
-    assert.equal(DAEMON_DIR, resolve(here, '..', '..'))
+    assert.equal(SERVER_ROOT, resolve(here, '..', '..'))
   })
 
   test('sdkAt(dir) reads that folder', (t) => {
     const root = scratch(t)
     writeFiles(root, {
-      [SDK_VERSION_FILE]: '7.7.7\n',
+      [SDK_PIN_NAME]: '7.7.7\n',
       [join('node_modules', '@anthropic-ai', 'claude-agent-sdk', 'package.json')]: {
-        name: SDK_PACKAGE,
+        name: SDK_NPM_NAME,
         version: '7.7.7',
         type: 'module',
         exports: { '.': { import: './sdk.mjs' } },
       },
       [join('node_modules', '@anthropic-ai', 'claude-agent-sdk', 'sdk.mjs')]: 'export {}\n',
     })
-    assert.deepEqual(sdkAt(root), { installed: true, version: '7.7.7', wanted: '7.7.7' })
-    assert.deepEqual(sdkAt(scratch(t)), { installed: false, version: null, wanted: null })
+    assert.deepEqual(sdkIn(root), { installed: true, version: '7.7.7', wanted: '7.7.7' })
+    assert.deepEqual(sdkIn(scratch(t)), { installed: false, version: null, wanted: null })
   })
 
   test('sdkState() describes DAEMON_DIR', async () => {
-    assert.deepEqual(sdkState(), sdkAt(DAEMON_DIR))
-    if (!sdkState().installed) await assert.rejects(claudeSdk(), SdkMissingError)
+    assert.deepEqual(sdkPresence(), sdkIn(SERVER_ROOT))
+    if (!sdkPresence().installed) await assert.rejects(loadSdk(), SdkAbsentError)
   })
 })

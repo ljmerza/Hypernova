@@ -6,7 +6,7 @@
 // 4.6 and Sonnet 4.6 ask, Opus, Sonnet and Haiku 5.5 don't). "1. Yes, switch to …" changes it, "2. No, go back" (or Esc)
 // keeps what it had. It draws no footer and no light rule above it, so the menu reader (termkeep/screen.ts) doesn't read
 // it as a menu.
-import { drawnForTyping, menusQuiet, pressKeys, termScreen, typeInto, type Typed } from './terms.ts'
+import { drawnForTyping, menusQuiet, pushKeys, ttyScreen, enterText, type Typed } from './terms.ts'
 
 /** The dialog as read: its title, Claude Code's own warning (one entry per paragraph, wrapped lines joined), its options and which the cursor is on. */
 export type SwitchDialog = { title: string; warning: string[]; options: string[]; cursor: number }
@@ -19,7 +19,7 @@ const ASKS: Record<AskKind, { title: RegExp; typed: RegExp }> = {
   effort: { title: /^\s*Change effort level\?\s*$/, typed: /^\s*❯\s*\/effort\b/ },
 }
 const OPTION = /^\s*(❯\s*)?(\d+)\.\s+(\S.*?)\s*$/
-const RULE = /^\s*─{8}/
+const DIVIDER = /^\s*─{8}/
 
 /** [kind]'s dialog ("Switch model?" or "Change effort level?") at the bottom of a screen of plain lines, or null when it isn't showing. */
 export function switchDialogOf(lines: string[], kind: AskKind = 'model'): SwitchDialog | null {
@@ -35,7 +35,7 @@ export function switchDialogOf(lines: string[], kind: AskKind = 'model'): Switch
   }
   if (t < 0) return null
   // An input box under it: it's old text above the box, not a dialog that's up.
-  if (L.slice(t + 1).some((l) => RULE.test(l))) return null
+  if (L.slice(t + 1).some((l) => DIVIDER.test(l))) return null
   let o = -1
   for (let i = t + 1; i < L.length; i++) {
     const m = OPTION.exec(L[i]!)
@@ -84,7 +84,7 @@ const WATCH_MS = 1500
 /** How long the dialog has to close once answered. */
 const CLOSE_MS = 3000
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-const linesOf = async (tid: string): Promise<string[]> => (await termScreen(tid))?.text.split('\n') ?? []
+const linesOf = async (tid: string): Promise<string[]> => (await ttyScreen(tid))?.text.split('\n') ?? []
 const typedLines = (L: string[], typed: RegExp) => L.filter((l) => typed.test(l)).length
 /** Claude Code has answered the command ([typed] finds its line) typed after [before] of them were on the screen: its ⎿ line under the newest. */
 function settled(L: string[], typed: RegExp, before: number): boolean {
@@ -108,7 +108,7 @@ export async function typeAsking(tid: string, kind: AskKind, command: string, co
     // Counted on a screen drawn for this terminal's size, as what comes after it will be.
     await drawnForTyping(tid)
     const before = typedLines(await linesOf(tid), line)
-    const typed = await typeInto(tid, command)
+    const typed = await enterText(tid, command)
     if (!typed.ok) return { typed, asked: null }
     let asked: SwitchDialog | null = null
     for (const t0 = Date.now(); Date.now() - t0 < WATCH_MS; await sleep(100)) {
@@ -138,7 +138,7 @@ async function answer(tid: string, d: SwitchDialog, yes: boolean, dialog: (L: st
   let now = d
   for (let step = 0; step < 4 && now.cursor !== want; step++) {
     for (let k = Math.abs(want - now.cursor); k > 0; k--) {
-      pressKeys(tid, want > now.cursor ? '\x1b[B' : '\x1b[A')
+      pushKeys(tid, want > now.cursor ? '\x1b[B' : '\x1b[A')
       await sleep(35)
     }
     await sleep(150)
@@ -147,9 +147,9 @@ async function answer(tid: string, d: SwitchDialog, yes: boolean, dialog: (L: st
     now = again
   }
   if (now.cursor === want) {
-    pressKeys(tid, '\r')
+    pushKeys(tid, '\r')
     return yes ? 'yes' : 'no'
   }
-  pressKeys(tid, '\x1b')
+  pushKeys(tid, '\x1b')
   return 'no'
 }

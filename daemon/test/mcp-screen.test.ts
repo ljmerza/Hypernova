@@ -217,7 +217,7 @@ test('2.1.327’s list of one server: no “to navigate” in its keys, still th
 // A person's own /mcp is never offered to the phones as a question.
 test('mcpOwnMenu: /mcp’s own list, page and tools, never a permission dialog, a checklist or another menu', async () => {
   const { mcpOwnMenu } = await import('../src/mcp-screen.ts')
-  const { menuOf } = await import('../src/term-link.ts')
+  const { dialogOf: menuOf } = await import('../src/term-link.ts')
   const { readFileSync, readdirSync } = await import('node:fs')
   const { join } = await import('node:path')
   const own = (text: string) => mcpOwnMenu(menuOf(text.split('\n')), text.split('\n'))

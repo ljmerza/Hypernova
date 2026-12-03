@@ -14,7 +14,7 @@ process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
 const { menuWords, panelOf, readAside, reflow, askAside, ASIDE_MAX } = await import('../src/aside.ts')
-const { menuOf } = await import('../src/term-link.ts')
+const { dialogOf: menuOf } = await import('../src/term-link.ts')
 after(() => rmSync(scratch, { recursive: true, force: true }))
 
 /** A 34-row screen: the conversation above, then [panel] at the bottom. */

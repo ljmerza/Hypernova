@@ -84,7 +84,7 @@ export type ClientLogRow = { device: string; deviceName: string | null; path: st
 export type CommandFlags = Record<string, string | boolean>
 export type CheckRow = { name: string; mark: 'ok' | 'warn' | 'fail' | 'info'; text: string; fix?: string }
 
-export type Mark = CheckRow['mark'] | 'doing'
+export type Tick = CheckRow['mark'] | 'doing'
 
 export type ParsedCommand = { command: string; flags: CommandFlags; words: string[] }
 

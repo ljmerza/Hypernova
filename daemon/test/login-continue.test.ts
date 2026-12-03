@@ -24,8 +24,8 @@ copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'fake-cla
 chmodSync(fake, 0o755)
 process.env.CLAUDE_BIN = fake
 
-const { autoContinueOf, classifyApiError, CONTINUE_TEXT } = await import('../src/blockers.ts')
-const { userEvent } = await import('../src/normalize.ts')
+const { autoContinueOf, classifyApiError, CARRY_ON_TEXT: CONTINUE_TEXT } = await import('../src/blockers.ts')
+const { userPost: userEvent } = await import('../src/normalize.ts')
 const hub = await import('../src/hub.ts')
 const store = await import('../src/store.ts')
 const account = await import('../src/account.ts')
@@ -34,29 +34,29 @@ const resume = await import('../src/resume.ts')
 after(() => rmSync(scratch, { recursive: true, force: true }))
 
 let now = Date.now()
-resume.useClock(() => now, () => 0.5)
+resume.swapClock(() => now, () => 0.5)
 const sent: Array<{ id: string; text: string }> = []
 let answer: 'ok' | 'retry' | 'typing' | 'no' = 'ok'
-resume.useDeliver(async (s, text) => {
+resume.swapDelivery(async (s, text) => {
   if (answer === 'ok') sent.push({ id: s.id, text })
   return answer
 })
 
-const provider = store.saveProvider({ name: 'OpenRouter', kind: 'openrouter', apiKey: 'test-only-not-a-key', models: {} })
+const provider = store.saveBackend({ name: 'OpenRouter', kind: 'openrouter', apiKey: 'test-only-not-a-key', models: {} })
 let n = 0
 /** A fresh SDK session on the subscription (or [providerId]), idle. */
 function session(providerId = 'anthropic'): string {
   const id = `lc-${++n}`
-  store.saveManaged({ id, cwd: scratch, providerId, model: null, permissionMode: 'default', createdAt: now, engine: 'sdk' })
-  hub.upsertSession(id, { workFolder: scratch, startedIn: 'this_app', backendRef: providerId, condition: 'resting' })
+  store.storeManaged({ id, cwd: scratch, providerId, model: null, permissionMode: 'default', createdAt: now, engine: 'sdk' })
+  hub.upsertChat(id, { workFolder: scratch, startedIn: 'this_app', backendRef: providerId, condition: 'resting' })
   return id
 }
 const lostLogin = (at: number) => classifyApiError({ error: 'authentication_failed', status: 401, text: 'Please run /login · API Error: 401 OAuth token has expired.', builtIn: true, at })
 /** Claude Code told session [id] the login is gone. */
-const stop = (id: string, at = Date.now()) => hub.blockSession(id, lostLogin(at), at)
+const stop = (id: string, at = Date.now()) => hub.stallChat(id, lostLogin(at), at)
 /** A check after Claude Code's "Login successful". */
-const signIn = () => account.applyCheck({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' }, true)
-const blockedOf = (id: string) => hub.listSessions().find((s) => s.ref === id)!.heldUp as { cause: string; pickUp?: { condition: string; because: string | null } } | null
+const signIn = () => account.applySigninCheck({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' }, true)
+const blockedOf = (id: string) => hub.listChats().find((s) => s.ref === id)!.heldUp as { cause: string; pickUp?: { condition: string; because: string | null } } | null
 const moment = () => new Promise((r) => setTimeout(r, 3))
 /** Far enough on for everything armed to be due, and look. */
 const later = async (ms = 5 * 60_000) => {
@@ -72,13 +72,13 @@ beforeEach(async () => {
   sent.length = 0
   answer = 'ok'
   delete store.settings.loginContinue
-  resume.resetResume()
+  resume.forgetCarryOn()
 })
 
 test('stopped by the login, then signed in: it continues once, as a notice row', async () => {
   const id = session()
   stop(id)
-  assert.equal(account.getAccount().condition, 'signed_out')
+  assert.equal(account.getIdentity().condition, 'signed_out')
   assert.equal(blockedOf(id)?.cause, 'signed_out')
   await later()
   assert.deepEqual(sent, [], 'nothing while signed out')
@@ -139,7 +139,7 @@ test('one the owner stopped, or never stopped at all, is not touched', async () 
 test('one a limit stopped keeps its own schedule and its own words', async () => {
   const reset = Date.now() + 3600_000
   const limited = session()
-  hub.blockSession(limited, classifyApiError({ error: 'rate_limit', apiError: 'usage_limit_reached', status: 429, text: "You've hit your session limit · resets 2am", rateLimitInfo: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: reset / 1000 }, builtIn: true, at: Date.now() }), Date.now())
+  hub.stallChat(limited, classifyApiError({ error: 'rate_limit', apiError: 'usage_limit_reached', status: 429, text: "You've hit your session limit · resets 2am", rateLimitInfo: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: reset / 1000 }, builtIn: true, at: Date.now() }), Date.now())
   const before = blockedOf(limited)!.pickUp
   assert.equal(before?.condition, 'scheduled')
   await moment()
@@ -149,24 +149,24 @@ test('one a limit stopped keeps its own schedule and its own words', async () =>
   assert.equal(sent.some((s) => s.id === limited), false)
   assert.deepEqual(blockedOf(limited)?.pickUp, before)
   // The account's limit doesn't outlast this test.
-  account.tickAccount(reset + 1000)
-  assert.equal(account.getAccount().condition, 'fine')
+  account.tickIdentity(reset + 1000)
+  assert.equal(account.getIdentity().condition, 'fine')
 })
 
 test('one that ended is left, and no new terminal is started for it', async () => {
   const id = session()
   stop(id)
-  hub.upsertSession(id, { condition: 'over' })
+  hub.upsertChat(id, { condition: 'over' })
   signIn()
   await later()
   assert.deepEqual(sent, [])
-  assert.equal(resume.resumeFor(id), null)
+  assert.equal(resume.carryOnFor(id), null)
 })
 
 test('one waiting on an approval is not typed into', async () => {
   const id = session()
   stop(id)
-  hub.upsertSession(id, { condition: 'your_turn' })
+  hub.upsertChat(id, { condition: 'your_turn' })
   signIn()
   await later()
   await later(60_000)
@@ -176,54 +176,54 @@ test('one waiting on an approval is not typed into', async () => {
 test('an open menu holds it back too, and once it closes it goes on', async () => {
   const id = session()
   stop(id)
-  hub.upsertSession(id, { dialog: { ref: 'm', heading: 'Pick', alternatives: [], caret: 0 } as any })
+  hub.upsertChat(id, { dialog: { ref: 'm', heading: 'Pick', alternatives: [], caret: 0 } as any })
   signIn()
   await later()
   assert.deepEqual(sent, [])
-  hub.upsertSession(id, { dialog: null })
+  hub.upsertChat(id, { dialog: null })
   await later(30_000)
   assert.deepEqual(sent, [{ id, text: CONTINUE_TEXT.login }])
 })
 
 let tn = 0
 /** A terminal session on the subscription whose transcript holds [lines]. */
-function terminalSession(lines: object[]): { id: string; file: string } {
+function ttyChat(lines: object[]): { id: string; file: string } {
   const id = `bbbbbbbb-0000-4000-8000-${String(++tn).padStart(12, '0')}`
   const cwd = join(scratch, `term-${tn}`)
-  const file = hub.transcriptPathFor(cwd, id)
+  const file = hub.transcriptFile(cwd, id)
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, lines.map((l) => JSON.stringify(l) + '\n').join(''))
-  const r = hub.upsertSession(id, { workFolder: cwd, transcriptPath: file, startedIn: 'tty', backendRef: 'anthropic', condition: 'resting', tty: { ref: `t-${tn}`, computerCols: 1, handsetCols: 0 } })
-  hub.ensureParsed(r)
+  const r = hub.upsertChat(id, { workFolder: cwd, transcriptPath: file, startedIn: 'tty', backendRef: 'anthropic', condition: 'resting', tty: { ref: `t-${tn}`, computerCols: 1, handsetCols: 0 } })
+  hub.readerFor(r)
   return { id, file }
 }
 const promptLine = (uuid: string, at: number, text: string) => ({ type: 'user', uuid, parentUuid: null, timestamp: new Date(at).toISOString(), isSidechain: false, message: { role: 'user', content: text } })
 
 test('someone typed in it since it stopped: it is left', async () => {
   const t0 = Date.now()
-  const { id } = terminalSession([promptLine('p1', t0 - 60_000, 'go on with the parser'), promptLine('p2', t0 + 1000, 'actually, leave that for now')])
+  const { id } = ttyChat([promptLine('p1', t0 - 60_000, 'go on with the parser'), promptLine('p2', t0 + 1000, 'actually, leave that for now')])
   stop(id, t0)
   signIn()
   await later()
   assert.deepEqual(sent, [])
-  assert.equal(resume.resumeFor(id), null)
+  assert.equal(resume.carryOnFor(id), null)
 })
 
 test('/login in its terminal signs in, and that is no typing: it carries on', async () => {
   const t0 = Date.now()
-  const { id, file } = terminalSession([promptLine('p1', t0 - 60_000, 'go on with the parser')])
+  const { id, file } = ttyChat([promptLine('p1', t0 - 60_000, 'go on with the parser')])
   stop(id, t0)
-  assert.equal(account.getAccount().condition, 'signed_out')
+  assert.equal(account.getIdentity().condition, 'signed_out')
   // As Claude Code writes it: the command, then what it printed.
   await moment()
   appendFileSync(file, JSON.stringify(promptLine('p2', t0 + 1, '<command-name>/login</command-name>\n<command-message>login</command-message>\n<command-args></command-args>')) + '\n')
   appendFileSync(file, JSON.stringify({ type: 'system', subtype: 'local_command', level: 'info', isMeta: false, uuid: 'p3', parentUuid: 'p2', timestamp: new Date(t0 + 2).toISOString(), content: '<local-command-stdout>Login successful</local-command-stdout>' }) + '\n')
-  hub.pollTranscripts()
-  assert.equal(account.getAccount().condition, 'fine')
+  hub.scanTranscripts()
+  assert.equal(account.getIdentity().condition, 'fine')
   await later()
   assert.deepEqual(sent, [{ id, text: CONTINUE_TEXT.login }])
   // The check "Login successful" asks for is done before the next test signs out.
-  await account.requestCheck(true)
+  await account.askSigninCheck(true)
 })
 
 test('it started working by itself in the meantime: nothing is typed', async () => {
@@ -231,7 +231,7 @@ test('it started working by itself in the meantime: nothing is typed', async () 
   stop(id)
   signIn()
   now += 6000
-  hub.upsertSession(id, { condition: 'busy' })
+  hub.upsertChat(id, { condition: 'busy' })
   await later()
   assert.deepEqual(sent, [])
 })
@@ -240,7 +240,7 @@ test('a block from long before this sign-out began is left', async () => {
   const old = session()
   const t0 = Date.now()
   stop(session(), t0 + 3 * 3600_000)
-  hub.setBlocked(old, { cause: 'signed_out', content: 'Please run /login', refillTime: null, wakeTime: null }, t0 + 1000)
+  hub.setHoldUp(old, { cause: 'signed_out', content: 'Please run /login', refillTime: null, wakeTime: null }, t0 + 1000)
   assert.equal(blockedOf(old)?.cause, 'signed_out')
   signIn()
   await later()
@@ -251,20 +251,20 @@ test('a block from long before this sign-out began is left', async () => {
 test('back still under a limit: nothing until the limit is over, then once', async () => {
   const reset = Date.now() + 3600_000
   const limited = session()
-  hub.blockSession(limited, classifyApiError({ error: 'rate_limit', apiError: 'usage_limit_reached', status: 429, text: "You've hit your session limit · resets 2am", rateLimitInfo: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: reset / 1000 }, builtIn: true, at: Date.now() }), Date.now())
+  hub.stallChat(limited, classifyApiError({ error: 'rate_limit', apiError: 'usage_limit_reached', status: 429, text: "You've hit your session limit · resets 2am", rateLimitInfo: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: reset / 1000 }, builtIn: true, at: Date.now() }), Date.now())
   await moment()
   const id = session()
   stop(id)
-  assert.equal(account.getAccount().condition, 'signed_out')
+  assert.equal(account.getIdentity().condition, 'signed_out')
   signIn()
-  assert.equal(account.getAccount().condition, 'capped')
+  assert.equal(account.getIdentity().condition, 'capped')
   await later(30 * 60_000)
   assert.equal(sent.some((s) => s.id === id), false, 'under the limit')
   assert.equal(blockedOf(id), null)
   // The limit passes.
   now = reset + 1000
-  account.tickAccount(reset + 1000)
-  assert.equal(account.getAccount().condition, 'fine')
+  account.tickIdentity(reset + 1000)
+  assert.equal(account.getIdentity().condition, 'fine')
   await later()
   await later()
   assert.deepEqual(sent.filter((s) => s.id === id), [{ id, text: CONTINUE_TEXT.login }])
@@ -276,15 +276,15 @@ test('a sign-in that failed continues nothing', async () => {
   const id = session()
   stop(id)
   // A check with no "Login successful": the token on disk proves nothing about one the server refused.
-  account.applyCheck({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' }, false)
-  assert.equal(account.getAccount().condition, 'signed_out')
-  account.applyCheck({ loggedIn: false, authMethod: 'none', apiProvider: 'firstParty', subscriptionType: null }, false)
+  account.applySigninCheck({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' }, false)
+  assert.equal(account.getIdentity().condition, 'signed_out')
+  account.applySigninCheck({ loggedIn: false, authMethod: 'none', apiProvider: 'firstParty', subscriptionType: null }, false)
   await later()
   assert.deepEqual(sent, [])
   assert.equal(blockedOf(id)?.cause, 'signed_out')
   // The plan turns out to have ended: still nothing.
-  account.applyCheck({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: null }, true)
-  assert.equal(account.getAccount().condition, 'plan_absent')
+  account.applySigninCheck({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: null }, true)
+  assert.equal(account.getIdentity().condition, 'plan_absent')
   await later()
   assert.deepEqual(sent, [])
 })
@@ -295,7 +295,7 @@ test('signed out again before its moment: it waits, and the next sign-in continu
   signIn()
   await moment()
   stop(session())
-  assert.equal(account.getAccount().condition, 'signed_out')
+  assert.equal(account.getIdentity().condition, 'signed_out')
   await later()
   assert.equal(sent.some((s) => s.id === id), false)
   signIn()
@@ -315,7 +315,7 @@ test('a login flipping back and forth: stopped again soon after carrying on, it 
   for (let round = 0; round < 3; round++) {
     await moment()
     // The continuation hit the login again, a moment after it was sent.
-    hub.upsertSession(id, { condition: 'resting' })
+    hub.upsertChat(id, { condition: 'resting' })
     stop(id, now + 1000)
     signIn()
     await later(60_000)
@@ -343,7 +343,7 @@ test('several sessions: each once, spaced', async () => {
   const t0 = Date.now()
   ids.forEach((id, i) => stop(id, t0 + i))
   signIn()
-  const times = ids.map((id) => resume.resumeFor(id)!.moment!)
+  const times = ids.map((id) => resume.carryOnFor(id)!.moment!)
   for (let i = 1; i < times.length; i++) assert.ok(times[i]! - times[i - 1]! >= 2000, `spaced: ${times}`)
   assert.ok(times[0]! > now, 'not at the same instant as the sign-in')
   await later()
@@ -357,23 +357,23 @@ test('it fires one at a time as each comes due', async () => {
   stop(a, t0)
   stop(b, t0 + 1)
   signIn()
-  now = resume.resumeFor(a)!.moment!
+  now = resume.carryOnFor(a)!.moment!
   await resume.tick()
   assert.deepEqual(sent.map((s) => s.id), [a])
-  now = resume.resumeFor(b)!.moment!
+  now = resume.carryOnFor(b)!.moment!
   await resume.tick()
   assert.deepEqual(sent.map((s) => s.id), [a, b])
 })
 
 test('a session on another provider was not stopped by this', async () => {
   const id = session(provider.id)
-  hub.blockSession(id, classifyApiError({ error: 'authentication_failed', status: 401, text: 'Please run /login · API Error: 401', builtIn: false, at: Date.now() }), Date.now())
+  hub.stallChat(id, classifyApiError({ error: 'authentication_failed', status: 401, text: 'Please run /login · API Error: 401', builtIn: false, at: Date.now() }), Date.now())
   assert.equal(blockedOf(id)?.cause, 'backend')
   stop(session())
   signIn()
   await later()
   assert.equal(sent.some((s) => s.id === id), false)
-  account.clearProviderStatus(provider.id)
+  account.clearBackendStatus(provider.id)
 })
 
 test('the owner’s unsent text is never typed over: it waits for Continue', async () => {
@@ -399,8 +399,8 @@ test('a reply in the session before its moment ends it', async () => {
   const id = session()
   stop(id)
   await moment()
-  hub.sessionHealthy(id, Date.now(), 'claude-opus-5-5')
-  assert.equal(account.getAccount().condition, 'fine', 'a reply proves the login works')
+  hub.chatFine(id, Date.now(), 'claude-opus-5-5')
+  assert.equal(account.getIdentity().condition, 'fine', 'a reply proves the login works')
   await later()
   assert.deepEqual(sent, [])
 })
@@ -412,7 +412,7 @@ test('a reply in one session brings the others on: the account works again', asy
   stop(a, t0)
   stop(b, t0 + 1)
   await moment()
-  hub.sessionHealthy(a, Date.now(), 'claude-opus-5-5')
+  hub.chatFine(a, Date.now(), 'claude-opus-5-5')
   await later()
   assert.deepEqual(sent, [{ id: b, text: CONTINUE_TEXT.login }])
 })
@@ -429,11 +429,11 @@ test('a `claude agents` job waiting on the login stops saying so once signed in'
   try {
     stop(session())
     hub.applyAgentList(list)
-    assert.equal(hub.getSession(id)?.condition, 'your_turn')
+    assert.equal(hub.getChat(id)?.condition, 'your_turn')
     signIn()
     hub.applyAgentList(list)
-    assert.equal(hub.getSession(id)?.condition, 'resting')
-    assert.equal(hub.getSession(id)?.inquiry ?? null, null)
+    assert.equal(hub.getChat(id)?.condition, 'resting')
+    assert.equal(hub.getChat(id)?.inquiry ?? null, null)
   } finally {
     store.settings.claudeAgents = false
   }
@@ -442,7 +442,7 @@ test('a `claude agents` job waiting on the login stops saying so once signed in'
 test('a `claude agents` job the owner stopped while signed out stays stopped', async () => {
   const id = 'cccccccc-0000-4000-8000-000000000002'
   const job = 'cccccccd'
-  hub.upsertSession(id, { workFolder: scratch, startedIn: 'tty', backendRef: 'anthropic', condition: 'resting' })
+  hub.upsertChat(id, { workFolder: scratch, startedIn: 'tty', backendRef: 'anthropic', condition: 'resting' })
   store.settings.claudeAgents = true
   try {
     stop(id)
@@ -452,7 +452,7 @@ test('a `claude agents` job the owner stopped while signed out stays stopped', a
     signIn()
     await later()
     assert.deepEqual(sent, [])
-    assert.equal(resume.resumeFor(id), null)
+    assert.equal(resume.carryOnFor(id), null)
   } finally {
     store.settings.claudeAgents = false
   }

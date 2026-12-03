@@ -23,10 +23,10 @@ chmodSync(fakeClaude, 0o755)
 process.env.CLAUDE_BIN = fakeClaude
 
 const { api: API } = await usePorts()
-const { startServers } = await import('../../src/http.ts')
-const { addDevice, settings } = await import('../../src/store.ts')
+const { openListeners: startServers } = await import('../../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../../src/store.ts')
 const { useStatusProbe } = await import('../../src/claude-status.ts')
-const { openStatusProbe, KEEP_MS } = await import('../../src/claude-status/probe.ts')
+const { openStatusProbe, RETAIN_MS: KEEP_MS } = await import('../../src/claude-status/probe.ts')
 settings.lanAccess = false
 const TOKEN = 'status-route-test-device-token-0123456789ab'
 addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })

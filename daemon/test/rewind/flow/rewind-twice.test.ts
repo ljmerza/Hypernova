@@ -10,15 +10,15 @@ const scratch = openScratch('rewind-flow-twice')
 after(() => scratch.remove())
 
 const hub = await import('../../../src/hub.ts')
-const { rewindTo } = await import('../../../src/rewind.ts')
+const { backtrackTo: rewindTo } = await import('../../../src/rewind.ts')
 const { replacedSessions, wentOn } = await import('../../../src/rewound.ts')
-const { projectSlug } = await import('../../../src/util.ts')
+const { workspaceSlug: projectSlug } = await import('../../../src/util.ts')
 
-type HubRecord = NonNullable<ReturnType<typeof hub.getSession>>
+type HubRecord = NonNullable<ReturnType<typeof hub.getChat>>
 
 /** The record's `user` chat rows, in order. */
 function userRows(rec: HubRecord): { id: string; text: string }[] {
-  return hub.ensureParsed(rec).events.flatMap((e) => (e.kind === 'user' ? [{ id: e.id, text: e.text }] : []))
+  return hub.readerFor(rec).events.flatMap((e) => (e.kind === 'user' ? [{ id: e.id, text: e.text }] : []))
 }
 
 /**
@@ -38,9 +38,9 @@ async function rewindTwice(label: string, shared: boolean): Promise<{ firstId: s
   ])
   writeFileMaking(transcriptPath, convo.jsonl)
 
-  const rec = hub.upsertSession(originalId, { workFolder: cwd, transcriptPath, heading: title, condition: 'resting', startedIn: 'tty', tty: null, pid: null })
-  hub.ensureParsed(rec)
-  const original = hub.getSession(originalId)
+  const rec = hub.upsertChat(originalId, { workFolder: cwd, transcriptPath, heading: title, condition: 'resting', startedIn: 'tty', tty: null, pid: null })
+  hub.readerFor(rec)
+  const original = hub.getChat(originalId)
   assert.ok(original, `${label} setup: the original has a record before the rewind`)
 
   const { stops, asked } = recordingStops()
@@ -51,7 +51,7 @@ async function rewindTwice(label: string, shared: boolean): Promise<{ firstId: s
   const askedAfterFirst = [...asked]
   assert.notEqual(firstId, originalId, `${label}: the first copy is a session of its own`)
   assert.equal(first.chat.heading, title, `${label}: the first copy's title (as answered) is exactly the original's, not made longer or rewritten`)
-  const firstRec = hub.getSession(firstId)
+  const firstRec = hub.getChat(firstId)
   assert.ok(firstRec, `${label}: the first copy has a record`)
   assert.equal(firstRec.heading, title, `${label}: the first copy's record title is exactly the original's`)
   const firstRows = userRows(firstRec)
@@ -64,12 +64,12 @@ async function rewindTwice(label: string, shared: boolean): Promise<{ firstId: s
   assert.notEqual(secondId, originalId, `${label}: the second copy is not the original`)
   assert.equal(second.chat.heading, title, `${label}: the second copy's title (as answered) is still exactly the same`)
   assert.equal(second.content, convo.prompts[1]!.text, `${label}: the answer's text is the rewound (second) prompt's text`)
-  const secondRec = hub.getSession(secondId)
+  const secondRec = hub.getChat(secondId)
   assert.ok(secondRec, `${label}: the second copy has a record`)
   assert.equal(secondRec.heading, title, `${label}: the second copy's record title is still exactly the same`)
   assert.deepEqual(userRows(secondRec).map((r) => r.text), [convo.prompts[0]!.text], `${label}: the second copy's record has one user row, the first prompt's text`)
-  assert.equal(hub.getSession(originalId), undefined, `${label}: the original has no record any more`)
-  assert.equal(hub.getSession(firstId), undefined, `${label}: the first copy has no record any more`)
+  assert.equal(hub.getChat(originalId), undefined, `${label}: the original has no record any more`)
+  assert.equal(hub.getChat(firstId), undefined, `${label}: the first copy has no record any more`)
   assert.equal(secondRec.condition, 'resting', `${label}: the second copy is resting`)
   assert.equal(wentOn(originalId), secondId, `${label}: wentOn of the original is the second copy`)
   assert.equal(replacedSessions()[originalId], secondId, `${label}: replacedSessions() maps the original to the second copy`)

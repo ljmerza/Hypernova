@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { call } from './pairing-server.ts'
 import { scene } from './pairing-setup.ts'
-import { TlsError } from './pairing-host.ts'
+import { CertFault } from './pairing-host.ts'
 
 const DEV = (id: string) => ({ 'x-test-device': id })
 const ADMIN = { 'x-test-admin': '1' }
@@ -41,11 +41,11 @@ test('rule 8: an issued certificate is recorded, other-certificate sockets told,
 test('rule 8: no_tls is 503 needs_https, bad_csr is 400 cert_request_wrong, other errors are not turned into refusals', async () => {
   const s = await scene()
   try {
-    s.h.issue = () => { throw new TlsError('no_tls', 'The local network listener has no certificate.') }
+    s.h.issue = () => { throw new CertFault('no_tls', 'The local network listener has no certificate.') }
     const a = await call(s.port, 'POST', '/api/phones/certificate', { body: { certRequest: 'x' }, headers: DEV('d') })
     assert.equal(a.status, 503)
     assert.deepEqual(a.json, { refusal: { cause: 'needs_https', sentence: 'The local network listener has no certificate.' } })
-    s.h.issue = () => { throw new TlsError('bad_csr', 'That certificate request could not be read.') }
+    s.h.issue = () => { throw new CertFault('bad_csr', 'That certificate request could not be read.') }
     const b = await call(s.port, 'POST', '/api/phones/certificate', { body: { certRequest: 'x' }, headers: DEV('d') })
     assert.equal(b.status, 400)
     assert.deepEqual(b.json, { refusal: { cause: 'cert_request_wrong', sentence: 'That certificate request could not be read.' } })

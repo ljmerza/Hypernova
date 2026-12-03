@@ -27,8 +27,8 @@ const { api: API } = await usePorts()
 const { broadWords, covers, judgeRule, maskedRule, restoredRule } = await import('../src/rule-text.ts')
 const { changeRule } = await import('../src/agent-rules.ts')
 const { jsonListEdit } = await import('../src/agent-settings-edit.ts')
-const { startServers } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'agent-rules-test-device-token-0123456789ab'
 addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })

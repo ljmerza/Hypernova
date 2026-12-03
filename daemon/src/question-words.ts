@@ -18,7 +18,7 @@ function plain(s: string): string {
 }
 
 /** The sentences of [p], each with its end mark: "A. B? C!" → ["A.", "B?", "C!"]; a mark inside a word ("0.28.119") ends none. */
-function sentences(p: string): string[] {
+function clauses(p: string): string[] {
   return p.split(/(?<=[.!?]["')\]]*)\s+/).map((s) => s.trim()).filter(Boolean)
 }
 
@@ -36,7 +36,7 @@ export function questionWords(text: string | null | undefined): string | null {
   const asking = [...paragraphs].reverse().find((p) => p.includes('?'))
   let out = paragraphs[paragraphs.length - 1]!
   if (asking) {
-    const s = sentences(asking)
+    const s = clauses(asking)
     const first = s.findIndex((x) => x.includes('?'))
     let last = -1
     for (let k = s.length - 1; k >= 0; k--) if (s[k]!.includes('?')) { last = k; break }

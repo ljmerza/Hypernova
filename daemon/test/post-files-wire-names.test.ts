@@ -15,7 +15,7 @@ const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-post-files-')))
 for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_)/.test(k)) delete process.env[k]
 Object.assign(process.env, { HYPERNOVA_SUPPORT: join(scratch, 'support'), HYPERNOVA_LOGS: join(scratch, 'logs'), CLAUDE_CONFIG_DIR: join(scratch, 'claude'), HOME: join(scratch, 'home') })
 
-const { ATTACH_DIR } = await import('../src/attachments.ts')
+const { ENCLOSURE_DIR: ATTACH_DIR } = await import('../src/attachments.ts')
 const { postsOut, messageOut } = await import('../src/posts.ts')
 const hub = await import('../src/hub.ts')
 
@@ -34,7 +34,7 @@ const notes = join(ATTACH_DIR, 'u1', 'notes.txt')
 writeFileSync(notes, 'some notes')
 const wire = (file: string, handle: string, mediaType: string, byteCount: number) => ({ location: file, handle, mediaType, byteCount })
 
-const path = hub.transcriptPathFor(CWD, ID)
+const path = hub.transcriptFile(CWD, ID)
 mkdirSync(dirname(path), { recursive: true })
 const line = (o: object) => JSON.stringify(o) + '\n'
 writeFileSync(path, line({
@@ -42,11 +42,11 @@ writeFileSync(path, line({
   timestamp: new Date().toISOString(), sessionId: ID, promptSource: 'typed',
   message: { role: 'user', content: `@"${shot}"\n\n[Hypernova test] look at this` },
 }))
-hub.upsertSession(ID, { workFolder: CWD, transcriptPath: path, startedIn: 'tty', heading: 'Look at this', condition: 'busy', recentTime: Date.now() })
-const rec = hub.getSession(ID)!
+hub.upsertChat(ID, { workFolder: CWD, transcriptPath: path, startedIn: 'tty', heading: 'Look at this', condition: 'busy', recentTime: Date.now() })
+const rec = hub.getChat(ID)!
 
 test('the posts route sends a prompt’s file as location, handle, mediaType and byteCount', () => {
-  const posts = postsOut(hub.ensureParsed(rec).events) as Record<string, any>[]
+  const posts = postsOut(hub.readerFor(rec).events) as Record<string, any>[]
   const prompt = posts.find((p) => p.category === 'user')
   assert.ok(prompt, 'the prompt is a post')
   assert.equal(prompt.content, '[Hypernova test] look at this')
@@ -54,7 +54,7 @@ test('the posts route sends a prompt’s file as location, handle, mediaType and
 })
 
 test('post.added on the live feed carries the same file in the wire’s names', () => {
-  const ev = hub.ensureParsed(rec).events.find((e) => e.kind === 'user')
+  const ev = hub.readerFor(rec).events.find((e) => e.kind === 'user')
   const msg = messageOut({ topic: 'post.added', chatRef: ID, post: ev }) as { post: Record<string, any> }
   const text = JSON.stringify(msg.post.documents)
   for (const old of ['"path"', '"name"', '"mime"', '"size"']) assert.ok(!text.includes(old), old)
@@ -62,10 +62,10 @@ test('post.added on the live feed carries the same file in the wire’s names', 
 })
 
 test('a prompt typed with a file while Claude works waits in upcoming with its file in the wire’s names', () => {
-  hub.ensureParsed(rec)
+  hub.readerFor(rec)
   appendFileSync(path, line({ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), sessionId: ID, content: `@"${notes}"\n\n[Hypernova test] and read these` }))
-  hub.pollTranscripts()
-  const s = hub.listSessions().find((x) => (x as unknown as { ref: string }).ref === ID) as unknown as { upcoming: Record<string, any>[] }
+  hub.scanTranscripts()
+  const s = hub.listChats().find((x) => (x as unknown as { ref: string }).ref === ID) as unknown as { upcoming: Record<string, any>[] }
   assert.equal(s.upcoming.length, 1, 'the typed prompt waits')
   assert.equal(s.upcoming[0]!.content, '[Hypernova test] and read these')
   assert.deepEqual(s.upcoming[0]!.documents, [wire(notes, 'notes.txt', 'text/plain', 10)])

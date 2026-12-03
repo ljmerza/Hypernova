@@ -7,9 +7,9 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, phoneCalls, scratchDir, throwawayEnv, usePorts } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, phoneCalls, scratchDir, throwawayEnv, usePorts } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const scratch = scratchDir('hn-builtin-plugins-e2e-')
 clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
@@ -30,8 +30,8 @@ const builtIns: string[] = (() => {
 const skip = !realClaude ? CLAUDE_MISSING : builtIns.length === 0 ? 'this Claude Code lists no built-in plugins' : false
 
 const { api: API } = await usePorts()
-const { startServers } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'builtin-plugins-e2e-device-token-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })

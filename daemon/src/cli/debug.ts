@@ -13,10 +13,10 @@ import { cliHost } from './host.ts'
 import { stderrLog } from './launchd.ts'
 
 /** Who listens on a port, for the doctor's lines in a bundle (tests stand in for /proc). */
-type DoctorOptions = { listeners?: (port: number) => string[] | null }
+type DoctorChoices = { listeners?: (port: number) => string[] | null }
 
 const MAX_HOURS = 24
-const HOUR = 3600_000
+const SIXTY_MINUTES = 3600_000
 const DEBUG_FILES = ['debug.log', 'debug.log.1', 'debug.log.2', 'debug.log.3']
 /** How much of each log goes in a bundle: recent, and small enough to send. */
 const DEBUG_TAIL = 2 * 1024 * 1024
@@ -38,7 +38,7 @@ const left = (ms: number) => {
 const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 
 const settingsFile = (cli: Cli) => join(cli.stateDir, 'settings.json')
-function readSettings(cli: Cli): Record<string, unknown> {
+function loadSettings(cli: Cli): Record<string, unknown> {
   try {
     const o = JSON.parse(readFileSync(settingsFile(cli), 'utf8'))
     return o && typeof o === 'object' ? o : {}
@@ -48,7 +48,7 @@ function readSettings(cli: Cli): Record<string, unknown> {
 }
 /** The setting in its file, with the daemon down: its next start reads it. */
 function writeUntil(cli: Cli, until: number | null): void {
-  const o = readSettings(cli)
+  const o = loadSettings(cli)
   if (until == null) delete o.debugUntil
   else o.debugUntil = until
   const tmp = `${settingsFile(cli)}.${process.pid}.tmp`
@@ -57,8 +57,8 @@ function writeUntil(cli: Cli, until: number | null): void {
 }
 /** The setting as the file has it, which is how it stands when nothing answers. */
 function viewOnDisk(cli: Cli): View {
-  const u = readSettings(cli).debugUntil
-  return typeof u === 'number' && u > Date.now() ? { on: true, until: Math.min(u, Date.now() + MAX_HOURS * HOUR) } : { on: false, until: null }
+  const u = loadSettings(cli).debugUntil
+  return typeof u === 'number' && u > Date.now() ? { on: true, until: Math.min(u, Date.now() + MAX_HOURS * SIXTY_MINUTES) } : { on: false, until: null }
 }
 
 function logsSize(cli: Cli): number {
@@ -97,7 +97,7 @@ export async function debug(cli: Cli, flags: Flags, rest: string[]): Promise<num
       return 1
     }
     running = false
-    if (word !== 'status') writeUntil(cli, word === 'on' ? Date.now() + hours * HOUR : null)
+    if (word !== 'status') writeUntil(cli, word === 'on' ? Date.now() + hours * SIXTY_MINUTES : null)
     view = viewOnDisk(cli)
   }
   const file = join(cli.logDir, 'debug.log')
@@ -170,7 +170,7 @@ function namesOf(cli: Cli, machine: string | null): RegExp | null {
 }
 
 /** A single file: the version, the platform, `hypernova doctor`, and the recent logs, scrubbed. Prints its path. */
-export async function bundle(cli: Cli, flags: Flags, o: DoctorOptions = {}): Promise<number> {
+export async function bundle(cli: Cli, flags: Flags, o: DoctorChoices = {}): Promise<number> {
   const { bundleDebugLine, bundleEverydayLine, logWords, scrubText, knownSecret } = await import('../debug-scrub.ts')
   // The live secrets, by value, whatever shape they turn up in.
   for (const f of ['admin-token', 'hook-secret']) {
@@ -194,7 +194,7 @@ export async function bundle(cli: Cli, flags: Flags, o: DoctorOptions = {}): Pro
   try {
     daemon = (await (local(cli, 'GET', '/local/status') as Promise<{ daemonVersion?: string }>)).daemonVersion ?? null
   } catch {}
-  const { VERSION } = await import('../util.ts')
+  const { APP_RELEASE: VERSION } = await import('../util.ts')
   const checks = await allChecks(cli, cliHost, { listenersOn: o.listeners })
 
   const out: string[] = [

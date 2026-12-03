@@ -3,7 +3,7 @@
 
 import { describe, it, beforeEach, afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { openApprovals, AWAY_MS, type Approvals } from '../../../src/hub/approvals/approvals.ts'
+import { openApprovals, ABSENT_MS, type Approvals } from '../../../src/hub/approvals/approvals.ts'
 import { standIn, toolAsk, questionAsk, planAsk, S1, CODEX, type StandIn } from './host.ts'
 
 const T0 = 1_800_000_000_000
@@ -69,8 +69,8 @@ describe('change 1: the wire’s new names', () => {
     assert.deepEqual(settled(() => ap.answerApproval(last(), { verdict: 'allow' }, 'phone')), { verdict: 'grant', actor: 'handset' })
     assert.deepEqual(settled(() => ap.answerApproval(last(), { verdict: 'refuse' }, 'mac')), { verdict: 'refuse', actor: 'computer' })
     assert.deepEqual(settled(() => ap.resolveSession(S1)), { verdict: 'unclear', actor: 'tty' })
-    assert.deepEqual(settled(() => mock.timers.tick(AWAY_MS)), { verdict: 'unclear', actor: 'timed_out' })
-    assert.deepEqual(settled(() => mock.timers.tick(AWAY_MS), toolAsk({ chatRef: CODEX })), { verdict: 'refuse', actor: 'timed_out' })
+    assert.deepEqual(settled(() => mock.timers.tick(ABSENT_MS)), { verdict: 'unclear', actor: 'timed_out' })
+    assert.deepEqual(settled(() => mock.timers.tick(ABSENT_MS), toolAsk({ chatRef: CODEX })), { verdict: 'refuse', actor: 'timed_out' })
   })
 
   it('change 1 (moved by change 2): the events it makes keep the reader’s names: the approval card, its resolution words, the notice', () => {
@@ -87,8 +87,8 @@ describe('change 1: the wire’s new names', () => {
     ap.answerApproval(id, { verdict: 'remember', always: { scope: 'project', rules: null } }, 'phone')
     words.push(h.eventOf(S1, `a:${id}`)!.resolution as string)
     settle(() => ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'refuse' }, 'phone'))
-    settle(() => mock.timers.tick(AWAY_MS), toolAsk({ chatRef: CODEX }))
-    settle(() => mock.timers.tick(AWAY_MS))
+    settle(() => mock.timers.tick(ABSENT_MS), toolAsk({ chatRef: CODEX }))
+    settle(() => mock.timers.tick(ABSENT_MS))
     assert.deepEqual(words, ['allow', 'deny', 'timeout', 'terminal'])
     const notice = h.callsOf('putEvent').map(c => c[1] as Record<string, unknown>).find(e => e.kind === 'notice')!
     assert.deepEqual(Object.keys(notice).sort(), ['id', 'kind', 'text', 'tone', 'ts'])
@@ -103,7 +103,7 @@ describe('change 1: the wire’s new names', () => {
     assert.deepEqual(h.callsOf('setState').at(-1), [S1, 'busy', 'Run npm test'])
     ap.requestApproval(toolAsk({ chatRef: CODEX }), null)
     assert.equal(ap.pendingApprovals()[0]!.autoDeny, true, 'engine "codex" is read')
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     assert.ok(h.callsOf('upsertSession').some(([s, p]) => s === CODEX && (p as Record<string, unknown>).pausedAway === true))
   })
 

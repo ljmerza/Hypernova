@@ -6,14 +6,14 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { sleep, waiter } from '../helpers/e2e.ts'
-import { alive, realOr, throwawayWorld, within } from './world.ts'
+import { alive, realpathOr, throwawayWorld, within } from './world.ts'
 
 const world = throwawayWorld('hn-probe-run-')
 
 const hub = await import('../../src/hub.ts')
-const { scanTerms } = await import('../../src/terms.ts')
+const { scanTtys: scanTerms } = await import('../../src/terms.ts')
 const { TERMS } = await import('../../src/term-link.ts')
-const { PROBE_DIR, probeUsage } = await import('../../src/usage-probe.ts')
+const { PROBE_HOME: PROBE_DIR, probeAllowance: probeUsage } = await import('../../src/usage-probe.ts')
 
 after(() => world.remove())
 
@@ -51,17 +51,17 @@ const DAY = 24 * 3_600_000
 const screenDay = (ms: number): string =>
   new Intl.DateTimeFormat('en-US', { timeZone: 'America/Toronto', month: 'short', day: 'numeric' }).format(new Date(ms))
 
-type Run = { args: string[]; cwd: string; pid: number; env: Record<string, string | null>; keys: string }
+type Launch = { args: string[]; cwd: string; pid: number; env: Record<string, string | null>; keys: string }
 const runFile = join(world.state, 'run.json')
-const readRun = (): Run | null => {
+const readRun = (): Launch | null => {
   try {
-    return JSON.parse(readFileSync(runFile, 'utf8')) as Run
+    return JSON.parse(readFileSync(runFile, 'utf8')) as Launch
   } catch {
     return null
   }
 }
 const PASTE = /\x1b\[20[01]~/g
-const typed = (run: Run | null): string => (run ? run.keys.replace(PASTE, '') : '')
+const typed = (run: Launch | null): string => (run ? run.keys.replace(PASTE, '') : '')
 const termFiles = (): string[] => {
   try {
     return readdirSync(TERMS).filter((f) => f.endsWith('.json') || f.endsWith('.spec'))
@@ -76,13 +76,13 @@ test('a usage look starts the stand-in hidden with the right arguments, types on
   writeFileSync(world.screen, SCREEN.replaceAll('{{WEEK_RESET}}', screenDay(now + 3 * DAY)).replaceAll('{{MODEL_RESET}}', screenDay(now + 4 * DAY)))
 
   const messages: any[] = []
-  const removeClient = hub.addClient({ send: (text: string) => void messages.push(JSON.parse(text)) })
+  const removeClient = hub.joinClient({ send: (text: string) => void messages.push(JSON.parse(text)) })
 
   // The probe's folder, by every name it may go by: as the server names it, and its real path.
   const probeNames = (): Set<string> => {
-    const names = new Set([realOr(PROBE_DIR)])
+    const names = new Set([realpathOr(PROBE_DIR)])
     const run = readRun()
-    if (run) names.add(realOr(run.cwd))
+    if (run) names.add(realpathOr(run.cwd))
     return names
   }
   const probeSessionId = (): string | null => {
@@ -94,7 +94,7 @@ test('a usage look starts the stand-in hidden with the right arguments, types on
   const lookShown = (): string[] => {
     const names = probeNames()
     const id = probeSessionId()
-    return hub.listSessions().filter((s) => names.has(realOr(s.workFolder)) || (id !== null && s.ref === id)).map((s) => `${s.ref} in ${s.workFolder} (${s.condition})`)
+    return hub.listChats().filter((s) => names.has(realpathOr(s.workFolder)) || (id !== null && s.ref === id)).map((s) => `${s.ref} in ${s.workFolder} (${s.condition})`)
   }
   /** Whether the stand-in's own registry entry is up: the look is under way and the server could see it. */
   const standInRegistered = (): boolean => {
@@ -110,12 +110,12 @@ test('a usage look starts the stand-in hidden with the right arguments, types on
   const tick = (): void => {
     try {
       scanTerms()
-      hub.pollRegistry()
+      hub.scanRegistry()
       ticks++
       if (standInRegistered()) ticksWhileRegistered++
       const shown = lookShown()
       if (shown.length) failures.push(`tick ${ticks}: the look shows as a session: ${shown.join('; ')}`)
-      if (hub.anythingWorking()) failures.push(`tick ${ticks}: anythingWorking() is true`)
+      if (hub.anyBusy()) failures.push(`tick ${ticks}: anythingWorking() is true`)
     } catch (e) {
       failures.push(`tick ${ticks}: ${(e as Error).stack ?? e}`)
     }
@@ -142,18 +142,18 @@ test('a usage look starts the stand-in hidden with the right arguments, types on
     assert.equal(existsSync(world.decoyUsed), false, 'nothing named claude was started from PATH')
 
     // Where it ran.
-    const ranIn = realOr(run.cwd)
-    assert.equal(ranIn, realOr(PROBE_DIR), 'Claude Code ran in PROBE_DIR')
-    assert.ok(within(ranIn, realOr(world.tmp)), `Claude Code ran in ${ranIn}, which should be inside TMPDIR ${world.tmp}`)
-    assert.ok(!within(ranIn, realOr(world.home)), `Claude Code ran in ${ranIn}, which should not be inside HOME ${world.home}`)
+    const ranIn = realpathOr(run.cwd)
+    assert.equal(ranIn, realpathOr(PROBE_DIR), 'Claude Code ran in PROBE_DIR')
+    assert.ok(within(ranIn, realpathOr(world.tmp)), `Claude Code ran in ${ranIn}, which should be inside TMPDIR ${world.tmp}`)
+    assert.ok(!within(ranIn, realpathOr(world.home)), `Claude Code ran in ${ranIn}, which should not be inside HOME ${world.home}`)
 
     // The usage it read: the screen's model weeks, in the screen's order, and sent to clients.
-    const models = hub.getUsage().perLlm ?? []
+    const models = hub.getAllowance().perLlm ?? []
     assert.deepEqual(models.map((m) => [m.caption, m.percentUsed]), [['Sonnet', 13], ['Fable', 47]])
     for (const m of models) assert.ok(typeof m.refillTime === 'number' && m.refillTime > 0, `${m.caption}'s week has a reset time: ${m.refillTime}`)
     const lastUsage = (): any => messages.filter((m) => m && m.topic === 'allowance.changed').at(-1)
     await until('a usage message (allowance.changed) to the client carrying the model weeks', () => (lastUsage()?.allowance?.perLlm ?? []).length > 0)
-    assert.deepEqual(lastUsage().allowance.perLlm, hub.getUsage().perLlm, 'the last usage message (allowance.changed) carries the same model weeks')
+    assert.deepEqual(lastUsage().allowance.perLlm, hub.getAllowance().perLlm, 'the last usage message (allowance.changed) carries the same model weeks')
 
     // What it typed: the Esc that closes /usage arrives a moment after the look returns.
     await until('the stand-in to receive the Esc that closes /usage', () => typed(readRun()).includes('\x1b'))

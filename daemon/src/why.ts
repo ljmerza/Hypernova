@@ -59,7 +59,7 @@ const PERMISSION_RULE = /^Permission rule (.+) requires confirmation for this \S
 const HOOK = /^Hook \S.* requires confirmation for this \S+/
 const OUTSIDE = /outside (the )?allowed working director/i
 const SAFETY = /\b(requires? (manual |explicit )?(approval|confirmation)|cannot be (statically )?(validated|checked)|Dangerous \S+ operation)\b/i
-const CONFIG = /^\/permissions to /
+const PERMISSIONS_CMD = /^\/permissions to /
 
 /**
  * Why, from the lines of Claude Code's own permission dialog (its body, the question last): the
@@ -74,7 +74,7 @@ export function whyFromDialog(lines: string[]): Why | null {
     if (OUTSIDE.test(l)) return why('outside_folder', l, 'claude')
     if (SAFETY.test(l)) return why('safety', l, 'claude')
     // A reason Claude Code prints with "/permissions to …" under it, of a kind not known here.
-    if (!CONFIG.test(l) && l && CONFIG.test(lines[i + 1]?.trim() ?? '')) return why('other', l, 'claude')
+    if (!PERMISSIONS_CMD.test(l) && l && PERMISSIONS_CMD.test(lines[i + 1]?.trim() ?? '')) return why('other', l, 'claude')
   }
   return null
 }
@@ -147,14 +147,14 @@ export function whyFromSuggestions(suggestions: unknown): Why | null {
 
 // ── Hypernova's reading of the rules ─────────────────────────────────────
 
-const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+const WRITING_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 // Read rules cover the tools that read files too (Claude Code's docs say so for Grep and Glob).
 const READ_TOOLS = new Set(['Read', 'Glob', 'Grep'])
 const PATH_KEYS = ['file_path', 'notebook_path', 'path']
 
 /** The file or folder a file tool's call names, or null. */
 export function callPath(tool: string, input: Record<string, unknown>): string | null {
-  if (!EDIT_TOOLS.has(tool) && !READ_TOOLS.has(tool)) return null
+  if (!WRITING_TOOLS.has(tool) && !READ_TOOLS.has(tool)) return null
   for (const k of PATH_KEYS) if (typeof input[k] === 'string' && (input[k] as string).trim()) return (input[k] as string).trim()
   return null
 }
@@ -239,7 +239,7 @@ function pathMatches(content: string, file: string, cwd: string, home: string): 
 }
 
 /** The host of a URL, or null. */
-function hostOf(url: unknown): string | null {
+function hostPart(url: unknown): string | null {
   try {
     return typeof url === 'string' ? new URL(url).hostname.toLowerCase() : null
   } catch {
@@ -257,7 +257,7 @@ export function ruleMatches(rule: RuleValue, tool: string, input: Record<string,
     if (rt.endsWith('__*')) return tool.startsWith(rt.slice(0, -1))
     return tool === rt || tool.startsWith(rt + '__')
   }
-  const sameTool = rt === tool || (rt === 'Edit' && EDIT_TOOLS.has(tool)) || (rt === 'Read' && READ_TOOLS.has(tool))
+  const sameTool = rt === tool || (rt === 'Edit' && WRITING_TOOLS.has(tool)) || (rt === 'Read' && READ_TOOLS.has(tool))
   if (!sameTool) return false
   const content = rule.ruleContent
   if (!content) return true
@@ -266,7 +266,7 @@ export function ruleMatches(rule: RuleValue, tool: string, input: Record<string,
     return part !== undefined ? commandMatches(content, part) : commandParts(cmd).some((p) => commandMatches(content, p))
   }
   if (tool === 'WebFetch') {
-    const host = hostOf(input.url)
+    const host = hostPart(input.url)
     const m = /^domain:(.+)$/.exec(content)
     if (!host || !m) return false
     const d = m[1]!.toLowerCase()
@@ -290,12 +290,12 @@ const SOURCE_WORDS: Record<RuleSource, string> = {
 }
 
 /** What the call is, in a word ("this command", "this edit"). */
-const callNoun = (tool: string) => (tool === 'Bash' ? 'command' : EDIT_TOOLS.has(tool) ? 'edit' : 'call')
+const callNoun = (tool: string) => (tool === 'Bash' ? 'command' : WRITING_TOOLS.has(tool) ? 'edit' : 'call')
 
-type Found = { rule: string; source: RuleSource }
+type RuleHit = { rule: string; source: RuleSource }
 
 /** The first rule of [list] (highest precedence first) that matches, or null. */
-function first(files: RuleFile[], list: 'allow' | 'ask', tool: string, input: Record<string, unknown>, cwd: string, home: string, part?: string): Found | null {
+function first(files: RuleFile[], list: 'allow' | 'ask', tool: string, input: Record<string, unknown>, cwd: string, home: string, part?: string): RuleHit | null {
   for (const f of files)
     for (const raw of f[list]) {
       const v = parseRule(raw)

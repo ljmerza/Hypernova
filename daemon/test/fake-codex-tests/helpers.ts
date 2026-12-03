@@ -3,15 +3,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
-import { FakeCodex } from '../fake-codex/server.ts'
+import { StandInCodex } from '../fake-codex/server.ts'
 
 export type Msg = { id?: number | string; method?: string; params?: any; result?: any; error?: any }
 
 /** A test's scratch folder and a stand-in listening on a socket inside it. */
-export async function setup(): Promise<{ dir: string; socket: string; fake: FakeCodex; done: () => Promise<void> }> {
+export async function setup(): Promise<{ dir: string; socket: string; fake: StandInCodex; done: () => Promise<void> }> {
   const dir = mkdtempSync(join(tmpdir(), 'fake-codex-test-'))
   const socket = join(dir, 'codex.sock')
-  const fake = new FakeCodex()
+  const fake = new StandInCodex()
   await fake.start(socket)
   return {
     dir,
@@ -25,7 +25,7 @@ export async function setup(): Promise<{ dir: string; socket: string; fake: Fake
 }
 
 /** A connected client that keeps every message it receives. */
-export class Client {
+export class WsPeer {
   ws: WebSocket
   messages: Msg[] = []
   private nextId = 1
@@ -39,9 +39,9 @@ export class Client {
     })
   }
 
-  static connect(socket: string, path = '/rpc'): Promise<Client> {
+  static connect(socket: string, path = '/rpc'): Promise<WsPeer> {
     const ws = new WebSocket(`ws+unix://${socket}:${path}`)
-    const client = new Client(ws)
+    const client = new WsPeer(ws)
     return new Promise((resolve, reject) => {
       ws.once('open', () => resolve(client))
       ws.once('error', reject)

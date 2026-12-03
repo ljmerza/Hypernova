@@ -33,10 +33,10 @@ const TOKEN = 'Wv3Nq8ZxL5tRk2HmP9cYb6FjD4sGa7Ue'
 const SECRETS = [PAGE_TOKEN, TOKEN]
 
 const hub = await import('../src/hub.ts')
-const { addDevice } = await import('../src/store.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
 const { setDebug, flushDebug, debugFile } = await import('../src/debug-log.ts')
-const { createSharedSession, scanTerms, termOf, termScreen, watchMenus } = await import('../src/terms.ts')
-const { startServers } = await import('../src/http.ts')
+const { createSharedChat: createSharedSession, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const PHONE = 'test-device-token-menu-secrets-in-process-0123'
 addPhone(addDevice, PHONE, { name: 'Phone', model: 'P' })
 
@@ -72,7 +72,7 @@ before(async () => {
   })
   scenario({ screen: 'box' })
   id = createSharedSession({ cwd: proj, permissionMode: 'default' })
-  await until('its terminal on the session', () => !!hub.getSession(id)?.tty && !!termOf(id))
+  await until('its terminal on the session', () => !!hub.getChat(id)?.tty && !!termOf(id))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -94,7 +94,7 @@ const where = async (): Promise<Record<string, string[]>> => {
   await flushDebug()
   const snap = await fetch(`http://127.0.0.1:${API}/api/overview`, { headers: { authorization: `Bearer ${PHONE}`, protocol: '2' } })
   const out: Record<string, string[]> = {
-    'hub session record': pathsTo(JSON.parse(JSON.stringify(hub.getSession(id) ?? null))),
+    'hub session record': pathsTo(JSON.parse(JSON.stringify(hub.getChat(id) ?? null))),
     'REST /api/overview': pathsTo(await snap.json()),
     websocket: frames.flatMap((f, i) => pathsTo(JSON.parse(f), `frame${i}`)),
     'daemon.log': readFileSync(join(logs, 'daemon.log'), 'utf8').split('\n').filter((l) => SECRETS.some((s) => l.includes(s))),
@@ -112,11 +112,11 @@ test('a person’s own /mcp: neither its list nor a server’s page (its command
     await shows(f.startsWith('v327-list') ? 'MCP servers' : f === 'v327-tools' ? 'Tools for tiny' : 'Status:')
     // Several looks of the watch.
     await sleep(1200)
-    assert.equal(hub.getSession(id)?.dialog ?? null, null, `${f}: /mcp isn’t offered to the phones`)
+    assert.equal(hub.getChat(id)?.dialog ?? null, null, `${f}: /mcp isn’t offered to the phones`)
     assert.deepEqual(await where(), {}, `${f}: a secret reached the phone or a log`)
   }
   scenario({ screen: 'box' })
-  await until('no menu', () => !hub.getSession(id)?.dialog)
+  await until('no menu', () => !hub.getChat(id)?.dialog)
 })
 
 test('Claude Code’s own permission dialog: its command whole, as an approval’s; its words and choices masked; no log', async () => {
@@ -133,9 +133,9 @@ test('Claude Code’s own permission dialog: its command whole, as an approval�
       footer: 'Esc to cancel · Tab to amend',
     },
   })
-  await until('the dialog on the session', () => !!hub.getSession(id)?.dialog?.permission)
+  await until('the dialog on the session', () => !!hub.getChat(id)?.dialog?.permission)
   await sleep(800)
-  const menu = hub.getSession(id)!.dialog!
+  const menu = hub.getChat(id)!.dialog!
   assert.equal(menu.permission!.invocation, command, 'the command whole, exactly as it will run')
   assert.equal(menu.heading, 'Bash command')
   assert.deepEqual(menu.mainText, ['Check the page with token •••', 'Do you want to proceed?'])
@@ -159,9 +159,9 @@ test('a question’s choices: what looks secret is masked, the rest as Claude Co
       footer: 'Enter to select · Esc to cancel',
     },
   })
-  await until('the menu on the session', () => hub.getSession(id)?.dialog?.heading === 'Which key should the deploy use?')
+  await until('the menu on the session', () => hub.getChat(id)?.dialog?.heading === 'Which key should the deploy use?')
   await sleep(800)
-  const menu = hub.getSession(id)!.dialog!
+  const menu = hub.getChat(id)!.dialog!
   assert.deepEqual(menu.alternatives.map((o) => [o.caption, o.subline]), [['The staging key', 'api_key=•••'], ['None', null]])
   assert.deepEqual(await where(), {})
 })

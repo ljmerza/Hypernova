@@ -12,7 +12,7 @@ import {
   startInTerminal,
   waitUntil,
   isAlive,
-  readJson,
+  loadJson,
   sleep,
   type Running,
 } from './helpers.ts';
@@ -87,7 +87,7 @@ afterEach(async () => {
 });
 
 function runJson(): RunJson {
-  return readJson(path.join(paths.state, 'run.json')) as RunJson;
+  return loadJson(path.join(paths.state, 'run.json')) as RunJson;
 }
 
 function registryFile(pid: number): string {
@@ -95,7 +95,7 @@ function registryFile(pid: number): string {
 }
 
 function registry(pid: number): Registry {
-  return readJson(registryFile(pid)) as Registry;
+  return loadJson(registryFile(pid)) as Registry;
 }
 
 /** The screen as last drawn: what follows the last clear-and-home. */
@@ -119,7 +119,7 @@ async function waitForScreen(what: string, check: (lines: string[]) => boolean, 
   );
 }
 
-function boxLines(typed: string): string[] {
+function boxRows(typed: string): string[] {
   const lines = currentScreen(run?.all ?? '');
   return lines.slice(4).length === 4 && lines[5] === `❯ ${typed}` ? lines : [];
 }
@@ -207,15 +207,15 @@ test('trust question, input box, typing and run.json', async () => {
   assert.equal([...box[4]].length, 100);
 
   run.write('hel');
-  await waitForScreen('typed text', () => boxLines('hel').length > 0);
+  await waitForScreen('typed text', () => boxRows('hel').length > 0);
   run.write('lo');
-  await waitForScreen('more typed text', () => boxLines('hello').length > 0);
+  await waitForScreen('more typed text', () => boxRows('hello').length > 0);
   run.write('\x1b[200~ world\x1b[201~');
-  await waitForScreen('pasted text', () => boxLines('hello world').length > 0);
+  await waitForScreen('pasted text', () => boxRows('hello world').length > 0);
   const before = run.all.length;
   run.write('\r');
   await waitUntil('a redraw', () => run !== null && run.all.length > before);
-  await waitForScreen('the empty box', () => boxLines('').length > 0);
+  await waitForScreen('the empty box', () => boxRows('').length > 0);
   assert.equal(registry(standInPid).status, 'idle');
   assert.equal(runJson().keys, '\rhello\x1b[200~ world\x1b[201~\r');
   assert.ok(!fs.existsSync(path.join(paths.config, 'projects')), 'no transcript for other input');
@@ -234,7 +234,7 @@ test('/usage plainly and pasted, Esc closes, an arrow key does not; transcript a
 
   // Plainly.
   send('/usage');
-  await waitForScreen('/usage typed', () => boxLines('/usage').length > 0);
+  await waitForScreen('/usage typed', () => boxRows('/usage').length > 0);
   const t0 = Date.now();
   send('\r');
   await waitForScreen('loading', (lines) => lines.length === 1 && lines[0] === 'Loading usage data…');
@@ -274,12 +274,12 @@ test('/usage plainly and pasted, Esc closes, an arrow key does not; transcript a
 
   // Esc does.
   send('\x1b');
-  await waitForScreen('the box again', () => boxLines('').length > 0);
+  await waitForScreen('the box again', () => boxRows('').length > 0);
   assert.equal(registry(standInPid).status, 'idle');
 
   // Pasted.
   send('\x1b[200~/usage\x1b[201~');
-  await waitForScreen('/usage pasted', () => boxLines('/usage').length > 0);
+  await waitForScreen('/usage pasted', () => boxRows('/usage').length > 0);
   send('\r');
   await waitForScreen('loading again', (lines) => lines.length === 1 && lines[0] === 'Loading usage data…');
   assert.equal(registry(standInPid).status, 'busy');
@@ -291,14 +291,14 @@ test('/usage plainly and pasted, Esc closes, an arrow key does not; transcript a
 
   // Pasted together with Enter in one input.
   send('\x1b');
-  await waitForScreen('the box once more', () => boxLines('').length > 0);
+  await waitForScreen('the box once more', () => boxRows('').length > 0);
   send('\x1b[200~/usage\x1b[201~\r');
   await waitForScreen('loading once more', (l) => l.length === 1 && l[0] === 'Loading usage data…');
   send('\x1b');
-  await waitForScreen('closed during loading', () => boxLines('').length > 0);
+  await waitForScreen('closed during loading', () => boxRows('').length > 0);
   assert.equal(registry(standInPid).status, 'idle');
   await sleep(800);
-  assert.ok(boxLines('').length > 0, 'the screen does not come back after closing');
+  assert.ok(boxRows('').length > 0, 'the screen does not come back after closing');
 
   await waitUntil('all keys recorded', () => runJson().keys === sent.join(''));
   assert.equal(runJson().keys, sent.join(''));

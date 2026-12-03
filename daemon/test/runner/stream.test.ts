@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addSession, setup, settle, type Step } from './support.ts'
+import { addSession, setup, settle, type Beat } from './support.ts'
 
 /** Run one turn of scripted messages on session s1 (provider given) and return the host. */
-async function turn(t: { after(fn: () => void): void }, msgs: unknown[], opts: { providerId?: string; steps?: Step[]; prep?: (h: ReturnType<typeof setup>['host']) => void } = {}) {
+async function turn(t: { after(fn: () => void): void }, msgs: unknown[], opts: { providerId?: string; steps?: Beat[]; prep?: (h: ReturnType<typeof setup>['host']) => void } = {}) {
   const env = setup()
   t.after(() => env.host.cleanup())
   addSession(env.host, 's1', { providerId: opts.providerId ?? 'anthropic' })
@@ -40,7 +40,7 @@ test('streamed text builds one t: event, throttled to 120 ms, closed at the end;
   let clock = 1_000_000
   t.mock.method(Date, 'now', () => clock)
   const delta = (text: string) => ({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } })
-  const steps: Step[] = [
+  const steps: Beat[] = [
     { msg: { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'lost' } } } }, // no message yet
     { msg: { type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'thinking' } } } },
     { msg: { type: 'stream_event', event: { type: 'message_start', message: { id: 'm1' } } } },

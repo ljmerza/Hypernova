@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 /** How long a pairing code lives, from when it's made. */
 export const CODE_LIFE_MS = 10 * 60 * 1000
 
-export function sha256Hex(text: string): string {
+export function textHash(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
@@ -30,20 +30,20 @@ export class CodeStore {
   add(code: string): number {
     this.#sweep()
     const expiresAt = this.#now() + CODE_LIFE_MS
-    this.#kept.set(sha256Hex(code), expiresAt)
+    this.#kept.set(textHash(code), expiresAt)
     return expiresAt
   }
 
   isLive(code: string): boolean {
     this.#sweep()
     if (typeof code !== 'string' || code === '') return false
-    return this.#kept.has(sha256Hex(code))
+    return this.#kept.has(textHash(code))
   }
 
   /** Ends the code if it's live; true when it was. */
   take(code: string): boolean {
     if (!this.isLive(code)) return false
-    return this.#kept.delete(sha256Hex(code))
+    return this.#kept.delete(textHash(code))
   }
 
   anyLive(): boolean {
@@ -59,7 +59,7 @@ export class CodeStore {
       this.#kept.clear()
       return n
     }
-    return this.#kept.delete(sha256Hex(code)) ? 1 : 0
+    return this.#kept.delete(textHash(code)) ? 1 : 0
   }
 
   /** For tests: exactly what is kept (hashes and expiries). */

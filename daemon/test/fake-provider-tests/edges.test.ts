@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { startFake, CANNED } from '../fake-provider/server.ts'
+import { launchStub, CANNED } from '../fake-provider/server.ts'
 import { start, tempDir, addFault, faultsAndLog, message, streamEvents } from './helpers.ts'
 
 test('an unexpected failure answers 500 fake_failed when nothing was sent yet', async () => {
@@ -55,7 +55,7 @@ test('a body past 8 MiB counts as {}', async () => {
 test('localhost is a loopback host too', async () => {
   const t = await tempDir()
   try {
-    const f = await startFake({ dir: join(t.root, 'fp'), host: 'localhost' })
+    const f = await launchStub({ dir: join(t.root, 'fp'), host: 'localhost' })
     try {
       assert.equal(f.url, `http://localhost:${f.port}`)
       const r = await fetch(f.url + '/api/hello')

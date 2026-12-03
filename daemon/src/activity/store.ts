@@ -3,10 +3,10 @@
 
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs'
 import { isDayKey } from './calendar.ts'
-import { zeroTally, type Tally } from './transcript.ts'
+import { zeroTally, type TokenCounts } from './transcript.ts'
 import type { GhostEntry } from './copies.ts'
 
-export type Run = { id: string; title: string; project: string; ms: number; startedAt: number }
+export type Stint = { id: string; title: string; project: string; ms: number; startedAt: number }
 export type ProjectTotals = { name: string; path: string; ms: number; tokens: number; sessions: number }
 export type Limits = { short: number; weekly: number; model: number }
 export const zeroLimits = (): Limits => ({ short: 0, weekly: 0, model: 0 })
@@ -14,24 +14,24 @@ export const zeroLimits = (): Limits => ({ short: 0, weekly: 0, model: 0 })
 /** One finished day of Claude Code work, as read from transcripts. */
 export type ClaudeDay = {
   ms: number; elapsedMs: number; helperMs: number
-  tokens: Tally
+  tokens: TokenCounts
   sessions: number; helpers: number; asked: number
   toolRuns: number; tools: Record<string, number>
   files: number
   projects: Record<string, ProjectTotals>
   limits: Limits
-  longest: Run | null
+  longest: Stint | null
 }
 
 export type CodexThreadDay = { ms: number; title: string; project: string; startedAt: number }
-export type CodexDay = {
+export type CodexDaily = {
   ms: number; sessions: number; asked: number
   toolRuns: number; tools: Record<string, number>
   files: number
-  tokens: Tally
+  tokens: TokenCounts
   projects: Record<string, ProjectTotals>
   threads: Record<string, CodexThreadDay>
-  longest: Run | null // imported days only
+  longest: Stint | null // imported days only
 }
 
 export type HostDay = { viaApp: number; dictated: number; onPhone: number; onServer: number; limits: Limits }
@@ -44,11 +44,11 @@ export type StoreData = {
   localCountsSince: number
   days: Record<string, ClaudeDay>
   host: Record<string, HostDay>
-  codex: Record<string, CodexDay>
+  codex: Record<string, CodexDaily>
   codexUsage: Record<string, CodexThreadUsage>
   codexThreads: Record<string, number>
   limitEpisodes: LimitEpisode[]
-  longest: Run | null
+  longest: Stint | null
   older: Record<string, { sessions: number; toolRuns: number }>
   /** Per transcript path: hashed ids of the lines it holds that an older file holds too (see copies.ts). */
   copiedIds: Record<string, GhostEntry[]>
@@ -65,7 +65,7 @@ export const emptyClaudeDay = (): ClaudeDay => ({
   ms: 0, elapsedMs: 0, helperMs: 0, tokens: zeroTally(), sessions: 0, helpers: 0, asked: 0,
   toolRuns: 0, tools: {}, files: 0, projects: {}, limits: zeroLimits(), longest: null,
 })
-export const emptyCodexDay = (): CodexDay => ({
+export const emptyCodexDay = (): CodexDaily => ({
   ms: 0, sessions: 0, asked: 0, toolRuns: 0, tools: {}, files: 0, tokens: zeroTally(), projects: {}, threads: {},
   longest: null,
 })
@@ -77,7 +77,7 @@ const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'obj
 const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
 const s = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-function readTally(v: any, map: 'own' | 'prior'): Tally {
+function readTally(v: any, map: 'own' | 'prior'): TokenCounts {
   if (!isObj(v)) return zeroTally()
   if (map === 'own') return { fresh: n(v.fresh), written: n(v.written), cacheRead: n(v.cacheRead), cacheStored: n(v.cacheStored) }
   return { fresh: n(v.input), written: n(v.output), cacheRead: n(v.cacheRead), cacheStored: n(v.cacheWrite) }
@@ -96,7 +96,7 @@ function readThreadMs(v: unknown): Record<string, number> {
   return out
 }
 
-export function readRun(v: any, msField: 'ms' | 'claudeMs' = 'ms'): Run | null {
+export function readRun(v: any, msField: 'ms' | 'claudeMs' = 'ms'): Stint | null {
   if (!isObj(v)) return null
   const ms = n(v[msField] ?? v.ms)
   if (ms <= 0) return null
@@ -128,7 +128,7 @@ function readClaudeDay(v: any): ClaudeDay {
   }
 }
 
-function readCodexDay(v: any): CodexDay {
+function readCodexDay(v: any): CodexDaily {
   const threads: Record<string, CodexThreadDay> = {}
   if (isObj(v.threads)) {
     for (const [id, t] of Object.entries(v.threads)) {
@@ -235,7 +235,7 @@ export function writeAtomic(file: string, text: string): void {
 
 // ---------- importing earlier history ----------
 
-function readJson(file: string | undefined, label: string, warn: (m: string) => void): any {
+function loadJson(file: string | undefined, label: string, warn: (m: string) => void): any {
   if (!file) return null
   if (!existsSync(file)) {
     warn(`${label} ${file} not found; skipped`)
@@ -257,7 +257,7 @@ export function importPrior(
   priorCodexFile: string | undefined,
   warn: (m: string) => void,
 ): void {
-  const prior = readJson(priorStoreFile, 'prior store', warn)
+  const prior = loadJson(priorStoreFile, 'prior store', warn)
   if (prior) {
     if (typeof prior.countingSince === 'number' && prior.countingSince > 0) store.localCountsSince = prior.countingSince
     for (const [day, c] of Object.entries(dayMap(prior.counts, (x) => x))) {
@@ -281,7 +281,7 @@ export function importPrior(
       store.older[day] = { sessions: n(b.sessions), toolRuns: n(b.toolCalls) }
     }
   }
-  const codex = readJson(priorCodexFile, 'prior Codex file', warn)
+  const codex = loadJson(priorCodexFile, 'prior Codex file', warn)
   if (codex) {
     for (const [day, d] of Object.entries(dayMap(codex.days, (x) => x))) {
       store.codex[day] = {

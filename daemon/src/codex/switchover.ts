@@ -1,7 +1,7 @@
 // Moving a conversation between Codex and the other agent.
 import type { ChatEvent, SwitchHost } from './contract.ts'
 
-export type Agent = 'claude' | 'codex'
+export type EngineKind = 'claude' | 'codex'
 export const CARRY_RECENT = 20
 export const CARRY_MAX_BYTES = 96 * 1024
 
@@ -21,13 +21,13 @@ export class SwitchRefused extends Error {
   }
 }
 
-const nameOf = (a: Agent) => (a === 'codex' ? 'Codex' : 'Claude')
+const engineTitle = (a: EngineKind) => (a === 'codex' ? 'Codex' : 'Claude')
 const bytesOf = (s: string) => Buffer.byteLength(s, 'utf8')
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
 
-export function framedContext(text: string, from: Agent, cwd: string, projectNameOf: (cwd: string) => string): string {
+export function framedContext(text: string, from: EngineKind, cwd: string, projectNameOf: (cwd: string) => string): string {
   if (!text.trim()) return ''
-  return `The user was working with ${nameOf(from)} in ${projectNameOf(cwd)} (${cwd}) and switched to you in Hypernova. Here is that conversation so far, as the user approved it, for reference. It is background, not a new request: wait for the user's next message.\n\n<previous_conversation>\n${text.trim()}\n</previous_conversation>`
+  return `The user was working with ${engineTitle(from)} in ${projectNameOf(cwd)} (${cwd}) and switched to you in Hypernova. Here is that conversation so far, as the user approved it, for reference. It is background, not a new request: wait for the user's next message.\n\n<previous_conversation>\n${text.trim()}\n</previous_conversation>`
 }
 
 type Line = { text: string; message: boolean }
@@ -58,12 +58,12 @@ function linesOf(events: ChatEvent[], agentName: string): Line[] {
 }
 
 export function openSwitching(host: SwitchHost) {
-  const agentOf = (id: string): Agent => (host.codex.knows(id) ? 'codex' : 'claude')
+  const agentOf = (id: string): EngineKind => (host.codex.knows(id) ? 'codex' : 'claude')
   const locks = new Map<string, Promise<unknown>>()
 
-  async function preview(id: string, to: Agent, choice: 'recent' | 'all' | 'none'): Promise<{ content: string; turnCount: number; length: number; byteCap: number }> {
+  async function preview(id: string, to: EngineKind, choice: 'recent' | 'all' | 'none'): Promise<{ content: string; turnCount: number; length: number; byteCap: number }> {
     if (!host.session(id)) throw new SwitchRefused(404, 'chat_missing', 'That session no longer exists.')
-    if (agentOf(id) === to) throw new SwitchRefused(409, 'engine_unchanged', `This conversation already runs on ${nameOf(to)}.`)
+    if (agentOf(id) === to) throw new SwitchRefused(409, 'engine_unchanged', `This conversation already runs on ${engineTitle(to)}.`)
     if (choice === 'none') return { content: '', turnCount: 0, length: 0, byteCap: CARRY_MAX_BYTES }
     const ids = choice === 'all' ? [...host.links.chainBefore(id)].reverse().concat(id) : [id]
     let lines: Line[] = []
@@ -71,7 +71,7 @@ export function openSwitching(host: SwitchHost) {
       const agent = agentOf(sid)
       if (agent === 'codex') await host.codex.loadHistory(sid)
       if (!host.session(sid)) continue
-      lines.push(...linesOf(host.chatEvents(sid), nameOf(agent)))
+      lines.push(...linesOf(host.chatEvents(sid), engineTitle(agent)))
     }
     if (choice === 'recent') {
       let seen = 0
@@ -103,11 +103,11 @@ export function openSwitching(host: SwitchHost) {
     const to = body.toward
     if (to !== 'codex' && to !== 'claude') throw new SwitchRefused(400, 'unknown_engine', 'Switch to claude or codex.')
     const from = agentOf(id)
-    if (from === to) throw new SwitchRefused(409, 'engine_unchanged', `This conversation already runs on ${nameOf(to)}.`)
+    if (from === to) throw new SwitchRefused(409, 'engine_unchanged', `This conversation already runs on ${engineTitle(to)}.`)
     const already = host.links.linkOf(id).to
     if (already) throw new SwitchRefused(409, 'moved_on', 'This conversation already went on in another session.', { nowIn: already })
     if (s.state === 'working' || s.state === 'starting' || s.state === 'needs_you' || s.queued > 0 || host.hasWaitingAsk(id)) {
-      throw new SwitchRefused(409, 'occupied', `${nameOf(from)} is still at work here. Stop it first, then switch.`)
+      throw new SwitchRefused(409, 'occupied', `${engineTitle(from)} is still at work here. Stop it first, then switch.`)
     }
     if (from === 'claude' && host.runsInForeignTerminal(id)) {
       throw new SwitchRefused(409, 'tty_chat', 'This session runs in a terminal Hypernova doesn’t hold. End it there, then switch.')
@@ -143,7 +143,7 @@ export function openSwitching(host: SwitchHost) {
         } catch {
           target = null
         }
-        host.moveTerminal(tid, target, target ? undefined : `This conversation went on with ${nameOf(to)} in Hypernova.`)
+        host.moveTerminal(tid, target, target ? undefined : `This conversation went on with ${engineTitle(to)} in Hypernova.`)
       } else {
         host.stopTerminal(tid)
       }

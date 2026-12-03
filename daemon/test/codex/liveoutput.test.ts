@@ -21,11 +21,11 @@ function leaks(text: string | null | undefined, secret: string): boolean {
 
 const filler = (n: number) => Array.from({ length: n }, (_, i) => `filler line ${String(i).padStart(4, '0')} ok\n`).join('')
 
-type Seen = { evId: string; output: string }
+type Observed = { evId: string; output: string }
 
 /** A rig whose maskSecrets is the fake, recording every output a client could see. */
-async function liveRig(): Promise<{ r: Rig; seen: Seen[]; id: string; turn: string }> {
-  const seen: Seen[] = []
+async function liveRig(): Promise<{ r: Rig; seen: Observed[]; id: string; turn: string }> {
+  const seen: Observed[] = []
   const r = await rig({
     before: (h) => {
       h.maskSecrets = fakeMask
@@ -52,7 +52,7 @@ async function startCmd(r: Rig, id: string, turn: string, itemId: string): Promi
 const outputOf = (r: Rig, id: string, itemId: string) => r.host.events(id).find((e) => e.id === itemId)?.output as string | null | undefined
 
 /** Sends pieces one by one, checking after each that nothing a client can see leaks. */
-async function play(r: Rig, id: string, itemId: string, pieces: string[], secrets: string[], seen: Seen[]): Promise<void> {
+async function play(r: Rig, id: string, itemId: string, pieces: string[], secrets: string[], seen: Observed[]): Promise<void> {
   for (const d of pieces) {
     r.fake.notify('item/commandExecution/outputDelta', { threadId: id, itemId, delta: d })
     await pause(5)

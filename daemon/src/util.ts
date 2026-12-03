@@ -23,7 +23,7 @@ import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { PLATFORM, ON_MAC, places, claudeCandidates, loginShell, isWsl, onWindowsDrive } from './platform.ts'
+import { THIS_OS, ON_COMPUTER, places, claudeSpots, userShell, underWindows, onDriveMount } from './platform.ts'
 
 // ---------------------------------------------------------------------------------------------------------------
 // 1. The program path: this process's own node folder goes at the end of PATH when it isn't there yet.
@@ -41,14 +41,14 @@ import { PLATFORM, ON_MAC, places, claudeCandidates, loginShell, isWsl, onWindow
 
 export const HOME: string = homedir()
 
-const where = places(PLATFORM, process.env, HOME)
-export const SUPPORT: string = where.support
-export const LOGS: string = where.logs
+const where = places(THIS_OS, process.env, HOME)
+export const STATE_DIR: string = where.support
+export const JOURNAL_DIR: string = where.logs
 
 export const CLAUDE_DIR: string = process.env.CLAUDE_CONFIG_DIR !== undefined ? process.env.CLAUDE_CONFIG_DIR : join(HOME, '.claude')
 
-export const API_PORT: number = process.env.HYPERNOVA_API_PORT !== undefined ? Number(process.env.HYPERNOVA_API_PORT) : 47321
-export const LOCAL_PORT: number = process.env.HYPERNOVA_LOCAL_PORT !== undefined ? Number(process.env.HYPERNOVA_LOCAL_PORT) : 47322
+export const LOOPBACK_PORT: number = process.env.HYPERNOVA_API_PORT !== undefined ? Number(process.env.HYPERNOVA_API_PORT) : 47321
+export const CLI_PORT: number = process.env.HYPERNOVA_LOCAL_PORT !== undefined ? Number(process.env.HYPERNOVA_LOCAL_PORT) : 47322
 
 const readOwnVersion = (): string => {
   try {
@@ -59,32 +59,32 @@ const readOwnVersion = (): string => {
     return '0.0.0'
   }
 }
-export const VERSION: string = readOwnVersion()
+export const APP_RELEASE: string = readOwnVersion()
 
-export const PROTOCOL: number = 1
-export const LOG_MAX_BYTES: number = 5 * 1024 * 1024
+export const MCP_REVISION: number = 1
+export const LOG_CAP_BYTES: number = 5 * 1024 * 1024
 
-const LOG_FILE = join(LOGS, 'daemon.log')
+const LOG_PATH = join(JOURNAL_DIR, 'daemon.log')
 
 // ---------------------------------------------------------------------------------------------------------------
 // 3. The folders (made at import; the log folder and file are the owner's alone)
 
-mkdirSync(SUPPORT, { recursive: true, mode: 0o700 })
-mkdirSync(LOGS, { recursive: true, mode: 0o700 })
+mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 })
+mkdirSync(JOURNAL_DIR, { recursive: true, mode: 0o700 })
 try {
-  chmodSync(LOGS, 0o700)
+  chmodSync(JOURNAL_DIR, 0o700)
 } catch {}
 try {
-  closeSync(openSync(LOG_FILE, 'a', 0o600))
+  closeSync(openSync(LOG_PATH, 'a', 0o600))
 } catch {}
 try {
-  chmodSync(LOG_FILE, 0o600)
+  chmodSync(LOG_PATH, 0o600)
 } catch {}
 
 // ---------------------------------------------------------------------------------------------------------------
 // The everyday log
 
-export function rollLog(file: string, max: number = LOG_MAX_BYTES): boolean {
+export function cycleLog(file: string, max: number = LOG_CAP_BYTES): boolean {
   try {
     if (statSync(file).size < max) return false
     renameSync(file, `${file}.1`)
@@ -122,11 +122,11 @@ const partText = (p: unknown): string => {
 
 export function log(...parts: unknown[]): void {
   try {
-    if (linesWritten % ROLL_EVERY === 0) rollLog(LOG_FILE)
+    if (linesWritten % ROLL_EVERY === 0) cycleLog(LOG_PATH)
     linesWritten++
     const line = `${new Date().toISOString()} ${parts.map(partText).join(' ')}`
     try {
-      appendFileSync(LOG_FILE, line + '\n', { mode: 0o600 })
+      appendFileSync(LOG_PATH, line + '\n', { mode: 0o600 })
     } catch {}
     const env = process.env.HYPERNOVA_LOG_STDOUT
     if (process.stdout.isTTY || (env !== undefined && env !== '')) console.log(line)
@@ -136,7 +136,7 @@ export function log(...parts: unknown[]): void {
 // ---------------------------------------------------------------------------------------------------------------
 // State files
 
-export function readJson<T>(path: string, fallback: T): T {
+export function loadJson<T>(path: string, fallback: T): T {
   try {
     return JSON.parse(readFileSync(path, 'utf8')) as T
   } catch {
@@ -173,22 +173,22 @@ function writeAtomic(path: string, data: string, mode: number): void {
   }
 }
 
-export function writeJson(path: string, value: unknown, mode: number = 0o600): void {
+export function storeJson(path: string, value: unknown, mode: number = 0o600): void {
   writeAtomic(path, JSON.stringify(value, null, 2) + '\n', mode)
 }
 
-export function writeText(path: string, text: string, mode: number = 0o600): void {
+export function storeText(path: string, text: string, mode: number = 0o600): void {
   writeAtomic(path, text, mode)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Small helpers
 
-export const randomToken = (bytes: number = 32): string => randomBytes(bytes).toString('base64url')
+export const freshToken = (bytes: number = 32): string => randomBytes(bytes).toString('base64url')
 
-export const sha256 = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex')
+export const contentHash = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex')
 
-export function safeEqual(a: string, b: string): boolean {
+export function sameSecret(a: string, b: string): boolean {
   try {
     const x = Buffer.from(String(a), 'utf8')
     const y = Buffer.from(String(b), 'utf8')
@@ -203,11 +203,11 @@ const MINUTE = 60_000
 
 let macNameKept: { at: number; name: string } | null = null
 
-export function macName(): string {
+export function computerName(): string {
   const now = Date.now()
   if (macNameKept && now - macNameKept.at <= MINUTE) return macNameKept.name
   let name = ''
-  if (ON_MAC) {
+  if (ON_COMPUTER) {
     try {
       name = execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], {
         encoding: 'utf8',
@@ -223,7 +223,7 @@ export function macName(): string {
   return name
 }
 
-export function trimText(s: string | null | undefined, max: number): string | null {
+export function clipText(s: string | null | undefined, max: number): string | null {
   if (s === null || s === undefined) return null
   if (s.length <= max) return s
   if (max <= 0) return ''
@@ -239,7 +239,7 @@ export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-export function projectSlug(cwd: string): string {
+export function workspaceSlug(cwd: string): string {
   return cwd.replace(/[^A-Za-z0-9]/g, '-')
 }
 
@@ -249,7 +249,7 @@ const withoutTrailingSlashes = (p: string): string => {
   return t === '' && p !== '' ? '/' : t
 }
 
-export function projectNameOf(cwd: string, home: string = process.env.HOME ?? HOME): string {
+export function workspaceNameOf(cwd: string, home: string = process.env.HOME ?? HOME): string {
   if (home !== '' && withoutTrailingSlashes(cwd) === withoutTrailingSlashes(home)) return 'Home'
   return basename(cwd)
 }
@@ -275,7 +275,7 @@ const acceptedZone = (z: unknown): z is string => {
   }
 }
 
-export function systemZone(): string {
+export function localZone(): string {
   let zone: unknown = STARTING_ZONE
   try {
     if (lstatSync('/etc/localtime').isSymbolicLink()) {
@@ -289,13 +289,13 @@ export function systemZone(): string {
 // ---------------------------------------------------------------------------------------------------------------
 // Finding Claude Code
 
-export function findClaude(): string | null {
+export function locateClaude(): string | null {
   const env = process.env.CLAUDE_BIN
   if (env && existsSync(env)) return env
-  for (const p of claudeCandidates(PLATFORM, HOME)) if (existsSync(p)) return p
+  for (const p of claudeSpots(THIS_OS, HOME)) if (existsSync(p)) return p
   let found: string
   try {
-    found = execFileSync(loginShell(PLATFORM), ['-lc', 'command -v claude'], {
+    found = execFileSync(userShell(THIS_OS), ['-lc', 'command -v claude'], {
       encoding: 'utf8',
       timeout: 5000,
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -304,16 +304,16 @@ export function findClaude(): string | null {
     return null
   }
   if (found === '') return null
-  if (PLATFORM === 'linux' && isWsl() && onWindowsDrive(found)) return null
+  if (THIS_OS === 'linux' && underWindows() && onDriveMount(found)) return null
   return found
 }
 
 let claudeLook: { at: number; path: string | null } | null = null
 
-export function claudeCached(): string | null {
+export function knownClaude(): string | null {
   const now = Date.now()
   if (claudeLook && now - claudeLook.at <= MINUTE) return claudeLook.path
-  const path = findClaude()
+  const path = locateClaude()
   claudeLook = { at: Date.now(), path }
   return path
 }
@@ -333,9 +333,9 @@ const askVersion = (bin: string): string | null => {
   }
 }
 
-export function claudeVersion(): string | null {
+export function claudeRelease(): string | null {
   if (keptVersion) return keptVersion
-  const bin = claudeCached()
+  const bin = knownClaude()
   if (bin === null) return null
   const out = askVersion(bin)
   if (out === null) return null
@@ -349,7 +349,7 @@ const installs = new Map<string, string | null>()
 const VERSION_NAME = /^\d+\.\d+\.\d+$/
 
 export function installedClaudeVersion(): string | null {
-  const bin = claudeCached()
+  const bin = knownClaude()
   if (bin === null) return null
   let real = bin
   let mtime = ''

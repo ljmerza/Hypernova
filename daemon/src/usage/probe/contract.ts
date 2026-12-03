@@ -1,13 +1,13 @@
 // Types only: what the probe needs from its host, and what it offers.
-import type { ModelWeek, PlanWindow, UsageScreen } from './screen.ts'
+import type { LlmWeek, PlanBucket, AllowanceScreen } from './screen.ts'
 
-export type { ModelWeek, PlanWindow, ScreenRow, UsageScreen } from './screen.ts'
+export type { LlmWeek as ModelWeek, PlanBucket as PlanWindow, MeterRow as ScreenRow, AllowanceScreen as UsageScreen } from './screen.ts'
 
 export type ScreenText = { text: string }
 export type MenuSeen = { title: string | null; options: { label: string }[] }
-export type Typed = { ok: true } | { ok: false; reason: string }
+export type KeysSent = { ok: true } | { ok: false; reason: string }
 export type SdkLook =
-  | { ok: true; fiveHour: PlanWindow | null; sevenDay: PlanWindow | null; noFive: boolean; models: ModelWeek[]; at: number }
+  | { ok: true; fiveHour: PlanBucket | null; sevenDay: PlanBucket | null; noFive: boolean; models: LlmWeek[]; at: number }
   | { ok: false; why: string }
 /** The account in the protocol's names (Change 2): `condition` (`capped` = at a limit), `cap.bucket` (`short_window`, `weekly_window`, …), `cap.refillTime`, `beganTime`. */
 export type AccountNow = { condition: string; cap?: { bucket?: string | null; refillTime?: number | null } | null; beganTime?: number | null }
@@ -43,7 +43,7 @@ export type ProbeHost = {
   /** Whether the terminal (or its process [pid]) is still there. */
   terminalAlive(id: string, pid: number | null): boolean
   /** Types [text] into Claude Code's input box and submits it. */
-  typeInto(id: string, text: string): Promise<Typed>
+  typeInto(id: string, text: string): Promise<KeysSent>
   /** Sends raw keys to the terminal. */
   pressKeys(id: string, keys: string): void
   /** Ends the terminal and waits for it to go; false when it didn't. */
@@ -59,8 +59,8 @@ export type ProbeHost = {
   askSdk(folder: string, env: Record<string, string>): Promise<SdkLook>
 
   /** The server's usage state. */
-  offerPlanWindows(fiveHour: PlanWindow | null, sevenDay: PlanWindow | null, at: number, noFive: boolean): void
-  offerModelWeeks(models: ModelWeek[], at?: number): void
+  offerPlanWindows(fiveHour: PlanBucket | null, sevenDay: PlanBucket | null, at: number, noFive: boolean): void
+  offerModelWeeks(models: LlmWeek[], at?: number): void
   markModelWeeksStale(): void
   setProbeHealth(ok: boolean, since: number | null): void
   /** The usage as the server has it now (opaque here: refreshUsage returns it). */
@@ -82,12 +82,12 @@ export type ProbeHost = {
   debugEnd(fields: { reason: string; ok: boolean; read: string; ms: number }): void
 }
 
-export type ProbeResult = { ok: boolean; why: string; screen: UsageScreen | null; text: string | null; at?: number | null }
+export type ProbeOutcome = { ok: boolean; why: string; screen: AllowanceScreen | null; text: string | null; at?: number | null }
 
 export type RunProbeOptions = { file?: string | null; cols?: number; rows?: number; configDir?: string }
 
 export type UsageProbe = {
-  runProbe(o?: RunProbeOptions): Promise<ProbeResult>
+  runProbe(o?: RunProbeOptions): Promise<ProbeOutcome>
   probeUsage(why: string): Promise<boolean>
   refreshUsage(): Promise<unknown>
   waitMs(working?: boolean, watched?: boolean): number

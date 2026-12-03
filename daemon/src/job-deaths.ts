@@ -8,8 +8,8 @@
 // "; respawning" may still come back: that one is said only if it's still dead a minute later.
 import { join } from 'node:path'
 import { statSync, readFileSync } from 'node:fs'
-import { CLAUDE_DIR, SUPPORT, readJson, trimText, writeJson } from './util.ts'
-import { maskSecrets } from './normalize.ts'
+import { CLAUDE_DIR, STATE_DIR, loadJson, clipText, storeJson } from './util.ts'
+import { hideSecrets } from './normalize.ts'
 
 /** A job's end as its state file says it: whether it died, why, and whether Claude Code is bringing it back. */
 export type JobEnd = { state: string; reason: string | null; respawning: boolean }
@@ -21,7 +21,7 @@ export function deathReason(detail: unknown, needs?: unknown): string | null {
   const raw = typeof detail === 'string' && detail.trim() ? detail : typeof needs === 'string' ? needs : ''
   const line = raw.replace(RESPAWNING, '').split('\n').map((l) => l.trim()).find(Boolean) ?? ''
   if (!line || line === 'failed') return null
-  return trimText(maskSecrets(line), 120)
+  return clipText(hideSecrets(line), 120)
 }
 
 // Each job's state file, read again only when it changes (a poll every 5 s, most never do).
@@ -75,7 +75,7 @@ export class DeathWatch {
 
   constructor(file: string | null) {
     this.file = file
-    this.last = file ? readJson<Record<string, string>>(file, {}) : {}
+    this.last = file ? loadJson<Record<string, string>>(file, {}) : {}
     if (!this.last || typeof this.last !== 'object' || Array.isArray(this.last)) this.last = {}
   }
 
@@ -134,7 +134,7 @@ export class DeathWatch {
     for (const [job, at] of this.owner) if (now - at >= OWNER_MS) this.owner.delete(job)
     if (changed && this.file) {
       try {
-        writeJson(this.file, this.last)
+        storeJson(this.file, this.last)
       } catch {}
     }
     return out
@@ -142,4 +142,4 @@ export class DeathWatch {
 }
 
 /** The daemon's own watch, kept in the support folder. */
-export const deaths = new DeathWatch(join(SUPPORT, 'job-states.json'))
+export const deaths = new DeathWatch(join(STATE_DIR, 'job-states.json'))

@@ -14,12 +14,12 @@ import { openMachine, realTools } from '../../src/cli/core/machine.ts'
 export const GUARDED = new Set(['systemctl', 'loginctl', 'sudo', 'launchctl'])
 export const REAL = 'real' as const
 
-export type Call = { program: string; base: string; args: string[]; opts: ExecOptions | undefined }
-export type Answer = Partial<ExecResult> | typeof REAL | undefined
-export type Answerer = (c: Call) => Answer
+export type Recorded = { program: string; base: string; args: string[]; opts: ExecOptions | undefined }
+export type Scripted = Partial<ExecResult> | typeof REAL | undefined
+export type Answerer = (c: Recorded) => Scripted
 
 export type StandIn = Tools & {
-  calls: Call[]
+  calls: Recorded[]
   lines: string[]
   asked: string[]
   located: Map<string, string>
@@ -41,7 +41,7 @@ export function standInTools(o: {
   askAnswer?: string
   allowRealUnder?: string
 } = {}): StandIn {
-  const calls: Call[] = []
+  const calls: Recorded[] = []
   const lines: string[] = []
   const asked: string[] = []
   const located = new Map<string, string>()
@@ -272,7 +272,7 @@ export async function startDaemon(t?: TestContext, o: { status?: any; pairAnswer
 }
 
 /** A port that was just opened and released: nothing answers there. */
-export async function deadPort(): Promise<number> {
+export async function closedPort(): Promise<number> {
   const s = net.createServer()
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', () => r()))
   const port = (s.address() as net.AddressInfo).port

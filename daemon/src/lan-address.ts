@@ -2,12 +2,12 @@
 // they are written. Pure functions, re-exported by lan.ts.
 import { isIPv4, isIPv6 } from 'node:net'
 import type { NetworkInterfaceInfo } from 'node:os'
-import { virtualInterface } from './platform.ts'
+import { virtualNic } from './platform.ts'
 
 const MAPPED = /^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i
 
 /** `::ffff:192.168.1.2` (as a dual-stack socket reports an IPv4 peer) → `192.168.1.2`; anything else as given. */
-export function plainIp(ip: string | undefined): string {
+export function bareIp(ip: string | undefined): string {
   if (typeof ip !== 'string') return ''
   const m = MAPPED.exec(ip)
   return m && isIPv4(m[1]!) ? m[1]! : ip
@@ -80,8 +80,8 @@ const isTailscale6 = (g: number[]): boolean => g[0] === 0xfd7a && g[1] === 0x115
  * Whether a connection's source is one a phone on the same network, the computer's hotspot, or a VPN into
  * the network comes from. Never "this computer's own subnet".
  */
-export function privateAddress(ip: string | undefined): boolean {
-  const a = plainIp(ip)
+export function isPrivateIp(ip: string | undefined): boolean {
+  const a = bareIp(ip)
   if (a === '') return false
   const n = ipv4Number(a)
   if (n !== null) {
@@ -109,7 +109,7 @@ export function lanAddressesOf(ifaces: NodeJS.Dict<NetworkInterfaceInfo[]>): str
   const v4: string[] = []
   const v6: string[] = []
   for (const [name, list] of Object.entries(ifaces)) {
-    if (virtualInterface(name)) continue
+    if (virtualNic(name)) continue
     for (const info of list ?? []) {
       if (!info || info.internal) continue
       const address = String(info.address ?? '')
@@ -129,7 +129,7 @@ export function lanAddressesOf(ifaces: NodeJS.Dict<NetworkInterfaceInfo[]>): str
 }
 
 /** The one address a phone's browser is sent to. */
-export function pickLanAddress(addresses: string[]): string | null {
+export function pickLocalnetAddress(addresses: string[]): string | null {
   const v4 = addresses.filter((a) => a.includes('.'))
   return v4.find((a) => !a.endsWith('.1')) ?? v4[0] ?? addresses[0] ?? null
 }
@@ -170,12 +170,12 @@ export function parseAdvertise(raw: string | undefined): { address: string; port
   }
   const port = validPort(portText)
   if (port === false) return null
-  if (!privateAddress(address)) return null
+  if (!isPrivateIp(address)) return null
   return { address, port }
 }
 
 /** `https://<address>:<port>`, IPv6 in brackets, no zone. */
 export function lanOrigin(address: string, port: number): string {
-  const a = withoutZone(plainIp(address))
+  const a = withoutZone(bareIp(address))
   return `https://${a.includes(':') ? `[${a}]` : a}:${port}`
 }

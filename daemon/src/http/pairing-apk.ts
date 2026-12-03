@@ -15,7 +15,7 @@ function fileAt(full: string): ApkFile | null {
 }
 
 /** The APK: own, then bundled, then (unless skipped) the dev folder's `.apk` files, newest modified first. */
-export function findApk(places: { own: string; bundled: string; devDir: string }, skipDev: boolean): ApkFile | null {
+export function locateApk(places: { own: string; bundled: string; devDir: string }, skipDev: boolean): ApkFile | null {
   for (const p of [places.own, places.bundled]) {
     if (!p) continue
     const f = fileAt(p)

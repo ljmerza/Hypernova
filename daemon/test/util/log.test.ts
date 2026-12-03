@@ -83,25 +83,25 @@ test('rollLog: below the limit, at it, a missing file; .1 replaced, never a .2, 
       const f = path.join(dir, 'x.log')
       const mode = (p) => fs.statSync(p).mode & 0o777
       const out = {}
-      out.missing = u.rollLog(f, 10)
+      out.missing = u.cycleLog(f, 10)
       out.missingMadeNothing = fs.readdirSync(dir).length
       fs.writeFileSync(f, '123456789', { mode: 0o644 })
-      out.below = u.rollLog(f, 10)
+      out.below = u.cycleLog(f, 10)
       out.belowSize = fs.statSync(f).size
       fs.writeFileSync(f, '0123456789')
-      out.at = u.rollLog(f, 10)
+      out.at = u.cycleLog(f, 10)
       out.atNew = fs.readFileSync(f, 'utf8')
       out.atOld = fs.readFileSync(f + '.1', 'utf8')
       out.modes1 = [mode(f), mode(f + '.1')]
       fs.writeFileSync(f, 'second round, longer than ten')
-      out.again = u.rollLog(f, 10)
+      out.again = u.cycleLog(f, 10)
       out.againOld = fs.readFileSync(f + '.1', 'utf8')
       out.files = fs.readdirSync(dir).sort()
       out.modes2 = [mode(f), mode(f + '.1')]
       fs.writeFileSync(f, 'x'.repeat(5 * 1024 * 1024 - 1))
-      out.defaultBelow = u.rollLog(f)
+      out.defaultBelow = u.cycleLog(f)
       fs.appendFileSync(f, 'x')
-      out.defaultAt = u.rollLog(f)
+      out.defaultAt = u.cycleLog(f)
       return out
     `)
     assert.equal(r.missing, false)
@@ -124,12 +124,12 @@ test('log: rolls on its first line and then only on every 200th', () =>
   withSandbox((s) => {
     const rolled = s.run<number[]>(`
       const f = path.join(process.env.HYPERNOVA_LOGS, 'daemon.log')
-      const big = 'x'.repeat(u.LOG_MAX_BYTES) + '\\n'
+      const big = 'x'.repeat(u.LOG_CAP_BYTES) + '\\n'
       const rolledAt = []
       for (let n = 1; n <= 450; n++) {
-        if (fs.statSync(f).size < u.LOG_MAX_BYTES) fs.writeFileSync(f, big) // always past the limit before a line
+        if (fs.statSync(f).size < u.LOG_CAP_BYTES) fs.writeFileSync(f, big) // always past the limit before a line
         u.log('line', n)
-        if (fs.statSync(f).size < u.LOG_MAX_BYTES) rolledAt.push(n)
+        if (fs.statSync(f).size < u.LOG_CAP_BYTES) rolledAt.push(n)
       }
       return rolledAt
     `)

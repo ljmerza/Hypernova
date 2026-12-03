@@ -14,7 +14,7 @@ export type Scripted = {
   verdict?: 'not_flagged' | 'flagged'
   verdictWaitMs?: number
 }
-export type Fake = { server: import('node:http').Server; port: number; token: string; url: string; close: () => Promise<void> }
+export type Double = { server: import('node:http').Server; port: number; token: string; url: string; close: () => Promise<void> }
 
 export const CANNED = 'This reply comes from a test stand-in, and no model was used to write it'
 
@@ -27,7 +27,7 @@ const PLAIN_KINDS: ReadonlySet<string> = new Set([
   'credits', 'budget', 'in_flight', 'rate', 'rate_short', 'rate_bare', 'key', 'forbidden', 'overloaded', 'limit_sub',
 ])
 
-export type Fault = {
+export type Mishap = {
   id: string
   kind: Kind
   sid: string | null
@@ -40,11 +40,11 @@ export type Fault = {
   used: number
 }
 
-export type Balance =
+export type Credit =
   | { status: number }
   | { remaining: number | null; usedToday: number; freeLeft: number; freeLimit: number }
 
-export type LogLine = { at: number; sid: string; method: string; path: string; status: number; ms: number; fault: string | null }
+export type HitLog = { at: number; sid: string; method: string; path: string; status: number; ms: number; fault: string | null }
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost'])
 const MAX_BODY = 8 * 1024 * 1024
@@ -89,7 +89,7 @@ function sameSecret(a: string, b: string): boolean {
 }
 
 /** Reads a request body; null when it fails or passes the limit (the rest is drained and dropped). */
-function readBody(req: http.IncomingMessage, limit = MAX_BODY): Promise<Buffer | null> {
+function collectBody(req: http.IncomingMessage, limit = MAX_BODY): Promise<Buffer | null> {
   return new Promise((resolve) => {
     const chunks: Buffer[] = []
     let size = 0
@@ -142,7 +142,7 @@ function newId(prefix: string): string {
 
 // ---- the stream ------------------------------------------------------------------
 
-type Ev = { name: string; data: Record<string, unknown> }
+type StreamFrame = { name: string; data: Record<string, unknown> }
 
 function messageObject(model: string, content: unknown[], stopReason: string | null, outputTokens: number) {
   return {
@@ -166,8 +166,8 @@ function fixedTokens(text: string): number {
   return Math.max(1, text.split(/\s+/).filter(Boolean).length)
 }
 
-function fixedEvents(model: string, text: string): Ev[] {
-  const evs: Ev[] = [
+function fixedEvents(model: string, text: string): StreamFrame[] {
+  const evs: StreamFrame[] = [
     { name: 'message_start', data: { type: 'message_start', message: messageObject(model, [], null, 1) } },
     { name: 'content_block_start', data: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } },
     { name: 'ping', data: { type: 'ping' } },
@@ -184,8 +184,8 @@ function fixedEvents(model: string, text: string): Ev[] {
   return evs
 }
 
-function scriptedEvents(model: string, s: Scripted): Ev[] {
-  const evs: Ev[] = [{ name: 'message_start', data: { type: 'message_start', message: messageObject(model, [], null, 1) } }]
+function scriptedEvents(model: string, s: Scripted): StreamFrame[] {
+  const evs: StreamFrame[] = [{ name: 'message_start', data: { type: 'message_start', message: messageObject(model, [], null, 1) } }]
   const toolIds: string[] = []
   const blocks = Array.isArray(s.blocks) ? s.blocks : []
   blocks.forEach((b, index) => {
@@ -215,24 +215,24 @@ function scriptedEvents(model: string, s: Scripted): Ev[] {
   return evs
 }
 
-function eventText(e: Ev): string {
+function eventText(e: StreamFrame): string {
   return `event: ${e.name}\ndata: ${JSON.stringify(e.data)}\n\n`
 }
 
 // ---- fault answers -----------------------------------------------------------------
 
-type Answer = { status: number; headers: Record<string, string>; body: string }
+type Canned = { status: number; headers: Record<string, string>; body: string }
 
-function orError(status: number, message: string, metadata: Record<string, unknown>): Answer {
+function orError(status: number, message: string, metadata: Record<string, unknown>): Canned {
   return { status, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ error: { code: status, message, metadata } }) }
 }
 
-function anthropicError(status: number, type: string, message: string, headers: Record<string, string> = {}): Answer {
+function apiFailBody(status: number, type: string, message: string, headers: Record<string, string> = {}): Canned {
   return { status, headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ type: 'error', error: { type, message } }) }
 }
 
 /** The plain error answer of a fault, as of `now` (epoch ms). */
-export function faultAnswer(f: Fault, now: number): Answer {
+export function faultAnswer(f: Mishap, now: number): Canned {
   switch (f.kind) {
     case 'credits':
       return orError(402, 'Insufficient credits. Add more credits to this account in its settings, then try again.', { provider_name: null })
@@ -262,20 +262,20 @@ export function faultAnswer(f: Fault, now: number): Answer {
       return a
     }
     case 'rate_short':
-      return anthropicError(429, 'rate_limit_error', 'Too many requests right now. Please retry shortly.', {
+      return apiFailBody(429, 'rate_limit_error', 'Too many requests right now. Please retry shortly.', {
         'retry-after': String(Math.ceil(f.retryAfter ?? 3)),
       })
     case 'rate_bare':
       return { status: 429, headers: { 'content-type': 'text/plain' }, body: 'Too Many Requests' }
     case 'key':
-      return anthropicError(401, 'authentication_error', 'invalid x-api-key')
+      return apiFailBody(401, 'authentication_error', 'invalid x-api-key')
     case 'forbidden':
-      return anthropicError(403, 'permission_error', 'Your API key does not have permission to use the specified resource.')
+      return apiFailBody(403, 'permission_error', 'Your API key does not have permission to use the specified resource.')
     case 'overloaded':
-      return anthropicError(529, 'overloaded_error', 'Overloaded')
+      return apiFailBody(529, 'overloaded_error', 'Overloaded')
     case 'limit_sub': {
       const resetS = String(f.until !== null ? Math.ceil(f.until) : Math.floor(now / 1000) + 3600)
-      return anthropicError(429, 'rate_limit_error', "This request would exceed your account's rate limit. Please try again later.", {
+      return apiFailBody(429, 'rate_limit_error', "This request would exceed your account's rate limit. Please try again later.", {
         'anthropic-ratelimit-unified-status': 'rejected',
         'anthropic-ratelimit-unified-reset': resetS,
         'anthropic-ratelimit-unified-representative-claim': 'five_hour',
@@ -317,14 +317,14 @@ const OR_MODELS = [
 
 // ---- the server --------------------------------------------------------------------
 
-export async function startFake(o: {
+export async function launchStub(o: {
   dir: string
   port?: number
   host?: string
   token?: string
   onMessages?: (sid: string, body: Record<string, any>) => void
   script?: (sid: string, body: Record<string, any>) => Scripted | null
-}): Promise<Fake> {
+}): Promise<Double> {
   const host = o.host ?? '127.0.0.1'
   if (!LOOPBACK.has(host)) throw new Error(`the fake provider only listens on loopback (127.0.0.1, ::1 or localhost), not ${host}`)
   const port = o.port ?? 0
@@ -335,18 +335,18 @@ export async function startFake(o: {
   await writeFile(tokenPath, token + '\n', { mode: 0o600 })
   await chmod(tokenPath, 0o600)
 
-  const faults: Fault[] = []
+  const faults: Mishap[] = []
   let nextFault = 1
-  const log: LogLine[] = []
-  let balance: Balance = { remaining: 25, usedToday: 1.25, freeLeft: FREE_DAILY, freeLimit: FREE_DAILY }
+  const log: HitLog[] = []
+  let balance: Credit = { remaining: 25, usedToday: 1.25, freeLeft: FREE_DAILY, freeLimit: FREE_DAILY }
   let reply = CANNED
 
-  const pushLog = (l: LogLine) => {
+  const pushLog = (l: HitLog) => {
     log.push(l)
     if (log.length > MAX_LOG) log.splice(0, log.length - MAX_LOG)
   }
 
-  const matching = (sid: string, now: number): Fault | undefined =>
+  const matching = (sid: string, now: number): Mishap | undefined =>
     faults.find(
       (f) =>
         (f.times === null || f.used < f.times) &&
@@ -366,12 +366,12 @@ export async function startFake(o: {
         return sendJson(res, 200, { ok: true })
       }
       if (method === 'POST') {
-        const b = parseObject(await readBody(req))
+        const b = parseObject(await collectBody(req))
         if (typeof b.kind !== 'string' || !(KINDS as readonly string[]).includes(b.kind)) return sendJson(res, 400, { error: 'bad_fault' })
         const forS = num(b.for)
         let until = num(b.until)
         if (until === null && forS !== null) until = Math.ceil(Date.now() / 1000 + forS)
-        const f: Fault = {
+        const f: Mishap = {
           id: `f${nextFault++}`,
           kind: b.kind as Kind,
           sid: typeof b.sid === 'string' && b.sid !== '' ? b.sid : null,
@@ -395,7 +395,7 @@ export async function startFake(o: {
       if (i >= 0) faults.splice(i, 1)
       return sendJson(res, 200, { ok: true })
     } else if (path === '/_fake/balance' && method === 'POST') {
-      const b = parseObject(await readBody(req))
+      const b = parseObject(await collectBody(req))
       const status = b.status
       if (typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 999) {
         balance = { status }
@@ -409,7 +409,7 @@ export async function startFake(o: {
       }
       return sendJson(res, 200, { balance })
     } else if (path === '/_fake/reply' && method === 'POST') {
-      const b = parseObject(await readBody(req))
+      const b = parseObject(await collectBody(req))
       reply = typeof b.text === 'string' && b.text !== '' ? b.text.slice(0, MAX_REPLY) : CANNED
       return sendJson(res, 200, { reply })
     }
@@ -447,8 +447,8 @@ export async function startFake(o: {
   }
 
   // ---- messages ----
-  const messages = async (req: http.IncomingMessage, res: http.ServerResponse, sid: string, entry: LogLine) => {
-    const body = parseObject(await readBody(req))
+  const messages = async (req: http.IncomingMessage, res: http.ServerResponse, sid: string, entry: HitLog) => {
+    const body = parseObject(await collectBody(req))
     o.onMessages?.(sid, body)
     const fault = matching(sid, Date.now())
     if (fault) {
@@ -470,7 +470,7 @@ export async function startFake(o: {
     if (body.stream !== true) {
       const whole = messageObject(model, [{ type: 'text', text }], 'end_turn', fixedTokens(text))
       if (fault?.kind === 'error_event') {
-        const a = anthropicError(529, 'overloaded_error', 'Overloaded')
+        const a = apiFailBody(529, 'overloaded_error', 'Overloaded')
         res.writeHead(a.status, { ...a.headers, 'content-length': Buffer.byteLength(a.body) })
         res.end(a.body)
         return
@@ -523,7 +523,7 @@ export async function startFake(o: {
   }
 
   // ---- the provider's routes ----
-  const provider = async (req: http.IncomingMessage, res: http.ServerResponse, path: string, sid: string, entry: LogLine) => {
+  const provider = async (req: http.IncomingMessage, res: http.ServerResponse, path: string, sid: string, entry: HitLog) => {
     const method = req.method ?? 'GET'
     const or = path.startsWith('/or/')
     const p = or ? path.slice(3) : path
@@ -534,7 +534,7 @@ export async function startFake(o: {
     }
     if (p === '/v1/key' && method === 'GET') return key(req, res)
     if (p === '/v1/messages/count_tokens' && method === 'POST') {
-      await readBody(req)
+      await collectBody(req)
       return sendJson(res, 200, { input_tokens: INPUT_TOKENS })
     }
     if (p === '/v1/messages' && method === 'POST') return messages(req, res, sid, entry)
@@ -552,7 +552,7 @@ export async function startFake(o: {
     const at = Date.now()
     // Only the fields below ever reach the log: never a header value (but the sid's
     // first 8 characters, as asked), a body, or any part of a reply.
-    const entry: LogLine = { at, sid: sid.slice(0, 8), method: req.method ?? 'GET', path, status: 0, ms: 0, fault: null }
+    const entry: HitLog = { at, sid: sid.slice(0, 8), method: req.method ?? 'GET', path, status: 0, ms: 0, fault: null }
     let logged = false
     const done = () => {
       if (logged) return

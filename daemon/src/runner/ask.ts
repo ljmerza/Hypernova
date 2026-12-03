@@ -1,7 +1,7 @@
 // Asking the person before a tool runs: the SDK's canUseTool callback.
 // An allow comes only from the person's answer (or an attachment read of the server's own files).
 
-import type { Answer, Ask, AskOptions, Managed, PermissionResult, RunnerHost } from './contract.ts'
+import type { Ruling, Ask, AskOptions, Managed, PermissionResult, RunnerHost } from './contract.ts'
 
 const DENIED = 'The user denied this from Hypernova.'
 /** Decisions that mean "yes" from the person. Anything else is never an allow. */
@@ -79,7 +79,7 @@ function decide(
   raw: unknown,
   setMode: (id: string, mode: string) => Promise<unknown>,
 ): PermissionResult {
-  const a: Partial<Answer> = isRecord(raw) ? (raw as Partial<Answer>) : {}
+  const a: Partial<Ruling> = isRecord(raw) ? (raw as Partial<Ruling>) : {}
   const decision = typeof a.decision === 'string' ? a.decision : null
   const message = nonEmptyString(a.message) ? a.message : null
 

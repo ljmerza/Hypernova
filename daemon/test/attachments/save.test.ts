@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, realpathSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { MAX_ATTACHMENT } from '../../src/attachments/attachments.ts'
+import { MAX_ENCLOSURE } from '../../src/attachments/attachments.ts'
 import { chunks, rejection, setup } from './helpers.ts'
 
 const mode = (p: string) => statSync(p).mode & 0o777
@@ -49,8 +49,8 @@ test('exactly 30 MB is saved', async () => {
     for (let i = 0; i < 30; i++) yield chunk
   }
   const att = await a.saveAttachment('big.bin', body())
-  assert.equal(att.byteCount, MAX_ATTACHMENT)
-  assert.equal(statSync(att.location).size, MAX_ATTACHMENT)
+  assert.equal(att.byteCount, MAX_ENCLOSURE)
+  assert.equal(statSync(att.location).size, MAX_ENCLOSURE)
 })
 
 test('30 MB + 1 is refused oversized at once, and nothing of it is left', async () => {
@@ -82,7 +82,7 @@ test('30 MB + 1 is refused oversized at once, and nothing of it is left', async 
 
 test('one huge chunk over the limit is refused before anything is written', async () => {
   const { a, dir } = setup()
-  const e = await rejection(a.saveAttachment('big.bin', chunks(Buffer.alloc(MAX_ATTACHMENT + 1))))
+  const e = await rejection(a.saveAttachment('big.bin', chunks(Buffer.alloc(MAX_ENCLOSURE + 1))))
   assert.equal(e.code, 'oversized')
   assert.deepEqual(readdirSync(dir), [])
 })
@@ -219,7 +219,7 @@ test('the body is written as it arrives, and no chunk is kept (30 MB in 64 KB ch
   const gc = vm.runInNewContext('gc') as () => void
   const { a, dir } = setup()
   const CHUNK = 64 * 1024
-  const COUNT = MAX_ATTACHMENT / CHUNK
+  const COUNT = MAX_ENCLOSURE / CHUNK
   const refs: WeakRef<Buffer>[] = []
   const growth: Array<[number, number]> = []
   let liveAtEnd = -1
@@ -242,7 +242,7 @@ test('the body is written as it arrives, and no chunk is kept (30 MB in 64 KB ch
     liveAtEnd = refs.slice(0, COUNT - 8).filter((r) => r.deref() !== undefined).length
   }
   const att = await a.saveAttachment('stream.bin', body())
-  assert.equal(att.byteCount, MAX_ATTACHMENT)
+  assert.equal(att.byteCount, MAX_ENCLOSURE)
   assert.ok(growth.length > 10)
   // the file has every byte handed over so far before the body ends
   for (const [given, onDisk] of growth) assert.equal(onDisk, given)
@@ -250,7 +250,7 @@ test('the body is written as it arrives, and no chunk is kept (30 MB in 64 KB ch
   const data = readFileSync(att.location)
   assert.equal(data[0], 0)
   assert.equal(data[CHUNK], 1)
-  assert.equal(data[MAX_ATTACHMENT - 1], (COUNT - 1) & 0xff)
+  assert.equal(data[MAX_ENCLOSURE - 1], (COUNT - 1) & 0xff)
 })
 
 test('the attachments folder is made as needed, and an upload in a missing state folder works', async () => {

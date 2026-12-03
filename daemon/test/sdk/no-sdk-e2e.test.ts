@@ -39,7 +39,7 @@ const SDK_MISSING_WORDS = 'Claude Code’s SDK isn’t installed'
 /** The protocol version every request to a route under /api/ carries (header `Protocol`). */
 const PROTOCOL = '2'
 
-type World = {
+type Scene = {
   scratch: string
   copy: string
   realModules: string
@@ -57,11 +57,11 @@ type World = {
   output: string[]
 }
 
-let world: World | undefined
+let world: Scene | undefined
 let scratchToRemove: string | undefined
 let started: ChildProcess | undefined
 
-function freePort(): Promise<number> {
+function unusedPort(): Promise<number> {
   return new Promise((resolvePort, reject) => {
     const server = createServer()
     server.once('error', reject)
@@ -76,7 +76,7 @@ function freePort(): Promise<number> {
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 const exited = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null
 
-function shown(w: World): string {
+function shown(w: Scene): string {
   return `\n--- daemon output ---\n${w.output.join('')}\n---`
 }
 
@@ -170,7 +170,7 @@ function writeConversation(home: string, claude: string): { project: string; ses
   return { project, sessionId, laterMessageId: second.uuid }
 }
 
-async function waitReady(w: World): Promise<void> {
+async function waitReady(w: Scene): Promise<void> {
   const deadline = Date.now() + 15_000
   while (Date.now() < deadline) {
     if (exited(w.daemon)) assert.fail(`the daemon exited before it was ready${shown(w)}`)
@@ -186,7 +186,7 @@ async function waitReady(w: World): Promise<void> {
   assert.fail(`the daemon wasn’t ready within 15 s${shown(w)}`)
 }
 
-async function call(w: World, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
+async function call(w: Scene, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
   const headers: Record<string, string> = { authorization: `Bearer ${w.token}` }
   if (body !== undefined) headers['content-type'] = 'application/json'
   if (path.startsWith('/api/')) headers['protocol'] = PROTOCOL
@@ -222,14 +222,14 @@ function chatsOf(overview: any): any[] {
   return []
 }
 
-function assertSdkMissing(w: World, what: string, answer: { status: number; json: any }): void {
+function assertSdkMissing(w: Scene, what: string, answer: { status: number; json: any }): void {
   const detail = `${what}: ${JSON.stringify(answer.json)}${shown(w)}`
   assert.equal(answer.status, 409, detail)
   assert.equal(answer.json?.refusal?.cause, 'agent_kit_absent', detail)
   assert.ok(String(answer.json?.refusal?.sentence).includes(SDK_MISSING_WORDS), detail)
 }
 
-function need(): World {
+function need(): Scene {
   assert.ok(world, 'the daemon was started')
   return world
 }
@@ -253,9 +253,9 @@ before(async () => {
   for (const dir of [home, claude, support, logs]) mkdirSync(dir, { recursive: true })
   const conversation = writeConversation(home, claude)
 
-  const apiPort = await freePort()
-  let localPort = await freePort()
-  while (localPort === apiPort) localPort = await freePort()
+  const apiPort = await unusedPort()
+  let localPort = await unusedPort()
+  while (localPort === apiPort) localPort = await unusedPort()
 
   const output: string[] = []
   const daemon = spawn(process.execPath, [join(copy, 'src', 'main.ts')], {
@@ -281,7 +281,7 @@ before(async () => {
   daemon.stdout?.on('data', (chunk: Buffer) => output.push(chunk.toString()))
   daemon.stderr?.on('data', (chunk: Buffer) => output.push(chunk.toString()))
 
-  const w: World = {
+  const w: Scene = {
     scratch,
     copy,
     realModules,

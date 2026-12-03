@@ -1,24 +1,24 @@
 // What's left to spend on an OpenRouter key, read at sensible times, kept in memory.
-import type { BalanceHost, Balances, ProviderBalance, ProviderRecord } from './contract.ts'
-import { discard, errorName, getInit, readJson } from './http.ts'
-import { parseKey } from './keys.ts'
+import type { BalanceHost, Balances, BackendBalance, BackendRecord } from './contract.ts'
+import { discard, errorName, getInit, loadJson } from './http.ts'
+import { readKeyInfo } from './keys.ts'
 
 export type { BalanceHost, Balances } from './contract.ts'
 
 export const GAP_MS = 60_000
-export const ASKED_GAP_MS = 10_000
+export const ASK_SPACING_MS = 10_000
 export const SWEEP_MS = 60_000
 export const SWEEP_AGE_MS = 5 * 60_000
 export const START_DELAY_MS = 5_000
-export const WATCH_FAST_MS = 2 * 60_000
-export const WATCH_SLOW_MS = 15 * 60_000
-export const WATCH_FAST_FOR_MS = 30 * 60_000
-export const WATCH_FOR_MS = 24 * 60 * 60_000
+export const POLL_QUICK_MS = 2 * 60_000
+export const POLL_LAZY_MS = 15 * 60_000
+export const POLL_QUICK_SPAN_MS = 30 * 60_000
+export const POLL_SPAN_MS = 24 * 60 * 60_000
 export const CREDIT_BACK_ABOVE = 0.01
 
 type Watch = { startedAt: number; timer: ReturnType<typeof setTimeout> | null }
 
-function sameReading(a: ProviderBalance | null, b: ProviderBalance): boolean {
+function sameReading(a: BackendBalance | null, b: BackendBalance): boolean {
   return a !== null && a.leftOver === b.leftOver && a.spentToday === b.spentToday &&
     a.freeRemaining === b.freeRemaining && a.freeCap === b.freeCap && a.trouble === b.trouble
 }
@@ -29,10 +29,10 @@ function unref(t: ReturnType<typeof setTimeout> | ReturnType<typeof setInterval>
 }
 
 export function openBalances(host: BalanceHost): Balances {
-  const readings = new Map<string, ProviderBalance>()
+  const readings = new Map<string, BackendBalance>()
   const lastStart = new Map<string, number>()
-  const running = new Map<string, Promise<ProviderBalance | null>>()
-  const fresh = new Map<string, Promise<ProviderBalance | null>>()
+  const running = new Map<string, Promise<BackendBalance | null>>()
+  const fresh = new Map<string, Promise<BackendBalance | null>>()
   const watches = new Map<string, Watch>()
   let started = false
 
@@ -40,7 +40,7 @@ export function openBalances(host: BalanceHost): Balances {
     try { host.log(line) } catch { /* a failing log never breaks a read */ }
   }
 
-  function hasBalance(p: ProviderRecord | null | undefined): boolean {
+  function hasBalance(p: BackendRecord | null | undefined): boolean {
     return !!p && p.kind === 'openrouter' &&
       typeof p.apiKey === 'string' && p.apiKey !== '' &&
       typeof p.baseUrl === 'string' && p.baseUrl !== ''
@@ -50,16 +50,16 @@ export function openBalances(host: BalanceHost): Balances {
     return host.providerUrl(baseUrl, 'key')
   }
 
-  function balanceOf(id: string): ProviderBalance | null {
+  function balanceOf(id: string): BackendBalance | null {
     return readings.get(id) ?? null
   }
 
-  function find(id: string): ProviderRecord | null {
+  function find(id: string): BackendRecord | null {
     try { return host.findProvider(id) } catch { return null }
   }
 
   /** One read at `{baseUrl}/v1/key`: the reading, or a failure with what kind. */
-  async function fetchReading(p: ProviderRecord): Promise<ProviderBalance | 'key_refused' | 'no_route'> {
+  async function fetchReading(p: BackendRecord): Promise<BackendBalance | 'key_refused' | 'no_route'> {
     const url = keyUrl(p.baseUrl as string)
     if (!url) return 'no_route'
     let res: Response
@@ -80,13 +80,13 @@ export function openBalances(host: BalanceHost): Balances {
       safeLog(`balance check: provider ${p.id} answered ${res.status}`)
       return 'no_route'
     }
-    return parseKey(await readJson(res)) ?? 'no_route'
+    return readKeyInfo(await loadJson(res)) ?? 'no_route'
   }
 
-  async function read(id: string, p: ProviderRecord, now: number): Promise<ProviderBalance | null> {
+  async function read(id: string, p: BackendRecord, now: number): Promise<BackendBalance | null> {
     const got = await fetchReading(p)
     const last = readings.get(id) ?? null
-    const reading: ProviderBalance = typeof got === 'string'
+    const reading: BackendBalance = typeof got === 'string'
       ? {
           leftOver: last?.leftOver ?? null, spentToday: last?.spentToday ?? null,
           freeRemaining: last?.freeRemaining ?? null, freeCap: last?.freeCap ?? null,
@@ -112,7 +112,7 @@ export function openBalances(host: BalanceHost): Balances {
     return reading
   }
 
-  function startRead(id: string, p: ProviderRecord, now: number): Promise<ProviderBalance | null> {
+  function startRead(id: string, p: BackendRecord, now: number): Promise<BackendBalance | null> {
     lastStart.set(id, now)
     const promise = read(id, p, now).catch((e: unknown) => {
       safeLog(`balance check: provider ${id} failed ${errorName(e)}`)
@@ -124,31 +124,31 @@ export function openBalances(host: BalanceHost): Balances {
     return promise
   }
 
-  function checkBalance(id: string, asked: boolean = false, now: number = Date.now()): Promise<ProviderBalance | null> {
+  function checkBalance(id: string, asked: boolean = false, now: number = Date.now()): Promise<BackendBalance | null> {
     const p = find(id)
     if (!hasBalance(p)) return Promise.resolve(null)
     const under = running.get(id)
     if (under) return under
     const last = lastStart.get(id)
-    if (last !== undefined && now - last < (asked ? ASKED_GAP_MS : GAP_MS)) return Promise.resolve(balanceOf(id))
-    return startRead(id, p as ProviderRecord, now)
+    if (last !== undefined && now - last < (asked ? ASK_SPACING_MS : GAP_MS)) return Promise.resolve(balanceOf(id))
+    return startRead(id, p as BackendRecord, now)
   }
 
   /** A read that starts after this call (the gap ignored): one under way now is waited out first, then a new one. */
-  function readFresh(id: string): Promise<ProviderBalance | null> {
+  function readFresh(id: string): Promise<BackendBalance | null> {
     const queued = fresh.get(id)
     if (queued) return queued
     const under = running.get(id)
     if (!under) {
       const p = find(id)
-      return hasBalance(p) ? startRead(id, p as ProviderRecord, Date.now()) : Promise.resolve(null)
+      return hasBalance(p) ? startRead(id, p as BackendRecord, Date.now()) : Promise.resolve(null)
     }
-    const promise: Promise<ProviderBalance | null> = under.catch(() => null).then(() => {
+    const promise: Promise<BackendBalance | null> = under.catch(() => null).then(() => {
       if (fresh.get(id) === promise) fresh.delete(id)
       const again = running.get(id)
       if (again) return again          // started after this call: fresh enough
       const p = find(id)
-      return hasBalance(p) ? startRead(id, p as ProviderRecord, Date.now()) : null
+      return hasBalance(p) ? startRead(id, p as BackendRecord, Date.now()) : null
     })
     fresh.set(id, promise)
     return promise
@@ -158,7 +158,7 @@ export function openBalances(host: BalanceHost): Balances {
     if (watches.get(id) !== w) return false
     try {
       const st = host.providerStatus(id)
-      return hasBalance(find(id)) && st !== null && st.state === 'no_credit' && Date.now() - w.startedAt < WATCH_FOR_MS
+      return hasBalance(find(id)) && st !== null && st.state === 'no_credit' && Date.now() - w.startedAt < POLL_SPAN_MS
     } catch {
       return false
     }
@@ -169,7 +169,7 @@ export function openBalances(host: BalanceHost): Balances {
       if (watches.get(id) === w) watches.delete(id)
       return
     }
-    const gap = Date.now() - w.startedAt < WATCH_FAST_FOR_MS ? WATCH_FAST_MS : WATCH_SLOW_MS
+    const gap = Date.now() - w.startedAt < POLL_QUICK_SPAN_MS ? POLL_QUICK_MS : POLL_LAZY_MS
     w.timer = setTimeout(() => {
       w.timer = null
       if (!watchGoesOn(id, w)) {
@@ -182,11 +182,11 @@ export function openBalances(host: BalanceHost): Balances {
   }
 
   /** Read now whatever the last read was (the gap ignored); a read under way is joined. */
-  function readNow(id: string): Promise<ProviderBalance | null> {
+  function readNow(id: string): Promise<BackendBalance | null> {
     const under = running.get(id)
     if (under) return under
     const p = find(id)
-    return hasBalance(p) ? startRead(id, p as ProviderRecord, Date.now()) : Promise.resolve(null)
+    return hasBalance(p) ? startRead(id, p as BackendRecord, Date.now()) : Promise.resolve(null)
   }
 
   function noteNoCredit(id: string, budget: boolean = false): void {

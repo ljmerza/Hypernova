@@ -7,7 +7,7 @@ export type ShellStatus = 'in_flight' | 'finished' | 'broke' | 'halted' | 'uncle
 export type ShellKind = 'process' | 'monitor'
 
 /** What a phone sees of one background command. Exactly these fields, in this order. */
-export type Shell = {
+export type DetachedRun = {
   ref: string                   // Claude Code's task id ("b…")
   chatRef: string               // the session id
   callRef: string | null        // the call that started it (its tool use id), when one is known
@@ -32,7 +32,7 @@ export type ShellStart = {
 }
 
 /** Claude Code's notification that a task ended, as the server read it. */
-export type TaskEnd = {
+export type TaskFinish = {
   taskId: string
   toolUseId: string | null
   status: string
@@ -47,7 +47,7 @@ export type TaskEnd = {
 }
 
 /** The message to the phones (Change 2: was `{ t: 'shell', shell }`). */
-export type ShellMessage = { topic: 'process.changed'; process: Shell }
+export type ShellMessage = { topic: 'process.changed'; process: DetachedRun }
 
 export type ShellCounts = { shellsRunning: number | undefined; monitorsRunning: number | undefined }
 
@@ -64,7 +64,7 @@ export type ShellsHost = {
 
 export type Shells = {
   started(sessionId: string, start: ShellStart, at: number): void
-  notified(sessionId: string, end: TaskEnd, at: number): void
+  notified(sessionId: string, end: TaskFinish, at: number): void
   stopped(sessionId: string, taskId: string, at: number): void
   ended(sessionId: string, taskId: string, status: 'done' | 'error' | 'stopped', at: number): void
   listed(sessionId: string, tasks: unknown, now: number): void
@@ -72,6 +72,6 @@ export type Shells = {
   gone(sessionId: string): void
   noteProcess(sessionId: string, startedAt: unknown): void
   recount(sessionId: string): void
-  list(sessionId: string): Shell[]
+  list(sessionId: string): DetachedRun[]
   running(sessionId: string): number
 }

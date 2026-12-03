@@ -3,7 +3,7 @@ import { describe, test } from 'node:test'
 import {
   HIDDEN_COMMANDS,
   IMMEDIATE_COMMANDS,
-  isBuiltinCommand,
+  isBuiltinShortcut,
   isImmediateCommand,
   LOCAL_COMMANDS,
   RUNS_NOW_COMMANDS,
@@ -55,18 +55,18 @@ describe('the name sets', () => {
 
   test('the exported sets cannot be changed', () => {
     assert.throws(() => (LOCAL_COMMANDS as string[]).push('sneaky'))
-    assert.equal(isBuiltinCommand('sneaky'), false)
+    assert.equal(isBuiltinShortcut('sneaky'), false)
   })
 })
 
 describe('isBuiltinCommand', () => {
   test('true for every local name and no other', () => {
-    for (const name of EVERY_NAME) assert.equal(isBuiltinCommand(name), LOCAL.includes(name), name)
+    for (const name of EVERY_NAME) assert.equal(isBuiltinShortcut(name), LOCAL.includes(name), name)
   })
 
   test('exact match only', () => {
     for (const name of ['/model', ' model', 'model ', 'Model', 'mode', 'models', '', 'usage-credit']) {
-      assert.equal(isBuiltinCommand(name), false, JSON.stringify(name))
+      assert.equal(isBuiltinShortcut(name), false, JSON.stringify(name))
     }
   })
 })

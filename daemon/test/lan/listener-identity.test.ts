@@ -35,7 +35,7 @@ store.settings.lanAccess = true
 const work = join(scratch, 'phones')
 mkdirSync(work)
 const until = waiter({ ms: 5000, every: 20 })
-const rec = recordingHandlers(lan.lanDevice)
+const rec = recordingHandlers(lan.localnetPhone)
 
 let infoBeforeStart: unknown = 'unset'
 let infoRightAfterStart: unknown = 'unset'
@@ -43,26 +43,26 @@ let port = 0
 let fp = ''
 
 before(async () => {
-  infoBeforeStart = lan.lanInfo()
-  lan.startLan(rec.handler, rec.upgrade)
-  infoRightAfterStart = lan.lanInfo() // listen() binds asynchronously
-  await until('the listener to bind', () => lan.lanInfo() !== null)
-  port = lan.lanInfo()!.listenOn
-  fp = lan.lanInfo()!.certHash
+  infoBeforeStart = lan.localnetInfo()
+  lan.startLocalnet(rec.handler, rec.upgrade)
+  infoRightAfterStart = lan.localnetInfo() // listen() binds asynchronously
+  await until('the listener to bind', () => lan.localnetInfo() !== null)
+  port = lan.localnetInfo()!.listenOn
+  fp = lan.localnetInfo()!.certHash
 })
 
 after(async () => {
   rec.close()
-  await lan.stopLan()
+  await lan.stopLocalnet()
   rmSync(scratch, { recursive: true, force: true })
 })
 
 /** A paired phone with a certificate issued and (unless [record] is false) recorded. */
 function phone(id: string, record = true): Creds & { certFingerprint: string; expiresAt: number; keyPath: string } {
-  addPhone(store.addDevice, `token-${id}`, { id, name: `Phone ${id}`, model: 'Test 1' })
+  addPhone(store.storePhone, `token-${id}`, { id, name: `Phone ${id}`, model: 'Test 1' })
   const key = ecKey(work)
-  const issued = tls.issueDeviceCert(id, csrDer(work, key, id).toString('base64'))
-  if (record) assert.equal(store.setDeviceCert(id, issued.certFingerprint, issued.expiresAt), true)
+  const issued = tls.issuePhoneCredential(id, csrDer(work, key, id).toString('base64'))
+  if (record) assert.equal(store.setPhoneCredential(id, issued.certFingerprint, issued.expiresAt), true)
   return { key: key.pem, cert: pemOf(issued.cert), certFingerprint: issued.certFingerprint, expiresAt: issued.expiresAt, keyPath: key.path }
 }
 
@@ -73,19 +73,19 @@ describe('§6 the listener: lanInfo and TLS', () => {
   test('lanInfo() is null before the port is bound; then port, advertisedAddresses() and the server fingerprint', () => {
     assert.equal(infoBeforeStart, null, 'before startLan')
     assert.equal(infoRightAfterStart, null, 'right after startLan, before the port is bound')
-    const info = lan.lanInfo()!
+    const info = lan.localnetInfo()!
     assert.ok(info.listenOn > 0)
-    assert.deepEqual(info.ips, lan.advertisedAddresses())
-    assert.equal(info.certHash, tls.serverIdentity()!.fingerprint)
+    assert.deepEqual(info.ips, lan.offeredAddresses())
+    assert.equal(info.certHash, tls.serverKeys()!.fingerprint)
     assert.deepEqual(Object.keys(info).sort(), ['certHash', 'ips', 'listenOn'])
   })
 
   test('the port speaks TLS and presents the server’s certificate', async () => {
     const a = await tlsCall({ port })
     assert.equal(a.status, 200)
-    assert.equal(a.serverFp, lan.lanInfo()!.certHash)
+    assert.equal(a.serverFp, lan.localnetInfo()!.certHash)
     const v6 = await tlsCall({ port, host: '::1' })
-    assert.equal(v6.serverFp, lan.lanInfo()!.certHash, 'over IPv6 too')
+    assert.equal(v6.serverFp, lan.localnetInfo()!.certHash, 'over IPv6 too')
   })
 
   test('a plain-HTTP request on the port never gets an HTTP answer, and never reaches the handler', async () => {
@@ -145,7 +145,7 @@ describe('§6 lanDevice: who a connection is', () => {
     assert.equal(a.status, 200)
     assert.equal(a.json.device, null)
     // even with that self-signed certificate's fingerprint recorded on the device: the CA is what vouches
-    assert.equal(store.setDeviceCert('dev-bravo', sha256Hex(Buffer.from(new X509Certificate(fake).raw)), Date.now() + 86_400_000), true)
+    assert.equal(store.setPhoneCredential('dev-bravo', sha256Hex(Buffer.from(new X509Certificate(fake).raw)), Date.now() + 86_400_000), true)
     const b = await ask({ key: p.key, cert: fake })
     assert.equal(b.json.device, null, 'a recorded but self-signed certificate')
   })
@@ -159,9 +159,9 @@ describe('§6 lanDevice: who a connection is', () => {
   })
 
   test('null: a certificate whose fingerprint is recorded on another device than the one its name gives', async () => {
-    addPhone(store.addDevice, 'token-dev-echo', { id: 'dev-echo', name: 'Echo', model: 'Test 1' })
+    addPhone(store.storePhone, 'token-dev-echo', { id: 'dev-echo', name: 'Echo', model: 'Test 1' })
     const delta = phone('dev-delta', false) // issued for CN=dev-delta …
-    assert.equal(store.setDeviceCert('dev-echo', delta.certFingerprint, delta.expiresAt), true) // … recorded on dev-echo
+    assert.equal(store.setPhoneCredential('dev-echo', delta.certFingerprint, delta.expiresAt), true) // … recorded on dev-echo
     const a = await ask({ key: delta.key, cert: delta.cert })
     assert.equal(a.json.device, null)
   })
@@ -177,7 +177,7 @@ describe('§6 lanDevice: who a connection is', () => {
     try {
       const a = await ask({ key: p.key, cert: p.cert, agent })
       assert.equal(a.json.device, 'dev-golf')
-      assert.equal(store.removeDevice('dev-golf'), true)
+      assert.equal(store.removePhone('dev-golf'), true)
       const b = await ask({ key: p.key, cert: p.cert, agent })
       assert.equal(b.reused, true, 'the second request went over the same connection')
       assert.equal(b.localPort, a.localPort)
@@ -195,14 +195,14 @@ describe('§6 lanDevice: who a connection is', () => {
       const a = await ask({ key: old.key, cert: old.cert, agent })
       assert.equal(a.json.device, 'dev-hotel')
       const key = ecKey(work)
-      const newer = tls.issueDeviceCert('dev-hotel', csrDer(work, key, 'dev-hotel').toString('base64'))
-      store.setDeviceCert('dev-hotel', newer.certFingerprint, newer.expiresAt)
+      const newer = tls.issuePhoneCredential('dev-hotel', csrDer(work, key, 'dev-hotel').toString('base64'))
+      store.setPhoneCredential('dev-hotel', newer.certFingerprint, newer.expiresAt)
       const b = await ask({ key: old.key, cert: old.cert, agent })
       assert.equal(b.reused, true, 'the same connection')
       assert.equal(b.json.remotePort, a.json.remotePort)
       assert.equal(b.json.device, null)
       // and the device record coming back to that certificate lets it in again: decided on every request
-      store.setDeviceCert('dev-hotel', old.certFingerprint, old.expiresAt)
+      store.setPhoneCredential('dev-hotel', old.certFingerprint, old.expiresAt)
       const c = await ask({ key: old.key, cert: old.cert, agent })
       assert.equal(c.reused, true)
       assert.equal(c.json.device, 'dev-hotel')
@@ -253,7 +253,7 @@ describe('§6 lanDevice of a socket that is not the listener’s', () => {
     phone('dev-kilo') // a device with a recorded certificate exists, so null is not for want of one
     let device: unknown = 'unset'
     const own = createHttpServer((req, res) => {
-      device = lan.lanDevice(req.socket)
+      device = lan.localnetPhone(req.socket)
       res.end('ok')
     })
     await new Promise<void>((done) => own.listen(0, '127.0.0.1', done))
@@ -274,12 +274,12 @@ describe('§6 lanDevice of a socket that is not the listener’s', () => {
 
   test('a TLS connection to a TLS server of the test’s own, with a recorded device certificate the CA signed, is null', async () => {
     const p = phone('dev-lima')
-    const id = tls.serverIdentity()!
+    const id = tls.serverKeys()!
     let device: unknown = 'unset'
     let authorized: unknown = 'unset'
     const own = createHttpsServer({ key: id.key, cert: id.cert, ca: id.ca, requestCert: true, rejectUnauthorized: false }, (req, res) => {
       authorized = (req.socket as TLSSocket).authorized
-      device = lan.lanDevice(req.socket)
+      device = lan.localnetPhone(req.socket)
       res.end('ok')
     })
     await new Promise<void>((done) => own.listen(0, '127.0.0.1', done))

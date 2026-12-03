@@ -4,10 +4,10 @@ import { readFile, readdir } from 'node:fs/promises'
 import { test } from 'node:test'
 import { openBalances } from '../../src/providers/balance.ts'
 import { openProviderCheck } from '../../src/providers/check.ts'
-import type { BalanceHost, Fetch, ModelsHost, ProviderRecord } from '../../src/providers/contract.ts'
+import type { BalanceHost, HttpGet, ModelsHost, BackendRecord } from '../../src/providers/contract.ts'
 import { openModels } from '../../src/providers/models.ts'
 import {
-  assertClean, BODY_MARKER, flush, guard, json, KEY_HOMES, keyFor, logSink, providerUrl, requestProblems, secret, violations,
+  assertClean, BODY_MARKER, flush, guard, json, KEY_HOMES, keyFor, logSink, backendUrl, requestProblems, secret, violations,
 } from './helpers.ts'
 
 guard()
@@ -40,7 +40,7 @@ test('the guard: a key to another address, another redirect, non-plain or upper-
  * A stand-in for the real fetch's redirect handling: a provider address that answers 307 to another address.
  * With `redirect: 'error'` the real fetch throws a TypeError and never asks the target; anything else would follow it.
  */
-function redirectingFetch(seen: { url: string; headers: Record<string, string> }[]): Fetch {
+function redirectingFetch(seen: { url: string; headers: Record<string, string> }[]): HttpGet {
   return async (url, init) => {
     const headers = (init.headers ?? {}) as Record<string, string>
     seen.push({ url: url.href, headers })
@@ -57,20 +57,20 @@ test('redirects: no piece follows one, so a key never reaches the address it poi
   const seen: { url: string; headers: Record<string, string> }[] = []
   const fetch = redirectingFetch(seen)
   const sink = logSink()
-  const or: ProviderRecord = { id: 'or', name: 'OpenRouter', kind: 'openrouter', baseUrl: BASE, apiKey: KEY, models: {}, builtIn: false }
+  const or: BackendRecord = { id: 'or', name: 'OpenRouter', kind: 'openrouter', baseUrl: BASE, apiKey: KEY, models: {}, builtIn: false }
 
   const { checkProvider } = openProviderCheck({ fetch, log: sink.log })
   assert.equal((await checkProvider({ kind: 'openrouter', baseUrl: BASE, apiKey: KEY })).condition, 'no_route')
   assert.equal((await checkProvider({ kind: 'custom', baseUrl: 'https://gw.example.com', apiKey: GW_KEY })).condition, 'no_route')
 
   const bhost: BalanceHost = {
-    findProvider: () => or, listProviders: () => [or], providerUrl, listSessions: () => [], providerStatus: () => null,
+    findProvider: () => or, listProviders: () => [or], providerUrl: backendUrl, listSessions: () => [], providerStatus: () => null,
     clearProviderStatus: () => {}, providerKeyRefused: () => {}, publishProviders: () => {}, fetch, log: sink.log,
   }
   assert.equal((await openBalances(bhost).checkBalance('or'))?.trouble, 'no_route')
 
   const mhost: ModelsHost = {
-    listProviders: () => [or], providerUrl, modelInfo: () => null, askClaude: async () => {}, savedClaudeModel: () => undefined, fetch, log: sink.log,
+    listProviders: () => [or], providerUrl: backendUrl, modelInfo: () => null, askClaude: async () => {}, savedClaudeModel: () => undefined, fetch, log: sink.log,
   }
   assert.equal((await openModels(mhost).listModels())[0]!.trouble, 'no_route')
 
@@ -84,19 +84,19 @@ test('redirects: no piece follows one, so a key never reaches the address it poi
 
 test('every key sent goes only to its own provider’s key or models address; the catalogue never gets one', async () => {
   const sent: { url: string; headers: Record<string, string> }[] = []
-  const fetch: Fetch = async (url, init) => {
+  const fetch: HttpGet = async (url, init) => {
     sent.push({ url: url.href, headers: init.headers as Record<string, string> })
     assert.deepEqual(requestProblems(url, init), [])
     if (url.pathname.endsWith('/v1/key')) return json(200, { data: { label: LABEL, limit_remaining: 3 } })
     return json(200, { data: [{ id: 'openai/gpt-5', name: 'OpenAI: GPT-5', supported_parameters: ['tools'] }] })
   }
   const sink = logSink()
-  const or: ProviderRecord = { id: 'or', name: 'OpenRouter', kind: 'openrouter', baseUrl: BASE, apiKey: KEY, models: { default: 'openai/gpt-5' }, builtIn: false }
+  const or: BackendRecord = { id: 'or', name: 'OpenRouter', kind: 'openrouter', baseUrl: BASE, apiKey: KEY, models: { default: 'openai/gpt-5' }, builtIn: false }
   const b = openBalances({
-    findProvider: () => or, listProviders: () => [or], providerUrl, listSessions: () => [], providerStatus: () => null,
+    findProvider: () => or, listProviders: () => [or], providerUrl: backendUrl, listSessions: () => [], providerStatus: () => null,
     clearProviderStatus: () => {}, providerKeyRefused: () => {}, publishProviders: () => {}, fetch, log: sink.log,
   })
-  const m = openModels({ listProviders: () => [or], providerUrl, modelInfo: () => null, askClaude: async () => {}, savedClaudeModel: () => undefined, fetch, log: sink.log })
+  const m = openModels({ listProviders: () => [or], providerUrl: backendUrl, modelInfo: () => null, askClaude: async () => {}, savedClaudeModel: () => undefined, fetch, log: sink.log })
   const c = openProviderCheck({ fetch, log: sink.log })
   const results = [
     await b.checkBalance('or'), b.balanceOf('or'),
@@ -143,9 +143,9 @@ test('the fixtures: what a check and a balance look like to a phone', async () =
   const { checkProvider } = openProviderCheck({ fetch: async () => json(200, { data: [{ id: 'gateway-large' }, { id: 'gateway-small' }] }), log: () => {} })
   assert.deepEqual(await checkProvider({ kind: 'custom', baseUrl: 'https://gw.example.com', apiKey: null }, check.verifiedTime), check)
 
-  const or: ProviderRecord = { id: 'prov-openrouter', name: 'OpenRouter', kind: 'openrouter', baseUrl: 'https://openrouter.ai/api', apiKey: KEY, models: {}, builtIn: false }
+  const or: BackendRecord = { id: 'prov-openrouter', name: 'OpenRouter', kind: 'openrouter', baseUrl: 'https://openrouter.ai/api', apiKey: KEY, models: {}, builtIn: false }
   const b = openBalances({
-    findProvider: () => or, listProviders: () => [or], providerUrl, listSessions: () => [], providerStatus: () => null,
+    findProvider: () => or, listProviders: () => [or], providerUrl: backendUrl, listSessions: () => [], providerStatus: () => null,
     clearProviderStatus: () => {}, providerKeyRefused: () => {}, publishProviders: () => {}, log: () => {},
     fetch: async () => json(200, { data: { label: LABEL, limit: 10, limit_remaining: 4.2, usage_daily: 0.31, free_model_daily_requests: { used: 13, limit: 50, remaining: 37 } } }),
   })

@@ -2,7 +2,7 @@
 import { mkdtempSync, mkdirSync, rmSync, existsSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { SendHost, SessionRec, Managed, Typed, AskTyped, CodexModel, Provider, ModelOption } from '../../src/http/send.ts'
+import type { SendHost, SessionRec, Managed, KeysSent, AskTyped, CodexLlm, Provider, LlmChoice } from '../../src/http/send.ts'
 import { Refusal } from '../../src/http/kit.ts'
 
 export type CallRec = { name: string; args: unknown[] }
@@ -30,8 +30,8 @@ export type Stand = {
   heldList: { id: string; session: string; text: string; clientId: string | null }[]
   flags: { shared: boolean; hooks: boolean; agentsOn: boolean; root: boolean; claudeHere: boolean; codexInstalled: boolean; sdkMissing: boolean; ranAsJob: boolean }
   providers: Provider[]
-  models: Record<string, ModelOption[]>
-  codexModels: CodexModel[]
+  models: Record<string, LlmChoice[]>
+  codexModels: CodexLlm[]
   /** A session in the wire's names, as the host now gives it (`ref`, `condition`, `workFolder`…). */
   addSession(s: Partial<SessionRec> & { ref: string }): SessionRec
   /** A file in the attachments folder. */
@@ -71,11 +71,11 @@ export function makeStand(): Stand {
     { ref: 'anthropic', handle: 'Anthropic', category: 'anthropic' },
     { ref: 'or', handle: 'OpenRouter', category: 'openrouter' },
   ]
-  const models: Record<string, ModelOption[]> = {
+  const models: Record<string, LlmChoice[]> = {
     anthropic: [{ setTo: null, llm: 'claude-default' }, { setTo: 'opus', llm: 'claude-opus' }, { setTo: 'sonnet' }],
     or: [{ setTo: null, llm: 'or-default', cost: { input: 1, output: 2 } }, { setTo: 'free-one', llm: 'free/one', cost: { input: 0, output: 0 } }, { setTo: 'paid-one', llm: 'paid/one', cost: { input: 3, output: 4 } }],
   }
-  const codexModels: CodexModel[] = [
+  const codexModels: CodexLlm[] = [
     { setTo: 'gpt-a', handle: 'GPT A', isUsual: true, thinkingLevels: ['low', 'medium', 'high'] },
     { setTo: 'gpt-b', handle: 'GPT B', isUsual: false, thinkingLevels: ['medium'] },
   ]
@@ -125,7 +125,7 @@ export function makeStand(): Stand {
     ranAsJob: async () => flags.ranAsJob,
     createSharedTerminal: (o) => { rec('createSharedTerminal', o); return (o.resume as string | undefined) ?? next('st') },
     createAgentsJob: async (o) => { rec('createAgentsJob', o); if (o.resume) { jobs.set(o.resume, 'job-' + o.resume); return o.resume } return next('job') },
-    typeInto: async (term, text, replace, clientId): Promise<Typed> => { rec('typeInto', term, text, replace, clientId); return { ok: true } },
+    typeInto: async (term, text, replace, clientId): Promise<KeysSent> => { rec('typeInto', term, text, replace, clientId); return { ok: true } },
     pressKeys: (term, keys) => rec('pressKeys', term, keys),
     typeContinue: async (io, text) => { rec('typeContinue', text); io.keys('\x15'); await io.sleep(1); return io.type(text) },
     continueText: () => 'continue please',

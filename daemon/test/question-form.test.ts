@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const { menuOf } = await import('../src/term-link.ts')
+const { dialogOf: menuOf } = await import('../src/term-link.ts')
 const screen = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', 'question-screens', name), 'utf8').split('\n')
 
 test('a question of two: the tabs are its steps, the question its title, the options as they are', () => {

@@ -30,12 +30,12 @@ const recorded = (name: 'esc' | 'client' | 'session' | 'system', sid: string) =>
   ...fx[name],
   session_id: sid,
   cwd,
-  transcript_path: hub.transcriptPathFor(cwd, sid),
+  transcript_path: hub.transcriptFile(cwd, sid),
 })
-const hook = (ev: object) => hooks.handleHook(ev, {} as never, {} as never)
+const hook = (ev: object) => hooks.onHookCall(ev, {} as never, {} as never)
 
 function write(sid: string, lines: object[]): void {
-  const path = hub.transcriptPathFor(cwd, sid)
+  const path = hub.transcriptFile(cwd, sid)
   mkdirSync(dirname(path), { recursive: true })
   appendFileSync(path, lines.map((l) => JSON.stringify(l)).join('\n') + '\n')
 }
@@ -53,12 +53,12 @@ const interrupted = (sid: string, which: 'interrupted' | 'interruptedForTool', u
 /** A session in a terminal with one prompt read: [sid]'s turn under way. */
 function started(sid: string): void {
   write(sid, [prompt(sid, `p-${sid}`, '[Hypernova test] count slowly')])
-  hub.ensureParsed(hub.upsertSession(sid, { workFolder: cwd, startedIn: 'tty', condition: 'busy', transcriptPath: hub.transcriptPathFor(cwd, sid) }))
+  hub.readerFor(hub.upsertChat(sid, { workFolder: cwd, startedIn: 'tty', condition: 'busy', transcriptPath: hub.transcriptFile(cwd, sid) }))
 }
-const stops = (sid: string) => hub.eventsFor(sid).filter((e: any) => e.kind === 'notice' && 'haltedBy' in e) as any[]
+const stops = (sid: string) => hub.postsFor(sid).filter((e: any) => e.kind === 'notice' && 'haltedBy' in e) as any[]
 const feed = () => {
   const out: any[] = []
-  hub.addClient({ send: (s: string) => out.push(JSON.parse(s)) })
+  hub.joinClient({ send: (s: string) => out.push(JSON.parse(s)) })
   return out
 }
 
@@ -72,7 +72,7 @@ test('Esc at the keyboard before any reply (recorded): one line, Stopped by a pe
   assert.equal(line.text, 'Stopped.')
   assert.equal(line.tone, 'info')
   assert.equal(line.haltedBy, 'person')
-  assert.equal(hub.eventsFor(sid).at(-1), line, 'last in the chat')
+  assert.equal(hub.postsFor(sid).at(-1), line, 'last in the chat')
   const wire = postOut(line) as any
   assert.deepEqual([wire.category, wire.content, wire.mood, wire.haltedBy], ['heads_up', 'Stopped.', 'plain', 'person'])
   const sent = live.filter((m) => m.topic === 'post.added' && m.chatRef === sid)
@@ -88,7 +88,7 @@ test('the transcript line, then the hook (the order Claude Code writes them): on
   assert.equal(lines.length, 1)
   assert.equal(lines[0].id, fx.transcript.interruptedForTool.uuid)
   assert.equal(lines[0].haltedBy, 'person')
-  hub.pollTranscripts()
+  hub.scanTranscripts()
   assert.equal(stops(sid).length, 1, 'read again: still one')
 })
 
@@ -97,7 +97,7 @@ test('the hook before the transcript has the line: still one line, the hook\'s',
   started(sid)
   await hook(recorded('esc', sid))
   write(sid, [interrupted(sid, 'interrupted', 'late-line')])
-  hub.pollTranscripts()
+  hub.scanTranscripts()
   const lines = stops(sid)
   assert.equal(lines.length, 1)
   assert.ok(lines[0].id.startsWith('halt:'), lines[0].id)
@@ -118,7 +118,7 @@ test('one line per stopped turn: a second turn stopped gets its own', async () =
   started(sid)
   await hook(recorded('esc', sid))
   write(sid, [prompt(sid, 'p2', '[Hypernova test] again')])
-  hub.pollTranscripts()
+  hub.scanTranscripts()
   await hook(recorded('session', sid))
   assert.deepEqual(stops(sid).map((e) => e.haltedBy), ['person', 'other_chat'])
 })
@@ -127,7 +127,7 @@ test('Claude Code older than 2.1.335 (no hook): the line alone, Stopped. with no
   const sid = 'st-older'
   started(sid)
   write(sid, [interrupted(sid, 'interrupted', 'old-line')])
-  hub.pollTranscripts()
+  hub.scanTranscripts()
   const lines = stops(sid)
   assert.equal(lines.length, 1)
   assert.deepEqual([lines[0].id, lines[0].text, lines[0].haltedBy], ['old-line', 'Stopped.', 'unclear'])
@@ -145,7 +145,7 @@ test('a subagent\'s Interrupt (agent_id set) adds nothing', async () => {
 
 const settingsFile = join(process.env.CLAUDE_CONFIG_DIR!, 'settings.json')
 /** An installed Claude Code named as Claude Code's own installer names its versions. */
-function installed(version: string): void {
+function afterSetup(version: string): void {
   const bin = join(scratch, 'versions', version)
   mkdirSync(dirname(bin), { recursive: true })
   if (!existsSync(bin)) {
@@ -159,8 +159,8 @@ const interruptGroups = () => (JSON.parse(readFileSync(settingsFile, 'utf8')).ho
 
 test('installing on 2.1.335 names Interrupt; on 2.1.334 it takes ours out and keeps someone else\'s', () => {
   writeFileSync(settingsFile, JSON.stringify({ hooks: { Interrupt: [{ hooks: [{ type: 'command', command: 'true' }] }] } }))
-  installed('2.1.335')
-  hooks.installIntegration()
+  afterSetup('2.1.335')
+  hooks.setupIntegration()
   const groups = interruptGroups()!
   assert.equal(groups.length, 2)
   assert.deepEqual(groups[0], { hooks: [{ type: 'command', command: 'true' }] }, 'someone else\'s first, as it was')
@@ -169,17 +169,17 @@ test('installing on 2.1.335 names Interrupt; on 2.1.334 it takes ours out and ke
   assert.ok(String(groups[1].hooks[0].url).includes('/hooks/'))
   assert.equal(groups[1].matcher, undefined)
 
-  installed('2.1.334')
-  hooks.installIntegration()
+  afterSetup('2.1.334')
+  hooks.setupIntegration()
   assert.deepEqual(interruptGroups(), [{ hooks: [{ type: 'command', command: 'true' }] }])
-  assert.equal(hooks.integrationStatus().hooks.installed, true, 'the rest of ours stays')
+  assert.equal(hooks.hookSetupStatus().hooks.installed, true, 'the rest of ours stays')
 
   writeFileSync(settingsFile, JSON.stringify({}))
-  installed('2.1.336')
-  hooks.installIntegration()
+  afterSetup('2.1.336')
+  hooks.setupIntegration()
   assert.equal(interruptGroups()!.length, 1, 'a newer one knows it too')
-  installed('2.1.331')
-  hooks.installIntegration()
+  afterSetup('2.1.331')
+  hooks.setupIntegration()
   assert.equal(interruptGroups(), null, 'only ours was there: the event goes')
-  hooks.uninstallIntegration()
+  hooks.removeIntegration()
 })

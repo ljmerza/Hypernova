@@ -1,16 +1,16 @@
 // Types only: the records, the host and what openTranscripts gives back.
 
 import type {
-  AgentLink, Claim, Ev, QueueEntry, QueuedPrompt, ToolEv, TranscriptState,
+  WorkerLink, OwnedText, Post, UpcomingEntry, UpcomingPrompt, ToolPost, TranscriptState,
 } from '../../normalize/contract.ts'
 
 export type {
-  AgentLink, Attachment, Claim, Ev, QueueEntry, QueuedPrompt, TakenPrompt, ToolEv, TranscriptState,
+  WorkerLink as AgentLink, Enclosure as Attachment, OwnedText as Claim, Post as Ev, UpcomingEntry as QueueEntry, UpcomingPrompt as QueuedPrompt, TakenPrompt, ToolPost as ToolEv, TranscriptState,
 } from '../../normalize/contract.ts'
 
 // Change 2: a record is the session phones receive, so its fields take the wire's Session names
 // (old names in the comments). The private fields (transcriptPath, parse, pid) keep theirs.
-export type Rec = {
+export type ChatRecord = {
   ref: string                     // id
   heading: string                 // title: "New session" until something names it
   workFolder: string              // cwd
@@ -22,7 +22,7 @@ export type Rec = {
   latestWords: string | null      // lastText
   recentTime: number              // lastActivityAt
   madeTime: number                // createdAt
-  upcoming: QueuedPrompt[]        // queue: what phones see of Claude Code's queue
+  upcoming: UpcomingPrompt[]        // queue: what phones see of Claude Code's queue
   waitingCount: number            // queued: upcoming.length
   tty: { ref: string } | null     // term: the shared terminal it runs in, when it does
   engine?: 'codex'                // agent: run by Codex, no transcript of Claude's to read
@@ -33,7 +33,7 @@ export type Rec = {
 }
 
 // The server's own saved record (sessions.json on disk): keeps its names (Change 2).
-export type ManagedSession = {
+export type ManagedChat = {
   id: string
   cwd: string
   createdAt: number
@@ -44,37 +44,37 @@ export type ManagedSession = {
 
 export type TranscriptsHost = {
   // ── Records (the record keeper)
-  getSession(id: string): Rec | undefined
-  listSessionRecs(): Rec[]
-  upsertSession(id: string, patch: Partial<Rec>): Rec
+  getSession(id: string): ChatRecord | undefined
+  listSessionRecs(): ChatRecord[]
+  upsertSession(id: string, patch: Partial<ChatRecord>): ChatRecord
   quietly<T>(f: () => T): T
   resyncClients(): void
   broadcast(msg: object): void
-  refreshTurn(r: Rec): void
-  refreshTodo(r: Rec): void
+  refreshTurn(r: ChatRecord): void
+  refreshTodo(r: ChatRecord): void
   noteToolStart(id: string, toolUseId: string, at: number): void
-  modelFromTranscript(r: Rec, model: string | null): string | null
-  applyAccount(r: Rec): void
+  modelFromTranscript(r: ChatRecord, model: string | null): string | null
+  applyAccount(r: ChatRecord): void
   // ── The given reader's functions (work/given/normalize)
   newParseState(): TranscriptState
   feedLine(st: TranscriptState, line: unknown): void
   flushAbsorbed(st: TranscriptState, before: number): string[]
-  queueNow(st: TranscriptState): QueueEntry[]
-  queueView(entries: QueueEntry[]): QueuedPrompt[]
+  queueNow(st: TranscriptState): UpcomingEntry[]
+  queueView(entries: UpcomingEntry[]): UpcomingPrompt[]
   squash(text: string): string
   fallbackTitle(st: TranscriptState): string | null
-  newToolEvent(id: string, name: string, input: Record<string, unknown>, ts: number): ToolEv
+  newToolEvent(id: string, name: string, input: Record<string, unknown>, ts: number): ToolPost
   isLauncher(toolName: string): boolean
   // ── The rest of the server
   registryBusy(pid: number | null): boolean
-  sawToolResult(id: string, ev: ToolEv): void
+  sawToolResult(id: string, ev: ToolPost): void
   toolResultSeen(toolUseId: string): void
-  applyLinks(id: string, links: AgentLink[], quiet: boolean): void
+  applyLinks(id: string, links: WorkerLink[], quiet: boolean): void
   launchedInBackground(id: string, toolUseId: string): boolean
   mainActive(id: string, at: number): void
   isSdk(id: string): boolean
   isSubscription(providerId: string): boolean
-  managed(id: string): ManagedSession | undefined
+  managed(id: string): ManagedChat | undefined
   managedSessions(): Array<{ id: string; cwd: string; createdAt: number; engine?: 'term' | 'sdk' }>
   isReplaced(id: string): boolean
   isDeleted(id: string): boolean
@@ -89,30 +89,30 @@ export type TranscriptsHost = {
   tasksDir(): string
   log(...parts: unknown[]): void
   // The wire's shape of an event (the live feed's post), the host's own (Change 3).
-  postOut(ev: Ev): unknown
+  postOut(ev: Post): unknown
 }
 
 export type Transcripts = {
-  ensureParsed(r: Rec): TranscriptState
-  eventsFor(id: string, limit?: number): Ev[]
-  putEvent(id: string, ev: Ev): void
+  ensureParsed(r: ChatRecord): TranscriptState
+  eventsFor(id: string, limit?: number): Post[]
+  putEvent(id: string, ev: Post): void
   emitEvent(id: string, eventId: string): void
   notice(id: string, text: string, tone?: 'info' | 'warn' | 'error'): void
   dropEvent(id: string, eventId: string): void
   readQueueNow(id: string): void
   finalRead(id: string): void
   seedFrom(id: string, parentId: string): void
-  loadHistory(id: string, events: Ev[]): void
+  loadHistory(id: string, events: Post[]): void
   pollTranscripts(): void
   toolRunning(id: string): boolean
-  startTool(id: string, toolUseId: string, name: string, input: Record<string, unknown>): ToolEv
+  startTool(id: string, toolUseId: string, name: string, input: Record<string, unknown>): ToolPost
   notePaste(termId: string, clientId: string, text: string): void
   forgetPaste(termId: string, clientId: string, afterMs?: number): void
   keepTyped(termId: string, clientId: string, ms: number): void
-  claimPaste(termId: string | null | undefined, content: string | null, ts?: number): Claim | null
-  claimRewritten(termId: string | null | undefined, ts: number): Claim | null
+  claimPaste(termId: string | null | undefined, content: string | null, ts?: number): OwnedText | null
+  claimRewritten(termId: string | null | undefined, ts: number): OwnedText | null
   discover(): void
   discoverOlder(): Promise<number>
-  hasTranscript(r: Rec): boolean
+  hasTranscript(r: ChatRecord): boolean
   carryClearedTitle(from: string, to: string): void
 }

@@ -3,9 +3,9 @@
 import type { TestContext } from 'node:test'
 import { questionWords } from '../../../src/question-words.ts'
 import { openRecords } from '../../../src/hub/records/records.ts'
-import type { Blocked, Ev, Managed, Parse, Records, RecordsHost, TodoNow } from '../../../src/hub/records/records.ts'
+import type { HoldUp, Post, Managed, Parse, Records, RecordsHost, TodoNow } from '../../../src/hub/records/records.ts'
 
-export type Call = { fn: string; args: unknown[] }
+export type Recorded = { fn: string; args: unknown[] }
 
 export type Stand = {
   managed: Map<string, Managed>
@@ -27,9 +27,9 @@ export type Stand = {
   backgroundLaunches: Set<string>   // `${id}/${toolUseId}`
   launchers: Set<string>
   turnOutput: (parse: Parse) => number
-  todoNow: (events: Ev[]) => TodoNow | null
-  stillBlocks: (b: Blocked, providerId: string, at: number) => boolean
-  calls: Call[]
+  todoNow: (events: Post[]) => TodoNow | null
+  stillBlocks: (b: HoldUp, providerId: string, at: number) => boolean
+  calls: Recorded[]
   dbg: Array<{ area: string; event: string; fields?: Record<string, unknown> }>
   logs: unknown[][]
 }
@@ -63,7 +63,7 @@ export function stand(): Stand {
   }
 }
 
-export function hostOf(s: Stand): RecordsHost {
+export function hostPart(s: Stand): RecordsHost {
   const note = (fn: string, ...args: unknown[]) => { s.calls.push({ fn, args }) }
   return {
     claudeDir: () => '/claude',
@@ -107,7 +107,7 @@ export function hostOf(s: Stand): RecordsHost {
 /** A records piece on a stand-in host, a feed that keeps what it was sent, and a clock tests move. */
 export function setup() {
   const s = stand()
-  const recs: Records = openRecords(hostOf(s))
+  const recs: Records = openRecords(hostPart(s))
   const sent: any[] = []
   recs.addClient({ send: (m) => sent.push(JSON.parse(m)) })
   return { s, recs, sent, sessionMsgs: () => sent.filter((m) => m.topic === 'chat.changed') }

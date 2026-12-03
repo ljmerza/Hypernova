@@ -5,11 +5,11 @@
 import type { SettingsHost, Provider, ProviderView } from '../../src/http/settings.ts'
 import { Refusal } from '../../src/http/kit.ts'
 
-export type Rec = { name: string; args: unknown[] }
+export type Logged = { name: string; args: unknown[] }
 
 export type Stand = {
   host: SettingsHost
-  calls: Rec[]
+  calls: Logged[]
   /** The arguments of every call to `name`, in order. */
   of(name: string): unknown[][]
   called(name: string): boolean
@@ -22,7 +22,7 @@ export type Stand = {
 }
 
 export function standIn(over: Partial<Record<keyof SettingsHost, unknown>> = {}): Stand {
-  const calls: Rec[] = []
+  const calls: Logged[] = []
   const clock = { t: 1_000_000 }
   const providers: Provider[] = [
     { id: 'anthropic', name: 'Anthropic', kind: 'anthropic', builtIn: true, baseUrl: null, apiKey: null },

@@ -4,7 +4,7 @@ import type { Claim } from './contract.ts'
 
 export const PASTE_LIFE_MS = 60_000
 
-type Note = {
+type Pasted = {
   clientId: string
   text: string          // squashed: the key prompts compare by
   raw: string           // as sent, trimmed
@@ -23,11 +23,11 @@ export type Pastes = {
 }
 
 export function openPastes(squash: (text: string) => string): Pastes {
-  const byTerm = new Map<string, Note[]>()
+  const byTerm = new Map<string, Pasted[]>()
 
-  const young = (n: Note, now: number): boolean => now - n.at < PASTE_LIFE_MS
+  const young = (n: Pasted, now: number): boolean => now - n.at < PASTE_LIFE_MS
 
-  function take(termId: string, list: Note[], n: Note): Claim {
+  function take(termId: string, list: Pasted[], n: Pasted): Claim {
     list.splice(list.indexOf(n), 1)
     if (!list.length) byTerm.delete(termId)
     return { clientId: n.clientId, bash: n.bash, text: n.raw }

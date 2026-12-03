@@ -42,8 +42,8 @@ process.env.CLAUDE_BIN = fake
 const { api: API } = await usePorts()
 
 const hub = await import('../src/hub.ts')
-const { settings, addDevice } = await import('../src/store.ts')
-const { startServers, promptOrHold, heldReady } = await import('../src/http.ts')
+const { settings, storePhone: addDevice } = await import('../src/store.ts')
+const { openListeners: startServers, promptOrHold, heldReady } = await import('../src/http.ts')
 const { heldOf } = await import('../src/held.ts')
 const TOKEN = 'held-test-device-token-0123456789ab'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })
@@ -103,11 +103,11 @@ function job(id: string, jobId: string, status = 'idle'): void {
   // A job `claude agents` lists (only those count, not its pre-started spares).
   if (!listed.some((j) => j.sessionId === id)) listed.push({ id: jobId, sessionId: id, cwd: scratch, state: 'working' })
   hub.applyAgentList([...listed])
-  hub.pollRegistry()
+  hub.scanRegistry()
 }
 
 const ask = (sessionId: string) =>
-  hub.requestApproval({ chatRef: sessionId, category: 'call', function: 'Bash', gist: 'Bash: ls', toolArgs: { command: 'ls' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
+  hub.requestPermit({ chatRef: sessionId, category: 'call', function: 'Bash', gist: 'Bash: ls', toolArgs: { command: 'ls' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
 
 async function until(f: () => boolean, ms = 20_000): Promise<boolean> {
   const t0 = Date.now()
@@ -170,16 +170,16 @@ test('PUT edits a held prompt, DELETE takes it back; one that left is 404 no_hel
 })
 
 test('answered: the held prompt goes in through claude attach by itself', async () => {
-  const [a] = hub.pendingApprovals().filter((x) => x.chatRef === 'held-ask-1')
+  const [a] = hub.pendingPermits().filter((x) => x.chatRef === 'held-ask-1')
   assert.ok(a)
-  hub.answerApproval(a.ref, { verdict: 'refuse' }, 'phone')
+  hub.settlePermit(a.ref, { verdict: 'refuse' }, 'phone')
   // The stand-in's box never empties on Enter, so the send ends "returned": in the terminal's box,
   // named in a notice for the phone to take back. What counts is that it went, unasked.
   assert.ok(await until(() => heldOf('held-ask-1').length === 0), 'left the line')
-  const n = hub.eventsFor('held-ask-1').find((e: any) => e.kind === 'notice' && e.unsent)
+  const n = hub.postsFor('held-ask-1').find((e: any) => e.kind === 'notice' && e.unsent)
   assert.equal((n as any)?.unsent?.reason, 'returned')
   assert.deepEqual((n as any)?.unsent?.prompts, [{ text: 'and then?', clientId: 'phone-send-1' }])
-  assert.equal(hub.listSessions().find((s) => s.ref === 'held-ask-1')?.parked, undefined)
+  assert.equal(hub.listChats().find((s) => s.ref === 'held-ask-1')?.parked, undefined)
 })
 
 test('a dialog in the terminal instead of the input box (no_input → waiting) is held too', async () => {

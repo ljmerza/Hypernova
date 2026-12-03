@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {
-  world, A1, A2, A3, A4, RUN, T0, SEC, MIN, end, agentLink, workflowLink, launch, writeJson, writeLines, appendLines,
-  metaFile, agentFile, setTime, said, answered,
+  world, A1, A2, A3, A4, RUN, T0, SEC, MIN, end, agentLink, workflowLink, launch, storeJson, writeLines, appendLines,
+  metaFile, workerTranscript, setTime, said, answered,
 } from './host.ts'
 
 const AGENT_KEYS = ['ref', 'chatRef', 'callRef', 'parentWorkerRef', 'pipelineRef', 'stage', 'caption', 'variety', 'llm', 'detached', 'progress', 'busyWith', 'launchTime', 'closeTime', 'recentTime', 'units', 'callCount', 'finalWords']
@@ -48,7 +48,7 @@ test('activity only while running; toolUses from hooks, from the file, and Claud
   const w = world()
   try {
     w.session('S1')
-    writeJson(metaFile(w, 'S1', A1), { agentType: 'Explore', description: 'Look', toolUseId: 't1' }, T0)
+    storeJson(metaFile(w, 'S1', A1), { agentType: 'Explore', description: 'Look', toolUseId: 't1' }, T0)
     w.board.hookActivity('S1', A1, 'Explore', 'Read', 'app/x.ts')
     w.board.hookActivity('S1', A1, 'Explore', 'Read', 'app/y.ts')
     w.board.hookActivity('S1', A1, 'Explore', 'Grep', 'Grep')
@@ -57,7 +57,7 @@ test('activity only while running; toolUses from hooks, from the file, and Claud
     assert.equal(a.busyWith, 'Grep')
     assert.equal(a.callCount, 3, 'from hooks')
     // The file has more distinct calls.
-    writeLines(agentFile(w, 'S1', A1), [
+    writeLines(workerTranscript(w, 'S1', A1), [
       said({ ts: T0, tools: [{ id: 'c1', name: 'Read', input: { file_path: 'x' } }] }),
       said({ ts: T0, tools: [{ id: 'c1', name: 'Read', input: { file_path: 'x' } }] }),
       said({ ts: T0, tools: [{ id: 'c2', name: 'Read', input: { file_path: 'y' } }, { id: 'c3', name: 'Grep', input: {} }, { id: 'c4', name: 'Glob', input: {} }] }),
@@ -88,8 +88,8 @@ test('a workflow\'s view: phases, counts, tokens and tool uses with and without 
       { type: 'failed', agentId: A2, error: 'tool budget exhausted' },
       { type: 'started', agentId: A4, key: 'fix:0', label: 'fix:parser', phase: 'Implement' },
     ], T0 + MIN)
-    writeLines(agentFile(w, 'S1', A1, RUN), [said({ ts: T0, id: 'm1', tools: [{ id: 'c1', name: 'Read', input: {} }], usage: { input_tokens: 100, output_tokens: 10 } })], T0)
-    writeLines(agentFile(w, 'S1', A3, RUN), [said({ ts: T0, id: 'm1', tools: [{ id: 'c1', name: 'Read', input: {} }, { id: 'c2', name: 'Read', input: {} }], usage: { input_tokens: 200, output_tokens: 20 } })], T0)
+    writeLines(workerTranscript(w, 'S1', A1, RUN), [said({ ts: T0, id: 'm1', tools: [{ id: 'c1', name: 'Read', input: {} }], usage: { input_tokens: 100, output_tokens: 10 } })], T0)
+    writeLines(workerTranscript(w, 'S1', A3, RUN), [said({ ts: T0, id: 'm1', tools: [{ id: 'c1', name: 'Read', input: {} }, { id: 'c2', name: 'Read', input: {} }], usage: { input_tokens: 200, output_tokens: 20 } })], T0)
     w.clock.now = T0 + MIN
     w.board.pollAgents()
     w.fire()
@@ -128,7 +128,7 @@ test('sending: a status change goes out at once with its workflow; small changes
     w.clear()
     w.timers.length = 0
     // Small changes: activity from two hooks; a third a little later.
-    writeJson(metaFile(w, 'S1', A2), { description: 'Plain' }, T0)
+    storeJson(metaFile(w, 'S1', A2), { description: 'Plain' }, T0)
     w.board.hookActivity('S1', A2, 'Explore', 'Read', 'x')
     assert.equal(w.rec.sent.length, 1, 'a new agent goes out at once')
     w.clear()
@@ -189,10 +189,10 @@ test('a secret in a label, an activity, a report and a workflow\'s name is maske
       agentLink({ agentId: A1, toolUseId: 't1', ts: T0, label: `use ${secret} now` }),
       workflowLink({ runId: RUN, toolUseId: 'tw', ts: T0, name: `wf ${secret}`, summary: `sum ${secret}` }),
     ])
-    writeJson(metaFile(w, 'S1', A1), { description: 'x' }, T0)
+    storeJson(metaFile(w, 'S1', A1), { description: 'x' }, T0)
     w.board.hookActivity('S1', A1, 'x', 'Bash', `curl -H ${secret} x`)
     w.fire()
-    writeLines(agentFile(w, 'S1', A1), [said({ ts: T0, tools: [{ id: 'h', name: 'SubagentHandback', input: { message: `report ${secret} done` } }] })])
+    writeLines(workerTranscript(w, 'S1', A1), [said({ ts: T0, tools: [{ id: 'h', name: 'SubagentHandback', input: { message: `report ${secret} done` } }] })])
     w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed' }, T0 + MIN)])
     const all = JSON.stringify(w.rec.sent)
     assert.ok(!all.includes('sk-ant'), all)
@@ -233,11 +233,11 @@ test('sending: an urgent change goes out at that moment; a small change made lat
     w.timers.length = 0
     w.clock.now = T0 + 2 * SEC
     // One look: A2's meta file makes a new agent (urgent); then, last in the look, A1's own file is followed (small).
-    writeJson(metaFile(w, 'S1', A2), { agentType: 'Explore', description: 'Other' }, T0 + SEC)
-    writeLines(agentFile(w, 'S1', A1), [
+    storeJson(metaFile(w, 'S1', A2), { agentType: 'Explore', description: 'Other' }, T0 + SEC)
+    writeLines(workerTranscript(w, 'S1', A1), [
       said({ ts: T0 + SEC, tools: [{ id: 'c1', name: 'Read', input: { file_path: 'app-parser-fix/parser.ts' } }], usage: { input_tokens: 20000, output_tokens: 100 } }),
     ], T0 + SEC)
-    writeLines(agentFile(w, 'S1', A2), [said({ ts: T0 + SEC, text: 'Starting.' })], T0 + SEC)
+    writeLines(workerTranscript(w, 'S1', A2), [said({ ts: T0 + SEC, text: 'Starting.' })], T0 + SEC)
     w.board.pollAgents()
     assert.ok(w.lastAgent(A2), 'the new agent went out at once')
     const a1 = w.lastAgent(A1)

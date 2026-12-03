@@ -12,7 +12,7 @@ import { clearAgentEnv, scratchDir } from '../helpers/e2e.ts'
 /** The stand-in Claude Code, found from this file's own folder. */
 export const FAKE_CLAUDE: string = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'fake-claude-usage.mjs')
 
-export type World = {
+export type Scene = {
   scratch: string        // the real path of the test file's mkdtemp folder
   support: string        // HYPERNOVA_SUPPORT
   logs: string           // HYPERNOVA_LOGS
@@ -33,10 +33,10 @@ export type World = {
  * A program named `claude` is put first on PATH that starts nothing and only notes it was run: the probe
  * must start CLAUDE_BIN, and if anything looked `claude` up on PATH it finds this one, never a real one.
  */
-export function throwawayWorld(prefix: string): World {
+export function throwawayWorld(prefix: string): Scene {
   const scratch = scratchDir(prefix)
   const at = (name: string): string => join(scratch, name)
-  const w: World = {
+  const w: Scene = {
     scratch,
     support: at('support'),
     logs: at('logs'),
@@ -80,7 +80,7 @@ export function throwawayWorld(prefix: string): World {
 }
 
 /** A path's real path, or the path made absolute when it doesn't exist (any more). */
-export function realOr(p: string): string {
+export function realpathOr(p: string): string {
   try {
     return realpathSync(p)
   } catch {

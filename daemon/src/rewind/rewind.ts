@@ -31,7 +31,7 @@ export type {
   Rewinder,
 } from './contract.ts'
 
-export class RewindError extends Error {
+export class BacktrackError extends Error {
   status: number
   code: string
   constructor(status: number, code: string, message: string) {
@@ -81,7 +81,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 }
 
 /** The parent of message [entryId]: a string, null (it is the first), or undefined (no such line). */
-export function parentOf(transcript: string, entryId: string): string | null | undefined {
+export function parentEntry(transcript: string, entryId: string): string | null | undefined {
   for (const line of transcript.split(/\r?\n/)) {
     if (line.trim() === '') continue
     let e: unknown
@@ -101,7 +101,7 @@ export function parentOf(transcript: string, entryId: string): string | null | u
 }
 
 /** Rule 3: the transcript entry of the person's message [msg]. */
-function entryOf(
+function lineFor(
   host: RewindHost,
   transcript: string,
   events: readonly RewindEvent[],
@@ -196,24 +196,24 @@ export function openRewind(host: RewindHost): Rewinder {
     // 1. The message.
     const events = host.eventsOf(s)
     const msg = events.find((e) => e.kind === 'user' && e.id === eventId)
-    if (!msg) throw new RewindError(404, REFUSAL_CODES.noMessage, MSG_NO_MESSAGE)
+    if (!msg) throw new BacktrackError(404, REFUSAL_CODES.noMessage, MSG_NO_MESSAGE)
 
     // 2. The transcript (read only).
     let transcript: string
     try {
       transcript = await readFile(s.transcriptPath, 'utf8')
     } catch {
-      throw new RewindError(409, REFUSAL_CODES.noTranscript, MSG_NO_TRANSCRIPT)
+      throw new BacktrackError(409, REFUSAL_CODES.noTranscript, MSG_NO_TRANSCRIPT)
     }
 
     // 3. The message's entry.
-    const entry = entryOf(host, transcript, events, msg)
-    if (entry === null) throw new RewindError(409, REFUSAL_CODES.notFound, MSG_NOT_FOUND)
+    const entry = lineFor(host, transcript, events, msg)
+    if (entry === null) throw new BacktrackError(409, REFUSAL_CODES.notFound, MSG_NOT_FOUND)
 
     // 4. Its parent.
-    const parent = parentOf(transcript, entry)
-    if (parent === undefined) throw new RewindError(409, REFUSAL_CODES.notFound, MSG_NOT_FOUND)
-    if (parent === null) throw new RewindError(409, REFUSAL_CODES.firstMessage, MSG_FIRST)
+    const parent = parentEntry(transcript, entry)
+    if (parent === undefined) throw new BacktrackError(409, REFUSAL_CODES.notFound, MSG_NOT_FOUND)
+    if (parent === null) throw new BacktrackError(409, REFUSAL_CODES.firstMessage, MSG_FIRST)
 
     // 5. The SDK.
     let fork: ForkSession
@@ -221,7 +221,7 @@ export function openRewind(host: RewindHost): Rewinder {
       fork = await host.loadFork()
     } catch (err) {
       if (hasStatusAndCode(err)) {
-        throw new RewindError(err.status, err.code, typeof err.message === 'string' ? err.message : '')
+        throw new BacktrackError(err.status, err.code, typeof err.message === 'string' ? err.message : '')
       }
       throw err
     }
@@ -236,7 +236,7 @@ export function openRewind(host: RewindHost): Rewinder {
       newId = made.sessionId
     } catch (err) {
       host.log('rewind failed', s.id, err)
-      throw new RewindError(409, REFUSAL_CODES.forkFailed, MSG_FORK_FAILED)
+      throw new BacktrackError(409, REFUSAL_CODES.forkFailed, MSG_FORK_FAILED)
     }
 
     // ── From here on there is no refusal. ──

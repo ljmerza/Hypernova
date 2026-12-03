@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { groupedHex, openPairing } from '../../src/http/pairing.ts'
+import { spacedHex, openPairing } from '../../src/http/pairing.ts'
 import { keptCodesOf } from '../../src/http/pairing-codes.ts'
 import { fakeHost } from './pairing-host.ts'
 import { call } from './pairing-server.ts'
@@ -155,12 +155,12 @@ test('rule 11: download target: published build, LAN for a non-https base, else 
 })
 
 test('rule 14: groupedHex', () => {
-  assert.equal(groupedHex(''), '')
-  assert.equal(groupedHex('abc'), 'abc')
-  assert.equal(groupedHex('ab12cd34'), 'ab12 cd34')
-  assert.equal(groupedHex('ab12cd34ef'), 'ab12 cd34 ef')
+  assert.equal(spacedHex(''), '')
+  assert.equal(spacedHex('abc'), 'abc')
+  assert.equal(spacedHex('ab12cd34'), 'ab12 cd34')
+  assert.equal(spacedHex('ab12cd34ef'), 'ab12 cd34 ef')
   const h64 = 'a'.repeat(16) + 'b'.repeat(16) + 'c'.repeat(16) + 'd'.repeat(16)
-  const g = groupedHex(h64)
+  const g = spacedHex(h64)
   assert.equal(g.split(' ').length, 16)
   assert.ok(g.split(' ').every(x => x.length === 4))
   assert.equal(g.replace(/ /g, ''), h64)

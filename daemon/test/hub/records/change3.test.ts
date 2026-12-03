@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setup, fakeClock, parseOf, SESSION_KEYS, OLD_SESSION_KEYS } from './host.ts'
-import type { Ev, Managed, SessionState } from '../../../src/hub/records/records.ts'
+import type { Post, Managed, ChatState } from '../../../src/hub/records/records.ts'
 
 const AT = 1_800_000_000_000
 
@@ -15,7 +15,7 @@ const plain = (over: Record<string, unknown>) => ({
   canOpenFolder: true, beyondWorkspaces: false, blockedCalls: 0, todo: null, ...over,
 })
 
-const call = (id: string, command: string): Ev =>
+const call = (id: string, command: string): Post =>
   ({ id, kind: 'tool', ts: AT, name: 'Bash', status: 'running', input: { command } })
 
 test('change 3: a session\'s view has exactly the new keys of Session, and no old one', (t) => {
@@ -49,7 +49,7 @@ test('change 3: a session\'s view has exactly the new keys of Session, and no ol
 test('change 3: the enum words of a working, waiting, idle and ended session are the new ones', (t) => {
   fakeClock(t, AT)
   const { s, recs, sessionMsgs } = setup()
-  const words: Array<[SessionState, string]> = [['busy', 'busy'], ['your_turn', 'your_turn'], ['resting', 'resting'], ['over', 'over']]
+  const words: Array<[ChatState, string]> = [['busy', 'busy'], ['your_turn', 'your_turn'], ['resting', 'resting'], ['over', 'over']]
   recs.upsertSession('s1', {})
   for (const [state, word] of words) {
     recs.setState('s1', state)

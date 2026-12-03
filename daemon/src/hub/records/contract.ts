@@ -1,48 +1,48 @@
 // The contract of the records piece: types only. Phones parse the wire shapes by these names.
 
-export type SessionState = 'launching' | 'busy' | 'your_turn' | 'resting' | 'broke' | 'over'
+export type ChatState = 'launching' | 'busy' | 'your_turn' | 'resting' | 'broke' | 'over'
 /** The tool call a turn is on. */
 export type TurnStep = { function: string; invocation: string | null; launchTime: number; inFlight: number }
 /** What a phone's working panel says of the turn under way. */
 export type TurnNow = { waitedMs: number; waitingSince: number | null; units: number | null; currentTool: TurnStep | null }
 /** The shared terminal a session runs in, and how many have it open on the server and on phones. */
-export type TermView = { ref: string; computerCols: number; handsetCols: number; unqueue?: true }
+export type TtyView = { ref: string; computerCols: number; handsetCols: number; unqueue?: true }
 export type Permission = { function: string | null; invocation: string | null; inquiry: string; because: unknown }
 /** A menu or dialog a session's terminal shows (read elsewhere). This module reads only `permission`. */
-export type Menu = { ref: string; permission: Permission | null; [k: string]: unknown }
+export type Dialog = { ref: string; permission: Permission | null; [k: string]: unknown }
 /** Why Claude can't reply, as a session carries it (`heldUp`). */
-export type Blocked = { cause: string; content: string; refillTime: number | null; wakeTime: number | null; pickUp?: unknown }
+export type HoldUp = { cause: string; content: string; refillTime: number | null; wakeTime: number | null; pickUp?: unknown }
 /** An API error read into what it does (owned by the host; not sent as it is, so it keeps its names). This module reads kind, text and resetsAt. */
-export type Blocker = { kind: string | null; text: string; resetsAt: number | null; [k: string]: unknown }
-export type LimitNotice = { kind: string; [k: string]: unknown }
-export type QueuedPrompt = { ref: string; content: string; documents?: unknown[]; moment: number; sendRef: string | null }
+export type Obstacle = { kind: string | null; text: string; resetsAt: number | null; [k: string]: unknown }
+export type CapAlert = { kind: string; [k: string]: unknown }
+export type UpcomingPrompt = { ref: string; content: string; documents?: unknown[]; moment: number; sendRef: string | null }
 export type TodoNow = { ongoing: string | null; finishedCount: number; count: number }
 /** One of the session's events (owned by the transcript reader), in the reader's own names (Change 4: not the wire's). */
-export type Ev = { id: string; kind: string; ts: number; [k: string]: unknown }
+export type Post = { id: string; kind: string; ts: number; [k: string]: unknown }
 /** What the transcript reader tells the account, in the order it read them. */
-export type AccountNote =
-  | { kind: 'blocker'; at: number; blocker: Blocker }
+export type IdentityNote =
+  | { kind: 'blocker'; at: number; blocker: Obstacle }
   | { kind: 'healthy'; at: number; model: string }
   | { kind: 'login'; at: number }
-  | { kind: 'notice'; at: number; notice: LimitNotice }
+  | { kind: 'notice'; at: number; notice: CapAlert }
 /** The parsed transcript a record carries (owned by the transcript reader). This module reads only these fields, and empties `account`. */
 export type Parse = {
-  events: Ev[]
+  events: Post[]
   turnAt: number              // when the transcript shows the current turn starting (0: none)
   modelAt: number             // when the transcript last named the model
-  account: AccountNote[]      // notes not yet taken: applyAccount takes them all
-  blocker: { id: string; at: number; blocked: Blocked } | null   // what stops Claude now, as the transcript shows it
+  account: IdentityNote[]      // notes not yet taken: applyAccount takes them all
+  blocker: { id: string; at: number; blocked: HoldUp } | null   // what stops Claude now, as the transcript shows it
   [k: string]: unknown
 }
 
 /** A session as phones receive it (the wire's `chat`). */
-export type Session = {
+export type Chat = {
   ref: string
   heading: string
   workFolder: string
   workspaceName: string
   startedIn: 'this_app' | 'tty'
-  condition: SessionState
+  condition: ChatState
   backendRef: string
   llm: string | null
   depth: string | null
@@ -60,15 +60,15 @@ export type Session = {
   pausedAway: boolean
   contextUsedPercent: number | null
   dollars: number | null
-  upcoming: QueuedPrompt[]
+  upcoming: UpcomingPrompt[]
   waitingCount: number
-  tty: TermView | null
-  dialog: Menu | null
+  tty: TtyView | null
+  dialog: Dialog | null
   loginScreen?: boolean
   busyWorkerCount: number
   shellsRunning?: number
   monitorsRunning?: number
-  heldUp: Blocked | null
+  heldUp: HoldUp | null
   closedBy: 'computer_restart' | null
   canOpenFolder: boolean
   beyondWorkspaces: boolean
@@ -98,7 +98,7 @@ export type Session = {
  * is held. You may keep more private state inside the record or beside it.
  * Change 3: the session fields carry the wire's names; the private ones keep theirs.
  */
-export type Rec = Omit<Session, 'closedBy' | 'canOpenFolder' | 'beyondWorkspaces' | 'movedFrom' | 'movedTo' | 'runsAsJob' | 'engineBusy' | 'died' | 'blockedCalls' | 'roundLaunchTime' | 'verb'> & {
+export type ChatRecord = Omit<Chat, 'closedBy' | 'canOpenFolder' | 'beyondWorkspaces' | 'movedFrom' | 'movedTo' | 'runsAsJob' | 'engineBusy' | 'died' | 'blockedCalls' | 'roundLaunchTime' | 'verb'> & {
   roundLaunchTime?: number | null
   verb?: string | null        // the working word; a patch's null takes it off (Change 2)
   transcriptPath: string      // private: where its transcript is
@@ -107,16 +107,16 @@ export type Rec = Omit<Session, 'closedBy' | 'canOpenFolder' | 'beyondWorkspaces
 }
 
 /** A connected client's feed. phone: a paired phone's (not the server's own admin feed). resync: sends it a whole fresh picture. */
-export type Client = { send(s: string): void; phone?: boolean; resync?(): void }
+export type Subscriber = { send(s: string): void; phone?: boolean; resync?(): void }
 /** The server's own saved record of a session it started (sessions.json on disk): it keeps its names (Change 3). */
 export type Managed = { id: string; cwd: string; providerId: string; model: string | null; permissionMode: string; createdAt: number; title?: string; engine?: 'term' | 'sdk'; effort?: string; [k: string]: unknown }
 
 /** What carrying on after a limit (another piece) hears, and what it adds to a session's `blocked`. */
-export type ResumeHooks = {
-  blocked(id: string, b: Blocked | null, at: number): void
+export type CarryOnHooks = {
+  blocked(id: string, b: HoldUp | null, at: number): void
   replied(id: string, at: number): void
-  noticed(id: string, n: LimitNotice, at: number): void
-  view(s: Session): Blocked | null
+  noticed(id: string, n: CapAlert, at: number): void
+  view(s: Chat): HoldUp | null
 }
 
 export type RecordsHost = {
@@ -148,14 +148,14 @@ export type RecordsHost = {
   isLauncher(toolName: string): boolean     // a tool that starts agents or workflows
   maskSecrets(text: string): string         // keys and tokens out of a command
   turnOutput(parse: Parse): number          // tokens the main agent wrote this turn, by the transcript
-  todoNow(events: Ev[]): TodoNow | null     // Claude's to-do list in short
+  todoNow(events: Post[]): TodoNow | null     // Claude's to-do list in short
   questionWords(text: string | null): string | null
   // ── The account
-  noteBlocker(b: Blocker, o: { at: number; sessionId: string | null; providerId: string }): void
+  noteBlocker(b: Obstacle, o: { at: number; sessionId: string | null; providerId: string }): void
   noteHealthy(providerId: string, at: number, model: string): void
   noteLogin(at: number): void
-  noteLimitNotice(n: LimitNotice, at: number): void
-  stillBlocks(b: Blocked, providerId: string, at: number): boolean  // still true now (its reset not passed, the account not working again)
+  noteLimitNotice(n: CapAlert, at: number): void
+  stillBlocks(b: HoldUp, providerId: string, at: number): boolean  // still true now (its reset not passed, the account not working again)
   // ── Logs
   dbg(area: string, event: string, fields?: Record<string, unknown>): void
   log(...parts: unknown[]): void
@@ -163,7 +163,7 @@ export type RecordsHost = {
 
 export type Records = {
   // Clients
-  addClient(c: Client): () => void
+  addClient(c: Subscriber): () => void
   tapBroadcast(f: (msg: object) => void): void
   broadcast(msg: object): void
   clientCount(): number
@@ -171,36 +171,36 @@ export type Records = {
   resyncClients(): void
   // Records
   transcriptPathFor(cwd: string, id: string): string
-  getSession(id: string): Rec | undefined
-  listSessionRecs(): Rec[]
-  listSessions(): Session[]
-  view(r: Rec): Session
-  upsertSession(id: string, patch: Partial<Rec>): Rec
+  getSession(id: string): ChatRecord | undefined
+  listSessionRecs(): ChatRecord[]
+  listSessions(): Chat[]
+  view(r: ChatRecord): Chat
+  upsertSession(id: string, patch: Partial<ChatRecord>): ChatRecord
   quietly<T>(f: () => T): T
   resend(id: string): void
   removeRecord(id: string, replacedBy?: string): boolean
-  setState(id: string, state: SessionState, activity?: string | null): void
+  setState(id: string, state: ChatState, activity?: string | null): void
   isLiveTerminal(id: string): boolean
-  inForeignTerminal(r: Rec): boolean
+  inForeignTerminal(r: ChatRecord): boolean
   projectsFromSessions(): Map<string, { lastActivityAt: number; count: number }>
   anythingWorking(): boolean
   // The turn
   noteToolStart(id: string, toolUseId: string, at: number): void
-  refreshTurn(r: Rec): void
-  refreshTodo(r: Rec): void
+  refreshTurn(r: ChatRecord): void
+  refreshTodo(r: ChatRecord): void
   noteScreenTokens(id: string, tokens: number, seconds?: number | null): void
   noteThreadOutput(id: string, total: number, last: number): void
   // Model and effort
   sameModel(a: string | null | undefined, b: string | null | undefined): boolean
-  modelFromTranscript(r: Rec, model: string | null): string | null
+  modelFromTranscript(r: ChatRecord, model: string | null): string | null
   noteStatusModel(id: string, model: unknown, at: number): void
   noteEffortSet(id: string, at?: number): void
   noteStatusEffort(id: string, level: unknown, at: number): void
   // What stops Claude
-  applyAccount(r: Rec): void
-  setBlocked(id: string, b: Blocked | null, at?: number): void
+  applyAccount(r: ChatRecord): void
+  setBlocked(id: string, b: HoldUp | null, at?: number): void
   reviewBlocked(): void
-  blockSession(id: string, b: Blocker, at?: number): void
+  blockSession(id: string, b: Obstacle, at?: number): void
   sessionHealthy(id: string, at: number, model: string): void
-  resumeWith(h: ResumeHooks): void
+  resumeWith(h: CarryOnHooks): void
 }

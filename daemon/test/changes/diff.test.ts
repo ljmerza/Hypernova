@@ -2,15 +2,15 @@ import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { symlinkSync, rmSync } from 'node:fs'
 import path from 'node:path'
-import { openChanges, ChangeError, MAX_DIFF } from '../../src/changes/changes.ts'
+import { openChanges, EditsError, PATCH_CAP } from '../../src/changes/changes.ts'
 import { Sandbox, host, recordedRepo, HEAD, SECRET_TEXT, OUTSIDE_TEXT, A_DIFF } from './helpers.ts'
 
 let sb: Sandbox | undefined
 afterEach(() => { sb?.dispose(); sb = undefined })
 
-async function refusal(p: Promise<unknown>): Promise<ChangeError> {
+async function refusal(p: Promise<unknown>): Promise<EditsError> {
   try { await p } catch (e) {
-    assert.ok(e instanceof ChangeError, `expected a ChangeError, got ${String(e)}`)
+    assert.ok(e instanceof EditsError, `expected a ChangeError, got ${String(e)}`)
     return e
   }
   assert.fail('expected a refusal')
@@ -158,7 +158,7 @@ test('a diff over MAX_DIFF is cut at a whole line and truncated', async () => {
     top: repo, head: HEAD, branch: 'main', status: [[' M', 'huge.txt'], [' M', 'fits.txt']],
     diffs: {
       'huge.txt': { head, line, repeat: 9000 },
-      'fits.txt': 'x'.repeat(MAX_DIFF - 1) + '\n',
+      'fits.txt': 'x'.repeat(PATCH_CAP - 1) + '\n',
     },
   })
   sb.write('repo/huge.txt', 'x\n')
@@ -167,8 +167,8 @@ test('a diff over MAX_DIFF is cut at a whole line and truncated', async () => {
   const d = await diffOf(repo, 'huge.txt')
   assert.equal(d.cutShort, true)
   const bytes = Buffer.byteLength(d.patch)
-  assert.ok(bytes <= MAX_DIFF, `${bytes}`)
-  assert.ok(bytes > MAX_DIFF - Buffer.byteLength(line))
+  assert.ok(bytes <= PATCH_CAP, `${bytes}`)
+  assert.ok(bytes > PATCH_CAP - Buffer.byteLength(line))
   assert.ok(d.patch.endsWith('\n'))
   assert.ok(d.patch.startsWith(head))
   assert.equal((d.patch.length - head.length) % line.length, 0, 'only whole lines')
@@ -176,7 +176,7 @@ test('a diff over MAX_DIFF is cut at a whole line and truncated', async () => {
 
   const f = await diffOf(repo, 'fits.txt')
   assert.equal(f.cutShort, false)
-  assert.equal(Buffer.byteLength(f.patch), MAX_DIFF)
+  assert.equal(Buffer.byteLength(f.patch), PATCH_CAP)
 })
 
 test('an untracked file over the limit is cut as well', async () => {
@@ -186,7 +186,7 @@ test('an untracked file over the limit is cut as well', async () => {
   sb.scenario({ top: repo, head: HEAD, branch: 'main', status: [['??', 'long.txt']] })
   const d = await openChanges(host).diffOf(repo, 'long.txt')
   assert.equal(d.cutShort, true)
-  assert.ok(Buffer.byteLength(d.patch) <= MAX_DIFF)
+  assert.ok(Buffer.byteLength(d.patch) <= PATCH_CAP)
   assert.ok(d.patch.endsWith('+line of text\n'))
 })
 

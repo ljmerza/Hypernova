@@ -9,7 +9,7 @@ import { throwawayWorld } from './world.ts'
 
 const world = throwawayWorld('hn-hidden-transcript-')
 
-const { deleteHiddenTranscript, hiddenDir, isHiddenCwd, transcriptDirs } = await import('../../src/term/hidden.ts')
+const { dropConcealedLog: deleteHiddenTranscript, concealedDir: hiddenDir, concealedCwd: isHiddenCwd, transcriptFolders: transcriptDirs } = await import('../../src/term/hidden.ts')
 
 after(() => world.remove())
 

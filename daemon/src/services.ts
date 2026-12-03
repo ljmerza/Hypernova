@@ -20,34 +20,34 @@ import {
 import { spawnSync } from 'node:child_process'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { MACHINE } from './platform.ts'
-import { API_PORT, LOCAL_PORT, SUPPORT, log, randomToken } from './util.ts'
-import { attachmentFile } from './attachments.ts'
-import { isSubscription, settings } from './store.ts'
-import { broadcast, getSession, noteStatusEffort, noteStatusModel, offerUsage, projectsFromSessions } from './hub.ts'
-import { FileError, allowedPath, keyPlace, tooBroad } from './files.ts'
+import { LOOPBACK_PORT, CLI_PORT, STATE_DIR, log, freshToken } from './util.ts'
+import { enclosurePath } from './attachments.ts'
+import { paysByPlan, settings } from './store.ts'
+import { fanOut, getChat, noteStatusEffort, noteStatusLlm, offerAllowance, workspacesFromChats } from './hub.ts'
+import { FileError, openablePath, isSecretPlace, tooWide } from './files.ts'
 import { isSecretFile } from './secretfiles.ts'
-import { mimeByName, needsSniff, sniff } from './mime.ts'
-import { requestCheck } from './account.ts'
+import { typeForPath, noExtension, sniff } from './mime.ts'
+import { askSigninCheck } from './account.ts'
 
-export { allowedPath } from './files.ts'
+export { openablePath as allowedPath } from './files.ts'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
-const HOUR = 60 * MINUTE
+const SIXTY_MINUTES = 60 * MINUTE
 
 // =================================================================================================================
 // Usage from the status-line files
 
-const STATUS_DIR = join(SUPPORT, 'statusline')
+const STATUS_PROBE_HOME = join(STATE_DIR, 'statusline')
 
 const TEMP_MAX_AGE = 60 * SECOND
-const STATUS_MAX_AGE = 6 * HOUR
+const STATUS_MAX_AGE = 6 * SIXTY_MINUTES
 const FRESH_AGE = 10 * MINUTE
 const PLAN_GONE_AFTER = 30 * MINUTE
 const CHECK_EVERY = 30 * MINUTE
 
 /** The usage meter's window as the hub takes it (the wire's `Window` rows): Claude Code's file keeps its own names. */
-type Window = { percentUsed: number; refillTime: number }
+type Bucket = { percentUsed: number; refillTime: number }
 
 /** Per session: the last API time seen and when its numbers were last true. */
 const sessionsSeen = new Map<string, { api: number; at: number }>()
@@ -58,7 +58,7 @@ let lastPlanCheck: number | null = null
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-const windowOf = (w: unknown): Window | null => {
+const bucketOf = (w: unknown): Bucket | null => {
   if (!isObject(w)) return null
   const used = w.used_percentage
   if (used === null || used === undefined) return null
@@ -68,7 +68,7 @@ const windowOf = (w: unknown): Window | null => {
   return { percentUsed, refillTime: Number.isFinite(resets) ? resets * 1000 : 0 }
 }
 
-const mtimeOf = (p: string): number | null => {
+const changedAt = (p: string): number | null => {
   try {
     return statSync(p).mtimeMs
   } catch {
@@ -76,10 +76,10 @@ const mtimeOf = (p: string): number | null => {
   }
 }
 
-export function pollStatusLine(): void {
+export function readStatusLine(): void {
   let names: string[]
   try {
-    names = readdirSync(STATUS_DIR)
+    names = readdirSync(STATUS_PROBE_HOME)
   } catch {
     return
   }
@@ -88,7 +88,7 @@ export function pollStatusLine(): void {
   let freshSubscriptionWithLimits = 0
 
   for (const name of names) {
-    const file = join(STATUS_DIR, name)
+    const file = join(STATUS_PROBE_HOME, name)
     try {
       if (name.includes('.json.')) {
         const st = statSync(file)
@@ -118,7 +118,7 @@ export function pollStatusLine(): void {
       const sid = rawSid === undefined || rawSid === null ? '' : String(rawSid)
       const model = isObject(data.model) ? data.model.id : undefined
       const effort = isObject(data.effort) ? data.effort.level : undefined
-      noteStatusModel(sid, model, mtime)
+      noteStatusLlm(sid, model, mtime)
       noteStatusEffort(sid, effort, mtime)
 
       // When the numbers were last true.
@@ -127,7 +127,7 @@ export function pollStatusLine(): void {
       const api = typeof apiRaw === 'number' && Number.isFinite(apiRaw) ? apiRaw : null
       let kept = sessionsSeen.get(key)
       if (!kept) {
-        const transcript = typeof data.transcript_path === 'string' && data.transcript_path !== '' ? mtimeOf(data.transcript_path) : null
+        const transcript = typeof data.transcript_path === 'string' && data.transcript_path !== '' ? changedAt(data.transcript_path) : null
         kept = { api: api ?? 0, at: transcript ?? mtime }
         sessionsSeen.set(key, kept)
       } else {
@@ -141,10 +141,10 @@ export function pollStatusLine(): void {
 
       if (isObject(limits)) {
         const noFive = !isObject(limits.five_hour) && isObject(limits.seven_day)
-        offerUsage(windowOf(limits.five_hour), windowOf(limits.seven_day), kept.at, false, noFive)
+        offerAllowance(bucketOf(limits.five_hour), bucketOf(limits.seven_day), kept.at, false, noFive)
       }
 
-      if (age < FRESH_AGE && isSubscription(getSession(sid)?.backendRef)) {
+      if (age < FRESH_AGE && paysByPlan(getChat(sid)?.backendRef)) {
         freshSubscription++
         if (hasLimits) freshSubscriptionWithLimits++
       }
@@ -162,7 +162,7 @@ export function pollStatusLine(): void {
   ) {
     lastPlanCheck = now
     try {
-      requestCheck().catch(() => {})
+      askSigninCheck().catch(() => {})
     } catch {}
   }
 }
@@ -171,13 +171,13 @@ export function pollStatusLine(): void {
 // Projects
 
 /** A project as the apps receive it (the wire's names: `Project` rows of the rename table). */
-export type Project = { location: string; handle: string; recentTime: number | null; chatCount: number }
+export type Workspace = { location: string; handle: string; recentTime: number | null; chatCount: number }
 
-export function listProjects(): Project[] {
+export function listWorkspaces(): Workspace[] {
   const home = process.env.HOME
-  const out: Project[] = []
+  const out: Workspace[] = []
   const seen = new Set<string>()
-  for (const [path, p] of projectsFromSessions()) {
+  for (const [path, p] of workspacesFromChats()) {
     if (home && (path === home || resolve(path) === resolve(home))) continue
     if (seen.has(path)) continue
     seen.add(path)
@@ -190,7 +190,7 @@ export function listProjects(): Project[] {
       const path = join(root, d.name)
       if (seen.has(path)) continue
       seen.add(path)
-      out.push({ location: path, handle: d.name, recentTime: mtimeOf(path), chatCount: 0 })
+      out.push({ location: path, handle: d.name, recentTime: changedAt(path), chatCount: 0 })
     }
   } catch {
     // A missing or unreadable root adds nothing.
@@ -201,7 +201,7 @@ export function listProjects(): Project[] {
 
 const badRequest = (message: string): Error & { status: number } => Object.assign(new Error(message), { status: 400 })
 
-export function createProject(name: string, git: boolean): Project {
+export function createWorkspace(name: string, git: boolean): Workspace {
   const clean = String(name ?? '')
     .trim()
     .replace(/[/\\:]/g, '-')
@@ -217,7 +217,7 @@ export function createProject(name: string, git: boolean): Project {
     }
     log('project created', path)
   }
-  broadcast({ topic: 'workspaces.changed', workspaces: listProjects() })
+  fanOut({ topic: 'workspaces.changed', workspaces: listWorkspaces() })
   return { location: path, handle: clean, recentTime: Date.now(), chatCount: 0 }
 }
 
@@ -232,7 +232,7 @@ const endEmpty = (res: ServerResponse, status: number): void => {
   res.end()
 }
 
-export function sendFile(res: ServerResponse, full: string, maxBytes: number = 20 * MiB): void {
+export function serveDocument(res: ServerResponse, full: string, maxBytes: number = 20 * MiB): void {
   sendFileAt(res, full, maxBytes, false)
 }
 
@@ -281,9 +281,9 @@ function sendFileAt(res: ServerResponse, full: string, maxBytes: number, noFollo
     return
   }
 
-  let type = mimeByName(full)
+  let type = typeForPath(full)
   if (!type) {
-    if (needsSniff(full)) {
+    if (noExtension(full)) {
       try {
         const head = Buffer.alloc(Math.min(SNIFF_BYTES, size))
         const n = head.length ? readSync(fd, head, 0, head.length, 0) : 0
@@ -324,23 +324,23 @@ function sendFileAt(res: ServerResponse, full: string, maxBytes: number, noFollo
 // =================================================================================================================
 // Previews
 
-const PREVIEW_LIFE = 12 * HOUR
+const PREVIEW_LIFE = 12 * SIXTY_MINUTES
 const PREVIEW_MAX_BYTES = 200 * MiB
 const SWEEP_ABOVE = 200
 const COOKIE = 'hn_preview'
 
-type Preview = ({ kind: 'folder'; root: string; entry: string } | { kind: 'port'; port: number }) & { expires: number }
+type PeekPage = ({ kind: 'folder'; root: string; entry: string } | { kind: 'port'; port: number }) & { expires: number }
 
-const previews = new Map<string, Preview>()
+const previews = new Map<string, PeekPage>()
 
 function forgetExpired(now = Date.now()): void {
   for (const [token, p] of previews) if (p.expires <= now) previews.delete(token)
 }
 
-function keep(p: Preview): string {
+function keep(p: PeekPage): string {
   if (previews.size > SWEEP_ABOVE) forgetExpired()
-  let token = randomToken(18)
-  while (previews.has(token)) token = randomToken(18)
+  let token = freshToken(18)
+  while (previews.has(token)) token = freshToken(18)
   previews.set(token, p)
   return token
 }
@@ -353,15 +353,15 @@ const realOf = (p: string): string | null => {
   }
 }
 
-export function createPreview(
+export function openPeek(
   body: { path?: string; port?: number },
   base: string,
-  allowed: (p: string) => string | null = allowedPath,
+  allowed: (p: string) => string | null = openablePath,
 ): { url: string } {
   const b = body ?? {}
   if (b.port) {
     const port = b.port
-    if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535 || port === API_PORT || port === API_PORT + 1 || port === LOCAL_PORT) {
+    if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535 || port === LOOPBACK_PORT || port === LOOPBACK_PORT + 1 || port === CLI_PORT) {
       throw badRequest('Not a valid port.')
     }
     const token = keep({ kind: 'port', port, expires: Date.now() + PREVIEW_LIFE })
@@ -370,7 +370,7 @@ export function createPreview(
 
   const asked = typeof b.path === 'string' && b.path !== '' ? b.path : null
   const viaAllowed = asked === null ? null : allowed(asked)
-  const attachment = asked === null ? null : attachmentFile(asked)
+  const attachment = asked === null ? null : enclosurePath(asked)
   const found = viaAllowed ?? attachment
   if (asked === null || found === null) {
     throw new FileError(403, 'outside_projects', 'That file is outside the folders the phone can open.')
@@ -389,7 +389,7 @@ export function createPreview(
   const entry = isDir ? '' : basename(found)
   const realRoot = realOf(root)
   if (realRoot === null) throw new FileError(404, 'not_found', `That file isn’t on the ${MACHINE} any more.`)
-  if (!isAttachment && tooBroad(realRoot)) {
+  if (!isAttachment && tooWide(realRoot)) {
     throw new FileError(403, 'outside_projects', 'A page in that folder can’t be opened on the phone: the folder holds more than your project.')
   }
   const token = keep({ kind: 'folder', root: realRoot, entry, expires: Date.now() + PREVIEW_LIFE })
@@ -398,7 +398,7 @@ export function createPreview(
 
 const cookieHeader = (token: string): string => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200`
 
-export function servePreview(req: IncomingMessage, res: ServerResponse, token: string, rest: string, setCookie: boolean): boolean {
+export function servePeek(req: IncomingMessage, res: ServerResponse, token: string, rest: string, setCookie: boolean): boolean {
   const p = previews.get(token)
   if (!p) return false
   if (p.expires <= Date.now()) {
@@ -464,7 +464,7 @@ function previewTarget(root: string, entry: string, rest: string): string | null
   }
   if (!st.isFile()) return null
   if (!insideWithoutDots(realRoot, real)) return null
-  if (isSecretFile(real) || keyPlace(real)) return null
+  if (isSecretFile(real) || isSecretPlace(real)) return null
   return real
 }
 

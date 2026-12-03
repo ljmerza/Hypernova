@@ -4,9 +4,9 @@ import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { openRegistry } from '../../../src/hub/registry/registry.ts'
-import { makeFake, type Fake } from './helpers.ts'
+import { makeFake, type Double } from './helpers.ts'
 
-let fakes: Fake[] = []
+let fakes: Double[] = []
 const fake = (...a: Parameters<typeof makeFake>) => {
   const f = makeFake(...a)
   fakes.push(f)

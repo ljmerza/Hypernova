@@ -16,20 +16,20 @@ import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { classify, maskedAt, parseError, PLACEHOLDER, restoredAt } from './agent-raw.ts'
 import { MCP_NAME, nameIsClean, modelIdFits, type ShownValue } from './agent-settings.ts'
-import { CLAUDE_EXTRA, CLAUDE_KEYS, CLAUDE_NESTED, CODEX_KEYS, GROUPS, UNKNOWN, type Applies, type Entry, type Screen, type Take } from './agent-settings-classes.ts'
-import { backupDir, commitEdit, EDITABLE, EditRefused, fileOf, modelsUnavailable, isTable, jsonEditAny, loosens, openForEdit, parseJson, parseToml, readCurrent, readLast, restoreLast, textOf, TOML_NUMBER, tomlEdit, tomlRemove, type Agent, type Dirs, type Last, type ModelList, type WhyNot } from './agent-settings-edit.ts'
+import { CLAUDE_EXTRA, CLAUDE_KEYS, CLAUDE_NESTED, CODEX_KEYS, GROUPS, UNKNOWN, type Applies, type SettingClass, type Screen, type Take } from './agent-settings-classes.ts'
+import { backupDir, commitEdit, EDITABLE, EditRefused, fileOf, modelsUnavailable, isTable, jsonEditAny, loosens, openForEdit, objectFromText, parseToml, readCurrent, readLast, restoreLast, textOf, TOML_NUMBER, tomlEdit, tomlRemove, type EngineKind, type Dirs, type PriorWrite, type LlmList, type WhyNot } from './agent-settings-edit.ts'
 import { problem, resolveRef, type Schema } from './json-schema-lite.ts'
-import { OTHER } from './toml-reader.ts'
+import { ELSEWHERE } from './toml-reader.ts'
 import { log } from './util.ts'
 
 const SCHEMAS = new URL('./schemas/', import.meta.url)
-const loaded: Partial<Record<Agent | 'sources', Schema>> = {}
-function loadOnce(name: Agent | 'sources', file: string): Schema {
+const loaded: Partial<Record<EngineKind | 'sources', Schema>> = {}
+function loadOnce(name: EngineKind | 'sources', file: string): Schema {
   return (loaded[name] ??= JSON.parse(readFileSync(new URL(file, SCHEMAS), 'utf8')) as Schema)
 }
-export const schemaOf = (agent: Agent): Schema => loadOnce(agent, agent === 'claude' ? 'claude-code-settings.schema.json' : 'codex-config.schema.json')
-export const sourceOf = (agent: Agent): Schema => loadOnce('sources', 'sources.json')[agent]
-const tableOf = (agent: Agent) => (agent === 'claude' ? CLAUDE_KEYS : CODEX_KEYS)
+export const schemaOf = (agent: EngineKind): Schema => loadOnce(agent, agent === 'claude' ? 'claude-code-settings.schema.json' : 'codex-config.schema.json')
+export const sourceOf = (agent: EngineKind): Schema => loadOnce('sources', 'sources.json')[agent]
+const tableOf = (agent: EngineKind) => (agent === 'claude' ? CLAUDE_KEYS : CODEX_KEYS)
 
 /** A value past this isn't sent to a phone's form: the JSON tab is the way to it. */
 const VALUE_MAX = 64 * 1024
@@ -43,7 +43,7 @@ export type Rules = { min?: number; max?: number; above?: number; integer?: true
 type Shape = { control: Control; of?: unknown[] } & Rules
 type Offered = { value: string | boolean; label?: string; asks: Ask | null }
 /** A row as it's built here, in the server's own words; [wireRow] gives a phone its names. */
-type Row = {
+type FormLine = {
   key: string
   group: string
   groupTitle: string
@@ -75,7 +75,7 @@ type Row = {
 }
 type DraftUndo = { key: string; asks: boolean }
 type Draft = {
-  agent: Agent
+  agent: EngineKind
   scope: 'user'
   source: { from: string; licence: string; fetched: string; checkedAgainst: string }
   placeholder: string
@@ -83,7 +83,7 @@ type Draft = {
   hash: string | null
   whyNot: WhyNot
   undo: DraftUndo | null
-  rows: Row[]
+  rows: FormLine[]
   /** Keys of the file whose names don't go out: they look like a secret or aren't a key's shape. */
   hiddenKeys: number
 }
@@ -117,7 +117,7 @@ export type FormRow = {
 }
 export type FormUndo = { field: string; wantsConfirm: boolean }
 export type FormReply = {
-  engine: Agent
+  engine: EngineKind
   reach: 'user'
   comesFrom: { startPoint: string; licence: string; fetched: string; checkedAgainst: string }
   maskText: string
@@ -132,8 +132,8 @@ export type FormReply = {
 
 const WIDGET: Record<Control, string> = { switch: 'toggle', pick: 'choose_one', text: 'typed', number: 'number', list: 'multi', json: 'freeform', link: 'jump', readonly: 'readonly' }
 const WANTS: Record<Ask, string> = { runs: 'executes', loosens: 'loosens', reach: 'reach', unknown: 'unclear' }
-const FIXED: Record<NonNullable<Row['readOnly']>, string> = { managed: 'org_policy', not_offered: 'not_offered', shape: 'outline', too_big: 'too_big' }
-const PAGE: Record<Screen, string> = { rules: 'policy_lists', mcp: 'tool_server', plugins: 'extensions', env: 'variables', effort: 'depth' }
+const FIXED: Record<NonNullable<FormLine['readOnly']>, string> = { managed: 'org_policy', not_offered: 'not_offered', shape: 'outline', too_big: 'too_big' }
+const SCREEN_SECTIONS: Record<Screen, string> = { rules: 'policy_lists', mcp: 'tool_server', plugins: 'extensions', env: 'variables', effort: 'depth' }
 const TAKES: Record<Applies, string> = { new_sessions: 'new_chats', maybe_new_session: 'maybe_new_chat', next_update: 'next_upgrade', new_threads: 'new_threads', new_threads_unchosen: 'new_threads_unchosen' }
 const CONDITION = { set: 'applied', unset: 'unset', opaque: 'opaque' } as const
 const RULE_NAMES: Record<string, string> = { min: 'lower', max: 'upper', above: 'earlier', pattern: 'regex', unique: 'noRepeats' }
@@ -143,7 +143,7 @@ const wants = (a: Ask | null) => (a === null ? null : WANTS[a])
 const wireUndo = (u: DraftUndo | null): FormUndo | null => (u ? { field: u.key, wantsConfirm: u.asks } : null)
 
 /** A row in the wire's names, key by key in the order it was built. */
-function wireRow(r: Row): FormRow {
+function wireRow(r: FormLine): FormRow {
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(r)) {
     if (k === 'key') out.field = v
@@ -151,15 +151,15 @@ function wireRow(r: Row): FormRow {
     else if (k === 'description') out.about = v
     else if (k === 'asks') out.wantsConfirm = wants(v as Ask | null)
     else if (k === 'control') out.widget = WIDGET[v as Control]
-    else if (k === 'state') out.condition = CONDITION[v as Row['state']]
+    else if (k === 'state') out.condition = CONDITION[v as FormLine['state']]
     else if (k === 'value') out.setTo = v
     else if (k === 'text') out.content = v
     else if (k === 'hidden') out.notShown = v
     else if (k === 'default') out.fallback = v
     else if (k === 'of') out.choicesList = (v as Offered[]).map((c) => ({ setTo: c.value, ...(c.label !== undefined ? { caption: c.label } : {}), wantsConfirm: wants(c.asks) }))
     else if (k === 'rules') out.policies = Object.fromEntries(Object.entries(v as Rules).map(([n, x]) => [RULE_NAMES[n] ?? n, x]))
-    else if (k === 'readOnly') out.fixed = FIXED[v as NonNullable<Row['readOnly']>]
-    else if (k === 'screen') out.page = PAGE[v as Screen]
+    else if (k === 'readOnly') out.fixed = FIXED[v as NonNullable<FormLine['readOnly']>]
+    else if (k === 'screen') out.page = SCREEN_SECTIONS[v as Screen]
     else if (k === 'applies') out.takesEffect = TAKES[v as Applies]
     else out[k] = v
   }
@@ -233,14 +233,14 @@ export function shapeOf(root: Schema, schema: Schema): Shape {
 }
 
 /** The schema's words, without the links out: nothing here opens a browser for them. */
-export function plainDescription(text: unknown): string {
+export function readableBlurb(text: unknown): string {
   if (typeof text !== 'string') return ''
   const out = text.replace(/\s*See https?:\/\/\S+(?:\s+and\s+https?:\/\/\S+)*(?:\s+for [^.]*\.)?\.?/g, '').trim()
   return out.length > DESCRIPTION_MAX ? `${out.slice(0, DESCRIPTION_MAX - 1).trimEnd()}…` : out
 }
 
 /** `autoCompactEnabled` and `model_verbosity`, in words, for a key the app has none of its own for. */
-export function titleOf(key: string): string {
+export function headingOf(key: string): string {
   const leaf = key.split('.').at(-1)!.replace(/^\$/, '')
   const words = leaf.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/ [Ee]nabled$/, '').toLowerCase()
   return words.charAt(0).toUpperCase() + words.slice(1)
@@ -258,13 +258,13 @@ const notAllowed = () => new EditRefused(403, 'value_not_allowed', 'That value c
 /** The keys that go by how far they allow, not by what they are: agent-settings-edit.ts's order decides, each way. */
 const DIRECTED = new Set(['permissions.defaultMode', 'approval_policy', 'sandbox_mode'])
 const shownOf = (key: string, found: boolean, v: unknown): ShownValue => (!found ? { field: key, condition: 'unset' } : typeof v === 'string' || typeof v === 'boolean' ? { field: key, condition: 'applied', setTo: v } : { field: key, condition: 'unrecognised' })
-function askOf(key: string, entry: Entry, found: boolean, was: unknown, to: unknown): Ask | null {
+function confirmFor(key: string, entry: SettingClass, found: boolean, was: unknown, to: unknown): Ask | null {
   if (DIRECTED.has(key)) return loosens(key, shownOf(key, found, was), typeof to === 'string' || typeof to === 'boolean' ? to : null) ? 'loosens' : null
   return entry.take === 'plain' ? null : entry.take
 }
 
 /** The list-screen rule for a key, if it has one: the values it offers are all the form offers. */
-const ruleFor = (agent: Agent, key: string) => EDITABLE.find((r) => r.agent === agent && r.key === key)
+const editableFor = (agent: EngineKind, key: string) => EDITABLE.find((r) => r.agent === agent && r.key === key)
 
 const at = (doc: Record<string, unknown>, path: readonly string[]): { found: boolean; v: unknown } => {
   let d: unknown = doc
@@ -278,9 +278,9 @@ const at = (doc: Record<string, unknown>, path: readonly string[]): { found: boo
 /** A key of the file that isn't in the schema, as far as its name may go out. */
 const nameFits = (key: string) => MCP_NAME.test(key) && nameIsClean(key) && !Object.hasOwn(Object.prototype, key)
 
-const claudeSlots = (): { key: string; path: string[]; entry: Entry; schema: Schema }[] => {
+const claudeSlots = (): { key: string; path: string[]; entry: SettingClass; schema: Schema }[] => {
   const root = schemaOf('claude')
-  const out: { key: string; path: string[]; entry: Entry; schema: Schema }[] = []
+  const out: { key: string; path: string[]; entry: SettingClass; schema: Schema }[] = []
   for (const [key, schema] of Object.entries<Schema>(root.properties)) {
     if (key === 'permissions') {
       for (const [sub, inner] of Object.entries<Schema>(schema.properties)) {
@@ -293,12 +293,12 @@ const claudeSlots = (): { key: string; path: string[]; entry: Entry; schema: Sch
   return out
 }
 
-function baseRow(key: string, entry: Entry, description: string): Pick<Row, 'key' | 'group' | 'groupTitle' | 'title' | 'description' | 'asks'> & Partial<Row> {
+function baseRow(key: string, entry: SettingClass, description: string): Pick<FormLine, 'key' | 'group' | 'groupTitle' | 'title' | 'description' | 'asks'> & Partial<FormLine> {
   return {
     key,
     group: entry.group,
     groupTitle: GROUPS[entry.group] ?? GROUPS.other!,
-    title: titleOf(key),
+    title: headingOf(key),
     description,
     asks: entry.take === 'plain' || DIRECTED.has(key) ? null : entry.take,
     ...(entry.notRead ? { notRead: true as const } : {}),
@@ -306,22 +306,22 @@ function baseRow(key: string, entry: Entry, description: string): Pick<Row, 'key
   }
 }
 
-function offered(agent: Agent, key: string, shape: Shape, entry: Entry, found: boolean, was: unknown, models: ModelList): Offered[] | undefined {
-  const rule = ruleFor(agent, key)
+function offered(agent: EngineKind, key: string, shape: Shape, entry: SettingClass, found: boolean, was: unknown, models: LlmList): Offered[] | undefined {
+  const rule = editableFor(agent, key)
   const list: { value: string | boolean; label?: string }[] | null = rule ? (rule.of === 'models' ? (models ?? []).filter((m) => modelIdFits(m.value)).map((m) => ({ value: m.value, label: m.name })) : rule.of.map((value) => ({ value }))) : shape.of ? (shape.of.filter((v) => typeof v === 'string' || typeof v === 'boolean') as (string | boolean)[]).map((value) => ({ value })) : null
-  return list?.map((c) => ({ ...c, asks: askOf(key, entry, found, was, c.value) }))
+  return list?.map((c) => ({ ...c, asks: confirmFor(key, entry, found, was, c.value) }))
 }
 
-function claudeRow(slot: ReturnType<typeof claudeSlots>[number], doc: Record<string, unknown>, models: ModelList): Row | null {
+function claudeRow(slot: ReturnType<typeof claudeSlots>[number], doc: Record<string, unknown>, models: LlmList): FormLine | null {
   const { key, path, entry, schema } = slot
   const root = schemaOf('claude')
   const { found, v } = at(doc, path)
-  const base = baseRow(key, entry, plainDescription(schema.description))
+  const base = baseRow(key, entry, readableBlurb(schema.description))
   if (entry.managed && !found) return null
   if (entry.screen) return { ...base, control: 'link', state: found ? 'opaque' : 'unset', asks: null, removable: false, screen: entry.screen }
   const shape = shapeOf(root, schema)
   const dflt = flat(root, schema).default
-  const out: Row = {
+  const out: FormLine = {
     ...base,
     control: shape.control,
     state: found ? 'set' : 'unset',
@@ -369,7 +369,7 @@ function claudeRow(slot: ReturnType<typeof claudeSlots>[number], doc: Record<str
   return out
 }
 
-function codexRows(text: string | null, models: ModelList): Row[] {
+function codexRows(text: string | null, models: LlmList): FormLine[] {
   const root = schemaOf('codex')
   const statements = text === null ? [] : parseToml(text) ?? []
   const present = new Map<string, { value?: string | boolean | number; plain: boolean }>()
@@ -381,15 +381,15 @@ function codexRows(text: string | null, models: ModelList): Row[] {
     if (s.table.length) continue
     const name = s.key[0]!
     const bytes = text!.slice(s.valueFrom, s.valueTo)
-    if (s.key.length === 1 && s.value !== OTHER) present.set(name, { value: s.value as string | boolean, plain: !bytes.includes('\n') })
+    if (s.key.length === 1 && s.value !== ELSEWHERE) present.set(name, { value: s.value as string | boolean, plain: !bytes.includes('\n') })
     else if (s.key.length === 1 && TOML_NUMBER.test(bytes)) present.set(name, { value: Number(bytes), plain: true })
     else present.set(name, { plain: false })
   }
-  const rows: Row[] = []
+  const rows: FormLine[] = []
   for (const [key, schema] of Object.entries<Schema>(root.properties)) {
     const entry = Object.hasOwn(CODEX_KEYS, key) ? CODEX_KEYS[key]! : UNKNOWN
     const has = present.get(key)
-    const base = baseRow(key, entry, plainDescription(schema.description ?? flat(root, schema).description))
+    const base = baseRow(key, entry, readableBlurb(schema.description ?? flat(root, schema).description))
     if (entry.screen) {
       rows.push({ ...base, control: 'link', state: has ? 'opaque' : 'unset', asks: null, removable: false, screen: entry.screen })
       continue
@@ -402,7 +402,7 @@ function codexRows(text: string | null, models: ModelList): Row[] {
       rows.push({ ...base, control: 'readonly', state: has ? 'opaque' : 'unset', readOnly: 'shape', removable: false })
       continue
     }
-    const out: Row = { ...base, control: choices ? 'pick' : shape.control, state: has ? 'set' : 'unset', removable: !!has }
+    const out: FormLine = { ...base, control: choices ? 'pick' : shape.control, state: has ? 'set' : 'unset', removable: !!has }
     if (choices) out.of = choices
     const { control: _c, of: _o, ...rules } = shape
     if (Object.keys(rules).length) out.rules = rules
@@ -427,45 +427,45 @@ function codexRows(text: string | null, models: ModelList): Row[] {
   return rows
 }
 
-function backupBytes(last: Last): Buffer | null {
+function backupBytes(last: PriorWrite): Buffer | null {
   return last.backup ? readFileSync(join(backupDir(), last.backup)) : null
 }
 
 /** What Undo of the form's last change would take, or null when it can't: it's a change too, so it goes by the same rules. */
-function undoJudged(agent: Agent, text: string, last: Last): { asks: Ask | null } | null {
+function undoJudged(agent: EngineKind, text: string, last: PriorWrite): { asks: Ask | null } | null {
   const bytes = backupBytes(last)
   const was = bytes ? textOf(bytes) : '{}'
   if (was === null) return null
   if (agent === 'claude') {
-    const now = parseJson(text)
-    const before = parseJson(was)
+    const now = objectFromText(text)
+    const before = objectFromText(was)
     if (!now || !before) return null
     if (classify(now, before).some((c) => c.take === 'refused')) return null
     const slot = claudeSlotOf(last.key, now, before)
     if (!slot) return null
     const a = at(now, slot.path)
     const b = at(before, slot.path)
-    return { asks: askOf(last.key, slot.entry, a.found, a.v, b.found ? b.v : null) }
+    return { asks: confirmFor(last.key, slot.entry, a.found, a.v, b.found ? b.v : null) }
   }
   const entry = Object.hasOwn(CODEX_KEYS, last.key) ? CODEX_KEYS[last.key]! : UNKNOWN
-  const rule = ruleFor('codex', last.key)
+  const rule = editableFor('codex', last.key)
   const beforeValue = codexValue(was, last.key)
   if (rule && rule.of !== 'models' && beforeValue.found && !rule.of.includes(beforeValue.v as string)) return null
   const nowValue = codexValue(text, last.key)
-  return { asks: askOf(last.key, entry, nowValue.found, nowValue.v, beforeValue.found ? beforeValue.v : null) }
+  return { asks: confirmFor(last.key, entry, nowValue.found, nowValue.v, beforeValue.found ? beforeValue.v : null) }
 }
 
 function codexValue(text: string, key: string): { found: boolean; v: unknown } {
   for (const s of parseToml(text) ?? []) {
     if (s.kind !== 'key' || s.table.length || s.key.length !== 1 || s.key[0] !== key) continue
-    if (s.value !== OTHER) return { found: true, v: s.value }
+    if (s.value !== ELSEWHERE) return { found: true, v: s.value }
     const bytes = text.slice(s.valueFrom, s.valueTo)
     return { found: true, v: TOML_NUMBER.test(bytes) ? Number(bytes) : undefined }
   }
   return { found: false, v: undefined }
 }
 
-function formUndo(agent: Agent, text: string | null, hash: string | null): DraftUndo | null {
+function formUndo(agent: EngineKind, text: string | null, hash: string | null): DraftUndo | null {
   if (hash === null || text === null) return null
   const last = readLast(agent)
   if (!last?.form || last.wrote !== hash) return null
@@ -478,11 +478,11 @@ function formUndo(agent: Agent, text: string | null, hash: string | null): Draft
 }
 
 /** GET /api/engines/preferences/all-fields. It doesn't throw: what's wrong with a file is its condition. */
-export async function settingsForm(agent: Agent, models: (agent: Agent) => Promise<ModelList>, dirs: Dirs = {}): Promise<FormReply> {
+export async function settingsForm(agent: EngineKind, models: (agent: EngineKind) => Promise<LlmList>, dirs: Dirs = {}): Promise<FormReply> {
   return wireReply(await formDraft(agent, models, dirs))
 }
 
-async function formDraft(agent: Agent, models: (agent: Agent) => Promise<ModelList>, dirs: Dirs): Promise<Draft> {
+async function formDraft(agent: EngineKind, models: (agent: EngineKind) => Promise<LlmList>, dirs: Dirs): Promise<Draft> {
   const { url: _u, file: _f, ...source } = sourceOf(agent)
   const file = fileOf(agent, dirs)
   const reply: Draft = { agent, scope: 'user', source: source as Draft['source'], placeholder: PLACEHOLDER, state: 'ok', hash: null, whyNot: null, undo: null, rows: [], hiddenKeys: 0 }
@@ -500,7 +500,7 @@ async function formDraft(agent: Agent, models: (agent: Agent) => Promise<ModelLi
   reply.hash = cur?.hash ?? null
   const text = cur ? textOf(cur.bytes) : null
   if (cur && text === null) return { ...reply, state: 'unreadable', whyNot: 'cannot_read' }
-  if (text !== null && !(agent === 'claude' ? parseJson(text) : parseToml(text))) return { ...reply, state: 'malformed' }
+  if (text !== null && !(agent === 'claude' ? objectFromText(text) : parseToml(text))) return { ...reply, state: 'malformed' }
   try {
     if (!reply.whyNot) {
       accessSync(cur ? file : dirname(file), constants.W_OK)
@@ -510,9 +510,9 @@ async function formDraft(agent: Agent, models: (agent: Agent) => Promise<ModelLi
     reply.whyNot = 'read_only'
   }
   reply.undo = formUndo(agent, text, reply.hash)
-  const list = ruleFor(agent, 'model') ? await models(agent).catch(() => null) : null
+  const list = editableFor(agent, 'model') ? await models(agent).catch(() => null) : null
   if (agent === 'codex') return { ...reply, rows: sorted(codexRows(text, list)) }
-  const doc = text === null ? {} : parseJson(text)!
+  const doc = text === null ? {} : objectFromText(text)!
   for (const slot of claudeSlots()) {
     const row = claudeRow(slot, doc, list)
     if (row) reply.rows.push(row)
@@ -523,10 +523,10 @@ async function formDraft(agent: Agent, models: (agent: Agent) => Promise<ModelLi
 
 const GROUP_ORDER = Object.keys(GROUPS)
 /** In the groups' order, each by its key: what's set going first is the client's to do, since it follows what's searched. */
-const sorted = (rows: Row[]): Row[] => rows.map((r) => ((r.control === 'json' || r.control === 'readonly') && r.value !== undefined ? { ...r, text: JSON.stringify(r.value, null, 2) } : r)).sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.key.localeCompare(b.key))
+const sorted = (rows: FormLine[]): FormLine[] => rows.map((r) => ((r.control === 'json' || r.control === 'readonly') && r.value !== undefined ? { ...r, text: JSON.stringify(r.value, null, 2) } : r)).sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.key.localeCompare(b.key))
 
-function claudeExtras(doc: Record<string, unknown>, reply: Draft): Row[] {
-  const rows: Row[] = []
+function claudeExtras(doc: Record<string, unknown>, reply: Draft): FormLine[] {
+  const rows: FormLine[] = []
   const known = new Set(Object.keys(schemaOf('claude').properties).concat(Object.keys(CLAUDE_EXTRA)))
   for (const key of Object.keys(doc)) {
     if (known.has(key)) continue
@@ -550,7 +550,7 @@ function claudeExtras(doc: Record<string, unknown>, reply: Draft): Row[] {
 }
 
 /** Where a key goes and what it takes, by the schema, or the file for one it doesn't have. [docs]: where a key not in the schema may be. */
-function claudeSlotOf(key: string, ...docs: Record<string, unknown>[]): { path: string[]; entry: Entry; schema: Schema | null } | null {
+function claudeSlotOf(key: string, ...docs: Record<string, unknown>[]): { path: string[]; entry: SettingClass; schema: Schema | null } | null {
   const slot = claudeSlots().find((s) => s.key === key)
   if (slot) return slot
   if (key === 'permissions') return null
@@ -559,10 +559,10 @@ function claudeSlotOf(key: string, ...docs: Record<string, unknown>[]): { path: 
 }
 
 /** A form change's answer, in the wire's names. */
-export type FormChange = { success: true; engine: Agent; field: string; altered: boolean; digest: string | null; undo: FormUndo | null }
+export type FormChange = { success: true; engine: EngineKind; field: string; altered: boolean; digest: string | null; undo: FormUndo | null }
 
 /** The body, in the wire's names: engine, field, setTo or valueJson, expected, sure. */
-function stated(body: unknown): { agent: Agent; key: string; value: unknown; expected: string | null; confirm: boolean } {
+function stated(body: unknown): { agent: EngineKind; key: string; value: unknown; expected: string | null; confirm: boolean } {
   if (!isTable(body)) throw new EditRefused(400, 'malformed_request', 'Send an agent, a key, a value and what you expect the file to be.')
   const { engine: agent, field: key, expected, sure: confirm, valueJson } = body
   if (agent !== 'claude' && agent !== 'codex') throw new EditRefused(400, 'unknown_engine', 'That isn’t an agent with settings here.')
@@ -580,11 +580,11 @@ function stated(body: unknown): { agent: Agent; key: string; value: unknown; exp
   return { agent, key, value, expected, confirm: confirm === true }
 }
 
-const unchanged = (agent: Agent, key: string, cur: ReturnType<typeof readCurrent>, text: string | null): FormChange => ({ success: true, engine: agent, field: key, altered: false, digest: cur?.hash ?? null, undo: wireUndo(formUndo(agent, text, cur?.hash ?? null)) })
+const unchanged = (agent: EngineKind, key: string, cur: ReturnType<typeof readCurrent>, text: string | null): FormChange => ({ success: true, engine: agent, field: key, altered: false, digest: cur?.hash ?? null, undo: wireUndo(formUndo(agent, text, cur?.hash ?? null)) })
 
 /** What the old list's Undo needs of this change: only a key it has a rule for can be its to put back. */
-function forLast(agent: Agent, key: string, found: boolean, was: unknown, value: unknown): Pick<Last, 'key' | 'before' | 'after' | 'form'> {
-  if (!ruleFor(agent, key)) return { key, before: { field: key, condition: 'unrecognised' }, after: null, form: true }
+function forLast(agent: EngineKind, key: string, found: boolean, was: unknown, value: unknown): Pick<PriorWrite, 'key' | 'before' | 'after' | 'form'> {
+  if (!editableFor(agent, key)) return { key, before: { field: key, condition: 'unrecognised' }, after: null, form: true }
   return { key, before: shownOf(key, found, was), after: typeof value === 'string' || typeof value === 'boolean' ? value : null, form: true }
 }
 
@@ -592,7 +592,7 @@ function forLast(agent: Agent, key: string, found: boolean, was: unknown, value:
  * PUT /api/engines/preferences/all-fields. The same synchronous stretch as the list's route from the read to the rename, so two
  * phones can't interleave here. [models]: for each agent's model row. [testHooks]: a test's way into the writer's last moment.
  */
-export async function changeFormSetting(body: unknown, models: (agent: Agent) => Promise<ModelList>, dirs: Dirs = {}, testHooks: { beforeRename?: () => void } = {}): Promise<FormChange> {
+export async function changeFormSetting(body: unknown, models: (agent: EngineKind) => Promise<LlmList>, dirs: Dirs = {}, testHooks: { beforeRename?: () => void } = {}): Promise<FormChange> {
   const { agent, key, value, expected, confirm } = stated(body)
   const list = key === 'model' && value !== null ? await models(agent).catch(() => null) : null
   const file = fileOf(agent, dirs)
@@ -607,8 +607,8 @@ export async function changeFormSetting(body: unknown, models: (agent: Agent) =>
 
 type Next = { text: string; found: boolean; was: unknown; ask: Ask | null }
 
-function claudeNext(key: string, sent: unknown, confirm: boolean, text: string | null, models: ModelList): Next | null {
-  const doc = text === null ? {} : parseJson(text)!
+function claudeNext(key: string, sent: unknown, confirm: boolean, text: string | null, models: LlmList): Next | null {
+  const doc = text === null ? {} : objectFromText(text)!
   const slot = claudeSlotOf(key, doc)
   if (!slot) throw new EditRefused(403, 'key_not_editable', 'That setting isn’t one this can change.')
   const { path, entry, schema } = slot
@@ -627,7 +627,7 @@ function claudeNext(key: string, sent: unknown, confirm: boolean, text: string |
     }
     value = restoredAt(path, sent, found ? was : undefined)
     if (found && isDeepStrictEqual(value, was)) return null
-    const rule = ruleFor('claude', key)
+    const rule = editableFor('claude', key)
     // Its model: only one of Claude Code's own `/model` list, never free text.
     if (rule?.of === 'models') {
       if (!models) throw modelsUnavailable('claude')
@@ -644,19 +644,19 @@ function claudeNext(key: string, sent: unknown, confirm: boolean, text: string |
     const wrong = problem(schemaOf('claude'), schema, value, key)
     if (wrong) throw new EditRefused(400, 'setting_wrong', wrong)
   }
-  const ask = askOf(key, entry, found, was, sent === null ? null : value)
+  const ask = confirmFor(key, entry, found, was, sent === null ? null : value)
   if (ask && !confirm) throw needsConfirm(key, ask)
   return { text: jsonEditAny(text ?? '{}\n', path, sent === null ? null : value), found, was, ask }
 }
 
-function codexNext(key: string, value: unknown, confirm: boolean, text: string | null, models: ModelList): Next | null {
+function codexNext(key: string, value: unknown, confirm: boolean, text: string | null, models: LlmList): Next | null {
   if (!Object.hasOwn(schemaOf('codex').properties, key)) throw new EditRefused(403, 'key_not_editable', 'That setting isn’t one this can change.')
   const entry = CODEX_KEYS[key] ?? UNKNOWN
   if (entry.screen) throw new EditRefused(403, 'own_screen', 'That setting has its own screen.')
   const root = schemaOf('codex')
   const schema = root.properties[key] as Schema
   const shape = shapeOf(root, schema)
-  const rule = ruleFor('codex', key)
+  const rule = editableFor('codex', key)
   if (!rule && !['pick', 'switch', 'text', 'number'].includes(shape.control)) throw new EditRefused(403, 'read_only_here', 'That setting is a table or a list, so it’s changed on the server.')
   const { found, v: was } = text === null ? { found: false, v: undefined } : codexValue(text, key)
   if (value === null) {
@@ -678,14 +678,14 @@ function codexNext(key: string, value: unknown, confirm: boolean, text: string |
       if (wrong) throw new EditRefused(400, 'setting_wrong', wrong)
     }
   }
-  const ask = askOf(key, entry, found, was, value)
+  const ask = confirmFor(key, entry, found, was, value)
   if (ask && !confirm) throw needsConfirm(key, ask)
   const before = text ?? ''
   return { text: value === null ? tomlRemove(before, key) : tomlEdit(before, key, value as string | boolean | number), found, was, ask }
 }
 
 /** POST /api/engines/preferences/all-fields/revert: the form's last change, if the file is still what it wrote. One step, and judged as a change. */
-export function undoFormChange(body: unknown, dirs: Dirs = {}): { success: true; engine: Agent; field: string; digest: string | null } {
+export function undoFormChange(body: unknown, dirs: Dirs = {}): { success: true; engine: EngineKind; field: string; digest: string | null } {
   if (!isTable(body)) throw new EditRefused(400, 'malformed_request', 'Send an agent and what you expect the file to be.')
   const { engine: agent, expected, sure: confirm } = body
   if (agent !== 'claude' && agent !== 'codex') throw new EditRefused(400, 'unknown_engine', 'That isn’t an agent with settings here.')

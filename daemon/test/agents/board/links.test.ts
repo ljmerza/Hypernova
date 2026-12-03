@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as path from 'node:path'
 import {
-  world, A1, A2, A3, RUN, T0, SEC, MIN, end, agentLink, workflowLink, launch, writeJson, metaFile, setTime,
+  world, A1, A2, A3, RUN, T0, SEC, MIN, end, agentLink, workflowLink, launch, storeJson, metaFile, setTime,
 } from './host.ts'
 
 test('an agent launched in the background: its call left running, its notification ends it once and closes the call', () => {
@@ -197,7 +197,7 @@ test('a failed or interrupted call stops its running agent, and one whose meta f
 
     // The meta file of an agent whose call failed is only read later.
     w.board.applyLinks('S1', [{ kind: 'failed', ts: T0 + MIN, toolUseId: 'toolu_2' }])
-    writeJson(metaFile(w, 'S1', A2), { agentType: 'Explore', description: 'Late', toolUseId: 'toolu_2' }, T0 + 30 * SEC)
+    storeJson(metaFile(w, 'S1', A2), { agentType: 'Explore', description: 'Late', toolUseId: 'toolu_2' }, T0 + 30 * SEC)
     setTime(w.sub('S1'), T0 + 30 * SEC)
     w.board.pollAgents()
     const late = w.lastAgent(A2)!
@@ -298,7 +298,7 @@ test('the run\'s folder is read afresh after a start-again, so its new agents ar
     w.session('S1')
     w.board.applyLinks('S1', [workflowLink({ runId: RUN, toolUseId: 'toolu_old', ts: T0, taskId: 'wold' })])
     const runDir = path.join(w.sub('S1'), 'workflows', RUN)
-    writeJson(path.join(runDir, `agent-${A1}.meta.json`), { agentType: 'workflow-subagent', description: 'survey:a' }, T0)
+    storeJson(path.join(runDir, `agent-${A1}.meta.json`), { agentType: 'workflow-subagent', description: 'survey:a' }, T0)
     setTime(runDir, T0)
     setTime(path.join(w.sub('S1'), 'workflows'), T0)
     w.board.pollAgents()
@@ -307,7 +307,7 @@ test('the run\'s folder is read afresh after a start-again, so its new agents ar
     assert.equal(w.lastAgent(A1)!.progress, 'finished')
     w.board.applyLinks('S1', [workflowLink({ runId: RUN, toolUseId: 'toolu_new', ts: T0 + 2 * MIN })])
     // A new agent's meta appears; the folder time is unchanged here, but it counts as unread.
-    writeJson(path.join(runDir, `agent-${A2}.meta.json`), { agentType: 'workflow-subagent', description: 'survey:b' }, T0)
+    storeJson(path.join(runDir, `agent-${A2}.meta.json`), { agentType: 'workflow-subagent', description: 'survey:b' }, T0)
     setTime(runDir, T0)
     w.board.pollAgents()
     assert.equal(w.lastAgent(A2)!.pipelineRef, RUN)

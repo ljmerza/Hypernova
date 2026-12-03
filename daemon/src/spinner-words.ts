@@ -10,8 +10,8 @@
 // `spinnerVerbs` is kept. Nothing of a settings file is logged, not even a parse error.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { findBox } from './termkeep/screen.ts'
-import { readSettings } from './permission-rules.ts'
+import { locateBox } from './termkeep/screen.ts'
+import { loadSettings } from './permission-rules.ts'
 
 /** A word longer than this isn't one (Claude Code's own are one word; the owner's may be a few). */
 export const VERB_MAX = 60
@@ -41,7 +41,7 @@ export function cleanVerb(v: unknown): string | null {
 
 /** The word the spinner above the input box shows now, or null when there's none to read. Nothing else is taken. */
 export function verbOnScreen(lines: string[]): string | null {
-  const box = findBox(lines)
+  const box = locateBox(lines)
   if (!box) return null
   for (let i = box.above.length - 1; i >= 0; i--) {
     const m = SPINNER.exec(String(box.above[i] ?? ''))
@@ -150,7 +150,7 @@ export function ownVerbsFor(cwd: string | null, claudeDir: string): OwnVerbs | n
   if (cwd) paths.push(join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json'))
   const parsed: unknown[] = []
   for (const p of paths) {
-    const r = readSettings(p)
+    const r = loadSettings(p)
     // Only the one key leaves this loop; the rest of the parsed file is dropped here.
     if (r.state === 'ok') parsed.push({ spinnerVerbs: (r.value as Record<string, unknown> | null)?.spinnerVerbs })
   }

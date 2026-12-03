@@ -69,7 +69,7 @@ const answer = (rate: Record<string, unknown> = {}) => ({
 })
 const standIn = (raw: unknown, seen?: unknown[]) => api.useUsageApi(async (_cwd, _env, work) => work({ [METHOD]: async (o: unknown) => (seen?.push(o), raw) } as any))
 /** A look's own timing would hold the next one back only through timedLookDue; probeUsage always looks. */
-const look = () => probe.probeUsage('test')
+const look = () => probe.probeAllowance('test')
 
 test('an answer in the real shape reads as the screen would: whole percents, its exact resets, no 5-hour window', () => {
   const r = api.readAnswer(answer(), NOW)
@@ -132,7 +132,7 @@ test('a look through the call: the meters and the weeks, the behaviours scan ski
   assert.equal(await look(), true)
   assert.deepEqual(seen, [{ skipBehaviors: true }])
   assert.equal(existsSync(runFile), false, 'Claude Code was not started in a terminal')
-  const u = hub.getUsage()
+  const u = hub.getAllowance()
   assert.equal(u.comesFrom, 'from_anthropic')
   assert.equal(u.shortWindow, null)
   assert.equal(u.weeklyWindow!.percentUsed, 34)
@@ -147,12 +147,12 @@ test('a look through the call: the meters and the weeks, the behaviours scan ski
 test('the wire stays as it was: a look through the call leaves the same fields a look at the screen does', async () => {
   standIn(answer())
   await look()
-  const viaApi = Object.keys(hub.getUsage()).sort()
+  const viaApi = Object.keys(hub.getAllowance()).sort()
   api.useUsageApi(async () => {
     throw new Error('gone')
   })
   await look()
-  assert.deepEqual(Object.keys(hub.getUsage()).sort(), viaApi)
+  assert.deepEqual(Object.keys(hub.getAllowance()).sort(), viaApi)
 })
 
 test('the process asks for no settings, no transcript and no hooks or MCP servers', () => {
@@ -175,7 +175,7 @@ for (const [name, setUp] of [
     setUp()
     assert.equal(await look(), true)
     assert.ok(existsSync(runFile), 'Claude Code was started in the hidden terminal')
-    assert.deepEqual(hub.getUsage().perLlm!.map((m) => m.caption), ['Sonnet', 'Fable'])
+    assert.deepEqual(hub.getAllowance().perLlm!.map((m) => m.caption), ['Sonnet', 'Fable'])
   })
 }
 
@@ -203,7 +203,7 @@ test('without a stand-in under tests, the real call is refused before anything s
 test('rate limited on both ways: the known weeks and meters stay, marked stale, not wiped', async () => {
   standIn(answer())
   await look()
-  const before = hub.getUsage()
+  const before = hub.getAllowance()
   assert.deepEqual(before.perLlm!.map((m) => m.caption), ['Fable'])
   standIn({ rate_limits_available: true, rate_limits: null })
   process.env.FAKE_USAGE_SCREEN = screenFile('breakdown-unavailable.txt')
@@ -212,7 +212,7 @@ test('rate limited on both ways: the known weeks and meters stay, marked stale, 
   } finally {
     process.env.FAKE_USAGE_SCREEN = screenFile('max-fable.txt')
   }
-  const u = hub.getUsage()
+  const u = hub.getAllowance()
   assert.deepEqual(u.perLlm!.map((m) => [m.caption, m.percentUsed]), before.perLlm!.map((m) => [m.caption, m.percentUsed]))
   assert.equal(u.perModelSeenTime, before.perModelSeenTime)
   assert.equal(u.perModelOld, true)
@@ -222,7 +222,7 @@ test('rate limited on both ways: the known weeks and meters stay, marked stale, 
 test('nothing works at all: the last good reading stands', async () => {
   standIn(answer())
   await look()
-  const before = hub.getUsage()
+  const before = hub.getAllowance()
   api.useUsageApi(async () => {
     throw new Error('boom')
   })
@@ -236,7 +236,7 @@ test('nothing works at all: the last good reading stands', async () => {
     process.env.CLAUDE_BIN = held
     process.env.PATH = path
   }
-  const u = hub.getUsage()
+  const u = hub.getAllowance()
   assert.deepEqual(u.perLlm, before.perLlm)
   assert.deepEqual(u.weeklyWindow, before.weeklyWindow)
 })
@@ -244,9 +244,9 @@ test('nothing works at all: the last good reading stands', async () => {
 test('a status line from the last minute isn\'t overruled by an answer that may be older', async () => {
   // More than the second offerUsage gives readings to be told apart, past the last test's: the hub takes this one on its time alone.
   const now = Date.now() + 2000
-  const reset = hub.getUsage().weeklyWindow!.refillTime
-  hub.offerUsage(null, { percentUsed: 50, refillTime: reset }, now)
+  const reset = hub.getAllowance().weeklyWindow!.refillTime
+  hub.offerAllowance(null, { percentUsed: 50, refillTime: reset }, now)
   standIn(answer({ seven_day: { utilization: 49, resets_at: iso(reset) } }))
   await look()
-  assert.equal(hub.getUsage().weeklyWindow!.percentUsed, 50)
+  assert.equal(hub.getAllowance().weeklyWindow!.percentUsed, 50)
 })

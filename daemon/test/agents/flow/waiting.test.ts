@@ -2,8 +2,8 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  HOUR, MIN, SEC, agentHook, agentOn, clock, count, eventually, finishedNote, listen, logLines, newCallId, newSession,
-  lookAhead, commandExits, processOn, openSession, quiet, row, settle, shellEndNote, startServer, subagent, waitsNote, writeMeta,
+  HOUR, MIN, SEC, agentHook, agentOn, clock, count, eventually, finishedNote, listen, logLines, newCallId, newChat,
+  lookAhead, commandExits, processOn, openSession, quiet, row, settle, shellEndNote, startServer, subagent, waitsNote, storeMeta,
   type Sess, type Sub,
 } from './kit.ts'
 
@@ -14,19 +14,19 @@ const { hub, agents } = srv
 
 const WAITING_ONE = 'Waiting for its background command'
 
-type Shell = { callId: string; shellId: string; outputFile: string; command: string; description: string }
-type Waiting = { s: Sess; a: Sub; callId: string; shell: Shell; lastWords: string }
+type DetachedRun = { callId: string; shellId: string; outputFile: string; command: string; description: string }
+type Waiting = { s: Sess; a: Sub; callId: string; shell: DetachedRun; lastWords: string }
 
 /**
  * A session whose one agent started a background command and ended its turn saying it waits (nothing read yet).
  * Its lines start [startAgoMs] back, [stepMs] apart.
  */
 function waitingAgent(name: string, startAgoMs: number, stepMs = 2 * SEC): Waiting {
-  const s = newSession(srv, name, clock(startAgoMs, stepMs))
+  const s = newChat(srv, name, clock(startAgoMs, stepMs))
   s.main.prompt('Build the app in the background and tell me how it goes.')
   const a = subagent(s, { description: 'Build the app', type: 'general-purpose' })
   const callId = s.main.launchAgent(a)
-  writeMeta(a, { toolUseId: callId, model: 'claude-sonnet-5-5' })
+  storeMeta(a, { toolUseId: callId, model: 'claude-sonnet-5-5' })
   a.log.prompt('Build the app. Report what you find.')
   const command = './gradlew assembleRelease'
   const description = 'Build the release'
@@ -58,14 +58,14 @@ function stopWhileWaiting(w: Waiting) {
 /** Claude Code's word in the main transcript that the agent waits, then the transcripts read. */
 function sayItWaits(w: Waiting): void {
   w.s.main.notify(waitsNote(w.a, w.callId))
-  hub.pollTranscripts()
+  hub.scanTranscripts()
 }
 
 test('rule 11: an agent waiting on its own background command, until it hands back', async () => {
   const w = waitingAgent('rule11-waiting', 35 * MIN)
   const { s, a } = w
   openSession(s)
-  agents.pollAgents()
+  agents.pollWorkers()
 
   const client = listen(hub)
   try {
@@ -92,7 +92,7 @@ test('rule 11: an agent waiting on its own background command, until it hands ba
 
     // The command ends: Claude Code tells the agent in its own file.
     a.log.taskNotice(shellEndNote(w.shell.shellId, w.shell.callId, w.shell.description, w.shell.outputFile))
-    agents.pollAgents()
+    agents.pollWorkers()
     const woke = agentOn(s, a.id)
     assert.equal(woke?.progress, 'in_flight', 'rule 11: after its command ended the agent is running')
     assert.ok(!(woke?.busyWith ?? '').startsWith('Waiting'), `rule 11: its activity no longer says it waits (got ${JSON.stringify(woke?.busyWith)})`)
@@ -114,7 +114,7 @@ test('rule 11: an agent waiting on its own background command, until it hands ba
     assert.equal(count(s), 0, 'rule 11: the count is 0 once done')
 
     s.main.notify(finishedNote(a, w.callId, { tokens: 88000, toolUses: 7, ms: 9 * 60_000 }))
-    hub.pollTranscripts()
+    hub.scanTranscripts()
     const still = agentOn(s, a.id)
     assert.equal(still?.progress, 'finished', "rule 11: Claude Code's word that it finished leaves it done")
     assert.equal(still?.finalWords, report, "rule 11: ... with the same result")
@@ -125,18 +125,18 @@ test('rule 11: an agent waiting on its own background command, until it hands ba
 })
 
 test('rule 11: an agent waiting on two background commands', async () => {
-  const s = newSession(srv, 'rule11-two-commands', clock(30 * MIN))
+  const s = newChat(srv, 'rule11-two-commands', clock(30 * MIN))
   s.main.prompt('Run both test suites in the background.')
   const a = subagent(s, { description: 'Run the suites', type: 'general-purpose' })
   const callId = s.main.launchAgent(a)
-  writeMeta(a, { toolUseId: callId })
+  storeMeta(a, { toolUseId: callId })
   a.log.prompt('Run the unit and the e2e suites. Report what you find.')
   const unit = a.log.backgroundBash('npm run test:unit', 'Unit suite')
   const e2e = a.log.backgroundBash('npm run test:e2e', 'E2E suite')
   const waitWords = 'Both suites are running; I will wait for them.'
   a.log.say(waitWords, { stop: 'end_turn' })
   openSession(s)
-  agents.pollAgents()
+  agents.pollWorkers()
 
   await agentHook(a, 'SubagentStop', {
     stop_hook_active: false,
@@ -167,7 +167,7 @@ test('rule 12: the cap on a wait', async () => {
   const past = waitingAgent('rule12-past-cap', (130 + 6) * MIN, 20 * SEC)
   openSession(under.s)
   openSession(past.s)
-  agents.pollAgents()
+  agents.pollWorkers()
   for (const w of [under, past]) {
     await stopWhileWaiting(w)
     sayItWaits(w)
@@ -176,7 +176,7 @@ test('rule 12: the cap on a wait', async () => {
   quiet(past.a.file, 130 * MIN)  // 2 h 10 min
 
   // 1. Both commands still run: neither agent is capped, however long ago its file was written.
-  agents.pollAgents()
+  agents.pollWorkers()
   for (const [w, what] of [[under, '1 h 50 min'], [past, '2 h 10 min']] as const) {
     const ag = agentOn(w.s, w.a.id)
     assert.equal(ag?.progress, 'in_flight', `rule 12: an agent quiet ${what} whose command still runs is running`)
@@ -228,11 +228,11 @@ test('rule 12: the cap on a wait', async () => {
 
 test('rule 13: the server restarted mid-wait: a waiting agent is found waiting, then capped once its command ends', () => {
   // Everything is written before the server hears of the session.
-  const s = newSession(srv, 'rule13-restart-waiting', clock(30 * MIN))
+  const s = newChat(srv, 'rule13-restart-waiting', clock(30 * MIN))
   s.main.prompt('Build the docs site in the background.')
   const a = subagent(s, { description: 'Build the docs site', type: 'general-purpose' })
   const callId = s.main.launchAgent(a)
-  writeMeta(a, { toolUseId: callId })
+  storeMeta(a, { toolUseId: callId })
   a.log.prompt('Build the docs site. Report what you find.')
   const shell = a.log.backgroundBash('npm run docs:build', 'Build the docs')
   a.log.say('The docs build is running; I will wait for it.', { stop: 'end_turn' })
@@ -240,28 +240,28 @@ test('rule 13: the server restarted mid-wait: a waiting agent is found waiting, 
   s.main.notify(waitsNote(a, callId))
 
   openSession(s)
-  agents.pollAgents()
+  agents.pollWorkers()
   assert.equal(agentOn(s, a.id)?.progress, 'in_flight', 'rule 13: an agent found waiting after a restart is running')
   assert.equal(agentOn(s, a.id)?.busyWith, WAITING_ONE, `rule 13: its activity is "${WAITING_ONE}"`)
   assert.equal(count(s), 1, 'rule 13: the count is 1')
 
   quiet(a.file, 3 * HOUR)
-  agents.pollAgents()
+  agents.pollWorkers()
   assert.equal(agentOn(s, a.id)?.progress, 'in_flight', 'rule 13: with its file 3 hours quiet but its command still running, the waiting agent is running')
   assert.equal(count(s), 1, 'rule 13: ... and the count is 1')
 
   commandExits(shell.outputFile, 'Built 214 pages.\n')
-  agents.pollAgents()
+  agents.pollWorkers()
   lookAhead(srv, 2 * HOUR + 10 * MIN)
   assert.equal(agentOn(s, a.id)?.progress, 'halted', 'rule 13: 2 h 10 min after its command ended, the waiting agent is stopped')
 })
 
 test('rule 13: the server restarted after the wait: an agent that waited, then handed back, is done', () => {
-  const s = newSession(srv, 'rule13-restart-finished', clock(30 * MIN))
+  const s = newChat(srv, 'rule13-restart-finished', clock(30 * MIN))
   s.main.prompt('Build the docs site in the background.')
   const a = subagent(s, { description: 'Build the docs site', type: 'general-purpose' })
   const callId = s.main.launchAgent(a)
-  writeMeta(a, { toolUseId: callId })
+  storeMeta(a, { toolUseId: callId })
   a.log.prompt('Build the docs site. Report what you find.')
   const shell = a.log.backgroundBash('npm run docs:build', 'Build the docs')
   a.log.say('The docs build is running; I will wait for it.', { stop: 'end_turn' })
@@ -272,7 +272,7 @@ test('rule 13: the server restarted after the wait: an agent that waited, then h
   s.main.notify(finishedNote(a, callId, { tokens: 61000, toolUses: 6, ms: 4 * 60_000 }))
 
   openSession(s)
-  agents.pollAgents()
+  agents.pollWorkers()
   const ag = agentOn(s, a.id)
   assert.equal(ag?.progress, 'finished', 'rule 13: an agent that waited, then handed back and finished, is done after a restart')
   assert.equal(ag?.finalWords, report, "rule 13: its result is the hand-back's message")

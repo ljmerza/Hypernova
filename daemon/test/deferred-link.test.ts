@@ -17,7 +17,7 @@ process.env.CODEX_HOME = join(scratch, 'codex')
 import type { SessionState } from '../src/hub.ts'
 const hub = await import('../src/hub.ts')
 const { deferred, deferredView, editedText, sendNow, startDeferred, useDeferredOps, waitingAttachments } = await import('../src/deferred-link.ts')
-const { ATTACH_DIR, reapAttachments, withAttachments } = await import('../src/attachments.ts')
+const { ENCLOSURE_DIR: ATTACH_DIR, reapEnclosures: reapAttachments, withEnclosures: withAttachments } = await import('../src/attachments.ts')
 
 const sent: { id: string; text: string }[] = []
 const started: { agent: string; folder: string; permissionMode: string; prompt: string; title: string | null; mcpArgs?: string[]; id: string }[] = []
@@ -31,18 +31,18 @@ useDeferredOps({
   start: async (o) => {
     if (refuse) throw Object.assign(new Error(refuse.message), { code: refuse.code })
     const id = `new-${started.length + 1}`
-    hub.upsertSession(id, { workFolder: o.folder, startedIn: 'this_app', heading: 'T', condition: 'launching' })
+    hub.upsertChat(id, { workFolder: o.folder, startedIn: 'this_app', heading: 'T', condition: 'launching' })
     started.push({ ...o, id })
     return id
   },
 })
 const feed: any[] = []
-hub.addClient({ send: (s) => void feed.push(JSON.parse(s)), phone: true })
+hub.joinClient({ send: (s) => void feed.push(JSON.parse(s)), phone: true })
 startDeferred()
 const settle = () => new Promise((ok) => setTimeout(ok, 30))
 
 const SESSION = 'session-one'
-const fresh = (id: string, state: SessionState = 'busy') => hub.upsertSession(id, { workFolder: scratch, startedIn: 'tty', heading: 'T', condition: state })
+const fresh = (id: string, state: SessionState = 'busy') => hub.upsertChat(id, { workFolder: scratch, startedIn: 'tty', heading: 'T', condition: state })
 const statusOf = (id: string) => deferred().list().find((i) => i.id === id)?.status
 
 after(() => {
@@ -57,12 +57,12 @@ test('a session finishing its turn sends what waits for it, once, and clients he
   assert.ok(feed.some((m) => m.topic === 'later.changed' && m.scheduled.some((i: any) => i.ref === item.id)), 'clients heard it')
   await settle()
   assert.equal(sent.length, 0)
-  hub.setState(SESSION, 'resting')
+  hub.setCondition(SESSION, 'resting')
   await settle()
   assert.deepEqual(sent, [{ id: SESSION, text: 'After this.' }])
   assert.equal(statusOf(item.id), 'sent')
-  hub.setState(SESSION, 'busy')
-  hub.setState(SESSION, 'resting')
+  hub.setCondition(SESSION, 'busy')
+  hub.setCondition(SESSION, 'resting')
   await settle()
   assert.equal(sent.length, 1, 'never again')
   deferred().cancel(item.id)
@@ -71,13 +71,13 @@ test('a session finishing its turn sends what waits for it, once, and clients he
 test('the session view: an open approval or menu needs the person; held until it clears', async () => {
   sent.length = 0
   const id = 'session-ask'
-  hub.upsertSession(id, { workFolder: scratch, startedIn: 'tty', heading: 'T', condition: 'your_turn' })
+  hub.upsertChat(id, { workFolder: scratch, startedIn: 'tty', heading: 'T', condition: 'your_turn' })
   const item = deferred().add({ sessionId: id, text: 'Later.', when: { kind: 'at', at: Date.now() } })
   await settle()
   assert.equal(statusOf(item.id), 'held')
   assert.equal(deferred().list().find((i) => i.id === item.id)!.why, 'needs_person')
   assert.equal(sent.length, 0)
-  hub.setState(id, 'resting')
+  hub.setCondition(id, 'resting')
   await settle()
   assert.deepEqual(sent, [{ id, text: 'Later.' }])
   deferred().cancel(item.id)
@@ -88,13 +88,13 @@ test('a limit stop: held with its reset, an item naming no time goes when the li
   const id = 'session-limit'
   fresh(id, 'resting')
   const resetsAt = Date.now() + 3600_000
-  hub.upsertSession(id, { heldUp: { cause: 'cap_hit', content: 'limit', refillTime: resetsAt, wakeTime: null } })
+  hub.upsertChat(id, { heldUp: { cause: 'cap_hit', content: 'limit', refillTime: resetsAt, wakeTime: null } })
   const item = deferred().add({ sessionId: id, text: 'Go.', when: { kind: 'at', at: Date.now() } })
   await settle()
   assert.equal(statusOf(item.id), 'held')
   assert.equal(deferred().list().find((i) => i.id === item.id)!.why, 'limited')
   assert.equal(sent.length, 0)
-  hub.upsertSession(id, { heldUp: null })
+  hub.upsertChat(id, { heldUp: null })
   await settle()
   assert.deepEqual(sent, [{ id, text: 'Go.' }])
   deferred().cancel(item.id)
@@ -121,12 +121,12 @@ test('a limit reset: the account coming out of its limit sends what waited for i
   sent.length = 0
   const id = 'session-reset'
   fresh(id, 'resting')
-  hub.upsertSession(id, { heldUp: { cause: 'cap_hit', content: 'limit', refillTime: Date.now() + 3600_000, wakeTime: null } })
+  hub.upsertChat(id, { heldUp: { cause: 'cap_hit', content: 'limit', refillTime: Date.now() + 3600_000, wakeTime: null } })
   const item = deferred().add({ sessionId: id, text: 'After the reset.', when: { kind: 'limit' } })
   await settle()
   assert.equal(statusOf(item.id), 'waiting')
-  hub.broadcast({ topic: 'identity.changed', identity: { condition: 'capped' } })
-  hub.broadcast({ topic: 'identity.changed', identity: { condition: 'fine' } })
+  hub.fanOut({ topic: 'identity.changed', identity: { condition: 'capped' } })
+  hub.fanOut({ topic: 'identity.changed', identity: { condition: 'fine' } })
   await settle()
   assert.deepEqual(sent, [{ id, text: 'After the reset.' }])
   deferred().cancel(item.id)
@@ -248,7 +248,7 @@ test('the 30-day cleanup: an unfinished message keeps its old file, a sent or ca
   assert.ok(!existsSync(unused), 'nothing waits for this one: the cleanup goes on')
   assert.ok(existsSync(young), 'and leaves what isn’t old')
   deferred().cancel(cancelItem.id)
-  hub.setState(id, 'resting')
+  hub.setCondition(id, 'resting')
   await settle()
   assert.equal(statusOf(goItem.id), 'sent')
   reapAttachments(waitingAttachments())
@@ -269,7 +269,7 @@ test('send-now: a waiting one-time item goes as soon as the session is free; a r
   assert.equal(statusOf(repeat.id), 'waiting', 'the schedule stays')
   await settle()
   assert.equal(sent.length, 0, 'the session is busy')
-  hub.setState(id, 'resting')
+  hub.setCondition(id, 'resting')
   await settle()
   assert.deepEqual(sent, [{ id, text: 'Daily.' }])
   deferred().cancel(repeat.id)
@@ -396,7 +396,7 @@ test('only approved MCP servers: the unapproved one is named to be left out, wit
   assert.match(said[0].notice.content, /waiting/, 'it names what was held back')
   assert.doesNotMatch(said[0].notice.content, /nope/, 'one the owner turned down isn’t news')
   assert.ok(!JSON.stringify(said[0]).includes('private words'), 'the notice has none of the words')
-  const chatOf = (id: string) => [...hub.ensureParsed(hub.getSession(id)!).byId.values()].filter((e: any) => e.kind === 'notice').map((e: any) => e.text as string)
+  const chatOf = (id: string) => [...hub.readerFor(hub.getChat(id)!).byId.values()].filter((e: any) => e.kind === 'notice').map((e: any) => e.text as string)
   assert.match(chatOf(started[0]!.id).join(' '), /waiting/, 'the session’s own chat says so too')
   deferred().cancel(one.id)
   // A repeat fires over and over: the phone isn't told the same thing each time, the chat is.
@@ -434,14 +434,14 @@ test('the account’s limit holds a new session', async () => {
   started.length = 0
   const account = await import('../src/account.ts')
   const resetsAt = Date.now() + 3600_000
-  account.noteBlocker({ kind: 'limit', tone: 'warn', text: 'limit', account: { state: 'limited', reason: null, limit: { window: 'five_hour', resetsAt, usingCredits: false } as any }, provider: null, resetsAt, check: false }, { at: Date.now(), sessionId: null, providerId: 'anthropic' })
-  assert.equal(account.getAccount().condition, 'capped')
+  account.noteObstacle({ kind: 'limit', tone: 'warn', text: 'limit', account: { state: 'limited', reason: null, limit: { window: 'five_hour', resetsAt, usingCredits: false } as any }, provider: null, resetsAt, check: false }, { at: Date.now(), sessionId: null, providerId: 'anthropic' })
+  assert.equal(account.getIdentity().condition, 'capped')
   const item = deferred().add({ newSession: newOf(aFolder()), text: 'After it.', when: now() })
   await answered(item.id)
   assert.deepEqual([itemOf(item.id).status, itemOf(item.id).why], ['held', 'limited'])
   assert.equal(started.length, 0, 'nothing started under a limit')
   deferred().cancel(item.id)
-  account.noteHealthy('anthropic', Date.now(), 'claude-x')
+  account.noteBackendFine('anthropic', Date.now(), 'claude-x')
 })
 
 test('held and failed notices of a new-session item have none of its words', async () => {
@@ -468,7 +468,7 @@ test('the view says stalled, capped, broke, chat_gone, resting and cap_hit in th
   const id = 'session-llm-cap'
   fresh(id, 'resting')
   const resetsAt = Date.now() + 3600_000
-  hub.upsertSession(id, { heldUp: { cause: 'llm_capped', content: 'Opus limit', refillTime: resetsAt, wakeTime: null } })
+  hub.upsertChat(id, { heldUp: { cause: 'llm_capped', content: 'Opus limit', refillTime: resetsAt, wakeTime: null } })
   const item = deferred().add({ sessionId: id, text: 'Go.', when: { kind: 'at', at: Date.now() } })
   const after = deferred().add({ sessionId: id, text: 'Then.', when: { kind: 'limit' } })
   await settle()

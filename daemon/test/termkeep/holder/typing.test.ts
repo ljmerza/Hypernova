@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { launch, stop, Conn, agent, agentEnvFor, root, agentDir, until, type Holder, type Msg } from './helpers.ts'
 
-type Ev = { k: string; data?: string; text?: string; busy?: boolean }
+type Happening = { k: string; data?: string; text?: string; busy?: boolean }
 
 class Boxer {
   h!: Holder
@@ -39,7 +39,7 @@ class Boxer {
     await this.cmd({})
   }
 
-  events(): Ev[] {
+  events(): Happening[] {
     try {
       return fs.readFileSync(this.logFile, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))
     } catch {
@@ -58,7 +58,7 @@ class Boxer {
   mark(): number {
     return this.events().length
   }
-  since(n: number): Ev[] {
+  since(n: number): Happening[] {
     return this.events().slice(n)
   }
 

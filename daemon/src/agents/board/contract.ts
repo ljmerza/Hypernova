@@ -1,11 +1,11 @@
 // Types only: the fixed contract of the agents board.
 
-import type { Shell, ShellStart, TaskEnd, Shells } from '../shells/contract.ts'
+import type { DetachedRun, ShellStart, TaskFinish, Shells } from '../shells/contract.ts'
 
-export type { Shell, ShellStart, TaskEnd, Shells }
+export type { DetachedRun as Shell, ShellStart, TaskFinish as TaskEnd, Shells }
 
-export type AgentStatus = 'running' | 'done' | 'error' | 'stopped'
-export type WorkflowPhase = { title: string; detail: string | null }
+export type WorkerStatus = 'running' | 'done' | 'error' | 'stopped'
+export type PipelineStage = { title: string; detail: string | null }
 
 /** The status words clients see (Change 2), for agents and workflows alike. */
 export type WireStatus = 'in_flight' | 'finished' | 'broke' | 'halted'
@@ -14,7 +14,7 @@ export type WireStatus = 'in_flight' | 'finished' | 'broke' | 'halted'
 export type WorkflowStage = { heading: string; subline: string | null }
 
 /** What a phone sees of one agent. Exactly these fields, in this order, plus `outdated` only when it's true. */
-export type Agent = {
+export type Worker = {
   ref: string
   chatRef: string
   callRef: string | null
@@ -37,7 +37,7 @@ export type Agent = {
 }
 
 /** What a phone sees of one workflow run. Exactly these fields, in this order. */
-export type Workflow = {
+export type Pipeline = {
   ref: string
   chatRef: string
   callRef: string | null
@@ -56,18 +56,18 @@ export type Workflow = {
 }
 
 /** What the server's transcript reader found in a session's main transcript, in transcript order. */
-export type AgentLink =
+export type WorkerLink =
   | { kind: 'agent'; ts: number; toolUseId: string; agentId: string; label: string | null; type: string | null; model: string | null; background: boolean
       report: { result: string | null; tokens: number | null; toolUses: number | null; durationMs: number | null } | null }
-  | { kind: 'workflow'; ts: number; toolUseId: string; runId: string | null; taskId: string | null; name: string | null; summary: string | null; phases: WorkflowPhase[] }
+  | { kind: 'workflow'; ts: number; toolUseId: string; runId: string | null; taskId: string | null; name: string | null; summary: string | null; phases: PipelineStage[] }
   | { kind: 'resume'; ts: number; agentId: string }
   | { kind: 'stop'; ts: number; taskId: string }
   | ({ kind: 'shell'; ts: number } & ShellStart)
   | { kind: 'failed'; ts: number; toolUseId: string }
-  | ({ kind: 'end'; ts: number } & TaskEnd)
+  | ({ kind: 'end'; ts: number } & TaskFinish)
 
 /** One of the server's session events; only tool events matter here. */
-export type Ev = { id: string; kind: string; ts: number; status?: string; [k: string]: unknown }
+export type Post = { id: string; kind: string; ts: number; status?: string; [k: string]: unknown }
 
 /** The server's live record of a session. Fields change under you: read them when you need them. */
 export type LiveSession = {
@@ -76,10 +76,10 @@ export type LiveSession = {
   state: string
   lastActivityAt: number
   blocked: { kind: string } | null
-  parse: { byId: Map<string, Ev> } | null
+  parse: { byId: Map<string, Post> } | null
 }
 
-export type BoardMessage = { topic: 'worker.changed'; worker: Agent } | { topic: 'pipeline.changed'; pipeline: Workflow }
+export type BoardMessage = { topic: 'worker.changed'; worker: Worker } | { topic: 'pipeline.changed'; pipeline: Pipeline }
 
 export type BoardHost = {
   getSession(id: string): LiveSession | undefined
@@ -88,10 +88,10 @@ export type BoardHost = {
   setAgentsRunning(sessionId: string, n: number): void
   send(message: BoardMessage): void
   emitEvent(sessionId: string, eventId: string): void
-  finishLauncher(ev: Ev, end: { status: 'completed' | 'failed' | 'stopped'; summary: null; durationMs: number | null }, at: number): boolean
+  finishLauncher(ev: Post, end: { status: 'completed' | 'failed' | 'stopped'; summary: null; durationMs: number | null }, at: number): boolean
   reportFromCall(name: unknown, input: unknown): string | null
   structuredAsText(v: unknown): string | null
-  readTaskEnd(text: string): TaskEnd | null
+  readTaskEnd(text: string): TaskFinish | null
   readWaitingWords(summary: string | null, note: string | null): boolean | null
   backgroundStart(name: string, input: Record<string, unknown>, toolUseId: string, structured: unknown, content: unknown, at: number): ShellStart | null
   callSummary(name: string, input: Record<string, unknown>): string
@@ -103,9 +103,9 @@ export type BoardHost = {
   shells: Shells
 }
 
-export type Board = {
+export type Roster = {
   validAgentId(id: string): boolean
-  applyLinks(sessionId: string, links: AgentLink[], quiet?: boolean): void
+  applyLinks(sessionId: string, links: WorkerLink[], quiet?: boolean): void
   hookActivity(sessionId: string, agentId: string, agentType: unknown, tool: string, summary: string): void
   hookSubagentStop(sessionId: string, agentId: string, last: unknown, tasks?: unknown): void
   hookToolDone(sessionId: string, agentId: string): void
@@ -115,10 +115,10 @@ export type Board = {
   sdkTask(sessionId: string, message: any): void
   endSessionAgents(sessionId: string): void
   pollAgents(): void
-  listAgents(sessionId: string): { workers: Agent[]; pipelines: Workflow[]; processes: Shell[] }
+  listAgents(sessionId: string): { workers: Worker[]; pipelines: Pipeline[]; processes: DetachedRun[] }
   agentsRunning(sessionId: string): number
   backgroundRunning(sessionId: string): boolean
   agentLabel(sessionId: string, agentId: string): string | null
-  agentOnBoard(sessionId: string, agentId: string): { workflowId: string | null; status: AgentStatus; startedAt: number } | null
+  agentOnBoard(sessionId: string, agentId: string): { workflowId: string | null; status: WorkerStatus; startedAt: number } | null
   quiet(): boolean
 }

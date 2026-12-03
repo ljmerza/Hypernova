@@ -15,7 +15,7 @@ test('findClaude: CLAUDE_BIN when that file exists', () =>
   withSandbox((s) => {
     s.fakeClaude(s.fake, '2.1.300 (Claude Code)')
     s.fakeClaude(join(s.home, '.local', 'bin', 'claude'), 'candidate')
-    assert.equal(s.run(`return u.findClaude()`), s.fake)
+    assert.equal(s.run(`return u.locateClaude()`), s.fake)
     assert.equal(s.runs(), 0, 'finding runs nothing')
   }))
 
@@ -23,27 +23,27 @@ test('findClaude: a missing CLAUDE_BIN falls through to the candidates', () =>
   withSandbox((s) => {
     const candidate = s.fakeClaude(join(s.home, '.local', 'bin', 'claude'), 'candidate')
     s.fakeClaude(join(s.bin, 'claude'), 'on PATH')
-    assert.equal(s.run(`return u.findClaude()`), candidate)
-    assert.equal(s.run(`return u.findClaude()`, { env: { CLAUDE_BIN: undefined } }), candidate, 'unset too')
-    assert.equal(s.run(`return u.findClaude()`, { env: { CLAUDE_BIN: '' } }), candidate, 'empty too')
+    assert.equal(s.run(`return u.locateClaude()`), candidate)
+    assert.equal(s.run(`return u.locateClaude()`, { env: { CLAUDE_BIN: undefined } }), candidate, 'unset too')
+    assert.equal(s.run(`return u.locateClaude()`, { env: { CLAUDE_BIN: '' } }), candidate, 'empty too')
   }))
 
 test('findClaude: a candidate from the nvm folders of the home', { skip: needsNoSystemClaude }, () =>
   withSandbox((s) => {
     const nvm = s.fakeClaude(join(s.home, '.nvm', 'versions', 'node', 'v24.1.0', 'bin', 'claude'), 'nvm')
-    assert.equal(s.run(`return u.findClaude()`), nvm)
+    assert.equal(s.run(`return u.locateClaude()`), nvm)
   }))
 
 test("findClaude: the login shell's answer when no candidate exists", { skip: needsNoSystemClaude }, () =>
   withSandbox((s) => {
     const onPath = s.fakeClaude(join(s.bin, 'claude'), 'on PATH')
-    assert.equal(s.run(`return u.findClaude()`), onPath)
+    assert.equal(s.run(`return u.locateClaude()`), onPath)
     assert.equal(s.runs(), 0)
   }))
 
 test('findClaude: null when nothing is found', { skip: needsNoSystemClaude }, () =>
   withSandbox((s) => {
-    assert.equal(s.run(`return u.findClaude()`), null)
+    assert.equal(s.run(`return u.locateClaude()`), null)
   }))
 
 test("claudeCached: doesn't look again within a minute; forgetClaudeVersion and a minute later do", { skip: needsNoSystemClaude }, () =>
@@ -51,17 +51,17 @@ test("claudeCached: doesn't look again within a minute; forgetClaudeVersion and 
     s.fakeClaude(s.fake, '2.1.300 (Claude Code)')
     const r = s.run<unknown[]>(`
       ${LATER}
-      const out = [u.claudeCached()]
+      const out = [u.knownClaude()]
       fs.rmSync(process.env.CLAUDE_BIN)
-      out.push(u.claudeCached())
-      later(59_000); out.push(u.claudeCached())
+      out.push(u.knownClaude())
+      later(59_000); out.push(u.knownClaude())
       u.forgetClaudeVersion()
-      out.push(u.claudeCached())
+      out.push(u.knownClaude())
       // a null answer is kept for the minute too
       fs.writeFileSync(process.env.CLAUDE_BIN, '#!/bin/sh\\necho 9.9.9\\n', { mode: 0o755 })
-      out.push(u.claudeCached())
-      later(59_000 + 59_000); out.push(u.claudeCached())
-      later(59_000 + 59_000 + 61_000); out.push(u.claudeCached())
+      out.push(u.knownClaude())
+      later(59_000 + 59_000); out.push(u.knownClaude())
+      later(59_000 + 59_000 + 61_000); out.push(u.knownClaude())
       return out
     `)
     assert.deepEqual(r, [s.fake, s.fake, s.fake, null, null, null, s.fake])
@@ -73,10 +73,10 @@ test('claudeCached: looks again when the last look was more than 60 seconds ago'
     s.fakeClaude(s.fake, '2.1.300 (Claude Code)')
     const r = s.run<unknown[]>(`
       ${LATER}
-      const out = [u.claudeCached()]
+      const out = [u.knownClaude()]
       fs.rmSync(process.env.CLAUDE_BIN)
       later(61_000)
-      out.push(u.claudeCached())
+      out.push(u.knownClaude())
       return out
     `)
     assert.deepEqual(r, [s.fake, null])
@@ -86,10 +86,10 @@ test('claudeVersion: the first word of the output, run once, again after forgetC
   withSandbox((s) => {
     s.fakeClaude(s.fake, '  2.1.300 (Claude Code)  ')
     const r = s.run<unknown[]>(`
-      const out = [u.claudeVersion(), u.claudeVersion(), u.claudeVersion()]
+      const out = [u.claudeRelease(), u.claudeRelease(), u.claudeRelease()]
       out.push(fs.readFileSync(${JSON.stringify(s.counter)}, 'utf8').trim().split('\\n').length)
       u.forgetClaudeVersion()
-      out.push(u.claudeVersion())
+      out.push(u.claudeRelease())
       return out
     `)
     assert.deepEqual(r, ['2.1.300', '2.1.300', '2.1.300', 1, '2.1.300'])
@@ -98,7 +98,7 @@ test('claudeVersion: the first word of the output, run once, again after forgetC
 
 test('claudeVersion: null with no program', { skip: needsNoSystemClaude }, () =>
   withSandbox((s) => {
-    assert.equal(s.run(`return u.claudeVersion()`), null)
+    assert.equal(s.run(`return u.claudeRelease()`), null)
     assert.equal(s.runs(), 0)
   }))
 
@@ -107,9 +107,9 @@ test('claudeVersion: a failed run gives null and is tried again on the next call
     s.fakeClaude(s.fake, '2.1.300 (Claude Code)', { exitCode: 3 })
     const ok = JSON.stringify(`#!/bin/sh\necho run >> '${s.counter}'\necho '2.1.301 (Claude Code)'\n`)
     const r = s.run<unknown[]>(`
-      const out = [u.claudeVersion(), u.claudeVersion()]
+      const out = [u.claudeRelease(), u.claudeRelease()]
       fs.writeFileSync(process.env.CLAUDE_BIN, ${ok}, { mode: 0o755 })
-      out.push(u.claudeVersion(), u.claudeVersion())
+      out.push(u.claudeRelease(), u.claudeRelease())
       return out
     `)
     assert.deepEqual(r, [null, null, '2.1.301', '2.1.301'])

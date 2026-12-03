@@ -21,22 +21,22 @@ after(() => rmSync(scratch, { recursive: true, force: true }))
 const hub = await import('../src/hub.ts')
 const blocked = await import('../src/blocked.ts')
 const hooks = await import('../src/hooks.ts')
-const { SUPPORT } = await import('../src/util.ts')
+const { STATE_DIR: SUPPORT } = await import('../src/util.ts')
 
 const cwd = join(scratch, 'proj')
 mkdirSync(cwd, { recursive: true })
 const AUTO = (why: string) =>
   `Permission for this action was denied by the Claude Code auto mode classifier. Reason: ${why}. If you have other tasks that don't depend on this action, continue working on those. IMPORTANT: You *may* attempt to accomplish this action using other tools.`
-const hook = (sid: string, ev: object) => hooks.handleHook({ session_id: sid, cwd, ...ev }, {} as never, {} as never)
+const hook = (sid: string, ev: object) => hooks.onHookCall({ session_id: sid, cwd, ...ev }, {} as never, {} as never)
 const sent = () => {
   const out: object[] = []
-  hub.addClient({ send: (s) => out.push(JSON.parse(s)) })
+  hub.joinClient({ send: (s) => out.push(JSON.parse(s)) })
   return out as any[]
 }
 
 /** A tool call and its result, as Claude Code writes them to the transcript. */
 function call(sid: string, toolUseId: string, input: object, result: string, isError: boolean, at = Date.now()): void {
-  const path = hub.transcriptPathFor(cwd, sid)
+  const path = hub.transcriptFile(cwd, sid)
   mkdirSync(dirname(path), { recursive: true })
   const ts = new Date(at).toISOString()
   const lines = [
@@ -69,14 +69,14 @@ test('a refusal in words: auto mode (and its fail-closed form) and the 10 minute
 test('the hook and the transcript are one row; the count is on the session; keys are masked', async () => {
   const sid = 'bl-auto-1'
   const feed = sent()
-  hub.upsertSession(sid, { workFolder: cwd, startedIn: 'tty', condition: 'busy' })
+  hub.upsertChat(sid, { workFolder: cwd, startedIn: 'tty', condition: 'busy' })
   const command = 'curl -H "Authorization: Bearer sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123" https://example.com/deploy'
   await hook(sid, { hook_event_name: 'PermissionDenied', tool_name: 'Bash', tool_input: { command }, tool_use_id: 'toolu_auto1', reason: 'Deploys to production' })
-  assert.equal(hub.listSessions().find((s) => s.ref === sid)?.blockedCalls, 1)
+  assert.equal(hub.listChats().find((s) => s.ref === sid)?.blockedCalls, 1)
   assert.ok(feed.some((m) => m.topic === 'chat.changed' && m.chat.ref === sid && m.chat.blockedCalls === 1), 'the count goes out with the session')
   // The transcript a moment later: the same call (its id), not a second row.
   call(sid, 'toolu_auto1', { command }, AUTO('Deploys to production without being asked'), true)
-  hub.pollTranscripts()
+  hub.scanTranscripts()
   const list = blocked.blockedList(sid)
   assert.equal(list.length, 1)
   const [b] = list
@@ -86,21 +86,21 @@ test('the hook and the transcript are one row; the count is on the session; keys
   assert.ok(!JSON.stringify(b!.input).includes('sk-ant-api03'))
   // Refused again (Claude tried once more): still one row, the newer refusal's.
   call(sid, 'toolu_auto2', { command }, AUTO('Deploys to production'), true)
-  hub.pollTranscripts()
+  hub.scanTranscripts()
   assert.equal(blocked.blockedCount(sid), 1)
   assert.equal(blocked.blockedList(sid)[0]!.toolUseId, 'toolu_auto2')
   // The same call ran after all (the owner allowed it in the terminal): off the list.
   call(sid, 'toolu_auto3', { command }, 'deployed', false)
-  hub.pollTranscripts()
+  hub.scanTranscripts()
   assert.equal(blocked.blockedCount(sid), 0)
-  assert.equal(hub.listSessions().find((s) => s.ref === sid)?.blockedCalls, 0)
+  assert.equal(hub.listChats().find((s) => s.ref === sid)?.blockedCalls, 0)
 })
 
 test('the transcript alone (no hook) is enough, also when the session is read whole later; old refusals are history', () => {
   const sid = 'bl-transcript-1'
   call(sid, 'toolu_old1', { command: 'rm -rf build' }, AUTO('Old'), true, Date.now() - 3 * 86400_000)
   call(sid, 'toolu_tr1', { command: 'git push --force' }, AUTO('Force-pushes shared history'), true)
-  hub.ensureParsed(hub.upsertSession(sid, { workFolder: cwd, startedIn: 'tty' }))
+  hub.readerFor(hub.upsertChat(sid, { workFolder: cwd, startedIn: 'tty' }))
   assert.deepEqual(
     blocked.blockedList(sid).map((b) => [b.target, b.why]),
     [['git push --force', 'Force-pushes shared history']],
@@ -109,28 +109,28 @@ test('the transcript alone (no hook) is enough, also when the session is read wh
 
 test('nobody answered for 10 minutes (Claude Code): handed back to its own dialog, not blocked, not paused', async () => {
   const sid = 'bl-away-0'
-  hub.upsertSession(sid, { workFolder: cwd, startedIn: 'tty' })
+  hub.upsertChat(sid, { workFolder: cwd, startedIn: 'tty' })
   mock.timers.enable({ apis: ['setTimeout'] })
   try {
-    const asked = hub.requestApproval({ chatRef: sid, category: 'call', function: 'Bash', gist: 'Bash: npm publish', toolArgs: { command: 'npm publish' }, cause: null, canRemember: false, inquiries: null, proposal: null }, 'toolu_away0')
+    const asked = hub.requestPermit({ chatRef: sid, category: 'call', function: 'Bash', gist: 'Bash: npm publish', toolArgs: { command: 'npm publish' }, cause: null, canRemember: false, inquiries: null, proposal: null }, 'toolu_away0')
     mock.timers.tick(hub.AWAY_MS)
     assert.equal((await asked).verdict, 'timed_out')
   } finally {
     mock.timers.reset()
   }
   assert.equal(blocked.blockedCount(sid), 0, 'never a "no", so nothing to retry')
-  assert.equal(hub.getSession(sid)?.pausedAway, false)
+  assert.equal(hub.getChat(sid)?.pausedAway, false)
 })
 
 test('asks handed back to the terminal: one notice for the session, gone once each was answered there', async () => {
   const sid = 'bl-away-n'
-  hub.upsertSession(sid, { workFolder: cwd, startedIn: 'tty' })
+  hub.upsertChat(sid, { workFolder: cwd, startedIn: 'tty' })
   const feed = sent()
-  const notices = () => hub.eventsFor(sid).filter((e: any) => e.kind === 'notice')
+  const notices = () => hub.postsFor(sid).filter((e: any) => e.kind === 'notice')
   const away = async (toolUseId: string, command: string) => {
     mock.timers.enable({ apis: ['setTimeout'] })
     try {
-      const asked = hub.requestApproval({ chatRef: sid, category: 'call', function: 'Bash', gist: `Bash: ${command}`, toolArgs: { command }, cause: null, canRemember: false, inquiries: null, proposal: null }, toolUseId)
+      const asked = hub.requestPermit({ chatRef: sid, category: 'call', function: 'Bash', gist: `Bash: ${command}`, toolArgs: { command }, cause: null, canRemember: false, inquiries: null, proposal: null }, toolUseId)
       mock.timers.tick(hub.AWAY_MS)
       assert.equal((await asked).verdict, 'timed_out')
     } finally {
@@ -144,7 +144,7 @@ test('asks handed back to the terminal: one notice for the session, gone once ea
   // No terminal the daemon reads (no card on the phone): it says where the question is.
   assert.equal((n as any).kind === 'notice' && (n as any).text, hub.HANDED_BACK.terminal)
   // The first answered in the terminal (its tool finished): one still waits there.
-  hub.resolveByToolUse('toolu_awayn1')
+  hub.settleByToolUse('toolu_awayn1')
   assert.equal(notices().length, 1)
   await hook(sid, { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'git push' }, tool_use_id: 'toolu_awayn2', tool_response: {} })
   assert.equal(notices().length, 0)
@@ -152,7 +152,7 @@ test('asks handed back to the terminal: one notice for the session, gone once ea
   // Another later: a new notice. The session ends with it unanswered: it goes too.
   await away('toolu_awayn3', 'rm -rf build')
   assert.equal(notices().length, 1)
-  hub.setState(sid, 'over')
+  hub.setCondition(sid, 'over')
   assert.equal(notices().length, 0)
 })
 
@@ -160,13 +160,13 @@ test('a session the daemon runs through the SDK: its ask waits for the phone pas
   const { sdkAwayRule } = await import('../src/runner.ts')
   assert.equal(sdkAwayRule(), 'never')
   const sid = 'bl-sdk-wait'
-  hub.upsertSession(sid, { workFolder: cwd, startedIn: 'this_app', condition: 'busy' })
+  hub.upsertChat(sid, { workFolder: cwd, startedIn: 'this_app', condition: 'busy' })
   const feed = sent()
   let settled = false
   mock.timers.enable({ apis: ['setTimeout'] })
   let asked: Promise<{ verdict: string }>
   try {
-    asked = hub.requestApproval({ chatRef: sid, category: 'call', function: 'Bash', gist: 'Bash: npm publish', toolArgs: { command: 'npm publish' }, cause: null, canRemember: false, inquiries: null, proposal: null }, 'toolu_sdk1', undefined, sdkAwayRule())
+    asked = hub.requestPermit({ chatRef: sid, category: 'call', function: 'Bash', gist: 'Bash: npm publish', toolArgs: { command: 'npm publish' }, cause: null, canRemember: false, inquiries: null, proposal: null }, 'toolu_sdk1', undefined, sdkAwayRule())
     void asked.then(() => (settled = true))
     mock.timers.tick(hub.AWAY_MS)
     mock.timers.tick(10 * hub.AWAY_MS)
@@ -175,22 +175,22 @@ test('a session the daemon runs through the SDK: its ask waits for the phone pas
     mock.timers.reset()
   }
   assert.equal(settled, false, 'still waiting')
-  const [a] = hub.pendingApprovals().filter((x) => x.chatRef === sid)
+  const [a] = hub.pendingPermits().filter((x) => x.chatRef === sid)
   assert.ok(a, 'the phone still has the card')
   assert.deepEqual([a!.lapseTime, a!.autoDeny], [null, false])
   assert.ok(feed.some((m) => m.topic === 'permit.opened' && m.permit.ref === a!.ref && m.permit.lapseTime === null))
-  assert.equal(hub.getSession(sid)?.condition, 'your_turn')
-  assert.equal(hub.getSession(sid)?.pausedAway, false)
-  assert.equal(hub.eventsFor(sid).filter((e: any) => e.kind === 'notice').length, 0, 'no "the question is in the terminal"')
+  assert.equal(hub.getChat(sid)?.condition, 'your_turn')
+  assert.equal(hub.getChat(sid)?.pausedAway, false)
+  assert.equal(hub.postsFor(sid).filter((e: any) => e.kind === 'notice').length, 0, 'no "the question is in the terminal"')
   assert.equal(blocked.blockedCount(sid), 0)
   // Answered from the phone an hour later: Claude gets that answer.
-  assert.ok(hub.answerApproval(a!.ref, { verdict: 'allow' }, 'phone'))
+  assert.ok(hub.settlePermit(a!.ref, { verdict: 'allow' }, 'phone'))
   assert.equal((await asked!).verdict, 'allow')
 })
 
 test('a call refused for want of an answer (Codex): Allow & retry says so, and its next ask is answered yes once', async () => {
   const sid = 'bl-away-1'
-  hub.upsertSession(sid, { workFolder: cwd, startedIn: 'tty' })
+  hub.upsertChat(sid, { workFolder: cwd, startedIn: 'tty' })
   blocked.noteBlocked(sid, { tool: 'Bash', input: { command: 'npm publish' }, reason: 'away', toolUseId: 'toolu_away1' })
   const [b] = blocked.blockedList(sid)
   assert.deepEqual([b?.reason, b?.toolUseId, b?.target], ['away', 'toolu_away1', 'npm publish'])
@@ -209,17 +209,17 @@ test('a call refused for want of an answer (Codex): Allow & retry says so, and i
   assert.equal(blocked.blockedCount(sid), 0)
   await assert.rejects(blocked.retryBlocked(sid, b!.id, async () => ({})), (e: any) => e.status === 404 && e.code === 'no_blocked')
   // Claude runs it again and Claude Code asks: the owner already said yes, once.
-  const ask = () => hub.requestApproval({ chatRef: sid, category: 'call', function: 'Bash', gist: 'Bash: npm publish', toolArgs: { command: 'npm publish' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
+  const ask = () => hub.requestPermit({ chatRef: sid, category: 'call', function: 'Bash', gist: 'Bash: npm publish', toolArgs: { command: 'npm publish' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
   assert.deepEqual(await ask(), { verdict: 'allow' })
   const again = ask()
-  assert.equal(hub.pendingApprovals().filter((a) => a.chatRef === sid).length, 1, 'a second time asks')
-  hub.resolveSession(sid)
+  assert.equal(hub.pendingPermits().filter((a) => a.chatRef === sid).length, 1, 'a second time asks')
+  hub.settleChatPermits(sid)
   assert.equal((await again).verdict, 'terminal')
 })
 
 test('auto mode: Allow & retry names the call whole, in the owner’s words', async () => {
   const sid = 'bl-retry-1'
-  hub.upsertSession(sid, { workFolder: cwd, startedIn: 'tty' })
+  hub.upsertChat(sid, { workFolder: cwd, startedIn: 'tty' })
   const command = 'git push origin main\ngit push --tags'
   blocked.noteBlocked(sid, { tool: 'Bash', input: { command }, reason: 'auto_mode', why: 'Pushes to the default branch', toolUseId: 'toolu_r1' })
   const texts: string[] = []
@@ -230,8 +230,8 @@ test('auto mode: Allow & retry names the call whole, in the owner’s words', as
 test('Dismiss: gone, and still gone when the transcript is read again from the start', () => {
   const sid = 'bl-dismiss-1'
   call(sid, 'toolu_d1', { command: 'docker system prune -af' }, AUTO('Deletes every image'), true)
-  const rec = hub.upsertSession(sid, { workFolder: cwd, startedIn: 'tty' })
-  hub.ensureParsed(rec)
+  const rec = hub.upsertChat(sid, { workFolder: cwd, startedIn: 'tty' })
+  hub.readerFor(rec)
   const [b] = blocked.blockedList(sid)
   assert.ok(b)
   assert.equal(blocked.dismissBlocked(sid, b!.id), true)
@@ -239,24 +239,24 @@ test('Dismiss: gone, and still gone when the transcript is read again from the s
   assert.equal(blocked.blockedCount(sid), 0)
   assert.ok(JSON.parse(readFileSync(join(SUPPORT, 'blocked-settled.json'), 'utf8')).toolu_d1, 'kept for a restart')
   rec.parse = null
-  hub.ensureParsed(rec)
+  hub.readerFor(rec)
   assert.equal(blocked.blockedCount(sid), 0)
 })
 
 test('PermissionDenied goes in with the optional hooks (any tool), to an older install too, and out on uninstall', () => {
   const file = join(process.env.CLAUDE_CONFIG_DIR!, 'settings.json')
   writeFileSync(file, '{}')
-  hooks.installIntegration()
+  hooks.setupIntegration()
   const read = () => JSON.parse(readFileSync(file, 'utf8'))
   assert.deepEqual(read().hooks.PermissionDenied.map((g: any) => g.matcher), ['*'])
   const s = read()
   delete s.hooks.PermissionDenied
   writeFileSync(file, JSON.stringify(s))
-  assert.equal(hooks.integrationStatus().hooks.installed, true, 'never required')
-  assert.equal(hooks.addOptionalHooks(), true)
+  assert.equal(hooks.hookSetupStatus().hooks.installed, true, 'never required')
+  assert.equal(hooks.fillHookGaps(), true)
   assert.equal(read().hooks.PermissionDenied[0].matcher, '*')
   assert.equal(read().hooks.PermissionDenied[0].hooks[0].type, 'http')
-  hooks.uninstallIntegration()
+  hooks.removeIntegration()
   assert.equal(read().hooks?.PermissionDenied, undefined)
   assert.ok(existsSync(file))
 })

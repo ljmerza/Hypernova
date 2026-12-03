@@ -9,9 +9,9 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const scratch = scratchDir('hn-clear-')
 clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
@@ -21,7 +21,7 @@ throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_
 const { api: API } = await usePorts()
 
 const T = '[Hypernova test]'
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   // Each reply names the message it answers, so a chat shows whose conversation it is.
@@ -38,10 +38,10 @@ writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPI
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { createAgentsSession, createSharedSession, scanTerms, termOf, watchMenus } = await import('../src/terms.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { createAgentsSession, createSharedChat: createSharedSession, scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'test-device-token-clear-e2e-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 // No hooks: nothing reaches the owner's own daemon or phone.
@@ -57,7 +57,7 @@ const skip = realClaude ? false : CLAUDE_MISSING
 before(() => {
   if (skip) return
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 400), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800), setInterval(pollClaudeAgents, 1000))
+  timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800), setInterval(pollClaudeAgents, 1000))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -79,10 +79,10 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const view = (id: string) => hub.listSessions().find((s: any) => s.ref === id) as any
+const view = (id: string) => hub.listChats().find((s: any) => s.ref === id) as any
 const events = async (id: string) => ((await call('GET', `/api/chats/${id}/posts`)).json?.posts ?? []) as any[]
 const said = async (id: string) => (await events(id)).filter((e) => e.category === 'user' || e.category === 'assistant').map((e) => `${e.category}: ${e.content}`)
-const fileOf = (id: string) => hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+const fileOf = (id: string) => hub.transcriptFile(hub.getChat(id)!.workFolder, id)
 const replied = (id: string, words: string) => existsSync(fileOf(id)) && readFileSync(fileOf(id), 'utf8').includes(`Answer to: ${T} ${words}`)
 const atRest = (id: string) => view(id)?.condition === 'resting'
 
@@ -156,7 +156,7 @@ test('Clear in a claude agents job: the card goes on empty in the same job, and 
   assert.equal(r.status, 200, JSON.stringify(r.json))
   let to = r.json.chat.ref as string
   // A job is typed into through `claude attach`; its list names the session it runs next.
-  if (to === id) await until('the job to run the cleared session', () => hub.listSessions().some((s: any) => s.ref !== id && hub.agentJobOf(s.ref) === job && (to = s.ref)))
+  if (to === id) await until('the job to run the cleared session', () => hub.listChats().some((s: any) => s.ref !== id && hub.agentJobOf(s.ref) === job && (to = s.ref)))
   assert.equal(hub.agentJobOf(to), job, 'the same job runs the cleared session')
   await followed(id, to, ['job words'], oldTitle)
   assert.equal(view(id).heading, oldTitle, 'the old one keeps its title in History')

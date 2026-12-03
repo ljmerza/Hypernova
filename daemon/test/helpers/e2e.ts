@@ -16,7 +16,7 @@ export const CLAUDE_MISSING = 'Claude Code isn’t installed here'
 export const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
 
 /** A loopback port nothing listens on right now (the OS picks it, then lets it go). */
-export function freePort(): Promise<number> {
+export function unusedPort(): Promise<number> {
   return new Promise((done, fail) => {
     const probe = createServer()
     probe.once('error', fail)
@@ -33,8 +33,8 @@ export function freePort(): Promise<number> {
  * local-network listener off. Sets HYPERNOVA_API_PORT, HYPERNOVA_LOCAL_PORT and HYPERNOVA_LAN_PORT.
  */
 export async function usePorts(): Promise<{ api: number; local: number }> {
-  const api = await freePort()
-  const local = await freePort()
+  const api = await unusedPort()
+  const local = await unusedPort()
   process.env.HYPERNOVA_API_PORT = `${api}`
   process.env.HYPERNOVA_LOCAL_PORT = `${local}`
   process.env.HYPERNOVA_LAN_PORT = '0'
@@ -51,7 +51,7 @@ export function scratchDir(prefix: string, resolve = true): string {
  * Where the real Claude Code is, for the tests that drive it: HN_E2E_CLAUDE when it names a file, else the
  * usual per-user install. Undefined when neither exists. Call it before HOME is moved.
  */
-export function findClaude(): string | undefined {
+export function locateClaude(): string | undefined {
   const named = process.env.HN_E2E_CLAUDE
   if (named && existsSync(named)) return named
   const usual = join(homedir(), '.local', 'bin', 'claude')
@@ -91,7 +91,7 @@ export function addPhone(addDevice: DeviceStore, token: string, o: { id?: string
   addDevice({ id: o.id ?? 'phone', name: o.name, model: o.model, createdAt: now, lastSeenAt: now }, token)
 }
 
-export type Answer = { status: number; headers: IncomingHttpHeaders; text: string; json: any }
+export type Got = { status: number; headers: IncomingHttpHeaders; text: string; json: any }
 
 /**
  * The headers an app sends for [method] [path]: `{ protocol: '2' }` for a path (its query left out) under
@@ -110,7 +110,7 @@ export function protocolHeaders(method: string, path: string): Record<string, st
  * `protocolHeaders` gives for [method] and [path], a bearer [token] (none when null), a JSON body when one is given. The answer's `json` is its parsed body, or null when it was empty or
  * not JSON.
  */
-export function callDaemon(port: number, token: string | null, method: string, path: string, body?: unknown): Promise<Answer> {
+export function callDaemon(port: number, token: string | null, method: string, path: string, body?: unknown): Promise<Got> {
   const sent = body === undefined ? undefined : JSON.stringify(body)
   const headers: Record<string, string | number> = { host: `127.0.0.1:${port}`, ...protocolHeaders(method, path) }
   if (token) headers.authorization = `Bearer ${token}`
@@ -141,7 +141,7 @@ export function callDaemon(port: number, token: string | null, method: string, p
 }
 
 /** callDaemon bound to one port and token: `call(method, path, body?)`, answering `{ status, json }` and the rest. */
-export function phoneCalls(port: number, token: string): (method: string, path: string, body?: unknown) => Promise<Answer> {
+export function phoneCalls(port: number, token: string): (method: string, path: string, body?: unknown) => Promise<Got> {
   return (method, path, body) => callDaemon(port, token, method, path, body)
 }
 

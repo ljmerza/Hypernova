@@ -10,9 +10,9 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 const scratch = scratchDir('hn-startdialog-')
@@ -30,7 +30,7 @@ for (const d of [sharedDir, jobDir]) writeFileSync(join(d, '.mcp.json'), JSON.st
 
 /** Every request's messages, as text, for counting what reached the model. */
 const heard: string[] = []
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake'), onMessages: (_sid, body) => heard.push(JSON.stringify(body.messages ?? [])) })
 writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
 const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true }
@@ -38,10 +38,10 @@ writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnbo
 
 const hub = await import('../src/hub.ts')
 const hooks = await import('../src/hooks.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { scanTerms, watchMenus } = await import('../src/terms.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { scanTtys: scanTerms, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'test-device-token-start-dialog-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
@@ -60,9 +60,9 @@ let closeServers: (() => Promise<void>) | null = null
 before(() => {
   if (skip) return
   // The hooks in this throwaway home only: they reach this test's daemon, never the owner's.
-  hooks.installIntegration()
+  hooks.setupIntegration()
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 400), setInterval(pollClaudeAgents, 1000))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 400), setInterval(pollClaudeAgents, 1000))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -103,7 +103,7 @@ async function startsOnTheDialog(cwd: string, words: string): Promise<void> {
   await until('the first prompt to reach the model', () => times(words) > 0, 90_000)
   await until('the dialog off the session', async () => (await onPhone(id))?.dialog == null)
   // Once, and as a prompt: never typed into the dialog, never lost.
-  const transcript = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+  const transcript = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
   const prompts = () =>
     existsSync(transcript)
       ? readFileSync(transcript, 'utf8').split('\n').filter((l) => l.includes(words)).map((l) => JSON.parse(l)).filter((o) => o.type === 'user' && !o.isMeta).length

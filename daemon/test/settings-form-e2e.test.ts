@@ -5,9 +5,9 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CLAUDE_MISSING, findClaude, scratchDir } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude, scratchDir } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 
 const scratch = scratchDir('hn-form-e2e-')

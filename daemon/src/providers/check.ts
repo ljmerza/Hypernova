@@ -1,7 +1,7 @@
 // The provider editor's "Check" button.
-import type { CheckHost, CheckInput, CheckState, ProviderBalance, ProviderCheck, ProviderChecker } from './contract.ts'
-import { discard, errorName, getInit, readJson } from './http.ts'
-import { modelIds, parseKey } from './keys.ts'
+import type { CheckHost, CheckInput, TrialResult, BackendBalance, BackendTrial, ProviderChecker } from './contract.ts'
+import { discard, errorName, getInit, loadJson } from './http.ts'
+import { llmIds, readKeyInfo } from './keys.ts'
 
 export type { CheckHost, CheckInput, ProviderChecker } from './contract.ts'
 
@@ -24,7 +24,7 @@ export function checkUrl(baseUrl: string, suffix: '/v1/key' | '/v1/models'): URL
   return url
 }
 
-function textFor(state: CheckState, name: string, models: string[] | null, balance: ProviderBalance | null): string {
+function textFor(state: TrialResult, name: string, models: string[] | null, balance: BackendBalance | null): string {
   switch (state) {
     case 'fine':
       if (balance && balance.leftOver !== null) return `Key works. $${balance.leftOver.toFixed(2)} left.`
@@ -39,7 +39,7 @@ function textFor(state: CheckState, name: string, models: string[] | null, balan
   }
 }
 
-function stateOf(status: number): CheckState | null {
+function stateOf(status: number): TrialResult | null {
   if (status === 401 || status === 403) return 'key_refused'
   if (status === 402) return 'credit_out'
   if (status === 429) return 'capped'
@@ -48,11 +48,11 @@ function stateOf(status: number): CheckState | null {
 }
 
 export function openProviderCheck(host: CheckHost): ProviderChecker {
-  async function run(o: CheckInput, now: number): Promise<ProviderCheck> {
+  async function run(o: CheckInput, now: number): Promise<BackendTrial> {
     const trimmed = typeof o.name === 'string' ? o.name.trim() : ''
     const name = trimmed || (o.kind === 'openrouter' ? 'OpenRouter' : 'The provider')
     const key = typeof o.apiKey === 'string' && o.apiKey.trim() !== '' ? o.apiKey : null
-    const answer = (state: CheckState, models: string[] | null = null, balance: ProviderBalance | null = null): ProviderCheck =>
+    const answer = (state: TrialResult, models: string[] | null = null, balance: BackendBalance | null = null): BackendTrial =>
       ({ condition: state, content: textFor(state, name, models, balance), llms: models, credit: balance, verifiedTime: now })
 
     const openRouter = o.kind === 'openrouter'
@@ -86,15 +86,15 @@ export function openProviderCheck(host: CheckHost): ProviderChecker {
       return answer('no_route')
     }
 
-    const body = await readJson(res)
+    const body = await loadJson(res)
     if (openRouter) {
-      const balance = parseKey(body, now)
+      const balance = readKeyInfo(body, now)
       return balance ? answer('fine', null, balance) : answer('nothing_there')
     }
-    return answer('fine', modelIds(body))
+    return answer('fine', llmIds(body))
   }
 
-  async function checkProvider(o: CheckInput, now: number = Date.now()): Promise<ProviderCheck> {
+  async function checkProvider(o: CheckInput, now: number = Date.now()): Promise<BackendTrial> {
     try {
       return await run(o, now)
     } catch (e) {

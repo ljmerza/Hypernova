@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const { menuOf } = await import('../src/term-link.ts')
+const { dialogOf: menuOf } = await import('../src/term-link.ts')
 const screen = (dir: string, name: string) => readFileSync(join(import.meta.dirname, 'fixtures', dir, name), 'utf8').split('\n')
 const ticks = (m: { alternatives: { caption: string; ticked?: boolean }[] }) => m.alternatives.map((o) => [o.caption, o.ticked ?? null])
 

@@ -3,7 +3,7 @@
 // 2.1.335 and newer also send an Interrupt hook that says who, which marks that line, or makes it when Claude Code
 // wrote no entry (a turn stopped before Claude answered anything). One line per turn either way.
 import { randomUUID } from 'node:crypto'
-import type { Ev, HaltedBy } from './normalize/contract.ts'
+import type { Post, HaltedBy } from './normalize/contract.ts'
 
 /** The hook's `source` as the wire says it: a person (here, at the keyboard, or Hypernova's own Stop), another session's Claude, or Claude Code itself. */
 export function haltedByOf(source: string | null): HaltedBy {
@@ -23,8 +23,8 @@ export type HaltHost = {
   /** Reads what the session's transcript has added, so a line Claude Code has just written is in the list. */
   catchUp(id: string): void
   /** The session's events as read, or null when it has none. */
-  events(id: string): Ev[] | null
-  putEvent(id: string, ev: Ev): void
+  events(id: string): Post[] | null
+  putEvent(id: string, ev: Post): void
   emitEvent(id: string, eventId: string): void
 }
 

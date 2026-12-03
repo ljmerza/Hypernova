@@ -1,5 +1,5 @@
 // Pure readers of provider answers. Only numbers and model ids come out; nothing else of a body is read.
-import type { ProviderBalance } from './contract.ts'
+import type { BackendBalance } from './contract.ts'
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -23,7 +23,7 @@ function count(v: unknown): number | null {
 }
 
 /** OpenRouter's `GET /v1/key` answer, as numbers only. */
-export function parseKey(body: unknown, now: number = Date.now()): ProviderBalance | null {
+export function readKeyInfo(body: unknown, now: number = Date.now()): BackendBalance | null {
   if (!isObject(body)) return null
   const data = body.data
   if (!isObject(data)) return null
@@ -45,7 +45,7 @@ export const MAX_MODEL_IDS = 50
 export const MAX_ID_LENGTH = 120
 
 /** The model ids an Anthropic- or OpenAI-shaped `/v1/models` answer lists. */
-export function modelIds(body: unknown): string[] {
+export function llmIds(body: unknown): string[] {
   if (!isObject(body) || !Array.isArray(body.data)) return []
   const out: string[] = []
   const seen = new Set<string>()

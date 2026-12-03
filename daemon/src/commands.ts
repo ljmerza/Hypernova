@@ -1,38 +1,38 @@
 // The "/" list and the command words (docs/PROTOCOL.md, GET /v1/commands). The piece is in
 // commands/; this file hands it the daemon's parts and keeps the names other modules import.
-import { findClaude, log } from './util.ts'
-import { getProvider, providerEnv } from './store.ts'
-import { childEnv } from './runner.ts'
-import { notePlan } from './account.ts'
-import { claudeSdk } from './sdk.ts'
+import { locateClaude, log } from './util.ts'
+import { getBackend, providerEnv } from './store.ts'
+import { spawnEnv } from './runner.ts'
+import { noteSubscription } from './account.ts'
+import { loadSdk } from './sdk.ts'
 import { guardArgs, settled } from './mcp-probe.ts'
 import { MACHINE } from './platform.ts'
 import { openCommandList } from './commands/list.ts'
 import type { SDKControlInitializeResponse } from '@anthropic-ai/claude-agent-sdk'
-import type { Command } from './commands/contract.ts'
+import type { Shortcut } from './commands/contract.ts'
 
-export type { Command } from './commands/contract.ts'
-export { isBuiltinCommand, isImmediateCommand, splitCommand, waitsInQueue } from './commands/words.ts'
+export type { Shortcut as Command } from './commands/contract.ts'
+export { isBuiltinShortcut as isBuiltinCommand, isImmediateCommand, splitCommand, waitsInQueue } from './commands/words.ts'
 
 const piece = openCommandList({
-  findClaude: () => findClaude(),
+  findClaude: () => locateClaude(),
   machine: MACHINE,
-  loadSdk: () => claudeSdk(),
+  loadSdk: () => loadSdk(),
   guardArgs: (folder) => guardArgs(folder),
-  processEnv: () => childEnv(providerEnv(getProvider(null))) as Record<string, string>,
+  processEnv: () => spawnEnv(providerEnv(getBackend(null))) as Record<string, string>,
   serversSettled: (q, ms) => settled(q, ms),
-  notePlan: (plan) => notePlan(plan),
+  notePlan: (plan) => noteSubscription(plan),
   log: (...parts) => log(...parts),
 })
 
-export function listCommands(folder: string): Promise<Command[]> {
+export function listShortcuts(folder: string): Promise<Shortcut[]> {
   return piece.listCommands(folder)
 }
 
-export function refreshCommands(folder: string): Promise<Command[]> {
+export function refreshShortcuts(folder: string): Promise<Shortcut[]> {
   return piece.refreshCommands(folder)
 }
 
-export function onClaudeInit(listener: (init: SDKControlInitializeResponse) => void): void {
+export function whenClaudeReady(listener: (init: SDKControlInitializeResponse) => void): void {
   piece.onClaudeInit(listener)
 }

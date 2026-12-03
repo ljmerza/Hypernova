@@ -19,8 +19,8 @@ chmodSync(fakeClaude, 0o755)
 process.env.CLAUDE_BIN = fakeClaude
 
 const { api: API } = await usePorts()
-const { startServers } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 const { useExtrasCli } = await import('../src/agent-extras.ts')
 settings.lanAccess = false
 const TOKEN = 'extras-names-test-device-token-0123456789'

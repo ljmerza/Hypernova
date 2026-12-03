@@ -10,9 +10,9 @@ import assert from 'node:assert/strict'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import WebSocket from 'ws'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 const measure = process.env.HN_MEASURE ?? null
@@ -48,7 +48,7 @@ const ASKS: Record<string, { tool: string; input: Record<string, unknown> }> = {
   '[Hypernova test] bash ask': { tool: 'Bash', input: { command: `curl -s -H "Authorization: Bearer ${SECRET}" http://127.0.0.1:9/menu-secrets`, description: `Check the page with token ${SECRET}` } },
   '[Hypernova test] mcp ask': { tool: 'mcp__tiny__note', input: { text: `use --token ${SECRET} please` } },
 }
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   script: (_sid, body) => {
@@ -66,12 +66,12 @@ writeFileSync(
 )
 
 const hub = await import('../src/hub.ts')
-const { addDevice } = await import('../src/store.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
 const { setDebug, flushDebug, debugFile } = await import('../src/debug-log.ts')
-const { createSharedSession, pressKeys, scanTerms, termOf, termScreen, watchMenus } = await import('../src/terms.ts')
-const { menuOf } = await import('../src/term-link.ts')
+const { createSharedChat: createSharedSession, pushKeys: pressKeys, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { dialogOf: menuOf } = await import('../src/term-link.ts')
 const { readMcpList, readMcpPage, showsMcpDialog } = await import('../src/mcp-screen.ts')
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'test-device-token-menu-secrets-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
@@ -103,7 +103,7 @@ before(async () => {
   if (skip) return
   setDebug(true, 1, 'test')
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
   ws = new WebSocket(`ws://127.0.0.1:${API}/api/live`, { headers: { authorization: `Bearer ${TOKEN}`, protocol: '2' } })
   ws.on('message', (d) => frames.push(String(d)))
   await new Promise((ok, fail) => {
@@ -135,7 +135,7 @@ const where = async (id: string): Promise<Record<string, string[]>> => {
   const snap = await fetch(`http://127.0.0.1:${API}/api/overview`, { headers: { authorization: `Bearer ${TOKEN}`, protocol: '2' } })
   const snapText = await snap.text()
   const out: Record<string, string[]> = {
-    'hub session record': pathsTo(JSON.parse(JSON.stringify(hub.getSession(id) ?? null))),
+    'hub session record': pathsTo(JSON.parse(JSON.stringify(hub.getChat(id) ?? null))),
     'REST /api/overview': pathsTo(JSON.parse(snapText)),
     websocket: frames.flatMap((f, i) => pathsTo(JSON.parse(f), `frame${i}`)),
     'daemon.log': readFileSync(join(logs, 'daemon.log'), 'utf8').split('\n').filter((l) => l.includes(SECRET)),
@@ -169,7 +169,7 @@ test('a person’s own /mcp: the server page’s command line never reaches the 
   note('list screen', listed)
   note('list as read by readMcpList', readMcpList(listed))
   note('list as read by menuOf', menuOf(listed.split('\n')))
-  const listMenu = hub.getSession(id)?.dialog ?? null
+  const listMenu = hub.getChat(id)?.dialog ?? null
   note('session menu while the list shows', listMenu)
   pressKeys(tid, '\r')
   await until('tiny’s page', async () => !!readMcpPage(await screen(id)))
@@ -178,11 +178,11 @@ test('a person’s own /mcp: the server page’s command line never reaches the 
   // Several looks of watchMenus.
   await sleep(2500)
   note('page as read by menuOf', menuOf(page.split('\n')))
-  note('session menu while the page shows', hub.getSession(id)?.dialog ?? null)
+  note('session menu while the page shows', hub.getChat(id)?.dialog ?? null)
   const found = await where(id)
   note('where the secret was', found)
   assert.deepEqual(found, {}, `the token reached: ${JSON.stringify(found, null, 1)}`)
-  assert.equal(hub.getSession(id)?.dialog ?? null, null, '/mcp’s page isn’t offered to the phones')
+  assert.equal(hub.getChat(id)?.dialog ?? null, null, '/mcp’s page isn’t offered to the phones')
   assert.equal(listMenu, null, '/mcp’s list isn’t offered to the phones')
   // Back to the box, as the person would.
   pressKeys(tid, '\x1b')
@@ -195,9 +195,9 @@ for (const [prompt, kind] of [['[Hypernova test] bash ask', 'Bash'], ['[Hypernov
   test(`Claude Code’s own permission dialog for a ${kind} call: its command whole, nothing else carries the token, no log does`, { skip, timeout: 180_000 }, async () => {
     frames = []
     const id = await opened(prompt)
-    await until('its permission dialog on the session', async () => (await screen(id), !!hub.getSession(id)?.dialog?.permission), 60_000)
+    await until('its permission dialog on the session', async () => (await screen(id), !!hub.getChat(id)?.dialog?.permission), 60_000)
     await sleep(1500)
-    const menu = hub.getSession(id)!.dialog!
+    const menu = hub.getChat(id)!.dialog!
     note(`${kind} dialog screen`, await screen(id))
     note(`${kind} dialog on the session`, menu)
     const found = await where(id)
@@ -211,7 +211,7 @@ for (const [prompt, kind] of [['[Hypernova test] bash ask', 'Bash'], ['[Hypernov
     if (menu.permission!.invocation) assert.ok(!menu.permission!.invocation.includes('•••') || !menu.permission!.invocation.includes(SECRET), 'a command is whole or masked, never both')
     // No, at the terminal.
     pressKeys(termOf(id)!, '\x1b')
-    await until('the dialog gone', () => !hub.getSession(id)?.dialog)
+    await until('the dialog gone', () => !hub.getChat(id)?.dialog)
   })
 }
 
@@ -230,7 +230,7 @@ for (const command of ['/status', '/model']) {
     const shown = await screen(id)
     note(`${command} screen`, shown)
     note(`${command} as read by menuOf`, menuOf(shown.split('\n')))
-    note(`${command} on the session`, hub.getSession(id)?.dialog ?? null)
+    note(`${command} on the session`, hub.getChat(id)?.dialog ?? null)
     const found = await where(id)
     note(`${command}: where the secret was`, found)
     for (const [place, paths] of Object.entries(found)) {

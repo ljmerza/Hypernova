@@ -2,7 +2,7 @@
 import { describe, test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { openSending, type Sending, type Typed } from '../../src/http/send.ts'
+import { openSending, type Sending, type KeysSent } from '../../src/http/send.ts'
 import { makeStand, noSleep, type Stand } from './send-host.ts'
 import { openDoor, type Door } from './send-http.ts'
 
@@ -108,7 +108,7 @@ describe('change 4: refusals’ fields', () => {
     assert.equal('pending' in r.body.refusal, false)
   })
 
-  const typingCases: { typed: Typed; obstacle: string; words: string; more: Record<string, unknown> }[] = [
+  const typingCases: { typed: KeysSent; obstacle: string; words: string; more: Record<string, unknown> }[] = [
     { typed: { ok: false, reason: 'no_input' }, obstacle: 'dialog_open', words: 'Claude is showing something in the terminal (a question or a menu). Answer it first, then change the KIND.', more: {} },
     { typed: { ok: false, reason: 'busy_input', text: 'left here' }, obstacle: 'unsent_text', words: 'There’s unsent text in this session’s terminal on the Mac. Send or clear it there first.', more: { unsentText: 'left here' } },
     { typed: { ok: false, reason: 'busy_input' }, obstacle: 'unsent_text', words: 'There’s unsent text in this session’s terminal on the Mac. Send or clear it there first.', more: {} },

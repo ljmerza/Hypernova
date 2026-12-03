@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Entry } from '../../../src/resume/contract.ts'
+import type { Stoppage } from '../../../src/resume/contract.ts'
 import { addSession, block, entry, HOUR, makeHost, MIN, OTHER, open, rec, SEC, SUB, T0 } from './helpers.ts'
 
-function stored(t: Parameters<typeof makeHost>[0], es: Entry[]) {
+function stored(t: Parameters<typeof makeHost>[0], es: Stoppage[]) {
   const h = makeHost(t, { stored: es })
   const tr = open(h)
   return { h, tr }

@@ -3,10 +3,10 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { openRegistry } from '../../../src/hub/registry/registry.ts'
-import { makeFake, entry, type Fake } from './helpers.ts'
+import { makeFake, entry, type Double } from './helpers.ts'
 import type { JobDeath, JobSeen } from '../../../src/hub/registry/contract.ts'
 
-let fakes: Fake[] = []
+let fakes: Double[] = []
 const fake = (...a: Parameters<typeof makeFake>) => {
   const f = makeFake(...a)
   fakes.push(f)

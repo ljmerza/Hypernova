@@ -67,7 +67,7 @@ const GF_LOG = new Uint8Array(256)
   for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255]
 }
 
-function gfMul(a: number, b: number): number {
+function fieldTimes(a: number, b: number): number {
   if (a === 0 || b === 0) return 0
   return GF_EXP[GF_LOG[a] + GF_LOG[b]]
 }
@@ -80,7 +80,7 @@ function rsGenerator(n: number): number[] {
     const next = new Array<number>(poly.length + 1).fill(0)
     for (let j = 0; j < poly.length; j++) {
       next[j] ^= poly[j] // times x
-      next[j + 1] ^= gfMul(poly[j], root) // times alpha^i (minus = plus in GF(2^k))
+      next[j + 1] ^= fieldTimes(poly[j], root) // times alpha^i (minus = plus in GF(2^k))
     }
     poly = next
   }
@@ -90,7 +90,7 @@ function rsGenerator(n: number): number[] {
 const generatorCache = new Map<number, number[]>()
 
 /** The n EC codewords for a block: remainder of data(x) * x^n divided by the generator. */
-function rsRemainder(data: readonly number[], n: number): number[] {
+function eccBytes(data: readonly number[], n: number): number[] {
   let gen = generatorCache.get(n)
   if (!gen) {
     gen = rsGenerator(n)
@@ -101,7 +101,7 @@ function rsRemainder(data: readonly number[], n: number): number[] {
     const factor = byte ^ rem[0]
     rem.shift()
     rem.push(0)
-    for (let k = 0; k < n; k++) rem[k] ^= gfMul(gen[k + 1], factor)
+    for (let k = 0; k < n; k++) rem[k] ^= fieldTimes(gen[k + 1], factor)
   }
   return rem
 }
@@ -245,7 +245,7 @@ function versionInfo(version: number): VersionInfo {
   return info
 }
 
-function dataCodewords(version: number, level: QrLevel): number {
+function payloadBytes(version: number, level: QrLevel): number {
   const ec = EC_PER_BLOCK[level][version - 1] * BLOCK_COUNT[level][version - 1]
   return versionInfo(version).totalCodewords - ec
 }
@@ -297,7 +297,7 @@ function interleave(data: number[], version: number, level: QrLevel): number[] {
     dataBlocks.push(data.slice(at, at + len))
     at += len
   }
-  const ecBlocks = dataBlocks.map((d) => rsRemainder(d, ecLen))
+  const ecBlocks = dataBlocks.map((d) => eccBytes(d, ecLen))
   const out: number[] = []
   for (const group of [dataBlocks, ecBlocks]) {
     const width = Math.max(...group.map((b) => b.length))
@@ -311,7 +311,7 @@ function interleave(data: number[], version: number, level: QrLevel): number[] {
 // ---------------------------------------------------------------------------
 // Masks and penalty.
 
-const MASKS: ReadonlyArray<(y: number, x: number) => boolean> = [
+const QR_PATTERNS: ReadonlyArray<(y: number, x: number) => boolean> = [
   (y, x) => (y + x) % 2 === 0,
   (y) => y % 2 === 0,
   (_y, x) => x % 3 === 0,
@@ -371,7 +371,7 @@ function penalty(dark: readonly boolean[][]): number {
 export function qrVersionFor(byteCount: number, level: QrLevel): number | null {
   for (let v = MIN_VERSION; v <= MAX_VERSION; v++) {
     const needed = 4 + lengthBits(v) + 8 * byteCount
-    if (needed <= dataCodewords(v, level) * 8) return v
+    if (needed <= payloadBytes(v, level) * 8) return v
   }
   return null
 }
@@ -387,7 +387,7 @@ export function makeQrCode(text: string, level: QrLevel = 'M'): QrCode {
   if (version === null) {
     throw new Error(`text too long for a QR code at level ${level}: ${bytes.length} bytes`)
   }
-  const capacity = dataCodewords(version, level)
+  const capacity = payloadBytes(version, level)
   const codewords = interleave(dataStream(bytes, version, capacity), version, level)
 
   const base = buildSkeleton(version)
@@ -399,9 +399,9 @@ export function makeQrCode(text: string, level: QrLevel = 'M'): QrCode {
   })
 
   let best: { mask: number; dark: boolean[][]; score: number } | null = null
-  for (let mask = 0; mask < MASKS.length; mask++) {
+  for (let mask = 0; mask < QR_PATTERNS.length; mask++) {
     const g: Grid = { size: base.size, dark: base.dark.map((r) => r.slice()), reserved: base.reserved }
-    for (const [x, y] of cells) if (MASKS[mask](y, x)) g.dark[y][x] = !g.dark[y][x]
+    for (const [x, y] of cells) if (QR_PATTERNS[mask](y, x)) g.dark[y][x] = !g.dark[y][x]
     drawFormat(g, qrFormatBits(level, mask))
     const score = penalty(g.dark)
     if (best === null || score < best.score) best = { mask, dark: g.dark, score }

@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 
 export type BoxAt = { top: number; bottom: number; above: string[]; below: string[] }
-export type Row = { length: number; getCell(x: number): { getChars(): string; isDim(): number; isInverse(): number } | undefined }
+export type BufferLine = { length: number; getCell(x: number): { getChars(): string; isDim(): number; isInverse(): number } | undefined }
 
-export type MenuOption = { label: string; detail: string | null; current: boolean }
+export type DialogChoice = { label: string; detail: string | null; current: boolean }
 export type Steps = { labels: string[]; answered: boolean[] }
 export type Permission = { tool: string | null; command: string | null; question: string; why: unknown | null }
-export type Menu = {
-  id: string; title: string | null; body: string[]; options: MenuOption[]; cursor: number; more: boolean; cancel: boolean
+export type Dialog = {
+  id: string; title: string | null; body: string[]; options: DialogChoice[]; cursor: number; more: boolean; cancel: boolean
   alt: { enter: string; key: string; label: string } | null
   permission: Permission | null; steps: Steps | null
 }
@@ -20,20 +20,20 @@ function str(x: unknown): string {
   return typeof x === 'string' ? x : x == null ? '' : String(x)
 }
 
-const RULE = /^ *─{8}/
+const DIVIDER = /^ *─{8}/
 const HEAVY_RULE = /^ *▔{8}/
 const PROMPT_MARK = /^\s*[❯>!]/
 const DASHED = /^\s*[╌┄]{8,}\s*$/
 const FRAMED = /^\s*[╭╰│┌└]/
 
-function isRule(line: string): boolean { return RULE.test(line) }
+function isRule(line: string): boolean { return DIVIDER.test(line) }
 function isHeavyRule(line: string): boolean { return HEAVY_RULE.test(line) }
 function isBlank(line: string): boolean { return line.trim() === '' }
 
 // ---------------------------------------------------------------------------
 // findBox / boxWords
 
-export function findBox(lines: string[]): BoxAt | null {
+export function locateBox(lines: string[]): BoxAt | null {
   if (!Array.isArray(lines)) return null
   const L = lines.map(str)
   for (let j = L.length - 1; j >= 1; j--) {
@@ -68,7 +68,7 @@ export function boxWords(lines: string[], at: { top: number; bottom: number }): 
 // ---------------------------------------------------------------------------
 // typedFromRow
 
-export function typedFromRow(row: Row): string {
+export function typedFromRow(row: BufferLine): string {
   if (!row || typeof row.getCell !== 'function') return ''
   const n = Number(row.length) || 0
   let out = ''
@@ -84,7 +84,7 @@ export function typedFromRow(row: Row): string {
   return out
 }
 
-function nextNonBlankIsDim(row: Row, x: number): boolean {
+function nextNonBlankIsDim(row: BufferLine, x: number): boolean {
   for (let y = x + 1; ; y++) {
     const c = row.getCell(y)
     if (c === undefined || c === null) return false
@@ -154,7 +154,7 @@ export function readSpinner(above: string[]): { seconds: number | null; tokens: 
   return null
 }
 
-const MODES: [string, 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermissions'][] = [
+const PERMISSION_LEVELS: [string, 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermissions'][] = [
   ['manual mode on', 'default'],
   ['accept edits on', 'acceptEdits'],
   ['plan mode on', 'plan'],
@@ -165,14 +165,14 @@ const MODES: [string, 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermi
 export function readMode(below: string[]): 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermissions' | null {
   if (!Array.isArray(below)) return null
   const text = below.map(str).join('\n').toLowerCase()
-  for (const [phrase, mode] of MODES) if (text.includes(phrase)) return mode
+  for (const [phrase, mode] of PERMISSION_LEVELS) if (text.includes(phrase)) return mode
   return null
 }
 
 // ---------------------------------------------------------------------------
 // readMenu
 
-type Entry = { i: number; text: string; last: string; cont: string[] }
+type MenuLine = { i: number; text: string; last: string; cont: string[] }
 
 const CURSOR_LINE = /^(\s*)❯ +\S/
 const MORE_LINE = /^\s*(?:…\s*\+\d+|[↓↑]?\s*\d+ more\b)/
@@ -265,10 +265,10 @@ function readAlt(footer: string): { enter: string; key: string; label: string } 
   return { enter: enter.label, key: other.key, label: other.label }
 }
 
-export function readMenu(lines: string[], explain?: (paragraphs: string[]) => unknown): Menu | null {
+export function readMenu(lines: string[], explain?: (paragraphs: string[]) => unknown): Dialog | null {
   if (!Array.isArray(lines)) return null
   const L = lines.map(str)
-  if (findBox(L)) return null
+  if (locateBox(L)) return null
 
   // 1. The cursor line.
   let c = -1
@@ -309,7 +309,7 @@ export function readMenu(lines: string[], explain?: (paragraphs: string[]) => un
   }
 
   // Reading the options.
-  const entries: Entry[] = []
+  const entries: MenuLine[] = []
   let end = a
   let more = false
   let i = a
@@ -379,7 +379,7 @@ export function readMenu(lines: string[], explain?: (paragraphs: string[]) => un
   }
 
   // Options as data.
-  const options: MenuOption[] = entries.map(e => {
+  const options: DialogChoice[] = entries.map(e => {
     let text = e.text.replace(/^\d+[.)]\s+/, '')
     let current = false
     const cur = /(^|\s+)[✔✓](?=\s|$)/
@@ -437,7 +437,7 @@ export function readMenu(lines: string[], explain?: (paragraphs: string[]) => un
 export function signingIn(lines: string[]): boolean {
   if (!Array.isArray(lines)) return false
   const L = lines.map(str)
-  if (findBox(L)) return false
+  if (locateBox(L)) return false
   const menu = readMenu(L)
   if (menu && menu.permission) return false
   for (let i = L.length - 1; i >= 0; i--) {

@@ -9,11 +9,11 @@ import { DOWNLOAD_LIMIT, FileRefusal, openFiles, type Files } from '../../src/fi
 import type { SendInfo } from '../../src/files/contract.ts'
 import { link, makeHost, put, type StandIn } from './host.ts'
 
-type Job = { info: SendInfo; download: boolean; name?: string }
+type Served = { info: SendInfo; download: boolean; name?: string }
 
 /** A small server: each request sends the job the test set, and reports a refusal as JSON. */
 async function serve(f: Files) {
-  let job: Job | null = null
+  let job: Served | null = null
   const refusals: FileRefusal[] = []
   const server = http.createServer(async (req, res) => {
     try {
@@ -31,7 +31,7 @@ async function serve(f: Files) {
   return {
     port,
     refusals,
-    set(next: Job) {
+    set(next: Served) {
       job = next
     },
     async get(headers: Record<string, string> = {}, method = 'GET') {

@@ -1,7 +1,7 @@
 // Part 2: summaries, workflows, the tool event and results.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { ToolEv } from '../../../src/normalize/contract.ts'
+import type { ToolPost } from '../../../src/normalize/contract.ts'
 import { makeReader, J, KEEP_DEFAULT } from './ports.ts'
 
 const { r } = makeReader()
@@ -187,7 +187,7 @@ test('makeToolEvent: keys in order', () => {
   assert.equal(r.startsAgents('Bash'), false)
 })
 
-const tool = (name: string, input: Record<string, unknown> = {}, at = 1000): ToolEv => r.makeToolEvent('tu', name, input, at)
+const tool = (name: string, input: Record<string, unknown> = {}, at = 1000): ToolPost => r.makeToolEvent('tu', name, input, at)
 
 test('recordResult: launched in the background', () => {
   const ev = tool('Agent', { description: 'd' })

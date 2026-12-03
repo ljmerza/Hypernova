@@ -8,9 +8,9 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const scratch = scratchDir('hn-signin-')
 for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_E2E)/.test(k)) delete process.env[k]
 for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'SSH_CONNECTION']) delete process.env[k]
@@ -31,10 +31,10 @@ const { api: API } = await usePorts()
 
 const account = await import('../src/account.ts')
 const { countNotAccepted } = await import('../src/account/signin-reading.ts')
-const { addDevice } = await import('../src/store.ts')
-const { pressKeys, scanTerms, termScreen } = await import('../src/terms.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
+const { pushKeys: pressKeys, scanTtys: scanTerms, ttyScreen: termScreen } = await import('../src/terms.ts')
 const { TERMS } = await import('../src/term-link.ts')
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'test-device-token-signin-e2e-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
@@ -61,7 +61,7 @@ before(() => {
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
-  account.cancelLogin()
+  account.cancelSignin()
   await sleep(300)
   // Only what this test started: its sign-in holders, by the pids their own files name.
   for (const t of signInTerms()) {
@@ -76,7 +76,7 @@ after(async () => {
 for (const method of ['subscription', 'console'] as const) {
   test(`${method}: the phone's sign-in reaches the address and the code prompt`, { skip, timeout: 90_000 }, async () => {
     // A case that failed before its own cancel leaves its sign-in running; the next one starts its own.
-    account.cancelLogin()
+    account.cancelSignin()
     const r0 = await call('POST', '/api/identity/verify')
     assert.equal(r0.json.identity.condition, 'signed_out', 'the throwaway home is signed out')
     const earlier = new Set(signInTerms().map((t) => t.id))
@@ -88,13 +88,13 @@ for (const method of ['subscription', 'console'] as const) {
     let screen: { text: string; cols: number } | null = null
     while (Date.now() - t0 < 20_000) {
       await sleep(400)
-      const a = account.getAccount()
+      const a = account.getIdentity()
       states.push(`${Date.now() - t0}ms ${a.signinFlow?.condition ?? 'none'} ${a.signinFlow?.trouble ?? ''}`)
       id ??= signInTerms().find((t) => !earlier.has(t.id))?.id ?? null
       if (id) screen = (await termScreen(id)) ?? screen
       if (a.signinFlow?.condition !== 'launching') break
     }
-    const a = account.getAccount()
+    const a = account.getIdentity()
     assert.equal(a.signinFlow?.condition, 'code_awaited', `${states.join('\n')}\n${screen?.text ?? 'no screen'}`)
     assert.ok(id && screen)
     if (dump) {
@@ -140,8 +140,8 @@ for (const method of ['subscription', 'console'] as const) {
     // The daemon reads either as the prompt turning a line away and waiting for another, with no answer.
     assert.equal(countNotAccepted(screen.text), 1)
     assert.equal(account.afterCode(screen.text), null)
-    assert.deepEqual([account.getAccount().signinFlow?.condition, account.getAccount().signinFlow?.link], ['code_awaited', a.signinFlow!.link])
-    account.cancelLogin()
+    assert.deepEqual([account.getIdentity().signinFlow?.condition, account.getIdentity().signinFlow?.link], ['code_awaited', a.signinFlow!.link])
+    account.cancelSignin()
     await sleep(500)
   })
 }

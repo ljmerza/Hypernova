@@ -1,5 +1,5 @@
 // Reading a Workflow call's script: its name and its phases.
-import type { WorkflowPhase } from './contract.ts'
+import type { PipelineStage } from './contract.ts'
 import { isObj } from './text.ts'
 
 /** A string literal starting at `i` (a quote): its value and the index after it, or null. */
@@ -98,7 +98,7 @@ function objectEnd(s: string, from: number, to: number): number {
   return to
 }
 
-export function phasesOfWorkflow(script: unknown): WorkflowPhase[] {
+export function phasesOfWorkflow(script: unknown): PipelineStage[] {
   if (typeof script !== 'string') return []
   const s = script.slice(0, 20000)
   let bodyStart = -1
@@ -112,7 +112,7 @@ export function phasesOfWorkflow(script: unknown): WorkflowPhase[] {
     break
   }
   if (bodyStart < 0) return []
-  const out: WorkflowPhase[] = []
+  const out: PipelineStage[] = []
   for (const k of keys(s, 'title', bodyStart, bodyEnd)) {
     if (out.length >= 20) break
     const lit = literalAt(s, k.value)

@@ -4,10 +4,10 @@
  */
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { contextWindow, modelInfo } from './prices.ts'
+import { contextSize, llmInfo } from './prices.ts'
 import { TranscriptFile, type TokenCounts } from './transcript.ts'
 import { LearnedWindows, lessonOf, MAX_PASS_READS, MAX_STATUS_FILE, PASS_EVERY_MS } from './windows.ts'
-import type { ContextFigure, ContextQuery, SessionRef, SessionTokens, SessionUsage, UsageHost } from './contract.ts'
+import type { ContextFigure, ContextQuery, SessionRef, ChatTokens, ChatSpend, UsageHost } from './contract.ts'
 
 export type * from './contract.ts'
 
@@ -20,17 +20,17 @@ const STATUS_MAX_BYTES = MAX_STATUS_FILE
 /** Sessions remembered; the least recently asked about is forgotten first. */
 const MAX_SESSIONS = 512
 
-type StatusLine = { model: string | null; name: string | null; window: number | null; cost: number | null; mtimeMs: number }
+type StatusBar = { model: string | null; name: string | null; window: number | null; cost: number | null; mtimeMs: number }
 type StatusCache = { dev: number; ino: number; size: number; mtimeMs: number; parsed: unknown }
 
-type SessionState = {
+type SpendState = {
   mainPath: string
   main: TranscriptFile
   agents: Map<string, TranscriptFile>
 }
 
 export type SessionUsageApi = {
-  sessionUsage(rec: SessionRef): SessionUsage
+  sessionUsage(rec: SessionRef): ChatSpend
   contextOf(q: ContextQuery): ContextFigure
 }
 
@@ -75,7 +75,7 @@ function agentPaths(folder: string): string[] {
 }
 
 export function openSessionUsage(host: UsageHost): SessionUsageApi {
-  const sessions = new Map<string, SessionState>()
+  const sessions = new Map<string, SpendState>()
   /** Parsed status line files of asked sessions, by session id (least recently asked dropped first). */
   const statusCache = new Map<string, StatusCache>()
   const learned = new LearnedWindows(host.windowsFile)
@@ -84,7 +84,7 @@ export function openSessionUsage(host: UsageHost): SessionUsageApi {
   /** What the folder pass last read of each status line file (by name), so unchanged files aren't read again. */
   const passSeen = new Map<string, { size: number; mtimeMs: number }>()
 
-  function stateFor(rec: SessionRef): SessionState {
+  function stateFor(rec: SessionRef): SpendState {
     let s = sessions.get(rec.id)
     if (s && s.mainPath === rec.transcriptPath) {
       sessions.delete(rec.id) // re-inserted: most recently asked last
@@ -168,7 +168,7 @@ export function openSessionUsage(host: UsageHost): SessionUsageApi {
   }
 
   /** The status line of session `id`, from its file: fresh (within 6 hours) and naming that session. */
-  function statusLine(id: string, c: StatusCache | null): StatusLine | null {
+  function statusLine(id: string, c: StatusCache | null): StatusBar | null {
     if (!c || Date.now() - c.mtimeMs > STATUS_MAX_AGE_MS) return null
     const o = c.parsed
     if (!isObject(o) || o.session_id !== id) return null
@@ -186,7 +186,7 @@ export function openSessionUsage(host: UsageHost): SessionUsageApi {
   }
 
   /** Whether the status line is of the same model as the transcript's. */
-  function sameModel(status: StatusLine | null, model: string | null): boolean {
+  function sameModel(status: StatusBar | null, model: string | null): boolean {
     return status !== null && status.model !== null && model !== null && status.model.replace(/\[1m\]$/i, '') === model
   }
 
@@ -199,7 +199,7 @@ export function openSessionUsage(host: UsageHost): SessionUsageApi {
   }
 
   /** The window rule: the session's own status line, else a learned window at least `used`, else the table. */
-  function figure(status: StatusLine | null, model: string | null, used: number, asked: string | null): ContextFigure {
+  function figure(status: StatusBar | null, model: string | null, used: number, asked: string | null): ContextFigure {
     let window: number
     let exact = false
     if (sameModel(status, model) && status!.window !== null) {
@@ -207,7 +207,7 @@ export function openSessionUsage(host: UsageHost): SessionUsageApi {
       exact = true
     } else {
       const l = learnedWindow(model, asked)
-      window = l !== null && l >= used ? l : contextWindow(model, used, asked)
+      window = l !== null && l >= used ? l : contextSize(model, used, asked)
     }
     return { window, pct: Math.min(100, Math.round((used / window) * 100)), exact }
   }
@@ -218,7 +218,7 @@ export function openSessionUsage(host: UsageHost): SessionUsageApi {
     return figure(statusLine(q.id, own), q.model, used, q.asked)
   }
 
-  function sessionUsage(rec: SessionRef): SessionUsage {
+  function sessionUsage(rec: SessionRef): ChatSpend {
     const s = stateFor(rec)
     const mainExists = s.main.update()
 
@@ -247,7 +247,7 @@ export function openSessionUsage(host: UsageHost): SessionUsageApi {
       unpriced += f.unpriced
       updatedAt = Math.max(updatedAt, f.mtimeMs)
     }
-    const units: SessionTokens = {
+    const units: ChatTokens = {
       promptUnits: counts.input,
       replyUnits: counts.output,
       reusedUnits: counts.cacheRead,
@@ -259,13 +259,13 @@ export function openSessionUsage(host: UsageHost): SessionUsageApi {
     const same = sameModel(status, model)
 
     const used = s.main.used
-    let windowTokens: SessionUsage['windowTokens'] = null
+    let windowTokens: ChatSpend['windowTokens'] = null
     if (used !== null) {
       const f = figure(status, model, used, rec.model)
       windowTokens = { consumed: used, bucket: f.window, percentUsed: f.pct, precise: f.exact }
     }
 
-    const modelName = (same && status!.name !== null ? status!.name : null) ?? modelInfo(model)?.name ?? null
+    const modelName = (same && status!.name !== null ? status!.name : null) ?? llmInfo(model)?.name ?? null
 
     const subscription = host.isSubscription(rec.providerId)
     let costUsd: number | null = null

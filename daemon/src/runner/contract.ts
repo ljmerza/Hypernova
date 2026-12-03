@@ -1,9 +1,9 @@
 // Types only: the contract between the server (the host) and the session runner.
 
 /** One of the server's session events. The server owns their full shapes; this piece reads only what's named. */
-export type Ev = { id: string; kind: string; ts: number; [k: string]: unknown }
+export type Post = { id: string; kind: string; ts: number; [k: string]: unknown }
 /** A session's event list and index, owned by the server; this piece may add to both (streaming text). */
-export type Parsed = { events: Ev[]; byId: Map<string, Ev> }
+export type Parsed = { events: Post[]; byId: Map<string, Post> }
 /** The server's live record of a session; fields change under you (read them when you need them). */
 export type LiveSession = { transcriptPath: string; model?: string | null; permissionMode?: string | null; activity?: string | null; costUsd?: number | null }
 export type Managed = {
@@ -12,11 +12,11 @@ export type Managed = {
   context?: string; effort?: string | null; approvedMcpOnly?: boolean
 }
 export type Provider = { id: string; kind: 'anthropic' | 'openrouter' | 'custom'; removed?: boolean; [k: string]: unknown }
-export type QueueEntry = { id: string; content: string; at: number; clientId: string | null; [k: string]: unknown }
-export type Blocker = { kind: string | null; tone: 'warn' | 'error'; text: string; [k: string]: unknown }
+export type UpcomingEntry = { id: string; content: string; at: number; clientId: string | null; [k: string]: unknown }
+export type Obstacle = { kind: string | null; tone: 'warn' | 'error'; text: string; [k: string]: unknown }
 export type ApiErrorFacts = { error: string; text?: string; status?: number | null; rateLimitInfo?: unknown; builtIn: boolean; at: number }
-export type Window = { pct: number; resetsAt: number }
-export type Answer = { decision: 'allow' | 'deny' | 'always' | 'session' | 'timeout' | 'terminal' | string; message?: string; answers?: Record<string, string>; always?: unknown }
+export type Bucket = { pct: number; resetsAt: number }
+export type Ruling = { decision: 'allow' | 'deny' | 'always' | 'session' | 'timeout' | 'terminal' | string; message?: string; answers?: Record<string, string>; always?: unknown }
 export type Ask = {
   sessionId: string; kind: 'tool' | 'question' | 'plan'; toolName: string; summary: string; input: Record<string, unknown>
   reason: string | null; canAlways: boolean; alwaysRules: string[]; alwaysScope: unknown; why: unknown
@@ -78,14 +78,14 @@ export type RunnerHost = {
   upsertSession(id: string, patch: Record<string, unknown>): void
   setState(id: string, state: 'starting' | 'idle' | 'working' | 'error', activity?: string | null): void
   ensureParsed(s: LiveSession): Parsed
-  putEvent(id: string, ev: Ev): void
+  putEvent(id: string, ev: Post): void
   emitEvent(id: string, eventId: string): void
   notice(id: string, text: string, tone: 'info' | 'warn' | 'error'): void
   seedFrom(id: string, parentId: string): void
-  blockSession(id: string, b: Blocker): void
+  blockSession(id: string, b: Obstacle): void
   setBlocked(id: string, b: { kind: string; text: string; resetsAt: number | null; autoResumeAt: number | null }, at: number): void
   sessionHealthy(id: string, at: number, model: string): void
-  offerUsage(five: Window | null, seven: Window | null, at: number): void
+  offerUsage(five: Bucket | null, seven: Bucket | null, at: number): void
   /** How full session `id`'s context is, as a whole percent from 0 to 100 (the window is the host's, from the model). */
   contextPct(id: string, model: string | null, used: number): number
   startTool(id: string, toolUseId: string, name: string, input: Record<string, unknown>): { summary: string }
@@ -95,20 +95,20 @@ export type RunnerHost = {
   // Reading what Claude Code says
   trimText(text: string | null | undefined, max: number): string | null
   promptTitle(prompt: string): string
-  userEvent(eventId: string, ts: number, prompt: string): Ev
+  userEvent(eventId: string, ts: number, prompt: string): Post
   typedCommand(text: string): unknown
-  queueView(entries: QueueEntry[]): unknown[]
-  unsentPrompts(entries: QueueEntry[]): unknown
+  queueView(entries: UpcomingEntry[]): unknown[]
+  unsentPrompts(entries: UpcomingEntry[]): unknown
   toolSummary(name: string, input: Record<string, unknown>): string
   feedAssistantBlock(p: Parsed, messageId: string, block: unknown, ts: number): void
-  applyToolResult(ev: Ev, block: unknown, toolUseResult: unknown, ts: number): void
-  resultLinks(ev: Ev, toolUseId: string, toolUseResult: unknown, ts: number, script: string | undefined, content: unknown): unknown[]
+  applyToolResult(ev: Post, block: unknown, toolUseResult: unknown, ts: number): void
+  resultLinks(ev: Post, toolUseId: string, toolUseResult: unknown, ts: number, script: string | undefined, content: unknown): unknown[]
   isLauncher(toolName: string): boolean
-  classifyApiError(facts: ApiErrorFacts): Blocker
+  classifyApiError(facts: ApiErrorFacts): Obstacle
   cleanText(text: string, max: number): string
   // Asking the person
   awayMessage: string
-  requestApproval(ask: Ask, toolUseId: string | null, signal: AbortSignal | undefined, away: 'never'): Promise<Answer>
+  requestApproval(ask: Ask, toolUseId: string | null, signal: AbortSignal | undefined, away: 'never'): Promise<Ruling>
   readsAttachment(toolName: string, input: Record<string, unknown>): boolean
   attachmentReadInput(id: string, input: Record<string, unknown>): Record<string, unknown> | null
   suggestedRules(suggestions: unknown): string[]
@@ -129,7 +129,7 @@ export type Runner = {
   createSession(opts: NewSession): string
   prepareFork(parentId: string, cwd: string, providerId: string, title?: string): string
   sendPrompt(id: string, text: string, forkFrom?: string, clientId?: string): boolean
-  takeQueued(id: string, queueId: string, behind: boolean): QueueEntry[] | null
+  takeQueued(id: string, queueId: string, behind: boolean): UpcomingEntry[] | null
   interrupt(id: string): Promise<void>
   setMode(id: string, mode: string): Promise<'now' | 'next_turn'>
   setEffort(id: string, effort: string): 'now' | 'next_turn'

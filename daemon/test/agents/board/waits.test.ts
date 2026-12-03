@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {
-  world, A1, A2, T0, SEC, MIN, HOUR, end, launch, writeJson, writeLines, appendLines, metaFile, agentFile, said, answered,
-  setTime, readTaskEnd, type World,
+  world, A1, A2, T0, SEC, MIN, HOUR, end, launch, storeJson, writeLines, appendLines, metaFile, workerTranscript, said, answered,
+  setTime, readTaskEnd, type Scene,
 } from './host.ts'
 
 function data(name: string): string {
@@ -16,7 +16,7 @@ const lastTime = (text: string): number => {
   return Date.parse(JSON.parse(lines.at(-1)!).timestamp)
 }
 
-const shell = (w: World, id: string) => w.host.shells.list('S1').find(s => s.ref === id)
+const shell = (w: Scene, id: string) => w.host.shells.list('S1').find(s => s.ref === id)
 
 test('the recorded case: an agent waiting on its sleep stays in_flight past 3 h and 13 h, then ends when woken', () => {
   const w = world()
@@ -32,8 +32,8 @@ test('the recorded case: an agent waiting on its sleep stays in_flight past 3 h 
     w.clock.now = firstTs
     const ev = launch(w, 'S1', id, 'toolu_NLcdGxtjUsVmzOWV', { label: 'Shell waiter', type: 'general-purpose' })
     fs.mkdirSync(w.sub('S1'), { recursive: true })
-    fs.writeFileSync(agentFile(w, 'S1', id), waiting)
-    setTime(agentFile(w, 'S1', id), lastWrite)
+    fs.writeFileSync(workerTranscript(w, 'S1', id), waiting)
+    setTime(workerTranscript(w, 'S1', id), lastWrite)
 
     w.clock.now = lastWrite + 50
     const stop0 = hooks.subagentStop[0]
@@ -64,8 +64,8 @@ test('the recorded case: an agent waiting on its sleep stays in_flight past 3 h 
     }
     assert.ok(!w.rec.logs.some(l => String(l[0]).includes('waited past its cap')))
 
-    fs.appendFileSync(agentFile(w, 'S1', id), woken)
-    setTime(agentFile(w, 'S1', id), w.clock.now)
+    fs.appendFileSync(workerTranscript(w, 'S1', id), woken)
+    setTime(workerTranscript(w, 'S1', id), w.clock.now)
     w.clock.now += SEC
     const stop1 = hooks.subagentStop[1]
     w.board.hookSubagentStop('S1', id, stop1.last_assistant_message, stop1.background_tasks)
@@ -83,8 +83,8 @@ function setupWith(lines: unknown[]) {
   const w = world()
   w.session('S1')
   const ev = launch(w, 'S1', A1, 'toolu_1', { label: 'Fix' })
-  writeJson(metaFile(w, 'S1', A1), { agentType: 'general-purpose', description: 'Fix', toolUseId: 'toolu_1' }, T0)
-  const file = agentFile(w, 'S1', A1)
+  storeJson(metaFile(w, 'S1', A1), { agentType: 'general-purpose', description: 'Fix', toolUseId: 'toolu_1' }, T0)
+  const file = workerTranscript(w, 'S1', A1)
   writeLines(file, [...lines, said({ ts: T0 + 4 * SEC, text: 'Waiting for it.', stop: 'end_turn' })], T0 + 5 * SEC)
   return { w, ev, file }
 }
@@ -104,8 +104,8 @@ test('an agent waiting on an agent of its own that still runs is not capped; onc
     w.session('S1')
     const child = launch(w, 'S1', A2, 'toolu_2', { label: 'Child' })
     launch(w, 'S1', A1, 'toolu_1', { label: 'Fix' })
-    writeJson(metaFile(w, 'S1', A1), { agentType: 'general-purpose', description: 'Fix', toolUseId: 'toolu_1' }, T0)
-    writeLines(agentFile(w, 'S1', A1), [
+    storeJson(metaFile(w, 'S1', A1), { agentType: 'general-purpose', description: 'Fix', toolUseId: 'toolu_1' }, T0)
+    writeLines(workerTranscript(w, 'S1', A1), [
       said({ ts: T0, tools: [{ id: 'c1', name: 'Agent', input: { prompt: 'x', run_in_background: true } }] }),
       answered({ ts: T0 + 100, toolUseId: 'c1', result: { status: 'async_launched', agentId: A2 } }),
       said({ ts: T0 + 4 * SEC, text: 'Waiting for it.', stop: 'end_turn' }),

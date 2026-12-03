@@ -3,10 +3,10 @@
 
 import type { Options, Query, SDKControlInitializeResponse, SlashCommand } from '@anthropic-ai/claude-agent-sdk'
 import { withQuietProcess } from '../sdk-query.ts'
-import type { Command, CommandList, CommandListHost, StatusError } from './contract.ts'
+import type { Shortcut, CommandList, CommandListHost, StatusError } from './contract.ts'
 import { isHiddenCommand, isTerminalCommand } from './words.ts'
 
-export type { Command, CommandList, CommandListHost, StatusError } from './contract.ts'
+export type { Shortcut as Command, CommandList, CommandListHost, StatusError } from './contract.ts'
 
 /** The most a whole ask may take. */
 const ASK_LIMIT_MS = 20_000
@@ -15,7 +15,7 @@ const SERVERS_WAIT_MS = 3_000
 /** How long an ask waits for the account answer (the plan). */
 const ACCOUNT_WAIT_MS = 3_000
 /** A cached list younger than this is answered without asking. */
-const FRESH_MS = 5 * 60_000
+const STALE_AFTER_MS = 5 * 60_000
 
 const ASK_FAILED = 'Couldn’t get the commands from Claude Code. Try again in a moment.'
 
@@ -109,7 +109,7 @@ function originOf(name: string, builtin: boolean, servers: Servers): Origin | un
 }
 
 /** Rules 7 and 8: one entry of Claude Code's answer as a phone receives it, or null when left out. */
-function toCommand(entry: unknown, servers: Servers): Command | null {
+function toCommand(entry: unknown, servers: Servers): Shortcut | null {
   if (!isRecord(entry) || typeof entry.name !== 'string') return null
   const name = entry.name
   const builtin = entry.builtin === true
@@ -117,7 +117,7 @@ function toCommand(entry: unknown, servers: Servers): Command | null {
   if (name.startsWith('__')) return null
   if (builtin && isHiddenCommand(name)) return null
   if (RETIRED.test(description)) return null
-  const command: Command = {
+  const command: Shortcut = {
     handle: name,
     about: description,
     argHint: trimmed(entry.argumentHint),
@@ -147,8 +147,8 @@ async function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined
 }
 
 export function openCommandList(host: CommandListHost): CommandList {
-  const cache = new Map<string, { list: Command[]; at: number }>()
-  const asks = new Map<string, Promise<Command[]>>()
+  const cache = new Map<string, { list: Shortcut[]; at: number }>()
+  const asks = new Map<string, Promise<Shortcut[]>>()
   const listeners: Array<(init: SDKControlInitializeResponse) => void> = []
   const now = (): number => (host.now ? host.now() : Date.now())
 
@@ -208,7 +208,7 @@ export function openCommandList(host: CommandListHost): CommandList {
     }
   }
 
-  async function ask(folder: string): Promise<Command[]> {
+  async function ask(folder: string): Promise<Shortcut[]> {
     // Rule 1: no Claude Code, nothing else happens.
     const program = host.findClaude()
     if (program === null || program === undefined) {
@@ -228,7 +228,7 @@ export function openCommandList(host: CommandListHost): CommandList {
       pathToClaudeCodeExecutable: program,
     }
 
-    let finished: Command[] | null = null
+    let finished: Shortcut[] | null = null
     try {
       return await withQuietProcess(
         options,
@@ -238,7 +238,7 @@ export function openCommandList(host: CommandListHost): CommandList {
           const first = Array.isArray(init?.commands) ? [...init.commands] : []
           const { entries, servers } = await withMcpPrompts(q, first)
           const connected = connectedServers(servers)
-          const list: Command[] = []
+          const list: Shortcut[] = []
           for (const entry of entries) {
             const command = toCommand(entry, connected)
             if (command !== null) list.push(command)
@@ -260,7 +260,7 @@ export function openCommandList(host: CommandListHost): CommandList {
     }
   }
 
-  function refreshCommands(folder: string): Promise<Command[]> {
+  function refreshCommands(folder: string): Promise<Shortcut[]> {
     const running = asks.get(folder)
     if (running) return running
     const asking = ask(folder)
@@ -272,10 +272,10 @@ export function openCommandList(host: CommandListHost): CommandList {
     return asking
   }
 
-  async function listCommands(folder: string): Promise<Command[]> {
+  async function listCommands(folder: string): Promise<Shortcut[]> {
     const cached = cache.get(folder)
     if (cached === undefined) return refreshCommands(folder)
-    if (now() - cached.at >= FRESH_MS) {
+    if (now() - cached.at >= STALE_AFTER_MS) {
       // Stale: answer the older list at once and refresh in the background, swallowing a failure.
       refreshCommands(folder).catch(() => {})
     }

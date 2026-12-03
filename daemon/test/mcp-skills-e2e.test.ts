@@ -17,9 +17,9 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { clearAgentEnv, findClaude, scratchDir, throwawayEnv } from './helpers/e2e.ts'
+import { clearAgentEnv, locateClaude, scratchDir, throwawayEnv } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : 'Claude Code isn’t installed here'
 const scratch = scratchDir('hn-mcpskills-e2e-')
 clearAgentEnv()
@@ -28,7 +28,7 @@ const proj = join(scratch, 'proj')
 for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj', 'work']) mkdirSync(join(scratch, d), { recursive: true })
 throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
 
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake'), token: 'sk-fake' })
 
 // The stand-in, started once per server with that server's own word: with "skills" it answers server/discover with
@@ -84,8 +84,8 @@ writeFileSync(
   }),
 )
 
-const { refreshCommands } = await import('../src/commands.ts')
-const { claudeSdk } = await import('../src/sdk.ts')
+const { refreshShortcuts: refreshCommands } = await import('../src/commands.ts')
+const { loadSdk: claudeSdk } = await import('../src/sdk.ts')
 
 after(async () => {
   await fake.close()
@@ -93,7 +93,7 @@ after(async () => {
 })
 
 /** The binary's version as [major, minor, patch], asked in the throwaway home. */
-function versionOf(program: string): number[] {
+function semverOf(program: string): number[] {
   const said = execFileSync(program, ['--version'], { encoding: 'utf8', timeout: 30_000, env: process.env })
   const m = /(\d+)\.(\d+)\.(\d+)/.exec(said)
   assert.ok(m, `a version in ${JSON.stringify(said)}`)
@@ -126,7 +126,7 @@ async function send(text: string): Promise<string[]> {
 }
 
 test('MCP servers’ prompts: listed as the real Claude Code lists them, named for their server, and run when sent as picked', { skip, timeout: 180_000 }, async () => {
-  const newForm = atLeast(versionOf(realClaude!), [2, 1, 334])
+  const newForm = atLeast(semverOf(realClaude!), [2, 1, 334])
   const list = await refreshCommands(proj)
   const handles = JSON.stringify(list.map((c) => c.handle))
 

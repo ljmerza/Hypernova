@@ -5,8 +5,8 @@ import type {
   AccountFacts,
   Block,
   BlockKind,
-  Entry,
-  LimitNotice,
+  Stoppage,
+  CapAlert,
   ResumeHost,
   ResumeView,
   SessionFacts,
@@ -20,7 +20,7 @@ export type ResumeTracker = {
   start(): void
   onBlockChange(sessionId: string, block: Block | null, at: number): void
   onReply(sessionId: string, at: number): void
-  onNotice(sessionId: string, notice: LimitNotice, at: number): void
+  onNotice(sessionId: string, notice: CapAlert, at: number): void
   blockForClients(session: SessionFacts): ClientBlock | null
   check(): Promise<void>
   setAutoContinue(sessionId: string, on: boolean, term?: TerminalPort): Promise<void>
@@ -156,9 +156,9 @@ function refuse(status: number, code: keyof typeof WIRE.code, words: string, ext
 }
 
 /** The account in the meanings the rules use (today's words), read from the host's new names. */
-type Account = { state: string; since: number | null; limit: { resetsAt: number | null; usingCredits: boolean } | null }
+type IdentityNow = { state: string; since: number | null; limit: { resetsAt: number | null; usingCredits: boolean } | null }
 
-function readAccount(host: ResumeHost): Account {
+function readIdentity(host: ResumeHost): IdentityNow {
   // Typed as AccountFacts, but a host may still hand over anything at run time: every field is checked.
   let a: AccountFacts | null | undefined
   try {
@@ -195,15 +195,15 @@ export const WORDS = {
 // ---- Times (exact) ----
 const SECOND = 1000
 const MINUTE = 60 * SECOND
-const HOUR = 60 * MINUTE
+const SIXTY_MINUTES = 60 * MINUTE
 export const TIMES = {
-  farAhead: 24 * HOUR,
+  farAhead: 24 * SIXTY_MINUTES,
   subSpreadMin: 30 * SECOND,
   subSpreadRange: 60 * SECOND,
   providerSpreadMin: 5 * SECOND,
   providerSpreadRange: 15 * SECOND,
   tooLate: 30 * MINUTE,
-  keep: 12 * HOUR,
+  keep: 12 * SIXTY_MINUTES,
   noticeWindow: 5 * SECOND,
   noticeTimerExtra: 50,
   againWithin: 15 * MINUTE,
@@ -251,7 +251,7 @@ function num(x: unknown): number {
 }
 
 export function openResumeTracker(host: ResumeHost): ResumeTracker {
-  const records = new Map<string, Entry>()
+  const records = new Map<string, Stoppage>()
   const switching = new Set<string>()
   let started = false
   let looking = false
@@ -264,7 +264,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     if (Array.isArray(stored)) {
       for (const el of stored) {
         if (el && typeof el === 'object' && !Array.isArray(el) && typeof (el as { sid?: unknown }).sid === 'string') {
-          const rec = { ...(el as Entry) }
+          const rec = { ...(el as Stoppage) }
           records.delete(rec.sid)
           records.set(rec.sid, rec)
         }
@@ -306,7 +306,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     if (!looking) planTimers(false)
   }
 
-  const put = (rec: Entry): void => {
+  const put = (rec: Stoppage): void => {
     records.delete(rec.sid)
     records.set(rec.sid, rec)
     changed(rec.sid)
@@ -319,7 +319,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     changed(sid)
   }
 
-  const isCurrent = (rec: Entry): boolean => records.get(rec.sid) === rec
+  const isCurrent = (rec: Stoppage): boolean => records.get(rec.sid) === rec
 
   const isSub = (providerId: string): boolean => {
     try {
@@ -348,7 +348,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
 
   const deliverable = (s: SessionFacts): boolean => hasSharedTerm(s) || host.isSdkSession(s.id) || s.state === 'ended'
 
-  const currentReset = (rec: Entry): number | null => {
+  const currentReset = (rec: Stoppage): number | null => {
     if (!isSub(rec.providerId)) {
       const t = host.providerTrouble(rec.providerId)
       if (t && t.state === 'limited') return t.resetsAt ?? rec.resetsAt ?? null
@@ -375,13 +375,13 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     return false
   }
 
-  const isAgain = (earlier: Entry | undefined, blockAt: number, now: number): boolean => {
+  const isAgain = (earlier: Stoppage | undefined, blockAt: number, now: number): boolean => {
     if (!earlier || earlier.state !== 'fired' || earlier.firedAt == null) return false
     return blockAt >= earlier.firedAt - TIMES.againSlack && now - earlier.firedAt < TIMES.againWithin
   }
 
   /** The daemon's schedule (mutates). */
-  const daemonSchedule = (rec: Entry, now: number): void => {
+  const daemonSchedule = (rec: Stoppage, now: number): void => {
     rec.by = 'hypernova'
     const reset = currentReset(rec)
     if (reset == null) {
@@ -399,14 +399,14 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     }
   }
 
-  const madeReady = (rec: Entry, why: WhyWord | null, now: number): void => {
+  const madeReady = (rec: Stoppage, why: WhyWord | null, now: number): void => {
     rec.state = 'ready'
     rec.at = now
     rec.why = why
     if (rec.liftedAt == null) rec.liftedAt = now
   }
 
-  const lift = (rec: Entry, now: number): void => {
+  const lift = (rec: Stoppage, now: number): void => {
     rec.liftedAt = now
     if (rec.state !== 'armed') {
       rec.state = 'ready'
@@ -418,7 +418,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
   }
 
   // ---- The view ----
-  const viewOf = (rec: Entry, s: SessionFacts, now: number): ResumeView | null => {
+  const viewOf = (rec: Stoppage, s: SessionFacts, now: number): ResumeView | null => {
     if (rec.state !== 'armed' && rec.state !== 'off' && rec.state !== 'ready') return null
     if (rec.by === 'claude' && !rec.noticed && now - num(rec.createdAt) < TIMES.noticeWindow) return null
     const canCancel = rec.state === 'armed' && (rec.by === 'hypernova' || hasSharedTerm(s))
@@ -469,7 +469,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
   }
 
   // ---- New records ----
-  const baseRecord = (s: SessionFacts, block: Block, at: number, now: number): Entry => ({
+  const baseRecord = (s: SessionFacts, block: Block, at: number, now: number): Stoppage => ({
     sid: s.id,
     providerId: s.providerId,
     since: at,
@@ -488,7 +488,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     liftedAt: null,
   })
 
-  const newRecord = (s: SessionFacts, block: Block, at: number, rearms: number, now: number): Entry | null => {
+  const newRecord = (s: SessionFacts, block: Block, at: number, rearms: number, now: number): Stoppage | null => {
     const rec = baseRecord(s, block, at, now)
     rec.rearms = rearms
     if (isSub(s.providerId)) {
@@ -544,7 +544,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     return rec
   }
 
-  const loginRecord = (s: SessionFacts, block: Block, at: number, earlier: Entry | undefined, now: number): Entry => {
+  const loginRecord = (s: SessionFacts, block: Block, at: number, earlier: Stoppage | undefined, now: number): Stoppage => {
     const rec = baseRecord(s, block, at, now)
     rec.kind = 'logged_out'
     rec.resetsAt = null
@@ -569,7 +569,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
 
   // ---- The sign-in pass ----
   const signInPass = (now: number): void => {
-    const acct = readAccount(host)
+    const acct = readIdentity(host)
     if (acct.state !== 'ok' && acct.state !== 'limited') return
     const underLimit = acct.state === 'limited' && !(acct.limit && acct.limit.usingCredits)
     const list = [...records.values()]
@@ -607,10 +607,10 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
   }
 
   // ---- Carrying on ----
-  const carryOn = async (rec: Entry, s: SessionFacts, now: number): Promise<void> => {
+  const carryOn = async (rec: Stoppage, s: SessionFacts, now: number): Promise<void> => {
     const sid = rec.sid
     if (rec.login === true) {
-      const acct = readAccount(host)
+      const acct = readIdentity(host)
       const ok = acct.state === 'ok' || (acct.state === 'limited' && !!acct.limit && acct.limit.usingCredits)
       if (!ok) {
         rec.state = 'hidden'
@@ -639,7 +639,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     }
     const sub = isSub(rec.providerId)
     if (sub) {
-      const acct = readAccount(host)
+      const acct = readIdentity(host)
       const reset = acct.limit?.resetsAt ?? null
       if (acct.state === 'limited' && acct.limit && !acct.limit.usingCredits && reset != null && reset - now > TIMES.subStillLimited) {
         rec.at = reset + spread(true)
@@ -699,7 +699,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
   }
 
   // ---- One record in a look ----
-  const lookAt = async (rec: Entry, now: number): Promise<void> => {
+  const lookAt = async (rec: Stoppage, now: number): Promise<void> => {
     const sid = rec.sid
     const s = host.session(sid)
     if (!s) {
@@ -804,7 +804,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
 
       if (block.kind === 'logged_out') {
         if (rec && rec.login === true && rec.since === at && rec.state !== 'fired') return
-        const acct = readAccount(host)
+        const acct = readIdentity(host)
         const make =
           isSub(s.providerId) && acct.state === 'logged_out' && (acct.since == null || at >= acct.since - TIMES.olderBy)
         if (make) {
@@ -853,7 +853,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
       if (rec && at > num(rec.since)) remove(sessionId)
     },
 
-    onNotice(sessionId: string, notice: LimitNotice, at: number): void {
+    onNotice(sessionId: string, notice: CapAlert, at: number): void {
       const now = host.now()
       const rec = records.get(sessionId)
       if (!rec) {
@@ -862,7 +862,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
         const s = host.session(sessionId)
         if (!s || s.state === 'working') return
         if (latestMessageAfter(sessionId, at)) return
-        const made: Entry = {
+        const made: Stoppage = {
           sid: sessionId,
           providerId: s.providerId,
           since: at,

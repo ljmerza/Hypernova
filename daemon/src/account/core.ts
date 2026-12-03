@@ -2,8 +2,8 @@
 
 import { execFile } from 'node:child_process'
 import type {
-  AccountHandle, AccountHost, AccountReason, AccountState, AccountView, Blocked, Blocker, BackendsMessage, IdentityMessage,
-  KeptAccount, Limit, LimitNotice, Method, ProviderState, ProviderStatus, SignInPlace, SignInWay, SignInWhere, StatusResult, Timing,
+  AccountHandle, AccountHost, IdentityReason, IdentityState, AccountView, HoldUp, Obstacle, BackendsMessage, IdentityMessage,
+  KeptAccount, Cap, CapAlert, Method, BackendState, BackendStatus, SignInPlace, SignInWay, SignInWhere, StatusResult, Timing,
 } from './contract.ts'
 import {
   answerBelowPrompt, betterAddress, countNotAccepted, findSignInPage, isNewSignIn, isRefusedAnswer, pageState, parseStatusOutput,
@@ -20,22 +20,22 @@ export const DEFAULT_TIMING: Timing = {
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
-const HOUR = 60 * MINUTE
-const LIMIT_UNKNOWN_RESET_MS = 6 * HOUR
+const SIXTY_MINUTES = 60 * MINUTE
+const LIMIT_UNKNOWN_RESET_MS = 6 * SIXTY_MINUTES
 const OLD_NEWS_MS = 30 * MINUTE
 const SAME_RESET_MS = 120 * SECOND
 const REPLY_WRITE_GAP_MS = 60 * SECOND
 const NOTICE_SLACK_MS = 60 * SECOND
 const LOGIN_CHECK_MS = 10 * MINUTE
-const PROVIDER_LIMIT_MS = 3 * HOUR
-const PROVIDER_DOWN_MS = 10 * MINUTE
+const BACKEND_CAP_MS = 3 * SIXTY_MINUTES
+const BACKEND_DOWN_MS = 10 * MINUTE
 const PROVIDER_FRESH_MS = 30 * MINUTE
 const STATUS_TIMEOUT_MS = 10 * SECOND
 const STATUS_MAX_BUFFER = 1024 * 1024
-const MAX_RESTARTS = 3
+const RESTART_BUDGET = 3
 const MAX_CODE = 2048
 
-const STATES: readonly AccountState[] = ['ok', 'limited', 'no_credit', 'logged_out', 'no_subscription', 'on_hold', 'unknown']
+const CONDITIONS: readonly IdentityState[] = ['ok', 'limited', 'no_credit', 'logged_out', 'no_subscription', 'on_hold', 'unknown']
 
 const MSG_CODE_AGAIN = 'That code didn’t work. Copy it again from the sign-in page.'
 const MSG_STARTED_OVER = 'That code didn’t work, so the sign-in started over. Open the sign-in page again and copy the new code.'
@@ -52,16 +52,16 @@ const MSG_REFUSED_AGAIN = 'That code didn’t work either. Start the sign-in aga
 const MSG_SIGNED_IN_BUT = 'Signed in, but Claude still can’t use this account.'
 
 // The account as this piece keeps it, in memory and in the file: today's names and words (Change 5).
-type Account = KeptAccount
-type Episode = { state: AccountState; reason: AccountReason | null; limit: Limit; text: string | null; since: number | null; sessionId: string | null }
-type KeptProvider = { state: ProviderState; text: string; since: number; until?: number | null; resetsAt?: number | null; budget?: boolean }
+type IdentityNow = KeptAccount
+type Spell = { state: IdentityState; reason: IdentityReason | null; limit: Cap; text: string | null; since: number | null; sessionId: string | null }
+type KeptProvider = { state: BackendState; text: string; since: number; until?: number | null; resetsAt?: number | null; budget?: boolean }
 type StateFile = {
-  account: Account
+  account: IdentityNow
   okAt: number
   replyAt: number
   clearedAt: number
   byCheck: boolean
-  under: Episode | null
+  under: Spell | null
   providers: Record<string, KeptProvider>
 }
 
@@ -107,15 +107,15 @@ function finiteOr0(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0
 }
 
-function isState(v: unknown): v is AccountState {
-  return typeof v === 'string' && (STATES as readonly string[]).includes(v)
+function isState(v: unknown): v is IdentityState {
+  return typeof v === 'string' && (CONDITIONS as readonly string[]).includes(v)
 }
 
-function defaultAccount(): Account {
+function defaultAccount(): IdentityNow {
   return { state: 'ok', providerId: 'anthropic', plan: null, limit: null, reason: null, text: null, since: null, sessionId: null, checkedAt: null, loginExpiresAt: null }
 }
 
-const ACCOUNT_KEYS = Object.keys(defaultAccount()) as (keyof Account)[]
+const ACCOUNT_KEYS = Object.keys(defaultAccount()) as (keyof IdentityNow)[]
 
 export function normalisePlan(v: unknown): string | null {
   if (typeof v !== 'string') return null
@@ -124,12 +124,12 @@ export function normalisePlan(v: unknown): string | null {
 }
 
 /** A limit is over when its reset is known and past, or unknown and more than 6 hours have passed since `since`. */
-function limitEnded(limit: Limit, since: number | null, now: number): boolean {
+function limitEnded(limit: Cap, since: number | null, now: number): boolean {
   if (limit.resetsAt != null) return limit.resetsAt <= now
   return since != null && now - since > LIMIT_UNKNOWN_RESET_MS
 }
 
-function sameEpisode(aState: AccountState, a: Limit | null, bState: AccountState, b: Limit | null): boolean {
+function sameSpell(aState: IdentityState, a: Cap | null, bState: IdentityState, b: Cap | null): boolean {
   if (aState !== bState) return false
   if (!a && !b) return true
   if (!a || !b) return false
@@ -143,21 +143,21 @@ function keptUntil(p: KeptProvider): number | null {
   return typeof p.until === 'number' && Number.isFinite(p.until) && p.until > 0 ? p.until : null
 }
 
-function providerUntil(state: ProviderState, at: number, resetsAt: number | null): number | null {
-  if (state === 'limited') return resetsAt ?? at + PROVIDER_LIMIT_MS
-  if (state === 'down') return at + PROVIDER_DOWN_MS
+function providerUntil(state: BackendState, at: number, resetsAt: number | null): number | null {
+  if (state === 'limited') return resetsAt ?? at + BACKEND_CAP_MS
+  if (state === 'down') return at + BACKEND_DOWN_MS
   return null
 }
 
 function providerEnd(p: KeptProvider): number | null {
   const until = keptUntil(p)
   if (until != null) return until
-  if (p.state === 'limited') return p.since + PROVIDER_LIMIT_MS
-  if (p.state === 'down') return p.since + PROVIDER_DOWN_MS
+  if (p.state === 'limited') return p.since + BACKEND_CAP_MS
+  if (p.state === 'down') return p.since + BACKEND_DOWN_MS
   return null
 }
 
-function errorCode(e: unknown): string {
+function errnoOf(e: unknown): string {
   if (isObject(e) && (typeof e.code === 'string' || typeof e.code === 'number')) return String(e.code)
   return 'unknown'
 }
@@ -176,10 +176,10 @@ function readFile(host: AccountHost): StateFile {
     for (const k of ACCOUNT_KEYS) if (k in f.account) merged[k] = f.account[k]
     merged.providerId = 'anthropic'
     merged.loginExpiresAt = positiveOrNull(merged.loginExpiresAt)
-    account = isState(merged.state) ? (merged as Account) : defaultAccount()
+    account = isState(merged.state) ? (merged as IdentityNow) : defaultAccount()
   }
 
-  const under = isObject(f.under) && f.under.limit && isState(f.under.state) ? (f.under as unknown as Episode) : null
+  const under = isObject(f.under) && f.under.limit && isState(f.under.state) ? (f.under as unknown as Spell) : null
 
   const providers: Record<string, KeptProvider> = {}
   if (isObject(f.providers)) {
@@ -201,12 +201,12 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
   const T: Timing = { ...DEFAULT_TIMING, ...timing }
   const kept = readFile(host)
 
-  let account: Account = kept.account
+  let account: IdentityNow = kept.account
   let okAt = kept.okAt
   let replyAt = kept.replyAt
   let clearedAt = kept.clearedAt
   let byCheck = kept.byCheck
-  let under: Episode | null = kept.under
+  let under: Spell | null = kept.under
   const providers: Record<string, KeptProvider> = kept.providers
 
   let signIn: SignIn | null = null
@@ -230,7 +230,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
   }
 
   /** The account record as the file keeps it: today's names and words, whatever clients see. */
-  function keptAccount(): Account {
+  function keptAccount(): IdentityNow {
     const a = account
     return {
       state: a.state,
@@ -259,7 +259,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
     try {
       host.writeJson(host.stateFile, file)
     } catch (e) {
-      host.log('account: could not write the state file', errorCode(e))
+      host.log('account: could not write the state file', errnoOf(e))
     }
   }
 
@@ -279,7 +279,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
     }
   }
 
-  function fillUsage(ep: { state: AccountState; limit: Limit | null }, observedAt: number): void {
+  function fillUsage(ep: { state: IdentityState; limit: Cap | null }, observedAt: number): void {
     const l = ep.limit
     if (ep.state !== 'limited' || !l || l.resetsAt == null || l.resetsAt <= now()) return
     if (l.window === 'five_hour' || l.window === 'seven_day') host.fillWindow(l.window, l.resetsAt, observedAt)
@@ -288,7 +288,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
   // ---- episodes ----
 
   function beginEpisode(
-    state: AccountState, reason: AccountReason | null, limit: Limit | null, text: string | null,
+    state: IdentityState, reason: IdentityReason | null, limit: Cap | null, text: string | null,
     sessionId: string | null, at: number, foundByCheck: boolean,
   ): void {
     if (state !== 'logged_out') {
@@ -334,7 +334,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
     host.broadcast(message)
   }
 
-  function setProvider(id: string, state: ProviderState, text: string, at: number, resetsAt: number | null = null, budget = false): void {
+  function setProvider(id: string, state: BackendState, text: string, at: number, resetsAt: number | null = null, budget = false): void {
     const until = providerUntil(state, at, resetsAt)
     const cur = providers[id]
     if (cur && cur.state === state) {
@@ -386,7 +386,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
           }
           const out = typeof stdout === 'string' ? stdout : ''
           const r = parseStatusOutput(out)
-          if (!r) host.log('account: status check failed', error ? errorCode(error) : 'unreadable')
+          if (!r) host.log('account: status check failed', error ? errnoOf(error) : 'unreadable')
           resolve(r ? { ...r, loginExpiresAt: readLoginExpiry(out) } : null)
         },
       )
@@ -404,7 +404,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
           const r = await runStatus()
           applyCheckResult(r, after)
         } catch (e) {
-          host.log('account: status check failed', errorCode(e))
+          host.log('account: status check failed', errnoOf(e))
         }
       } while (furtherRun)
     } finally {
@@ -424,7 +424,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
   }
 
   function requestCheck(afterSignIn: boolean): void {
-    check(afterSignIn).catch((e) => host.log('account: status check failed', errorCode(e)))
+    check(afterSignIn).catch((e) => host.log('account: status check failed', errnoOf(e)))
   }
 
   function applyCheckResult(r: StatusResult | null, afterSignIn: boolean, n: number = now()): void {
@@ -468,7 +468,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
     }
     signIn = s
     host.onTerminalExit(t.id, (code, text) => {
-      terminalEnded(s, code, text).catch((e) => host.log('sign-in: ending failed', errorCode(e)))
+      terminalEnded(s, code, text).catch((e) => host.log('sign-in: ending failed', errnoOf(e)))
     })
     if (restarts > 0) host.log('sign-in started again after a refused code:', t.id, where, method)
     else host.log('sign-in started:', t.id, where, method)
@@ -481,7 +481,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
       look(s).then(
         () => { if (signIn === s && !s.exited) watch(s) },
         (e) => {
-          host.log('sign-in: look failed', errorCode(e))
+          host.log('sign-in: look failed', errnoOf(e))
           if (signIn === s && !s.exited) watch(s)
         },
       )
@@ -545,9 +545,9 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
     if (s.where === 'mac' && !s.opened && (s.view.url || now() - s.startedAt > T.lateOpenMs)) {
       s.opened = true
       try {
-        Promise.resolve(host.openWindow(s.id)).catch((e) => host.log('sign-in: could not open the window', errorCode(e)))
+        Promise.resolve(host.openWindow(s.id)).catch((e) => host.log('sign-in: could not open the window', errnoOf(e)))
       } catch (e) {
-        host.log('sign-in: could not open the window', errorCode(e))
+        host.log('sign-in: could not open the window', errnoOf(e))
       }
     }
   }
@@ -598,12 +598,12 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
       return
     }
 
-    if (refused && s.restarts < MAX_RESTARTS) {
+    if (refused && s.restarts < RESTART_BUDGET) {
       try {
         startSignIn(s.where, s.method, s.again, s.restarts + 1)
         return
       } catch (e) {
-        host.log('sign-in: could not start again', errorCode(e))
+        host.log('sign-in: could not start again', errnoOf(e))
         s.view = { ...s.view, state: 'failed', url: null, error: MSG_DIDNT_FINISH }
         publish(false)
         return
@@ -727,7 +727,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
 
   // ---- what the host tells ----
 
-  function sawBlocker(b: Blocker, o: { at: number; sessionId: string | null; providerId: string }): void {
+  function sawBlocker(b: Obstacle, o: { at: number; sessionId: string | null; providerId: string }): void {
     const { at, sessionId, providerId } = o
     const n = now()
     if (!host.isBuiltIn(providerId)) {
@@ -747,7 +747,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
             under = { state: acc.state, reason: acc.reason, limit: { ...acc.limit }, text: b.text || null, since: at, sessionId }
             persist()
           }
-        } else if (sameEpisode(account.state, account.limit, acc.state, acc.limit)) {
+        } else if (sameSpell(account.state, account.limit, acc.state, acc.limit)) {
           if (account.limit && acc.limit) {
             const run = account.limit
             const resetsAt = run.resetsAt ?? acc.limit.resetsAt
@@ -795,7 +795,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
     if (now() - at < LOGIN_CHECK_MS) requestCheck(true)
   }
 
-  function sawLimitNotice(n: LimitNotice, at: number): void {
+  function sawLimitNotice(n: CapAlert, at: number): void {
     const l = account.limit
     if (!l || (account.state !== 'limited' && account.state !== 'no_credit') || account.since == null) return
     if (at < account.since - NOTICE_SLACK_MS) return
@@ -820,7 +820,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
     }
   }
 
-  function blockHolds(b: Blocked, providerId: string, at: number, n: number = now()): boolean {
+  function blockHolds(b: HoldUp, providerId: string, at: number, n: number = now()): boolean {
     if (b.kind === 'provider') return Object.hasOwn(providers, providerId) || host.isRemoved(providerId)
     const builtIn = host.isBuiltIn(providerId)
     if (builtIn) {
@@ -833,7 +833,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
     return account.state === b.kind && at > okAt
   }
 
-  function providerStatus(id: string): ProviderStatus | null {
+  function providerStatus(id: string): BackendStatus | null {
     if (!Object.hasOwn(providers, id)) return null
     const p = providers[id]
     return { state: p.state, text: p.text, since: p.since, resetsAt: p.resetsAt ?? null, budget: p.budget === true }

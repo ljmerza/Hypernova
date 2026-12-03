@@ -4,8 +4,8 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { after } from 'node:test'
-import type { AccountHost, Blocked, Method } from '../../src/account/contract.ts'
-import { makeFake, type Fake } from './fake-claude.ts'
+import type { AccountHost, HoldUp, Method } from '../../src/account/contract.ts'
+import { makeFake, type Double } from './fake-claude.ts'
 import { SANDBOX, freshDir, onCleanup } from './sandbox.ts'
 
 const REAL_CLAUDE = '/opt/claude'
@@ -41,7 +41,7 @@ after(() => {
 })
 
 export type HostOptions = {
-  fake?: Fake
+  fake?: Double
   fakeEnv?: Record<string, string>
   file?: unknown                 // initial contents of the state file (undefined: no file)
   rawFile?: string               // or raw text
@@ -107,7 +107,7 @@ export function makeHost(opts: HostOptions = {}) {
     fillWindow: (w, r, o) => rec('fillWindow', w, r, o),
     reviewBlocks: () => rec('reviewBlocks'),
     sessions: () => opts.sessions ?? [],
-    blockSession: (id: string, b: Blocked, at: number) => rec('blockSession', id, b, at),
+    blockSession: (id: string, b: HoldUp, at: number) => rec('blockSession', id, b, at),
     isBuiltIn: (id) => (opts.builtIn ? opts.builtIn(id) : id === 'anthropic'),
     isRemoved: (id) => (opts.removed ? opts.removed(id) : false),
     removedText: 'This provider was removed.',

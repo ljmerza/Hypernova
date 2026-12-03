@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openChanges, ChangeError } from '../../src/changes/changes.ts'
+import { openChanges, EditsError } from '../../src/changes/changes.ts'
 import { Sandbox, host, HEAD, recordedRepo } from './helpers.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -70,7 +70,7 @@ test('change 2: refusals carry the new error codes', async () => {
   const repo = recordedRepo(sb)
   const { diffOf } = openChanges(host)
   const codeOf = async (cwd: string, rel: string) => {
-    try { await diffOf(cwd, rel) } catch (e) { assert.ok(e instanceof ChangeError); return [e.status, e.code] }
+    try { await diffOf(cwd, rel) } catch (e) { assert.ok(e instanceof EditsError); return [e.status, e.code] }
     assert.fail('expected a refusal')
   }
   assert.deepEqual(await codeOf(sb.path('gone'), 'a.txt'), [404, 'folder_missing'])
@@ -89,7 +89,7 @@ test('change 3: each of the three refusals comes with its new code, status and s
   const repo = recordedRepo(sb)
   const { diffOf } = openChanges(host)
   const refusalOf = async (cwd: string, rel: string) => {
-    try { await diffOf(cwd, rel) } catch (e) { assert.ok(e instanceof ChangeError); return [e.status, e.code, e.message] }
+    try { await diffOf(cwd, rel) } catch (e) { assert.ok(e instanceof EditsError); return [e.status, e.code, e.message] }
     assert.fail('expected a refusal')
   }
   assert.deepEqual(await refusalOf(repo, '.env'),

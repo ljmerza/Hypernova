@@ -7,9 +7,9 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 clearAgentEnv()
 
@@ -25,8 +25,8 @@ mkdirSync(CWD, { recursive: true })
 mkdirSync(CLAUDE, { recursive: true })
 const SETTINGS = join(CLAUDE, 'settings.json')
 
-const { startFake } = await import('./fake-provider/server.ts')
-const { changeSetting, sha256 } = await import('../src/agent-settings-edit.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
+const { changeSetting, contentHash: sha256 } = await import('../src/agent-settings-edit.ts')
 const { CLAUDE_BUILTIN } = await import('../src/models.ts')
 
 /** The model of each main-loop request (the one with tools), in order. */

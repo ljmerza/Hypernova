@@ -3,7 +3,7 @@
 // can't let a secret or a conversation through by passing it along. Default-deny: a string that isn't
 // shaped like an id, a number or a one-word value becomes its size. No state of its own but the live
 // secrets it was told about; nothing here writes.
-import { maskSecrets } from './normalize.ts'
+import { hideSecrets } from './normalize.ts'
 import { maskText, secretName } from './mcp-view.ts'
 
 export const MASK = '•••'
@@ -13,7 +13,7 @@ const FLAGS_MAX = 240
 /** A field's name: a plain word, so a token or a sentence that lands there goes. */
 const FIELD = /^[a-z][A-Za-z]{0,23}$/
 /** Every event there is (debug-log.test.ts looks at the calls). Any other is its size, whatever it says. */
-export const EVENTS = new Set(
+export const LOG_WORDS = new Set(
   `on off extended resumed dropped daemon-start daemon-stop request error route open close in out refused dropped ok failed code-shown paired
    cert-issued new state removed received start exit codex-connected codex-disconnected run-begin step-start step-end run-end probe-start
    probe-end check download checksum-ok unpacked install-started uncaught unhandled-rejection`.split(/\s+/),
@@ -36,7 +36,7 @@ const PEM = /-----BEGIN [A-Z0-9 ]{1,40}-----[\s\S]*?(?:-----END [A-Z0-9 ]{1,40}-
 /** A header that's a credential whatever it holds, with an optional scheme before the value. */
 const HEADER = /\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token)(["']?\s{0,8}[:=]\s{0,8})(?:(?:Bearer|Basic|Token|Bot|Digest|OAuth|ApiKey)\s{1,8})?("[^"]*"|'[^']*'|\S+)/gi
 /** A value after a name that says it's a secret, however plain the value is ("PASSWORD=hunter"). A number isn't one ("tokens=12"). */
-const NAMED = /\b([\w.-]{0,40}(?:token|secret|password|passwd|passphrase|api[-_]?key|access[-_]?key|private[-_]?key|client[-_]?key|credential|pairing[-_]?code)[\w.-]{0,40})(["']?\s{0,8}[:=]\s{0,8})("[^"]*"|'[^']*'|[^\s,;&]+)/gi
+const SECRET_KEYWORDS = /\b([\w.-]{0,40}(?:token|secret|password|passwd|passphrase|api[-_]?key|access[-_]?key|private[-_]?key|client[-_]?key|credential|pairing[-_]?code)[\w.-]{0,40})(["']?\s{0,8}[:=]\s{0,8})("[^"]*"|'[^']*'|[^\s,;&]+)/gi
 /** Hypernova's own tokens, and any app link or URL: only its scheme and host are kept (a ticket and a pairing code live in the rest). */
 const FIRE = /\bhn[a-z]_[A-Za-z0-9]{8,}/g
 const URL_ANY = /\b([A-Za-z][A-Za-z0-9+.-]{1,20}:\/\/)(?:[^\s/?#'"<>@]*@)?([^\s/?#'"<>]*)[^\s'"<>)\]]*/g
@@ -50,11 +50,11 @@ export function scrubText(text: string): string {
   let out = text.replace(PEM, '[pem]')
   for (const v of live) if (out.includes(v)) out = out.split(v).join(MASK)
   out = out.replace(FIRE, MASK)
-  out = out.replace(URL_ANY, (_m, scheme: string, host: string) => `${scheme}${maskSecrets(host) === host ? host : MASK}/…`)
+  out = out.replace(URL_ANY, (_m, scheme: string, host: string) => `${scheme}${hideSecrets(host) === host ? host : MASK}/…`)
   out = out.replace(QUERY, `?${MASK}`)
   out = out.replace(HEADER, (_m, name: string, sep: string) => `${name}${sep}${MASK}`)
-  out = out.replace(NAMED, (m, name: string, sep: string, value: string) => (/^["']?[0-9][0-9,._]*["']?$/.test(value) ? m : `${name}${sep}${MASK}`))
-  return maskSecrets(maskText(out)).replace(PATH, '[path]')
+  out = out.replace(SECRET_KEYWORDS, (m, name: string, sep: string, value: string) => (/^["']?[0-9][0-9,._]*["']?$/.test(value) ? m : `${name}${sep}${MASK}`))
+  return hideSecrets(maskText(out)).replace(PATH, '[path]')
 }
 
 // ── Fields ───────────────────────────────────────────────────────────────
@@ -65,7 +65,7 @@ const SECRET_KEY = /token|secret|passw|passcode|pwd|cookie|authoriz|api.?key|pri
 const CONTENT_KEY = /prompt|text|reply|answer|message|msg|body|content|summary|args|argv|input|output|command|cmd|transcript|title|^name$|Name$|label|cwd|path|dir$|folder|file|project|url|host$|env|header|stdout|stderr|said|plan|question|screen/i
 /** An id: its first 8 characters are enough to find it in the everyday log, which cuts them the same. */
 const ID_KEY = /^(?:device|session|sid|run|term|job|step|id|fp|by)$/
-const PLAIN = /^[\w.:+%@-]+$/
+const SAFE_VALUE = /^[\w.:+%@-]+$/
 /** The fields that may hold a word of the daemon's own (a state, a reason, a program's name). In any other a string is only its size. */
 const WORD_KEYS = new Set(['method', 'via', 'kind', 'type', 'reason', 'state', 'from', 'to', 'origin', 'hook', 'tool', 'err', 'errno', 'syscall', 'signal', 'ip', 'proto', 'bin', 'sub', 'mode', 'tag', 'version', 'outcome', 'read', 'until', 'platform', 'client', 'agent'])
 
@@ -90,13 +90,13 @@ function fieldText(key: string, v: Field): string | null {
   if (CONTENT_KEY.test(key)) return `[${v.length} chars]`
   if (ID_KEY.test(key)) return /^[\w-]+$/.test(v) ? v.slice(0, 8) : `[${v.length} chars]`
   // One of the daemon's own words: one word, and not a key: nothing long and full of digits.
-  if (!WORD_KEYS.has(key) || v.length > VALUE_MAX || !PLAIN.test(v) || maskSecrets(v) !== v || (v.length >= 16 && /\d/.test(v) && /^[\w-]+$/.test(v))) return `[${v.length} chars]`
+  if (!WORD_KEYS.has(key) || v.length > VALUE_MAX || !SAFE_VALUE.test(v) || hideSecrets(v) !== v || (v.length >= 16 && /\d/.test(v) && /^[\w-]+$/.test(v))) return `[${v.length} chars]`
   return v
 }
 
 /** `<time> <tag> <event> k=v k=v`, scrubbed: the one way a line gets its shape. */
 export function formatLine(at: number, tag: string, event: string, fields?: Fields): string {
-  let line = `${new Date(at).toISOString()} ${tag} ${EVENTS.has(event) ? event : `[${event.length} chars]`}`
+  let line = `${new Date(at).toISOString()} ${tag} ${LOG_WORDS.has(event) ? event : `[${event.length} chars]`}`
   if (fields) {
     for (const k of Object.keys(fields)) {
       if (!FIELD.test(k)) continue
@@ -126,7 +126,7 @@ const ROUTE_WORDS = new Set(
    self settings-file share-link shortcuts show-window signin signout spend stopped-calls stores switch-on-off tidy tool-list
    tool-servers tracing trust try tty ttys upcoming upgrade uploads verify workers workspaces`.split(/\s+/),
 )
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const GUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * A path as a route: never its query, and of the rest only the route's own words and sessions' UUIDs, cut
@@ -136,7 +136,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function routeOf(path: string): string {
   const bare = path.split(/[?#]/, 1)[0]!
   if (bare.length > 400) return `[${bare.length} chars]`
-  const parts = bare.split('/').map((s) => (s === '' || ROUTE_WORDS.has(s) ? s : UUID.test(s) ? s.slice(0, 8) : ':x'))
+  const parts = bare.split('/').map((s) => (s === '' || ROUTE_WORDS.has(s) ? s : GUID_SHAPE.test(s) ? s.slice(0, 8) : ':x'))
   // Past a preview's token or a hook's secret the rest is theirs.
   const out: string[] = []
   for (const s of parts) {
@@ -258,7 +258,7 @@ export function bundleEverydayLine(line: string, words: ReadonlySet<string>): st
     const [, open = '', core = '', close = ''] = CORE.exec(token) ?? []
     let kept: string | null = null
     if (words.has(core.toLowerCase()) || NUMBERISH.test(core) || HEX8.test(core) || core === MASK || core === 'path' || /^\d+$/.test(core)) kept = `${open}${core}${close}`
-    else if (UUID.test(core)) kept = `${open}${core.slice(0, 8)}${close}`
+    else if (GUID_SHAPE.test(core)) kept = `${open}${core.slice(0, 8)}${close}`
     if (kept === null) {
       if (out[out.length - 1] !== '…') out.push('…')
     } else out.push(kept)

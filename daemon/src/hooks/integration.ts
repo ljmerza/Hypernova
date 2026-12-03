@@ -7,7 +7,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { timingSafeEqual } from 'node:crypto'
-import type { Integration, IntegrationHost, IntegrationStatus } from './contract.ts'
+import type { HookSetup, IntegrationHost, IntegrationStatus } from './contract.ts'
 import { errorWord, refusal } from './safe-log.ts'
 
 const REQUIRED: Record<string, number> = {
@@ -25,7 +25,7 @@ const OPTIONAL: Record<string, number> = { StopFailure: 10, SubagentStop: 10, Pe
 /** Neither required nor optional: named only while the installed Claude Code knows it (2.1.335 and later). */
 const INTERRUPT = 'Interrupt'
 const INTERRUPT_TIMEOUT = 10
-const TOOL_EVENTS = new Set(['PermissionRequest', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied'])
+const TOOL_HOOKS = new Set(['PermissionRequest', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied'])
 
 export const SETTINGS_REFUSAL =
   'Your ~/.claude/settings.json isn’t valid JSON right now, so Hypernova won’t touch it. Fix it (or ask Claude Code to) and try again.'
@@ -70,7 +70,7 @@ function realTarget(p: string): string {
   }
 }
 
-function modeOf(p: string, fallback: number): number {
+function permBits(p: string, fallback: number): number {
   try {
     return fs.statSync(p).mode & 0o7777
   } catch {
@@ -120,7 +120,7 @@ const INPUT_LINE = /^input=\$\(cat\)[ \t]*$/m
 
 type ShellBlock = { start: number; end: number; sep: number; created: boolean }
 
-export function openIntegration(host: IntegrationHost): Integration {
+export function openIntegration(host: IntegrationHost): HookSetup {
   const url = host.loopbackHookPrefix + host.hookSecret
   const statusDir = path.join(host.supportDir, 'statusline')
   const scriptPath = path.join(host.supportDir, 'bin', 'statusline.sh')
@@ -178,7 +178,7 @@ export function openIntegration(host: IntegrationHost): Integration {
 
   function writeSettings(settings: Json): void {
     const target = realTarget(host.settingsFile)
-    const mode = modeOf(target, 0o600)
+    const mode = permBits(target, 0o600)
     fs.mkdirSync(path.dirname(target), { recursive: true })
     host.writeJsonAtomic(target, settings, mode)
   }
@@ -209,7 +209,7 @@ export function openIntegration(host: IntegrationHost): Integration {
 
   function groupFor(event: string, timeout: number): Json {
     const hook = { type: 'http', url, timeout }
-    return TOOL_EVENTS.has(event) ? { matcher: '*', hooks: [hook] } : { hooks: [hook] }
+    return TOOL_HOOKS.has(event) ? { matcher: '*', hooks: [hook] } : { hooks: [hook] }
   }
 
   /** Removes our entries from an event's groups; groups we emptied go. Returns whether anything changed. */
@@ -296,7 +296,7 @@ export function openIntegration(host: IntegrationHost): Integration {
 
   function writeScriptBack(p: string, text: string): void {
     const target = realTarget(p)
-    host.writeTextAtomic(target, text, modeOf(target, 0o755))
+    host.writeTextAtomic(target, text, permBits(target, 0o755))
   }
 
   function installStatusLine(settings: Json): void {

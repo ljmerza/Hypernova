@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { afterEach, mock, test } from 'node:test'
 import { openBalances } from '../../src/providers/balance.ts'
-import type { BalanceHost, ProviderRecord, ProviderStatus } from '../../src/providers/contract.ts'
+import type { BalanceHost, BackendRecord, BackendStatus } from '../../src/providers/contract.ts'
 import {
-  assertClean, deferred, flush, guard, json, keyFor, logSink, namedError, providerUrl, secret, standInFetch, text,
-  type Answer, type Call,
+  assertClean, deferred, flush, guard, json, keyFor, logSink, namedError, backendUrl, secret, standInFetch, text,
+  type Canned, type Recorded,
 } from './helpers.ts'
 
 guard()
@@ -17,7 +17,7 @@ const KEY2 = keyFor('sk-or-bal-BBB', KEY_URL)
 const KEY3 = keyFor('sk-or-bal-CCC', 'https://or2.example.com/v1/key')
 const LABEL = secret('balance key label xyz')
 
-function orProvider(over: Partial<ProviderRecord> = {}): ProviderRecord {
+function orProvider(over: Partial<BackendRecord> = {}): BackendRecord {
   return { id: 'or', name: 'OpenRouter', kind: 'openrouter', baseUrl: BASE, apiKey: KEY, models: {}, builtIn: false, ...over }
 }
 
@@ -27,31 +27,31 @@ function keyBody(remaining: number | null, usedToday = 0.31): unknown {
 
 type Stand = {
   host: BalanceHost
-  providers: Map<string, ProviderRecord>
-  statuses: Map<string, ProviderStatus>
+  providers: Map<string, BackendRecord>
+  statuses: Map<string, BackendStatus>
   sessions: { state: string; providerId: string }[]
   fetch: ReturnType<typeof standInFetch>
   lines: string[]
   cleared: string[]
   refused: { id: string; text: string; at: number }[]
   published: number[]
-  setAnswer(a: (c: Call) => Answer | Promise<Answer>): void
+  setAnswer(a: (c: Recorded) => Canned | Promise<Canned>): void
 }
 
-function stand(list: ProviderRecord[] = [orProvider()]): Stand {
+function stand(list: BackendRecord[] = [orProvider()]): Stand {
   const providers = new Map(list.map(p => [p.id, p]))
-  const statuses = new Map<string, ProviderStatus>()
+  const statuses = new Map<string, BackendStatus>()
   const sessions: { state: string; providerId: string }[] = []
   const cleared: string[] = []
   const refused: { id: string; text: string; at: number }[] = []
   const published: number[] = []
-  let answer: (c: Call) => Answer | Promise<Answer> = () => () => json(200, keyBody(4.2))
+  let answer: (c: Recorded) => Canned | Promise<Canned> = () => () => json(200, keyBody(4.2))
   const fetch = standInFetch(c => answer(c))
   const sink = logSink()
   const host: BalanceHost = {
     findProvider: id => providers.get(id) ?? null,
     listProviders: () => [...providers.values()].map(p => ({ id: p.id })),
-    providerUrl,
+    providerUrl: backendUrl,
     listSessions: () => sessions,
     providerStatus: id => statuses.get(id) ?? null,
     clearProviderStatus: id => { cleared.push(id); statuses.delete(id) },
@@ -66,7 +66,7 @@ function stand(list: ProviderRecord[] = [orProvider()]): Stand {
   return { host, providers, statuses, sessions, fetch, lines: sink.lines, cleared, refused, published, setAnswer: a => { answer = a } }
 }
 
-function noCredit(since: number, budget: boolean): ProviderStatus {
+function noCredit(since: number, budget: boolean): BackendStatus {
   return { state: 'no_credit', text: 'out', since, resetsAt: null, budget }
 }
 
@@ -131,7 +131,7 @@ test('providers without a balance: null, nothing sent', async () => {
 
 test('two at once share one request', async () => {
   const s = stand()
-  const gate = deferred<Answer>()
+  const gate = deferred<Canned>()
   s.setAnswer(() => gate.promise)
   const b = openBalances(s.host)
   const p1 = b.checkBalance('or', false, 1)
@@ -165,7 +165,7 @@ test('failed reads keep the last numbers and their verifiedTime; each failure ro
   const s = stand()
   const b = openBalances(s.host)
   const good = await b.checkBalance('or', false, 0)
-  const rows: [Answer | (() => Answer), string, string | null][] = [
+  const rows: [Canned | (() => Canned), string, string | null][] = [
     [() => json(500, { error: LABEL }), 'no_route', 'balance check: provider or answered 500'],
     [() => json(403, {}), 'no_route', 'balance check: provider or answered 403'],
     [() => json(302, {}), 'no_route', 'balance check: provider or answered 302'],
@@ -178,7 +178,7 @@ test('failed reads keep the last numbers and their verifiedTime; each failure ro
   let t = 0
   for (const [answer, trouble, line] of rows) {
     s.lines.length = 0
-    s.setAnswer(() => answer as Answer)
+    s.setAnswer(() => answer as Canned)
     t += 60_000
     const r = await b.checkBalance('or', false, t)
     assert.deepEqual(r, { ...good!, trouble }, String(line))
@@ -200,7 +200,7 @@ test('no keyUrl (a bad address): failed no_route, nothing sent', async () => {
 
 test('a provider deleted meanwhile: nothing kept, null', async () => {
   const s = stand()
-  const gate = deferred<Answer>()
+  const gate = deferred<Canned>()
   s.setAnswer(() => gate.promise)
   const b = openBalances(s.host)
   const p = b.checkBalance('or', false, 1)
@@ -222,7 +222,7 @@ test('status: a bad key set before the read is cleared by a good read', async ()
 
 test('status: a read that started before the status was set clears nothing', async () => {
   const s = stand()
-  const gate = deferred<Answer>()
+  const gate = deferred<Canned>()
   s.setAnswer(() => gate.promise)
   const b = openBalances(s.host)
   const p = b.checkBalance('or', false, 1000)
@@ -232,7 +232,7 @@ test('status: a read that started before the status was set clears nothing', asy
   assert.deepEqual(s.cleared, [])
   // Same for budget credit.
   const s2 = stand()
-  const gate2 = deferred<Answer>()
+  const gate2 = deferred<Canned>()
   s2.setAnswer(() => gate2.promise)
   const b2 = openBalances(s2.host)
   const p2 = b2.checkBalance('or', false, 1000)
@@ -373,7 +373,7 @@ test('providerSaved: a new key is read at once and waited for; a gone provider i
   await b.checkBalance('or', false, Date.now())
   assert.equal(s.fetch.calls.length, 1)
   s.providers.set('or', orProvider({ apiKey: KEY2 }))
-  const gate = deferred<Answer>()
+  const gate = deferred<Canned>()
   s.setAnswer(() => gate.promise)
   let done = false
   const saved = b.providerSaved('or', true).then(() => { done = true })
@@ -401,7 +401,7 @@ test('providerSaved: a new key is read at once and waited for; a gone provider i
 
 test('providerSaved: a new key while an old read is under way gets its own read, not the old numbers', async () => {
   const s = stand()
-  const old = deferred<Answer>()
+  const old = deferred<Canned>()
   s.setAnswer(() => old.promise)
   const b = openBalances(s.host)
   const p = b.checkBalance('or', false, Date.now())

@@ -3,8 +3,8 @@
 // wire's. Pure tables and functions, no state, no I/O.
 
 import type {
-  AccountCause, AccountCondition, AccountReason, AccountState, AccountView, CapBucket, CapView, KeptAccount, Limit,
-  LimitWindow, LoginView, Method, SignInCondition, SignInPlace, SignInWay, SignInWhere,
+  AccountCause, AccountCondition, IdentityReason, IdentityState, AccountView, CapBucket, CapView, KeptAccount, Cap,
+  CapKind, LoginView, Method, SignInCondition, SignInPlace, SignInWay, SignInWhere,
 } from './contract.ts'
 
 /** Today's sign-in view, as this piece keeps it while a sign-in runs. */
@@ -12,18 +12,18 @@ export type SignInState = 'starting' | 'waiting_code' | 'finishing' | 'failed'
 export type KeptLogin = { state: SignInState; url: string | null; where: SignInWhere; method: Method; error: string | null }
 
 // `Record<Old, New>` over every old word: the type checker makes sure no word is left out.
-export const CONDITION: Record<AccountState, AccountCondition> = {
+export const CONDITION: Record<IdentityState, AccountCondition> = {
   ok: 'fine', limited: 'capped', no_credit: 'credit_out', logged_out: 'signed_out',
   no_subscription: 'plan_absent', on_hold: 'paused_now', unknown: 'unclear',
 }
 
-export const CAUSE: Record<AccountReason, AccountCause> = {
+export const CAUSE: Record<IdentityReason, AccountCause> = {
   expired: 'lapsed', revoked: 'withdrawn', not_logged_in: 'signed_out', rejected: 'turned_down',
   ended: 'over', trial_ended: 'trial_over', downgraded: 'lowered',
   org_disabled: 'org_blocked', out_of_credits: 'credit_spent', spend_cap: 'spend_limit', api_credit: 'prepaid_credit',
 }
 
-export const BUCKET: Record<LimitWindow, CapBucket> = {
+export const BUCKET: Record<CapKind, CapBucket> = {
   five_hour: 'short_window', seven_day: 'weekly_window', model: 'llm_window', credits: 'prepaid',
 }
 
@@ -47,7 +47,7 @@ function word<K extends string, V extends string>(table: Record<K, V>, w: K): V 
   return Object.hasOwn(table, w) ? table[w] : (w as unknown as V)
 }
 
-export function capView(l: Limit): CapView {
+export function capView(l: Cap): CapView {
   return {
     bucket: word(BUCKET, l.window),
     caption: l.label,

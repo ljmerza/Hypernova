@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as path from 'node:path'
 import {
-  world, A1, A2, RUN, T0, SEC, MIN, HOUR, end, agentLink, workflowLink, launch, writeJson, writeLines, metaFile, agentFile, said, setTime,
+  world, A1, A2, RUN, T0, SEC, MIN, HOUR, end, agentLink, workflowLink, launch, storeJson, writeLines, metaFile, workerTranscript, said, setTime,
 } from './host.ts'
 
 test('pollAgents chooses sessions: going, recent, ended long ago but with a workflow or a command running; skips the rest', () => {
@@ -11,7 +11,7 @@ test('pollAgents chooses sessions: going, recent, ended long ago but with a work
     const mk = (id: string, state: string, last: number) => {
       const s = w.session(id, state)
       s.lastActivityAt = last
-      writeJson(metaFile(w, id, A1), { description: `in ${id}` }, T0)
+      storeJson(metaFile(w, id, A1), { description: `in ${id}` }, T0)
       return s
     }
     w.clock.now = T0 + 2 * HOUR
@@ -36,7 +36,7 @@ test('pollAgents: a failure in one session is logged and the others still go', (
   try {
     const bad = w.session('bad')
     w.session('good')
-    writeJson(metaFile(w, 'good', A1), { description: 'g' }, T0)
+    storeJson(metaFile(w, 'good', A1), { description: 'g' }, T0)
     Object.defineProperty(bad, 'transcriptPath', { get() { throw new Error('boom') } })
     w.board.pollAgents()
     assert.equal(w.lastAgent(A1)!.chatRef, 'good')
@@ -88,10 +88,10 @@ test('listAgents reads the report once for a done plain agent', () => {
     launch(w, 'S1', A1, 'toolu_1')
     w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', result: 'delivered' }, T0 + MIN)], true)
     assert.equal(w.board.listAgents('S1').workers[0]!.finalWords, 'delivered')
-    writeLines(agentFile(w, 'S1', A1), [said({ ts: T0, tools: [{ id: 'h', name: 'SubagentHandback', input: { message: 'The real report.' } }] })])
+    writeLines(workerTranscript(w, 'S1', A1), [said({ ts: T0, tools: [{ id: 'h', name: 'SubagentHandback', input: { message: 'The real report.' } }] })])
     w.clock.now += 5 * SEC
     assert.equal(w.board.listAgents('S1').workers[0]!.finalWords, 'The real report.')
-    writeLines(agentFile(w, 'S1', A1), [said({ ts: T0, tools: [{ id: 'h2', name: 'SubagentHandback', input: { message: 'Changed.' } }] })])
+    writeLines(workerTranscript(w, 'S1', A1), [said({ ts: T0, tools: [{ id: 'h2', name: 'SubagentHandback', input: { message: 'Changed.' } }] })])
     assert.equal(w.board.listAgents('S1').workers[0]!.finalWords, 'The real report.', 'once')
   } finally { w.done() }
 })
@@ -102,7 +102,7 @@ test('backgroundRunning, agentLabel from the meta file before anything else, age
     w.session('S1')
     assert.equal(w.board.backgroundRunning('S1'), false)
     assert.equal(w.board.backgroundRunning('never'), false)
-    writeJson(metaFile(w, 'S1', A1), { agentType: 'Explore', description: 'Approve me' }, T0)
+    storeJson(metaFile(w, 'S1', A1), { agentType: 'Explore', description: 'Approve me' }, T0)
     assert.equal(w.board.agentLabel('S1', A1), 'Approve me')
     assert.equal(w.board.agentLabel('S1', '../x'), null)
     assert.equal(w.board.agentLabel('S1', A2), null)
@@ -124,7 +124,7 @@ test('listing an ended session settles quietly: an agent ended by a guess there 
   try {
     w.session('S1', 'ended')
     w.board.applyLinks('S1', [agentLink({ agentId: A1, toolUseId: 't1', ts: T0 })], true)
-    writeLines(agentFile(w, 'S1', A1), [said({ ts: T0, text: 'Last words.' })], T0)
+    writeLines(workerTranscript(w, 'S1', A1), [said({ ts: T0, text: 'Last words.' })], T0)
     w.clock.now = T0 + 5 * MIN
     w.clear()
     const list = w.board.listAgents('S1')

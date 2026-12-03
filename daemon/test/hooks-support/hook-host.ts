@@ -3,17 +3,17 @@
 import type { ApprovalAnswer, Ask, HookHost, SessionInfo, ToolCallState } from '../../src/hooks/contract.ts'
 import type { ErrorReading } from '../../src/blockers/types.ts'
 
-export type Call = [string, ...unknown[]]
+export type Recorded = [string, ...unknown[]]
 
 export type FakeHookHost = {
   host: HookHost
-  calls: Call[]
+  calls: Recorded[]
   logs: unknown[][]
   traces: unknown[]
   sessions: Map<string, SessionInfo & Record<string, unknown>>
   asks: { ask: Ask; toolUseId: string | null; signal: AbortSignal }[]
   names(): string[]
-  callsOf(name: string): Call[]
+  callsOf(name: string): Recorded[]
   opts: HostOptions
   /** Every ignoredSession question, as [id, hook] (kept apart from `calls` so names() is unchanged). */
   ignoredAsked: unknown[][]
@@ -38,7 +38,7 @@ export type HostOptions = {
 }
 
 export function fakeHookHost(opts: HostOptions = {}): FakeHookHost {
-  const calls: Call[] = []
+  const calls: Recorded[] = []
   const logs: unknown[][] = []
   const traces: unknown[] = []
   const sessions = new Map<string, SessionInfo & Record<string, unknown>>()

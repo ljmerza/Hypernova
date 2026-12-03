@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setup, fakeClock, SESSION_KEYS } from './host.ts'
-import type { Rec } from '../../../src/hub/records/records.ts'
+import type { ChatRecord } from '../../../src/hub/records/records.ts'
 
 test('change 6: a record patched with 2 shows reviewPrCount: 2 in view and in the message phones get', (t) => {
   fakeClock(t)
@@ -38,7 +38,7 @@ test('change 6: 0, -1, 1.5, NaN, Infinity, "2" and null leave the key absent fro
   const { recs, sessionMsgs } = setup()
   const r = recs.upsertSession('s1', {})
   for (const bad of [0, -1, 1.5, NaN, Infinity, '2', null] as unknown[]) {
-    recs.upsertSession('s1', { reviewPrCount: bad } as Partial<Rec>)
+    recs.upsertSession('s1', { reviewPrCount: bad } as Partial<ChatRecord>)
     const v = recs.view(r)
     assert.ok(!('reviewPrCount' in v), `${String(bad)} should leave no key`)
   }

@@ -1,10 +1,10 @@
 // Types only: the host interfaces and the shapes shared by the modules.
 
-export type SessionState = 'starting' | 'working' | 'idle' | 'ended' | 'needs_you' | 'error'
+export type ChatState = 'starting' | 'working' | 'idle' | 'ended' | 'needs_you' | 'error'
 export type ChatEvent = { id: string; kind: string; ts: number; [k: string]: any }
 export type Parsed = { events: ChatEvent[]; byId: Map<string, ChatEvent> }
-export type Rec = { id: string; state: SessionState; title: string; cwd: string; queued: number; term?: unknown; model: string | null; [k: string]: any }
-export type Unsent = { reason: 'dropped'; prompts: { text: string; clientId: string | null }[] }
+export type ChatRecord = { id: string; state: ChatState; title: string; cwd: string; queued: number; term?: unknown; model: string | null; [k: string]: any }
+export type Returned = { reason: 'dropped'; prompts: { text: string; clientId: string | null }[] }
 export type QueueItem = { id: string; content: string; at: number; clientId: string | null }
 export type Card = { sessionId: string; canAlways: false; questions: any[] | null; plan: null; reason: string | null; kind: 'tool' | 'question'; toolName: string; summary: string; input: Record<string, unknown> }
 export type OwnerAnswer = { decision: 'allow' | 'deny' | 'always' | 'session' | 'timeout' | 'terminal'; answers?: Record<string, string> }
@@ -28,11 +28,11 @@ export type CodexHost = {
   toolLine(name: string, input: Record<string, unknown>): string
   titleOfPrompt(prompt: string): string
   queueRows(items: QueueItem[]): unknown[]
-  unsentOf(items: QueueItem[]): Unsent['prompts']
+  unsentOf(items: QueueItem[]): Returned['prompts']
   // sessions
-  session(id: string): Rec | undefined
-  updateSession(id: string, patch: Record<string, unknown>): Rec
-  setState(id: string, state: SessionState, activity?: string | null): void
+  session(id: string): ChatRecord | undefined
+  updateSession(id: string, patch: Record<string, unknown>): ChatRecord
+  setState(id: string, state: ChatState, activity?: string | null): void
   chatOf(id: string): Parsed
   putEvent(id: string, ev: ChatEvent): void
   resendEvent(id: string, evId: string): void
@@ -83,16 +83,16 @@ export type ThreadRecord = {
 export type StartOpts = { cwd: string; prompt?: string; clientId?: string; model?: string | null; effort?: string | null; mode?: string; title?: string; context?: string }
 
 // Kept inside the piece (and handed to tokens.ts) with today's names.
-export type Window = { pct: number; resetsAt: number }
-export type Usage = { fiveHour: Window | null; sevenDay: Window | null; limited: boolean; observedAt: number | null }
-export type Account = { signedIn: boolean; type: string | null; planType: string | null }
+export type Bucket = { pct: number; resetsAt: number }
+export type Allowance = { fiveHour: Bucket | null; sevenDay: Bucket | null; limited: boolean; observedAt: number | null }
+export type IdentityNow = { signedIn: boolean; type: string | null; planType: string | null }
 
 // What clients see (Change 2 names).
 export type StateWindow = { percentUsed: number; refillTime: number }
 export type StateUsage = { shortWindow: StateWindow | null; weeklyWindow: StateWindow | null; capped: boolean; seenTime: number | null }
 export type StateAccount = { loggedIn: boolean; variety: string | null; tier: string | null }
 
-export type State = {
+export type CodexView = {
   present: boolean; isOn: boolean; linked: boolean; release: string | null; lower: string
   location: string | null; issue: string | null
   identity: StateAccount | null
@@ -103,7 +103,7 @@ export type State = {
 export type ModelRow = { setTo: string; handle: string; about: string | null; thinkingLevels: string[]; usualEffort: string | null; isUsual: boolean }
 
 export type Hunk = { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] }
-export type Diff = { path: string; added: number; removed: number; hunks: Hunk[] }
+export type Patch = { path: string; added: number; removed: number; hunks: Hunk[] }
 
 export type InstallCheck = { path: string | null; version: string | null; ok: boolean }
 

@@ -4,8 +4,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  findBox, boxWords, typedFromRow, splitForTyping, looksBusy, readSpinner, readMode, readMenu, signingIn,
-  type Row,
+  locateBox, boxWords, typedFromRow, splitForTyping, looksBusy, readSpinner, readMode, readMenu, signingIn,
+  type BufferLine,
 } from '../../src/termkeep/screen.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -23,7 +23,7 @@ describe('findBox', () => {
       'a', 'b', 'c', 'd', 'e', 'f', 'g',
       RULE, '❯ hello', RULE, '  ⏵⏵ accept edits on', 'x', 'y', 'z', 'w',
     ]
-    const box = findBox(lines)
+    const box = locateBox(lines)
     assert.deepEqual(box, {
       top: 12, bottom: 14,
       above: ['b', 'c', 'd', 'e', 'f', 'g'],
@@ -32,40 +32,40 @@ describe('findBox', () => {
   })
 
   test('a rule pair with no prompt mark is not a box', () => {
-    assert.equal(findBox([RULE, ' Bash command', RULE]), null)
-    assert.equal(findBox([RULE, RULE]), null)
+    assert.equal(locateBox([RULE, ' Bash command', RULE]), null)
+    assert.equal(locateBox([RULE, RULE]), null)
   })
 
   test('the bottom rule may be 16 lines below its top, not 17', () => {
     const at16 = [RULE, '> hi', ...Array(14).fill('text'), RULE]
     assert.equal(at16.length - 1, 16)
-    assert.deepEqual(findBox(at16)?.top, 0)
+    assert.deepEqual(locateBox(at16)?.top, 0)
     const at17 = [RULE, '> hi', ...Array(15).fill('text'), RULE]
-    assert.equal(findBox(at17), null)
+    assert.equal(locateBox(at17), null)
   })
 
   test('the nearest rule above decides, further candidates are tried', () => {
     // bottom rule's nearest rule has no prompt; the earlier pair is the box
     const lines = [RULE, '❯ typed', RULE, 'transcript', RULE, 'no mark', RULE]
-    assert.deepEqual(findBox(lines)?.top, 0)
-    assert.deepEqual(findBox(lines)?.bottom, 2)
+    assert.deepEqual(locateBox(lines)?.top, 0)
+    assert.deepEqual(locateBox(lines)?.bottom, 2)
   })
 
   test('box as the first and the last thing on the screen; edges', () => {
-    const first = findBox([RULE, '! ls', RULE])
+    const first = locateBox([RULE, '! ls', RULE])
     assert.deepEqual(first, { top: 0, bottom: 2, above: [], below: [] })
-    const last = findBox(['a', 'b', RULE, '❯ ', RULE, 'mode'])
+    const last = locateBox(['a', 'b', RULE, '❯ ', RULE, 'mode'])
     assert.deepEqual(last, { top: 2, bottom: 4, above: ['a', 'b'], below: ['mode'] })
   })
 
   test('rules with text at their end and leading spaces count', () => {
-    const box = findBox(['  ' + RULE + ' title ─', '  ❯ x', RULE + ' ◐ medium'])
+    const box = locateBox(['  ' + RULE + ' title ─', '  ❯ x', RULE + ' ◐ medium'])
     assert.equal(box?.top, 0)
   })
 
   test('the fixture with a queued message', () => {
     const lines = screen('spinner-screens/queued-while-a-command-runs-2.1.317.txt')
-    const box = findBox(lines)
+    const box = locateBox(lines)
     assert.ok(box)
     assert.equal(boxWords(lines, box), 'Press up to edit queued messages')
     assert.equal(looksBusy(box), true)
@@ -74,10 +74,10 @@ describe('findBox', () => {
   })
 
   test('never throws on odd input', () => {
-    assert.equal(findBox([]), null)
-    assert.equal(findBox(['']), null)
-    assert.equal(findBox([RULE]), null)
-    assert.equal(findBox([undefined as unknown as string, RULE, null as unknown as string, RULE]), null)
+    assert.equal(locateBox([]), null)
+    assert.equal(locateBox(['']), null)
+    assert.equal(locateBox([RULE]), null)
+    assert.equal(locateBox([undefined as unknown as string, RULE, null as unknown as string, RULE]), null)
   })
 })
 
@@ -100,7 +100,7 @@ describe('boxWords', () => {
 describe('typedFromRow', () => {
   type C = { ch: string; dim?: boolean; inv?: boolean }
   // Build a row from a tiny markup: [I] inverse next char, [D] dim from here on.
-  function parse(markup: string, width = 30): Row {
+  function parse(markup: string, width = 30): BufferLine {
     const cells: C[] = []
     let dim = false
     let inv = false
@@ -113,7 +113,7 @@ describe('typedFromRow', () => {
     while (cells.length < width) cells.push({ ch: '' })
     return fromCells(cells)
   }
-  function fromCells(cells: C[], length = cells.length): Row {
+  function fromCells(cells: C[], length = cells.length): BufferLine {
     return {
       length,
       getCell(x: number) {

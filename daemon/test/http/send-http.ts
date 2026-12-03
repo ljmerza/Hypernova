@@ -1,7 +1,7 @@
 /** A small front door for the tests: real loopback HTTP on 127.0.0.1, port picked by the system. */
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { answer, bodyJson, type Call, type Route } from '../../src/http/kit.ts'
+import { answer, bodyJson, type Exchange, type Route } from '../../src/http/kit.ts'
 
 export type Door = { base: string; close(): Promise<void>; send(method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> }
 
@@ -9,7 +9,7 @@ export async function openDoor(routes: Route): Promise<Door> {
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://x')
     let read: Promise<any> | null = null
-    const call: Call = {
+    const call: Exchange = {
       req, res, url,
       method: req.method ?? 'GET',
       path: url.pathname,

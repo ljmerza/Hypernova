@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
-import { CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir, throwawayEnv } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, throwawayEnv } from './helpers/e2e.ts'
 
 const scratch = scratchDir('hn-probe-place-')
 const realClaude = ((found) => {
@@ -19,7 +19,7 @@ const realClaude = ((found) => {
   mkdirSync(join(scratch, 'bin'), { recursive: true })
   symlinkSync(found, join(scratch, 'bin', 'claude'))
   return join(scratch, 'bin', 'claude')
-})(findClaude())
+})(locateClaude())
 clearAgentEnv()
 const home = join(scratch, 'home')
 const claudeDir = join(home, '.claude')
@@ -31,7 +31,7 @@ execFileSync('git', ['init', '-q', work])
 // No CLAUDE_CONFIG_DIR: Claude Code finds its folder in the (throwaway) home.
 throwawayEnv(scratch, { HYPERNOVA_SUPPORT: support, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
 
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const prompts: string[] = []
 const fake = await startFake({ dir: join(scratch, 'fake'), onMessages: (sid) => void prompts.push(sid) })
 writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
@@ -41,10 +41,10 @@ const LOCAL_FILE = join(work, '.claude', 'settings.local.json')
 writeFileSync(LOCAL_FILE, JSON.stringify({ permissions: { allow: ['Bash(echo hypernova-fixture-rule:*)'] } }))
 const LOCAL = 'Project local settings'
 
-const { STATUS_DIR, statusHost } = await import('../src/claude-status.ts')
-const { PROBE_DIR, PROBE_ARGS } = await import('../src/usage-probe.ts')
+const { STATUS_PROBE_HOME: STATUS_DIR, statusHost } = await import('../src/claude-status.ts')
+const { PROBE_HOME: PROBE_DIR, PROBE_ARGS } = await import('../src/usage-probe.ts')
 const { openStatusProbe } = await import('../src/claude-status/probe.ts')
-const { isHiddenCwd, transcriptDirs } = await import('../src/term/hidden.ts')
+const { concealedCwd: isHiddenCwd, transcriptFolders: transcriptDirs } = await import('../src/term/hidden.ts')
 const hub = await import('../src/hub.ts')
 const terms = await import('../src/terms.ts')
 
@@ -70,9 +70,9 @@ const under = (dir: string, root: string) => dir === root || dir.startsWith(root
 async function sourcesIn(folder: string, flags?: readonly string[]): Promise<string[]> {
   const shown: string[] = []
   const watch = setInterval(() => {
-    terms.scanTerms()
-    hub.pollRegistry()
-    for (const v of hub.listSessions()) shown.push(v.ref)
+    terms.scanTtys()
+    hub.scanRegistry()
+    for (const v of hub.listChats()) shown.push(v.ref)
   }, 100)
   try {
     const p = openStatusProbe({ ...statusHost, folder, ...(flags ? { guardFlags: async () => [...flags] } : {}) })

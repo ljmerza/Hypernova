@@ -21,9 +21,9 @@
 export type Take = 'plain' | 'runs' | 'loosens' | 'reach' | 'unknown'
 export type Screen = 'rules' | 'mcp' | 'plugins' | 'env' | 'effort'
 export type Applies = 'new_sessions' | 'maybe_new_session' | 'next_update' | 'new_threads' | 'new_threads_unchosen'
-export type Entry = { group: string; take: Take; managed?: true; screen?: Screen; refuse?: true; mask?: true; notRead?: true; applies?: Applies }
+export type SettingClass = { group: string; take: Take; managed?: true; screen?: Screen; refuse?: true; mask?: true; notRead?: true; applies?: Applies }
 
-export const UNKNOWN: Entry = { group: 'other', take: 'unknown' }
+export const UNKNOWN: SettingClass = { group: 'other', take: 'unknown' }
 
 /** The groups, in the order they're shown, in the words the screen uses. */
 export const GROUPS: Record<string, string> = {
@@ -41,15 +41,15 @@ export const GROUPS: Record<string, string> = {
   other: 'Other',
 }
 
-const plain = (group: string, more: Partial<Entry> = {}): Entry => ({ group, take: 'plain', ...more })
-const runs = (group: string, more: Partial<Entry> = {}): Entry => ({ group, take: 'runs', ...more })
-const loosens = (group: string, more: Partial<Entry> = {}): Entry => ({ group, take: 'loosens', ...more })
-const reach = (group: string, more: Partial<Entry> = {}): Entry => ({ group, take: 'reach', ...more })
-const managed: Entry = { group: 'managed', take: 'unknown', managed: true }
-const screen = (group: string, s: Screen): Entry => ({ group, take: 'unknown', screen: s })
+const plain = (group: string, more: Partial<SettingClass> = {}): SettingClass => ({ group, take: 'plain', ...more })
+const runs = (group: string, more: Partial<SettingClass> = {}): SettingClass => ({ group, take: 'runs', ...more })
+const loosens = (group: string, more: Partial<SettingClass> = {}): SettingClass => ({ group, take: 'loosens', ...more })
+const reach = (group: string, more: Partial<SettingClass> = {}): SettingClass => ({ group, take: 'reach', ...more })
+const managed: SettingClass = { group: 'managed', take: 'unknown', managed: true }
+const screen = (group: string, s: Screen): SettingClass => ({ group, take: 'unknown', screen: s })
 
 /** Claude Code's `settings.json`, every top-level key of the shipped schema. `permissions` is taken apart below. */
-export const CLAUDE_KEYS: Record<string, Entry> = {
+export const CLAUDE_KEYS: Record<string, SettingClass> = {
   $schema: plain('other'),
   advisorModel: plain('models'),
   agent: reach('models'),
@@ -196,7 +196,7 @@ export const CLAUDE_KEYS: Record<string, Entry> = {
 }
 
 /** The parts of `permissions`, each a row of its own: the schema has no other nested key this form takes apart. */
-export const CLAUDE_NESTED: Record<string, Entry> = {
+export const CLAUDE_NESTED: Record<string, SettingClass> = {
   'permissions.allow': screen('perms', 'rules'),
   'permissions.ask': screen('perms', 'rules'),
   'permissions.deny': screen('perms', 'rules'),
@@ -207,12 +207,12 @@ export const CLAUDE_NESTED: Record<string, Entry> = {
 }
 
 /** A key the app's own screen has though the public schema doesn't: Claude Code reads it. */
-export const CLAUDE_EXTRA: Record<string, Entry> = {
+export const CLAUDE_EXTRA: Record<string, SettingClass> = {
   modelSettings: screen('models', 'effort'),
 }
 
 /** Codex's `config.toml`, every top-level key of the shipped schema. A table or a list is read-only here (agent-settings-form.ts), whatever its entry says. */
-export const CODEX_KEYS: Record<string, Entry> = {
+export const CODEX_KEYS: Record<string, SettingClass> = {
   agents: plain('other'),
   allow_login_shell: loosens('commands'),
   allow_symlinked_codex_home: loosens('perms'),

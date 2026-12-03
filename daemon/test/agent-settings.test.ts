@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { addPhone, freePort, scratchDir } from './helpers/e2e.ts'
+import { addPhone, unusedPort, scratchDir } from './helpers/e2e.ts'
 
 // Its real path: a Mac's temp folder is under a link (/var is /private/var), and Claude Code files local
 // servers under a repository's real path, as the daemon looks them up.
@@ -28,18 +28,18 @@ writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
 chmodSync(fakeClaude, 0o755)
 process.env.CLAUDE_BIN = fakeClaude
 
-const API = await freePort()
-const LOCAL = await freePort()
+const API = await unusedPort()
+const LOCAL = await unusedPort()
 process.env.HYPERNOVA_API_PORT = String(API)
 process.env.HYPERNOVA_LOCAL_PORT = String(LOCAL)
 process.env.HYPERNOVA_LAN_PORT = '0'
 
 const { agentSettings, claudeConfigFile, claudeMcp, claudeSettings, codexSettings, sessionMcp, CLAUDE_SHOWN, CODEX_SHOWN } = await import('../src/agent-settings.ts')
-const { scanToml, OTHER, TomlError } = await import('../src/toml-reader.ts')
-const { startServers } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { upsertSession } = await import('../src/hub.ts')
-const { saveThread, removeThread } = await import('../src/codex-link.ts')
+const { scanToml, ELSEWHERE: OTHER, TomlError } = await import('../src/toml-reader.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { upsertChat: upsertSession } = await import('../src/hub.ts')
+const { storeCodexRecord: saveThread, removeThread } = await import('../src/codex-link.ts')
 settings.lanAccess = false
 const TOKEN = 'agent-settings-test-device-token-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })

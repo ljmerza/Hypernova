@@ -22,8 +22,8 @@ const { api: API } = await usePorts()
 
 const { searchTranscripts, snippetOf, matchDoc, queryWords, clearSearchCache } = await import('../src/search.ts')
 const hub = await import('../src/hub.ts')
-const { addDevice } = await import('../src/store.ts')
-const { startServers } = await import('../src/http.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'search-test-device-token-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })
 
@@ -69,7 +69,7 @@ const assistant = (text: string, extra: object = {}) => ({ ...base(), type: 'ass
 const toolUse = (id: string, command: string) => ({ ...base(), type: 'assistant', message: { id: `msg-${n}`, role: 'assistant', model: 'claude-test', content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] } })
 const toolResult = (id: string, out: string) => ({ ...base(), type: 'user', message: { role: 'user', content: [{ tool_use_id: id, type: 'tool_result', content: out }] }, toolUseResult: { stdout: out } })
 
-function transcript(id: string, ...entries: object[]): string {
+function seedLog(id: string, ...entries: object[]): string {
   const p = join(projects, `${id}.jsonl`)
   writeFileSync(p, entries.map((e) => JSON.stringify(e) + '\n').join(''))
   return p
@@ -83,8 +83,8 @@ test('the query is split into its words, each once whatever its case', () => {
 })
 
 test('every word must be in the conversation (AND), in any message, any case', async () => {
-  const both = transcript('aaaa', user('Why does qBittorrent never connect?'), assistant('The PIA tunnel has no forwarded PORT yet.'))
-  const one = transcript('bbbb', user('What is PIA?'), assistant('A VPN.'))
+  const both = seedLog('aaaa', user('Why does qBittorrent never connect?'), assistant('The PIA tunnel has no forwarded PORT yet.'))
+  const one = seedLog('bbbb', user('What is PIA?'), assistant('A VPN.'))
   const r = await searchTranscripts('pia port', [src('aaaa', both, 2), src('bbbb', one, 1)])
   assert.deepEqual(r.results.map((h) => h.id), ['aaaa'])
   assert.equal(r.partial, false)
@@ -95,7 +95,7 @@ test('every word must be in the conversation (AND), in any message, any case', a
 })
 
 test('tool output, tool calls, meta lines, compaction summaries and subagents are not searched', async () => {
-  const p = transcript(
+  const p = seedLog(
     'cccc',
     user('List the folder'),
     toolUse('toolu_1', 'ls zebra'),
@@ -116,14 +116,14 @@ test('tool output, tool calls, meta lines, compaction summaries and subagents ar
 test('a message written twice counts once; a prompt queued and logged again counts once', async () => {
   const a = assistant('Fixed the kitchen lights.')
   const queued = { ...base(), type: 'attachment', attachment: { type: 'queued_command', prompt: 'and the kitchen fan', source_uuid: 'q-1', commandMode: 'prompt' } }
-  const p = transcript('dddd', a, a, queued, user('and the kitchen fan', { uuid: 'q-1' }))
+  const p = seedLog('dddd', a, a, queued, user('and the kitchen fan', { uuid: 'q-1' }))
   const r = await searchTranscripts('kitchen', [src('dddd', p)])
   assert.equal(r.results[0]!.matches, 2)
 })
 
 test('the snippet is cut around the first hit, whitespace squeezed, the hits marked by offsets', async () => {
   const long = 'Lorem ipsum dolor sit amet. '.repeat(10) + 'We moved\n\nthe  PIA port to 51820 and then the port stayed open. ' + 'Consectetur adipiscing elit. '.repeat(10)
-  const p = transcript('eeee', user('hello'), assistant(long))
+  const p = seedLog('eeee', user('hello'), assistant(long))
   const h = (await searchTranscripts('port PIA', [src('eeee', p)])).results[0]!
   assert.ok(h.snippet.startsWith('…') && h.snippet.endsWith('…'), h.snippet)
   assert.ok(h.snippet.length <= 124, String(h.snippet.length))
@@ -146,7 +146,7 @@ test('the snippet comes from the first message with every word, else the first w
 
 test('results are capped, newest first, and an appended transcript is read on from where it ended', async () => {
   const sources = []
-  for (let i = 0; i < 6; i++) sources.push(src(`cap${i}`, transcript(`cap${i}`, user(`walrus number ${i}`)), i))
+  for (let i = 0; i < 6; i++) sources.push(src(`cap${i}`, seedLog(`cap${i}`, user(`walrus number ${i}`)), i))
   const r = await searchTranscripts('walrus', sources, { max: 4 })
   assert.deepEqual(r.results.map((h) => h.id), ['cap5', 'cap4', 'cap3', 'cap2'])
   appendFileSync(sources[5]!.path, JSON.stringify(assistant('another walrus')) + '\n')
@@ -156,7 +156,7 @@ test('results are capped, newest first, and an appended transcript is read on fr
 
 test('the time budget stops a search and flags it partial', async () => {
   const sources = []
-  for (let i = 0; i < 5; i++) sources.push(src(`late${i}`, transcript(`late${i}`, user('otter')), i))
+  for (let i = 0; i < 5; i++) sources.push(src(`late${i}`, seedLog(`late${i}`, user('otter')), i))
   // Each look at the clock moves it on half a second: the first transcript is read, then time is up.
   let t = 0
   const r = await searchTranscripts('otter', sources, { budgetMs: 2500, now: () => (t += 500) })
@@ -170,12 +170,12 @@ test('the time budget stops a search and flags it partial', async () => {
 
 test('GET /api/past/find: paired phones only, the sessions the daemon lists, a bad query refused', async () => {
   const id = '11111111-2222-3333-4444-555555555555'
-  const p = transcript(id, user('Set up the heron camera'), assistant('The heron camera streams now.'))
-  hub.upsertSession(id, { workFolder: '/tmp/demo', transcriptPath: p, condition: 'over' })
+  const p = seedLog(id, user('Set up the heron camera'), assistant('The heron camera streams now.'))
+  hub.upsertChat(id, { workFolder: '/tmp/demo', transcriptPath: p, condition: 'over' })
   // A file outside Claude Code's projects folder is never read, whatever a session claims.
   const outside = join(scratch, 'elsewhere.jsonl')
   writeFileSync(outside, JSON.stringify(user('heron camera secrets')) + '\n')
-  hub.upsertSession('99999999-2222-3333-4444-555555555555', { workFolder: '/tmp/demo', transcriptPath: outside, condition: 'over' })
+  hub.upsertChat('99999999-2222-3333-4444-555555555555', { workFolder: '/tmp/demo', transcriptPath: outside, condition: 'over' })
 
   assert.equal((await call('GET', '/api/past/find?find=heron', null)).status, 401)
   assert.equal((await call('GET', '/api/past/find?find=heron', 'wrong-token')).status, 401)

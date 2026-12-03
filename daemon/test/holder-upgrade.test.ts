@@ -27,7 +27,7 @@ mkdirSync(process.env.HOME, { recursive: true })
 mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true })
 
 const { TERMS } = await import('../src/term-link.ts')
-const { endTerm, relayPhone, switchTermMode, termAlive, termScreen, typeInto, waitForTerm, ensureTerm } = await import('../src/terms.ts')
+const { endTty: endTerm, bridgePhone: relayPhone, changeTtyMode: switchTermMode, ttyAlive: termAlive, ttyScreen: termScreen, enterText: typeInto, awaitTty: waitForTerm, ensureTty: ensureTerm } = await import('../src/terms.ts')
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const pids: number[] = []

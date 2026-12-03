@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { world, A1, A2, A3, A4, RUN, T0, SEC, MIN, end, agentLink, workflowLink, writeJson, writeLines, appendLines, setTime } from './host.ts'
+import { world, A1, A2, A3, A4, RUN, T0, SEC, MIN, end, agentLink, workflowLink, storeJson, writeLines, appendLines, setTime } from './host.ts'
 
 function fixture(name: string): any {
   return JSON.parse(fs.readFileSync(new URL(`../../../../protocol/fixtures/${name}`, import.meta.url), 'utf8'))
@@ -109,7 +109,7 @@ test('agentOnBoard: today\'s shape and words for a workflow\'s agent', () => {
   try {
     w.session('S1')
     const runDir = path.join(w.sub('S1'), 'workflows', RUN)
-    writeJson(path.join(runDir, `agent-${A1}.meta.json`), { agentType: 'workflow-subagent', description: 'survey', workflowPhase: 'Survey' }, T0)
+    storeJson(path.join(runDir, `agent-${A1}.meta.json`), { agentType: 'workflow-subagent', description: 'survey', workflowPhase: 'Survey' }, T0)
     writeLines(path.join(runDir, 'journal.jsonl'), [{ type: 'started', agentId: A1, key: 'survey:0', label: 'survey', phase: 'Survey' }], T0)
     setTime(runDir, T0)
     setTime(path.join(w.sub('S1'), 'workflows'), T0)

@@ -23,8 +23,8 @@ process.env.CLAUDE_BIN = fakeClaude
 
 const { api: API } = await usePorts()
 
-const { startServers, wsTiming } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { openListeners: startServers, wsTiming } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'ping-test-device-token-0123456789abcdef'
 addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })

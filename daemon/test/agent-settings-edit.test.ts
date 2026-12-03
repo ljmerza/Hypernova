@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, freePort, scratchDir } from './helpers/e2e.ts'
+import { addPhone, unusedPort, scratchDir } from './helpers/e2e.ts'
 
 const scratch = scratchDir('hn-agent-settings-edit-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
@@ -25,8 +25,8 @@ writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
 chmodSync(fakeClaude, 0o755)
 process.env.CLAUDE_BIN = fakeClaude
 
-const API = await freePort()
-const LOCAL = await freePort()
+const API = await unusedPort()
+const LOCAL = await unusedPort()
 process.env.HYPERNOVA_API_PORT = String(API)
 process.env.HYPERNOVA_LOCAL_PORT = String(LOCAL)
 process.env.HYPERNOVA_LAN_PORT = '0'
@@ -34,8 +34,8 @@ process.env.HYPERNOVA_LAN_PORT = '0'
 const edit = await import('../src/agent-settings-edit.ts')
 const { BACKUPS_KEPT, backupDir, changeSetting, EDITABLE, EditRefused, effortModel, jsonEdit, jsonEditPath, loosens, settingsReply, tomlEdit, undoChange } = edit
 const { CLAUDE_SHOWN, CODEX_SHOWN } = await import('../src/agent-settings.ts')
-const { startServers } = await import('../src/http.ts')
-const { addDevice, adminToken, settings } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, ownerToken: adminToken, settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'agent-settings-edit-test-device-token-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })

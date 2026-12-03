@@ -17,28 +17,28 @@
 // reads no menu at all. This reads the rows, their ticks and the submit item; the rest (title, body,
 // footer, the question form's tabs) is still termkeep's reading.
 import { createHash } from 'node:crypto'
-import { findBox, readMenu, type Menu } from '../termkeep/screen.ts'
+import { locateBox, readMenu, type Dialog } from '../termkeep/screen.ts'
 
 /** An option; [checked] only on a checklist's row: whether its box is ticked on the screen. */
 export type CheckOption = { label: string; detail: string | null; current: boolean; checked?: boolean }
 /** A menu with its checklist read: [submit] is the option that submits it, null on any other menu. */
-export type Checklist = Omit<Menu, 'options'> & { options: CheckOption[]; submit: number | null }
+export type Checklist = Omit<Dialog, 'options'> & { options: CheckOption[]; submit: number | null }
 
 const CURSOR_LINE = /^(\s*)❯ +\S/
-const MARKS = '❯›↑↓ '
-const BOX = /^(\d+[.)] +)?\[([ ✔✓])\](?: (.*))?$/
+const CURSOR_GLYPHS = '❯›↑↓ '
+const CHECKBOX_LINE = /^(\d+[.)] +)?\[([ ✔✓])\](?: (.*))?$/
 const NUMBERED = /^(\d+)[.)] +(.*)$/
-const RULE = /^\s*─{8}/
+const DIVIDER = /^\s*─{8}/
 const MORE_LINE = /^(?:…\s*\+\d+|[↓↑]?\s*\d+ more\b)/
 
 type Shape = { mark: string; at: number; text: string }
-type Entry = { line: number; text: string; labelAt: number; checked?: boolean; submit?: true; conts: string[] }
+type ChecklistLine = { line: number; text: string; labelAt: number; checked?: boolean; submit?: true; conts: string[] }
 
 /** Claude Code's checklist on [lines], or null when they show none (a single pick, or no menu). */
 export function readChecklist(lines: string[], explain?: (paragraphs: string[]) => unknown): Checklist | null {
   if (!Array.isArray(lines)) return null
   const L = lines.map((l) => (typeof l === 'string' ? l : ''))
-  if (findBox(L)) return null
+  if (locateBox(L)) return null
   let c = -1
   let m = 0
   for (let i = L.length - 1; i >= 0; i--) {
@@ -53,7 +53,7 @@ export function readChecklist(lines: string[], explain?: (paragraphs: string[]) 
 
   // A line of the menu: the cursor's margin blank, a mark (or a space) at it, words after.
   const shape = (line: string): Shape | null => {
-    if (line.length <= m + 1 || line.slice(0, m).trim() !== '' || !MARKS.includes(line[m]!)) return null
+    if (line.length <= m + 1 || line.slice(0, m).trim() !== '' || !CURSOR_GLYPHS.includes(line[m]!)) return null
     const rest = line.slice(m + 1)
     const lead = /^ */.exec(rest)![0].length
     if (lead === rest.length) return null
@@ -69,7 +69,7 @@ export function readChecklist(lines: string[], explain?: (paragraphs: string[]) 
       continue
     }
     let j = z + 1
-    while (j < z + 3 && j < L.length && (L[j]!.trim() === '' || RULE.test(L[j]!))) j++
+    while (j < z + 3 && j < L.length && (L[j]!.trim() === '' || DIVIDER.test(L[j]!))) j++
     const next = j > z + 1 && j < L.length ? shape(L[j]!) : null
     if (next && NUMBERED.test(next.text)) {
       z = j
@@ -82,10 +82,10 @@ export function readChecklist(lines: string[], explain?: (paragraphs: string[]) 
   let t = -1
   for (let k = a; k <= z && t < 0; k++) {
     const s = shape(L[k]!)
-    if (s && BOX.test(s.text)) t = s.at
+    if (s && CHECKBOX_LINE.test(s.text)) t = s.at
   }
   if (t < 0) return null
-  const entries: Entry[] = []
+  const entries: ChecklistLine[] = []
   let more = false
   let submit: number | null = null
   for (let k = a; k <= z; k++) {
@@ -98,7 +98,7 @@ export function readChecklist(lines: string[], explain?: (paragraphs: string[]) 
     }
     const prev = entries[entries.length - 1]
     if (s.at === t) {
-      const box = BOX.exec(s.text)
+      const box = CHECKBOX_LINE.exec(s.text)
       const n = box ? null : NUMBERED.exec(s.text)
       const text = box ? (box[3] ?? '') : n ? n[2]! : s.text
       entries.push({ line: k, text, labelAt: t + s.text.length - text.length, conts: [], ...(box ? { checked: box[2] !== ' ' } : {}) })

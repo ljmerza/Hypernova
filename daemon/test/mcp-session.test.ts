@@ -20,9 +20,9 @@ const hub = await import('../src/hub.ts')
 const { kindFrom, offers, outcomeOf, sessionMcpAct, sessionMcpLive, sessionMcpTools, useMcpTimes, useTermOps } = await import('../src/mcp-session.ts')
 const { useProbe, useSaveWait } = await import('../src/mcp-probe.ts')
 const { useCodex, useThreadRpc } = await import('../src/mcp-codex.ts')
-const { testTurn } = await import('../src/runner.ts')
-const { saveManaged } = await import('../src/store.ts')
-const { saveThread } = await import('../src/codex-link.ts')
+const { probeTurn: testTurn } = await import('../src/runner.ts')
+const { storeManaged: saveManaged } = await import('../src/store.ts')
+const { storeCodexRecord: saveThread } = await import('../src/codex-link.ts')
 const { McpRefused } = await import('../src/mcp-edit.ts')
 
 useMcpTimes({ poll: 1, open: 200, act: 100, settle: 30, settlePoll: 1 })
@@ -45,7 +45,7 @@ const refusal = async (p: Promise<unknown>, status: number, code: string) => {
   throw new Error(`no refusal: wanted ${code}`)
 }
 const row = (r: { connections: Record<string, unknown>[] }, name: string) => r.connections.find((s) => s.handle === name) as any
-const terminal = (id: string) => hub.upsertSession(id, { workFolder: folder, condition: 'resting', tty: { ref: `t-${id}`, computerCols: 0, handsetCols: 0 } as never })
+const terminal = (id: string) => hub.upsertChat(id, { workFolder: folder, condition: 'resting', tty: { ref: `t-${id}`, computerCols: 0, handsetCols: 0 } as never })
 
 beforeEach(() => config())
 after(() => {
@@ -383,7 +383,7 @@ const probe = (calls: string[] = []) =>
 
 test('a terminal not shared: what a new session would get, not its connections, and nothing to do', async () => {
   probe()
-  hub.upsertSession('s-watched', { workFolder: folder, condition: 'resting' })
+  hub.upsertChat('s-watched', { workFolder: folder, condition: 'resting' })
   const r = await sessionMcpLive('s-watched', { fresh: true })
   assert.equal(r.category, 'watched')
   assert.equal(r.fromRunning, false)
@@ -395,7 +395,7 @@ test('a terminal not shared: what a new session would get, not its connections, 
 
 test('ended: the same', async () => {
   probe()
-  hub.upsertSession('s-ended', { workFolder: folder, condition: 'over' })
+  hub.upsertChat('s-ended', { workFolder: folder, condition: 'over' })
   const r = await sessionMcpLive('s-ended', { fresh: true })
   assert.equal(r.category, 'over')
   assert.equal(r.fromRunning, false)
@@ -405,7 +405,7 @@ test('ended: the same', async () => {
 
 const sdk = (id: string) => {
   saveManaged({ id, cwd: folder, providerId: 'anthropic', permissionMode: 'default', createdAt: Date.now() } as never)
-  hub.upsertSession(id, { workFolder: folder, condition: 'resting', startedIn: 'this_app' })
+  hub.upsertChat(id, { workFolder: folder, condition: 'resting', startedIn: 'this_app' })
 }
 
 test('an SDK session at rest: no reconnect, and a toggle is for its next turn', async () => {
@@ -469,7 +469,7 @@ test('an SDK session in a turn: its own process, whatever happened read back', a
 const codexList = (extra: object[] = []) => ({ stdout: JSON.stringify([{ name: 'fetch', enabled: true, transport: { type: 'stdio', command: 'x', args: [] } }, ...extra]), stderr: '', code: 0 })
 const thread = (id: string) => {
   saveThread({ id, cwd: folder, title: '[Hypernova test]', createdAt: Date.now(), lastActivityAt: Date.now(), origin: 'hypernova', started: true } as never)
-  hub.upsertSession(id, { workFolder: folder, condition: 'resting', engine: 'codex' as never })
+  hub.upsertChat(id, { workFolder: folder, condition: 'resting', engine: 'codex' as never })
 }
 
 test('Codex: a loaded thread’s own status; on and off everywhere, read back; a reload only for what’s down', async () => {

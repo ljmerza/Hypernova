@@ -4,7 +4,7 @@
 export type ChecklistItem = { id: string; title: string; how?: string }
 export type ChecklistSection = { title: string; items: ChecklistItem[] }
 
-export const CHECKLIST: ChecklistSection[] = [
+export const QA_STEPS: ChecklistSection[] = [
   {
     title: `The server on a Mac (docs/INSTALL.md, "On a Mac")`,
     items: [

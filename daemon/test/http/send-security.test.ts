@@ -1,7 +1,7 @@
 /** Security rules 1–11 of the specification, each proven by name. */
 import { describe, test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { openSending, DEDUP_WINDOW_MS, type Sending } from '../../src/http/send.ts'
+import { openSending, RESEND_GUARD_MS, type Sending } from '../../src/http/send.ts'
 import { makeStand, refused, noSleep, type Stand } from './send-host.ts'
 import { join } from 'node:path'
 import { writeFileSync, mkdirSync, symlinkSync } from 'node:fs'
@@ -354,14 +354,14 @@ describe('rule 10: one send per clientId', () => {
     release()
     assert.deepEqual(await a, await b)
     assert.equal(n, 1)
-    await sx.dedupSend('s1', 'c1', send, () => DEDUP_WINDOW_MS - 1)
+    await sx.dedupSend('s1', 'c1', send, () => RESEND_GUARD_MS - 1)
     assert.equal(n, 1)
   })
   test('after the window, or after a failure, it sends again', async () => {
     let n = 0
     const send = async () => { n++; return { id: 's1', queued: false } }
     await sx.dedupSend('s1', 'c1', send, () => 0)
-    await sx.dedupSend('s1', 'c1', send, () => DEDUP_WINDOW_MS + 1)
+    await sx.dedupSend('s1', 'c1', send, () => RESEND_GUARD_MS + 1)
     assert.equal(n, 2)
     let fails = 0
     const failing = async () => { fails++; throw new Error('nope') }

@@ -9,7 +9,7 @@ import { readClockText } from './times.ts'
 
 const MINUTE = 60_000
 const DAY = 86_400_000
-const WEEK = 7 * DAY
+const SEVEN_DAYS = 7 * DAY
 
 // ---------------------------------------------------------------------------------------------
 // Reading the facts
@@ -196,7 +196,7 @@ const TRY_AGAIN =
 const PER_MINUTE = /(?<![\p{L}\p{Nd}_])(?:requests?|tokens?|models?)[- ]per[- ](?:minute|min)(?![\p{L}\p{Nd}_])/iu
 
 function withinWeekOf(t: number, lower: number): boolean {
-  return t > lower && t < lower + WEEK
+  return t > lower && t < lower + SEVEN_DAYS
 }
 
 function unitMs(unit: string): number {
@@ -367,7 +367,7 @@ const QUOTA_LINES = [
   "your group's usage limit is set to $0",
   'claude ai usage limit reached',
 ]
-const CREDITS_ONLY = /^(?:fable|haiku|mythos|opus|sonnet)(?: [^·\r\n]{0,40})? requires usage credits\./i
+const NEEDS_CREDITS = /^(?:fable|haiku|mythos|opus|sonnet)(?: [^·\r\n]{0,40})? requires usage credits\./i
 const FAMILY_LIMIT = /^(?:fable|haiku|mythos|opus|sonnet) limit$/i
 
 const TYPE_WORDS: Record<string, string> = {
@@ -463,7 +463,7 @@ function builtInLimit(f: Facts, oldSeconds: number | null): ErrorReading {
 
 function readLimitRefusal(f: Facts): ErrorReading | null {
   const { line, low, text, error, apiError, status, info, transient, builtIn } = f
-  const creditsOnly = CREDITS_ONLY.test(line)
+  const creditsOnly = NEEDS_CREDITS.test(line)
   const quota = apiError === 'usage_limit_reached' || info?.status === 'rejected' || startsAny(low, QUOTA_LINES)
   if (!(error === 'rate_limit' || status === 429 || quota || creditsOnly)) return null
 

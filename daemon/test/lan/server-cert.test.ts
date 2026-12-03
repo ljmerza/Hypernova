@@ -27,20 +27,20 @@ const YEAR = 365.25 * 24 * 3600 * 1000
 const sha256 = (b: Buffer): string => createHash('sha256').update(b).digest('hex')
 
 // What the folder looked like before anything asked, and the first identity.
-const existedBefore = existsSync(tls.TLS_DIR)
-const first = tls.serverIdentity()
+const existedBefore = existsSync(tls.CERT_HOME)
+const first = tls.serverKeys()
 
 describe('§4 serverIdentity', () => {
   test('TLS_DIR is <HYPERNOVA_SUPPORT>/tls', () => {
-    assert.equal(tls.TLS_DIR, join(scratch, 'support', 'tls'))
+    assert.equal(tls.CERT_HOME, join(scratch, 'support', 'tls'))
   })
 
   test('on first use it makes server.key, server.crt, ca.key and ca.crt, each 0600, in a 0700 folder', () => {
     assert.equal(existedBefore, false, 'nothing there before first use')
     assert.ok(first, 'an identity')
-    assert.deepEqual(readdirSync(tls.TLS_DIR).sort(), FILES)
-    assert.equal(statSync(tls.TLS_DIR).mode & 0o777, 0o700, 'folder mode')
-    for (const f of FILES) assert.equal(statSync(join(tls.TLS_DIR, f)).mode & 0o777, 0o600, `${f} mode`)
+    assert.deepEqual(readdirSync(tls.CERT_HOME).sort(), FILES)
+    assert.equal(statSync(tls.CERT_HOME).mode & 0o777, 0o700, 'folder mode')
+    for (const f of FILES) assert.equal(statSync(join(tls.CERT_HOME, f)).mode & 0o777, 0o600, `${f} mode`)
   })
 
   test('fingerprint is the lowercase hex SHA-256 of the server certificate’s DER; certFingerprint agrees', () => {
@@ -48,10 +48,10 @@ describe('§4 serverIdentity', () => {
     assert.match(id.fingerprint, /^[0-9a-f]{64}$/)
     const der = Buffer.from(new X509Certificate(id.cert).raw)
     assert.equal(id.fingerprint, sha256(der))
-    assert.equal(tls.certFingerprint(der), id.fingerprint)
-    const onDisk = Buffer.from(new X509Certificate(readFileSync(join(tls.TLS_DIR, 'server.crt'))).raw)
+    assert.equal(tls.credentialFingerprint(der), id.fingerprint)
+    const onDisk = Buffer.from(new X509Certificate(readFileSync(join(tls.CERT_HOME, 'server.crt'))).raw)
     assert.equal(sha256(onDisk), id.fingerprint, 'the certificate on disk is the one fingerprinted')
-    assert.equal(tls.certFingerprint(id.caDer), sha256(id.caDer))
+    assert.equal(tls.credentialFingerprint(id.caDer), sha256(id.caDer))
   })
 
   test('the server certificate: EC P-256, self-signed, CN "Hypernova <identity.id>", valid about 10 years', () => {
@@ -79,24 +79,24 @@ describe('§4 serverIdentity', () => {
     assert.ok(Buffer.from(x.raw).equals(id.caDer), 'ca and caDer are one certificate')
     assert.ok(x.verify(x.publicKey), 'self-signed root')
     assert.notEqual(sha256(id.caDer), id.fingerprint, 'the CA is not the server certificate')
-    const onDisk = Buffer.from(new X509Certificate(readFileSync(join(tls.TLS_DIR, 'ca.crt'))).raw)
+    const onDisk = Buffer.from(new X509Certificate(readFileSync(join(tls.CERT_HOME, 'ca.crt'))).raw)
     assert.ok(onDisk.equals(id.caDer))
   })
 
   test('asked again it gives the same identity and leaves the files byte for byte as they were', () => {
-    const before = new Map(FILES.map((f) => [f, readFileSync(join(tls.TLS_DIR, f))]))
-    const mtimes = new Map(FILES.map((f) => [f, statSync(join(tls.TLS_DIR, f)).mtimeMs]))
-    const again = tls.serverIdentity()
+    const before = new Map(FILES.map((f) => [f, readFileSync(join(tls.CERT_HOME, f))]))
+    const mtimes = new Map(FILES.map((f) => [f, statSync(join(tls.CERT_HOME, f)).mtimeMs]))
+    const again = tls.serverKeys()
     assert.ok(again)
     assert.equal(again.key, first!.key)
     assert.equal(again.cert, first!.cert)
     assert.equal(again.ca, first!.ca)
     assert.ok(again.caDer.equals(first!.caDer))
     assert.equal(again.fingerprint, first!.fingerprint)
-    assert.deepEqual(readdirSync(tls.TLS_DIR).sort(), FILES)
+    assert.deepEqual(readdirSync(tls.CERT_HOME).sort(), FILES)
     for (const f of FILES) {
-      assert.ok(readFileSync(join(tls.TLS_DIR, f)).equals(before.get(f)!), `${f} unchanged`)
-      assert.equal(statSync(join(tls.TLS_DIR, f)).mtimeMs, mtimes.get(f), `${f} not rewritten`)
+      assert.ok(readFileSync(join(tls.CERT_HOME, f)).equals(before.get(f)!), `${f} unchanged`)
+      assert.equal(statSync(join(tls.CERT_HOME, f)).mtimeMs, mtimes.get(f), `${f} not rewritten`)
     }
   })
 })

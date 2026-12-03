@@ -9,9 +9,9 @@ import { createServer } from 'node:http'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 const scratch = scratchDir('hn-mcpmsg-')
@@ -43,7 +43,7 @@ const gate = createServer((req, res) => {
 await new Promise<void>((ok) => gate.listen(0, '127.0.0.1', ok))
 const gatePort = (gate.address() as AddressInfo).port
 
-const { CANNED, startFake } = await import('./fake-provider/server.ts')
+const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake') })
 writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
 writeFileSync(
@@ -52,16 +52,16 @@ writeFileSync(
 )
 
 const hub = await import('../src/hub.ts')
-const { addDevice } = await import('../src/store.ts')
-const { createSharedSession, menusQuiet, scanTerms, termOf, termScreen, watchMenus } = await import('../src/terms.ts')
-const { startServers } = await import('../src/http.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
+const { createSharedChat: createSharedSession, menusQuiet, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const { showsMcpDialog } = await import('../src/mcp-screen.ts')
 const TOKEN = 'test-device-token-mcp-message-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
 const until = waiter({ ms: 45_000, every: 150 })
 const transcript = (id: string) => {
-  const p = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+  const p = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 
@@ -70,7 +70,7 @@ let closeServers: (() => Promise<void>) | null = null
 before(() => {
   if (skip) return
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -98,7 +98,7 @@ test('a shared terminal: a remote server’s refusal reaches the phone’s MCP t
 
   let sawMenu = false
   const watch = setInterval(() => {
-    if (hub.getSession(id)?.dialog) sawMenu = true
+    if (hub.getChat(id)?.dialog) sawMenu = true
   }, 50)
   const r = await fetch(`http://127.0.0.1:${API}/api/chats/${id}/tool-servers/connected`, { headers: { authorization: `Bearer ${TOKEN}`, protocol: '2' } })
   clearInterval(watch)

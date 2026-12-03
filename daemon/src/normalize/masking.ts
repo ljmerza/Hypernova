@@ -15,7 +15,7 @@ export function maskForCommand(s: string): string {
 function mask(s: string, command: boolean): string {
   let t = knownShapes(s)
   t = urlPasswords(t)
-  t = fetchCommands(t)
+  t = fetchInvocations(t)
   t = keyValues(t, command)
   t = longRuns(t)
   return t
@@ -49,7 +49,7 @@ function urlPasswords(s: string): string {
 const FETCH_START = /\b(?:curl|wget)\b/g
 
 // A flag with a value inside a fetch command's text.
-const FETCH_FLAG = /(\s|\\\r?\n)(-[sSfLkvigGIjJlnNOpqRaBZM0-9#]{0,6}[uU]\s{0,8}|--(?:user|proxy-user|oauth2-bearer)(?:\s{1,8}|=))((?:"(?:[^"\\]|\\[\s\S]){0,200}"|'[^']{0,200}'|\\[^\n\r\u2028\u2029]|[^\s"';&|\\]){1,100})/g
+const CURL_AUTH_FLAG = /(\s|\\\r?\n)(-[sSfLkvigGIjJlnNOpqRaBZM0-9#]{0,6}[uU]\s{0,8}|--(?:user|proxy-user|oauth2-bearer)(?:\s{1,8}|=))((?:"(?:[^"\\]|\\[\s\S]){0,200}"|'[^']{0,200}'|\\[^\n\r\u2028\u2029]|[^\s"';&|\\]){1,100})/g
 
 // End (exclusive) of a double-quoted string starting at j, with at most max inner units; -1 if none.
 function doubleQuoted(s: string, j: number, max: number): number {
@@ -101,7 +101,7 @@ function fetchEnd(s: string, start: number): number {
   return j
 }
 
-function fetchCommands(s: string): string {
+function fetchInvocations(s: string): string {
   if (!/curl|wget/.test(s)) return s
   let out = ''
   let last = 0
@@ -112,7 +112,7 @@ function fetchCommands(s: string): string {
     const start = m.index
     const end = fetchEnd(s, start)
     const text = s.slice(start, end)
-    const masked = text.replace(FETCH_FLAG, (_all, sep: string, flag: string) => sep + flag + MASK)
+    const masked = text.replace(CURL_AUTH_FLAG, (_all, sep: string, flag: string) => sep + flag + MASK)
     out += s.slice(last, start) + masked
     last = end
     FETCH_START.lastIndex = end
@@ -129,7 +129,7 @@ const BARE_BEARER = /bearer\s{1,8}()(["']?)([^\s"'“”‘’]{1,400})\2/iy
 const KEYWORDS = ['token', 'secret', 'password', 'passwd', 'authorization', 'apikey', 'api-key', 'api_key']
 const COUNT_OPENING = /tokens["']?\s{0,8}[=:]\s{0,8}[“‘]?$/i
 const COUNT_CORE = /^\d[\d,._]*$/
-const TOKEN_CHARS = /^[A-Za-z0-9._~+/=-]+$/
+const KEYLIKE_CHARS = /^[A-Za-z0-9._~+/=-]+$/
 const TRAILING = '.,;:!?)]}>'
 
 function isWordCode(c: number): boolean {
@@ -173,7 +173,7 @@ function fromTail(s: string, p: number, at: number, m: RegExpExecArray, bare: bo
 }
 
 function isCredential(c: string, scheme: boolean, bare: boolean): boolean {
-  const tok = c.length > 0 && TOKEN_CHARS.test(c)
+  const tok = c.length > 0 && KEYLIKE_CHARS.test(c)
   const mixed = /[a-z]/.test(c) && /[A-Z]/.test(c)
   const digit = /[0-9]/.test(c)
   if (bare) return c.length >= 16 && tok && (digit || mixed)
@@ -258,7 +258,7 @@ function kindOf(c: number): number {
   return 0
 }
 
-function looksRandom(r: string): boolean {
+function seemsSecret(r: string): boolean {
   if (/^[0-9a-fA-F]+$/.test(r)) return true
   if (!/[0-9]/.test(r)) return false
   let switches = 0
@@ -284,7 +284,7 @@ function longRuns(s: string): string {
     }
     let j = i
     while (j < n && isRunCode(s.charCodeAt(j))) j++
-    if (j - i >= 32 && looksRandom(s.slice(i, j))) {
+    if (j - i >= 32 && seemsSecret(s.slice(i, j))) {
       out += s.slice(last, i) + MASK
       last = j
     }
@@ -294,4 +294,4 @@ function longRuns(s: string): string {
 }
 
 // The individual steps, for tests that check one step against a plain regular expression.
-export const maskSteps = { knownShapes, urlPasswords, fetchCommands, keyValues, longRuns }
+export const maskSteps = { knownShapes, urlPasswords, fetchCommands: fetchInvocations, keyValues, longRuns }

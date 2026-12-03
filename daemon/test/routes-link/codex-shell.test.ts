@@ -29,9 +29,9 @@ throwawayEnv(scratch, {
 })
 
 const { settings } = await import('../../src/store.ts')
-const { installIntegration } = await import('../../src/hooks.ts')
-const { codexState } = await import('../../src/codex-link.ts')
-const { PLATFORM, shellRc } = await import('../../src/platform.ts')
+const { setupIntegration: installIntegration } = await import('../../src/hooks.ts')
+const { codexSummary: codexState } = await import('../../src/codex-link.ts')
+const { THIS_OS: PLATFORM, startupFile: shellRc } = await import('../../src/platform.ts')
 
 after(() => {
   rmSync(scratch, { recursive: true, force: true })

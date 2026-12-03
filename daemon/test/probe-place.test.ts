@@ -14,9 +14,9 @@ process.env.TMPDIR = join(scratch, 'tmp')
 for (const d of ['home', 'tmp']) mkdirSync(join(scratch, d), { recursive: true })
 
 const { PROBES_ROOT, probeRoot, projectAbove, readyProbeFolder } = await import('../src/probe-place.ts')
-const { HIDDEN_MARK, isHiddenCwd } = await import('../src/term/hidden.ts')
-const { STATUS_DIR } = await import('../src/claude-status.ts')
-const { PROBE_DIR } = await import('../src/usage-probe.ts')
+const { CONCEAL_FILE: HIDDEN_MARK, concealedCwd: isHiddenCwd } = await import('../src/term/hidden.ts')
+const { STATUS_PROBE_HOME: STATUS_DIR } = await import('../src/claude-status.ts')
+const { PROBE_HOME: PROBE_DIR } = await import('../src/usage-probe.ts')
 
 after(() => rmSync(scratch, { recursive: true, force: true }))
 

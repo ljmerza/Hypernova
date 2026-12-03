@@ -1,7 +1,7 @@
 // The Activity ledger (activity/ledger.ts) opened for this daemon, and what the rest of the daemon
 // tells it. docs/PROTOCOL.md, "Activity".
 import { join } from 'node:path'
-import { CLAUDE_DIR, SUPPORT, log } from './util.ts'
+import { CLAUDE_DIR, STATE_DIR, log } from './util.ts'
 import { openLedger, type Ledger } from './activity/ledger.ts'
 
 let opened: Ledger | null = null
@@ -10,9 +10,9 @@ let opened: Ledger | null = null
 export function ledger(): Ledger {
   opened ??= openLedger({
     claudeHome: CLAUDE_DIR,
-    storeFile: join(SUPPORT, 'activity.json'),
-    priorStoreFile: join(SUPPORT, 'stats.json'),
-    priorCodexFile: join(SUPPORT, 'codex-stats.json'),
+    storeFile: join(STATE_DIR, 'activity.json'),
+    priorStoreFile: join(STATE_DIR, 'stats.json'),
+    priorCodexFile: join(STATE_DIR, 'codex-stats.json'),
     warn: (m) => log('activity:', m),
   })
   return opened

@@ -8,7 +8,7 @@
 //  3. A load that rejects (the SDK is missing) is passed through untouched and nothing is started.
 
 import type { Options, Query, SDKControlInitializeResponse, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import { claudeSdk, type ClaudeSdk } from './sdk.ts'
+import { loadSdk, type AgentSdk } from './sdk.ts'
 
 /** The error the helper rejects with when the time limit passed and nothing settled on the abort. */
 export class QuietProcessTimeoutError extends Error {
@@ -53,7 +53,7 @@ export function withQuietProcess<T>(
   options: Options,
   limitMs: number,
   work: (q: Query, init: SDKControlInitializeResponse) => Promise<T>,
-  load: () => Promise<Pick<ClaudeSdk, 'query'>> = claudeSdk,
+  load: () => Promise<Pick<AgentSdk, 'query'>> = loadSdk,
 ): Promise<T> {
   return (async () => {
     // A rejection here (SdkMissingError) passes through untouched, before anything is made.

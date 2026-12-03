@@ -4,7 +4,7 @@
  * message once, and (for the main transcript) the model and context of the last reply.
  */
 import * as fs from 'node:fs'
-import { callCost, count } from './prices.ts'
+import { turnCost, count } from './prices.ts'
 import { factsFromText, LineScanner, type LineFacts } from './scanner.ts'
 /** Token counts as the transcript names them (the wire names are mapped in `session.ts`). */
 export type TokenCounts = { input: number; output: number; cacheRead: number; cacheWrite: number }
@@ -40,7 +40,7 @@ function applyMain(st: MainState, f: LineFacts | null): void {
   if (prompt > 0) st.used = prompt
 }
 
-type Seen = { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; unpriced: boolean; model: string | null }
+type Tallied = { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; unpriced: boolean; model: string | null }
 
 function zero(): TokenCounts {
   return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
@@ -58,7 +58,7 @@ export class TranscriptFile {
   private head: Buffer | null = null
   private pending: Buffer | null = null
   private scanner: LineScanner | null = null
-  private messages = new Map<string, Seen>()
+  private messages = new Map<string, Tallied>()
 
   // What has been counted.
   tokens: TokenCounts = zero()
@@ -283,7 +283,7 @@ export class TranscriptFile {
     // Only a counted line (one with a usage object) counts, and sets the model and context (CHANGE-1, applyMain).
     if (!u) return
 
-    let seen: Seen | undefined
+    let seen: Tallied | undefined
     if (f.msgId !== null) {
       seen = this.messages.get(f.msgId)
       if (seen) this.messages.delete(f.msgId) // re-inserted below: most recent last
@@ -301,7 +301,7 @@ export class TranscriptFile {
       add[k] = Math.max(0, now[k] - seen[k])
       seen[k] = Math.max(seen[k], now[k])
     }
-    const cost = callCost(seen.model, u)
+    const cost = turnCost(seen.model, u)
     let addCost = 0
     let addUnpriced = 0
     if (cost === null) {

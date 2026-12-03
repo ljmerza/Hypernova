@@ -1,23 +1,23 @@
 // "Rewind to here" (docs/PROTOCOL.md, "Rewind"). The piece is in rewind/; this file hands it the
 // daemon's parts. `stops`, when given, stands in for the three ways of stopping a session (tests).
-import { agentJobOf, ensureParsed, getSession, isLiveTerminal, replaceSession, resolveSession, transcriptPathFor, upsertSession, view, type Session } from './hub.ts'
-import { endSessionAgents } from './agents.ts'
+import { agentJobOf, readerFor, getChat, isLiveTty, replaceSession, settleChatPermits, transcriptFile, upsertChat, view, type Chat } from './hub.ts'
+import { endChatWorkers } from './agents.ts'
 import { agentJobCommand } from './claude-agents.ts'
-import { parseTranscript, squash } from './normalize.ts'
-import { interrupt } from './runner.ts'
-import { addLink, linkOf } from './switch-book.ts'
-import { getManaged, getProvider, isSdk, saveManaged, settings } from './store.ts'
-import { endTermAndWait, termChildPid, termOf } from './terms.ts'
+import { wholeTranscript, squash } from './normalize.ts'
+import { halt } from './runner.ts'
+import { addHop, hopOf } from './switch-book.ts'
+import { managedFor, getBackend, runsInSdk, storeManaged, settings } from './store.ts'
+import { endTtyAndWait, ttyChildPid, ttyOf } from './terms.ts'
 import { log } from './util.ts'
-import { claudeSdk } from './sdk.ts'
+import { loadSdk } from './sdk.ts'
 import { openRewind, type RewindHost, type RewindSession } from './rewind/rewind.ts'
 import type { RewindResult } from './rewind/contract.ts'
 import { ownView, patchIn, recordOf } from './own-names.ts'
 
-export { RewindError } from './rewind/rewind.ts'
+export { BacktrackError as RewindError } from './rewind/rewind.ts'
 
 /** A session record of the hub's. */
-type HubRecord = Parameters<typeof ensureParsed>[0]
+type HubRecord = Parameters<typeof readerFor>[0]
 
 /** The three ways the original is stopped. */
 export type Stops = {
@@ -27,36 +27,36 @@ export type Stops = {
 }
 
 const daemonStops: Stops = {
-  endTerm: (termId) => endTermAndWait(termId),
+  endTerm: (termId) => endTtyAndWait(termId),
   stopJob: (job) => agentJobCommand('stop', job),
-  interrupt: (id) => interrupt(id),
+  interrupt: (id) => halt(id),
 }
 
 function hostWith(stops: Stops): RewindHost {
   return {
-    eventsOf: (s) => ensureParsed(recordOf(s) as unknown as HubRecord).events as never,
+    eventsOf: (s) => readerFor(recordOf(s) as unknown as HubRecord).events as never,
     messagesIn: (transcript) =>
-      parseTranscript(transcript).events.flatMap((e) => (e.kind === 'user' ? [{ id: e.id, text: e.text }] : [])),
+      wholeTranscript(transcript).events.flatMap((e) => (e.kind === 'user' ? [{ id: e.id, text: e.text }] : [])),
     sameWords: (a, b) => squash(a) === squash(b),
-    transcriptPathFor: (cwd, id) => transcriptPathFor(cwd, id),
-    loadFork: async () => (await claudeSdk()).forkSession,
-    managedOf: (id) => getManaged(id) ?? null,
-    isBuiltInProvider: (id) => getProvider(id).builtIn === true,
-    saveManaged: (record) => saveManaged(record),
-    addSession: (id, fields) => void ensureParsed(upsertSession(id, patchIn(fields as Record<string, unknown>))),
-    viewOf: (id) => view(getSession(id)!),
-    termOf: (id) => termOf(id) ?? null,
-    terminalPid: (termId) => termChildPid(termId) ?? null,
+    transcriptPathFor: (cwd, id) => transcriptFile(cwd, id),
+    loadFork: async () => (await loadSdk()).forkSession,
+    managedOf: (id) => managedFor(id) ?? null,
+    isBuiltInProvider: (id) => getBackend(id).builtIn === true,
+    saveManaged: (record) => storeManaged(record),
+    addSession: (id, fields) => void readerFor(upsertChat(id, patchIn(fields as Record<string, unknown>))),
+    viewOf: (id) => view(getChat(id)!),
+    termOf: (id) => ttyOf(id) ?? null,
+    terminalPid: (termId) => ttyChildPid(termId) ?? null,
     jobOf: (id) => (settings.claudeAgents === true ? agentJobOf(id) : null),
-    runsItself: (id) => isSdk(id),
-    openElsewhere: (id) => isLiveTerminal(id),
+    runsItself: (id) => runsInSdk(id),
+    openElsewhere: (id) => isLiveTty(id),
     endTerm: stops.endTerm,
     stopJob: stops.stopJob,
     interrupt: stops.interrupt,
-    linkedFrom: (id) => linkOf(id).from ?? null,
-    addLink: (from, to) => addLink(from, to),
-    answerAsks: (id) => resolveSession(id),
-    endAgents: (id) => endSessionAgents(id),
+    linkedFrom: (id) => hopOf(id).from ?? null,
+    addLink: (from, to) => addHop(from, to),
+    answerAsks: (id) => settleChatPermits(id),
+    endAgents: (id) => endChatWorkers(id),
     replace: (id, to, pid) => replaceSession(id, to, pid),
     log: (...parts) => log(...parts),
   }
@@ -68,9 +68,9 @@ const daemonRewind = openRewind(hostWith(daemonStops))
  * Rewinds session [rec] to just before its message [eventId]; [shared]: the copy goes on in a shared
  * terminal. Refusals are a RewindError (status, code, message).
  */
-export async function rewindTo(rec: HubRecord, eventId: string, shared: boolean, stops?: Stops): Promise<RewindResult & { chat: Session }> {
+export async function backtrackTo(rec: HubRecord, eventId: string, shared: boolean, stops?: Stops): Promise<RewindResult & { chat: Chat }> {
   const rewinder = stops ? openRewind(hostWith(stops)) : daemonRewind
   // The piece reads a session in the server's own names (own-names.ts); the record has the wire's.
   const r = await rewinder.rewindTo(ownView(rec) as unknown as RewindSession, eventId, shared)
-  return { chat: r.chat as Session, content: r.content, documents: r.documents, originalStays: r.originalStays }
+  return { chat: r.chat as Chat, content: r.content, documents: r.documents, originalStays: r.originalStays }
 }

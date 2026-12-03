@@ -2,7 +2,7 @@
 
 import { describe, it, beforeEach, afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { openApprovals, AWAY_MS, HANDED_BACK, type Answer, type Approvals } from '../../../src/hub/approvals/approvals.ts'
+import { openApprovals, ABSENT_MS, HANDED_BACK, type Answer, type Approvals } from '../../../src/hub/approvals/approvals.ts'
 import { standIn, toolAsk, questionAsk, planAsk, flush, track, S1, S2, CODEX, type StandIn } from './host.ts'
 
 let h: StandIn
@@ -25,7 +25,7 @@ describe('an allow comes only from the person', () => {
     keep(ap.requestApproval(toolAsk(), 'tu-1'))
     keep(ap.requestApproval(toolAsk({ function: 'Read', toolArgs: { file_path: '/x' } }), null, undefined, 'deny'))
     keep(ap.requestApproval(toolAsk({ chatRef: CODEX }), null))
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     // hang-up before and after opening
     const pre = new AbortController(); pre.abort()
     keep(ap.requestApproval(toolAsk(), null, pre.signal))
@@ -86,8 +86,8 @@ describe("Claude Code's ask is never denied by the server", () => {
     const p = track(ap.requestApproval(toolAsk(), 'tu-1'))
     const a = ap.pendingApprovals()[0]!
     assert.equal(a.autoDeny, false)
-    assert.equal(a.lapseTime, a.madeTime + AWAY_MS)
-    mock.timers.tick(AWAY_MS - 1)
+    assert.equal(a.lapseTime, a.madeTime + ABSENT_MS)
+    mock.timers.tick(ABSENT_MS - 1)
     await flush()
     assert.equal(p.done, false)
     mock.timers.tick(1)
@@ -106,7 +106,7 @@ describe("Claude Code's ask is never denied by the server", () => {
     keep(ap.requestApproval(toolAsk(), 'tu-1'))
     keep(ap.requestApproval(questionAsk(), null))
     keep(ap.requestApproval(planAsk({ workerRef: 'ag' }), null))
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     const c = new AbortController()
     keep(ap.requestApproval(toolAsk(), 'tu-2', c.signal))
     c.abort()
@@ -224,7 +224,7 @@ describe('rule 2: Claude Code’s ask is handed back after 10 minutes, one notic
   it('handed back: event resolution terminal, broadcast actor timed_out verdict unclear, hook resolves timed_out, notice made', async () => {
     const p = ap.requestApproval(toolAsk(), 'tu-1')
     const id = ap.pendingIdsOf(S1)[0]!
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     assert.deepEqual(await p, { verdict: 'timed_out' })
     assert.equal(h.eventOf(S1, `a:${id}`)!.resolution, 'terminal')
     assert.deepEqual(h.broadcasts('permit.settled')[0], { topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'unclear', actor: 'timed_out' })
@@ -239,7 +239,7 @@ describe('rule 2: Claude Code’s ask is handed back after 10 minutes, one notic
     mock.timers.tick(1000)
     ap.requestApproval(toolAsk({ workerRef: 'agent-1' }), 'tu-2')
     ap.requestApproval(questionAsk({ workerRef: 'agent-2' }), null)
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     const notices = h.callsOf('putEvent').map(a => a[1] as any).filter(e => e.kind === 'notice')
     assert.equal(notices.length, 3)
     assert.equal(new Set(notices.map(n => n.id)).size, 1)
@@ -249,7 +249,7 @@ describe('rule 2: Claude Code’s ask is handed back after 10 minutes, one notic
 
   it('names the card once one shows, and only once', () => {
     ap.requestApproval(toolAsk(), null)
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     const nid = [...h.events.get(S1)!.keys()].find(k => k.startsWith('n:'))!
     ap.noteTermDialog(S1, true, false)
     assert.equal((h.eventOf(S1, nid) as any).text, HANDED_BACK.terminal)
@@ -263,21 +263,21 @@ describe('rule 2: Claude Code’s ask is handed back after 10 minutes, one notic
   it('goes once they are answered (settleHandBack), and the next ask makes a new one', () => {
     ap.requestApproval(toolAsk(), 'tu-1')
     ap.requestApproval(toolAsk({ workerRef: 'ag' }), 'tu-2')
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     const nid = [...h.events.get(S1)!.keys()].find(k => k.startsWith('n:'))!
     ap.settleHandBack(S1, a => a.toolUseId === 'tu-1')
     assert.equal(h.callsOf('dropEvent').length, 0)
     ap.settleHandBack(S1, a => a.agentId === 'ag' && a.toolUseId === 'tu-2')
     assert.deepEqual(h.callsOf('dropEvent'), [[S1, nid]])
     ap.requestApproval(toolAsk(), 'tu-3')
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     const nid2 = [...h.events.get(S1)!.keys()].find(k => k.startsWith('n:'))!
     assert.notEqual(nid2, nid)
   })
 
   it('goes after the terminal dialog was seen and then missing for two looks in a row', () => {
     ap.requestApproval(toolAsk(), null)
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     ap.noteTermDialog(S1, false, false)
     ap.noteTermDialog(S1, false, false)
     assert.equal(h.callsOf('dropEvent').length, 0, 'never seen: stays')
@@ -292,20 +292,20 @@ describe('rule 2: Claude Code’s ask is handed back after 10 minutes, one notic
 
   it('goes when the call ran, when the session moved on, and when the session ended', () => {
     ap.requestApproval(toolAsk(), 'tu-1')
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     ap.resolveByToolUse('tu-1')
     assert.equal(h.callsOf('dropEvent').length, 1)
 
     ap.requestApproval(toolAsk({ workerRef: 'ag' }), null)
     ap.requestApproval(toolAsk(), null)
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     ap.resolveSession(S1, true)
     assert.equal(h.callsOf('dropEvent').length, 1, "the agent's ask is still handed back")
     ap.resolveSession(S1)
     assert.equal(h.callsOf('dropEvent').length, 2)
 
     ap.requestApproval(toolAsk(), null)
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     ap.sessionEnded(S1)
     assert.equal(h.callsOf('dropEvent').length, 3)
     ap.sessionEnded(S1)
@@ -315,7 +315,7 @@ describe('rule 2: Claude Code’s ask is handed back after 10 minutes, one notic
   it('a session’s notice is its own', () => {
     ap.requestApproval(toolAsk(), null)
     ap.requestApproval(toolAsk({ chatRef: S2 }), null)
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     const n1 = [...h.events.get(S1)!.keys()].find(k => k.startsWith('n:'))
     const n2 = [...h.events.get(S2)!.keys()].find(k => k.startsWith('n:'))
     assert.ok(n1 && n2 && n1 !== n2)
@@ -329,8 +329,8 @@ describe('rule 3: Codex’s ask after 10 minutes is a no with a pause', () => {
     const p = ap.requestApproval(toolAsk({ chatRef: CODEX, function: 'shell', toolArgs: { command: 'ls' } }), 'tu-c')
     const a = ap.pendingApprovals()[0]!
     assert.equal(a.autoDeny, true)
-    assert.equal(a.lapseTime, a.madeTime + AWAY_MS)
-    mock.timers.tick(AWAY_MS)
+    assert.equal(a.lapseTime, a.madeTime + ABSENT_MS)
+    mock.timers.tick(ABSENT_MS)
     assert.deepEqual(await p, { verdict: 'timed_out' })
     assert.deepEqual(h.callsOf('noteBlocked'), [[CODEX, { tool: 'shell', input: { command: 'ls' }, reason: 'away', toolUseId: 'tu-c' }]])
     assert.ok(h.callsOf('upsertSession').some(([s, patch]) => s === CODEX && (patch as any).pausedAway === true))
@@ -343,7 +343,7 @@ describe('rule 3: Codex’s ask after 10 minutes is a no with a pause', () => {
 
   it('a deny rule on a non-Codex session uses the Claude words; a question is not noted as blocked', async () => {
     const p = ap.requestApproval(questionAsk(), null, undefined, 'deny')
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     await p
     assert.equal(h.callsOf('noteBlocked').length, 0)
     assert.deepEqual(h.callsOf('notice'), [[S1, 'Paused: nobody answered for 10 minutes, so Hypernova said no and asked Claude to wait for you.', 'warn']])
@@ -356,7 +356,7 @@ describe('rule 4: an SDK session’s ask waits forever', () => {
     const a = ap.pendingApprovals()[0]!
     assert.equal(a.lapseTime, null)
     assert.equal(a.autoDeny, false)
-    mock.timers.tick(AWAY_MS * 100)
+    mock.timers.tick(ABSENT_MS * 100)
     await flush()
     assert.equal(p.done, false)
     assert.equal(ap.hasPending(S1), true)
@@ -472,8 +472,8 @@ describe('rule 8: the log holds no command', () => {
     await ap.requestApproval(ask, 'tu-1')                     // not asked: retry
     const c = new AbortController()
     ap.requestApproval(ask, 'tu-1', c.signal); c.abort()      // hang-up
-    ap.requestApproval(ask, null); mock.timers.tick(AWAY_MS)  // handed back
-    ap.requestApproval({ ...ask, chatRef: CODEX }, null); mock.timers.tick(AWAY_MS) // denied
+    ap.requestApproval(ask, null); mock.timers.tick(ABSENT_MS)  // handed back
+    ap.requestApproval({ ...ask, chatRef: CODEX }, null); mock.timers.tick(ABSENT_MS) // denied
     ap.requestApproval(ask, 'tu-2'); ap.resolveByToolUse('tu-2')
     ap.requestApproval(ask, null)
     ap.noteDialogOnScreen(S1, { command: ask.toolArgs.command as string }); ap.noteDialogOnScreen(S1, null); ap.noteDialogOnScreen(S1, null)

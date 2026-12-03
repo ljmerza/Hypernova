@@ -11,9 +11,9 @@ import { execFile } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const capture = process.env.HN_SUGGEST_CAPTURE ?? null
 const scratch = scratchDir('hn-ps-')
 clearAgentEnv()
@@ -30,7 +30,7 @@ throwawayEnv(scratch, {
 const { api: API } = await usePorts()
 
 const SUGGESTION = 'check if the tests pass now'
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   script: (_sid, body) => {
@@ -52,12 +52,12 @@ chmodSync(statusScript, 0o755)
 writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: statusScript } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { createAgentsSession, scanTerms, termOf, termScreen, watchMenus } = await import('../src/terms.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { createAgentsSession, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
 const { boxLines, newTermId, sessionEnv, spawnHolder } = await import('../src/term-link.ts')
 const { socketPathOf, packJson, FrameReader, FRAME_JSON } = await import('../src/termkeep/wire.ts')
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-prompt-suggestion-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
@@ -102,7 +102,7 @@ const timers: NodeJS.Timeout[] = []
 let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
-  for (const s of hub.listSessions()) hub.resolveSession(s.ref)
+  for (const s of hub.listChats()) hub.settleChatPermits(s.ref)
   await closeServers?.()
   if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
   for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
@@ -118,7 +118,7 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const viewOf = (id: string) => hub.view(hub.getSession(id)!)
+const viewOf = (id: string) => hub.view(hub.getChat(id)!)
 const save = (name: string, text: string) => {
   if (capture) writeFileSync(join(capture, name), text)
 }
@@ -126,11 +126,11 @@ const screenOf = async (tid: string) => (await termScreen(tid))?.text ?? ''
 
 function setUp(): void {
   if (closeServers) return
-  hooks.installIntegration()
+  hooks.setupIntegration()
   const withHooks = JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8').trim() || '{}')
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ ...withHooks, env }))
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 500), setInterval(pollClaudeAgents, 1000))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 500), setInterval(pollClaudeAgents, 1000))
 }
 
 test('real Claude Code: a shared terminal whose box shows only a prompt suggestion takes a rename and a prompt', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 300_000 }, async () => {

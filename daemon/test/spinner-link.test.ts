@@ -31,9 +31,9 @@ const SCREEN = readFileSync(join(FIX, 'verb-2.1.327-time-tool.txt'), 'utf8') // 
 const OWN = readFileSync(join(FIX, 'verb-2.1.327-own-words.txt'), 'utf8') // "✻ Odd's verb 9… (5s · …)"
 
 const heard: any[] = []
-hub.addClient({ send: (s: string) => void heard.push(JSON.parse(s)) } as never)
+hub.joinClient({ send: (s: string) => void heard.push(JSON.parse(s)) } as never)
 const sessionMsgs = (id: string) => heard.filter((m) => m.topic === 'chat.changed' && m.chat.ref === id).map((m) => m.chat)
-const view = (id: string) => hub.view(hub.getSession(id)!)
+const view = (id: string) => hub.view(hub.getChat(id)!)
 const term = (id: string) => ({ ref: id, computerCols: 0, handsetCols: 0 }) as never
 let n = 0
 function freshLearned(): string {
@@ -44,13 +44,13 @@ function freshLearned(): string {
 const noDrift = () => false
 /** A run in the server's own SDK (no terminal to read), out of a turn. */
 function sdk(id: string, cwd: string): void {
-  store.saveManaged({ id, cwd, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'sdk' })
-  hub.upsertSession(id, { workFolder: cwd, condition: 'resting' })
+  store.storeManaged({ id, cwd, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'sdk' })
+  hub.upsertChat(id, { workFolder: cwd, condition: 'resting' })
 }
 
 test('a terminal’s spinner: its word goes on the session, is learned, and goes when the turn ends, in that one message', async () => {
   const file = freshLearned()
-  hub.upsertSession('s-term', { workFolder: plain, startedIn: 'tty', condition: 'busy', busyWith: 'Thinking', tty: term('t-term') })
+  hub.upsertChat('s-term', { workFolder: plain, startedIn: 'tty', condition: 'busy', busyWith: 'Thinking', tty: term('t-term') })
   link.noteScreen('t-term', SCREEN, noDrift)
   assert.equal(view('s-term').verb, 'Ruminating')
   assert.deepEqual(link.learnedWords(), ['Ruminating'])
@@ -63,7 +63,7 @@ test('a terminal’s spinner: its word goes on the session, is learned, and goes
   await sleep(link.PICK_WAIT_MS + 300)
   assert.equal(view('s-term').verb, 'Ruminating', 'no pick over a word the screen gave')
   const sent = sessionMsgs('s-term').length
-  hub.setState('s-term', 'resting')
+  hub.setCondition('s-term', 'resting')
   const msgs = sessionMsgs('s-term').slice(sent)
   assert.equal(msgs.length, 1, 'one message for the end of the turn')
   assert.equal('verb' in msgs[0], false)
@@ -71,53 +71,53 @@ test('a terminal’s spinner: its word goes on the session, is learned, and goes
 
 test('nothing is read from a terminal that drifted, a session not working, or Codex', () => {
   freshLearned()
-  hub.upsertSession('s-drift', { workFolder: plain, startedIn: 'tty', condition: 'busy', tty: term('t-drift') })
+  hub.upsertChat('s-drift', { workFolder: plain, startedIn: 'tty', condition: 'busy', tty: term('t-drift') })
   link.noteScreen('t-drift', SCREEN, (sid) => sid === 's-drift')
   assert.equal('verb' in view('s-drift'), false, 'a `claude attach` showing another job')
-  hub.upsertSession('s-wait', { workFolder: plain, startedIn: 'tty', condition: 'your_turn', tty: term('t-wait') })
+  hub.upsertChat('s-wait', { workFolder: plain, startedIn: 'tty', condition: 'your_turn', tty: term('t-wait') })
   link.noteScreen('t-wait', SCREEN, noDrift)
   assert.equal('verb' in view('s-wait'), false)
-  hub.upsertSession('s-codex', { workFolder: plain, startedIn: 'tty', condition: 'busy', engine: 'codex', tty: term('t-codex') })
+  hub.upsertChat('s-codex', { workFolder: plain, startedIn: 'tty', condition: 'busy', engine: 'codex', tty: term('t-codex') })
   link.noteScreen('t-codex', SCREEN, noDrift)
   assert.equal('verb' in view('s-codex'), false)
   link.noteScreen('t-nobody', SCREEN, noDrift)
   assert.deepEqual(link.learnedWords(), [], 'nothing learned from any of them')
-  for (const id of ['s-drift', 's-wait', 's-codex']) hub.setState(id, 'resting')
+  for (const id of ['s-drift', 's-wait', 's-codex']) hub.setCondition(id, 'resting')
 })
 
 test('a session with nothing to read: one word from the learned list per turn, the same through the turn', async () => {
   freshLearned()
-  hub.upsertSession('s-learn', { workFolder: plain, startedIn: 'tty', condition: 'busy', tty: term('t-learn') })
+  hub.upsertChat('s-learn', { workFolder: plain, startedIn: 'tty', condition: 'busy', tty: term('t-learn') })
   for (const w of ['Alphaing', 'Betaing', 'Gammaing']) {
-    hub.setState('s-learn', 'busy')
+    hub.setCondition('s-learn', 'busy')
     link.noteScreen('t-learn', SCREEN.replace('Ruminating', w), noDrift)
   }
-  hub.setState('s-learn', 'resting')
+  hub.setCondition('s-learn', 'resting')
   assert.deepEqual(link.learnedWords(), ['Alphaing', 'Betaing', 'Gammaing'])
 
   sdk('s-sdk', plain)
-  hub.setState('s-sdk', 'busy', 'Thinking')
+  hub.setCondition('s-sdk', 'busy', 'Thinking')
   await sleep(50)
   const first = view('s-sdk').verb
   assert.ok(['Alphaing', 'Betaing', 'Gammaing'].includes(first!), `a learned word: ${first}`)
   const sent = sessionMsgs('s-sdk').length
-  hub.setState('s-sdk', 'busy', 'Bash: npm test')
-  hub.setState('s-sdk', 'your_turn', 'wants to run git push')
-  hub.setState('s-sdk', 'busy', 'Thinking')
+  hub.setCondition('s-sdk', 'busy', 'Bash: npm test')
+  hub.setCondition('s-sdk', 'your_turn', 'wants to run git push')
+  hub.setCondition('s-sdk', 'busy', 'Thinking')
   await sleep(50)
   assert.equal(view('s-sdk').verb, first, 'the same word all turn')
   assert.ok(sessionMsgs('s-sdk').slice(sent).every((s) => s.verb === first), 'never another word mid-turn')
-  hub.setState('s-sdk', 'resting')
+  hub.setCondition('s-sdk', 'resting')
   assert.equal('verb' in view('s-sdk'), false)
 })
 
 test('nothing learned and no spinnerVerbs: no word, and the clients say Thinking as before', async () => {
   freshLearned()
   sdk('s-none', plain)
-  hub.setState('s-none', 'busy', 'Thinking')
+  hub.setCondition('s-none', 'busy', 'Thinking')
   await sleep(50)
   assert.equal('verb' in view('s-none'), false)
-  hub.setState('s-none', 'resting')
+  hub.setCondition('s-none', 'resting')
 })
 
 test('the owner’s spinnerVerbs: replace picks only from them and learns none; append adds them to the learned', async () => {
@@ -125,35 +125,35 @@ test('the owner’s spinnerVerbs: replace picks only from them and learns none; 
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_AUTH_TOKEN: 'sk-fixture-secret' }, spinnerVerbs: { mode: 'append', verbs: ['Userverbing'] } }))
   writeFileSync(join(proj, '.claude', 'settings.local.json'), JSON.stringify({ spinnerVerbs: { mode: 'replace', verbs: ["Odd's verb 9"] } }))
   // A terminal in the project shows one of the owner's words: shown, never learned.
-  hub.upsertSession('s-own', { workFolder: proj, startedIn: 'tty', condition: 'busy', tty: term('t-own') })
+  hub.upsertChat('s-own', { workFolder: proj, startedIn: 'tty', condition: 'busy', tty: term('t-own') })
   link.noteScreen('t-own', OWN, noDrift)
   assert.equal(view('s-own').verb, "Odd's verb 9")
   link.noteScreen('t-own', SCREEN, noDrift)
   assert.equal(view('s-own').verb, 'Ruminating', 'the screen’s word wins, whatever the list says')
   assert.deepEqual(link.learnedWords(), [], 'replace: what the terminal shows is the owner’s list, nothing to learn')
-  hub.setState('s-own', 'resting')
+  hub.setCondition('s-own', 'resting')
   // An SDK run in the project: replace, so only the two files' words (user's and local's, measured on 2.1.327).
   const seen = new Set<string>()
   sdk('s-own-sdk', proj)
   for (let i = 0; i < 12; i++) {
-    hub.upsertSession('s-own-sdk', { condition: 'busy', roundLaunchTime: Date.now() - 1000 + i })
+    hub.upsertChat('s-own-sdk', { condition: 'busy', roundLaunchTime: Date.now() - 1000 + i })
     await sleep(20)
     seen.add(view('s-own-sdk').verb!)
-    hub.setState('s-own-sdk', 'resting')
+    hub.setCondition('s-own-sdk', 'resting')
   }
   assert.deepEqual([...seen].sort(), ["Odd's verb 9", 'Userverbing'])
   // Elsewhere only the user's append applies: the learned words and the owner's.
-  hub.upsertSession('s-plain', { workFolder: plain, startedIn: 'tty', condition: 'busy', tty: term('t-plain') })
+  hub.upsertChat('s-plain', { workFolder: plain, startedIn: 'tty', condition: 'busy', tty: term('t-plain') })
   link.noteScreen('t-plain', SCREEN, noDrift)
-  hub.setState('s-plain', 'resting')
+  hub.setCondition('s-plain', 'resting')
   assert.deepEqual(link.learnedWords(), ['Ruminating'])
   const plainSeen = new Set<string>()
   sdk('s-plain-sdk', plain)
   for (let i = 0; i < 12; i++) {
-    hub.upsertSession('s-plain-sdk', { condition: 'busy', roundLaunchTime: Date.now() - 1000 + i })
+    hub.upsertChat('s-plain-sdk', { condition: 'busy', roundLaunchTime: Date.now() - 1000 + i })
     await sleep(20)
     plainSeen.add(view('s-plain-sdk').verb!)
-    hub.setState('s-plain-sdk', 'resting')
+    hub.setCondition('s-plain-sdk', 'resting')
   }
   assert.deepEqual([...plainSeen].sort(), ['Ruminating', 'Userverbing'])
   for (const m of heard) assert.ok(!JSON.stringify(m).includes('sk-fixture-secret'), 'no other setting reaches a client')
@@ -164,9 +164,9 @@ test('the owner’s spinnerVerbs: replace picks only from them and learns none; 
 test('a terminal whose spinner can’t be read gets a pick after the wait; its screen still wins later', async () => {
   freshLearned()
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ spinnerVerbs: { mode: 'replace', verbs: ['Picking'] } }))
-  hub.upsertSession('s-unread', { workFolder: plain, startedIn: 'tty', condition: 'busy', tty: term('t-unread') })
+  hub.upsertChat('s-unread', { workFolder: plain, startedIn: 'tty', condition: 'busy', tty: term('t-unread') })
   // A session a client started whose terminal isn't up yet waits the same (found by the e2e: it got a pick, then the screen's word).
-  hub.upsertSession('s-coming', { workFolder: plain, startedIn: 'this_app', condition: 'launching' })
+  hub.upsertChat('s-coming', { workFolder: plain, startedIn: 'this_app', condition: 'launching' })
   link.noteScreen('t-unread', 'no box here\n', noDrift)
   await sleep(link.PICK_WAIT_MS / 2)
   assert.equal('verb' in view('s-unread'), false, 'its screen is given time first')
@@ -174,9 +174,9 @@ test('a terminal whose spinner can’t be read gets a pick after the wait; its s
   await sleep(link.PICK_WAIT_MS / 2 + 400)
   assert.equal(view('s-unread').verb, 'Picking')
   assert.equal(view('s-coming').verb, 'Picking')
-  hub.setState('s-coming', 'resting')
+  hub.setCondition('s-coming', 'resting')
   link.noteScreen('t-unread', SCREEN, noDrift)
   assert.equal(view('s-unread').verb, 'Ruminating')
-  hub.setState('s-unread', 'resting')
+  hub.setCondition('s-unread', 'resting')
   rmSync(join(claudeDir, 'settings.json'))
 })

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as path from 'node:path'
 import { DaemonCallError, daemonCall, daemonHealth, waitUntilAnswering, timing } from '../../src/cli/core/index.ts'
-import { deadPort, startDaemon, testMachine, writeFile } from './helpers.ts'
+import { closedPort, startDaemon, testMachine, writeFile } from './helpers.ts'
 
 test('daemonCall sends the admin token and a JSON body', async (t) => {
   const d = await startDaemon(t, { status: { ok: 1 } })
@@ -29,7 +29,7 @@ test('daemonCall without a token sends no authorization header', async (t) => {
 })
 
 test('daemonCall errors: not running, an error answer, a bare status', async (t) => {
-  const port = await deadPort()
+  const port = await closedPort()
   const down = testMachine(t, { localPort: port })
   await assert.rejects(daemonCall(down.m, 'GET', '/local/status'), (e: unknown) => {
     assert.ok(e instanceof DaemonCallError)
@@ -93,7 +93,7 @@ test('daemonCall resolves null for an empty answer', async (t) => {
 test('daemonHealth', async (t) => {
   const d = await startDaemon(t)
   assert.deepEqual(await daemonHealth(d.apiPort), { ok: true, protocol: 1, name: 'box' })
-  assert.equal(await daemonHealth(await deadPort()), null)
+  assert.equal(await daemonHealth(await closedPort()), null)
   d.health = false
   assert.equal(await daemonHealth(d.localPort), null)
 })
@@ -105,7 +105,7 @@ test('waitUntilAnswering', async (t) => {
   const d = await startDaemon(t)
   const { m } = testMachine(t, { apiPort: d.apiPort, localPort: d.localPort })
   assert.equal(await waitUntilAnswering(m, 1000), true)
-  const half = testMachine(t, { apiPort: d.apiPort, localPort: await deadPort() })
+  const half = testMachine(t, { apiPort: d.apiPort, localPort: await closedPort() })
   const started = Date.now()
   assert.equal(await waitUntilAnswering(half.m, 150), false)
   assert.ok(Date.now() - started >= 140)

@@ -17,7 +17,7 @@ for (const d of [process.env.HOME, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, 
 const { questionWords, QUESTION_MAX } = await import('../src/question-words.ts')
 const hub = await import('../src/hub.ts')
 after(() => {
-  for (const a of hub.pendingApprovals()) hub.resolveSession(a.chatRef)
+  for (const a of hub.pendingPermits()) hub.settleChatPermits(a.chatRef)
   rmSync(scratch, { recursive: true, force: true })
 })
 
@@ -50,11 +50,11 @@ test('a code block is never the question; nothing to say is null; a long one is 
 let n = 0
 function waiting(o: { last?: string; question?: string | null } = {}) {
   const id = `qw-${++n}`
-  hub.upsertSession(id, { workFolder: join(scratch, 'p'), startedIn: 'tty', condition: 'your_turn', inquiry: o.question === undefined ? 'install it now or hold it?' : o.question, busyWith: 'install it now or hold it?' })
-  if (o.last !== undefined) hub.loadHistory(id, [{ id: 'u1', kind: 'user', ts: 1, text: '[Hypernova test] go' } as never, { id: 'a1', kind: 'assistant', ts: 2, text: o.last, streaming: false }])
+  hub.upsertChat(id, { workFolder: join(scratch, 'p'), startedIn: 'tty', condition: 'your_turn', inquiry: o.question === undefined ? 'install it now or hold it?' : o.question, busyWith: 'install it now or hold it?' })
+  if (o.last !== undefined) hub.loadPast(id, [{ id: 'u1', kind: 'user', ts: 1, text: '[Hypernova test] go' } as never, { id: 'a1', kind: 'assistant', ts: 2, text: o.last, streaming: false }])
   return id
 }
-const view = (id: string) => hub.view(hub.getSession(id)!)
+const view = (id: string) => hub.view(hub.getChat(id)!)
 
 test('the session says Claude’s question while it waits on a reply in words, else the job list’s words', () => {
   assert.equal(view(waiting({ last: OWNERS })).inquiryWords, "Do you want it installed as 0.28.119 once it's tested, or held for the next batch?")
@@ -66,9 +66,9 @@ test('no inquiryWords for a session not waiting on words, a login, an approval o
   assert.equal(view(waiting({ last: OWNERS, question: null })).inquiryWords, undefined)
   assert.equal(view(waiting({ last: OWNERS, question: 'login required — run /login · API Error: 401' })).inquiryWords, undefined)
   const asked = waiting({ last: OWNERS })
-  void hub.requestApproval({ chatRef: asked, category: 'call', function: 'Bash', gist: 'Bash: ls', toolArgs: { command: 'ls' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
+  void hub.requestPermit({ chatRef: asked, category: 'call', function: 'Bash', gist: 'Bash: ls', toolArgs: { command: 'ls' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
   assert.equal(view(asked).inquiryWords, undefined)
   const dialog = waiting({ last: OWNERS })
-  hub.upsertSession(dialog, { dialog: { ref: 'm', heading: 'Bash command', mainText: [], alternatives: [], caret: 0, beyondShown: false, backOut: true, alternate: null, permission: { function: 'Bash command', invocation: 'ls', inquiry: 'Do you want to proceed?', because: null }, pages: null, submit: null } })
+  hub.upsertChat(dialog, { dialog: { ref: 'm', heading: 'Bash command', mainText: [], alternatives: [], caret: 0, beyondShown: false, backOut: true, alternate: null, permission: { function: 'Bash command', invocation: 'ls', inquiry: 'Do you want to proceed?', because: null }, pages: null, submit: null } })
   assert.equal(view(dialog).inquiryWords, undefined)
 })

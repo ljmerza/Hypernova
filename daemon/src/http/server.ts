@@ -5,7 +5,7 @@ import type { Duplex } from 'node:stream'
 import { WebSocketServer } from 'ws'
 import type { WebSocket, RawData } from 'ws'
 import { Refusal, answer, bodyBytes, bodyJson } from './kit.ts'
-import type { Call, Route } from './kit.ts'
+import type { Exchange, Route } from './kit.ts'
 import { publicBase } from './kit.ts'
 import {
   NAME, PROTOCOL_SENTENCES, TYPE_HEAD, bearerOf, bodyUnread, errorBody, isAdminToken, isApiPath, messageType, noProxy,
@@ -46,7 +46,7 @@ export type ServerHost = {
   appInfo(): { versionCode: number; versionName: string } | null
   // The legacy door: the old apps' `/v1/…` and `/v2/…` paths
   /** An old path's HTTP request; the door writes the whole answer itself. */
-  legacy(call: Call): Promise<unknown> | unknown
+  legacy(call: Exchange): Promise<unknown> | unknown
   /** The old live feed's socket, authenticated and tracked here; returns what to call when it closes. */
   legacyFeed(ws: WebSocket, device: string | null, admin: boolean): () => void
   /** The body of the 426 the old terminal socket's upgrade gets. */
@@ -122,7 +122,7 @@ function notFound(): Refusal {
 }
 
 /** The state one request's debug line is written from. */
-type Seen = { device: string | null; admin: boolean }
+type Caller = { device: string | null; admin: boolean }
 
 export function openServers(host: ServerHost): Servers {
   const tracked = new Set<Tracked>()
@@ -146,7 +146,7 @@ export function openServers(host: ServerHost): Servers {
     return `/api/chats/${host.replacement(id)}${m[2] ?? ''}`
   }
 
-  function makeCall(req: IncomingMessage, res: ServerResponse, url: URL, method: string, deviceId: string | null, admin: boolean, lan: boolean, redirect = true): Call {
+  function makeCall(req: IncomingMessage, res: ServerResponse, url: URL, method: string, deviceId: string | null, admin: boolean, lan: boolean, redirect = true): Exchange {
     let body: Promise<any> | null = null
     return {
       req, res, url, method,
@@ -159,7 +159,7 @@ export function openServers(host: ServerHost): Servers {
     }
   }
 
-  async function tryRoutes(routes: Route[], call: Call): Promise<boolean> {
+  async function tryRoutes(routes: Route[], call: Exchange): Promise<boolean> {
     for (const route of routes) {
       if (await route(call)) return true
       // A route that started answering but said "not mine" must not be answered twice.
@@ -267,14 +267,14 @@ export function openServers(host: ServerHost): Servers {
   }
 
   /** Hands an old app's request to the legacy door, which answers it itself. */
-  async function toLegacy(call: Call): Promise<void> {
+  async function toLegacy(call: Exchange): Promise<void> {
     await host.legacy(call)
     // Default-deny: a door that answered nothing doesn't leave the request hanging.
     if (!call.res.headersSent && !call.res.writableEnded) throw notFound()
   }
 
   /** The phone API's steps 2–9 (also the local API's last step, with admin true). */
-  async function phoneSteps(call: Call, via: Via): Promise<void> {
+  async function phoneSteps(call: Exchange, via: Via): Promise<void> {
     const { req, res, url } = call
     const rawPath = url.pathname
 
@@ -319,7 +319,7 @@ export function openServers(host: ServerHost): Servers {
     throw notFound()
   }
 
-  async function phoneRequest(req: IncomingMessage, res: ServerResponse, url: URL, method: string, via: 'api' | 'lan', seen: Seen): Promise<void> {
+  async function phoneRequest(req: IncomingMessage, res: ServerResponse, url: URL, method: string, via: 'api' | 'lan', seen: Caller): Promise<void> {
     const lan = via === 'lan'
     const token = bearerOf(req.headers.authorization)
     let deviceId = token !== null ? host.deviceForToken(token)?.id ?? null : null
@@ -348,7 +348,7 @@ export function openServers(host: ServerHost): Servers {
     await phoneSteps(makeCall(req, res, url, method, deviceId, admin, lan), via)
   }
 
-  async function localRequest(req: IncomingMessage, res: ServerResponse, url: URL, method: string, seen: Seen): Promise<void> {
+  async function localRequest(req: IncomingMessage, res: ServerResponse, url: URL, method: string, seen: Caller): Promise<void> {
     const path = url.pathname
     // 1. Hooks: the secret in the path is the check.
     if (path.startsWith('/hooks/')) {
@@ -423,7 +423,7 @@ export function openServers(host: ServerHost): Servers {
       const startedAt = Date.now()
       const method = req.method || 'GET'
       const url = parseUrl(req.url)
-      const seen: Seen = { device: null, admin: false }
+      const seen: Caller = { device: null, admin: false }
       if (host.debugOn()) {
         const sock = req.socket
         const writtenBefore = sock?.bytesWritten ?? 0

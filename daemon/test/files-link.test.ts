@@ -58,18 +58,18 @@ writeFileSync(join(process.env.CLAUDE_CONFIG_DIR, 'plans', 'next.md'), '# Next\n
 const store = await import('../src/store.ts')
 store.settings.projectsRoot = CODE
 store.settings.browseOutsideProjects = false
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hub = await import('../src/hub.ts')
 const files = await import('../src/files.ts')
 const secretfiles = await import('../src/secretfiles.ts')
 const TOKEN = 'files-link-device-token-0123456789abcdef'
-store.addDevice({ id: 'phone', name: 'Phone', model: 'Test', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+store.storePhone({ id: 'phone', name: 'Phone', model: 'Test', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
 
 const bodies: string[] = []
-type Answer = { status: number; headers: import('node:http').IncomingHttpHeaders; text: string; json: any }
-function call(method: string, path: string, headers: Record<string, string> = {}, body?: string | Buffer, to = API): Promise<Answer> {
+type Got = { status: number; headers: import('node:http').IncomingHttpHeaders; text: string; json: any }
+function call(method: string, path: string, headers: Record<string, string> = {}, body?: string | Buffer, to = API): Promise<Got> {
   return new Promise((done, fail) => {
-    const auth = to === API ? `Bearer ${TOKEN}` : `Bearer ${store.adminToken}`
+    const auth = to === API ? `Bearer ${TOKEN}` : `Bearer ${store.ownerToken}`
     const req = request({ host: '127.0.0.1', port: to, method, path, headers: { host: `127.0.0.1:${to}`, protocol: '2', authorization: auth, ...headers } }, (res) => {
       const parts: Buffer[] = []
       res.on('data', (c) => parts.push(c))
@@ -198,11 +198,11 @@ test('an agent’s plan reads, view only, and downloads nothing; an attachment o
 
 test('Browse outside projects: the setting, its messages, the sessions and the folder picker, on the daemon’s own state', async () => {
   const seen: any[] = []
-  hub.tapBroadcast((m) => seen.push(m))
+  hub.tapFanOut((m) => seen.push(m))
   const WORK = join(home, 'work')
   mkdirSync(join(WORK, 'site'), { recursive: true })
   const id = 'f1e5f1e5-0000-4000-8000-000000000001'
-  hub.upsertSession(id, { workFolder: WORK, startedIn: 'tty' })
+  hub.upsertChat(id, { workFolder: WORK, startedIn: 'tty' })
   const session = async () => ((await call('GET', '/api/overview')).json.chats as any[]).find((s) => s.ref === id)
   assert.deepEqual([(await session()).canOpenFolder, (await session()).beyondWorkspaces], [false, true])
   assert.equal((await refusal('files', WORK)).setting, 'openBeyondWorkspaces')
@@ -233,7 +233,7 @@ test('Browse outside projects: the setting, its messages, the sessions and the f
   assert.equal((await call('GET', '/local/status', {}, undefined, LOCAL)).json.files.openBeyondWorkspaces, true)
   assert.equal((await session()).canOpenFolder, true)
   await call('POST', '/local/settings', { 'content-type': 'application/json' }, JSON.stringify({ browseOutsideProjects: false }), LOCAL)
-  hub.upsertSession(id, { workFolder: APP })
+  hub.upsertChat(id, { workFolder: APP })
 })
 
 test('the old names still answer for the rest of the daemon', () => {
@@ -242,11 +242,11 @@ test('the old names still answer for the rest of the daemon', () => {
   assert.ok(secretfiles.KEY_PLACES.includes('.ssh'))
   assert.deepEqual(secretfiles.keyPlacesIn('/h').slice(0, 1), ['/h/.ssh'])
   assert.equal(secretfiles.isAgentPlan('/h/.codex/plans/a.md', ['/h/.codex']), true)
-  assert.equal(files.allowedPath(join(APP, 'notes.txt')), join(realpathSync(APP), 'notes.txt'))
-  assert.equal(files.keyPlace(join(realpathSync(home), '.ssh')), true)
-  assert.equal(files.tooBroad(realpathSync(home)), true)
-  assert.equal(files.browsable(APP), true)
-  const c = files.checkPath(join(home, '.ssh'))
+  assert.equal(files.openablePath(join(APP, 'notes.txt')), join(realpathSync(APP), 'notes.txt'))
+  assert.equal(files.isSecretPlace(join(realpathSync(home), '.ssh')), true)
+  assert.equal(files.tooWide(realpathSync(home)), true)
+  assert.equal(files.folderPickable(APP), true)
+  const c = files.vetPath(join(home, '.ssh'))
   assert.deepEqual(c, { ok: false, code: 'folder_shut', setting: false })
   assert.ok(new files.FileError(403, 'x', 'y', { a: 1 }) instanceof Error)
   assert.equal(files.MAX_ENTRIES, 2000)

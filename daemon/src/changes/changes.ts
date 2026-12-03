@@ -2,15 +2,15 @@
 // and the branch line. Read-only: everything goes through `git` (see git.ts) and plain reads.
 import { promises as fs, constants as fsc } from 'node:fs'
 import path from 'node:path'
-import type { ChangedFile, Changes, ChangesHost, FileDiff } from './contract.ts'
+import type { ChangedDocument, Edits, ChangesHost, DocumentDiff } from './contract.ts'
 import { runGit, type GitResult } from './git.ts'
 
-export type { ChangedFile, Changes, ChangesHost, FileDiff } from './contract.ts'
+export type { ChangedDocument as ChangedFile, Edits as Changes, ChangesHost, DocumentDiff as FileDiff } from './contract.ts'
 
-export const MAX_DIFF = 256 * 1024
+export const PATCH_CAP = 256 * 1024
 export const gitLineTimeout = { ms: 3000 }
 
-export class ChangeError extends Error {
+export class EditsError extends Error {
   status: number
   code: string
   constructor(status: number, code: string, message: string) {
@@ -21,12 +21,12 @@ export class ChangeError extends Error {
   }
 }
 
-const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+const BLANK_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 const GIT_TIMEOUT_MS = 15_000
 const GIT_MAX_OUT = 8 * 1024 * 1024
 const LINE_MAX_OUT = 16 * 1024
 const LINE_KEEP_MS = 5_000
-const MAX_FILES = 300
+const MAX_DOCUMENTS = 300
 const UNTRACKED_MAX = 1024 * 1024
 const BINARY_SNIFF = 8 * 1024
 
@@ -38,10 +38,10 @@ const DIFF_GLOBALS = ['-c', 'diff.relative=false']
 type Line = { upstream: string | null; ahead: number | null; behind: number | null; worktree: string | null }
 const NO_LINE: Line = { upstream: null, ahead: null, behind: null, worktree: null }
 
-type Entry = { xy: string; top: string /* path from the repository's top */ }
+type GitPath = { xy: string; top: string /* path from the repository's top */ }
 type Listed = { rel: string; abs: string; top: string; xy: string }
 
-function emptyChanges(): Changes {
+function emptyChanges(): Edits {
   return {
     isRepo: false, headName: null, reach: 'whole_folder', documents: [], elsewhereCount: 0, notShown: 0, beyondShown: false,
     plusTotal: 0, minusTotal: 0, upstream: null, ahead: null, trailing: null, worktree: null, uncommitted: 0,
@@ -58,7 +58,7 @@ function git(cwd: string, args: readonly string[], extra?: { maxBytes?: number; 
 }
 
 const ok = (r: GitResult) => r.started && r.code === 0
-const firstLine = (r: GitResult) => r.out.toString('utf8').split('\n')[0]!.replace(/\r$/, '')
+const topLine = (r: GitResult) => r.out.toString('utf8').split('\n')[0]!.replace(/\r$/, '')
 const toSlash = (p: string) => p.split(path.sep).join('/')
 
 /** Strictly inside `root` (not `root` itself). Both absolute. */
@@ -99,11 +99,11 @@ async function realFolder(cwd: string): Promise<string | null> {
 }
 
 /** Entries of `git status --porcelain=v1 -z`. A cut-off last entry (output limit) is dropped. */
-function parseStatus(r: GitResult): Entry[] {
+function readPorcelain(r: GitResult): GitPath[] {
   const text = r.out.toString('utf8')
   const tokens = text.split('\0')
   tokens.pop() // after the last NUL: empty, or a cut-off entry
-  const entries: Entry[] = []
+  const entries: GitPath[] = []
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!
     if (t.length < 4) continue
@@ -115,11 +115,11 @@ function parseStatus(r: GitResult): Entry[] {
   return entries
 }
 
-type Count = { add: number | null; del: number | null; binary: boolean }
+type LineDelta = { add: number | null; del: number | null; binary: boolean }
 
 /** `git diff --numstat -z`, by path from the top. */
-function parseNumstat(r: GitResult): Map<string, Count> {
-  const map = new Map<string, Count>()
+function readNumstat(r: GitResult): Map<string, LineDelta> {
+  const map = new Map<string, LineDelta>()
   const tokens = r.out.toString('utf8').split('\0')
   tokens.pop()
   for (let i = 0; i < tokens.length; i++) {
@@ -139,7 +139,7 @@ function parseNumstat(r: GitResult): Map<string, Count> {
   return map
 }
 
-function statusOf(xy: string): 'M' | 'A' | 'D' {
+function letterOf(xy: string): 'M' | 'A' | 'D' {
   if (xy === '??') return 'A'
   if (xy[0] === 'D' || xy[1] === 'D') return 'D'
   if (xy[0] === 'A' || xy[1] === 'A') return 'A'
@@ -147,8 +147,8 @@ function statusOf(xy: string): 'M' | 'A' | 'D' {
 }
 
 /** An untracked file's count, read without following a link and never past 1 MB. */
-async function countUntracked(abs: string): Promise<Count> {
-  const none: Count = { add: null, del: null, binary: false }
+async function countUntracked(abs: string): Promise<LineDelta> {
+  const none: LineDelta = { add: null, del: null, binary: false }
   let fh: fs.FileHandle | undefined
   try {
     const lst = await fs.lstat(abs)
@@ -205,14 +205,14 @@ async function worktreeOf(folder: string, r: GitResult): Promise<string | null> 
 
 /** The bytes of a diff cut to at most MAX_DIFF and back to the end of its last whole line. */
 function cutDiff(out: Buffer): Buffer {
-  const head = out.subarray(0, MAX_DIFF)
+  const head = out.subarray(0, PATCH_CAP)
   const nl = head.lastIndexOf(0x0a)
   return nl < 0 ? Buffer.alloc(0) : head.subarray(0, nl + 1)
 }
 
 export function openChanges(host: ChangesHost): {
-  changesOf(cwd: string, touchedPaths: Iterable<string>, all?: boolean): Promise<Changes>
-  diffOf(cwd: string, rel: string): Promise<FileDiff>
+  changesOf(cwd: string, touchedPaths: Iterable<string>, all?: boolean): Promise<Edits>
+  diffOf(cwd: string, rel: string): Promise<DocumentDiff>
 } {
   const lineKept = new Map<string, { at: number; line: Promise<Line> }>()
 
@@ -252,22 +252,22 @@ export function openChanges(host: ChangesHost): {
     const r = await git(folder, ['rev-parse', '--show-toplevel'], { maxBytes: 64 * 1024 })
     if (!r.started) return { failed: 'start' }
     if (r.code !== 0) return { failed: 'no_git' }
-    const raw = firstLine(r)
+    const raw = topLine(r)
     if (!raw || !path.isAbsolute(raw)) return { failed: 'no_git' }
     return { top: (await realOf(raw)) ?? raw }
   }
 
   async function baseOf(folder: string): Promise<string> {
     const r = await git(folder, ['rev-parse', '--verify', '-q', 'HEAD'], { maxBytes: 4096 })
-    const hash = ok(r) ? firstLine(r).trim() : ''
-    return /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(hash) ? hash : ok(r) ? 'HEAD' : EMPTY_TREE
+    const hash = ok(r) ? topLine(r).trim() : ''
+    return /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(hash) ? hash : ok(r) ? 'HEAD' : BLANK_TREE
   }
 
   /**
    * Step 3's filter of one status entry: null when skipped, else where it is.
    * Inside the folder by its path and by its real path; credentials reported separately.
    */
-  async function place(folder: string, given: string, top: string, e: Entry): Promise<Listed | 'secret' | null> {
+  async function place(folder: string, given: string, top: string, e: GitPath): Promise<Listed | 'secret' | null> {
     if (e.top === '' || e.top.endsWith('/')) return null
     if (e.xy === '!!') return null
     const abs = path.join(top, e.top)
@@ -279,7 +279,7 @@ export function openChanges(host: ChangesHost): {
     return { rel, abs, top: e.top, xy: e.xy }
   }
 
-  async function changesOf(cwd: string, touchedPaths: Iterable<string>, all = false): Promise<Changes> {
+  async function changesOf(cwd: string, touchedPaths: Iterable<string>, all = false): Promise<Edits> {
     const folder = await realFolder(cwd)
     if (folder === null) return emptyChanges()
     const found = await topOf(folder)
@@ -289,7 +289,7 @@ export function openChanges(host: ChangesHost): {
     const statusP = git(folder, STATUS_ARGS)
     const baseP = baseOf(folder)
     const branchP = git(folder, ['symbolic-ref', '--short', '-q', 'HEAD'], { maxBytes: 64 * 1024 }).then((r) => {
-      const b = ok(r) ? firstLine(r).trim() : ''
+      const b = ok(r) ? topLine(r).trim() : ''
       return b === '' ? null : b
     })
     const lineP = branchP.then((b) => branchLine(folder, b))
@@ -312,9 +312,9 @@ export function openChanges(host: ChangesHost): {
     const status = await statusP
     if (!ok(status) && !status.limited) {
       // Git ran out of time or failed on status: nothing can be listed truthfully.
-      throw new ChangeError(500, 'git_broke', 'Could not read the changes.')
+      throw new EditsError(500, 'git_broke', 'Could not read the changes.')
     }
-    const entries = parseStatus(status)
+    const entries = readPorcelain(status)
 
     let hidden = 0
     const listed: Listed[] = []
@@ -336,20 +336,20 @@ export function openChanges(host: ChangesHost): {
       if (ta !== tb) return ta ? -1 : 1
       return a.rel.localeCompare(b.rel)
     })
-    const more = chosen.length > MAX_FILES || status.limited
-    const shown = chosen.slice(0, MAX_FILES)
+    const more = chosen.length > MAX_DOCUMENTS || status.limited
+    const shown = chosen.slice(0, MAX_DOCUMENTS)
 
     const numstat = await numstatP
-    const counts = ok(numstat) || numstat.limited ? parseNumstat(numstat) : new Map<string, Count>()
+    const counts = ok(numstat) || numstat.limited ? readNumstat(numstat) : new Map<string, LineDelta>()
 
-    const files: ChangedFile[] = []
+    const files: ChangedDocument[] = []
     let totalAdd = 0, totalDel = 0
     for (const l of shown) {
       const untracked = l.xy === '??'
-      const c: Count = untracked
+      const c: LineDelta = untracked
         ? await countUntracked(l.abs)
         : counts.get(l.top) ?? { add: null, del: null, binary: false }
-      files.push({ location: l.rel, standing: statusOf(l.xy), newFile: untracked, plusLines: c.add, minusLines: c.del, nonText: c.binary, editedHere: isTouched(l) })
+      files.push({ location: l.rel, standing: letterOf(l.xy), newFile: untracked, plusLines: c.add, minusLines: c.del, nonText: c.binary, editedHere: isTouched(l) })
       totalAdd += c.add ?? 0
       totalDel += c.del ?? 0
     }
@@ -373,27 +373,27 @@ export function openChanges(host: ChangesHost): {
     }
   }
 
-  async function diffOf(cwd: string, rel: string): Promise<FileDiff> {
+  async function diffOf(cwd: string, rel: string): Promise<DocumentDiff> {
     const folder = await realFolder(cwd)
-    if (folder === null) throw new ChangeError(404, 'folder_missing', 'That folder is gone.')
+    if (folder === null) throw new EditsError(404, 'folder_missing', 'That folder is gone.')
     if (typeof rel !== 'string' || rel === '' || rel.includes('\0') || path.isAbsolute(rel)) {
-      throw new ChangeError(400, 'location_wrong', 'That is not a file of this session.')
+      throw new EditsError(400, 'location_wrong', 'That is not a file of this session.')
     }
-    const outside = () => new ChangeError(403, 'beyond_reach', 'That file is outside the session’s folder.')
+    const outside = () => new EditsError(403, 'beyond_reach', 'That file is outside the session’s folder.')
     const abs = path.resolve(folder, rel)
     if (!isInside(folder, abs)) throw outside()
     const real = await realOf(abs)
     if (real === null || !isInside(folder, real)) throw outside()
     const givenAbs = path.resolve(cwd, rel)
     if (isSecret(abs, real, givenAbs)) {
-      throw new ChangeError(403, 'private_file', `That file holds credentials; it stays on the ${host.machine}.`)
+      throw new EditsError(403, 'private_file', `That file holds credentials; it stays on the ${host.machine}.`)
     }
 
-    const failed = () => new ChangeError(500, 'git_broke', 'Could not read the changes.')
+    const failed = () => new EditsError(500, 'git_broke', 'Could not read the changes.')
     const found = await topOf(folder)
     if (!('top' in found)) {
       if (found.failed === 'start') throw failed()
-      throw new ChangeError(404, 'not_a_repo', 'This folder is not a git repository.')
+      throw new EditsError(404, 'not_a_repo', 'This folder is not a git repository.')
     }
     const { top } = found
 
@@ -401,8 +401,8 @@ export function openChanges(host: ChangesHost): {
     if (!status.started) throw failed()
     if (!ok(status) && !status.limited) throw failed()
     const wanted = toSlash(path.relative(top, abs))
-    const entry = parseStatus(status).find((e) => e.top === wanted && e.xy !== '!!' && !e.top.endsWith('/'))
-    if (!entry) throw new ChangeError(404, 'nothing_changed', 'That file has no changes.')
+    const entry = readPorcelain(status).find((e) => e.top === wanted && e.xy !== '!!' && !e.top.endsWith('/'))
+    if (!entry) throw new EditsError(404, 'nothing_changed', 'That file has no changes.')
 
     const relPosix = toSlash(path.relative(folder, abs))
     let out: Buffer
@@ -410,7 +410,7 @@ export function openChanges(host: ChangesHost): {
 
     if (entry.xy === '??') {
       let st
-      try { st = await fs.lstat(abs) } catch { throw new ChangeError(404, 'nothing_changed', 'That file has no changes.') }
+      try { st = await fs.lstat(abs) } catch { throw new EditsError(404, 'nothing_changed', 'That file has no changes.') }
       if (st.isSymbolicLink()) {
         // Never read through a link: show what git would, the link's own text.
         let target = ''
@@ -422,7 +422,7 @@ export function openChanges(host: ChangesHost): {
         out = Buffer.alloc(0)
       } else {
         const r = await git(folder, ['diff', '--no-index', ...DIFF_FLAGS, '-U3', '--', '/dev/null', relPosix],
-          { maxBytes: MAX_DIFF + 1 })
+          { maxBytes: PATCH_CAP + 1 })
         if (!r.started) throw failed()
         if (!r.limited && !r.timedOut && r.code !== 0 && r.code !== 1) throw failed()
         out = r.out
@@ -430,7 +430,7 @@ export function openChanges(host: ChangesHost): {
       }
     } else {
       const r = await git(folder, ['diff', base, ...DIFF_FLAGS, '--no-renames', '-U3', '--', relPosix],
-        { maxBytes: MAX_DIFF + 1, globals: DIFF_GLOBALS, env: { GIT_LITERAL_PATHSPECS: '1' } })
+        { maxBytes: PATCH_CAP + 1, globals: DIFF_GLOBALS, env: { GIT_LITERAL_PATHSPECS: '1' } })
       if (!r.started) throw failed()
       if (!r.limited && !r.timedOut && r.code !== 0 && r.code !== 1) throw failed()
       out = r.out
@@ -438,7 +438,7 @@ export function openChanges(host: ChangesHost): {
     }
 
     const binary = /^(Binary files .* differ|GIT binary patch)$/m.test(out.toString('utf8'))
-    if (out.length > MAX_DIFF) truncated = true
+    if (out.length > PATCH_CAP) truncated = true
     if (truncated) out = cutDiff(out)
     return { location: rel, patch: out.toString('utf8'), cutShort: truncated, nonText: binary }
   }

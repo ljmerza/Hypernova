@@ -6,9 +6,9 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 const scratch = scratchDir('hn-mcps-')
@@ -54,7 +54,7 @@ const alive = (pid: number) => {
 /** The live copies of server [label] under process [parent]. */
 const under = (label: string, parent: number) => marks().filter((m) => m.label === label && m.w === 'start' && m.ppid === parent && alive(m.pid)).map((m) => m.pid)
 
-const { CANNED, startFake } = await import('./fake-provider/server.ts')
+const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake') })
 writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
 const configFile = join(claudeDir, '.claude.json')
@@ -63,11 +63,11 @@ writeFileSync(join(work, 'fail-broken'), '')
 const offList = (): string[] => JSON.parse(readFileSync(configFile, 'utf8')).projects[proj].disabledMcpServers ?? []
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { createAgentsSession, createSharedSession, menusQuiet, pressKeys, scanTerms, termOf, watchMenus } = await import('../src/terms.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { createAgentsSession, createSharedChat: createSharedSession, menusQuiet, pushKeys: pressKeys, scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { startServers } = await import('../src/http.ts')
-const { createSession, sendPrompt } = await import('../src/runner.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { createChat: createSession, deliverPrompt: sendPrompt } = await import('../src/runner.ts')
 const TOKEN = 'test-device-token-session-mcp-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
@@ -92,18 +92,18 @@ const act = async (id: string, action: string, name: string) => {
 }
 const slow = (ms: number) => fetch(`${fake.url}/_fake/faults`, { method: 'POST', headers: { 'x-fake-token': fake.token, 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'slow', times: 1, ms }) })
 const transcript = (id: string) => {
-  const p = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+  const p = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 const replied = (id: string, n = 1) => (transcript(id).match(new RegExp(CANNED, 'g')) ?? []).length >= n
-const claudePid = (id: string) => hub.getSession(id)?.pid ?? 0
+const claudePid = (id: string) => hub.getChat(id)?.pid ?? 0
 
 const timers: NodeJS.Timeout[] = []
 let closeServers: (() => Promise<void>) | null = null
 before(() => {
   if (skip) return
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(pollClaudeAgents, 1000), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(pollClaudeAgents, 1000), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -144,7 +144,7 @@ test('a shared terminal: each action reaches its own process, Settingsâ€™ doesnâ
   const reading = live(id)
   let sawMenu = false
   const watch = setInterval(() => {
-    if (hub.getSession(id)?.dialog) sawMenu = true
+    if (hub.getChat(id)?.dialog) sawMenu = true
   }, 50)
   reply = await reading
   clearInterval(watch)
@@ -158,7 +158,7 @@ test('a shared terminal: each action reaches its own process, Settingsâ€™ doesnâ
   assert.deepEqual(row(reply, 'tiny').actions, ['reconnect', 'switch_off'])
   assert.equal(row(reply, 'broken').standing, 'broke')
   const { showsMcpDialog } = await import('../src/mcp-screen.ts')
-  await until('the box', async () => !showsMcpDialog((await (await import('../src/terms.ts')).termScreen(termOf(id)!))?.text ?? ''))
+  await until('the box', async () => !showsMcpDialog((await (await import('../src/terms.ts')).ttyScreen(termOf(id)!))?.text ?? ''))
 
   // Its tools, read off its own screen.
   const tools = (await call('GET', `/api/chats/${id}/tool-servers/connected/tool-list?handle=tiny`)).json

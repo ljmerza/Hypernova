@@ -10,9 +10,9 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts } from './helpers/e2e.ts'
+import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const scratch = scratchDir('hn-kd-')
 clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
@@ -29,7 +29,7 @@ const userText = (body: any): string => {
   if (!m) return ''
   return typeof m.content === 'string' ? m.content : (m.content ?? []).filter((x: any) => x.type === 'text').map((x: any) => x.text).join(' ')
 }
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   onMessages: (_sid: string, body: any) => {
@@ -45,12 +45,12 @@ const saved = (): unknown => JSON.parse(readFileSync(SETTINGS, 'utf8')).model
 const hashNow = () => createHash('sha256').update(readFileSync(SETTINGS)).digest('hex')
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 const terms = await import('../src/terms.ts')
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
 const { defaultKeeper } = await import('../src/keep-default.ts')
-const { useClaudeProbe, noteClaudeModels } = await import('../src/models.ts')
+const { swapClaudeProbe: useClaudeProbe, noteClaudeLlms: noteClaudeModels } = await import('../src/models.ts')
 useClaudeProbe(async () =>
   noteClaudeModels([
     { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'claude-opus-5-5' },
@@ -91,7 +91,7 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const idle = (id: string) => hub.view(hub.getSession(id)!).condition === 'resting' && !!hub.view(hub.getSession(id)!).latestWords
+const idle = (id: string) => hub.view(hub.getChat(id)!).condition === 'resting' && !!hub.view(hub.getChat(id)!).latestWords
 /** The model the main request carrying [marker] named. */
 async function modelOf(marker: string): Promise<string> {
   await until(`a request for ${marker}`, () => asked.some((a) => a.text.includes(marker)), 60_000)
@@ -117,18 +117,18 @@ const logText = () => {
 
 test('a phone switch leaves the default model where the owner set it: the session runs its pick, a new one the default, on a terminal and a job; a Settings change between is his', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 400_000 }, async () => {
   closeServers ??= startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(terms.scanTerms, 500), setInterval(terms.watchMenus, 500), setInterval(pollClaudeAgents, 1000))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(terms.scanTtys, 500), setInterval(terms.watchDialogs, 500), setInterval(pollClaudeAgents, 1000))
 
   // A shared terminal, started with no model: on the owner's default.
   settings.claudeAgents = false
-  const term = terms.createSharedSession({ cwd: proj, prompt: '[Hypernova test] kd-term-start', extraArgs: QUIET })
-  await until('its terminal', () => terms.termOf(term) != null)
+  const term = terms.createSharedChat({ cwd: proj, prompt: '[Hypernova test] kd-term-start', extraArgs: QUIET })
+  await until('its terminal', () => terms.ttyOf(term) != null)
   assert.equal(await modelOf('kd-term-start'), 'claude-sonnet-5-5')
   await until('the reply', () => idle(term), 60_000)
-  await until('its box', async () => ((await terms.termScreen(terms.termOf(term)!))?.text ?? '').split('\n').some((l) => l.trim() === '❯'), 30_000)
+  await until('its box', async () => ((await terms.ttyScreen(terms.ttyOf(term)!))?.text ?? '').split('\n').some((l) => l.trim() === '❯'), 30_000)
 
   await phoneSwitch(term, 'opus')
-  await until('Claude Code to say it saved', async () => /Set model to Opus 5\.5 and saved as your default/.test((await terms.termScreen(terms.termOf(term)!))?.text ?? ''), 5000)
+  await until('Claude Code to say it saved', async () => /Set model to Opus 5\.5 and saved as your default/.test((await terms.ttyScreen(terms.ttyOf(term)!))?.text ?? ''), 5000)
   await defaultKeeper.idle()
   assert.equal(saved(), 'sonnet', 'the default is the owner’s again')
   assert.deepEqual(JSON.parse(readFileSync(SETTINGS, 'utf8')).env, env, 'the rest of the file as it was')
@@ -158,8 +158,8 @@ test('a phone switch leaves the default model where the owner set it: the sessio
   assert.equal(saved(), 'sonnet')
 
   // A new session starts on the default.
-  const fresh = terms.createSharedSession({ cwd: proj, prompt: '[Hypernova test] kd-fresh-start', extraArgs: QUIET })
-  await until('the new terminal', () => terms.termOf(fresh) != null)
+  const fresh = terms.createSharedChat({ cwd: proj, prompt: '[Hypernova test] kd-fresh-start', extraArgs: QUIET })
+  await until('the new terminal', () => terms.ttyOf(fresh) != null)
   assert.equal(await modelOf('kd-fresh-start'), 'claude-sonnet-5-5')
 
   // A `claude agents` job, switched through `claude attach`.
@@ -169,7 +169,7 @@ test('a phone switch leaves the default model where the owner set it: the sessio
   assert.equal(await modelOf('kd-job-start'), 'claude-sonnet-5-5')
   await until('the job’s reply', () => idle(job), 60_000)
   await phoneSwitch(job, 'opus')
-  await until('Claude Code to say it saved', async () => /Set model to Opus 5\.5 and saved as your default/.test((await terms.termScreen(terms.termOf(job)!))?.text ?? ''), 5000)
+  await until('Claude Code to say it saved', async () => /Set model to Opus 5\.5 and saved as your default/.test((await terms.ttyScreen(terms.ttyOf(job)!))?.text ?? ''), 5000)
   await defaultKeeper.idle()
   assert.equal(saved(), 'sonnet', 'the default is the owner’s again after a job’s switch')
   assert.equal(await say(job, 'kd-job-after'), 'claude-opus-5-5')

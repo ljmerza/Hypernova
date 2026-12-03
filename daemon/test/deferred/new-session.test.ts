@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { DeferredError, LIMITS, nextOccurrence } from '../../src/deferred/deferred.ts'
+import { DeferredError, BOUNDS, nextFiring } from '../../src/deferred/deferred.ts'
 import type { NewSession, SessionView } from '../../src/deferred/deferred.ts'
 import { harness, only, MIN, HOUR, DAY } from './helpers.ts'
 
@@ -76,7 +76,7 @@ test('add: permissionMode and title may be left out (stored as null)', () => {
 test('limits: 20 unfinished per folder, and they count toward the 200', () => {
   const h = harness()
   const when = { kind: 'at' as const, at: h.clock.t + HOUR }
-  for (let i = 0; i < LIMITS.perSession; i++) h.store.add({ newSession: ns({ folder: '/a' }), text: `n${i}`, when })
+  for (let i = 0; i < BOUNDS.perSession; i++) h.store.add({ newSession: ns({ folder: '/a' }), text: `n${i}`, when })
   code(() => h.store.add({ newSession: ns({ folder: '/a' }), text: 'one more', when }), 'too_many')
   code(() => h.store.add({ newSession: ns({ folder: '/a/' }), text: 'same folder', when }), 'too_many')
   // A different folder, and sessions, are separate.
@@ -85,8 +85,8 @@ test('limits: 20 unfinished per folder, and they count toward the 200', () => {
   // Fill up to 200 altogether.
   let n = h.store.list().length
   let f = 0
-  while (n < LIMITS.total) {
-    for (let i = 0; i < LIMITS.perSession && n < LIMITS.total; i++, n++) h.store.add({ newSession: ns({ folder: `/f${f}` }), text: 'x', when })
+  while (n < BOUNDS.total) {
+    for (let i = 0; i < BOUNDS.perSession && n < BOUNDS.total; i++, n++) h.store.add({ newSession: ns({ folder: `/f${f}` }), text: 'x', when })
     f++
   }
   code(() => h.store.add({ newSession: ns({ folder: '/fresh' }), text: 'x', when }), 'too_many')
@@ -118,7 +118,7 @@ test('edit: newSession can change on a new-session item, but kinds cannot switch
 test('edit: moving to a full folder is too_many', () => {
   const h = harness()
   const when = { kind: 'at' as const, at: h.clock.t + HOUR }
-  for (let i = 0; i < LIMITS.perSession; i++) h.store.add({ newSession: ns({ folder: '/full' }), text: 'x', when })
+  for (let i = 0; i < BOUNDS.perSession; i++) h.store.add({ newSession: ns({ folder: '/full' }), text: 'x', when })
   const a = h.store.add({ newSession: ns({ folder: '/other' }), text: 'x', when })
   code(() => h.store.edit(a.id, { newSession: ns({ folder: '/full' }) }), 'too_many')
   // Changing other fields while staying in a full folder is fine.
@@ -192,7 +192,7 @@ test('every weekday at 10:00: each delivery starts its own session', async () =>
   assert.equal(d.status, 'waiting')
   assert.equal(d.timesSent, 5)
   assert.equal(d.lastSessionId, 'run-5')
-  assert.equal(d.nextAt, nextOccurrence([1, 2, 3, 4, 5], '10:00', h.clock.t))
+  assert.equal(d.nextAt, nextFiring([1, 2, 3, 4, 5], '10:00', h.clock.t))
   assert.deepEqual(calls, [])
 })
 
@@ -331,7 +331,7 @@ test('result gone: one-time failed folder_gone; repeat held folder_gone, retry r
   let d = only(h, r.id)
   assert.equal(d.status, 'held')
   assert.equal(d.why, 'folder_gone')
-  assert.equal(d.nextAt, nextOccurrence([0, 1, 2, 3, 4, 5, 6], '23:00', first))
+  assert.equal(d.nextAt, nextFiring([0, 1, 2, 3, 4, 5, 6], '23:00', first))
   assert.equal(h.held.length, 2)
   // It doesn't go again by itself.
   const tries = h.delivered.length
@@ -341,7 +341,7 @@ test('result gone: one-time failed folder_gone; repeat held folder_gone, retry r
   h.defaultResult = { ok: true }
   d = h.store.retry(r.id)
   assert.equal(d.status, 'waiting')
-  assert.equal(d.nextAt, nextOccurrence([0, 1, 2, 3, 4, 5, 6], '23:00', h.clock.t))
+  assert.equal(d.nextAt, nextFiring([0, 1, 2, 3, 4, 5, 6], '23:00', h.clock.t))
   assert.equal(h.delivered.length, tries)
   await h.advance(DAY)
   assert.equal(only(h, r.id).timesSent, 1)

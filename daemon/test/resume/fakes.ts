@@ -7,7 +7,7 @@ import type {
   AccountFacts,
   Block,
   DeliveryOutcome,
-  Entry,
+  Stoppage,
   ProviderTrouble,
   ResumeHost,
   ScreenReaders,
@@ -201,7 +201,7 @@ export const WORDS = {
   manualAfterLogin: 'continue after login',
 }
 
-export type World = ReturnType<typeof makeWorld>
+export type Scene = ReturnType<typeof makeWorld>
 
 export function makeWorld(opts: { stored?: unknown } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'resume-test-'))
@@ -211,7 +211,7 @@ export function makeWorld(opts: { stored?: unknown } = {}) {
     rand: 0.5,
     sessions: new Map<string, SessionFacts>(),
     stored: (opts.stored ?? []) as unknown,
-    saves: [] as Entry[][],
+    saves: [] as Stoppage[][],
     published: [] as string[],
     logs: [] as (string | number)[][],
     timers: [] as FakeTimer[],
@@ -246,7 +246,7 @@ export function makeWorld(opts: { stored?: unknown } = {}) {
     },
     loadStored: () => w.stored,
     saveStored(entries) {
-      const copy = JSON.parse(JSON.stringify(entries)) as Entry[]
+      const copy = JSON.parse(JSON.stringify(entries)) as Stoppage[]
       w.saves.push(copy)
       w.stored = copy
     },
@@ -300,7 +300,7 @@ export function makeWorld(opts: { stored?: unknown } = {}) {
       w.sessions.set(id, s)
       return s
     },
-    lastSaved(): Entry[] {
+    lastSaved(): Stoppage[] {
       return w.saves[w.saves.length - 1] ?? []
     },
   }
@@ -311,7 +311,7 @@ export function block(kind: Block['kind'], over: Partial<Block> = {}): Block {
 }
 
 /** A complete stored entry with every field of A1. */
-export function storedEntry(over: Partial<Entry> & { sid: string }): Entry {
+export function storedEntry(over: Partial<Stoppage> & { sid: string }): Stoppage {
   return {
     providerId: SUB,
     since: T0 - 10 * MIN,

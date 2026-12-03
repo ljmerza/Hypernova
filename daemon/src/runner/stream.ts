@@ -1,7 +1,7 @@
 // Turning the SDK's stream of messages into the server's session events and states.
 
 import { randomUUID } from 'node:crypto'
-import type { Blocker, Managed, Parsed, Provider, RunnerHost, Window } from './contract.ts'
+import type { Obstacle, Managed, Parsed, Provider, RunnerHost, Bucket } from './contract.ts'
 
 export type Turn = {
   id: string
@@ -18,7 +18,7 @@ export type Turn = {
   ok: boolean
   refused: unknown
   askedAt: number
-  blocker: Blocker | null
+  blocker: Obstacle | null
 }
 
 type Obj = Record<string, unknown>
@@ -31,7 +31,7 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 const STREAM_EMIT_MS = 120
 
 /** "Stop by b with text": a notice, the session blocked, and (with a kind) the turn's blocker. */
-export function stopBy(host: RunnerHost, t: Turn, b: Blocker, text: string): void {
+export function stopBy(host: RunnerHost, t: Turn, b: Obstacle, text: string): void {
   const cleaned = host.cleanText(text, 1000)
   const ev: Record<string, unknown> & { id: string; kind: string; ts: number } = {
     id: 'e:' + randomUUID(),
@@ -46,7 +46,7 @@ export function stopBy(host: RunnerHost, t: Turn, b: Blocker, text: string): voi
   if (b.kind) t.blocker = b
 }
 
-function windowOf(w: unknown): Window | null {
+function bucketOf(w: unknown): Bucket | null {
   if (!isObj(w)) return null
   const u = num(w.utilization)
   const r = num(w.resetsAt)
@@ -93,7 +93,7 @@ export function handleMessage(host: RunnerHost, t: Turn, msg: unknown): void {
     case 'stream_event':
       return streamEvent(host, t, msg.event)
     case 'assistant':
-      return assistant(host, t, msg)
+      return onReply(host, t, msg)
     case 'user':
       return userMessage(host, t, msg)
     case 'rate_limit_event':
@@ -143,7 +143,7 @@ function streamEvent(host: RunnerHost, t: Turn, event: unknown): void {
   }
 }
 
-function assistant(host: RunnerHost, t: Turn, msg: Obj): void {
+function onReply(host: RunnerHost, t: Turn, msg: Obj): void {
   const id = t.id
   const message = isObj(msg.message) ? msg.message : {}
   const content = Array.isArray(message.content) ? (message.content as unknown[]) : []
@@ -226,7 +226,7 @@ function rateLimit(host: RunnerHost, t: Turn, info: unknown): void {
   if (!isObj(info)) return
   const now = Date.now()
   const windows = isObj(info.unifiedWindows) ? info.unifiedWindows : {}
-  host.offerUsage(windowOf(windows.five_hour), windowOf(windows.seven_day), now)
+  host.offerUsage(bucketOf(windows.five_hour), bucketOf(windows.seven_day), now)
   if (info.status === 'rejected' && t.builtIn) {
     t.refused = info
     host.blockSession(t.id, { ...host.classifyApiError({ error: 'rate_limit', rateLimitInfo: info, builtIn: t.builtIn, at: now }), kind: null })

@@ -1,7 +1,7 @@
 import './sandbox.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { AccountState, Blocker, Limit, LimitWindow } from '../../src/account/contract.ts'
+import type { IdentityState, Obstacle, Cap, CapKind } from '../../src/account/contract.ts'
 import { openAccount } from '../../src/account/core.ts'
 import { makeHost, waitFor } from './host.ts'
 
@@ -9,17 +9,17 @@ const S = 1000
 const M = 60 * S
 const H = 60 * M
 
-function lim(window: LimitWindow, resetsAt: number | null, more: Partial<Limit> = {}): Limit {
+function lim(window: CapKind, resetsAt: number | null, more: Partial<Cap> = {}): Cap {
   const label = window === 'five_hour' ? 'session limit' : window === 'seven_day' ? 'weekly limit' : window === 'model' ? 'Opus limit' : 'credits'
   return { window, label, resetsAt, autoResumeAt: null, usingCredits: false, ...more }
 }
 
-function acct(state: AccountState, limit: Limit | null, more: Partial<Blocker> = {}): Blocker {
+function acct(state: IdentityState, limit: Cap | null, more: Partial<Obstacle> = {}): Obstacle {
   const reason = state === 'logged_out' ? 'expired' : state === 'no_credit' ? 'out_of_credits' : null
   return { kind: state === 'limited' ? 'limit' : state, text: `Claude says ${state}`, account: { state, reason, limit }, provider: null, resetsAt: limit?.resetsAt ?? null, check: false, ...more }
 }
 
-function prov(state: 'no_credit' | 'bad_key' | 'limited' | 'down', resetsAt: number | null = null, more: Partial<Blocker> = {}): Blocker {
+function prov(state: 'no_credit' | 'bad_key' | 'limited' | 'down', resetsAt: number | null = null, more: Partial<Obstacle> = {}): Obstacle {
   return { kind: 'provider', text: `provider ${state}`, account: null, provider: state, resetsAt, check: false, ...more }
 }
 

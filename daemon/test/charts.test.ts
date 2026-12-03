@@ -6,15 +6,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { feedLine, newParseState, newToolEvent, type ToolEv } from '../src/normalize.ts'
+import { readOneLine, freshReadState, newToolPost, type ToolEv } from '../src/normalize.ts'
 import { CHART_LIMITS, CHART_TOOL, chartsAfterLine, drawnByClaudeCode, fillChart, noteChartCall, readChart, type Chart, type ChartEv } from '../src/charts.ts'
 
 const FIXTURE = join(import.meta.dirname, 'fixtures', 'charts', 'session.jsonl')
 
 function readSession(lines = readFileSync(FIXTURE, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l))) {
-  const st = newParseState()
+  const st = freshReadState()
   for (const line of lines) {
-    feedLine(st, line)
+    readOneLine(st, line)
     chartsAfterLine(st, line)
   }
   return st
@@ -22,7 +22,7 @@ function readSession(lines = readFileSync(FIXTURE, 'utf8').split('\n').filter((l
 
 const st = readSession()
 const chartOf = (id: string): Chart | undefined => (st.byId.get(id) as ChartEv | undefined)?.chart
-const done = (id: string, name: string, output: string): ToolEv => ({ ...newToolEvent(id, name, {}, 1), status: 'done', output })
+const done = (id: string, name: string, output: string): ToolEv => ({ ...newToolPost(id, name, {}, 1), status: 'done', output })
 
 test('a bar chart of the result just before the call: largest first, the label column and the title', () => {
   const c = chartOf('toolu_chart_bars')!
@@ -191,12 +191,12 @@ test('readChart: aligned columns, semicolons, quoted CSV, money and empty cells'
 })
 
 test('the SDK path: a call started through startTool keeps its whole input for its result', () => {
-  const s = newParseState()
+  const s = freshReadState()
   const before = done('toolu_b', 'Bash', 'k,v\na,1\nb,2')
   s.events.push(before)
   s.byId.set(before.id, before)
   const input = { data: 'k,v\n' + Array.from({ length: 300 }, (_, i) => `row${i},${i}`).join('\n'), x: 'k' }
-  const ev = newToolEvent('toolu_c', CHART_TOOL, input, 2)
+  const ev = newToolPost('toolu_c', CHART_TOOL, input, 2)
   s.events.push(ev)
   s.byId.set(ev.id, ev)
   assert.ok(String(ev.input.data).endsWith('…'), 'the event keeps a trimmed copy')

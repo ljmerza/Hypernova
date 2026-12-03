@@ -23,12 +23,12 @@ writeFileSync(join(apkDir, 'hypernova.json'), JSON.stringify({ versionCode: 4300
 
 const { api: API, local: LOCAL } = await usePorts()
 const store = await import('../src/store.ts')
-const { startServers, wsTiming } = await import('../src/http.ts')
+const { openListeners: startServers, wsTiming } = await import('../src/http.ts')
 const TOKEN = 'door-test-device-token-0123456789abcdef'
-addPhone(store.addDevice, TOKEN, { name: 'Old phone', model: 'Pixel' })
+addPhone(store.storePhone, TOKEN, { name: 'Old phone', model: 'Pixel' })
 
-type Answer = { status: number; text: string; json: any }
-function call(port: number, method: string, path: string, token: string | null = TOKEN, body?: unknown): Promise<Answer> {
+type Got = { status: number; text: string; json: any }
+function call(port: number, method: string, path: string, token: string | null = TOKEN, body?: unknown): Promise<Got> {
   return new Promise((resolve, reject) => {
     const sent = body === undefined ? undefined : JSON.stringify(body)
     const headers: Record<string, string | number> = { host: `127.0.0.1:${port}` }
@@ -156,11 +156,11 @@ test('GET /v1/snapshot: the old shape with the offer and the note to update; unp
 })
 
 test('POST /v1/pair: a 503 with the old screens\' sentence, and nothing paired', async () => {
-  const before = store.listDevices().length
+  const before = store.listPhones().length
   const r = await call(API, 'POST', '/v1/pair', null, { code: '123456', deviceName: 'Old', model: 'Pixel', appVersion: '0.42.0' })
   assert.equal(r.status, 503)
   assert.deepEqual(r.json, { error: { code: 'app_too_old', message: 'This server speaks a newer protocol. Update the app, then pair again.' } })
-  assert.equal(store.listDevices().length, before)
+  assert.equal(store.listPhones().length, before)
 })
 
 test('the old live feed: its snapshot at once, then pings; the old terminal socket: a plain 426', async () => {

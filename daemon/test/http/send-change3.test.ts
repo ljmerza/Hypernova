@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { openSending, type Sending, type Managed } from '../../src/http/send.ts'
 import { makeStand, noSleep, type Stand } from './send-host.ts'
 import { openDoor, type Door } from './send-http.ts'
-import type { Call } from '../../src/http/kit.ts'
+import type { Exchange } from '../../src/http/kit.ts'
 
 let st: Stand
 let sx: Sending
@@ -172,7 +172,7 @@ describe('change 3: the old paths', () => {
     for (const [method, path, body] of OLD) {
       // Straight to the routes: it resolves false (not its own) and reads nothing.
       let read = false
-      const call = { req: {} as Call['req'], res: {} as Call['res'], url: new URL(path, 'http://x'), method, path, deviceId: null, admin: false, lan: false, body: async () => { read = true; return body } } as Call
+      const call = { req: {} as Exchange['req'], res: {} as Exchange['res'], url: new URL(path, 'http://x'), method, path, deviceId: null, admin: false, lan: false, body: async () => { read = true; return body } } as Exchange
       assert.equal(await sx.routes(call), false, path)
       assert.equal(read, false, path + ': body not read')
       // Over HTTP the front door answers it, not this piece (here: the test door's 404).

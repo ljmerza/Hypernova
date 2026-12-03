@@ -16,11 +16,11 @@ mkdirSync(process.env.HOME, { recursive: true })
 after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const held = await import('../src/held.ts')
-const { ATTACH_DIR } = await import('../src/attachments.ts')
+const { ENCLOSURE_DIR: ATTACH_DIR } = await import('../src/attachments.ts')
 
-type Sent = { sid: string; prompt: string; clientId: string | null }
+type Delivered = { sid: string; prompt: string; clientId: string | null }
 const ready = new Map<string, 'ready' | 'wait' | 'ended'>()
-const sent: Sent[] = []
+const sent: Delivered[] = []
 const unsent: { sid: string; u: any }[] = []
 const changed: string[] = []
 /** Errors the next sends throw, by session (a code each). */

@@ -1,7 +1,7 @@
 // The fixed contract between this module and the rest of the server.
 
 /** A session's state, in the wire's words (`error` has no row in the rename table: kept). */
-export type SessionState = 'launching' | 'busy' | 'your_turn' | 'resting' | 'error' | 'over'
+export type ChatState = 'launching' | 'busy' | 'your_turn' | 'resting' | 'error' | 'over'
 
 /** A job as `claude agents` lists it. */
 export type AgentJob = {
@@ -16,12 +16,12 @@ export type AgentJob = {
 
 /** The record, as far as this module reads it (the record keeper owns it; fields change under you).
  *  Its session fields carry the wire's names (the `Session` rows); `pid` is private and keeps its name. */
-export type Rec = {
+export type ChatRecord = {
   ref: string
   heading: string // "New session" until something names it
   workFolder: string
   startedIn: 'this_app' | 'tty'
-  condition: SessionState
+  condition: ChatState
   busyWith: string | null
   recentTime: number
   roundLaunchTime?: number | null
@@ -42,19 +42,19 @@ export type ReplacedMark = { at: number; pid: number | null }
 
 export type RegistryHost = {
   // ── Records (the record keeper)
-  getSession(id: string): Rec | undefined
-  listSessionRecs(): Rec[]
+  getSession(id: string): ChatRecord | undefined
+  listSessionRecs(): ChatRecord[]
   /** Creates the record when not held (heading "New session", condition "resting"…), sets the patch's fields, sends phones the session when what they see changed; returns the record. */
-  upsertSession(id: string, patch: Record<string, unknown>): Rec
+  upsertSession(id: string, patch: Record<string, unknown>): ChatRecord
   /** Send phones the session now, changed or not. */
   resend(id: string): void
   /** Drop the record and tell phones ({t: "session.removed", id, replacedBy?}); false when none was held. */
   removeRecord(id: string, replacedBy?: string): boolean
   /** Open in a terminal the server doesn't hold (a live claude, no shared terminal, no job, not Codex, not SDK). */
-  inForeignTerminal(r: Rec): boolean
+  inForeignTerminal(r: ChatRecord): boolean
   // ── Transcripts
-  ensureParsed(r: Rec): void
-  hasTranscript(r: Rec): boolean
+  ensureParsed(r: ChatRecord): void
+  hasTranscript(r: ChatRecord): boolean
   carryClearedTitle(from: string, to: string): void
   // ── Approvals
   hasPending(id: string): boolean

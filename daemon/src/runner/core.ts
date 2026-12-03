@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto'
 import type {
-  Ev, Managed, NewSession, Parsed, QueryFn, QueryOptions, QueueEntry, Runner, RunnerHost, SdkQuery,
+  Post, Managed, NewSession, Parsed, QueryFn, QueryOptions, UpcomingEntry, Runner, RunnerHost, SdkQuery,
 } from './contract.ts'
 import { makeCanUseTool } from './ask.ts'
 import { handleMessage, type Turn } from './stream.ts'
@@ -27,8 +27,8 @@ export const SCRUBBED_ENV: readonly string[] = Object.freeze([
 ])
 
 /** What the piece keeps per session, in memory only. */
-type SessionState = {
-  queue: QueueEntry[]
+type TurnState = {
+  queue: UpcomingEntry[]
   running: boolean
   query: SdkQuery | null
   controller: AbortController | null
@@ -45,9 +45,9 @@ function errMessage(err: unknown): string {
 }
 
 export function openRunner(host: RunnerHost): Runner {
-  const states = new Map<string, SessionState>()
+  const states = new Map<string, TurnState>()
 
-  function state(id: string): SessionState {
+  function state(id: string): TurnState {
     let st = states.get(id)
     if (!st) {
       st = { queue: [], running: false, query: null, controller: null, stopAsked: false, stopSaid: false }
@@ -133,7 +133,7 @@ export function openRunner(host: RunnerHost): Runner {
     let fork = forkAtStart
     try {
       while (st.queue.length > 0) {
-        const entry = st.queue.shift() as QueueEntry
+        const entry = st.queue.shift() as UpcomingEntry
         publish(id)
         st.running = true
         try {
@@ -321,7 +321,7 @@ export function openRunner(host: RunnerHost): Runner {
   }
 
   function closeEvents(id: string, p: Parsed, started: number, stopped: boolean, aborted: boolean): void {
-    for (const ev of p.events as Ev[]) {
+    for (const ev of p.events as Post[]) {
       if (ev.kind === 'assistant' && ev.streaming === true) {
         ev.streaming = false
         host.emitEvent(id, ev.id)
@@ -333,7 +333,7 @@ export function openRunner(host: RunnerHost): Runner {
     }
   }
 
-  const takeQueued = (id: string, queueId: string, behind: boolean): QueueEntry[] | null => {
+  const takeQueued = (id: string, queueId: string, behind: boolean): UpcomingEntry[] | null => {
     const st = states.get(id)
     if (!st) return null
     const i = st.queue.findIndex((e) => e.id === queueId)

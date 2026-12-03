@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {
-  world, A1, A2, A3, A4, RUN, T0, SEC, MIN, end, workflowLink, writeJson, writeLines, appendLines,
-  metaFile, agentFile, setTime, said,
+  world, A1, A2, A3, A4, RUN, T0, SEC, MIN, end, workflowLink, storeJson, writeLines, appendLines,
+  metaFile, workerTranscript, setTime, said,
 } from './host.ts'
 
 test('meta files: read once, read again when unparseable at first, inherit names no model, the type set from the meta', () => {
@@ -12,9 +12,9 @@ test('meta files: read once, read again when unparseable at first, inherit names
   try {
     w.session('S1')
     w.board.applyLinks('S1', [{ kind: 'agent', ts: T0 + MIN, toolUseId: 't1', agentId: A1, label: 'From the link', type: 'general-purpose', model: null, background: true, report: null }])
-    writeJson(metaFile(w, 'S1', A1), { agentType: 'Explore', description: 'Review the parser', toolUseId: 'toolu_01AB', model: 'claude-sonnet-5-5' }, T0)
-    writeJson(metaFile(w, 'S1', A2), { agentType: 'Plan', description: 'Port it', model: 'inherit', parentAgentId: A1 }, T0)
-    writeJson(metaFile(w, 'S1', A3), '{"agentType":"Expl', T0)
+    storeJson(metaFile(w, 'S1', A1), { agentType: 'Explore', description: 'Review the parser', toolUseId: 'toolu_01AB', model: 'claude-sonnet-5-5' }, T0)
+    storeJson(metaFile(w, 'S1', A2), { agentType: 'Plan', description: 'Port it', model: 'inherit', parentAgentId: A1 }, T0)
+    storeJson(metaFile(w, 'S1', A3), '{"agentType":"Expl', T0)
     setTime(w.sub('S1'), T0)
     w.board.pollAgents()
     w.fire()
@@ -30,13 +30,13 @@ test('meta files: read once, read again when unparseable at first, inherit names
     assert.equal(a2.caption, 'Port it')
     assert.equal(w.board.agentOnBoard('S1', A3), null, 'not yet parseable')
     // Written in full later; the folder's time is unchanged, but it counts as unread.
-    writeJson(metaFile(w, 'S1', A3), { agentType: 'Explore', description: 'Third' }, T0)
+    storeJson(metaFile(w, 'S1', A3), { agentType: 'Explore', description: 'Third' }, T0)
     setTime(w.sub('S1'), T0)
     w.board.pollAgents()
     assert.equal(w.board.agentLabel('S1', A3), 'Third')
     // A meta file changed after being read is not read again.
     w.clear()
-    writeJson(metaFile(w, 'S1', A2), { agentType: 'Other', description: 'Changed' }, T0)
+    storeJson(metaFile(w, 'S1', A2), { agentType: 'Other', description: 'Changed' }, T0)
     setTime(w.sub('S1'), T0 + 5 * SEC)
     w.board.pollAgents()
     w.fire()
@@ -48,11 +48,11 @@ test('a folder is read again only when its time changed', () => {
   const w = world()
   try {
     w.session('S1')
-    writeJson(metaFile(w, 'S1', A1), { description: 'One' }, T0)
+    storeJson(metaFile(w, 'S1', A1), { description: 'One' }, T0)
     setTime(w.sub('S1'), T0)
     w.board.pollAgents()
     assert.ok(w.board.agentOnBoard('S1', A1))
-    writeJson(metaFile(w, 'S1', A2), { description: 'Two' }, T0)
+    storeJson(metaFile(w, 'S1', A2), { description: 'Two' }, T0)
     setTime(w.sub('S1'), T0)
     w.board.pollAgents()
     assert.equal(w.board.agentOnBoard('S1', A2), null, 'same time: not read')
@@ -67,7 +67,7 @@ test('a run\'s folder and journal: started, result, failed, a retry superseding 
   try {
     w.session('S1')
     const runDir = path.join(w.sub('S1'), 'workflows', RUN)
-    writeJson(path.join(runDir, `agent-${A1}.meta.json`), { agentType: 'workflow-subagent', description: 'survey:agents', workflowPhase: 'Survey', model: 'inherit' }, T0)
+    storeJson(path.join(runDir, `agent-${A1}.meta.json`), { agentType: 'workflow-subagent', description: 'survey:agents', workflowPhase: 'Survey', model: 'inherit' }, T0)
     writeLines(path.join(runDir, 'journal.jsonl'), [
       { type: 'started', agentId: A1, key: 'survey:0', label: 'survey:agents', phase: 'Survey' },
       { type: 'started', agentId: A2, key: 'fix:0', label: 'fix:parser', phase: 'Implement' },
@@ -85,7 +85,7 @@ test('a run\'s folder and journal: started, result, failed, a retry superseding 
     assert.equal(w.lastAgent(A2)!.caption, 'fix:parser')
     assert.equal(w.lastAgent(A2)!.launchTime, T0 + 10 * SEC)
 
-    writeLines(agentFile(w, 'S1', A1, RUN), [said({ ts: T0, text: 'hi' })], T0 + 15 * SEC)
+    writeLines(workerTranscript(w, 'S1', A1, RUN), [said({ ts: T0, text: 'hi' })], T0 + 15 * SEC)
     appendLines(path.join(runDir, 'journal.jsonl'), [
       { type: 'result', agentId: A1, result: { summary: 'Agents link by toolUseId', files: ['n.ts'] } },
       { type: 'failed', agentId: A2, error: 'Agent stopped: tool budget exhausted' },
@@ -184,9 +184,9 @@ test('a run summary ends the run and its agents with their totals and results', 
     w.session('S1')
     const ev = w.toolEvent('S1', 'tw')
     w.board.applyLinks('S1', [workflowLink({ runId: RUN, toolUseId: 'tw', ts: T0 })])
-    writeJson(path.join(w.sums('S1'), `${RUN}.json`), summary(), T0 + 11 * MIN)
-    writeJson(path.join(w.sums('S1'), 'wf_zz.json'), summary(), T0 + 11 * MIN)
-    writeJson(path.join(w.sums('S1'), 'notes.json'), summary(), T0 + 11 * MIN)
+    storeJson(path.join(w.sums('S1'), `${RUN}.json`), summary(), T0 + 11 * MIN)
+    storeJson(path.join(w.sums('S1'), 'wf_zz.json'), summary(), T0 + 11 * MIN)
+    storeJson(path.join(w.sums('S1'), 'notes.json'), summary(), T0 + 11 * MIN)
     w.clock.now = T0 + 12 * MIN
     w.board.pollAgents()
     const wf = w.lastWorkflow(RUN)!
@@ -222,20 +222,20 @@ test('a summary still saying it runs doesn\'t end it; one unreadable at first is
   try {
     w.session('S1')
     const p = path.join(w.sums('S1'), `${RUN}.json`)
-    writeJson(p, summary({ status: 'running', durationMs: undefined, workflowProgress: [] }), T0)
+    storeJson(p, summary({ status: 'running', durationMs: undefined, workflowProgress: [] }), T0)
     setTime(w.sums('S1'), T0)
     w.board.pollAgents()
     assert.equal(w.lastWorkflow(RUN)!.progress, 'in_flight')
     // Being written: not parseable.
-    writeJson(p, '{"runId":', T0 + MIN)
+    storeJson(p, '{"runId":', T0 + MIN)
     setTime(w.sums('S1'), T0 + MIN)
     w.board.pollAgents()
     assert.equal(w.lastWorkflow(RUN)!.progress, 'in_flight')
-    writeJson(p, summary(), T0 + MIN)
+    storeJson(p, summary(), T0 + MIN)
     w.board.pollAgents()
     assert.equal(w.lastWorkflow(RUN)!.progress, 'finished')
     // Rewritten later (a run started again ends): read again.
-    writeJson(p, summary({ status: 'failed', summary: 'Second try' }), T0 + 2 * MIN)
+    storeJson(p, summary({ status: 'failed', summary: 'Second try' }), T0 + 2 * MIN)
     setTime(w.sums('S1'), T0 + 2 * MIN)
     w.board.pollAgents()
     assert.equal(w.lastWorkflow(RUN)!.progress, 'broke')
@@ -250,13 +250,13 @@ test('a summary older than the latest start-again is ignored, a newer one ends t
     w.board.applyLinks('S1', [workflowLink({ runId: RUN, toolUseId: 'tw1', ts: T0, taskId: 'w1' })])
     w.board.applyLinks('S1', [workflowLink({ runId: RUN, toolUseId: 'tw2', ts: T0 + 10 * MIN, taskId: 'w2' })])
     const p = path.join(w.sums('S1'), `${RUN}.json`)
-    writeJson(p, summary({ taskId: 'w1' }), T0 + 5 * MIN)
+    storeJson(p, summary({ taskId: 'w1' }), T0 + 5 * MIN)
     setTime(w.sums('S1'), T0 + 5 * MIN)
     w.clock.now = T0 + 11 * MIN
     w.board.pollAgents()
     assert.equal(w.lastWorkflow(RUN)!.progress, 'in_flight')
     assert.equal(w.lastWorkflow(RUN)!.backgroundRef, 'w2')
-    writeJson(p, summary({ taskId: 'w2', startTime: T0 + 10 * MIN }), T0 + 20 * MIN)
+    storeJson(p, summary({ taskId: 'w2', startTime: T0 + 10 * MIN }), T0 + 20 * MIN)
     setTime(w.sums('S1'), T0 + 20 * MIN)
     w.board.pollAgents()
     assert.equal(w.lastWorkflow(RUN)!.progress, 'finished')

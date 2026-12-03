@@ -3,7 +3,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type { TestContext } from 'node:test'
 import { timing } from '../../src/cli/core/timing.ts'
-import { type Answerer, type StandInDaemon, type TestBox, combine, deadPort, makeDaemonSource, makeHome, startDaemon, systemdAnswers, testMachine } from './helpers.ts'
+import { type Answerer, type StandInDaemon, type TestBox, combine, closedPort, makeDaemonSource, makeHome, startDaemon, systemdAnswers, testMachine } from './helpers.ts'
 
 export const BUILD_TOOLS = ['make', 'g++', 'python3', 'npm']
 
@@ -44,7 +44,7 @@ export async function kit(t: TestContext, o: KitOptions = {}): Promise<Kit> {
   quickTiming(t)
   const home = makeHome(t)
   const d = o.daemon === false ? null : await startDaemon(t, { status: o.status ?? {} })
-  const port = d ? 0 : await deadPort()
+  const port = d ? 0 : await closedPort()
   const repo = path.join(home, 'repo')
   makeDaemonSource(repo)
   const claudePath = path.join(home, '.local', 'bin', 'claude')

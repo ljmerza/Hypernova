@@ -1,18 +1,18 @@
 // Types only: the shapes the session-level module exchanges with the server.
-import type { Holders, Typed, HolderInfo, RegistryEntry } from '../holders/contract.ts'
+import type { Holders, KeysSent, HolderInfo, RegistryEntry } from '../holders/contract.ts'
 
-export type { Holders, Typed, HolderInfo, RegistryEntry }
+export type { Holders, KeysSent as Typed, HolderInfo, RegistryEntry }
 
 // The wire's names (change 7): a menu is what a session carries as its `dialog` (the `Session.menu` rows);
 // a session record holds the wire's `Session` names and words.
-export type MenuOption = { caption: string; subline: string | null; selected: boolean; ticked?: boolean }
+export type DialogChoice = { caption: string; subline: string | null; selected: boolean; ticked?: boolean }
 export type Permission = { function: string | null; invocation: string | null; inquiry: string; because: unknown | null }
 /** A menu or dialog read off a screen (the host's readMenu), as the phone receives it on the session. */
-export type Menu = {
+export type Dialog = {
   ref: string                   // the same menu keeps its ref; a tick on a checklist doesn't change it
   heading: string | null
   mainText: string[]
-  alternatives: MenuOption[]
+  alternatives: DialogChoice[]
   caret: number                 // the option Enter picks now
   beyondShown: boolean          // the list scrolls past what the screen shows
   backOut: boolean
@@ -34,7 +34,7 @@ export type LiveSession = {
   startedIn: 'tty' | 'this_app'
   tty: SessionTty | null
   pid: number | null            // its Claude Code process (registry), when known
-  dialog: Menu | null
+  dialog: Dialog | null
   loginScreen?: boolean
   backendRef: string
   askMode: string
@@ -86,7 +86,7 @@ export type SessionsHost = {
   promptTitle(prompt: string): string | null
 
   /** What a look at a terminal found. readMenu gives a menu in the wire's names (the host turns the screen reader's reading into it). */
-  readMenu(lines: string[]): Menu | null
+  readMenu(lines: string[]): Dialog | null
   noteScreenTokens(sessionId: string, tokens: number, seconds: number | null): void
   noteDialogOnScreen(sessionId: string, dialog: { command: string | null } | null): void
   noteTermDialog(sessionId: string, dialog: boolean, card: boolean): void
@@ -146,9 +146,9 @@ export type CreateSharedOptions = {
 
 export type Sessions = {
   // Typing
-  typeInto(termId: string, text: string, replace?: boolean, clientId?: string): Promise<Typed>
-  unqueue(termId: string): Promise<Typed>
-  switchTermMode(termId: string, mode: string): Promise<Typed>
+  typeInto(termId: string, text: string, replace?: boolean, clientId?: string): Promise<KeysSent>
+  unqueue(termId: string): Promise<KeysSent>
+  switchTermMode(termId: string, mode: string): Promise<KeysSent>
   drawnForTyping(termId: string): Promise<void>
 
   // Watching menus
@@ -156,7 +156,7 @@ export type Sessions = {
   menusQuiet: Set<string>
 
   // Answering a menu
-  answerMenu(termId: string, menuId: string, pick: MenuPick): Promise<Typed>
+  answerMenu(termId: string, menuId: string, pick: MenuPick): Promise<KeysSent>
 
   // claude agents jobs
   attachDrifted(termId: string, sessionId: string): boolean

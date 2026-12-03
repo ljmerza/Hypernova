@@ -175,7 +175,7 @@ function incompleteEscape(text) {
 
 // Typing into the input box: printable text is added, paste markers and
 // other escape sequences are taken out, a carriage return submits.
-function typeInto(data) {
+function enterText(data) {
   let text = pending + data;
   pending = '';
   let i = 0;
@@ -227,7 +227,7 @@ function onInput(data) {
     case 'opening':
       break;
     case 'box':
-      typeInto(data);
+      enterText(data);
       break;
     case 'usage':
       if (data.includes(ESC) && !data.includes('[')) closeUsage();

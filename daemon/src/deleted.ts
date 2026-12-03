@@ -9,7 +9,7 @@
 // claude a running session again. Opening it to read in History starts nothing and changes nothing. One
 // whose claude was left running in a terminal Hypernova doesn't hold comes back when that claude works again.
 import { join } from 'node:path'
-import { SUPPORT, readJson, writeJson } from './util.ts'
+import { STATE_DIR, loadJson, storeJson } from './util.ts'
 
 /**
  * [at]: when it was taken off Home. [pid]: its claude then, if it had one, on its way out. [open]: that
@@ -18,8 +18,8 @@ import { SUPPORT, readJson, writeJson } from './util.ts'
  */
 export type Deleted = { at: number; pid: number | null; open?: true }
 
-const FILE = join(SUPPORT, 'deleted-sessions.json')
-let deleted = readJson<Record<string, Deleted>>(FILE, {})
+const STORE_PATH = join(STATE_DIR, 'deleted-sessions.json')
+let deleted = loadJson<Record<string, Deleted>>(STORE_PATH, {})
 if (!deleted || typeof deleted !== 'object' || Array.isArray(deleted)) deleted = {}
 
 /** Session [id] was taken off Home (a session's id comes from outside: own keys only). */
@@ -27,7 +27,7 @@ export const deletedOf = (id: string): Deleted | null => (Object.hasOwn(deleted,
 
 export function setDeleted(id: string, pid: number | null, at = Date.now(), open = false): void {
   deleted[id] = open ? { at, pid, open: true } : { at, pid }
-  writeJson(FILE, deleted)
+  storeJson(STORE_PATH, deleted)
 }
 
 /**
@@ -45,5 +45,5 @@ export function wakeOpen(id: string): boolean {
 export function undelete(id: string): void {
   if (!Object.hasOwn(deleted, id)) return
   delete deleted[id]
-  writeJson(FILE, deleted)
+  storeJson(STORE_PATH, deleted)
 }

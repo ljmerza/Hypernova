@@ -48,7 +48,7 @@ test('Claude Code’s recorded entries for another provider read as the faults t
 })
 
 test('the old names: the continue prompts under their old keys, and each read back as what it is', () => {
-  const t = blockers.CONTINUE_TEXT
+  const t = blockers.CARRY_ON_TEXT
   assert.deepEqual(Object.keys(t), ['claude', 'provider', 'manual', 'login', 'loginManual'])
   assert.match(t.claude, /^Your claude\.ai usage limit has reset\./)
   assert.match(t.provider, /^The rate limit has passed\./)

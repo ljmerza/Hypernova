@@ -25,14 +25,14 @@ process.env.CLAUDE_BIN = fakeClaude
 
 const { api: API } = await usePorts()
 
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const store = await import('../src/store.ts')
 const hub = await import('../src/hub.ts')
 const terms = await import('../src/terms.ts')
 const { switchDialogOf } = await import('../src/model-confirm.ts')
-const { useClaudeProbe, noteClaudeModels } = await import('../src/models.ts')
+const { swapClaudeProbe: useClaudeProbe, noteClaudeLlms: noteClaudeModels } = await import('../src/models.ts')
 const TOKEN = 'test-device-token-model-confirm-0123456789'
-store.addDevice({ id: 'phone', name: 'Phone', model: 'P', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+store.storePhone({ id: 'phone', name: 'Phone', model: 'P', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
 useClaudeProbe(async () =>
   noteClaudeModels([
     { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'claude-sonnet-5-5' },
@@ -45,13 +45,13 @@ let close: () => Promise<void>
 let scan: NodeJS.Timeout
 before(async () => {
   close = startServers()
-  scan = setInterval(terms.scanTerms, 200)
+  scan = setInterval(terms.scanTtys, 200)
   await new Promise((r) => setTimeout(r, 200))
 })
 after(async () => {
   clearInterval(scan)
   // The holders this test started, and only those, end before their folder goes.
-  for (const r of hub.listSessions()) if (r.tty) await terms.endTermAndWait(r.tty.ref)
+  for (const r of hub.listChats()) if (r.tty) await terms.endTtyAndWait(r.tty.ref)
   await close?.()
   await new Promise((r) => setTimeout(r, 300))
   rmSync(scratch, { recursive: true, force: true })
@@ -89,12 +89,12 @@ test('Claude Code’s "Switch model?" read off its real screen: its own words, i
 
 test('POST …/model on a shared terminal where Claude Code asks: answered "No, go back" at once, nothing recorded, 409 confirm_switch with its words; confirmed, answered Yes and only then recorded', { timeout: 60_000 }, async () => {
   const id = 'aaaaaaaa-0000-4000-8000-00000000c0f1'
-  store.saveManaged({ id, cwd: join(scratch, 'proj'), providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
-  hub.upsertSession(id, { workFolder: join(scratch, 'proj'), startedIn: 'this_app', condition: 'resting', llm: 'claude-sonnet-5-5' })
-  terms.startTermSession({ sessionId: id, cwd: join(scratch, 'proj'), args: [], env: {}, origin: 'hypernova' })
-  await until('its terminal', () => terms.termOf(id) != null)
-  const tid = terms.termOf(id)!
-  await until('its box', async () => /❯ $/m.test((await terms.termScreen(tid))?.text ?? ''))
+  store.storeManaged({ id, cwd: join(scratch, 'proj'), providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
+  hub.upsertChat(id, { workFolder: join(scratch, 'proj'), startedIn: 'this_app', condition: 'resting', llm: 'claude-sonnet-5-5' })
+  terms.startTtyChat({ sessionId: id, cwd: join(scratch, 'proj'), args: [], env: {}, origin: 'hypernova' })
+  await until('its terminal', () => terms.ttyOf(id) != null)
+  const tid = terms.ttyOf(id)!
+  await until('its box', async () => /❯ $/m.test((await terms.ttyScreen(tid))?.text ?? ''))
 
   // Claude Code asks.
   writeFileSync(join(FAKE, 'ask'), '')
@@ -107,17 +107,17 @@ test('POST …/model on a shared terminal where Claude Code asks: answered "No, 
   assert.match(asked.json.refusal.sentence, /Switching to Opus 5\.5 means the full history gets re-read\./)
   assert.deepEqual(answers(), ['no opus'], 'answered "No, go back"')
   // The terminal isn't left waiting, and the model shown is the one it runs.
-  assert.match((await terms.termScreen(tid))?.text ?? '', /❯ $/m)
-  assert.equal(switchDialogOf(((await terms.termScreen(tid))?.text ?? '').split('\n')), null)
-  assert.equal(hub.getSession(id)!.llm, 'claude-sonnet-5-5')
-  assert.equal(store.getManaged(id)?.model, null)
+  assert.match((await terms.ttyScreen(tid))?.text ?? '', /❯ $/m)
+  assert.equal(switchDialogOf(((await terms.ttyScreen(tid))?.text ?? '').split('\n')), null)
+  assert.equal(hub.getChat(id)!.llm, 'claude-sonnet-5-5')
+  assert.equal(store.managedFor(id)?.model, null)
 
   // The owner says Switch: the same request, confirmed.
   const yes = await post(`/api/chats/${id}/llm`, { llm: 'opus', okToSwitch: true })
   assert.equal(yes.status, 200, JSON.stringify(yes.json))
   assert.deepEqual(answers(), ['no opus', 'yes opus'])
-  assert.deepEqual([yes.json.llm, yes.json.chat.llm, store.getManaged(id)?.model], ['claude-opus-5-5', 'claude-opus-5-5', 'opus'])
-  assert.equal(switchDialogOf(((await terms.termScreen(tid))?.text ?? '').split('\n')), null)
+  assert.deepEqual([yes.json.llm, yes.json.chat.llm, store.managedFor(id)?.model], ['claude-opus-5-5', 'claude-opus-5-5', 'opus'])
+  assert.equal(switchDialogOf(((await terms.ttyScreen(tid))?.text ?? '').split('\n')), null)
 
   // Claude Code doesn't ask: as before, and the flag changes nothing.
   rmSync(join(FAKE, 'ask'))
@@ -126,7 +126,7 @@ test('POST …/model on a shared terminal where Claude Code asks: answered "No, 
   assert.equal(plain.status, 200, JSON.stringify(plain.json))
   assert.ok(Date.now() - t0 < 3000, `took ${Date.now() - t0} ms`)
   assert.deepEqual(answers(), ['no opus', 'yes opus', 'set haiku'])
-  assert.equal(hub.getSession(id)!.llm, 'claude-haiku-5-5')
+  assert.equal(hub.getChat(id)!.llm, 'claude-haiku-5-5')
 })
 
 // The same for the effort (the owner, 2026-11-09): Claude Code 2.1.321 asks "Change effort level?" after `/effort` on a
@@ -146,12 +146,12 @@ test('Claude Code’s "Change effort level?" read off its real screen, and told 
 test('POST …/effort on a shared terminal where Claude Code asks: answered "No, go back" at once, nothing recorded, 409 confirm_switch with its words; confirmed, answered Yes and only then recorded', { timeout: 60_000 }, async () => {
   const id = 'aaaaaaaa-0000-4000-8000-00000000e0f1'
   rmSync(join(FAKE, 'answers'), { force: true })
-  store.saveManaged({ id, cwd: join(scratch, 'proj'), providerId: 'anthropic', model: null, effort: 'high', permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
-  hub.upsertSession(id, { workFolder: join(scratch, 'proj'), startedIn: 'this_app', condition: 'resting', llm: 'claude-opus-4-6', depth: 'high' })
-  terms.startTermSession({ sessionId: id, cwd: join(scratch, 'proj'), args: [], env: {}, origin: 'hypernova' })
-  await until('its terminal', () => terms.termOf(id) != null)
-  const tid = terms.termOf(id)!
-  await until('its box', async () => /❯ $/m.test((await terms.termScreen(tid))?.text ?? ''))
+  store.storeManaged({ id, cwd: join(scratch, 'proj'), providerId: 'anthropic', model: null, effort: 'high', permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
+  hub.upsertChat(id, { workFolder: join(scratch, 'proj'), startedIn: 'this_app', condition: 'resting', llm: 'claude-opus-4-6', depth: 'high' })
+  terms.startTtyChat({ sessionId: id, cwd: join(scratch, 'proj'), args: [], env: {}, origin: 'hypernova' })
+  await until('its terminal', () => terms.ttyOf(id) != null)
+  const tid = terms.ttyOf(id)!
+  await until('its box', async () => /❯ $/m.test((await terms.ttyScreen(tid))?.text ?? ''))
 
   writeFileSync(join(FAKE, 'ask'), '')
   const asked = await post(`/api/chats/${id}/depth`, { depth: 'low' })
@@ -162,21 +162,21 @@ test('POST …/effort on a shared terminal where Claude Code asks: answered "No,
   // An older client shows the message alone: Claude Code's words are in it.
   assert.match(asked.json.refusal.sentence, /Switching to low means the full history gets re-read\./)
   assert.deepEqual(answers(), ['no effort:low'], 'answered "No, go back"')
-  const screen = (await terms.termScreen(tid))?.text ?? ''
+  const screen = (await terms.ttyScreen(tid))?.text ?? ''
   assert.match(screen, /❯ $/m, 'the terminal isn’t left waiting')
   assert.equal(switchDialogOf(screen.split('\n'), 'effort'), null)
-  assert.equal(hub.getSession(id)!.depth, 'high')
-  assert.equal(store.getManaged(id)?.effort, 'high')
+  assert.equal(hub.getChat(id)!.depth, 'high')
+  assert.equal(store.managedFor(id)?.effort, 'high')
 
   const yes = await post(`/api/chats/${id}/depth`, { depth: 'low', okToSwitch: true })
   assert.equal(yes.status, 200, JSON.stringify(yes.json))
   assert.deepEqual(answers(), ['no effort:low', 'yes effort:low'])
-  assert.deepEqual([yes.json.depth, yes.json.chat.depth, store.getManaged(id)?.effort], ['low', 'low', 'low'])
+  assert.deepEqual([yes.json.depth, yes.json.chat.depth, store.managedFor(id)?.effort], ['low', 'low', 'low'])
 
   // Claude Code doesn't ask: as before.
   rmSync(join(FAKE, 'ask'))
   const plain = await post(`/api/chats/${id}/depth`, { depth: 'medium' })
   assert.equal(plain.status, 200, JSON.stringify(plain.json))
   assert.deepEqual(answers(), ['no effort:low', 'yes effort:low', 'set effort:medium'])
-  assert.equal(hub.getSession(id)!.depth, 'medium')
+  assert.equal(hub.getChat(id)!.depth, 'medium')
 })

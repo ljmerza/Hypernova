@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
 import { Refusal, answer } from '../../src/http/kit.ts'
-import type { Call, Route } from '../../src/http/kit.ts'
+import type { Exchange, Route } from '../../src/http/kit.ts'
 import { openServers } from '../../src/http/server.ts'
 import type { ServerHost, Servers, Started } from '../../src/http/server.ts'
 
@@ -39,7 +39,7 @@ export type Rig = {
   dbgs: { area: string; event: string; fields: Record<string, unknown> }[]
   dbgErrors: { area: string; event: string; err: unknown; fields: Record<string, unknown> }[]
   exits: number[]
-  routeCalls: { list: string; call: Call }[]
+  routeCalls: { list: string; call: Exchange }[]
   previews: { token: string; rest: string; setCookie: boolean }[]
   hooks: unknown[]
   qaSaves: unknown[]
@@ -48,7 +48,7 @@ export type Rig = {
   relays: { term: string; ws: WebSocket; cols: number; rows: number }[]
   tickets: Map<string, { term: string; device: string | null }>
   app: { info: { versionCode: number; versionName: string } | null }
-  legacyCalls: Call[]
+  legacyCalls: Exchange[]
   legacyFeeds: LegacyFeedRec[]
   startedCalls: number
   stopperCalls: number
@@ -86,7 +86,7 @@ export async function makeRig(over: Partial<ServerHost> = {}): Promise<Rig> {
     relays: [] as Rig['relays'],
     tickets: new Map<string, { term: string; device: string | null }>(),
     app: { info: APP as { versionCode: number; versionName: string } | null },
-    legacyCalls: [] as Call[],
+    legacyCalls: [] as Exchange[],
     legacyFeeds: [] as LegacyFeedRec[],
     startedCalls: 0,
     stopperCalls: 0,
@@ -245,7 +245,7 @@ export async function makeRig(over: Partial<ServerHost> = {}): Promise<Rig> {
   })
 }
 
-export type Reply = { status: number; headers: IncomingHttpHeaders; text: string; json: any }
+export type Got = { status: number; headers: IncomingHttpHeaders; text: string; json: any }
 
 /** The headers a new app sends: `Protocol: 2` on every `/api/…` path unless the test names its own or asks for none. */
 export function withProtocol(path: string, headers: Record<string, string> = {}, noProtocol = false): Record<string, string> {
@@ -254,7 +254,7 @@ export function withProtocol(path: string, headers: Record<string, string> = {},
   return { protocol: String(PROTOCOL), ...headers }
 }
 
-export function call(port: number, path: string, opts: { method?: string; headers?: Record<string, string>; body?: string | Buffer; noProtocol?: boolean } = {}): Promise<Reply> {
+export function call(port: number, path: string, opts: { method?: string; headers?: Record<string, string>; body?: string | Buffer; noProtocol?: boolean } = {}): Promise<Got> {
   return new Promise((resolve, reject) => {
     const headers: Record<string, string> = withProtocol(path, opts.headers, opts.noProtocol)
     if (opts.body !== undefined && !Object.keys(headers).some((h) => h.toLowerCase() === 'transfer-encoding')) {

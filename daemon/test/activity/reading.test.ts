@@ -2,7 +2,7 @@ process.env.TZ = 'UTC'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { appendFileSync, openSync, readFileSync, rmSync, writeFileSync, writeSync, closeSync } from 'node:fs'
-import { assistant, clock, iso, L, ledger, MIN, prompt, sessionPath, tmp, toolResult, writeLines } from './helpers.ts'
+import { replyLine, clock, iso, L, ledger, MIN, prompt, sessionPath, tmp, toolOutput, writeLines } from './helpers.ts'
 
 const NOW = L(2026, 3, 10, 20, 0)
 const S = L(2026, 3, 10, 9, 0)
@@ -10,7 +10,7 @@ const S = L(2026, 3, 10, 9, 0)
 test('a file is read once, then only what was appended', async () => {
   const t = tmp()
   const f = sessionPath(t.home, 'p', 's')
-  writeLines(f, [prompt(S, 'go'), assistant(S + MIN, 'a1', { usage: { output: 10 } })])
+  writeLines(f, [prompt(S, 'go'), replyLine(S + MIN, 'a1', { usage: { output: 10 } })])
   const c = clock(NOW)
   const l = ledger({ home: t.home, store: t.store, now: c.now })
   assert.equal((await l.report('today')).unitTotals.outUnits, 10)
@@ -19,7 +19,7 @@ test('a file is read once, then only what was appended', async () => {
   const fd = openSync(f, 'r+')
   writeSync(fd, Buffer.alloc(size - 1, 0x20), 0, size - 1, 0)
   closeSync(fd)
-  writeLines(f, [assistant(S + 2 * MIN, 'a2', { usage: { output: 5 } })], true)
+  writeLines(f, [replyLine(S + 2 * MIN, 'a2', { usage: { output: 5 } })], true)
   const r = await l.report('today', { fresh: true })
   assert.equal(r.unitTotals.outUnits, 15)
   assert.equal(r.timeUse.summedMs, 2 * MIN)
@@ -29,7 +29,7 @@ test('a partial last line waits for its newline', async () => {
   const t = tmp()
   const f = sessionPath(t.home, 'p', 's')
   writeLines(f, [prompt(S, 'go')])
-  const whole = JSON.stringify(assistant(S + MIN, 'a1', { usage: { output: 10 } }))
+  const whole = JSON.stringify(replyLine(S + MIN, 'a1', { usage: { output: 10 } }))
   appendFileSync(f, whole.slice(0, 40))
   const l = ledger({ home: t.home, store: t.store, now: () => NOW })
   assert.equal((await l.report('today')).unitTotals.outUnits, 0)
@@ -43,14 +43,14 @@ test('a partial last line waits for its newline', async () => {
 test('a file that shrank or was replaced is read again', async () => {
   const t = tmp()
   const f = sessionPath(t.home, 'p', 's')
-  writeLines(f, [prompt(S, 'go'), assistant(S + MIN, 'a1', { usage: { output: 10 } }), assistant(S + 2 * MIN, 'a2', { usage: { output: 10 } })])
+  writeLines(f, [prompt(S, 'go'), replyLine(S + MIN, 'a1', { usage: { output: 10 } }), replyLine(S + 2 * MIN, 'a2', { usage: { output: 10 } })])
   const l = ledger({ home: t.home, store: t.store, now: () => NOW })
   assert.equal((await l.report('today')).unitTotals.outUnits, 20)
-  writeLines(f, [prompt(S, 'go'), assistant(S + MIN, 'b1', { usage: { output: 3 } })])
+  writeLines(f, [prompt(S, 'go'), replyLine(S + MIN, 'b1', { usage: { output: 3 } })])
   assert.equal((await l.report('today', { fresh: true })).unitTotals.outUnits, 3)
   // replaced by a new, larger file
   rmSync(f)
-  writeLines(f, [prompt(S, 'go'), assistant(S + MIN, 'c1', { usage: { output: 4 } }), assistant(S + 2 * MIN, 'c2', { usage: { output: 4 } }), assistant(S + 3 * MIN, 'c3', { usage: { output: 4 } })])
+  writeLines(f, [prompt(S, 'go'), replyLine(S + MIN, 'c1', { usage: { output: 4 } }), replyLine(S + 2 * MIN, 'c2', { usage: { output: 4 } }), replyLine(S + 3 * MIN, 'c3', { usage: { output: 4 } })])
   assert.equal((await l.report('today', { fresh: true })).unitTotals.outUnits, 12)
   // deleted: its numbers go (nothing was kept for today)
   rmSync(f)
@@ -60,12 +60,12 @@ test('a file that shrank or was replaced is read again', async () => {
 test('a huge tool-result line is not parsed, but its time counts', async () => {
   const t = tmp()
   const f = sessionPath(t.home, 'p', 's')
-  const huge = toolResult(S + 10 * MIN) as any
+  const huge = toolOutput(S + 10 * MIN) as any
   huge.toolUseResult = { stdout: 'x'.repeat(200_000) }
   huge.message.content[0].content = 'y'.repeat(200_000)
-  writeLines(f, [prompt(S, 'go'), assistant(S + MIN, 'a1'), huge, prompt(S + 60 * MIN, 'next')])
+  writeLines(f, [prompt(S, 'go'), replyLine(S + MIN, 'a1'), huge, prompt(S + 60 * MIN, 'next')])
   // a huge line that is not a tool result is parsed normally
-  const bigReply = assistant(S + 61 * MIN, 'a2', { usage: { output: 9 }, text: 'z'.repeat(100_000) })
+  const bigReply = replyLine(S + 61 * MIN, 'a2', { usage: { output: 9 }, text: 'z'.repeat(100_000) })
   writeLines(f, [bigReply], true)
   // a damaged huge line is skipped
   appendFileSync(f, '{"type":"user","toolUseResult":' + '"'.padEnd(100_000, 'q') + '\n')
@@ -78,7 +78,7 @@ test('a large file is read in pieces and counted fully', async () => {
   const t = tmp()
   const f = sessionPath(t.home, 'p', 's')
   const lines: object[] = [prompt(S, 'go')]
-  for (let i = 0; i < 6000; i++) lines.push(assistant(S + Math.floor(i / 10) * 1000, `m${i}`, { usage: { output: 1 }, text: 'w'.repeat(400) }))
+  for (let i = 0; i < 6000; i++) lines.push(replyLine(S + Math.floor(i / 10) * 1000, `m${i}`, { usage: { output: 1 }, text: 'w'.repeat(400) }))
   writeLines(f, lines)
   assert.ok(readFileSync(f).length > 2 * 1024 * 1024)
   const r = await ledger({ home: t.home, store: t.store, now: () => NOW }).report('today')
@@ -88,11 +88,11 @@ test('a large file is read in pieces and counted fully', async () => {
 test('a report is reused for 15 seconds unless fresh, or a new limit was noted', async () => {
   const t = tmp()
   const f = sessionPath(t.home, 'p', 's')
-  writeLines(f, [prompt(S, 'go'), assistant(S + MIN, 'a1', { usage: { output: 1 } })])
+  writeLines(f, [prompt(S, 'go'), replyLine(S + MIN, 'a1', { usage: { output: 1 } })])
   const c = clock(NOW)
   const l = ledger({ home: t.home, store: t.store, now: c.now })
   const first = await l.report('today')
-  writeLines(f, [assistant(S + 2 * MIN, 'a2', { usage: { output: 1 } })], true)
+  writeLines(f, [replyLine(S + 2 * MIN, 'a2', { usage: { output: 1 } })], true)
   c.add(14_000)
   const again = await l.report('today')
   assert.equal(again, first)

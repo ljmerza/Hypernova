@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { addPhone, callDaemon, clearAgentEnv, phoneCalls, scratchDir, throwawayEnv, usePorts, waiter, type Answer } from '../helpers/e2e.ts'
+import { addPhone, callDaemon, clearAgentEnv, phoneCalls, scratchDir, throwawayEnv, usePorts, waiter, type Got } from '../helpers/e2e.ts'
 
 // ── The world, before any of the server's modules load ────────────────────────────────────────────────
 const scratch = scratchDir('hn-routes-preview-')
@@ -23,8 +23,8 @@ clearAgentEnv()
 throwawayEnv(scratch, { HOME: home, CLAUDE_CONFIG_DIR: claudeConfig, CLAUDE_BIN: pretendClaude })
 const ports = await usePorts()
 
-const { settings, addDevice } = await import('../../src/store.ts')
-const { startServers } = await import('../../src/http.ts')
+const { settings, storePhone: addDevice } = await import('../../src/store.ts')
+const { openListeners: startServers } = await import('../../src/http.ts')
 
 const projects = join(home, 'workspaces')
 mkdirSync(projects, { recursive: true })
@@ -127,7 +127,7 @@ async function previewBase(path: string): Promise<{ base: string; page: string; 
 }
 
 /** A GET on the API port with no authorization at all, as a phone's browser opens a preview link. */
-const open = (path: string): Promise<Answer> => callDaemon(ports.api, null, 'GET', path)
+const open = (path: string): Promise<Got> => callDaemon(ports.api, null, 'GET', path)
 
 // ── R1 ─────────────────────────────────────────────────────────────────────────────────────────────────
 

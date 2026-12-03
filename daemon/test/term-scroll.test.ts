@@ -17,7 +17,7 @@ process.env.HOME = join(scratch, 'home')
 mkdirSync(process.env.HOME, { recursive: true })
 
 const { msg, sockPath, spawnHolder } = await import('../src/term-link.ts')
-const { endTerm, isScroll, relayPhone, waitForTerm } = await import('../src/terms.ts')
+const { endTty: endTerm, isScroll, bridgePhone: relayPhone, awaitTty: waitForTerm } = await import('../src/terms.ts')
 
 after(() => rmSync(scratch, { recursive: true, force: true }))
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

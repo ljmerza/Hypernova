@@ -14,23 +14,23 @@
 import { execFile, spawn } from 'node:child_process'
 import { accessSync, closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, statfsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { CODEX_CHECKED, CODEX_MIN, atLeast, findCodex } from './codex-link.ts'
+import { CODEX_CHECKED, CODEX_MIN, atLeast, locateCodex } from './codex-link.ts'
 import { dbgProc } from './debug-log.ts'
 import { scrubText } from './debug-scrub.ts'
 import { McpRefused, runCli } from './mcp-edit.ts'
-import { childEnv } from './runner.ts'
-import { HOME, SUPPORT, findClaude, forgetClaudeVersion, log, readJson, writeJson } from './util.ts'
+import { spawnEnv } from './runner.ts'
+import { HOME, STATE_DIR, locateClaude, forgetClaudeVersion, log, loadJson, storeJson } from './util.ts'
 import { MACHINE } from './platform.ts'
 
-type Agent = 'claude' | 'codex'
+type EngineKind = 'claude' | 'codex'
 
 /** What a check found: how it's installed, what can be done about it, and the newest there is. */
 export type Plan = { how: string; words: string; can: boolean; why: string | null; command: string | null }
-type Check = Plan & { at: number; latest: string | null; problem: string | null; channel: string | null; autoUpdates: boolean | null }
+type ReleaseScan = Plan & { at: number; latest: string | null; problem: string | null; channel: string | null; autoUpdates: boolean | null }
 export type UpdateState = 'running' | 'updated' | 'unchanged' | 'failed'
-type Job = { state: UpdateState; from: string | null; to: string | null; startedAt: number; endedAt: number | null; message: string | null; output: string[]; pid?: number }
+type UpgradeRun = { state: UpdateState; from: string | null; to: string | null; startedAt: number; endedAt: number | null; message: string | null; output: string[]; pid?: number }
 /** dailyAt: when the daily look last started for this agent, kept across restarts so a restart never brings one sooner. */
-type Saved = { check?: Check | null; job?: Job | null; dailyAt?: number }
+type Stored = { check?: ReleaseScan | null; job?: UpgradeRun | null; dailyAt?: number }
 
 /** Where `claude update` itself reads the newest version: `<channel>` is a file holding it (in its error text and `--debug`, 2.1.316). A test points it elsewhere. */
 export const CLAUDE_RELEASES = () => process.env.HYPERNOVA_CLAUDE_RELEASES ?? 'https://downloads.claude.ai/claude-code-releases'
@@ -47,18 +47,18 @@ const OUTPUT_LINES = 40
 const LINE_MAX = 200
 const OUTPUT_READ = 64 * 1024
 
-const NAMES: Record<Agent, string> = { claude: 'Claude Code', codex: 'Codex' }
-const savedFile = () => join(SUPPORT, 'agent-updates.json')
-const outputFile = (agent: Agent) => join(SUPPORT, 'agent-updates', `${agent}.log`)
+const ENGINE_TITLES: Record<EngineKind, string> = { claude: 'Claude Code', codex: 'Codex' }
+const savedFile = () => join(STATE_DIR, 'agent-updates.json')
+const outputFile = (agent: EngineKind) => join(STATE_DIR, 'agent-updates', `${agent}.log`)
 
-let saved: Partial<Record<Agent, Saved>> | null = null
-const state = (agent: Agent): Saved => {
-  saved ??= readJson<Partial<Record<Agent, Saved>>>(savedFile(), {})
+let saved: Partial<Record<EngineKind, Stored>> | null = null
+const state = (agent: EngineKind): Stored => {
+  saved ??= loadJson<Partial<Record<EngineKind, Stored>>>(savedFile(), {})
   return (saved[agent] ??= {})
 }
 const save = () => {
   try {
-    writeJson(savedFile(), saved ?? {})
+    storeJson(savedFile(), saved ?? {})
   } catch (e) {
     log('agent update: couldn’t save its state:', e instanceof Error ? e.message : String(e))
   }
@@ -66,12 +66,12 @@ const save = () => {
 
 // ── Reading the version ──────────────────────────────────────────────────
 
-const binOf = (agent: Agent): string | null => (agent === 'claude' ? findClaude() : findCodex())
+const binOf = (agent: EngineKind): string | null => (agent === 'claude' ? locateClaude() : locateCodex())
 
 /** What the program says it is now, asked fresh: `codex-cli 0.164.0`, `2.1.316 (Claude Code)`. */
 export const versionIn = (out: string): string | null => /(\d+\.\d+\.\d+[\w.-]*)/.exec(out)?.[1] ?? null
 function readVersion(bin: string): Promise<string | null> {
-  return new Promise((resolve) => execFile(bin, ['--version'], { timeout: 15_000, encoding: 'utf8', env: childEnv({}) }, (e, out) => resolve(e ? null : versionIn(out))))
+  return new Promise((resolve) => execFile(bin, ['--version'], { timeout: 15_000, encoding: 'utf8', env: spawnEnv({}) }, (e, out) => resolve(e ? null : versionIn(out))))
 }
 
 /** Part by part, so 2.1.99 is older than 2.1.316; a pre-release's words count as nothing. */
@@ -210,7 +210,7 @@ async function claudeLatest(channel: string): Promise<string> {
   return v
 }
 
-async function checkClaude(bin: string): Promise<Omit<Check, 'at'>> {
+async function checkClaude(bin: string): Promise<Omit<ReleaseScan, 'at'>> {
   const real = realOf(bin)
   const doctor = parseClaudeDoctor((await runCli(bin, ['doctor'], HOME, {}, undefined, DOCTOR_MS)).stdout)
   const byPath = claudeKindOf(real)
@@ -228,7 +228,7 @@ async function checkClaude(bin: string): Promise<Omit<Check, 'at'>> {
   }
 }
 
-async function checkCodex(bin: string): Promise<Omit<Check, 'at'>> {
+async function checkCodex(bin: string): Promise<Omit<ReleaseScan, 'at'>> {
   const real = realOf(bin)
   const version = await readVersion(bin)
   if (!version || !atLeast(version, CODEX_MIN)) return { ...planOldCodex(real), channel: null, autoUpdates: null, latest: null, problem: null }
@@ -241,7 +241,7 @@ async function checkCodex(bin: string): Promise<Omit<Check, 'at'>> {
 // ── What the phone sees ──────────────────────────────────────────────────
 
 /** What an update does to what's running, in words for the confirm. Each was measured. */
-export function effectOf(agent: Agent, how: string): string {
+export function effectOf(agent: EngineKind, how: string): string {
   if (agent === 'codex') return 'Codex sessions already running keep the version they started with, and so does Codex’s app server, which moves to the new one when it next restarts. Hypernova doesn’t restart it.'
   if (how === 'native') return 'Sessions already running stay on the version they started with, and new ones start on the new one. Claude Code’s background service restarts itself and keeps its jobs; Home marks a job on an older version.'
   return 'npm replaces the program’s files in place. Sessions already running keep the version they started with, and new ones start on the new one.'
@@ -264,7 +264,7 @@ export function codexWarning(latest: string | null): string | null {
   return `This Hypernova was last checked against Codex ${CODEX_CHECKED}, and ${latest} is newer. Later versions aren’t refused, but they’re unproven here. If its app server stops working with Hypernova, Codex’s card says so.`
 }
 
-function tailOutput(agent: Agent): string[] {
+function tailOutput(agent: EngineKind): string[] {
   try {
     const raw = readFileSync(outputFile(agent))
     return cleanLines(raw.subarray(Math.max(0, raw.length - OUTPUT_READ)).toString('utf8'))
@@ -288,14 +288,14 @@ export function cleanLines(text: string): string[] {
 const JOB_WORDS: Record<UpdateState, string> = { running: 'in_flight', updated: 'updated', unchanged: 'as_before', failed: 'broke' }
 
 /** The job in the wire's names (the chore): its state's word, what it went from and to, when, what it said. */
-function jobView(agent: Agent, job: Job | null | undefined) {
+function jobView(agent: EngineKind, job: UpgradeRun | null | undefined) {
   if (!job) return null
   const output = job.state === 'running' ? tailOutput(agent) : job.output
   return { condition: JOB_WORDS[job.state], oldRelease: job.from, toward: job.to, launchTime: job.startedAt, closeTime: job.endedAt, sentence: job.message, printout: output }
 }
 
 /** The answer to all three routes, in the wire's names. */
-export async function versionView(agent: Agent, running: number) {
+export async function versionView(agent: EngineKind, running: number) {
   const bin = binOf(agent)
   const s = state(agent)
   const chore = jobView(agent, s.job)
@@ -327,8 +327,8 @@ export async function versionView(agent: Agent, running: number) {
 }
 
 /** One look at a time per agent, whoever asks: a tap during the daily look shares it. */
-const checking = new Map<Agent, Promise<Omit<Check, 'at'>>>()
-function lookNow(agent: Agent, bin: string): Promise<Omit<Check, 'at'>> {
+const checking = new Map<EngineKind, Promise<Omit<ReleaseScan, 'at'>>>()
+function lookNow(agent: EngineKind, bin: string): Promise<Omit<ReleaseScan, 'at'>> {
   let going = checking.get(agent)
   if (!going) {
     going = (agent === 'claude' ? checkClaude(bin) : checkCodex(bin)).finally(() => checking.delete(agent))
@@ -336,7 +336,7 @@ function lookNow(agent: Agent, bin: string): Promise<Omit<Check, 'at'>> {
   }
   return going
 }
-async function runCheck(agent: Agent, bin: string): Promise<void> {
+async function runCheck(agent: EngineKind, bin: string): Promise<void> {
   const hit = state(agent).check
   if (hit && Date.now() - hit.at < CHECK_FRESH_MS) return
   const c = await lookNow(agent, bin)
@@ -360,10 +360,10 @@ const DAILY_TICK_MS = 30 * 60_000
 const CLOCK_SLACK_MS = 60 * 60_000
 
 /** What the daily look asks of the daemon: whether Codex is on for Hypernova, and each agent's version now. */
-export type DailyDeps = { codexOn: () => boolean; versionNow: (agent: Agent) => string | null }
+export type DailyDeps = { codexOn: () => boolean; versionNow: (agent: EngineKind) => string | null }
 
 /** [agent]'s notice against [version], the version installed now: null when nothing newer is known. */
-export function updateNotice(agent: Agent, version: string | null): UpdateNotice | null {
+export function updateNotice(agent: EngineKind, version: string | null): UpdateNotice | null {
   const s = state(agent)
   const c = s.check
   if (!c?.latest || !version || !isNewer(c.latest, version)) return null
@@ -371,20 +371,20 @@ export function updateNotice(agent: Agent, version: string | null): UpdateNotice
 }
 
 /** A daily look is due: a day since the last daily look began and since the last check, or the clock went back past them. */
-export function dailyDue(s: Saved, now: number): boolean {
+export function dailyDue(s: Stored, now: number): boolean {
   const last = Math.max(s.dailyAt ?? 0, s.check?.at ?? 0)
   return now - last >= DAILY_EVERY_MS || last - now > CLOCK_SLACK_MS
 }
 
 /** Why a daily look found no newest version, as a word for the log: nothing it printed. */
-const failWord = (c: Omit<Check, 'at'> | null) => (!c ? 'error' : c.problem ? (c.channel !== null ? 'release_list' : 'no_latest') : 'not_checkable')
+const failWord = (c: Omit<ReleaseScan, 'at'> | null) => (!c ? 'error' : c.problem ? (c.channel !== null ? 'release_list' : 'no_latest') : 'not_checkable')
 
 let deps: DailyDeps | null = null
-let onNotice: (agent: Agent) => void = () => {}
+let onNotice: (agent: EngineKind) => void = () => {}
 /** The notice each agent's clients last heard, to tell them only of a change. */
-const heard: Partial<Record<Agent, string>> = {}
-const noticeKey = (agent: Agent) => (deps ? JSON.stringify(updateNotice(agent, deps.versionNow(agent))) : 'null')
-function tellIfChanged(agent: Agent): void {
+const heard: Partial<Record<EngineKind, string>> = {}
+const noticeKey = (agent: EngineKind) => (deps ? JSON.stringify(updateNotice(agent, deps.versionNow(agent))) : 'null')
+function tellIfChanged(agent: EngineKind): void {
   if (!deps) return
   const now = noticeKey(agent)
   if (heard[agent] === now) return
@@ -412,7 +412,7 @@ export async function dailyLook(now: number = Date.now()): Promise<void> {
       if (!bin) continue
       s.dailyAt = now
       save()
-      let c: Omit<Check, 'at'> | null = null
+      let c: Omit<ReleaseScan, 'at'> | null = null
       try {
         c = await lookNow(agent, bin)
       } catch {}
@@ -433,7 +433,7 @@ export async function dailyLook(now: number = Date.now()): Promise<void> {
 
 const timers: ReturnType<typeof setTimeout>[] = []
 /** The daily look's clock: the first [DAILY_FIRST_MS] after the start, then every [DAILY_TICK_MS], each doing only what's due. */
-function startDaily(d: DailyDeps, notice: (agent: Agent) => void): void {
+function startDaily(d: DailyDeps, notice: (agent: EngineKind) => void): void {
   deps = d
   onNotice = notice
   for (const agent of ['claude', 'codex'] as const) heard[agent] = noticeKey(agent)
@@ -449,7 +449,7 @@ function startDaily(d: DailyDeps, notice: (agent: Agent) => void): void {
 
 // ── The update ───────────────────────────────────────────────────────────
 
-let announce: (agent: Agent) => void = () => {}
+let announce: (agent: EngineKind) => void = () => {}
 
 /** The line of what it said that tells most: the last that sounds like trouble, else the last. */
 export function tellingLine(lines: readonly string[]): string | null {
@@ -458,8 +458,8 @@ export function tellingLine(lines: readonly string[]): string | null {
 }
 
 /** What came of it. [from] and [to] are what the program said before and after; the exit code alone says nothing (see the top of the file). */
-export function outcomeOf(agent: Agent, from: string | null, to: string | null, exit: number | null, timedOut: boolean, lines: readonly string[], appServer: string | null = null): { state: Exclude<UpdateState, 'running'>; message: string } {
-  const name = NAMES[agent]
+export function outcomeOf(agent: EngineKind, from: string | null, to: string | null, exit: number | null, timedOut: boolean, lines: readonly string[], appServer: string | null = null): { state: Exclude<UpdateState, 'running'>; message: string } {
+  const name = ENGINE_TITLES[agent]
   const said = tellingLine(lines)
   const saying = said ? ` It said: ${said}` : ''
   if (!to) return { state: 'failed', message: `${name} didn’t say its version after the update, so it may need a look at a terminal.${saying}` }
@@ -475,7 +475,7 @@ export function outcomeOf(agent: Agent, from: string | null, to: string | null, 
 /** The running app server's version, which a new Codex doesn't move (measured on 0.164.0). Null when there's none, or it can't say. */
 function appServerVersion(bin: string): Promise<string | null> {
   return new Promise((resolve) =>
-    execFile(bin, ['app-server', 'daemon', 'version'], { timeout: 15_000, encoding: 'utf8', env: childEnv({}) }, (e, out) => {
+    execFile(bin, ['app-server', 'daemon', 'version'], { timeout: 15_000, encoding: 'utf8', env: spawnEnv({}) }, (e, out) => {
       if (e) return resolve(null)
       try {
         const j = JSON.parse(out.slice(Math.max(0, out.indexOf('{'))))
@@ -487,7 +487,7 @@ function appServerVersion(bin: string): Promise<string | null> {
   )
 }
 
-async function finish(agent: Agent, exit: number | null, timedOut: boolean): Promise<void> {
+async function finish(agent: EngineKind, exit: number | null, timedOut: boolean): Promise<void> {
   const s = state(agent)
   const job = s.job
   if (!job || job.state !== 'running') return
@@ -517,7 +517,7 @@ const alive = (pid: number | undefined) => {
   }
 }
 
-function watch(agent: Agent, pid: number, startedAt: number): void {
+function watch(agent: EngineKind, pid: number, startedAt: number): void {
   const t = setInterval(() => {
     const over = Date.now() - startedAt > UPDATE_MS() + KILL_AFTER_MS * 2
     if (alive(pid) && !over) return
@@ -531,7 +531,7 @@ function watch(agent: Agent, pid: number, startedAt: number): void {
  * At the daemon's start: an update left running by the last one finishes here, by what the version says, and whoever's
  * listening hears. With [daily], the daily look starts its clock too, and [onNotice] is how a changed notice reaches clients.
  */
-export function startAgentUpdates(onChange: (agent: Agent) => void, daily?: DailyDeps, notice: (agent: Agent) => void = onChange): void {
+export function startAgentUpdates(onChange: (agent: EngineKind) => void, daily?: DailyDeps, notice: (agent: EngineKind) => void = onChange): void {
   announce = (agent) => {
     onChange(agent)
     // What it sent carries the notice, so that's what clients heard.
@@ -546,7 +546,7 @@ export function startAgentUpdates(onChange: (agent: Agent) => void, daily?: Dail
   }
 }
 
-async function startUpdate(agent: Agent, bin: string): Promise<void> {
+async function startUpdate(agent: EngineKind, bin: string): Promise<void> {
   const s = state(agent)
   // Said before anything is awaited, so a second tap can't get in.
   s.job = { state: 'running', from: null, to: null, startedAt: Date.now(), endedAt: null, message: null, output: [] }
@@ -556,7 +556,7 @@ async function startUpdate(agent: Agent, bin: string): Promise<void> {
   const args = ['update']
   const ended = dbgProc(bin, args)
   // Its own bin folder first: npm's update runs whichever `npm` is on PATH, and a service's PATH may reach another Node's.
-  const child = spawn(bin, args, { cwd: HOME, env: childEnv({ PATH: `${dirname(bin)}:${process.env.PATH ?? ''}` }), stdio: ['ignore', fd, fd], detached: true })
+  const child = spawn(bin, args, { cwd: HOME, env: spawnEnv({ PATH: `${dirname(bin)}:${process.env.PATH ?? ''}` }), stdio: ['ignore', fd, fd], detached: true })
   closeSync(fd)
   s.job = { ...s.job, from, ...(child.pid ? { pid: child.pid } : {}) }
   save()
@@ -592,24 +592,24 @@ async function startUpdate(agent: Agent, bin: string): Promise<void> {
 
 // ── Routes ───────────────────────────────────────────────────────────────
 
-export type VersionDeps = { body: () => Promise<any>; running: (agent: Agent) => number }
+export type VersionDeps = { body: () => Promise<any>; running: (agent: EngineKind) => number }
 
-const agentOf = (v: unknown): Agent => {
+const engineOf = (v: unknown): EngineKind => {
   if (v === 'claude' || v === 'codex') return v
   throw new McpRefused(400, 'unknown_engine', 'That isn’t an agent this can update.')
 }
-const notInstalled = (agent: Agent) => new McpRefused(409, agent === 'claude' ? 'claude_missing' : 'codex_missing', `${NAMES[agent]} isn’t installed on this ${MACHINE}.`)
+const notInstalled = (agent: EngineKind) => new McpRefused(409, agent === 'claude' ? 'claude_missing' : 'codex_missing', `${ENGINE_TITLES[agent]} isn’t installed on this ${MACHINE}.`)
 
 /** docs/PROTOCOL.md, "Routes: updating an agent": GET /api/engines/release, POST …/release/look and …/release/upgrade. */
 export async function versionRoute(path: string, m: string, url: URL, res: unknown, json: (res: any, status: number, body: unknown) => void, deps: VersionDeps): Promise<boolean> {
   if (path === '/api/engines/release' && m === 'GET') {
-    const agent = agentOf(url.searchParams.get('engine'))
+    const agent = engineOf(url.searchParams.get('engine'))
     json(res, 200, await versionView(agent, deps.running(agent)))
     return true
   }
   if (m !== 'POST' || (path !== '/api/engines/release/look' && path !== '/api/engines/release/upgrade')) return false
   const b = await deps.body()
-  const agent = agentOf(b?.engine)
+  const agent = engineOf(b?.engine)
   if (path === '/api/engines/release/look') {
     const bin = binOf(agent)
     if (bin) await runCheck(agent, bin)
@@ -617,13 +617,13 @@ export async function versionRoute(path: string, m: string, url: URL, res: unkno
     return true
   }
   // Updating runs code on the server, and this is the one thing the server can hold it to (docs/SECURITY-MODEL.md, 22).
-  if (b?.confirmRun !== true) throw new McpRefused(403, 'confirm_run', `Updating ${NAMES[agent]} runs its updater on the server. Confirm it first.`)
+  if (b?.confirmRun !== true) throw new McpRefused(403, 'confirm_run', `Updating ${ENGINE_TITLES[agent]} runs its updater on the server. Confirm it first.`)
   const bin = binOf(agent)
   if (!bin || !existsSync(bin)) throw notInstalled(agent)
-  if (state(agent).job?.state === 'running') throw new McpRefused(409, 'upgrade_under_way', `${NAMES[agent]} is already updating here. Its result will be on this page.`)
+  if (state(agent).job?.state === 'running') throw new McpRefused(409, 'upgrade_under_way', `${ENGINE_TITLES[agent]} is already updating here. Its result will be on this page.`)
   const c = state(agent).check
   if (!c) throw new McpRefused(409, 'check_first', 'Check for an update first, so the confirm can say what it does.')
-  if (!c.can) throw new McpRefused(409, 'cant_update', c.why ?? `${NAMES[agent]} can’t update from here.`, { invocation: c.command })
+  if (!c.can) throw new McpRefused(409, 'cant_update', c.why ?? `${ENGINE_TITLES[agent]} can’t update from here.`, { invocation: c.command })
   await startUpdate(agent, bin)
   json(res, 200, await versionView(agent, deps.running(agent)))
   return true

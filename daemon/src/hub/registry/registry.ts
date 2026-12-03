@@ -5,7 +5,7 @@
 
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AgentJob, JobSeen, Rec, Registry, RegistryHost, SessionState } from './contract.ts'
+import type { AgentJob, JobSeen, ChatRecord, Registry, RegistryHost, ChatState } from './contract.ts'
 
 export type * from './contract.ts'
 
@@ -14,11 +14,11 @@ export const NOTED_GRACE_MS = 15_000
 /** Most characters of what a job waits for. */
 export const NEEDS_MAX = 300
 /** Most characters of a title taken from a job's name. */
-export const NAME_MAX = 80
+export const LONGEST_NAME = 80
 
 const NEW_SESSION = 'New session'
 
-type Entry = {
+type RunningClaude = {
   pid: number
   sessionId: string
   cwd: string
@@ -87,7 +87,7 @@ export function openRegistry(host: RegistryHost): Registry {
     }
   }
 
-  function readEntries(): Entry[] {
+  function readEntries(): RunningClaude[] {
     const dir = join(host.claudeDir(), 'sessions')
     let names: string[]
     try {
@@ -95,7 +95,7 @@ export function openRegistry(host: RegistryHost): Registry {
     } catch {
       return []
     }
-    const out: Entry[] = []
+    const out: RunningClaude[] = []
     for (const name of names.sort()) {
       if (!name.endsWith('.json')) continue
       const j = readJson(join(dir, name))
@@ -193,7 +193,7 @@ export function openRegistry(host: RegistryHost): Registry {
   // ── Pull requests waiting for review ───────────────────────────────────
 
   /** How many of [job]'s pull requests wait for review: a whole number of 1 or more, else 0. Never throws. */
-  function reviewCount(id: string, job: string, rec: Rec): number {
+  function reviewCount(id: string, job: string, rec: ChatRecord): number {
     const state = stateFile(job)
     if (!state) return 0
     let status: string | null = null
@@ -285,7 +285,7 @@ export function openRegistry(host: RegistryHost): Registry {
       }
       const name = nonEmpty(job.name)
       if (name && rec.heading === NEW_SESSION) {
-        const heading = host.trimText(name, NAME_MAX)
+        const heading = host.trimText(name, LONGEST_NAME)
         if (heading) rec = host.upsertSession(sessionId, { heading })
       }
 
@@ -306,7 +306,7 @@ export function openRegistry(host: RegistryHost): Registry {
       if (typeof rec.pid === 'number') continue
 
       // 8. Without.
-      let state: SessionState
+      let state: ChatState
       if (waitsForNothing) state = 'resting'
       else if (listed === 'blocked') state = 'your_turn'
       else if (listed === 'working') state = 'launching'
@@ -386,7 +386,7 @@ export function openRegistry(host: RegistryHost): Registry {
 
       // 4. Its record.
       const stamp = finite(e.statusUpdatedAt) ?? finite(e.updatedAt)
-      let rec: Rec =
+      let rec: ChatRecord =
         host.getSession(id) ?? host.upsertSession(id, { workFolder: e.cwd, startedIn: 'tty', recentTime: stamp ?? Date.now() })
 
       // 5. Its pid, directly; foreign terminal noted.
@@ -401,7 +401,7 @@ export function openRegistry(host: RegistryHost): Registry {
       // 6. Its state.
       const pending = host.hasPending(id)
       const dialog = rec.dialog?.permission != null
-      let state: SessionState
+      let state: ChatState
       if (pending || dialog) state = 'your_turn'
       else if (e.status === 'busy' && !(mainIsIdle(id) && host.backgroundRunning(id))) state = 'busy'
       else if (e.status === 'waiting' || (jobProc && listState.get(id) === 'blocked')) state = 'your_turn'

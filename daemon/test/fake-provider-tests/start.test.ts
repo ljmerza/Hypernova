@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { stat, readFile, writeFile, mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import net from 'node:net'
-import { startFake, CANNED } from '../fake-provider/server.ts'
+import { launchStub, CANNED } from '../fake-provider/server.ts'
 import { start, tempDir, ctl } from './helpers.ts'
 
 test('startFake refuses a non-loopback host and listens on none', async () => {
@@ -15,7 +15,7 @@ test('startFake refuses a non-loopback host and listens on none', async () => {
     const port = (probe.address() as net.AddressInfo).port
     await new Promise<void>((r) => probe.close(() => r()))
     for (const host of ['0.0.0.0', '::', '192.168.1.10', 'example.com', '']) {
-      await assert.rejects(startFake({ dir: join(t.root, 'x'), host, port }), (e: unknown) => {
+      await assert.rejects(launchStub({ dir: join(t.root, 'x'), host, port }), (e: unknown) => {
         assert.ok(e instanceof Error)
         assert.match(e.message, /loopback/)
         return true
@@ -62,8 +62,8 @@ test('a fresh token is random, long and URL-safe; an existing token file is rese
     const dir = join(t.root, 'fp')
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'token'), 'old\n', { mode: 0o644 })
-    const a = await startFake({ dir })
-    const b = await startFake({ dir: join(t.root, 'fp2') })
+    const a = await launchStub({ dir })
+    const b = await launchStub({ dir: join(t.root, 'fp2') })
     try {
       assert.match(a.token, /^[A-Za-z0-9_-]+$/)
       assert.ok(a.token.length >= 22, 'at least 128 bits')

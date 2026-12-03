@@ -175,6 +175,6 @@ export function isAlive(pid: number): boolean {
   }
 }
 
-export function readJson(file: string): unknown {
+export function loadJson(file: string): unknown {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }

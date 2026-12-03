@@ -4,10 +4,10 @@ import { createServer, request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { answer, bodyJson, type Call } from '../../src/http/kit.ts'
-import { openSessionRoutes, type Deferred, type Ev, type SessionRec, type SessionsHost } from '../../src/http/sessions.ts'
+import { answer, bodyJson, type Exchange } from '../../src/http/kit.ts'
+import { openSessionRoutes, type Deferred, type Post, type SessionRec, type SessionsHost } from '../../src/http/sessions.ts'
 
-export type Rec = { name: string; args: unknown[] }
+export type Logged = { name: string; args: unknown[] }
 
 /** An error like the host's own refusals: a numeric status, a code, a message, maybe an extra. */
 export class HostRefusal extends Error {
@@ -31,11 +31,11 @@ export class StoreError extends Error {
   }
 }
 
-export type Fake = {
+export type Double = {
   host: SessionsHost
-  calls: Rec[]
+  calls: Logged[]
   sessions: Map<string, SessionRec>
-  evs: Map<string, Ev[]>
+  evs: Map<string, Post[]>
   dir: string
   /** Replaces one host function (or field) for this test. */
   set<K extends keyof SessionsHost>(k: K, v: SessionsHost[K]): void
@@ -44,10 +44,10 @@ export type Fake = {
   addSession(rec: Partial<SessionRec> & { ref: string }): SessionRec
 }
 
-export function makeFake(dir: string): Fake {
-  const calls: Rec[] = []
+export function makeFake(dir: string): Double {
+  const calls: Logged[] = []
   const sessions = new Map<string, SessionRec>()
-  const evs = new Map<string, Ev[]>()
+  const evs = new Map<string, Post[]>()
   const deferredItems: Deferred[] = []
   let paused = false
   let nextDeferred = 1
@@ -214,12 +214,12 @@ export function makeFake(dir: string): Fake {
   }
 }
 
-export type Reply = { status: number; body: any; headers: Record<string, unknown> }
+export type Got = { status: number; body: any; headers: Record<string, unknown> }
 
 export type Rig = {
-  fake: Fake
+  fake: Double
   /** One request over loopback. `as`: 'admin', a device id, or nothing (no token). */
-  ask(method: string, path: string, o?: { body?: unknown; raw?: string; as?: string }): Promise<Reply>
+  ask(method: string, path: string, o?: { body?: unknown; raw?: string; as?: string }): Promise<Got>
   close(): Promise<void>
 }
 
@@ -235,7 +235,7 @@ export async function rig(): Promise<Rig> {
     const url = new URL(req.url ?? '/', 'http://x')
     const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? null
     let read: Promise<any> | null = null
-    const call: Call = {
+    const call: Exchange = {
       req, res, url,
       method: req.method ?? 'GET',
       path: url.pathname,
@@ -289,7 +289,7 @@ export async function rig(): Promise<Rig> {
 }
 
 /** The error answer's parts: the new shape's cause and sentence read as code and message; the old shape as it is. */
-export function err(r: Reply): { status: number; code: unknown; message: unknown; [k: string]: unknown } {
+export function err(r: Got): { status: number; code: unknown; message: unknown; [k: string]: unknown } {
   if (r.body?.refusal) {
     const { cause, sentence, ...extra } = r.body.refusal
     return { status: r.status, code: cause, message: sentence, ...extra }
@@ -298,4 +298,4 @@ export function err(r: Reply): { status: number; code: unknown; message: unknown
 }
 
 /** True when the answer is in the old error shape (the front door's, for a path this piece didn't answer). */
-export const oldShape = (r: Reply): boolean => r.body !== null && typeof r.body === 'object' && 'error' in r.body && !('refusal' in r.body)
+export const oldShape = (r: Got): boolean => r.body !== null && typeof r.body === 'object' && 'error' in r.body && !('refusal' in r.body)

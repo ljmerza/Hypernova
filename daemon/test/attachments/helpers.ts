@@ -19,7 +19,7 @@ export function tempRoot(): string {
 
 export const MIMES: Record<string, string> = { '.png': 'image/png', '.pdf': 'application/pdf', '.txt': 'text/plain', '.jpg': 'image/jpeg' }
 
-export function mimeOf(p: string): string | null {
+export function guessType(p: string): string | null {
   return MIMES[path.extname(p).toLowerCase()] ?? null
 }
 
@@ -29,7 +29,7 @@ export function setup(extra: Partial<AttachmentsHost> = {}): Setup {
   const root = tempRoot()
   const dir = path.join(root, 'state', 'attachments')
   const logs: unknown[][] = []
-  const host: AttachmentsHost = { dir, mimeOf, extraProgramDirs: [], log: (...parts) => logs.push(parts), ...extra }
+  const host: AttachmentsHost = { dir, mimeOf: guessType, extraProgramDirs: [], log: (...parts) => logs.push(parts), ...extra }
   return { root, dir, logs, host, a: openAttachments(host) }
 }
 

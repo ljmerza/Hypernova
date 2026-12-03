@@ -2,7 +2,7 @@
 // The store (host.deferred()) keeps its own names and words (it saves its items to disk as they are), so this
 // piece is the edge: bodies are read in the wire's names and handed to the store in the store's; items go out
 // through host.deferredView, which gives the wire's shape.
-import { answer, Refusal, type Call } from './kit.ts'
+import { answer, Refusal, type Exchange } from './kit.ts'
 import type { Deferred, SessionsHost } from './sessions.ts'
 import { obj, refuse, STORE_WORDS, W } from './sessions-words.ts'
 
@@ -11,7 +11,7 @@ const ITEM = /^\/api\/later\/([A-Za-z0-9_-]+)$/
 const ACTION = /^\/api\/later\/([A-Za-z0-9_-]+)\/(again|deliver-now)$/
 
 /** Answers every /api/later call; what no row answers is 404 nothing_there "Unknown endpoint.". */
-export async function deferredRoute(host: SessionsHost, call: Call): Promise<void> {
+export async function deferredRoute(host: SessionsHost, call: Exchange): Promise<void> {
   try {
     await route(host, call)
   } catch (e) {
@@ -67,7 +67,7 @@ export function storeWhen(v: unknown): unknown {
   return out
 }
 
-async function route(host: SessionsHost, call: Call): Promise<void> {
+async function route(host: SessionsHost, call: Exchange): Promise<void> {
   const { path, method } = call
   const store = host.deferred()
   const v = (x: Deferred) => host.deferredView(x)

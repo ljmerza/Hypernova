@@ -3,8 +3,8 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import type { WindowHost } from '../../../src/terms/window/window.ts'
 
-export type Call = { file: string; args: string[]; timeoutMs: number }
-export type Answer = string | Error | Promise<string>
+export type Recorded = { file: string; args: string[]; timeoutMs: number }
+export type Canned = string | Error | Promise<string>
 
 /** A throwaway folder under the temporary folder; call the returned cleanup at the end. */
 export function tempDir(): { dir: string; cleanup: () => void } {
@@ -14,13 +14,13 @@ export function tempDir(): { dir: string; cleanup: () => void } {
 
 export type StandIn = {
   host: WindowHost
-  calls: Call[]
+  calls: Recorded[]
   logs: unknown[][]
   /** Paths `exists` answers true for (besides real ones under the test's own folder). */
   present: Set<string>
   alivePids: Set<number>
   /** Decides each run's answer; the default answers '' for everything. */
-  answer: (call: Call) => Answer
+  answer: (call: Recorded) => Canned
   holders: Map<string, { app: string | null; socket: string | null; windows: number }>
   setting: { app: string | null }
   claude: { path: string | null }

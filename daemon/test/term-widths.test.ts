@@ -16,7 +16,7 @@ process.env.HOME = join(scratch, 'home')
 mkdirSync(process.env.HOME, { recursive: true })
 
 const { spawnHolder } = await import('../src/term-link.ts')
-const { endTerm, relayPhone, waitForTerm } = await import('../src/terms.ts')
+const { endTty: endTerm, bridgePhone: relayPhone, awaitTty: waitForTerm } = await import('../src/terms.ts')
 
 const require = createRequire(import.meta.url)
 const { Terminal } = require('@xterm/headless') as typeof import('@xterm/headless')

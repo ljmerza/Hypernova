@@ -18,7 +18,7 @@ mkdirSync(process.env.HOME, { recursive: true })
 mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true })
 
 const { STATUS_ENV, STATUS_FLAGS, statusHost } = await import('../../src/claude-status.ts')
-const { PROBE_ENV } = await import('../../src/usage/probe/probe.ts')
+const { PROBE_VARS: PROBE_ENV } = await import('../../src/usage/probe/probe.ts')
 const { guardArgs } = await import('../../src/mcp-probe.ts')
 
 after(() => rmSync(scratch, { recursive: true, force: true }))

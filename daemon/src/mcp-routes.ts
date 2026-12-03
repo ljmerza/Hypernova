@@ -7,7 +7,7 @@ import { factsOf, type ServerFacts } from './mcp-tools.ts'
 import { codexAdd, codexEdit, codexList, codexLogin, codexLogout, codexReconnect, codexRemove, codexServer, codexStatus, codexToggle, codexTools, codexUndo } from './mcp-codex.ts'
 import { addServer, editServer, loginCancel, loginFinish, loginStart, logout, McpRefused, removeServer, resetChoices, scopeOf, setApproval, undoLast, undoOffer } from './mcp-edit.ts'
 import { forgetLive, LIVE_NAME, liveServers, liveWire, reconnectServer, toggleServer, type LiveServer } from './mcp-probe.ts'
-import { approvalOf, claudeList, configHash, findConfig, folderId, heldBack, HOME_FOLDER, knownFolders, permitWord, readClaudeConfig, scopeIn, scopeOut, setupOf, whereOf, type Scope } from './mcp-view.ts'
+import { approvalOf, claudeServers, configHash, findConfig, folderId, heldBack, HOME_FOLDER, knownFolders, permitWord, readClaudeConfig, scopeIn, scopeOut, setupOf, whereOf, type Scope } from './mcp-view.ts'
 import { dirname } from 'node:path'
 
 export { McpRefused }
@@ -20,7 +20,7 @@ const MCP = '/api/engines/tool-servers'
 const SCOPES: readonly string[] = ['user', 'local', 'project', 'settings']
 const LIVE_SCOPES: readonly string[] = ['plugin', 'managed', 'enterprise', 'claudeai', 'dynamic', 'agent', 'unknown']
 
-export function agentOf(v: string | null | undefined): 'claude' | 'codex' {
+export function engineOf(v: string | null | undefined): 'claude' | 'codex' {
   if (v === 'claude' || v === 'codex') return v
   throw new McpRefused(400, 'unknown_engine', 'That isn’t an agent with MCP servers here.')
 }
@@ -126,12 +126,12 @@ const send = (res: ServerResponse, json: (res: ServerResponse, status: number, b
 /** Handles [path] if it's one of these. A refusal is thrown; http.ts answers it as its own. */
 export async function mcpRoute(path: string, m: string, url: URL, res: ServerResponse, json: (res: ServerResponse, status: number, body: unknown) => void, deps: McpDeps): Promise<boolean> {
   if (path === '/api/engines/tool-servers' && m === 'GET') {
-    const agent = agentOf(param(url, 'engine'))
+    const agent = engineOf(param(url, 'engine'))
     if (agent === 'codex') {
       send(res, json, await codexList())
       return true
     }
-    const list = await claudeList(deps.folders())
+    const list = await claudeServers(deps.folders())
     const { root } = await readClaudeConfig(claudeConfigFile())
     const ids = (p: string | null) => (p === null ? null : folderId(p))
     void root
@@ -139,7 +139,7 @@ export async function mcpRoute(path: string, m: string, url: URL, res: ServerRes
     return true
   }
   if (path === '/api/engines/tool-servers/health' && m === 'GET') {
-    const agent = agentOf(param(url, 'engine'))
+    const agent = engineOf(param(url, 'engine'))
     if (agent === 'codex') {
       send(res, json, await codexStatus(param(url, 'recheck') === '1'))
       return true
@@ -152,7 +152,7 @@ export async function mcpRoute(path: string, m: string, url: URL, res: ServerRes
     return true
   }
   if (path === '/api/engines/tool-servers/one' && m === 'GET') {
-    const agent = agentOf(param(url, 'engine'))
+    const agent = engineOf(param(url, 'engine'))
     if (agent === 'codex') {
       send(res, json, await codexServer(param(url, 'handle') ?? ''))
       return true
@@ -161,7 +161,7 @@ export async function mcpRoute(path: string, m: string, url: URL, res: ServerRes
     return true
   }
   if (path === '/api/engines/tool-servers/tool-list' && m === 'GET') {
-    const agent = agentOf(param(url, 'engine'))
+    const agent = engineOf(param(url, 'engine'))
     if (agent === 'codex') {
       send(res, json, await codexTools(param(url, 'handle') ?? ''))
       return true
@@ -207,7 +207,7 @@ async function writeRoute(path: string, m: string, res: ServerResponse, json: (r
   if (!route) return false
   const b = await deps.body()
   if (!isTable(b)) throw new McpRefused(400, 'malformed_request', 'Send what to change.')
-  const agent = agentOf(typeof b.engine === 'string' ? b.engine : null)
+  const agent = engineOf(typeof b.engine === 'string' ? b.engine : null)
   const out = agent === 'codex' ? await codexRoute(path, m, b) : await route(b)
   forgetLive()
   forgetTools()

@@ -7,9 +7,9 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir, sleep, throwawayEnv, usePorts } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep, throwawayEnv, usePorts } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const scratch = scratchDir('hn-sdkq-')
 clearAgentEnv()
@@ -27,7 +27,7 @@ const QUESTIONS = [
 /** What Claude Code sent back for the question, as the next request carries it: its tool_result. */
 const results: { content: string; isError: boolean }[] = []
 const textOf = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b: any) => b?.text ?? '').join('\n') : '')
-const { CANNED, startFake } = await import('./fake-provider/server.ts')
+const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   script: (_sid, body) => {
@@ -50,9 +50,9 @@ writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPI
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice } = await import('../src/store.ts')
-const { startServers } = await import('../src/http.ts')
-const { createSession, sendPrompt } = await import('../src/runner.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { createChat: createSession, deliverPrompt: sendPrompt } = await import('../src/runner.ts')
 const TOKEN = 'test-device-token-sdk-question-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
@@ -69,7 +69,7 @@ const call = async (method: string, path: string, body?: unknown) => {
   return { status: r.status, json: text ? (JSON.parse(text) as any) : null }
 }
 const transcript = (id: string) => {
-  const p = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+  const p = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 
@@ -78,7 +78,7 @@ const timers: NodeJS.Timeout[] = []
 before(() => {
   if (skip) return
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -100,8 +100,8 @@ test('an SDK session’s question, answered from the phone, reaches Claude as th
   const made = createSession({ cwd: proj, title: `${T} sdk question` } as never)
   const id = typeof made === 'string' ? made : (made as { id: string }).id
   sendPrompt(id, `${T} ask me`)
-  await until('the question on the phone', () => hub.pendingApprovals().some((a: any) => a.chatRef === id && a.category === 'inquiry'))
-  const ask = hub.pendingApprovals().find((a: any) => a.chatRef === id && a.category === 'inquiry') as any
+  await until('the question on the phone', () => hub.pendingPermits().some((a: any) => a.chatRef === id && a.category === 'inquiry'))
+  const ask = hub.pendingPermits().find((a: any) => a.chatRef === id && a.category === 'inquiry') as any
   // In the wire's names, as the phone reads them (the Question rows), never Claude Code's own.
   assert.deepEqual(ask.inquiries.map((q: any) => q.inquiry), QUESTIONS.map((q) => q.question))
   assert.deepEqual(ask.inquiries[0].alternatives.map((o: any) => o.caption), QUESTIONS[0].options.map((o) => o.label))

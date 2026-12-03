@@ -1,8 +1,8 @@
 import { dbg, dbgProc, exitOf } from './debug-log.ts'
 import { execFile } from 'node:child_process'
 import { open, type FileHandle } from 'node:fs/promises'
-import { findClaude, log, trimText } from './util.ts'
-import { saveSettings, settings } from './store.ts'
+import { locateClaude, log, clipText } from './util.ts'
+import { storeSettings, settings } from './store.ts'
 import { applyAgentList, type AgentJob } from './hub.ts'
 import { deaths } from './job-deaths.ts'
 
@@ -15,7 +15,7 @@ import { deaths } from './job-deaths.ts'
 export function setClaudeAgents(on: boolean): boolean {
   if (settings.claudeAgents === on) return on
   settings.claudeAgents = on
-  saveSettings()
+  storeSettings()
   log('claude agents:', on ? 'on' : 'off')
   if (on) pollClaudeAgents()
   return on
@@ -31,7 +31,7 @@ let lastError = ''
 
 export function pollClaudeAgents(): void {
   if (settings.claudeAgents !== true || reading) return
-  const file = findClaude()
+  const file = locateClaude()
   if (!file) return
   reading = true
   const polled = dbgProc(file, ['agents', '--json', '--all'])
@@ -40,7 +40,7 @@ export function pollClaudeAgents(): void {
     reading = false
     const list = e ? null : parseAgentList(out)
     if (!list) {
-      const why = trimText(String(e?.message ?? out), 200) ?? ''
+      const why = clipText(String(e?.message ?? out), 200) ?? ''
       if (why !== lastError) log('claude agents --json --all gave no list:', why)
       lastError = why
       return
@@ -95,14 +95,14 @@ export async function ranAsJob(path: string): Promise<boolean> {
  * way (`rm` refuses a worktree with unpushed work, and says so).
  */
 export function agentJobCommand(verb: 'stop' | 'rm' | 'respawn', job: string): Promise<{ ok: boolean; said: string }> {
-  const file = findClaude()
+  const file = locateClaude()
   if (!file) return Promise.resolve({ ok: false, said: 'Claude Code isn’t installed on this computer.' })
   // The owner's doing: however the job ends now, it didn't die (job-deaths.ts).
   deaths.ownerActed(job)
   return new Promise((done) =>
     execFile(file, [verb, job], { timeout: 30_000 }, (e, out, err) => {
       dbg('proc', 'exit', { bin: 'claude', sub: verb, job, exit: exitOf(e) })
-      const said = trimText(`${out}\n${err}`.trim(), 400) ?? ''
+      const said = clipText(`${out}\n${err}`.trim(), 400) ?? ''
       log(`claude ${verb}`, job, e ? 'failed:' : 'done:', said)
       done({ ok: !e, said })
     }),

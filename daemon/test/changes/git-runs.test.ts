@@ -1,7 +1,7 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { openChanges, MAX_DIFF } from '../../src/changes/changes.ts'
+import { openChanges, PATCH_CAP } from '../../src/changes/changes.ts'
 import { runGit } from '../../src/changes/git.ts'
 import { Sandbox, host, recordedRepo, HEAD, alive, waitFor, type LogEntry } from './helpers.ts'
 
@@ -80,7 +80,7 @@ test('a diff past its limit stops git and is cut', async () => {
   const d = await openChanges(host).diffOf(repo, 'a.txt')
   assert.ok(performance.now() - started < 5000)
   assert.equal(d.cutShort, true)
-  assert.ok(Buffer.byteLength(d.patch) <= MAX_DIFF)
+  assert.ok(Buffer.byteLength(d.patch) <= PATCH_CAP)
   assert.ok(d.patch.endsWith('\n'))
   const pid = sb.pidFile('flood.pid')
   assert.ok(pid !== null)

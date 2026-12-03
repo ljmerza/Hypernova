@@ -4,7 +4,7 @@
 // reads it the way the tool's own description says it reads one, and puts a `chart` on the call's tool event: the form,
 // the labels along it, each series' values, masked and held to sizes a phone can draw. When anything can't be read, or
 // Claude Code didn't draw the chart itself, the event keeps no chart and the apps show the plain tool row. New in Hypernova.
-import { maskSecrets, type Ev, type ParseState, type ToolEv } from './normalize.ts'
+import { hideSecrets, type Ev, type ReadState, type ToolEv } from './normalize.ts'
 
 /** The chart tool's name in a transcript. */
 export const CHART_TOOL = 'mcp__easel__chart'
@@ -58,7 +58,7 @@ const CONTROL = new RegExp('[\\u0000-\\u001f\\u007f\\u2028\\u2029]+', 'g')
 
 function clean(s: unknown, max: number): string {
   const one = String(s ?? '').replace(CONTROL, ' ').replace(/\s+/g, ' ').trim()
-  const masked = maskSecrets(one)
+  const masked = hideSecrets(one)
   return masked.length <= max ? masked : masked.slice(0, max - 1) + '…'
 }
 
@@ -127,15 +127,15 @@ function numberColumn(t: Table, col: number): { values: (number | null)[]; unit:
 
 // ---- Times ----
 
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const JAN_TO_DEC = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const ISO = /^(\d{4})-(\d{2})(?:-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?\s*(Z|[+-]\d{2}:?\d{2})?)?)?$/
-const WEEK = /^(\d{4})-W(\d{2})$/
+const SEVEN_DAYS = /^(\d{4})-W(\d{2})$/
 const DAY_MONTH = /^(\d{1,2}) ([A-Za-z]{3,9}),? (\d{4})$/
 const MONTH_DAY = /^([A-Za-z]{3,9}) (\d{1,2}),? (\d{4})$/
 const EPOCH_S = [946684800, 4102444800]
 
 function monthOf(word: string): number {
-  return MONTHS.indexOf(word.slice(0, 3).toLowerCase())
+  return JAN_TO_DEC.indexOf(word.slice(0, 3).toLowerCase())
 }
 
 /** A time as epoch milliseconds, or null. Times that name no zone are read as UTC: they're shown as written. */
@@ -160,7 +160,7 @@ function readTime(c: Cell, numbersToo: boolean): number | null {
     }
     return Number.isFinite(t) && Number(mo) >= 1 && Number(mo) <= 12 ? t : null
   }
-  m = WEEK.exec(s)
+  m = SEVEN_DAYS.exec(s)
   if (m) {
     const jan4 = Date.UTC(Number(m[1]), 0, 4)
     const monday = jan4 - (((new Date(jan4).getUTCDay() + 6) % 7) * 86_400_000)
@@ -247,7 +247,7 @@ function fromJson(v: unknown, want: string[]): Table | null {
   return null
 }
 
-const RULE = /^[\s|│┃+\-=─━┼┬┴├┤╋:]+$/
+const DIVIDER = /^[\s|│┃+\-=─━┼┬┴├┤╋:]+$/
 
 function splitCsv(line: string, sep: string): string[] {
   const out: string[] = []
@@ -278,7 +278,7 @@ function splitPipes(line: string): string[] {
 
 /** A table written as text: tab- or pipe-separated, CSV, semicolon-separated, or columns aligned with spaces. */
 function fromText(text: string): Table | null {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '' && !RULE.test(l))
+  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '' && !DIVIDER.test(l))
   if (lines.length < 2) return null
   const head = lines[0]!
   let split: (l: string) => string[]
@@ -338,7 +338,7 @@ function combineAll(how: string | null, values: number[]): number {
   return values[values.length - 1]!
 }
 
-const sizeOf = (s: Series): number => s.values.reduce<number>((m, v) => (v === null ? m : Math.max(m, Math.abs(v))), 0)
+const peakOf = (s: Series): number => s.values.reduce<number>((m, v) => (v === null ? m : Math.max(m, Math.abs(v))), 0)
 
 /** Evenly spaced indexes of [n], the first and the last among them, at most [most]. */
 function thinned(n: number, most: number): number[] {
@@ -460,7 +460,7 @@ export function readChart(input: unknown, earlier: ToolEv[]): Chart | null {
   if (form === 'bars') {
     if (series.length > CHART_LIMITS.bars.series) {
       leftOut += series.length - CHART_LIMITS.bars.series
-      series = [...series].sort((a, b) => sizeOf(b) - sizeOf(a)).slice(0, CHART_LIMITS.bars.series)
+      series = [...series].sort((a, b) => peakOf(b) - peakOf(a)).slice(0, CHART_LIMITS.bars.series)
     }
     const n = keep(CHART_LIMITS.bars.first, CHART_LIMITS.bars.most)
     const lead = series[0]!.values
@@ -493,7 +493,7 @@ export function readChart(input: unknown, earlier: ToolEv[]): Chart | null {
       : keep(stacked ? CHART_LIMITS.columns.stacked : CHART_LIMITS.columns.side, stacked ? CHART_LIMITS.columns.stacked : CHART_LIMITS.columns.side)
     if (series.length > most) {
       leftOut = series.length - most
-      series = [...series].sort((a, b) => sizeOf(b) - sizeOf(a)).slice(0, most)
+      series = [...series].sort((a, b) => peakOf(b) - peakOf(a)).slice(0, most)
     }
   }
 
@@ -546,10 +546,10 @@ export function drawnByClaudeCode(ev: ToolEv): boolean {
 // ---- Connecting it to the events ----
 
 export type ChartEv = ToolEv & { chart?: Chart }
-const callInputs = new WeakMap<object, { state: ParseState | null; input: unknown }>()
+const callInputs = new WeakMap<object, { state: ReadState | null; input: unknown }>()
 
 /** The tool events of [state] before [ev] in its turn (since the owner's last message), oldest first; all of them for ids. */
-function earlierTools(state: ParseState | null, ev: ToolEv): { turn: ToolEv[]; all: ToolEv[] } {
+function earlierTools(state: ReadState | null, ev: ToolEv): { turn: ToolEv[]; all: ToolEv[] } {
   const events: Ev[] = state?.events ?? []
   const at = events.indexOf(ev)
   const upTo = at >= 0 ? events.slice(0, at) : events.filter((e) => e !== ev)
@@ -565,13 +565,13 @@ function earlierTools(state: ParseState | null, ev: ToolEv): { turn: ToolEv[]; a
 }
 
 /** Remembers a chart call's whole input (the event keeps a trimmed copy), for when its result comes. */
-export function noteChartCall(state: ParseState | null, ev: ToolEv | undefined, input: unknown): void {
+export function noteChartCall(state: ReadState | null, ev: ToolEv | undefined, input: unknown): void {
   if (!ev || ev.kind !== 'tool' || ev.name !== CHART_TOOL) return
   callInputs.set(ev, { state, input })
 }
 
 /** Puts the chart on a chart call's event once its result is in; takes it off when it can't be read or wasn't drawn. */
-export function fillChart(ev: ToolEv | undefined, state?: ParseState | null): void {
+export function fillChart(ev: ToolEv | undefined, state?: ReadState | null): void {
   if (!ev || ev.kind !== 'tool' || ev.name !== CHART_TOOL) return
   const noted = callInputs.get(ev)
   const home = state ?? noted?.state ?? null
@@ -592,7 +592,7 @@ export function fillChart(ev: ToolEv | undefined, state?: ParseState | null): vo
 }
 
 /** After the reader took a transcript [line]: notes chart calls in it and fills those its tool results answer. */
-export function chartsAfterLine(state: ParseState, line: unknown): void {
+export function chartsAfterLine(state: ReadState, line: unknown): void {
   const content = isObj(line) && isObj(line.message) && Array.isArray(line.message.content) ? line.message.content : null
   if (!content) return
   for (const b of content) {

@@ -2,7 +2,7 @@
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AccountNow, MenuSeen, ModelWeek, PlanWindow, ProbeClock, ProbeHost, SdkLook, Typed } from '../../../src/usage/probe/contract.ts'
+import type { AccountNow, MenuSeen, ModelWeek, PlanWindow, ProbeClock, ProbeHost, SdkLook, KeysSent } from '../../../src/usage/probe/contract.ts'
 
 export const FIXTURES = join(import.meta.dirname, 'fixtures')
 export const fixture = (name: string): string => readFileSync(join(FIXTURES, name), 'utf8')
@@ -62,7 +62,7 @@ export async function settle(): Promise<void> {
   for (let i = 0; i < 50; i++) await new Promise<void>(r => setImmediate(r))
 }
 
-type Call = { name: string; args: unknown[]; t: number }
+type Recorded = { name: string; args: unknown[]; t: number }
 
 /** The probe's host, standing in: starts nothing, sends no signal, writes only under its own mkdtemp folder. */
 export class FakeHost implements ProbeHost {
@@ -70,7 +70,7 @@ export class FakeHost implements ProbeHost {
   folder: string
   statusLineFolder: string
   claudeConfigDir: string
-  calls: Call[] = []
+  calls: Recorded[] = []
   logs: string[] = []
   clock: FakeClock
 
@@ -82,7 +82,7 @@ export class FakeHost implements ProbeHost {
   boxScreens: (string | null)[] = [BOX_SCREEN]
   rowScreens: (string | null)[] = [fixture('max-fable.txt')]
   alive = true
-  typed: Typed = { ok: true }
+  typed: KeysSent = { ok: true }
   endResult = true
   endThrows = false
   sdk: SdkLook = { ok: false, why: 'no sdk here' }
@@ -114,7 +114,7 @@ export class FakeHost implements ProbeHost {
   private rec(name: string, ...args: unknown[]): void {
     this.calls.push({ name, args, t: this.clock.t })
   }
-  called(name: string): Call[] {
+  called(name: string): Recorded[] {
     return this.calls.filter(c => c.name === name)
   }
   names(): string[] {
@@ -163,7 +163,7 @@ export class FakeHost implements ProbeHost {
     this.rec('terminalAlive', id, pid)
     return this.alive
   }
-  async typeInto(id: string, text: string): Promise<Typed> {
+  async typeInto(id: string, text: string): Promise<KeysSent> {
     this.rec('typeInto', id, text)
     if (this.typed.ok) {
       this.hasTyped = true

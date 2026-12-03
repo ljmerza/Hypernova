@@ -50,70 +50,70 @@ const hub = await import('../src/hub.ts')
 const { classifyApiError } = await import('../src/blockers.ts')
 
 const sent: any[] = []
-hub.addClient({ send: (s) => sent.push(JSON.parse(s)) })
+hub.joinClient({ send: (s) => sent.push(JSON.parse(s)) })
 const heard = (topic: string) => sent.filter((m) => m.topic === topic)
 const waitFor = async (f: () => boolean, what: string) => {
   for (const t0 = Date.now(); !f(); await new Promise((r) => setTimeout(r, 25))) if (Date.now() - t0 > 15_000) throw new Error(`timed out: ${what}`)
 }
 
 after(async () => {
-  account.cancelLogin()
+  account.cancelSignin()
   await new Promise((r) => setTimeout(r, 300))
   rmSync(scratch, { recursive: true, force: true })
 })
 
 test('a state file an earlier version wrote comes back, the meter full again, and its old provider limit is over at start', async () => {
-  assert.equal(hub.getUsage().shortWindow, null)
-  account.startAccount()
-  await account.requestCheck()
-  const a = account.getAccount()
+  assert.equal(hub.getAllowance().shortWindow, null)
+  account.startIdentity()
+  await account.askSigninCheck()
+  const a = account.getIdentity()
   assert.deepEqual([a.condition, a.tier, a.cap?.bucket, a.cap?.refillTime, a.beganTime, a.chatRef, a.signinFlow], ['capped', 'max', 'short_window', resetsAt, since, 'gone', null])
-  assert.deepEqual(hub.getUsage().shortWindow, { percentUsed: 100, refillTime: resetsAt })
-  assert.equal(account.providerStatus('old-limit'), null)
-  assert.equal(account.providerStatus('recent-limit')?.state, 'limited')
-  assert.deepEqual([account.providerStatus('bad-key')?.state, account.providerStatus('bad-key')?.budget], ['bad_key', false])
-  assert.equal(hub.getUsage().comesFrom, 'from_anthropic')
+  assert.deepEqual(hub.getAllowance().shortWindow, { percentUsed: 100, refillTime: resetsAt })
+  assert.equal(account.backendStatus('old-limit'), null)
+  assert.equal(account.backendStatus('recent-limit')?.state, 'limited')
+  assert.deepEqual([account.backendStatus('bad-key')?.state, account.backendStatus('bad-key')?.budget], ['bad_key', false])
+  assert.equal(hub.getAllowance().comesFrom, 'from_anthropic')
 })
 
 test('signed out over the limit, through the hub: the meter goes stale, the file keeps the limit; signed in, the limit is back with its first since', async () => {
   const before = heard('identity.changed').length
-  hub.upsertSession('so-1', { workFolder: scratch, startedIn: 'tty', condition: 'busy' })
-  hub.blockSession('so-1', { ...classifyApiError({ error: 'authentication_failed', text: 'OAuth token revoked · Please run /login', builtIn: true, at: Date.now() }), check: false })
-  assert.deepEqual([account.getAccount().condition, account.getAccount().cause, hub.getUsage().comesFrom], ['signed_out', 'withdrawn', 'outdated'])
+  hub.upsertChat('so-1', { workFolder: scratch, startedIn: 'tty', condition: 'busy' })
+  hub.stallChat('so-1', { ...classifyApiError({ error: 'authentication_failed', text: 'OAuth token revoked · Please run /login', builtIn: true, at: Date.now() }), check: false })
+  assert.deepEqual([account.getIdentity().condition, account.getIdentity().cause, hub.getAllowance().comesFrom], ['signed_out', 'withdrawn', 'outdated'])
   assert.ok(sent.some((m) => m.topic === 'allowance.changed' && m.allowance.comesFrom === 'outdated'))
   assert.ok(heard('identity.changed').length > before)
   const file = JSON.parse(readFileSync(join(support, 'account.json'), 'utf8'))
   assert.deepEqual([file.account.state, file.under.since], ['logged_out', since])
-  assert.deepEqual(account.usageStale(), true)
+  assert.deepEqual(account.allowanceStale(), true)
   await new Promise((r) => setTimeout(r, 5))
-  account.noteLogin(Date.now())
-  await account.requestCheck(true)
-  const a = account.getAccount()
-  assert.deepEqual([a.condition, a.beganTime, a.content, hub.getUsage().comesFrom], ['capped', since, text, 'from_anthropic'])
-  assert.equal(account.usageStale(), false)
-  assert.equal(hub.getSession('so-1')!.heldUp, null)
+  account.noteSignin(Date.now())
+  await account.askSigninCheck(true)
+  const a = account.getIdentity()
+  assert.deepEqual([a.condition, a.beganTime, a.content, hub.getAllowance().comesFrom], ['capped', since, text, 'from_anthropic'])
+  assert.equal(account.allowanceStale(), false)
+  assert.equal(hub.getChat('so-1')!.heldUp, null)
 })
 
 test('a whole sign-in through the fake claude: the terminal holder, the address, the code; nothing of it in a log', async () => {
   // The limit from the file is over by the clock, then a sign-out a check finds.
-  account.tickAccount(resetsAt + 1000)
-  assert.equal(account.getAccount().condition, 'fine')
+  account.tickIdentity(resetsAt + 1000)
+  assert.equal(account.getIdentity().condition, 'fine')
   rmSync(join(fakeState, 'signed-in'), { force: true })
-  await account.requestCheck(true)
-  assert.deepEqual([account.getAccount().condition, account.getAccount().cause], ['signed_out', 'signed_out'])
-  account.startLogin('handset')
-  await waitFor(() => account.getAccount().signinFlow?.condition === 'code_awaited', 'the address')
-  const login = account.getAccount().signinFlow!
+  await account.askSigninCheck(true)
+  assert.deepEqual([account.getIdentity().condition, account.getIdentity().cause], ['signed_out', 'signed_out'])
+  account.startSignin('handset')
+  await waitFor(() => account.getIdentity().signinFlow?.condition === 'code_awaited', 'the address')
+  const login = account.getIdentity().signinFlow!
   assert.match(login.link!, /^https:\/\/claude\.ai\/oauth\/authorize\?.*&state=FakeState/)
-  await assert.rejects(account.sendLoginCode('NotAWholeCode'), (e: any) => e.status === 400 && e.code === 'passcode_wrong')
+  await assert.rejects(account.submitSigninCode('NotAWholeCode'), (e: any) => e.status === 400 && e.code === 'passcode_wrong')
   const state = account.signInState(login.link)!
   const code = `LinkTestCode0123456789#${state}`
-  await account.sendLoginCode(code)
-  assert.equal(account.getAccount().signinFlow?.condition, 'wrapping_up')
-  await waitFor(() => account.getAccount().signinFlow === null, 'the sign-in to finish')
-  assert.deepEqual([account.getAccount().condition, account.getAccount().tier], ['fine', 'max'])
+  await account.submitSigninCode(code)
+  assert.equal(account.getIdentity().signinFlow?.condition, 'wrapping_up')
+  await waitFor(() => account.getIdentity().signinFlow === null, 'the sign-in to finish')
+  assert.deepEqual([account.getIdentity().condition, account.getIdentity().tier], ['fine', 'max'])
   assert.ok(heard('identity.changed').some((m) => m.identity.signinFlow?.condition === 'code_awaited'))
-  assert.throws(() => account.startLogin('handset'), (e: any) => e.status === 409 && e.code === 'needless' && /already signed in on this /.test(e.message))
+  assert.throws(() => account.startSignin('handset'), (e: any) => e.status === 409 && e.code === 'needless' && /already signed in on this /.test(e.message))
   const logs = readdirSync(process.env.HYPERNOVA_LOGS!).map((f) => readFileSync(join(process.env.HYPERNOVA_LOGS!, f), 'utf8')).join('\n')
   assert.match(logs, /sign-in started/)
   for (const secret of ['LinkTestCode0123456789', state, 'oauth/authorize']) assert.ok(!logs.includes(secret), `a log has ${secret}`)
@@ -122,64 +122,64 @@ test('a whole sign-in through the fake claude: the terminal holder, the address,
 
 test('another provider through the store and the hub: the card says so, its reply ends it', async () => {
   const store = await import('../src/store.ts')
-  const p = store.saveProvider({ name: 'Elsewhere', kind: 'openrouter', apiKey: 'test-only-not-a-key' })
+  const p = store.saveBackend({ name: 'Elsewhere', kind: 'openrouter', apiKey: 'test-only-not-a-key' })
   const at = Date.now()
-  account.providerKeyRefused(p.id, 'API Error: 401 invalid key', at)
-  assert.equal(store.listProviders().find((x: any) => x.id === p.id)?.status?.state, 'bad_key')
+  account.backendKeyRefused(p.id, 'API Error: 401 invalid key', at)
+  assert.equal(store.listBackends().find((x: any) => x.id === p.id)?.status?.state, 'bad_key')
   assert.ok(heard('backends.changed').some((m) => m.backends.some((x: any) => x.ref === p.id && x.standing?.condition === 'key_refused')))
-  account.noteHealthy(p.id, at + 1000, 'anthropic/claude-sonnet-4')
-  assert.equal(account.providerStatus(p.id), null)
-  store.deleteProvider(p.id)
+  account.noteBackendFine(p.id, at + 1000, 'anthropic/claude-sonnet-4')
+  assert.equal(account.backendStatus(p.id), null)
+  store.deleteBackend(p.id)
 })
 
 test('the owner’s report (2026-11-11): a login turned down, signed in again from the phone, where Claude Code doesn’t echo at its prompt', async () => {
   // Signed in, whatever the tests before left.
-  account.cancelLogin()
-  account.tickAccount(resetsAt + 1000)
+  account.cancelSignin()
+  account.tickIdentity(resetsAt + 1000)
   writeFileSync(join(fakeState, 'signed-in'), '')
-  await account.requestCheck(true)
-  assert.equal(account.getAccount().condition, 'fine')
+  await account.askSigninCheck(true)
+  assert.equal(account.getIdentity().condition, 'fine')
   // A session's API error turned the login down, while the token on disk still reads as signed in, as on the server that reported it.
-  hub.upsertSession('tl-1', { workFolder: scratch, startedIn: 'tty', condition: 'resting' })
-  hub.blockSession('tl-1', { ...classifyApiError({ error: 'authentication_failed', text: 'Login reached its time limit · Please run /login', builtIn: true, at: Date.now() }), check: false })
-  assert.deepEqual([account.getAccount().condition, account.getAccount().cause], ['signed_out', 'turned_down'])
-  account.startLogin('handset', { method: 'plan_signin' })
-  await waitFor(() => account.getAccount().signinFlow?.condition === 'code_awaited', 'the address')
-  const state = account.signInState(account.getAccount().signinFlow!.link)!
-  await account.sendLoginCode(`OwnerCase0123456789#${state}`)
+  hub.upsertChat('tl-1', { workFolder: scratch, startedIn: 'tty', condition: 'resting' })
+  hub.stallChat('tl-1', { ...classifyApiError({ error: 'authentication_failed', text: 'Login reached its time limit · Please run /login', builtIn: true, at: Date.now() }), check: false })
+  assert.deepEqual([account.getIdentity().condition, account.getIdentity().cause], ['signed_out', 'turned_down'])
+  account.startSignin('handset', { method: 'plan_signin' })
+  await waitFor(() => account.getIdentity().signinFlow?.condition === 'code_awaited', 'the address')
+  const state = account.signInState(account.getIdentity().signinFlow!.link)!
+  await account.submitSigninCode(`OwnerCase0123456789#${state}`)
   // The fake, as Claude Code, says "Login successful." on the prompt's own line and exits 0.
-  await waitFor(() => account.getAccount().signinFlow === null || account.getAccount().signinFlow?.condition === 'broke', 'the sign-in to end')
-  assert.equal(account.getAccount().signinFlow?.trouble ?? null, null, 'not “The sign-in didn’t finish”')
-  assert.deepEqual([account.getAccount().condition, account.getAccount().signinFlow], ['fine', null])
+  await waitFor(() => account.getIdentity().signinFlow === null || account.getIdentity().signinFlow?.condition === 'broke', 'the sign-in to end')
+  assert.equal(account.getIdentity().signinFlow?.trouble ?? null, null, 'not “The sign-in didn’t finish”')
+  assert.deepEqual([account.getIdentity().condition, account.getIdentity().signinFlow], ['fine', null])
   const logs = readdirSync(process.env.HYPERNOVA_LOGS!).map((f) => readFileSync(join(process.env.HYPERNOVA_LOGS!, f), 'utf8')).join('\n')
   for (const secret of ['OwnerCase0123456789', state, 'oauth/authorize']) assert.ok(!logs.includes(secret), `a log has ${secret}`)
 })
 
 test('Claude Code 2.1.326’s prompt through a real holder: a line it turns away brings the waiting view back, a refused code starts over, a right one signs in', async () => {
-  account.cancelLogin()
+  account.cancelSignin()
   process.env.FAKE_CLAUDE_STYLE = '2.1.326'
   try {
     rmSync(join(fakeState, 'signed-in'), { force: true })
-    await account.requestCheck(true)
-    assert.equal(account.getAccount().condition, 'signed_out')
-    account.startLogin('handset')
-    await waitFor(() => account.getAccount().signinFlow?.condition === 'code_awaited', 'the address')
-    const first = account.getAccount().signinFlow!.link!
+    await account.askSigninCheck(true)
+    assert.equal(account.getIdentity().condition, 'signed_out')
+    account.startSignin('handset')
+    await waitFor(() => account.getIdentity().signinFlow?.condition === 'code_awaited', 'the address')
+    const first = account.getIdentity().signinFlow!.link!
     const state = account.signInState(first)!
     // Whole and of this sign-in, so it passes the route's own checks, but a web address: Claude Code turns it away
     // before trying it, and writes its prompt again.
-    await account.sendLoginCode(`https://claude.ai/some/page#${state}`)
-    assert.equal(account.getAccount().signinFlow?.condition, 'wrapping_up')
-    await waitFor(() => account.getAccount().signinFlow?.condition === 'code_awaited', 'the prompt waiting again')
-    assert.deepEqual([account.getAccount().signinFlow?.trouble, account.getAccount().signinFlow?.link], ['That code didn’t work. Copy it again from the sign-in page.', first])
+    await account.submitSigninCode(`https://claude.ai/some/page#${state}`)
+    assert.equal(account.getIdentity().signinFlow?.condition, 'wrapping_up')
+    await waitFor(() => account.getIdentity().signinFlow?.condition === 'code_awaited', 'the prompt waiting again')
+    assert.deepEqual([account.getIdentity().signinFlow?.trouble, account.getIdentity().signinFlow?.link], ['That code didn’t work. Copy it again from the sign-in page.', first])
     // A code the server refuses: "Signing in…", then "Couldn't log in: …", exit 1. The sign-in starts over.
-    await account.sendLoginCode(`WrongCode0123456789#${state}`)
-    await waitFor(() => account.getAccount().signinFlow?.condition === 'code_awaited' && account.getAccount().signinFlow?.link !== first, 'a new sign-in')
-    assert.equal(account.getAccount().signinFlow?.trouble, 'That code didn’t work, so the sign-in started over. Open the sign-in page again and copy the new code.')
-    const second = account.signInState(account.getAccount().signinFlow!.link)!
-    await account.sendLoginCode(`RightCode0123456789#${second}`)
-    await waitFor(() => account.getAccount().signinFlow === null || account.getAccount().signinFlow?.condition === 'broke', 'the sign-in to end')
-    assert.deepEqual([account.getAccount().condition, account.getAccount().signinFlow], ['fine', null])
+    await account.submitSigninCode(`WrongCode0123456789#${state}`)
+    await waitFor(() => account.getIdentity().signinFlow?.condition === 'code_awaited' && account.getIdentity().signinFlow?.link !== first, 'a new sign-in')
+    assert.equal(account.getIdentity().signinFlow?.trouble, 'That code didn’t work, so the sign-in started over. Open the sign-in page again and copy the new code.')
+    const second = account.signInState(account.getIdentity().signinFlow!.link)!
+    await account.submitSigninCode(`RightCode0123456789#${second}`)
+    await waitFor(() => account.getIdentity().signinFlow === null || account.getIdentity().signinFlow?.condition === 'broke', 'the sign-in to end')
+    assert.deepEqual([account.getIdentity().condition, account.getIdentity().signinFlow], ['fine', null])
   } finally {
     delete process.env.FAKE_CLAUDE_STYLE
   }
@@ -191,20 +191,20 @@ test('when the sign-in ends: the loginExpiresAt of claude auth status --json, re
   const at = Date.parse('2027-03-01T12:00:00.000Z')
   writeFileSync(join(fakeState, 'signed-in'), '')
   const before = heard('identity.changed').length
-  await account.requestCheck(true)
-  assert.deepEqual([account.getAccount().condition, account.getAccount().accessLapseTime], ['fine', at])
+  await account.askSigninCheck(true)
+  assert.deepEqual([account.getIdentity().condition, account.getIdentity().accessLapseTime], ['fine', at])
   assert.ok(heard('identity.changed').slice(before).some((m) => m.identity.accessLapseTime === at), 'sent to the clients')
   assert.equal(JSON.parse(readFileSync(join(support, 'account.json'), 'utf8')).account.loginExpiresAt, at, 'kept in the file')
   // None to give (an API key, a long-lived token): null.
   process.env.FAKE_CLAUDE_LOGIN_EXPIRES = 'null'
-  await account.requestCheck(true)
-  assert.equal(account.getAccount().accessLapseTime, null)
+  await account.askSigninCheck(true)
+  assert.equal(account.getIdentity().accessLapseTime, null)
   // Signed out: null.
   process.env.FAKE_CLAUDE_LOGIN_EXPIRES = '2027-03-01T12:00:00.000Z'
-  await account.requestCheck(true)
-  assert.equal(account.getAccount().accessLapseTime, at)
+  await account.askSigninCheck(true)
+  assert.equal(account.getIdentity().accessLapseTime, at)
   rmSync(join(fakeState, 'signed-in'))
-  await account.requestCheck(true)
-  assert.deepEqual([account.getAccount().condition, account.getAccount().accessLapseTime], ['signed_out', null])
+  await account.askSigninCheck(true)
+  assert.deepEqual([account.getIdentity().condition, account.getIdentity().accessLapseTime], ['signed_out', null])
   delete process.env.FAKE_CLAUDE_LOGIN_EXPIRES
 })

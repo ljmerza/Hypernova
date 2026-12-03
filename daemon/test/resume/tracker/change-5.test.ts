@@ -2,10 +2,10 @@
 // say `cannot_carry_on`. Inside the server (blocks, records, the switch's results, logs) the words stay.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Entry, SessionFacts } from '../../../src/resume/contract.ts'
-import { addSession, block, entry, fakeTerm, HOUR, makeHost, MIN, open, rec, rejects, SUB, T0 } from './helpers.ts'
+import type { Stoppage, SessionFacts } from '../../../src/resume/contract.ts'
+import { addSession, block, entry, fakeTty, HOUR, makeHost, MIN, open, rec, rejects, SUB, T0 } from './helpers.ts'
 
-function one(t: Parameters<typeof makeHost>[0], e: Entry | null, s: Partial<SessionFacts> = {}) {
+function one(t: Parameters<typeof makeHost>[0], e: Stoppage | null, s: Partial<SessionFacts> = {}) {
   const h = makeHost(t, { stored: e ? [e] : [] })
   const session = addSession(h, { id: 's1', ...s })
   const tr = open(h)
@@ -59,7 +59,7 @@ test('change 5: the refusals that said not_available say cannot_carry_on (status
   // Claude Code's switch doesn't offer it: the switch's own word stays in the log
   {
     const { h, tr } = one(t, entry({ sid: 's1', by: 'claude', noticed: true, state: 'off', resetsAt: T0 + HOUR, at: T0 + HOUR }))
-    const ft = fakeTerm()
+    const ft = fakeTty()
     ft.offerArm = false
     ft.offerCancel = false
     await rejects(tr.setAutoContinue('s1', true, ft), 409, 'cannot_carry_on', 'Claude Code doesn’t offer that for this limit.')

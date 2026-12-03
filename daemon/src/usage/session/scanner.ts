@@ -49,7 +49,7 @@ const MAX_KEY = 256          // bytes of a key kept; longer keys never match
 const MAX_STR = 4096         // bytes of a wanted string value kept; longer ones count as absent
 const MAX_LIT = 512          // characters of a number/true/false/null
 const MAX_CAPTURE = 64 * 1024 // bytes of the raw `message.usage` object
-const MAX_DEPTH = 4096
+const DEEPEST = 4096
 const LONG_KEY = '\u0000long'
 const LITERAL = /^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)$/
 
@@ -191,7 +191,7 @@ export class LineScanner {
     }
     if (c === 0x7b || c === 0x5b) {
       if (this.stack.length === 0) this.rootIsObject = c === 0x7b
-      if (this.stack.length >= MAX_DEPTH) { this.state = BAD; return }
+      if (this.stack.length >= DEEPEST) { this.state = BAD; return }
       if (t === T_USAGE && c === 0x7b) { this.cap = [c]; this.capDepth = this.stack.length }
       this.stack.push({ arr: c === 0x5b, key: null })
       this.state = c === 0x7b ? OBJ_FIRST : ARR_FIRST

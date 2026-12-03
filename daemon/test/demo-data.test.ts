@@ -298,8 +298,8 @@ for (let attempt = 1; ; attempt++) {
   stop(c)
 }
 
-type Reply = { status: number; body: any; peer: Buffer | null }
-function call(path: string, o: { method?: string; body?: unknown; token?: string; key?: string; cert?: string; protocol?: string | null } = {}): Promise<Reply> {
+type Got = { status: number; body: any; peer: Buffer | null }
+function call(path: string, o: { method?: string; body?: unknown; token?: string; key?: string; cert?: string; protocol?: string | null } = {}): Promise<Got> {
   return new Promise((res, rej) => {
     const text = o.body === undefined ? undefined : JSON.stringify(o.body)
     const r = request(

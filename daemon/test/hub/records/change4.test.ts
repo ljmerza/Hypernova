@@ -2,14 +2,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setup, fakeClock, parseOf } from './host.ts'
-import type { Ev } from '../../../src/hub/records/records.ts'
+import type { Post } from '../../../src/hub/records/records.ts'
 
 test('change 4: a reader\'s-names assistant event gives the session Claude\'s last words (latestWords as carried, inquiryWords from the event)', (t) => {
   fakeClock(t)
   const { s, recs } = setup()
   s.jobs.set('s1', 'job-1')
   const words = 'I set it up.\n\nShould I use Postgres or SQLite?'
-  const events: Ev[] = [
+  const events: Post[] = [
     { id: 'u1', kind: 'user', ts: 1, text: 'set it up' },
     { id: 'a1', kind: 'assistant', ts: 2, text: words },
   ]
@@ -23,7 +23,7 @@ test('change 4: a reader\'s-names assistant event gives the session Claude\'s la
   assert.equal(recs.view(r).inquiryWords, 'Should I use Postgres or SQLite?')
 
   // The same event in the wire's Event names is not the reader's: it isn't read (the question itself is shown).
-  r.parse = parseOf({ events: [{ ref: 'a1', category: 'assistant', stamp: 2, content: words } as unknown as Ev] })
+  r.parse = parseOf({ events: [{ ref: 'a1', category: 'assistant', stamp: 2, content: words } as unknown as Post] })
   assert.equal(recs.view(r).inquiryWords, 'Which database?')
 })
 
@@ -31,7 +31,7 @@ test('change 4: a running tool event in the reader\'s names sets the turn\'s cur
   const clock = fakeClock(t)
   const { recs } = setup()
   const T = clock.now
-  const ev: Ev = { id: 'tu1', kind: 'tool', ts: T, name: 'Bash', status: 'running', toolUseId: 'tu1', input: { command: 'npm test' } }
+  const ev: Post = { id: 'tu1', kind: 'tool', ts: T, name: 'Bash', status: 'running', toolUseId: 'tu1', input: { command: 'npm test' } }
   const r = recs.upsertSession('s1', { condition: 'busy', parse: parseOf({ events: [ev] }) })
   recs.refreshTurn(r)
   assert.deepEqual(r.round?.currentTool, { function: 'Bash', invocation: 'npm test', launchTime: T, inFlight: 1 })
@@ -43,7 +43,7 @@ test('change 4: a running tool event in the reader\'s names sets the turn\'s cur
   assert.equal(r.round?.currentTool, null)
 
   // The wire's words (`call`, `in_flight`) are not the reader's: not a step.
-  r.parse = parseOf({ events: [{ ref: 'tu2', category: 'call', stamp: T, handle: 'Bash', progress: 'in_flight', toolArgs: { command: 'ls' } } as unknown as Ev] })
+  r.parse = parseOf({ events: [{ ref: 'tu2', category: 'call', stamp: T, handle: 'Bash', progress: 'in_flight', toolArgs: { command: 'ls' } } as unknown as Post] })
   recs.refreshTurn(r)
   assert.equal(r.round?.currentTool, null)
 })

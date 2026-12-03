@@ -37,7 +37,7 @@ async function gone(holders: any, f: any) {
 
 test('bypassAllowed: every row', () => {
   const { holders } = fresh()
-  for (const b of [holders.bypassAllowed, mod.bypassAllowed]) {
+  for (const b of [holders.bypassAllowed, mod.bypassOk]) {
     assert.equal(b(undefined), true)
     assert.equal(b(null as any), true)
     assert.equal(b('--dangerously-skip-permissions' as any), true)

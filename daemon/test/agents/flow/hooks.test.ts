@@ -6,7 +6,7 @@ import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   MIN, agentHook, agentOn, clock, count, delay, eventually, finishedNote, hook, hookBody, listen, logLines, newAgentId,
-  newCallId, newSession, openSession, rawRow, row, settle, startServer, subagent, writeJson, writeMeta,
+  newCallId, newChat, openSession, rawRow, row, settle, startServer, subagent, storeJson, storeMeta,
 } from './kit.ts'
 
 // The environment first, then the server (startServer sets it before loading any of the server's modules).
@@ -15,15 +15,15 @@ after(() => srv.close())
 const { hub, agents, hooks, store } = srv
 
 test("rule 8: a subagent's own PreToolUse hook sets its activity", async () => {
-  const s = newSession(srv, 'rule8-subagent-hooks', clock(30 * MIN))
+  const s = newChat(srv, 'rule8-subagent-hooks', clock(30 * MIN))
   s.main.prompt('Have someone check the build.')
   const a = subagent(s, { description: 'Check the build', type: 'general-purpose' })
   const callA = s.main.launchAgent(a)
-  writeMeta(a, { toolUseId: callA })
+  storeMeta(a, { toolUseId: callA })
   a.log.prompt('Check the build. Report what you find.')
   a.log.say('Looking at the build scripts.', { stop: null })
   openSession(s)
-  agents.pollAgents()
+  agents.pollWorkers()
 
   const client = listen(hub)
   try {
@@ -43,7 +43,7 @@ test("rule 8: a subagent's own PreToolUse hook sets its activity", async () => {
 })
 
 test("rule 8: hooks from an agent with no meta file (one of Claude Code's own helpers) stay off the board", async () => {
-  const s = newSession(srv, 'rule8-helper', clock(30 * MIN))
+  const s = newChat(srv, 'rule8-helper', clock(30 * MIN))
   s.main.prompt('What does the importer do?')
   openSession(s)
 
@@ -69,22 +69,22 @@ test("rule 8: hooks from an agent with no meta file (one of Claude Code's own he
 
 test('rule 9: a subagent asks for approval', async () => {
   const now = Date.now()
-  store.addDevice({ id: randomUUID(), name: 'Test phone', model: 'Pixel 11', createdAt: now, lastSeenAt: now }, 'flow-test-token-' + randomUUID())
+  store.storePhone({ id: randomUUID(), name: 'Test phone', model: 'Pixel 11', createdAt: now, lastSeenAt: now }, 'flow-test-token-' + randomUUID())
 
-  const s = newSession(srv, 'rule9-approval', clock(30 * MIN))
+  const s = newChat(srv, 'rule9-approval', clock(30 * MIN))
   s.main.prompt('Have someone run the migrations.')
   const a = subagent(s, { description: 'Run the migrations', type: 'general-purpose' })
   const callA = s.main.launchAgent(a)
-  writeMeta(a, { toolUseId: callA })
+  storeMeta(a, { toolUseId: callA })
   a.log.prompt('Run the migrations. Report what you find.')
   a.log.say('Checking the migration list.', { stop: null })
   openSession(s)
-  agents.pollAgents()
+  agents.pollWorkers()
 
   const client = listen(hub)
   try {
     const res = { on: () => {}, writableEnded: false }
-    const asking = hooks.handleHook(
+    const asking = hooks.onHookCall(
       hookBody(s, 'PermissionRequest', {
         agent_id: a.id, agent_type: a.type, tool_name: 'Bash', tool_input: { command: 'npm run migrate', description: 'Run the migrations' },
       }),
@@ -93,7 +93,7 @@ test('rule 9: a subagent asks for approval', async () => {
     let settled = false
     void asking.then(() => { settled = true }, () => { settled = true })
 
-    const mine = () => hub.pendingApprovals().filter((p) => p.chatRef === s.id)
+    const mine = () => hub.pendingPermits().filter((p) => p.chatRef === s.id)
     assert.ok(await eventually(() => mine().length > 0), 'rule 9: the PermissionRequest is pending for the session')
     assert.equal(mine().length, 1, 'rule 9: exactly one approval is pending for the session')
     const ap = mine()[0]!
@@ -108,14 +108,14 @@ test('rule 9: a subagent asks for approval', async () => {
       stop_hook_active: false,
       background_tasks: [{ id: a.id, type: 'subagent', status: 'running', description: a.description, agent_type: a.type }],
     })
-    assert.ok(hub.pendingApprovals().some((p) => p.ref === ap.ref), "rule 9: the main agent's Stop leaves the agent's approval pending")
+    assert.ok(hub.pendingPermits().some((p) => p.ref === ap.ref), "rule 9: the main agent's Stop leaves the agent's approval pending")
     assert.equal(settled, false, "rule 9: the hook's promise is still open after Stop")
 
-    assert.equal(hub.answerApproval(ap.ref, { verdict: 'allow' }, 'phone'), true, 'rule 9: answerApproval accepts the answer')
+    assert.equal(hub.settlePermit(ap.ref, { verdict: 'allow' }, 'phone'), true, 'rule 9: answerApproval accepts the answer')
     assert.deepEqual(await asking,
       { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } },
       "rule 9: the hook's promise resolves to the allow decision")
-    assert.equal(hub.getSession(s.id)!.condition, 'resting', 'rule 9: the session is resting (the main agent rests while its agent works)')
+    assert.equal(hub.getChat(s.id)!.condition, 'resting', 'rule 9: the session is resting (the main agent rests while its agent works)')
     assert.equal(count(s), 1, 'rule 9: the count is 1')
   } finally {
     client.stop()
@@ -123,7 +123,7 @@ test('rule 9: a subagent asks for approval', async () => {
 })
 
 test('rule 10: SubagentStop ends an agent; one already stopped stays stopped', async () => {
-  const s = newSession(srv, 'rule10-subagent-stop', clock(30 * MIN))
+  const s = newChat(srv, 'rule10-subagent-stop', clock(30 * MIN))
   s.main.prompt('Two quick reviews.')
   const a = subagent(s, { description: 'Review the router', type: 'Explore' })
   const b = subagent(s, { description: 'Review the views', type: 'Explore' })
@@ -144,7 +144,7 @@ test('rule 10: SubagentStop ends an agent; one already stopped stays stopped', a
     const stopB = s.main.call('TaskStop', { task_id: b.id })
     s.main.result(stopB, `Successfully stopped task: ${b.id} (Review the views)`,
       { message: `Successfully stopped task: ${b.id} (Review the views)`, task_id: b.id, task_type: 'local_agent' })
-    hub.pollTranscripts()
+    hub.scanTranscripts()
     assert.equal(agentOn(s, b.id)?.progress, 'halted', 'rule 10: TaskStop stops the second agent')
     await agentHook(b, 'SubagentStop', { stop_hook_active: false })
     assert.equal(agentOn(s, b.id)?.progress, 'halted', 'rule 10: a SubagentStop (no message) after TaskStop leaves it stopped')
@@ -155,7 +155,7 @@ test('rule 10: SubagentStop ends an agent; one already stopped stays stopped', a
 })
 
 test('rule 16: the session rests while only its agents work', async () => {
-  const s = newSession(srv, 'rule16-rests', clock(30 * MIN))
+  const s = newChat(srv, 'rule16-rests', clock(30 * MIN))
   s.main.prompt('Survey the tests in the background.')
   const a = subagent(s, { description: 'Survey the tests', type: 'Explore' })
   const callA = s.main.launchAgent(a)
@@ -164,24 +164,24 @@ test('rule 16: the session rests while only its agents work', async () => {
   const registryFile = join(srv.claude, 'sessions', `${process.pid}.json`)
   try {
     const now = Date.now()
-    writeJson(registryFile, { pid: process.pid, sessionId: s.id, cwd: s.cwd, kind: 'interactive', status: 'busy', startedAt: now - 1000, updatedAt: now })
-    hub.pollRegistry()
-    assert.equal(hub.getSession(s.id)!.condition, 'busy', 'rule 16: a busy registry entry: the session is busy')
+    storeJson(registryFile, { pid: process.pid, sessionId: s.id, cwd: s.cwd, kind: 'interactive', status: 'busy', startedAt: now - 1000, updatedAt: now })
+    hub.scanRegistry()
+    assert.equal(hub.getChat(s.id)!.condition, 'busy', 'rule 16: a busy registry entry: the session is busy')
 
     await hook(s, 'Stop', {
       stop_hook_active: false,
       background_tasks: [{ id: a.id, type: 'subagent', status: 'running', description: a.description, agent_type: a.type }],
     })
-    hub.pollRegistry()
-    assert.equal(hub.getSession(s.id)!.condition, 'resting', 'rule 16: after Stop the session is resting, though the registry still says busy')
+    hub.scanRegistry()
+    assert.equal(hub.getChat(s.id)!.condition, 'resting', 'rule 16: after Stop the session is resting, though the registry still says busy')
 
     // The agent's news: its queue copy, then the prompt line a second from now (the main agent's own turn).
     const text = finishedNote(a, callA, { tokens: 52000, toolUses: 12, ms: 70000 })
     s.main.notify(text, { prompt: false, at: new Date(Date.now()).toISOString() })
     s.main.notify(text, { queue: false, at: new Date(Date.now() + 1000).toISOString() })
-    hub.pollTranscripts()
-    hub.pollRegistry()
-    assert.equal(hub.getSession(s.id)!.condition, 'busy', "rule 16: the notification's prompt line makes the session busy again")
+    hub.scanTranscripts()
+    hub.scanRegistry()
+    assert.equal(hub.getChat(s.id)!.condition, 'busy', "rule 16: the notification's prompt line makes the session busy again")
     assert.equal(count(s), 0, 'rule 16: the count is 0 once the agent is done')
   } finally {
     rmSync(registryFile, { force: true })
@@ -189,24 +189,24 @@ test('rule 16: the session rests while only its agents work', async () => {
 })
 
 test("rule 17: a foreground call gone to the background doesn't hold the turn", async () => {
-  const s = newSession(srv, 'rule17-foreground', clock(30 * MIN))
+  const s = newChat(srv, 'rule17-foreground', clock(30 * MIN))
   s.main.prompt('Look into the flaky test.')
   const agentId = newAgentId()
   const input = { description: 'Chase the flaky test', prompt: 'Find why test 12 flakes.', subagent_type: 'general-purpose' }
   const callId = s.main.call('Agent', input)
   openSession(s)
-  assert.equal(hub.toolRunning(s.id), true, 'rule 17: an open foreground Agent call holds the turn')
+  assert.equal(hub.toolBusy(s.id), true, 'rule 17: an open foreground Agent call holds the turn')
 
   await hook(s, 'PostToolUse', {
     tool_name: 'Agent', tool_input: input, tool_use_id: callId,
     tool_response: { isAsync: true, status: 'async_launched', agentId, description: input.description, prompt: input.prompt },
   })
   assert.equal(row(s, callId)?.status, 'running', "rule 17: the call's row is still running (its agent runs)")
-  assert.equal(hub.toolRunning(s.id), false, 'rule 17: once the call went to the background it no longer holds the turn')
+  assert.equal(hub.toolBusy(s.id), false, 'rule 17: once the call went to the background it no longer holds the turn')
 
-  const t = newSession(srv, 'rule17-background', clock(30 * MIN))
+  const t = newChat(srv, 'rule17-background', clock(30 * MIN))
   t.main.prompt('Look into the slow test.')
   t.main.launchAgent(subagent(t, { description: 'Chase the slow test', type: 'general-purpose' }))
   openSession(t)
-  assert.equal(hub.toolRunning(t.id), false, 'rule 17: a background launch (call and launch result) does not hold the turn')
+  assert.equal(hub.toolBusy(t.id), false, 'rule 17: a background launch (call and launch result) does not hold the turn')
 })

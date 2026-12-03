@@ -5,41 +5,41 @@
 import { join } from 'node:path'
 import { userInfo } from 'node:os'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { CLAUDE_DIR, HOME, LOCAL_PORT, SUPPORT, claudeCached, installedClaudeVersion, log, readJson, writeJson, writeText } from './util.ts'
-import { HN_BIN, watchHandedBack } from './terms.ts'
-import { MAC_PATH_LINE, ON_MAC, PLATFORM, shellRc } from './platform.ts'
-import { hookSecret, isSdk, isSubscription, settings } from './store.ts'
+import { CLAUDE_DIR, HOME, CLI_PORT, STATE_DIR, knownClaude, installedClaudeVersion, log, loadJson, storeJson, storeText } from './util.ts'
+import { HN_PATH, watchHandedBack } from './terms.ts'
+import { MAC_PATH_LINE, ON_COMPUTER, THIS_OS, startupFile } from './platform.ts'
+import { hookKey, runsInSdk, paysByPlan, settings } from './store.ts'
 import { dbg } from './debug-log.ts'
-import { onCodexChange, onCodexEnabled } from './codex-link.ts'
+import { whenCodexLinks, whenCodexOn } from './codex-link.ts'
 import {
-  blockSession,
-  emitEvent,
-  ensureParsed,
-  finalRead,
-  putEvent,
-  forgetSessionAllowed,
-  getSession,
-  hasPairedDevice,
-  isRestarting,
-  mainActive,
-  mainEnded,
-  mainStopped,
-  requestApproval,
-  resolveByToolUse,
-  resolveSession,
+  stallChat,
+  emitPost,
+  readerFor,
+  lastRead,
+  putPost,
+  forgetChatAllowed,
+  getChat,
+  hasEnrolledPhone,
+  comingBack,
+  topActive,
+  topEnded,
+  topStopped,
+  requestPermit,
+  settleByToolUse,
+  settleChatPermits,
   sessionAllowedTools,
   sessionAlwaysRules,
-  sessionRule,
-  setState,
+  chatRule,
+  setCondition,
   settleHandBack,
-  startTool,
-  toolRunning,
-  upsertSession,
+  openTool,
+  toolBusy,
+  upsertChat,
 } from './hub.ts'
 import { answerOut, askIn, conditionOf, ownState, patchIn, type OwnAsk } from './own-names.ts'
-import { applyToolResult, isLauncher, toolSummary } from './normalize.ts'
-import { agentLabel, endSessionAgents, hookActivity, hookLaunched, hookStop, hookSubagentStop, hookToolDone } from './agents.ts'
-import { attachmentReadInput, readsAttachment } from './attachments.ts'
+import { takeToolOutput, startsWorkers, toolLine } from './normalize.ts'
+import { workerLabel, endChatWorkers, sawWorkerActivity, sawWorkerStart, sawTurnEnd, sawSubagentEnd, sawToolFinish } from './agents.ts'
+import { enclosureReadInput, readsEnclosure } from './attachments.ts'
 import { noteCleared } from './cleared.ts'
 import { noteBlocked } from './blocked.ts'
 import { alwaysUpdates, suggestedRules, suggestedScope, type AlwaysChoice } from './always.ts'
@@ -50,7 +50,7 @@ import { whyFromRules, whyFromSuggestions } from './why.ts'
 import { openHookEvents } from './hooks/events.ts'
 import { openIntegration } from './hooks/integration.ts'
 import { haltedByOf, markHalted } from './halted.ts'
-import { atLeast } from './claude-status/view.ts'
+import { notOlderThan } from './claude-status/view.ts'
 
 /** The first Claude Code that knows the Interrupt hook; older ones open a warning dialog at start for a settings file naming it. */
 export const INTERRUPT_SINCE = '2.1.335'
@@ -62,83 +62,83 @@ const events = openHookEvents({
   trace: ({ hook, session, tool }) => dbg('hook', 'received', { hook: hook as never, session, tool: tool as never }),
   // Off Home (deleted.ts) it's ignored, but for a new prompt typed into the claude that was left running in a
   // terminal Hypernova doesn't hold: that brings it back.
-  ignoredSession: (id, hook) => isSdk(id) || !!replacedOf(id) || (!!deletedOf(id) && !(hook === 'UserPromptSubmit' && wakeOpen(id))),
+  ignoredSession: (id, hook) => runsInSdk(id) || !!replacedOf(id) || (!!deletedOf(id) && !(hook === 'UserPromptSubmit' && wakeOpen(id))),
   findSession: (id) => {
-    const r = getSession(id)
+    const r = getChat(id)
     // The hooks piece keeps the server's own names and state words; the record has the wire's.
     return r ? { state: ownState(r.condition) ?? r.condition, cwd: r.workFolder, transcriptPath: r.transcriptPath ?? null, permissionMode: r.askMode ?? null, providerId: r.backendRef } : null
   },
-  changeSession: (id, fields) => void upsertSession(id, patchIn(fields)),
+  changeSession: (id, fields) => void upsertChat(id, patchIn(fields)),
   loadSession: (id) => {
-    const r = getSession(id)
-    if (r) ensureParsed(r)
+    const r = getChat(id)
+    if (r) readerFor(r)
   },
-  readFinalLines: finalRead,
-  setSessionState: (id, state, words) => setState(id, conditionOf(state), words),
-  restartingNow: (id) => isRestarting(id),
-  blockAndKeep: (id, reading, at) => blockSession(id, reading, at),
-  mainBusy: (id) => mainActive(id),
-  mainEndedTurn: mainStopped,
-  mainGone: mainEnded,
-  endBackground: endSessionAgents,
-  turnEnded: hookStop,
+  readFinalLines: lastRead,
+  setSessionState: (id, state, words) => setCondition(id, conditionOf(state), words),
+  restartingNow: (id) => comingBack(id),
+  blockAndKeep: (id, reading, at) => stallChat(id, reading, at),
+  mainBusy: (id) => topActive(id),
+  mainEndedTurn: topStopped,
+  mainGone: topEnded,
+  endBackground: endChatWorkers,
+  turnEnded: sawTurnEnd,
   // Claude Code 2.1.335's Interrupt: the stopped turn's line says who stopped it (halted.ts).
   turnInterrupted: (id, source) =>
     markHalted(
       {
-        catchUp: finalRead,
-        events: (sid) => getSession(sid)?.parse?.events ?? null,
-        putEvent,
-        emitEvent,
+        catchUp: lastRead,
+        events: (sid) => getChat(sid)?.parse?.events ?? null,
+        putEvent: putPost,
+        emitEvent: emitPost,
       },
       id,
       haltedByOf(source),
     ),
   clearedNote: (id) => noteCleared(id),
-  startToolRow: startTool,
-  toolIsRunning: toolRunning,
+  startToolRow: openTool,
+  toolIsRunning: toolBusy,
   finishToolRow: (id, toolUseId, failed, errorText, response) => {
-    const t = getSession(id)?.parse?.byId.get(toolUseId)
+    const t = getChat(id)?.parse?.byId.get(toolUseId)
     if (t && t.kind === 'tool' && t.status === 'running') {
-      applyToolResult(t, { is_error: failed, content: errorText }, response, Date.now())
-      emitEvent(id, t.id)
+      takeToolOutput(t, { is_error: failed, content: errorText }, response, Date.now())
+      emitPost(id, t.id)
     }
   },
-  resolveAsksForTool: resolveByToolUse,
-  toolWords: toolSummary,
-  isLaunchTool: isLauncher,
-  launched: hookLaunched,
-  isAttachmentRead: readsAttachment,
-  attachmentInput: attachmentReadInput,
-  agentActivity: hookActivity,
-  agentToolDone: hookToolDone,
-  agentEnded: hookSubagentStop,
-  agentName: agentLabel,
+  resolveAsksForTool: settleByToolUse,
+  toolWords: toolLine,
+  isLaunchTool: startsWorkers,
+  launched: sawWorkerStart,
+  isAttachmentRead: readsEnclosure,
+  attachmentInput: enclosureReadInput,
+  agentActivity: sawWorkerActivity,
+  agentToolDone: sawToolFinish,
+  agentEnded: sawSubagentEnd,
+  agentName: workerLabel,
   settleHandedBack: (id, match) => settleHandBack(id, (a) => match({ agentId: a.agentId ?? null })),
   // The main agent's turn moved on (a prompt, its Stop), or the whole session ended: the log says which.
-  settleAsks: (id, mainAgentOnly) => resolveSession(id, mainAgentOnly, mainAgentOnly ? 'turn_moved_on' : 'session_ended'),
-  forgetAllowedTools: forgetSessionAllowed,
+  settleAsks: (id, mainAgentOnly) => settleChatPermits(id, mainAgentOnly, mainAgentOnly ? 'turn_moved_on' : 'session_ended'),
+  forgetAllowedTools: forgetChatAllowed,
   noteRefused: noteBlocked,
-  anyPairedDevice: hasPairedDevice,
-  askClients: async (ask, toolUseId, signal) => answerOut(await requestApproval(askIn(ask as OwnAsk), toolUseId, signal)),
+  anyPairedDevice: hasEnrolledPhone,
+  askClients: async (ask, toolUseId, signal) => answerOut(await requestPermit(askIn(ask as OwnAsk), toolUseId, signal)),
   handBackWatch: (id) => void watchHandedBack(id),
   rulesInSuggestions: suggestedRules,
   scopeOfSuggestions: suggestedScope,
   alwaysPermissionUpdates: (suggestions, choice) => alwaysUpdates(suggestions, choice as AlwaysChoice | undefined),
-  sessionUpdates: sessionRule,
+  sessionUpdates: chatRule,
   // Why a hook's ask asked (IDEAS PA7): Claude Code's offer to add a folder, else the daemon's reading of the session's rules in effect.
   whyAsked: (id, tool, input, suggestions) => {
-    const r = getSession(id)
+    const r = getChat(id)
     if (!r) return null
     return whyFromSuggestions(suggestions) ?? whyFromRules(tool, input, r.askMode ?? null, r.workFolder, rulesInEffect(r.workFolder, { allow: [...new Set([...sessionAllowedTools(id), ...sessionAlwaysRules(id)])] }), HOME)
   },
-  isBuiltInProvider: (id) => isSubscription(id),
+  isBuiltInProvider: (id) => paysByPlan(id),
 })
 
 /** The owner's shell startup file (platform.ts): ~/.zshrc for zsh, ~/.bashrc for bash on Linux; null for another shell. */
-const RC = (() => {
+const SHELL_STARTUP = (() => {
   try {
-    return shellRc(PLATFORM, userInfo().shell, process.env, HOME)
+    return startupFile(THIS_OS, userInfo().shell, process.env, HOME)
   } catch {
     return null
   }
@@ -146,38 +146,38 @@ const RC = (() => {
 
 const integration = openIntegration({
   settingsFile: join(CLAUDE_DIR, 'settings.json'),
-  loopbackHookPrefix: `http://127.0.0.1:${LOCAL_PORT}/hooks/`,
-  hookSecret,
-  supportDir: SUPPORT,
+  loopbackHookPrefix: `http://127.0.0.1:${CLI_PORT}/hooks/`,
+  hookSecret: hookKey,
+  supportDir: STATE_DIR,
   home: HOME,
-  onMac: ON_MAC,
-  shellKind: RC?.kind ?? null,
-  rcPath: RC?.path ?? join(process.env.ZDOTDIR ?? HOME, '.zshrc'),
-  rcName: RC?.name ?? '~/.zshrc',
-  hnPath: HN_BIN,
+  onMac: ON_COMPUTER,
+  shellKind: SHELL_STARTUP?.kind ?? null,
+  rcPath: SHELL_STARTUP?.path ?? join(process.env.ZDOTDIR ?? HOME, '.zshrc'),
+  rcName: SHELL_STARTUP?.name ?? '~/.zshrc',
+  hnPath: HN_PATH,
   macPathLine: MAC_PATH_LINE,
   codexOn: () => !!settings.codex,
-  claudeFound: () => !!claudeCached(),
+  claudeFound: () => !!knownClaude(),
   // The installed Claude Code's version, from its file's name or `--version`: null when there's none or it can't be read.
   interruptKnown: () => {
     const version = installedClaudeVersion()
-    return version === null ? null : atLeast(version, INTERRUPT_SINCE)
+    return version === null ? null : notOlderThan(version, INTERRUPT_SINCE)
   },
   // A development daemon on its own state folder leaves the owner's settings and shell alone.
   get devCopy() {
     return !!process.env.HYPERNOVA_SUPPORT
   },
   log,
-  readJsonOr: readJson,
-  writeJsonAtomic: writeJson,
-  writeTextAtomic: writeText,
+  readJsonOr: loadJson,
+  writeJsonAtomic: storeJson,
+  writeTextAtomic: storeText,
 })
 
 // Codex turned on or off: its `codex` function comes or goes with it.
-onCodexChange(() => integration.refreshShellBlock())
-onCodexEnabled(() => integration.codexTurnedOn())
+whenCodexLinks(() => integration.refreshShellBlock())
+whenCodexOn(() => integration.codexTurnedOn())
 
-export function handleHook(ev: any, _req: IncomingMessage, res: ServerResponse): Promise<object> {
+export function onHookCall(ev: any, _req: IncomingMessage, res: ServerResponse): Promise<object> {
   // If Claude Code drops the hook (the terminal answered, or Esc), the response closes early.
   return events.handle(ev, (f) => res.on('close', () => {
     if (!res.writableEnded) f()
@@ -185,17 +185,17 @@ export function handleHook(ev: any, _req: IncomingMessage, res: ServerResponse):
 }
 
 /** The hooks' route, its secret compared in constant time (anything on the machine can try it). */
-export const hookPathOk = (path: string) => integration.secretPathMatches(path)
-export const integrationStatus = () => integration.status()
-export const installIntegration = () => integration.install()
-export const uninstallIntegration = () => integration.uninstall()
-export const refreshShell = () => integration.refreshShellBlock()
-export const addOptionalHooks = () => integration.addMissingHooks()
-export const healHooks = () => integration.healStaleSecret()
+export const hookSecretOk = (path: string) => integration.secretPathMatches(path)
+export const hookSetupStatus = () => integration.status()
+export const setupIntegration = () => integration.install()
+export const removeIntegration = () => integration.uninstall()
+export const rewriteShellBlock = () => integration.refreshShellBlock()
+export const fillHookGaps = () => integration.addMissingHooks()
+export const mendHooks = () => integration.healStaleSecret()
 /** The Interrupt hook kept in step with the installed Claude Code: now, then every minute (a development copy never touches it). */
 export const syncInterruptHook = () => integration.syncInterrupt()
 let interruptWatch: NodeJS.Timeout | null = null
-export const refreshHooks = () => {
+export const renewHooks = () => {
   integration.atStart()
   if (interruptWatch === null) {
     interruptWatch = setInterval(syncInterruptHook, INTERRUPT_CHECK_MS)

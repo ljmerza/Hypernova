@@ -17,7 +17,7 @@ for (const d of [process.env.HYPERNOVA_SUPPORT, process.env.HOME]) mkdirSync(d, 
 const dir = join(process.env.CLAUDE_CONFIG_DIR, 'projects', 'a-project')
 mkdirSync(dir, { recursive: true })
 
-function transcript(id: string, daysAgo: number, extra: object = {}, folder = dir): string {
+function seedLog(id: string, daysAgo: number, extra: object = {}, folder = dir): string {
   const p = join(folder, `${id}.jsonl`)
   writeFileSync(p, JSON.stringify({ parentUuid: null, type: 'user', cwd: scratch, sessionId: id, entrypoint: 'cli', timestamp: new Date().toISOString(), message: { role: 'user', content: `Words of ${id}` }, ...extra }) + '\n')
   const t = new Date(Date.now() - daysAgo * 24 * 3600_000)
@@ -30,11 +30,11 @@ function transcript(id: string, daysAgo: number, extra: object = {}, folder = di
 const AT = Date.now() - 3600_000
 const FILE = join(process.env.HYPERNOVA_SUPPORT, 'deleted-sessions.json')
 writeFileSync(FILE, JSON.stringify({ 'gone-recent': { at: AT, pid: 123 }, 'gone-old': { at: AT, pid: null }, 'gone-print': { at: AT, pid: null }, 'gone-no-transcript': { at: AT, pid: null } }))
-transcript('gone-recent', 1)
-transcript('gone-old', 90)
-transcript('gone-print', 90, { entrypoint: 'sdk-cli' })
-transcript('kept-old', 90)
-transcript('rewound-old', 90)
+seedLog('gone-recent', 1)
+seedLog('gone-old', 90)
+seedLog('gone-print', 90, { entrypoint: 'sdk-cli' })
+seedLog('kept-old', 90)
+seedLog('rewound-old', 90)
 writeFileSync(join(process.env.HYPERNOVA_SUPPORT, 'rewound.json'), JSON.stringify({ 'rewound-old': { to: 'kept-old', at: AT, pid: null } }))
 
 const hub = await import('../src/hub.ts')
@@ -44,16 +44,16 @@ const { continuedIn, offeredByResume, offeredFromText } = await import('../src/r
 test('sessions deleted before the upgrade show in History, each ended and titled, and the file is left as it was', async () => {
   const before = readFileSync(FILE, 'utf8')
   hub.discover()
-  assert.equal(hub.getSession('gone-recent')?.condition, 'over', 'from the start’s look')
+  assert.equal(hub.getChat('gone-recent')?.condition, 'over', 'from the start’s look')
   await hub.discoverOlder()
   for (const id of ['gone-recent', 'gone-old', 'gone-print']) {
-    assert.equal(hub.getSession(id)?.condition, 'over', id)
-    assert.equal(hub.getSession(id)?.heading, `Words of ${id}`)
-    assert.equal(hub.view(hub.getSession(id)!).closedBy, null, 'not kept on Home as one a restart cut short')
+    assert.equal(hub.getChat(id)?.condition, 'over', id)
+    assert.equal(hub.getChat(id)?.heading, `Words of ${id}`)
+    assert.equal(hub.view(hub.getChat(id)!).closedBy, null, 'not kept on Home as one a restart cut short')
   }
-  assert.equal(hub.getSession('gone-no-transcript'), undefined, 'nothing to show of one with no transcript')
-  assert.equal(hub.getSession('kept-old')?.condition, 'over', 'what /resume would offer, from long ago')
-  assert.equal(hub.getSession('rewound-old'), undefined, 'a transcript a rewind replaced stays hidden')
+  assert.equal(hub.getChat('gone-no-transcript'), undefined, 'nothing to show of one with no transcript')
+  assert.equal(hub.getChat('kept-old')?.condition, 'over', 'what /resume would offer, from long ago')
+  assert.equal(hub.getChat('rewound-old'), undefined, 'a transcript a rewind replaced stays hidden')
   assert.equal(readFileSync(FILE, 'utf8'), before, 'an upgrade alone changes nothing in it')
 })
 
@@ -63,10 +63,10 @@ test('resuming takes its line out; the others’ stay', () => {
   const left = JSON.parse(readFileSync(FILE, 'utf8'))
   assert.deepEqual(Object.keys(left).sort(), ['gone-no-transcript', 'gone-print', 'gone-recent'])
   assert.deepEqual(left['gone-recent'], { at: AT, pid: 123 })
-  hub.upsertSession('gone-old', { condition: 'resting' })
-  assert.equal(hub.getSession('gone-old')?.condition, 'resting', 'runs like any other')
-  hub.upsertSession('gone-recent', { condition: 'resting' })
-  assert.equal(hub.getSession('gone-recent')?.condition, 'over', 'one still removed doesn’t')
+  hub.upsertChat('gone-old', { condition: 'resting' })
+  assert.equal(hub.getChat('gone-old')?.condition, 'resting', 'runs like any other')
+  hub.upsertChat('gone-recent', { condition: 'resting' })
+  assert.equal(hub.getChat('gone-recent')?.condition, 'over', 'one still removed doesn’t')
 })
 
 test('what /resume offers, and what it passes over, as Claude Code 2.1.316 decides', () => {
@@ -88,14 +88,14 @@ test('a transcript with no message, and one that went on in another session, are
   writeFileSync(titled, '{"type":"custom-title","customTitle":"x","sessionId":"just-a-title"}\n')
   assert.equal(offeredByResume(titled), false)
   assert.equal(offeredByResume(join(dir, 'not-there.jsonl')), false)
-  const moved = transcript('moved-on', 2)
+  const moved = seedLog('moved-on', 2)
   writeFileSync(moved, readFileSync(moved, 'utf8') + JSON.stringify({ type: 'continued-in', sessionId: 'moved-on', continuedInSessionId: 'moved-to' }) + '\n')
   assert.equal(continuedIn(readFileSync(moved, 'utf8')), 'moved-to')
   assert.equal(offeredByResume(moved), true, 'where it went has no transcript: it’s still the conversation')
-  transcript('moved-to', 2)
+  seedLog('moved-to', 2)
   assert.equal(offeredByResume(moved), false)
   // Something said after that move: this one is the conversation again.
-  const later = transcript('moved-back', 2)
+  const later = seedLog('moved-back', 2)
   writeFileSync(later, readFileSync(later, 'utf8') + JSON.stringify({ type: 'continued-in', sessionId: 'moved-back', continuedInSessionId: 'moved-to' }) + '\n' + JSON.stringify({ type: 'assistant', message: { stop_reason: 'end_turn' } }) + '\n')
   assert.equal(offeredByResume(later), true)
 })

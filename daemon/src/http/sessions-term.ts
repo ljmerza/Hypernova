@@ -1,6 +1,6 @@
 // A session's terminal actions (events, interrupt, terminal, open, menu, mode), its menu (rename, stop,
 // respawn, restart, remove from home) and restarting every outdated job.
-import { answer, type Call } from './kit.ts'
+import { answer, type Exchange } from './kit.ts'
 import type { SessionRec, SessionsHost } from './sessions.ts'
 import { asText, noSession, noTerminal, obj, refuse, sameShowing, unsupported, W } from './sessions-words.ts'
 
@@ -25,7 +25,7 @@ async function terminalFor(host: SessionsHost, rec: SessionRec, action: TermActi
   return { term: own, jobUnopened: false }
 }
 
-export async function termAction(host: SessionsHost, call: Call, id: string, action: TermAction): Promise<void> {
+export async function termAction(host: SessionsHost, call: Exchange, id: string, action: TermAction): Promise<void> {
   const rec = host.getSession(id)
   if (!rec) throw noSession()
   const codex = host.isCodex(id)
@@ -78,7 +78,7 @@ export function openAnswer(r: unknown): unknown {
   return out
 }
 
-async function events(host: SessionsHost, call: Call, id: string, codex: boolean): Promise<void> {
+async function events(host: SessionsHost, call: Exchange, id: string, codex: boolean): Promise<void> {
   if (codex) await host.ensureCodexHistory(id)
   const rec = host.getSession(id)
   if (!rec) throw noSession()
@@ -100,7 +100,7 @@ async function events(host: SessionsHost, call: Call, id: string, codex: boolean
   answer(call.res, 200, { posts: list })
 }
 
-async function menu(host: SessionsHost, call: Call, id: string, term: string | null): Promise<void> {
+async function menu(host: SessionsHost, call: Exchange, id: string, term: string | null): Promise<void> {
   if (!term) throw noTerminal()
   const body = obj(await call.body())
   // The wire's `shift` and `page` (the `menu body` rows); the pick handed to `answerMenu` keeps `move`/`step`.
@@ -132,7 +132,7 @@ async function menu(host: SessionsHost, call: Call, id: string, term: string | n
   answer(call.res, 200, { success: true })
 }
 
-async function codexMode(host: SessionsHost, call: Call, id: string): Promise<void> {
+async function codexMode(host: SessionsHost, call: Exchange, id: string): Promise<void> {
   const body = obj(await call.body())
   const mode = body.askMode
   if (!host.isCodexMode(mode)) throw refuse(400, 'ask_mode_wrong', W.badCodexMode)
@@ -140,7 +140,7 @@ async function codexMode(host: SessionsHost, call: Call, id: string): Promise<vo
   answer(call.res, 200, { chat: host.sessionView(id), takesEffect: applies })
 }
 
-async function claudeMode(host: SessionsHost, call: Call, rec: SessionRec, term: string | null, jobUnopened: boolean): Promise<void> {
+async function claudeMode(host: SessionsHost, call: Exchange, rec: SessionRec, term: string | null, jobUnopened: boolean): Promise<void> {
   const id = rec.ref
   const body = obj(await call.body())
   const mode = body.askMode == null ? 'default' : asText(body.askMode)
@@ -179,7 +179,7 @@ export type MenuVerb = 'rename' | 'stop' | 'respawn' | 'restart' | 'delete'
 /** At rest, in the wire's `Session.state` words (idle → resting, ended → over, error → broke). */
 const AT_REST: ReadonlySet<string> = new Set(['resting', 'over', 'broke'])
 
-export async function sessionMenu(host: SessionsHost, call: Call, id: string, verb: MenuVerb): Promise<void> {
+export async function sessionMenu(host: SessionsHost, call: Exchange, id: string, verb: MenuVerb): Promise<void> {
   const rec = host.getSession(id)
   if (!rec) throw noSession()
   const job = host.claudeAgentsOn() ? host.agentJobOf(id) : null
@@ -231,7 +231,7 @@ export function cleanName(v: unknown): string {
   return Array.from(once).slice(0, 80).join('').trim()
 }
 
-async function rename(host: SessionsHost, call: Call, rec: SessionRec, job: string | null, codex: boolean): Promise<void> {
+async function rename(host: SessionsHost, call: Exchange, rec: SessionRec, job: string | null, codex: boolean): Promise<void> {
   const id = rec.ref
   const body = obj(await call.body())
   const name = cleanName(body.handle)
@@ -251,7 +251,7 @@ async function rename(host: SessionsHost, call: Call, rec: SessionRec, job: stri
   answer(call.res, 200, { chat: host.sessionView(id) })
 }
 
-async function removeAtRest(host: SessionsHost, call: Call, rec: SessionRec): Promise<void> {
+async function removeAtRest(host: SessionsHost, call: Exchange, rec: SessionRec): Promise<void> {
   const id = rec.ref
   const monitors = typeof rec.monitorsRunning === 'number' ? rec.monitorsRunning : 0
   if (!AT_REST.has(rec.condition) || host.backgroundRunning(id) || monitors > 0) throw refuse(409, 'mid_round', W.atWork)
@@ -268,7 +268,7 @@ async function removeAtRest(host: SessionsHost, call: Call, rec: SessionRec): Pr
 }
 
 /** POST /api/background-jobs/relaunch: every job on an older Claude Code restarted, one after another. */
-export async function respawnAll(host: SessionsHost, call: Call): Promise<void> {
+export async function respawnAll(host: SessionsHost, call: Exchange): Promise<void> {
   if (!host.claudeAgentsOn()) throw refuse(409, 'not_job_mode', W.noAgentsHere)
   const body = obj(await call.body())
   const limit = Array.isArray(body.refs) ? new Set(body.refs.filter((x: unknown): x is string => typeof x === 'string')) : null

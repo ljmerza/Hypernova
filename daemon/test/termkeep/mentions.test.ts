@@ -5,7 +5,7 @@
 import { scratch } from './env.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { launch, agentSpec, Client, until, waitGone, tmpFile, events } from './helpers.ts'
+import { launch, agentSpec, HolderPeer, until, waitGone, tmpFile, events } from './helpers.ts'
 
 void scratch
 
@@ -22,7 +22,7 @@ const cases: [string, string, string][] = [
 test('a prompt ending in a mention, quoted or not, reaches the terminal with a space before the Enter', async () => {
   const ev = tmpFile('ev')
   const k = await launch(agentSpec('box', { events: ev }))
-  const c = await Client.open(k.id, { role: 'phone', cols: 100, rows: 30, snapshot: true })
+  const c = await HolderPeer.open(k.id, { role: 'phone', cols: 100, rows: 30, snapshot: true })
   try {
     await until(async () => /shift\+tab to cycle/.test(await c.screen()), 5000, 'the box drawn')
     for (const [, text] of cases) {

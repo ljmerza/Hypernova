@@ -9,9 +9,9 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, findClaude, phoneCalls, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const scratch = scratchDir('hn-words-')
 clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
@@ -21,7 +21,7 @@ for (const d of ['home', 'zdot', 'tmp', 'claude', 'own/.claude', 'plain']) mkdir
 throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
 const { api: API } = await usePorts()
 
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   // The main loop's requests come with tools: a slow reply, so the spinner stands for a while.
@@ -37,9 +37,9 @@ writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({
 }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { scanTerms, termOf, termScreen, watchMenus } = await import('../src/terms.ts')
-const { startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const link = await import('../src/spinner-link.ts')
 const learnedFile = join(process.env.HYPERNOVA_SUPPORT!, 'spinner-words.json')
@@ -87,10 +87,10 @@ async function start(cwd: string, prompt: string): Promise<string> {
 }
 
 test('real Claude Code: the phone gets the word its spinner shows, the owner’s own from spinnerVerbs too', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 180_000 }, async () => {
-  hooks.installIntegration()
+  hooks.setupIntegration()
   settings.claudeAgents = false
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 
   // ── The project's spinnerVerbs ──
   const mine = await start(own, '[Hypernova test] the owner’s word')

@@ -24,8 +24,8 @@ process.env.CLAUDE_BIN = fakeClaude
 
 const { api: API } = await usePorts()
 
-const { startServers } = await import('../src/http.ts')
-const { addDevice } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
 const { CLIENT_LOGS_DIR, KEEP_PER_DEVICE, MAX_CLIENT_LOG, RATE_MAX, reapClientLogs, resetClientLogSlots } = await import('../src/client-logs.ts')
 const { clientLogLines, listClientLogs } = await import('../src/cli/client-logs.ts')
 const { cmdClientLogs, parseCommandLine } = await import('../src/cli/core/index.ts')
@@ -49,9 +49,9 @@ beforeEach(() => {
   rmSync(CLIENT_LOGS_DIR, { recursive: true, force: true })
 })
 
-type Reply = { status: number; json: any }
+type Got = { status: number; json: any }
 /** POST to [path]: [body] whole with its length, or (an array) in chunks with no length. */
-function send(body: Buffer | Buffer[], o: { path?: string; token?: string | null; type?: string | null; method?: string; headers?: Record<string, string> } = {}): Promise<Reply> {
+function send(body: Buffer | Buffer[], o: { path?: string; token?: string | null; type?: string | null; method?: string; headers?: Record<string, string> } = {}): Promise<Got> {
   return new Promise((resolve, reject) => {
     const headers: Record<string, string | number> = { host: `127.0.0.1:${API}`, protocol: '2', ...(o.headers ?? {}) }
     const type = o.type === undefined ? 'text/plain; charset=utf-8' : o.type

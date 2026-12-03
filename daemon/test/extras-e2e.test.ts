@@ -8,9 +8,9 @@ import { createServer as httpServer } from 'node:http'
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, findClaude, scratchDir, usePorts } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, locateClaude, scratchDir, usePorts } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const nvm = join(homedir(), '.nvm/versions/node')
 const realCodex = [process.env.HN_E2E_CODEX, ...(existsSync(nvm) ? readdirSync(nvm).map((v) => join(nvm, v, 'bin/codex')) : [])]
   .filter((p): p is string => !!p && existsSync(p))
@@ -41,8 +41,8 @@ for (const d of [process.env.HOME, CLAUDE, CODEX]) mkdirSync(d, { recursive: tru
 
 const { api: API } = await usePorts()
 
-const { startServers } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 const { folderId } = await import('../src/mcp-view.ts')
 settings.lanAccess = false
 const TOKEN = 'extras-e2e-test-device-token-0123456789abc'

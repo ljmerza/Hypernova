@@ -8,13 +8,13 @@
 // By hand: drop its line from the file and restart the daemon, and it's back in History;
 // `claude --resume <id>` in its folder brings it back as a running session.
 import { join } from 'node:path'
-import { SUPPORT, readJson, writeJson } from './util.ts'
+import { STATE_DIR, loadJson, storeJson } from './util.ts'
 
 /** [to]: the session that replaced it. [at]: when it was stopped. [pid]: its claude then, if it had one. */
 export type Replaced = { to: string; at: number; pid: number | null }
 
-const FILE = join(SUPPORT, 'rewound.json')
-let replaced = readJson<Record<string, Replaced>>(FILE, {})
+const STORE_PATH = join(STATE_DIR, 'rewound.json')
+let replaced = loadJson<Record<string, Replaced>>(STORE_PATH, {})
 if (!replaced || typeof replaced !== 'object' || Array.isArray(replaced)) replaced = {}
 
 /** Session [id] was replaced by a rewind (a session's id comes from outside: own keys only). */
@@ -23,14 +23,14 @@ export const replacedOf = (id: string): Replaced | null => (Object.hasOwn(replac
 /** Session [id] was replaced by session [to]; [pid] is the claude that was stopped, on its way out. */
 export function setReplaced(id: string, to: string, pid: number | null, at = Date.now()): void {
   replaced[id] = { to, at, pid }
-  writeJson(FILE, replaced)
+  storeJson(STORE_PATH, replaced)
 }
 
 /** A claude resumed it, or someone wrote to it: an ordinary session again. */
 export function bringBack(id: string): void {
   if (!Object.hasOwn(replaced, id)) return
   delete replaced[id]
-  writeJson(FILE, replaced)
+  storeJson(STORE_PATH, replaced)
 }
 
 /** The session [id] is now: itself, or what replaced it, however many rewinds ago. */

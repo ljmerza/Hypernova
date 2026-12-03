@@ -22,15 +22,15 @@ test('a command found to be a skill is resent once as a skill, and not again on 
   const cmd = t.custom(`/${name}`, words, { promptSource: 'typed' })
   t.write(cmd)
 
-  const rec = hub.upsertSession(id, { workFolder: cwd, transcriptPath: t.path, condition: 'busy', startedIn: 'tty', recentTime: Date.now() })
-  hub.ensureParsed(rec)
+  const rec = hub.upsertChat(id, { workFolder: cwd, transcriptPath: t.path, condition: 'busy', startedIn: 'tty', recentTime: Date.now() })
+  hub.readerFor(rec)
 
-  const feed = listen(hub.addClient)
+  const feed = listen(hub.joinClient)
   try {
     const until = waiter({ ms: 2000, every: 25, detail: () => `messages so far: ${JSON.stringify(feed.got).slice(0, 1500)}` })
 
     t.append(t.skillBase(cmd.uuid, join(world.home, '.claude', 'skills', name), '# Tidy hive docs\nKeep pages short.'))
-    hub.pollTranscripts()
+    hub.scanTranscripts()
     await until('an event message for the command line', () => eventMsgs(feed.got, id).some((m) => m.post?.ref === cmd.uuid))
     await settle()
 
@@ -39,7 +39,7 @@ test('a command found to be a skill is resent once as a skill, and not again on 
     assert.deepEqual(resent[0].post.slashCall, { handle: `/${name}`, arguments: words, category: 'ability' }, 'the resent event marks the command a skill')
 
     const before = feed.got.length
-    hub.pollTranscripts()
+    hub.scanTranscripts()
     await settle()
     assert.deepEqual(eventMsgs(feed.since(before), id), [], 'a poll with nothing appended sends no event for the session')
   } finally {

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
 import { makeHost, type TestHost } from './host.ts'
-import { ProviderError } from '../../src/store/core.ts'
+import { BackendError } from '../../src/store/core.ts'
 
 export function setup(t: TestContext, opts: { machine?: string; programming?: boolean } = {}): TestHost {
   const h = makeHost(opts)
@@ -29,7 +29,7 @@ export function refuses(f: () => unknown, status: number, code: string, message:
   } catch (err) {
     caught = err
   }
-  assert.ok(caught instanceof ProviderError, `expected a ProviderError ${code}, got ${caught === null ? 'no error' : String((caught as Error).name)}`)
+  assert.ok(caught instanceof BackendError, `expected a ProviderError ${code}, got ${caught === null ? 'no error' : String((caught as Error).name)}`)
   assert.equal(caught.status, status)
   assert.equal(caught.code, code)
   assert.equal(caught.message, message)

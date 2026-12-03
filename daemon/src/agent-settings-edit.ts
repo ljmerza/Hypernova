@@ -18,17 +18,17 @@ import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { agentSettings, CLAUDE_SHOWN, CODEX_SHOWN, codexHome, modelIdFits, shown, type AgentSettingsReply, type ShownValue } from './agent-settings.ts'
 import { LIST_WORDS, maskedRule, RULE_LISTS, type RuleList } from './rule-text.ts'
-import { OTHER, scanToml, type TomlStatement, type TomlValue } from './toml-reader.ts'
-import { CLAUDE_DIR, log, SUPPORT } from './util.ts'
+import { ELSEWHERE, scanToml, type TomlStatement, type TomlValue } from './toml-reader.ts'
+import { CLAUDE_DIR, log, STATE_DIR } from './util.ts'
 
-export type Agent = 'claude' | 'codex'
+export type EngineKind = 'claude' | 'codex'
 export type Value = string | boolean
 
 /**
  * What can be set. [of]: the accepted values, tightest first; 'models': the agent's own list (Codex's from Codex,
  * Claude Code's as its `/model` picker lists them), or nothing at all without one. [clears]: null takes the key out.
  */
-type Rule = { agent: Agent; key: string; of: readonly Value[] | 'models'; clears?: true }
+type Rule = { agent: EngineKind; key: string; of: readonly Value[] | 'models'; clears?: true }
 
 export const EDITABLE: readonly Rule[] = [
   // Its default model: one of its own picker's values, or none, so Claude Code chooses.
@@ -56,7 +56,7 @@ export function effortModel(key: string): string | null {
   return m && !Object.hasOwn(Object.prototype, m) ? m : null
 }
 /** [key]'s rule: the fixed list, or a model's effort, where nothing at all (null) is a value too. */
-function ruleOf(agent: Agent, key: string): Rule | undefined {
+function ruleOf(agent: EngineKind, key: string): Rule | undefined {
   if (agent === 'claude' && effortModel(key)) return { agent, key, of: EFFORT_LEVELS }
   return EDITABLE.find((r) => r.agent === agent && r.key === key)
 }
@@ -99,17 +99,17 @@ const changed = () => new EditRefused(409, 'file_changed', 'That file changed on
 const shape = () => new EditRefused(409, 'unsupported_shape', 'That setting is written in a way this can’t safely edit. Change it on the server.')
 const malformed = () => new EditRefused(409, 'file_malformed', 'That file isn’t valid, so nothing was written. Fix it on the server.')
 const failed = () => new EditRefused(500, 'write_failed', 'That couldn’t be written. Nothing changed.')
-export const modelsUnavailable = (agent: Agent) => new EditRefused(409, 'models_unavailable', `${agent === 'claude' ? 'Claude Code' : 'Codex'}’s models aren’t known right now, so this can’t be changed.`)
+export const modelsUnavailable = (agent: EngineKind) => new EditRefused(409, 'models_unavailable', `${agent === 'claude' ? 'Claude Code' : 'Codex'}’s models aren’t known right now, so this can’t be changed.`)
 
 // ── Reading, without following a link ────────────────────────────────────
 
 /** A settings file past this isn't read (agent-settings.ts). */
 const FILE_MAX = 4 * 1024 * 1024
-const FILES: Record<Agent, string> = { claude: 'settings.json', codex: 'config.toml' }
-export const fileOf = (agent: Agent, dirs: Dirs) => join(agent === 'claude' ? (dirs.claude ?? CLAUDE_DIR) : (dirs.codex ?? codexHome()), FILES[agent])
+const FILES: Record<EngineKind, string> = { claude: 'settings.json', codex: 'config.toml' }
+export const fileOf = (agent: EngineKind, dirs: Dirs) => join(agent === 'claude' ? (dirs.claude ?? CLAUDE_DIR) : (dirs.codex ?? codexHome()), FILES[agent])
 export type Dirs = { claude?: string; codex?: string; claudeConfig?: string }
 
-export const sha256 = (b: Buffer | string) => createHash('sha256').update(b).digest('hex')
+export const contentHash = (b: Buffer | string) => createHash('sha256').update(b).digest('hex')
 
 type Current = { bytes: Buffer; hash: string; stat: Stats } | null
 
@@ -136,7 +136,7 @@ export function readCurrent(file: string): Current {
     const stat = fstatSync(fd)
     if (!stat.isFile() || stat.size > FILE_MAX) throw new Error('not a file')
     const bytes = readFileSync(fd)
-    return { bytes, hash: sha256(bytes), stat }
+    return { bytes, hash: contentHash(bytes), stat }
   } catch {
     throw new EditRefused(409, 'file_unreadable', 'That file can’t be read on the server. Nothing was written.')
   } finally {
@@ -152,7 +152,7 @@ export function textOf(bytes: Buffer): string | null {
 
 export const isTable = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
-export function parseJson(text: string): Record<string, unknown> | null {
+export function objectFromText(text: string): Record<string, unknown> | null {
   try {
     const doc = JSON.parse(text)
     return isTable(doc) ? doc : null
@@ -171,11 +171,11 @@ export function parseToml(text: string): TomlStatement[] | null {
 }
 
 /** A key's value in the file, by the same rules as what the phone is shown: a word that isn't known never reaches a log or a reply. */
-function currentValue(agent: Agent, text: string, key: string): ShownValue {
+function currentValue(agent: EngineKind, text: string, key: string): ShownValue {
   if (agent === 'claude') {
     const model = effortModel(key)
     const rule: Parameters<typeof shown>[0] = model ? { key, kind: 'word', of: EFFORT_LEVELS } : CLAUDE_SHOWN.find((r) => r.key === key)!
-    let at: unknown = parseJson(text) ?? {}
+    let at: unknown = objectFromText(text) ?? {}
     let found = true
     for (const part of model ? ['modelSettings', model, 'effortLevel'] : key.split('.')) {
       found = isTable(at) && Object.hasOwn(at, part)
@@ -191,13 +191,13 @@ function currentValue(agent: Agent, text: string, key: string): ShownValue {
     if (s.kind === 'table' ? s.path[0] === key : (s.table[0] ?? s.key[0]) === key) found = true
     if (s.kind === 'key' && !s.table.length && s.key.length === 1 && s.key[0] === key) value = s.value
   }
-  return shown(rule, found, value === OTHER ? undefined : value)
+  return shown(rule, found, value === ELSEWHERE ? undefined : value)
 }
 
 // ── The edits: the bytes of one value, and nothing else ──────────────────
 
 const JSON_SPACE = ' \t\n\r'
-const skipSpace = (t: string, i: number) => {
+const skipBlanks = (t: string, i: number) => {
   while (i < t.length && JSON_SPACE.includes(t[i]!)) i++
   return i
 }
@@ -235,17 +235,17 @@ type Member = { name: string; keyFrom: number; keyTo: number; valueFrom: number;
 /** The members of the object opening at [open], in text the caller has already had JSON.parse accept. */
 function membersOf(t: string, open: number): { members: Member[]; close: number } {
   const members: Member[] = []
-  let i = skipSpace(t, open + 1)
+  let i = skipBlanks(t, open + 1)
   if (t[i] === '}') return { members, close: i }
   for (;;) {
     const keyFrom = i
     const keyTo = stringEnd(t, i)
-    const valueFrom = skipSpace(t, skipSpace(t, keyTo) + 1)
+    const valueFrom = skipBlanks(t, skipBlanks(t, keyTo) + 1)
     const to = valueEnd(t, valueFrom)
     members.push({ name: JSON.parse(t.slice(keyFrom, keyTo)) as string, keyFrom, keyTo, valueFrom, valueTo: to })
-    i = skipSpace(t, to)
+    i = skipBlanks(t, to)
     if (t[i] === '}') return { members, close: i }
-    i = skipSpace(t, i + 1)
+    i = skipBlanks(t, i + 1)
   }
 }
 /** The space before a member's key: what the next one on that level is given too. */
@@ -258,13 +258,13 @@ const indentOf = (lead: string) => lead.slice(lead.lastIndexOf('\n') + 1)
 /** For a walk of a whole file: agent-raw.ts. */
 export const jsonMembers = (t: string, open: number) => membersOf(t, open).members
 export const jsonValueEnd = valueEnd
-export const skipJsonSpace = skipSpace
+export const skipJsonSpace = skipBlanks
 const splice = (t: string, from: number, to: number, text: string) => t.slice(0, from) + text + t.slice(to)
 
 /** [t] with [path] (one or two keys) set to [value]. A duplicate key's last one is the one JSON.parse takes, so that's the one. */
 export function jsonEdit(t: string, path: readonly string[], value: Value): string {
   const v = JSON.stringify(value)
-  const before = parseJson(t)
+  const before = objectFromText(t)
   if (!before) throw malformed()
 
   const eol = t.includes('\r\n') ? '\r\n' : '\n'
@@ -285,7 +285,7 @@ export function jsonEdit(t: string, path: readonly string[], value: Value): stri
     return splice(t, open + 1, close, `${lead}${member}${aboveLead.includes('\n') ? aboveLead : ''}`)
   }
 
-  const root = skipSpace(t, 0)
+  const root = skipBlanks(t, 0)
   const top = membersOf(t, root).members
   const first = top.filter((m) => m.name === path[0]).at(-1)
   let next: string
@@ -311,7 +311,7 @@ export function jsonEdit(t: string, path: readonly string[], value: Value): stri
   const want = structuredClone(before)
   if (path.length === 1) want[path[0]!] = value
   else want[path[0]!] = { ...(want[path[0]!] as Record<string, unknown> | undefined), [path[1]!]: value }
-  if (!isDeepStrictEqual(parseJson(next), want)) throw shape()
+  if (!isDeepStrictEqual(objectFromText(next), want)) throw shape()
   return next
 }
 
@@ -331,10 +331,10 @@ function layout(v: unknown, unit: string, at: string, eol: string, inline: boole
 
 /** [jsonEditPath], and with [any] it also takes an object or a list where one already stands: the whole of that one value's bytes. */
 export function jsonEditAny(t: string, path: readonly string[], value: unknown, any = true): string {
-  const before = parseJson(t)
+  const before = objectFromText(t)
   if (!before) throw malformed()
   const eol = t.includes('\r\n') ? '\r\n' : '\n'
-  const root = skipSpace(t, 0)
+  const root = skipBlanks(t, 0)
   const top = membersOf(t, root).members
   const unit = (top[0] && indentOf(leadOf(t, top[0].keyFrom))) || '  '
   // Down through what's there. levels[i]: the object holding path[i].
@@ -394,7 +394,7 @@ export function jsonEditAny(t: string, path: readonly string[], value: unknown, 
     delete holders.at(-1)![path.at(-1)!]
     for (let i = holders.length - 1; i > 0 && !Object.keys(holders[i]!).length; i--) delete holders[i - 1]![path[i - 1]!]
   } else holders.at(-1)![path.at(-1)!] = value
-  if (!isDeepStrictEqual(parseJson(next), want)) throw shape()
+  if (!isDeepStrictEqual(objectFromText(next), want)) throw shape()
   return next
 }
 
@@ -426,7 +426,7 @@ export function tomlEdit(t: string, key: string, value: string | boolean | numbe
   if (target) {
     const bytes = t.slice(target.valueFrom, target.valueTo)
     // A number the reader hands back as OTHER may become another number; nothing else of OTHER's moves.
-    if ((target.value === OTHER && !(typeof value === 'number' && TOML_NUMBER.test(bytes))) || bytes.includes('\n')) throw shape()
+    if ((target.value === ELSEWHERE && !(typeof value === 'number' && TOML_NUMBER.test(bytes))) || bytes.includes('\n')) throw shape()
     next = splice(t, target.valueFrom, target.valueTo, quoted)
   } else {
     const eol = t.includes('\r\n') ? '\r\n' : '\n'
@@ -448,7 +448,7 @@ export function tomlEdit(t: string, key: string, value: string | boolean | numbe
     throw shape()
   }
   if (!isDeepStrictEqual(after.filter((e) => !isTarget(e)), entries(t).filter((e) => !isTarget(e)))) throw shape()
-  if (!after.some((e) => isTarget(e) && e[1] === (typeof value === 'number' ? OTHER : value))) throw shape()
+  if (!after.some((e) => isTarget(e) && e[1] === (typeof value === 'number' ? ELSEWHERE : value))) throw shape()
   return next
 }
 
@@ -465,7 +465,7 @@ export function tomlRemove(t: string, key: string): string {
   if (!target) return t
   if (lines.length !== 1 || target.key.length !== 1) throw shape()
   const bytes = t.slice(target.valueFrom, target.valueTo)
-  if (bytes.includes('\n') || (target.value === OTHER && !TOML_NUMBER.test(bytes))) throw shape()
+  if (bytes.includes('\n') || (target.value === ELSEWHERE && !TOML_NUMBER.test(bytes))) throw shape()
   const next = splice(t, t.lastIndexOf('\n', target.valueFrom) + 1, target.lineEnd, '')
   const others = (text: string) => {
     const out: [string[], TomlValue | undefined][] = []
@@ -492,9 +492,9 @@ export type ListChange = { op: 'add'; text: string } | { op: 'replace'; index: n
  * and what comes out is compared. A list that isn't there is made. Anything else where a list belongs is `unsupported_shape`.
  */
 export function jsonListEdit(t: string, path: readonly string[], change: ListChange): string {
-  const before = parseJson(t)
+  const before = objectFromText(t)
   if (!before) throw malformed()
-  let open = skipSpace(t, 0)
+  let open = skipBlanks(t, 0)
   let member: Member | undefined
   for (const [i, name] of path.entries()) {
     member = membersOf(t, open).members.filter((x) => x.name === name).at(-1)
@@ -511,12 +511,12 @@ export function jsonListEdit(t: string, path: readonly string[], change: ListCha
   } else {
     if (t[member.valueFrom] !== '[') throw shape()
     const items: { from: number; to: number }[] = []
-    let i = skipSpace(t, member.valueFrom + 1)
+    let i = skipBlanks(t, member.valueFrom + 1)
     while (t[i] !== ']') {
       const to = valueEnd(t, i)
       items.push({ from: i, to })
-      i = skipSpace(t, to)
-      if (t[i] === ',') i = skipSpace(t, i + 1)
+      i = skipBlanks(t, to)
+      if (t[i] === ',') i = skipBlanks(t, i + 1)
     }
     const close = i
     if (change.op === 'add') {
@@ -549,12 +549,12 @@ export function jsonListEdit(t: string, path: readonly string[], change: ListCha
   else if (change.op === 'replace') list[change.index] = change.text
   else list.splice(change.index, 1)
   holder[leaf] = list
-  if (!isDeepStrictEqual(parseJson(next), want)) throw shape()
+  if (!isDeepStrictEqual(objectFromText(next), want)) throw shape()
   return next
 }
 
 /** The file's next text with [key] at [value]; [text] null: a file to create, with that one key. */
-function edited(agent: Agent, text: string | null, key: string, value: Value | null): string {
+function edited(agent: EngineKind, text: string | null, key: string, value: Value | null): string {
   const model = agent === 'claude' ? effortModel(key) : null
   if (model) return jsonEditPath(text ?? '{}\n', ['modelSettings', model, 'effortLevel'], value)
   if (value === null) {
@@ -570,11 +570,11 @@ function edited(agent: Agent, text: string | null, key: string, value: Value | n
 
 /** Backups kept per agent. Each is a whole settings file, so not many, and only here: never next to it. */
 export const BACKUPS_KEPT = 20
-export const backupDir = () => join(SUPPORT, 'settings-backups')
-const lastFile = (agent: Agent) => join(backupDir(), `last-${agent}.json`)
+export const backupDir = () => join(STATE_DIR, 'settings-backups')
+const lastFile = (agent: EngineKind) => join(backupDir(), `last-${agent}.json`)
 
 /** A backup of [bytes], mode 0600, in a folder of mode 0700. Its name: `<agent>-<timestamp>`, the next free one. */
-export function writeBackup(agent: Agent, bytes: Buffer): string {
+export function writeBackup(agent: EngineKind, bytes: Buffer): string {
   mkdirSync(backupDir(), { recursive: true, mode: 0o700 })
   for (let at = Date.now(); ; at++) {
     const name = `${agent}-${at}`
@@ -587,7 +587,7 @@ export function writeBackup(agent: Agent, bytes: Buffer): string {
   }
 }
 
-export function pruneBackups(agent: Agent): void {
+export function pruneBackups(agent: EngineKind): void {
   const mine = new RegExp(`^${agent}-(\\d+)$`)
   const all = readdirSync(backupDir())
     .map((n) => ({ n, at: Number(mine.exec(n)?.[1] ?? NaN) }))
@@ -642,7 +642,7 @@ const inLog = (v: ShownValue) => (v.condition === 'applied' ? String(v.setTo) : 
 export const RULES_KEY = 'permissions.rules'
 
 /** What the last change wrote, for Undo. Its values have been checked, as the phone's are. */
-export type Last = { wrote: string; backup: string | null; key: string; before: ShownValue; after: Value | null; form?: true }
+export type PriorWrite = { wrote: string; backup: string | null; key: string; before: ShownValue; after: Value | null; form?: true }
 
 /**
  * A value as last-<agent>.json keeps it: today's keys and words (`key`, `state` set/unset/unrecognised,
@@ -657,17 +657,17 @@ function fromStored(v: Record<string, unknown>): ShownValue | null {
   return v.state === 'unset' ? { field: v.key, condition: 'unset' } : { field: v.key, condition: 'unrecognised' }
 }
 
-export function readLast(agent: Agent): Last | null {
+export function readLast(agent: EngineKind): PriorWrite | null {
   try {
     const l = JSON.parse(readFileSync(lastFile(agent), 'utf8'))
     if (!(isTable(l) && typeof l.wrote === 'string' && typeof l.key === 'string' && (l.backup === null || typeof l.backup === 'string') && isTable(l.before))) return null
     const before = fromStored(l.before)
-    return before ? ({ ...l, before } as unknown as Last) : null
+    return before ? ({ ...l, before } as unknown as PriorWrite) : null
   } catch {
     return null
   }
 }
-function saveLast(agent: Agent, last: Last): void {
+function saveLast(agent: EngineKind, last: PriorWrite): void {
   const file = lastFile(agent)
   const tmp = `${file}.${randomBytes(6).toString('hex')}`
   writeFileSync(tmp, JSON.stringify({ ...last, before: toStored(last.before) }), { mode: 0o600 })
@@ -690,7 +690,7 @@ function restorable(rule: Rule, before: ShownValue): boolean {
 /** What Undo would do, as a phone sees it: the setting ([field]), what it goes back to ([toward]). */
 export type UndoOffer = { field: string; toward: Value | null; loosens: boolean }
 
-function undoOffer(agent: Agent, hash: string | null): UndoOffer | null {
+function undoOffer(agent: EngineKind, hash: string | null): UndoOffer | null {
   if (hash === null) return null
   const last = readLast(agent)
   if (!last || last.wrote !== hash) return null
@@ -737,7 +737,7 @@ export function rulesUndo(hash: string | null, dirs: Dirs = {}): { needsConfirm:
 // ── The routes ───────────────────────────────────────────────────────────
 
 /** An agent's models, as the daemon knows them: Codex's (`GET /api/codex-engine/llms`), Claude Code's `/model` list (models.ts). Null: no list right now. */
-export type ModelList = { value: string; name: string }[] | null
+export type LlmList = { value: string; name: string }[] | null
 
 /** One of Claude Code's models, for its effort rows. */
 export type EffortModel = { model: string; name: string }
@@ -756,7 +756,7 @@ export type EditFields = { digest: string | null; editable: Editable[]; undo: Un
  * list, and for any other the file already has a level for. Each can be set to a word or taken out.
  */
 function effortRows(text: string | null, models: readonly EffortModel[]): EffortRows {
-  const saved = text === null ? {} : parseJson(text)?.modelSettings
+  const saved = text === null ? {} : objectFromText(text)?.modelSettings
   const keys = isTable(saved) ? Object.keys(saved).filter((m) => effortModel(`modelSettings.${m}.effortLevel`) && isTable(saved[m]) && Object.hasOwn(saved[m] as object, 'effortLevel')) : []
   const named = new Map(models.filter((m) => effortModel(`modelSettings.${m.model}.effortLevel`)).map((m) => [m.model, m.name]))
   for (const m of keys) if (!named.has(m)) named.set(m, m)
@@ -775,7 +775,7 @@ function effortRows(text: string | null, models: readonly EffortModel[]): Effort
   return { fields: rows, choices: [...EFFORT_LEVELS.map((value) => ({ setTo: value, loosens: false })), { setTo: null, loosens: false }] }
 }
 
-export function fieldsOf(agent: Agent, dirs: Dirs, models: ModelList): EditFields {
+export function fieldsOf(agent: EngineKind, dirs: Dirs, models: LlmList): EditFields {
   const file = fileOf(agent, dirs)
   const none = (hash: string | null, whyNot: WhyNot): EditFields => ({ digest: hash, editable: [], undo: null, whyNot })
   let cur: Current
@@ -788,7 +788,7 @@ export function fieldsOf(agent: Agent, dirs: Dirs, models: ModelList): EditField
   if (!cur && !existsSync(dirname(file))) return none(null, 'directory_absent')
   const hash = cur?.hash ?? null
   const text = cur ? textOf(cur.bytes) : null
-  if (cur && (text === null || !(agent === 'claude' ? parseJson(text) : parseToml(text)))) return none(hash, null)
+  if (cur && (text === null || !(agent === 'claude' ? objectFromText(text) : parseToml(text)))) return none(hash, null)
   try {
     accessSync(cur ? file : dirname(file), constants.W_OK)
     if (cur) accessSync(dirname(file), constants.W_OK)
@@ -821,7 +821,7 @@ export type EditableReply = { reach: 'user'; claude: AgentSettingsReply['claude'
  * file changes between the two, the phone's `expected` is older than what it saw and gets a 409,
  * never a write over something it didn't see.
  */
-export async function settingsReply(models: ModelList, dirs: Dirs = {}, effortModels: readonly EffortModel[] = [], claudeModels: ModelList = null): Promise<EditableReply> {
+export async function settingsReply(models: LlmList, dirs: Dirs = {}, effortModels: readonly EffortModel[] = [], claudeModels: LlmList = null): Promise<EditableReply> {
   const claude = fieldsOf('claude', dirs, claudeModels)
   const codex = fieldsOf('codex', dirs, models)
   const view = await agentSettings(dirs)
@@ -838,19 +838,19 @@ export async function settingsReply(models: ModelList, dirs: Dirs = {}, effortMo
 }
 
 /** A change's answer, in the wire's names. */
-export type Change = { success: true; engine: Agent; field: string; setTo: Value | null; altered: boolean; digest: string; loosened: boolean; undo: UndoOffer | null }
+export type Change = { success: true; engine: EngineKind; field: string; setTo: Value | null; altered: boolean; digest: string; loosened: boolean; undo: UndoOffer | null }
 
 /**
  * The file as it stands for an edit, or the refusal: the hash a client read, then what a rename would
  * otherwise walk over. The list's route and the form's take the same checks.
  */
-export function openForEdit(agent: Agent, file: string, expected: string | null): { cur: Current; text: string | null } {
+export function openForEdit(agent: EngineKind, file: string, expected: string | null): { cur: Current; text: string | null } {
   const cur = readCurrent(file)
   if ((cur?.hash ?? null) !== expected) throw changed()
   if (!cur && !existsSync(dirname(file))) throw new EditRefused(409, 'folder_missing', 'The agent’s settings folder isn’t there on the server.')
   const text = cur ? textOf(cur.bytes) : null
   if (cur && text === null) throw shape()
-  if (text !== null && !(agent === 'claude' ? parseJson(text) : parseToml(text))) throw malformed()
+  if (text !== null && !(agent === 'claude' ? objectFromText(text) : parseToml(text))) throw malformed()
   // A rename would replace a read-only file without a word: whoever made it so meant it.
   if (cur) {
     try {
@@ -866,8 +866,8 @@ export function openForEdit(agent: Agent, file: string, expected: string | null)
  * The one write: [next] into [file], the old bytes backed up first, the hash looked at again last thing, and what's
  * needed for Undo kept. Returns the new hash. Its callers have checked everything else, and log for themselves.
  */
-export function commitEdit(agent: Agent, file: string, cur: Current, expected: string | null, next: Buffer, last: Pick<Last, 'key' | 'before' | 'after' | 'form'>, testHooks: { beforeRename?: () => void } = {}): string {
-  const wrote = sha256(next)
+export function commitEdit(agent: EngineKind, file: string, cur: Current, expected: string | null, next: Buffer, last: Pick<PriorWrite, 'key' | 'before' | 'after' | 'form'>, testHooks: { beforeRename?: () => void } = {}): string {
+  const wrote = contentHash(next)
   let backup = null as string | null
   try {
     writeAtomic(file, next, cur?.stat ?? null, () => {
@@ -898,7 +898,7 @@ export function commitEdit(agent: Agent, file: string, cur: Current, expected: s
 }
 
 /** The checks that need no file: anything off the list stops here. */
-function checked(body: unknown): { rule: Rule; agent: Agent; key: string; value: Value | null; expected: string | null } {
+function checked(body: unknown): { rule: Rule; agent: EngineKind; key: string; value: Value | null; expected: string | null } {
   if (!isTable(body)) throw new EditRefused(400, 'malformed_request', 'Send an agent, a key, a value and what you expect the file to be.')
   const { engine: agent, field: key, setTo: value, expected } = body
   if (agent !== 'claude' && agent !== 'codex') throw new EditRefused(400, 'unknown_engine', 'That isn’t an agent with settings here.')
@@ -919,7 +919,7 @@ function checked(body: unknown): { rule: Rule; agent: Agent; key: string; value:
  * can't interleave here; another program can only be caught by [hash] looked at again last thing.
  * [testHooks]: a test's way into that last moment.
  */
-export async function changeSetting(body: unknown, models: (agent: Agent) => Promise<ModelList>, dirs: Dirs = {}, testHooks: { beforeRename?: () => void } = {}): Promise<Change> {
+export async function changeSetting(body: unknown, models: (agent: EngineKind) => Promise<LlmList>, dirs: Dirs = {}, testHooks: { beforeRename?: () => void } = {}): Promise<Change> {
   const { rule, agent, key, value, expected } = checked(body)
   // Taking a model out needs no list: the agent's own default is always there.
   if (rule.of === 'models' && value !== null) {
@@ -942,7 +942,7 @@ export async function changeSetting(body: unknown, models: (agent: Agent) => Pro
 }
 
 /** An Undo's answer, in the wire's names. */
-export type Undone = { success: true; engine: Agent; field: string; digest: string | null; loosened: boolean }
+export type Undone = { success: true; engine: EngineKind; field: string; digest: string | null; loosened: boolean }
 
 /** POST /api/engines/preferences/revert: the last change, if the file is still what it wrote. One step. */
 export function undoChange(body: unknown, dirs: Dirs = {}): Undone {
@@ -982,7 +982,7 @@ export function undoChange(body: unknown, dirs: Dirs = {}): Undone {
 }
 
 /** Puts the file back as [last] found it: its backup, or nothing if that change made the file. The new hash, null with no file. */
-export function restoreLast(agent: Agent, file: string, cur: NonNullable<Current>, last: Last): string | null {
+export function restoreLast(agent: EngineKind, file: string, cur: NonNullable<Current>, last: PriorWrite): string | null {
   let hash: string | null = null
   try {
     if (last.backup === null) {
@@ -991,7 +991,7 @@ export function restoreLast(agent: Agent, file: string, cur: NonNullable<Current
       syncFolder(dirname(file))
     } else {
       const bytes = readFileSync(join(backupDir(), basename(last.backup)))
-      hash = sha256(bytes)
+      hash = contentHash(bytes)
       writeAtomic(file, bytes, cur.stat, () => {
         if (readCurrent(file)?.hash !== last.wrote) throw changed()
       })

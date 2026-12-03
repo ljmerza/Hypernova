@@ -19,7 +19,7 @@ export type Script = {
   claude?: string | null
 }
 
-export type Seen = { typed: string[]; keys: string[]; started: { args: string[]; cwd: string; cols: number; rows: number; extraEnv: Record<string, string> }[]; ended: string[]; killed: number[]; deleted: string[] }
+export type Observed = { typed: string[]; keys: string[]; started: { args: string[]; cwd: string; cols: number; rows: number; extraEnv: Record<string, string> }[]; ended: string[]; killed: number[]; deleted: string[] }
 
 /** A clock that moves only when the probe sleeps, so no test waits for real seconds. */
 export function fakeClock(start = 1_800_000_000_000): StatusClock & { t: number } {
@@ -27,9 +27,9 @@ export function fakeClock(start = 1_800_000_000_000): StatusClock & { t: number 
   return c
 }
 
-export function fakeHost(folder: string, script: Script): { host: StatusHost; seen: Seen; set(s: Script): void } {
+export function fakeHost(folder: string, script: Script): { host: StatusHost; seen: Observed; set(s: Script): void } {
   let s = script
-  const seen: Seen = { typed: [], keys: [], started: [], ended: [], killed: [], deleted: [] }
+  const seen: Observed = { typed: [], keys: [], started: [], ended: [], killed: [], deleted: [] }
   let typed = false
   let shown = 0
   const host: StatusHost = {

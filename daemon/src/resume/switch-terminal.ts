@@ -9,24 +9,24 @@ export type SwitchResult =
 const ESC = '\x1b'
 const BACKSPACE = '\x7f'
 const LIMIT_MENU_TITLE = 'What do you want to do?'
-const ARM_OPTION = 'Wait here, then continue automatically'
-const CANCEL_OPTION = /^Don.t continue automatically$/su
+const ARM_CHOICE = 'Wait here, then continue automatically'
+const CANCEL_CHOICE = /^Don.t continue automatically$/su
 const PREFILL = 'continue'
 const LOOKS = 10
 const LOOK_MS = 400
-const CLEAR_MS = 200
+const WIPE_MS = 200
 
-type Menu = { id: string; title: string | null; options: { label: string }[] }
-type Reading = { armed: boolean; time: string | null; count: number }
+type Dialog = { id: string; title: string | null; options: { label: string }[] }
+type ScreenLook = { armed: boolean; time: string | null; count: number }
 
-export function isLimitMenu(menu: Menu | null): boolean {
+export function isCapDialog(menu: Dialog | null): boolean {
   return !!menu && typeof menu.title === 'string' && menu.title.trim().startsWith(LIMIT_MENU_TITLE)
 }
-export function armOptionIndex(menu: Menu): number {
-  return menu.options.findIndex((o) => o.label.trim().startsWith(ARM_OPTION))
+export function armOptionIndex(menu: Dialog): number {
+  return menu.options.findIndex((o) => o.label.trim().startsWith(ARM_CHOICE))
 }
-export function cancelOptionIndex(menu: Menu): number {
-  return menu.options.findIndex((o) => CANCEL_OPTION.test(o.label.trim()))
+export function cancelOptionIndex(menu: Dialog): number {
+  return menu.options.findIndex((o) => CANCEL_CHOICE.test(o.label.trim()))
 }
 
 async function look(term: TerminalPort): Promise<string[] | null> {
@@ -72,7 +72,7 @@ export async function operateClaudeSwitch(
     return { ok: false, code: 'not_confirmed' }
   }
 
-  const answerMenu = async (menu: Menu): Promise<SwitchResult> => {
+  const answerMenu = async (menu: Dialog): Promise<SwitchResult> => {
     const want = on ? armOptionIndex(menu) : cancelOptionIndex(menu)
     if (want >= 0) {
       const picked = await term.choose(menu.id, want)
@@ -90,7 +90,7 @@ export async function operateClaudeSwitch(
 
   const menu = readers.findMenu(lines)
   if (menu) {
-    if (isLimitMenu(menu)) return answerMenu(menu)
+    if (isCapDialog(menu)) return answerMenu(menu)
     return { ok: false, code: 'waiting' }
   }
 
@@ -109,7 +109,7 @@ export async function operateClaudeSwitch(
 
   if (text === PREFILL) {
     term.press(BACKSPACE.repeat(PREFILL.length))
-    await term.sleep(CLEAR_MS)
+    await term.sleep(WIPE_MS)
   }
 
   const typed = await term.type('/rate-limit-options')
@@ -127,7 +127,7 @@ export async function operateClaudeSwitch(
     const ls = await look(term)
     if (!ls) continue
     const m = readers.findMenu(ls)
-    if (isLimitMenu(m)) return answerMenu(m as Menu)
+    if (isCapDialog(m)) return answerMenu(m as Dialog)
   }
   return { ok: false, code: 'not_confirmed' }
 }
@@ -139,6 +139,6 @@ export async function typeOverPrefill(
   const first = await io.type(text)
   if (first.ok || first.reason !== 'busy_input' || (first.text ?? '').trim() !== PREFILL) return first
   io.press(BACKSPACE.repeat((first.text ?? '').length))
-  await io.sleep(CLEAR_MS)
+  await io.sleep(WIPE_MS)
   return io.type(text)
 }

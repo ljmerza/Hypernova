@@ -17,7 +17,7 @@ mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true })
 test.after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const { verdict, pickOf, mayHaveSaved, makeKeeper, fileDeps } = await import('../src/keep-default.ts')
-type Saved = string | null
+type Stored = string | null
 
 test('the pick a typed command makes: the value, Default as no key, anything else none', () => {
   assert.equal(pickOf('/model opus'), 'opus')
@@ -52,8 +52,8 @@ test('the verdict: the noted value is waiting, a pick in flight is put back, any
 })
 
 /** A settings file in memory, with Claude Code's writes and the Settings screen's as the test says. */
-function standIn(start: Saved) {
-  const s = { model: start as Saved | { odd: true }, version: 0, last: null as { key: string; wrote: string } | null, writes: [] as Saved[], logs: [] as string[], fail: null as string | null, readable: true }
+function standIn(start: Stored) {
+  const s = { model: start as Stored | { odd: true }, version: 0, last: null as { key: string; wrote: string } | null, writes: [] as Stored[], logs: [] as string[], fail: null as string | null, readable: true }
   let time = 0
   const deps = {
     look: () => {
@@ -61,7 +61,7 @@ function standIn(start: Saved) {
       if (s.model !== null && typeof s.model !== 'string') return { ok: false as const, why: 'unusual_value' }
       return { ok: true as const, model: s.model, hash: `v${s.version}` }
     },
-    restore: (to: Saved, hash: string | null) => {
+    restore: (to: Stored, hash: string | null) => {
       if (hash !== `v${s.version}`) return 'changed' as const
       if (s.fail) return s.fail
       s.model = to
@@ -78,12 +78,12 @@ function standIn(start: Saved) {
     log: (...parts: unknown[]) => void s.logs.push(parts.join(' ')),
   }
   /** Claude Code saving [to] as it does after `/model`. */
-  const ccSaves = (to: Saved) => {
+  const ccSaves = (to: Stored) => {
     s.model = to
     s.version++
   }
   /** The Settings screen's writer: the file and its last-change record. */
-  const settingsSets = (to: Saved) => {
+  const settingsSets = (to: Stored) => {
     s.model = to
     s.version++
     s.last = { key: 'model', wrote: `h${s.version}` }

@@ -2,7 +2,7 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import type { UsageHost, Window, SessionRef } from '../../../src/usage/session/contract.ts'
+import type { UsageHost, Bucket, SessionRef } from '../../../src/usage/session/contract.ts'
 
 export function tempDir(t: { after(fn: () => void): void }): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-test-'))
@@ -10,9 +10,9 @@ export function tempDir(t: { after(fn: () => void): void }): string {
   return dir
 }
 
-export type Usage = Record<string, unknown>
+export type TokenUse = Record<string, unknown>
 
-export function assistant(id: string, model: string | null, usage: Usage | null, extra: Record<string, unknown> = {}): string {
+export function replyLine(id: string, model: string | null, usage: TokenUse | null, extra: Record<string, unknown> = {}): string {
   const message: Record<string, unknown> = { id, type: 'message', role: 'assistant' }
   if (model !== null) message.model = model
   message.content = [{ type: 'text', text: 'Reply.' }]
@@ -28,8 +28,8 @@ export function compaction(extra: Record<string, unknown> = {}): string {
   return JSON.stringify({ parentUuid: 'a', isSidechain: false, type: 'system', subtype: 'compact_boundary', content: 'Conversation compacted', uuid: 'c1', ...extra }) + '\n'
 }
 
-export const FIVE: Window = { percentUsed: 23, refillTime: 1_800_000_000_000 }
-export const SEVEN: Window = { percentUsed: 41, refillTime: 1_800_500_000_000 }
+export const FIVE: Bucket = { percentUsed: 23, refillTime: 1_800_000_000_000 }
+export const SEVEN: Bucket = { percentUsed: 41, refillTime: 1_800_500_000_000 }
 
 /** A fake host. Its learned-windows file defaults to `learned-windows.json` next to the status line folder (inside the test's mkdtemp folder). */
 export function fakeHost(statusLineFolder: string, subscription = true, windowsFile = path.join(path.dirname(statusLineFolder), 'learned-windows.json')): UsageHost & { usageCalls: number } {

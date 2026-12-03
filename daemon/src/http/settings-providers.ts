@@ -1,8 +1,8 @@
 // Providers ("backends" on the wire): saving, deleting, checking a key, reading a balance.
 // The host's providers keep the store's names; they are shown in the wire's names here (settings-wire.ts).
 import { Refusal, answer } from './kit.ts'
-import type { Call } from './kit.ts'
-import type { SettingsHost, Provider, ProviderSaved, ProviderView } from './settings.ts'
+import type { Exchange } from './kit.ts'
+import type { SettingsHost, Provider, BackendStored, ProviderView } from './settings.ts'
 import { obj, sameHost } from './settings-util.ts'
 import { providerToWire, providerBodyFromWire, balanceToWire, kindFromWire, CHECK_STATE } from './settings-wire.ts'
 
@@ -48,7 +48,7 @@ function broadcastProviders(host: SettingsHost): void {
 }
 
 /** The verdict on a just-saved provider's key (in the wire's names), or null when there is nothing to check. */
-async function verdictAfterSave(host: SettingsHost, saved: ProviderSaved): Promise<unknown> {
+async function verdictAfterSave(host: SettingsHost, saved: BackendStored): Promise<unknown> {
   const p = saved.provider
   if (p.builtIn === true || !(saved.keyChanged || saved.addressChanged)) return null
   if (host.hasBalance(p)) {
@@ -74,7 +74,7 @@ async function verdictAfterSave(host: SettingsHost, saved: ProviderSaved): Promi
   return null
 }
 
-async function afterSave(call: Call, host: SettingsHost, saved: ProviderSaved): Promise<void> {
+async function onStored(call: Exchange, host: SettingsHost, saved: BackendStored): Promise<void> {
   const check = await verdictAfterSave(host, saved)
   broadcastProviders(host)
   answer(call.res, 200, { backend: entry(host, saved.provider.id), trial: check ?? null, keyLost: saved.keyDropped })
@@ -88,7 +88,7 @@ function savedAddress(host: SettingsHost, p: Provider): string | null {
 }
 
 /** POST /api/backends/try: an address and key checked without saving. The body is in the wire's names. */
-async function checkUnsaved(call: Call, host: SettingsHost): Promise<void> {
+async function checkUnsaved(call: Exchange, host: SettingsHost): Promise<void> {
   const body = obj(await call.body())
   const id: string | null = typeof body.ref === 'string' ? body.ref : null
   const saved = id !== null ? host.findProvider(id) : null
@@ -118,7 +118,7 @@ async function checkUnsaved(call: Call, host: SettingsHost): Promise<void> {
   answer(call.res, 200, { trial: check })
 }
 
-export async function providerRoutes(call: Call, host: SettingsHost): Promise<boolean> {
+export async function providerRoutes(call: Exchange, host: SettingsHost): Promise<boolean> {
   const { path, method } = call
   if (path === '/api/backends') {
     if (method === 'GET') {
@@ -127,7 +127,7 @@ export async function providerRoutes(call: Call, host: SettingsHost): Promise<bo
     }
     if (method === 'POST') {
       const saved = host.editProvider(providerBodyFromWire(obj(await call.body())))
-      await afterSave(call, host, saved)
+      await onStored(call, host, saved)
       return true
     }
     return false
@@ -149,7 +149,7 @@ export async function providerRoutes(call: Call, host: SettingsHost): Promise<bo
     const id = m[1]!
     const saved = host.editProvider(providerBodyFromWire(obj(await call.body())), id)
     host.clearProviderStatus(id)
-    await afterSave(call, host, saved)
+    await onStored(call, host, saved)
     return true
   }
   if (m && method === 'DELETE') {
@@ -158,7 +158,7 @@ export async function providerRoutes(call: Call, host: SettingsHost): Promise<bo
     if (!host.deleteProvider(id)) throw new Refusal(400, 'built_in_stays', 'This provider can’t be deleted.')
     host.clearProviderStatus(id)
     host.noteProviderRemoved(id)
-    background(() => host.providerSaved(id, false))
+    runDetached(() => host.providerSaved(id, false))
     broadcastProviders(host)
     answer(call.res, 200, { success: true })
     return true
@@ -167,7 +167,7 @@ export async function providerRoutes(call: Call, host: SettingsHost): Promise<bo
 }
 
 /** Runs something in the background; a failure is ignored (nobody is waiting for it). */
-export function background(f: () => Promise<unknown> | unknown): void {
+export function runDetached(f: () => Promise<unknown> | unknown): void {
   Promise.resolve()
     .then(f)
     .catch(() => {})

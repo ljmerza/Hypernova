@@ -46,7 +46,7 @@ writeFileSync(
   ]),
 )
 
-const { CONTINUE_TEXT } = await import('../src/blockers.ts')
+const { CARRY_ON_TEXT: CONTINUE_TEXT } = await import('../src/blockers.ts')
 const hub = await import('../src/hub.ts')
 const store = await import('../src/store.ts')
 const resume = await import('../src/resume.ts')
@@ -54,16 +54,16 @@ const resume = await import('../src/resume.ts')
 after(() => rmSync(scratch, { recursive: true, force: true }))
 
 let now = t0
-resume.useClock(() => now, () => 0.5)
+resume.swapClock(() => now, () => 0.5)
 const sent: string[] = []
-resume.useDeliver(async (s, text) => {
+resume.swapDelivery(async (s, text) => {
   assert.equal(text, CONTINUE_TEXT.login)
   sent.push(s.id)
   return 'ok'
 })
 for (const id of ['fired', 'armed', 'missed', 'ready']) {
-  store.saveManaged({ id, cwd: scratch, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: t0, engine: 'sdk' })
-  hub.upsertSession(id, { workFolder: scratch, startedIn: 'this_app', backendRef: 'anthropic', condition: 'resting' })
+  store.storeManaged({ id, cwd: scratch, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: t0, engine: 'sdk' })
+  hub.upsertChat(id, { workFolder: scratch, startedIn: 'this_app', backendRef: 'anthropic', condition: 'resting' })
 }
 
 test('after a restart each carries on at most once, and what already did does not', async () => {
@@ -72,7 +72,7 @@ test('after a restart each carries on at most once, and what already did does no
   await resume.tick()
   await resume.tick()
   assert.deepEqual(sent.sort(), ['armed', 'missed'])
-  assert.equal((hub.listSessions().find((s) => s.ref === 'ready')?.heldUp?.pickUp as { condition: string } | undefined)?.condition, 'due')
+  assert.equal((hub.listChats().find((s) => s.ref === 'ready')?.heldUp?.pickUp as { condition: string } | undefined)?.condition, 'due')
   now += 120_000
   await resume.tick()
   assert.equal(sent.length, 2)

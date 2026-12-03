@@ -1,7 +1,7 @@
 // Period-boundary checks, run in several time zones by the *.test.ts files that import this.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addDays, dayKey, keyStart, splitByDay } from '../../src/activity/calendar.ts'
+import { shiftDate, dateKey, keyStart, splitByDay } from '../../src/activity/calendar.ts'
 import { periodFrom } from '../../src/activity/ledger.ts'
 import { clock, HOUR, L, ledger, MIN, sessionPath, tmp, turn, writeLines } from './helpers.ts'
 
@@ -24,12 +24,12 @@ export function periodSuite(zone: string, dstDay: [number, number, number], dstH
     const start = L(y, m, d)
     const end = L(y, m, d + 1)
     assert.equal(end - start, dstHours * HOUR)
-    const key = dayKey(start)
-    assert.equal(addDays(key, 1), dayKey(end))
-    assert.equal(keyStart(addDays(key, 1)), end)
+    const key = dateKey(start)
+    assert.equal(shiftDate(key, 1), dateKey(end))
+    assert.equal(keyStart(shiftDate(key, 1)), end)
     const parts: [string, number][] = []
     splitByDay(start - HOUR, end + HOUR, (k, ms) => parts.push([k, ms]))
-    assert.deepEqual(parts, [[addDays(key, -1), HOUR], [key, dstHours * HOUR], [addDays(key, 1), HOUR]])
+    assert.deepEqual(parts, [[shiftDate(key, -1), HOUR], [key, dstHours * HOUR], [shiftDate(key, 1), HOUR]])
   })
 
   test(`${zone}: period starts around the daylight-saving day`, async () => {
@@ -42,7 +42,7 @@ export function periodSuite(zone: string, dstDay: [number, number, number], dstH
     const l = ledger({ home: t.home, store: t.store, now: c.now })
     const week = await l.report('last7')
     assert.equal(week.periodStart, L(y, m, d))
-    assert.equal(dayKey(week.periodStart), dayKey(L(y, m, d)))
+    assert.equal(dateKey(week.periodStart), dateKey(L(y, m, d)))
     assert.equal(week.periodEnd, c.now())
     assert.equal(week.timeUse.summedMs, 30 * MIN + 10 * MIN, 'only the part of the session inside the week')
     const day = await l.report('today')
@@ -51,15 +51,15 @@ export function periodSuite(zone: string, dstDay: [number, number, number], dstH
     assert.equal(month.periodStart, L(y, m, d + 6 - 29))
     assert.equal(month.timeUse.summedMs, 70 * MIN)
     assert.equal(month.trailing30.length, 30)
-    assert.equal(month.trailing30[29].date, dayKey(c.now()))
-    assert.equal(month.trailing30[0].date, dayKey(L(y, m, d + 6 - 29)))
+    assert.equal(month.trailing30[29].date, dateKey(c.now()))
+    assert.equal(month.trailing30[0].date, dateKey(L(y, m, d + 6 - 29)))
     const keys = month.trailing30.map((x) => x.date)
     assert.equal(new Set(keys).size, 30)
-    const iDst = keys.indexOf(dayKey(L(y, m, d)))
+    const iDst = keys.indexOf(dateKey(L(y, m, d)))
     assert.equal(month.trailing30[iDst].timeSpent, 30 * MIN)
     assert.equal(month.trailing30[iDst - 1].timeSpent, 30 * MIN)
     const life = await l.report('lifetime')
-    assert.equal(life.firstWorkDay, dayKey(L(y, m, d - 1)))
+    assert.equal(life.firstWorkDay, dateKey(L(y, m, d - 1)))
     assert.equal(life.periodStart, L(y, m, d - 1))
     assert.equal(life.timeUse.summedMs, 70 * MIN)
   })

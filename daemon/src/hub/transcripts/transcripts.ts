@@ -5,9 +5,9 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Ev, Rec, ToolEv, Transcripts, TranscriptsHost, TranscriptState } from './contract.ts'
-import { indexTranscripts, readHeadAndEnd, type Found } from './discovery.ts'
-import { MB, openRegular, parseLine, readAt, splitLines } from './files.ts'
+import type { Ev, ChatRecord, ToolEv, Transcripts, TranscriptsHost, TranscriptState } from './contract.ts'
+import { indexTranscripts, readHeadAndEnd, type Discovered } from './discovery.ts'
+import { MB, openRegular, parseLine, bytesAt, splitLines } from './files.ts'
 import { openPastes } from './pastes.ts'
 import { watchOutput, type Taken } from './watch.ts'
 
@@ -18,9 +18,9 @@ export const FIRST_READ_STEPS = 64
 export const QUIET_QUEUE_MS = 3000
 export const EVENTS_LIMIT = 400
 export const RECENT_DAYS = 30
-export const RECENT_MAX = 300
+export const LATEST_CAP = 300
 export const OLDER_YIELD_EVERY = 20
-const DAY_MS = 24 * 60 * 60 * 1000
+const HOURS_24_MS = 24 * 60 * 60 * 1000
 
 // Where a reading has got to in its file: bytes consumed, and a line cut at the end of the last read.
 type Position = { offset: number; rest: Buffer }
@@ -31,11 +31,11 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
   const taken: Taken = new Set()
   const watching = new Set<string>()
 
-  const isCodex = (r: Rec): boolean => r.engine === 'codex'
-  const held = (r: Rec): boolean => host.getSession(r.ref) === r
+  const isCodex = (r: ChatRecord): boolean => r.engine === 'codex'
+  const held = (r: ChatRecord): boolean => host.getSession(r.ref) === r
 
   // A record held by the keeper is changed through it; one never held only changes in place (reaching nobody).
-  function patch(r: Rec, p: Partial<Rec>): void {
+  function patch(r: ChatRecord, p: Partial<ChatRecord>): void {
     if (held(r)) host.upsertSession(r.ref, p)
     else Object.assign(r, p)
   }
@@ -49,7 +49,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     return p
   }
 
-  function newReading(r: Rec): TranscriptState {
+  function newReading(r: ChatRecord): TranscriptState {
     const st = host.newParseState()
     st.claim = (content, ts) => pastes.claimPaste(r.tty?.ref, content, ts)
     st.claimRewritten = (ts) => pastes.claimRewritten(r.tty?.ref, ts)
@@ -61,7 +61,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
 
   type Step = { ids: string[]; bytes: number }
 
-  function readAppended(r: Rec, quiet: boolean): Step {
+  function readAppended(r: ChatRecord, quiet: boolean): Step {
     const none: Step = { ids: [], bytes: 0 }
     let st = r.parse
     if (!st) return none
@@ -97,7 +97,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
       }
       // Nothing appended: no changed ids and none of the after-step work (Change 1).
       if (file.size === pos.offset) return rewritten ? finish(r, none, quiet, false) : none
-      const chunk = readAt(file.fd, pos.offset, Math.min(STEP_MAX, file.size - pos.offset))
+      const chunk = bytesAt(file.fd, pos.offset, Math.min(STEP_MAX, file.size - pos.offset))
       bytes = chunk.length
       pos.offset += chunk.length
       const { lines, rest } = splitLines(pos.rest.length ? Buffer.concat([pos.rest, chunk]) : chunk)
@@ -154,7 +154,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
   }
 
   // After a step: tool results, links, the turn, and the record's title, last words and model.
-  function finish(r: Rec, step: Step, quiet: boolean, rewound: boolean): Step {
+  function finish(r: ChatRecord, step: Step, quiet: boolean, rewound: boolean): Step {
     const st = r.parse
     if (!st) return step
     for (const id of step.ids) {
@@ -163,7 +163,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     }
     if (st.links.length) host.applyLinks(r.ref, st.links.splice(0), quiet)
     if (st.turnAt) host.mainActive(r.ref, st.turnAt)
-    const p: Partial<Rec> = {}
+    const p: Partial<ChatRecord> = {}
     const title = st.title || host.namingTitle(host.fallbackTitle(st))
     if (title) {
       const t = host.trimText(title, 80)
@@ -186,7 +186,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
   // ── The queue ────────────────────────────────────────────────────────────────
 
   // Returns whether the record's queue was published.
-  function publishQueue(r: Rec): boolean {
+  function publishQueue(r: ChatRecord): boolean {
     const st = r.parse
     if (!st || !st.queueChanged) return false
     st.queueChanged = false
@@ -196,7 +196,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     return true
   }
 
-  function emptyQueue(r: Rec): void {
+  function emptyQueue(r: ChatRecord): void {
     const st = r.parse
     if (st) {
       st.queue = []
@@ -207,7 +207,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
 
   // ── Reading ──────────────────────────────────────────────────────────────────
 
-  function ensureParsed(r: Rec): TranscriptState {
+  function ensureParsed(r: ChatRecord): TranscriptState {
     if (r.parse) return r.parse
     r.parse = newReading(r)
     for (let i = 0; i < FIRST_READ_STEPS; i++) {
@@ -420,7 +420,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
       if (host.isReplaced(m.id)) continue
       const t = all.get(m.id)
       // A saved session (sessions.json, its old names) mapped to the session's wire names (Change 2).
-      const p: Partial<Rec> = {
+      const p: Partial<ChatRecord> = {
         workFolder: m.cwd,
         startedIn: 'this_app',
         condition: m.engine === 'term' || host.isDeleted(m.id) ? 'over' : 'resting',
@@ -430,8 +430,8 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
       if (t) p.transcriptPath = t.path
       host.upsertSession(m.id, p)
     }
-    const since = Date.now() - RECENT_DAYS * DAY_MS
-    const recent = [...all.values()].filter((f) => f.mtime >= since).sort((a, b) => b.mtime - a.mtime).slice(0, RECENT_MAX)
+    const since = Date.now() - RECENT_DAYS * HOURS_24_MS
+    const recent = [...all.values()].filter((f) => f.mtime >= since).sort((a, b) => b.mtime - a.mtime).slice(0, LATEST_CAP)
     for (const f of recent) {
       if (host.isReplaced(f.id)) continue
       try {
@@ -450,7 +450,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
   }
 
   async function discoverOlder(): Promise<number> {
-    const all: Found[] = [...indexTranscripts(host.claudeDir()).values()]
+    const all: Discovered[] = [...indexTranscripts(host.claudeDir()).values()]
       .filter((f) => !host.getSession(f.id))
       .sort((a, b) => b.mtime - a.mtime)
     let added = 0
@@ -469,7 +469,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     return added
   }
 
-  function hasTranscript(r: Rec): boolean {
+  function hasTranscript(r: ChatRecord): boolean {
     if (r.transcriptPath && existsSync(r.transcriptPath)) return true
     const projects = join(host.claudeDir(), 'projects')
     let folders: string[]

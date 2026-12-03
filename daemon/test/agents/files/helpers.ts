@@ -2,7 +2,7 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import type { Ev, Reading, ViewHost } from '../../../src/agents/files/contract.ts'
+import type { Post, TranscriptSlice, ViewHost } from '../../../src/agents/files/contract.ts'
 
 /** A fresh folder under the temporary folder; removed by the returned function. */
 export function tmp(): { dir: string; done: () => void } {
@@ -50,14 +50,14 @@ function isObj(v: unknown): v is Record<string, any> {
  * - `touch`: changes the events named in `ids` in place (and marks them changed)
  * - `boom`: throws
  */
-export function openReader(): Reading {
+export function openReader(): TranscriptSlice {
   return { events: [], byId: new Map(), changed: new Set(), links: [] }
 }
 
-export function readLine(r: Reading, line: unknown): void {
+export function readLine(r: TranscriptSlice, line: unknown): void {
   if (!isObj(line)) return
   const ts = typeof line.timestamp === 'string' ? Date.parse(line.timestamp) || 0 : 0
-  const add = (ev: Ev) => { r.events.push(ev); r.byId.set(ev.id, ev) }
+  const add = (ev: Post) => { r.events.push(ev); r.byId.set(ev.id, ev) }
   const msg = isObj(line.message) ? line.message : {}
   const mid = typeof msg.id === 'string' ? msg.id : line.uuid
   if (line.type === 'user') {
@@ -111,11 +111,11 @@ export function jsonl(...lines: unknown[]): string {
   return lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l)) + '\n').join('')
 }
 
-export type Board = Map<string, { workflowId: string | null; status: string; startedAt: number }>
+export type Roster = Map<string, { workflowId: string | null; status: string; startedAt: number }>
 
 export type TestHost = ViewHost & {
   sessions: Map<string, string>
-  board: Board
+  board: Roster
   logs: unknown[][]
   lines: number
   readers: number

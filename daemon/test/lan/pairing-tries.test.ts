@@ -27,10 +27,10 @@ const MIN = 60_000
 const source = (n: number): string => `10.20.${Math.floor(n / 256)}.${n % 256}`
 
 const failTimes = (ip: string, times: number): void => {
-  for (let i = 0; i < times; i++) lan.pairFailed(ip)
+  for (let i = 0; i < times; i++) lan.enrolFailed(ip)
 }
 
-function assertBlocked(gate: ReturnType<typeof lan.pairAllowed>, what: string): number {
+function assertBlocked(gate: ReturnType<typeof lan.enrolAllowed>, what: string): number {
   assert.equal(gate.ok, false, `${what} should be blocked`)
   if (gate.ok) return 0
   assert.ok(gate.retryAfterSeconds > 0, `${what}: retryAfterSeconds ${gate.retryAfterSeconds} above 0`)
@@ -39,7 +39,7 @@ function assertBlocked(gate: ReturnType<typeof lan.pairAllowed>, what: string): 
 }
 
 describe('§3 pairAllowed with the real clock', () => {
-  beforeEach(() => lan.resetPairLimits())
+  beforeEach(() => lan.resetEnrolLimits())
 
   test('the constants: 5 wrong tries within 10 minutes, at most 1024 sources', () => {
     assert.equal(PAIR_MAX_WRONG, 5)
@@ -50,43 +50,43 @@ describe('§3 pairAllowed with the real clock', () => {
   test('a source may try until its fifth wrong try; then not ok, with retryAfterSeconds in (0, 600]', () => {
     const ip = '192.168.1.50'
     for (let i = 1; i <= 4; i++) {
-      lan.pairFailed(ip)
-      assert.deepEqual(lan.pairAllowed(ip), { ok: true }, `still allowed after ${i} wrong`)
+      lan.enrolFailed(ip)
+      assert.deepEqual(lan.enrolAllowed(ip), { ok: true }, `still allowed after ${i} wrong`)
     }
-    lan.pairFailed(ip)
-    const wait = assertBlocked(lan.pairAllowed(ip), 'after the fifth wrong try')
+    lan.enrolFailed(ip)
+    const wait = assertBlocked(lan.enrolAllowed(ip), 'after the fifth wrong try')
     assert.ok(wait >= 590, `about 10 minutes to wait, got ${wait}s`)
-    lan.pairFailed(ip)
-    assertBlocked(lan.pairAllowed(ip), 'after a sixth')
+    lan.enrolFailed(ip)
+    assertBlocked(lan.enrolAllowed(ip), 'after a sixth')
   })
 
   test('one source’s wrong tries never hold another back', () => {
     failTimes('192.168.1.50', 5)
-    assertBlocked(lan.pairAllowed('192.168.1.50'), 'the blocked source')
-    assert.deepEqual(lan.pairAllowed('192.168.1.51'), { ok: true })
-    assert.deepEqual(lan.pairAllowed('::1'), { ok: true })
-    assert.deepEqual(lan.pairAllowed('127.0.0.1'), { ok: true })
+    assertBlocked(lan.enrolAllowed('192.168.1.50'), 'the blocked source')
+    assert.deepEqual(lan.enrolAllowed('192.168.1.51'), { ok: true })
+    assert.deepEqual(lan.enrolAllowed('::1'), { ok: true })
+    assert.deepEqual(lan.enrolAllowed('127.0.0.1'), { ok: true })
   })
 
   test('several hundred sources, each blocked after its own five, while a new source is still allowed', () => {
     const n = 600
     for (let i = 0; i < n; i++) {
       failTimes(source(i), 4)
-      assert.deepEqual(lan.pairAllowed(source(i)), { ok: true }, `${source(i)} after its own four`)
-      lan.pairFailed(source(i))
+      assert.deepEqual(lan.enrolAllowed(source(i)), { ok: true }, `${source(i)} after its own four`)
+      lan.enrolFailed(source(i))
     }
-    for (let i = 0; i < n; i++) assertBlocked(lan.pairAllowed(source(i)), source(i))
-    assert.deepEqual(lan.pairAllowed('192.168.9.9'), { ok: true }, 'a new source')
-    assert.deepEqual(lan.pairAllowed('fd00::9'), { ok: true }, 'a new IPv6 source')
+    for (let i = 0; i < n; i++) assertBlocked(lan.enrolAllowed(source(i)), source(i))
+    assert.deepEqual(lan.enrolAllowed('192.168.9.9'), { ok: true }, 'a new source')
+    assert.deepEqual(lan.enrolAllowed('fd00::9'), { ok: true }, 'a new IPv6 source')
   })
 
   test('an IPv4-mapped IPv6 source is the same source as its IPv4 address', () => {
     failTimes('::ffff:192.168.1.60', 3)
     failTimes('192.168.1.60', 2)
-    assertBlocked(lan.pairAllowed('192.168.1.60'), 'plain IPv4 after mixed tries')
-    assertBlocked(lan.pairAllowed('::ffff:192.168.1.60'), 'mapped after mixed tries')
+    assertBlocked(lan.enrolAllowed('192.168.1.60'), 'plain IPv4 after mixed tries')
+    assertBlocked(lan.enrolAllowed('::ffff:192.168.1.60'), 'mapped after mixed tries')
     failTimes('::ffff:10.0.0.70', 5)
-    assertBlocked(lan.pairAllowed('10.0.0.70'), 'plain after mapped tries')
+    assertBlocked(lan.enrolAllowed('10.0.0.70'), 'plain after mapped tries')
   })
 
   test('far more than 1024 failing sources: the earliest are forgotten, the latest still wait, size never past 1024', () => {
@@ -103,17 +103,17 @@ describe('§3 pairAllowed with the real clock', () => {
 
     // and the same through the listener's own limiter
     for (let i = 0; i < n; i++) failTimes(source(i), 5)
-    assert.deepEqual(lan.pairAllowed(source(0)), { ok: true }, 'the earliest forgotten')
-    assertBlocked(lan.pairAllowed(source(n - 1)), 'the latest still waits')
+    assert.deepEqual(lan.enrolAllowed(source(0)), { ok: true }, 'the earliest forgotten')
+    assertBlocked(lan.enrolAllowed(source(n - 1)), 'the latest still waits')
   })
 
   test('resetPairLimits() forgets every source', () => {
     failTimes('192.168.1.50', 5)
     failTimes('fd00::50', 5)
-    assertBlocked(lan.pairAllowed('192.168.1.50'), 'before reset')
-    lan.resetPairLimits()
-    assert.deepEqual(lan.pairAllowed('192.168.1.50'), { ok: true })
-    assert.deepEqual(lan.pairAllowed('fd00::50'), { ok: true })
+    assertBlocked(lan.enrolAllowed('192.168.1.50'), 'before reset')
+    lan.resetEnrolLimits()
+    assert.deepEqual(lan.enrolAllowed('192.168.1.50'), { ok: true })
+    assert.deepEqual(lan.enrolAllowed('fd00::50'), { ok: true })
   })
 })
 

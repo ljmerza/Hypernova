@@ -1,12 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Client, setup } from './helpers.ts'
+import { WsPeer, setup } from './helpers.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 test('handlers starts with one entry per default method', async () => {
-  const { FakeCodex } = await import('../fake-codex/server.ts')
-  assert.deepEqual(Object.keys(new FakeCodex().handlers).sort(), [
+  const { StandInCodex } = await import('../fake-codex/server.ts')
+  assert.deepEqual(Object.keys(new StandInCodex().handlers).sort(), [
     'account/rateLimits/read',
     'account/read',
     'initialize',
@@ -26,7 +26,7 @@ test('handlers starts with one entry per default method', async () => {
 test('initialize, account/read and account/rateLimits/read', async (t) => {
   const { socket, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
 
   const init = (await c.call('initialize', { clientInfo: { name: 'daemon', version: '1' } })).result
   assert.equal(init.userAgent, 'fake-codex/0.163.0')
@@ -59,7 +59,7 @@ test('initialize, account/read and account/rateLimits/read', async (t) => {
 test('model/list answers exactly the two models then nextCursor null', async (t) => {
   const { socket, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   const answer = await c.call('model/list', {})
   assert.deepEqual(answer.result, {
     data: [
@@ -89,7 +89,7 @@ test('model/list answers exactly the two models then nextCursor null', async (t)
 test('thread/start makes a fresh empty thread, with the given model or gpt-test', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   const a = (await c.call('thread/start', { cwd: '/tmp' })).result
   assert.deepEqual(Object.keys(a).sort(), ['model', 'reasoningEffort', 'thread'])
   assert.match(a.thread.id, UUID)
@@ -106,7 +106,7 @@ test('thread/start makes a fresh empty thread, with the given model or gpt-test'
 test('thread/resume refuses an empty thread, and accepts it after thread/inject_items', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   const id = (await c.call('thread/start', {})).result.thread.id
   const refused = await c.call('thread/resume', { threadId: id })
   assert.deepEqual(refused, { id: 2, error: { code: -32600, message: `no rollout found for thread id ${id}` } })
@@ -121,7 +121,7 @@ test('thread/resume accepts a thread unknown to the stand-in, and one after a tu
   const { socket, fake, done } = await setup()
   t.after(done)
   fake.autoTurn = false
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   assert.deepEqual((await c.call('thread/resume', { threadId: 'old-thread' })).result, {
     thread: { id: 'old-thread', status: { type: 'idle' } },
   })
@@ -139,7 +139,7 @@ test('thread/resume accepts a thread unknown to the stand-in, and one after a tu
 test('thread/read and thread/unsubscribe', async (t) => {
   const { socket, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   assert.deepEqual((await c.call('thread/read', { threadId: 'th-1', includeTurns: true })).result, { thread: { id: 'th-1', turns: [] } })
   assert.deepEqual((await c.call('thread/unsubscribe', { threadId: 'th-1' })).result, { status: 'unsubscribed' })
 })
@@ -147,8 +147,8 @@ test('thread/read and thread/unsubscribe', async (t) => {
 test('thread/name/set notifies thread/name/updated to every client', async (t) => {
   const { socket, done } = await setup()
   t.after(done)
-  const a = await Client.connect(socket)
-  const b = await Client.connect(socket)
+  const a = await WsPeer.connect(socket)
+  const b = await WsPeer.connect(socket)
   assert.deepEqual((await a.call('thread/name/set', { threadId: 'th-2', name: 'My thread' })).result, {})
   for (const c of [a, b]) {
     assert.deepEqual(await c.next((m) => m.method === 'thread/name/updated'), {
@@ -162,8 +162,8 @@ test('thread/delete forgets the running turn without turn/completed and notifies
   const { socket, fake, done } = await setup()
   t.after(done)
   fake.autoTurn = false
-  const a = await Client.connect(socket)
-  const b = await Client.connect(socket)
+  const a = await WsPeer.connect(socket)
+  const b = await WsPeer.connect(socket)
   const id = (await a.call('thread/start', {})).result.thread.id
   await a.call('turn/start', { threadId: id, input: [] })
   assert.ok(fake.running.has(id))
@@ -182,7 +182,7 @@ test('turn/interrupt ends the running turn as interrupted', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
   fake.autoTurn = false
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   const turnId = (await c.call('turn/start', { threadId: 'th', input: [] })).result.turn.id
   assert.deepEqual((await c.call('turn/interrupt', { threadId: 'th', turnId })).result, {})
   const done2 = await c.next((m) => m.method === 'turn/completed')

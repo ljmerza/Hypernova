@@ -12,7 +12,7 @@ process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
 after(() => rmSync(scratch, { recursive: true, force: true }))
 
-const { eventSummary, mcpArgument, newToolEvent, toolSummary } = await import('../src/normalize.ts')
+const { eventSummary, mcpArgument, newToolPost: newToolEvent, toolLine: toolSummary } = await import('../src/normalize.ts')
 const HA = 'mcp__home-assistant__ha_get_state'
 
 test('an MCP call is summed up by its argument, not its name', () => {

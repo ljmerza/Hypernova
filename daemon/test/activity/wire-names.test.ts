@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { periodFrom, type Period } from '../../src/activity/ledger.ts'
-import { agentPath, apiError, assistant, clock, HOUR, L, ledger, MIN, prompt, sessionPath, tmp, toolResult, turn, writeLines } from './helpers.ts'
+import { agentPath, apiError, replyLine, clock, HOUR, L, ledger, MIN, prompt, sessionPath, tmp, toolOutput, turn, writeLines } from './helpers.ts'
 
 const NOW = L(2026, 3, 10, 20)
 
@@ -66,17 +66,17 @@ function busyHome(home: string): void {
   const s = sessionPath(home, '-r-app', 'c0ffee')
   writeLines(s, [
     prompt(L(2026, 3, 10, 9), 'Fix the parser', { sid: 'c0ffee', cwd: '/r/app' }),
-    assistant(L(2026, 3, 10, 9, 2), 'm1', {
+    replyLine(L(2026, 3, 10, 9, 2), 'm1', {
       sid: 'c0ffee', cwd: '/r/app', usage: { input: 12, output: 88, cacheRead: 20000 },
       tools: [{ name: 'Bash' }, { name: 'Edit', input: { file_path: '/r/app/a.ts' } }, { name: 'mcp__x__y' }],
     }),
-    toolResult(L(2026, 3, 10, 9, 3), { sid: 'c0ffee', cwd: '/r/app' }),
-    assistant(L(2026, 3, 10, 9, 10), 'm2', { sid: 'c0ffee', cwd: '/r/app', text: 'done' }),
+    toolOutput(L(2026, 3, 10, 9, 3), { sid: 'c0ffee', cwd: '/r/app' }),
+    replyLine(L(2026, 3, 10, 9, 10), 'm2', { sid: 'c0ffee', cwd: '/r/app', text: 'done' }),
     apiError(L(2026, 3, 10, 9, 11), "You've hit your 5-hour limit · resets 4pm (UTC)", { sid: 'c0ffee', cwd: '/r/app' }),
   ])
   writeLines(agentPath(home, '-r-app', 'c0ffee', 'a1'), [
-    assistant(L(2026, 3, 10, 9, 4), 'h1', { sid: 'c0ffee', cwd: '/r/app', extra: { agentId: 'a1' }, tools: [{ name: 'Read' }] }),
-    assistant(L(2026, 3, 10, 9, 6), 'h2', { sid: 'c0ffee', cwd: '/r/app', extra: { agentId: 'a1' } }),
+    replyLine(L(2026, 3, 10, 9, 4), 'h1', { sid: 'c0ffee', cwd: '/r/app', extra: { agentId: 'a1' }, tools: [{ name: 'Read' }] }),
+    replyLine(L(2026, 3, 10, 9, 6), 'h2', { sid: 'c0ffee', cwd: '/r/app', extra: { agentId: 'a1' } }),
   ])
   writeLines(sessionPath(home, '-r-lib', 'other'), turn(L(2026, 3, 9, 14), 5 * MIN, { sid: 'other', cwd: '/r/lib' }))
 }

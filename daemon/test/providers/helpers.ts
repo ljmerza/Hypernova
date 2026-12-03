@@ -1,7 +1,7 @@
 // Stand-in hosts and the safety guard every test file runs under.
 import assert from 'node:assert/strict'
 import { after } from 'node:test'
-import type { Fetch } from '../../src/providers/contract.ts'
+import type { HttpGet } from '../../src/providers/contract.ts'
 
 /** Anything that must never be logged, kept or returned: keys, labels, body markers. */
 export const SECRETS = new Set<string>()
@@ -61,25 +61,25 @@ export function requestProblems(url: unknown, init: RequestInit | undefined): st
   return out
 }
 
-export type Call = { url: URL; init: RequestInit; headers: Record<string, string> }
-export type Answer = Response | Error | (() => Response | Error | Promise<Response | Error>)
+export type Recorded = { url: URL; init: RequestInit; headers: Record<string, string> }
+export type Canned = Response | Error | (() => Response | Error | Promise<Response | Error>)
 
 /** A stand-in fetch: answers by `answer(call)`, records every call, and rejects any request breaking a rule. */
-export function standInFetch(answer: (call: Call) => Answer | Promise<Answer>): Fetch & { calls: Call[] } {
-  const calls: Call[] = []
+export function standInFetch(answer: (call: Recorded) => Canned | Promise<Canned>): HttpGet & { calls: Recorded[] } {
+  const calls: Recorded[] = []
   const f = (async (url: URL, init: RequestInit) => {
     const problems = requestProblems(url, init)
     if (problems.length) {
       violations.push(...problems)
       throw new assert.AssertionError({ message: problems.join('; ') })
     }
-    const call: Call = { url, init, headers: init.headers as Record<string, string> }
+    const call: Recorded = { url, init, headers: init.headers as Record<string, string> }
     calls.push(call)
     let a = await answer(call)
     if (typeof a === 'function') a = await a()
     if (a instanceof Error) throw a
     return a
-  }) as Fetch & { calls: Call[] }
+  }) as HttpGet & { calls: Recorded[] }
   f.calls = calls
   return f
 }
@@ -131,7 +131,7 @@ export function assertClean(value: unknown, what = 'value'): void {
 }
 
 /** The host's providerUrl: `{baseUrl}/v1/<path>` for a valid http(s) address with no user name or password, else null. */
-export function providerUrl(baseUrl: string, path: 'key' | 'models'): URL | null {
+export function backendUrl(baseUrl: string, path: 'key' | 'models'): URL | null {
   let u: URL
   try { u = new URL(baseUrl) } catch { return null }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return null

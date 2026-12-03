@@ -2,7 +2,7 @@
 // it answers what it matches and resolves false for anything else. Refusals are thrown as kit Refusals;
 // the host's own refusals pass through as they are.
 import { isAbsolute, resolve } from 'node:path'
-import { answer, type Call, type Route } from './kit.ts'
+import { answer, type Exchange, type Route } from './kit.ts'
 import { deferredRoute, isDeferredPath } from './sessions-deferred.ts'
 import { respawnAll, sessionMenu, termAction, type MenuVerb, type TermAction } from './sessions-term.ts'
 import { asText, noSession, noTerminal, obj, refuse, terminalBusy, unique, unsupported, W } from './sessions-words.ts'
@@ -17,10 +17,10 @@ export type SessionRec = {
   [k: string]: unknown
 }
 /** An event as the host gives it, in the wire's names (`Event` rows). */
-export type Ev = { ref: string; category: string; handle?: string; toolArgs?: unknown; printout?: string; [k: string]: unknown }
+export type Post = { ref: string; category: string; handle?: string; toolArgs?: unknown; printout?: string; [k: string]: unknown }
 /** An approval's answer as the approvals piece takes it (`ApprovalAnswer` rows). */
 export type ApprovalAnswer = { verdict: 'allow' | 'refuse' | 'remember' | 'chat'; sentence: unknown; responses: unknown; always?: unknown }
-export type Typed = { ok: boolean; reason?: string; mode?: string | null }
+export type KeysSent = { ok: boolean; reason?: string; mode?: string | null }
 export type Deferred = { id: string; [k: string]: unknown }
 
 export type SessionsHost = {
@@ -33,7 +33,7 @@ export type SessionsHost = {
   listSessions(): SessionRec[]
   sessionView(id: string): unknown
   upsertSession(id: string, patch: Record<string, unknown>): void
-  events(rec: SessionRec): Ev[]
+  events(rec: SessionRec): Post[]
   tail(text: string, max: number): string
   pendingApproval(id: string): boolean
   isLiveTerminal(id: string): boolean
@@ -51,8 +51,8 @@ export type SessionsHost = {
   endTermAndWait(term: string): Promise<boolean>
   agentJobCommand(verb: 'stop' | 'rm' | 'respawn', job: string): Promise<{ ok: boolean; said: string }>
   pressKeys(term: string, keys: string): void
-  answerMenu(term: string, menuId: string, pick: { choice?: number; alt: boolean; cancel: boolean; move?: -1 | 1; step?: number }): Promise<Typed>
-  switchTermMode(term: string, mode: string): Promise<Typed>
+  answerMenu(term: string, menuId: string, pick: { choice?: number; alt: boolean; cancel: boolean; move?: -1 | 1; step?: number }): Promise<KeysSent>
+  switchTermMode(term: string, mode: string): Promise<KeysSent>
   terminalTicket(term: string, deviceId: string | null): string
   openOnComputer(term: string): Promise<unknown>
   // The server's own runs
@@ -83,7 +83,7 @@ export type SessionsHost = {
   validAgentId(id: string): boolean
   agentEvents(id: string, agentId: string, limit: number, after: string | null): unknown | null
   sessionUsage(rec: SessionRec & { llm: string | null | undefined }): unknown
-  todosOf(events: Ev[]): unknown | null
+  todosOf(events: Post[]): unknown | null
   rewindTo(rec: SessionRec, eventId: string, shared: boolean): Promise<unknown>
   changesOf(cwd: string, wrote: string[], all: boolean): Promise<unknown>
   diffOf(cwd: string, path: string): Promise<unknown>
@@ -147,7 +147,7 @@ const TERM_PATHS: Readonly<Record<string, TermAction>> = {
 
 /** The host's fields are read on each call, never here (the server's modules load in a circle). */
 export function openSessionRoutes(host: SessionsHost): Route {
-  return async (call: Call): Promise<boolean> => {
+  return async (call: Exchange): Promise<boolean> => {
     const path = call.path
     if (isDeferredPath(path)) {
       await deferredRoute(host, call)
@@ -176,12 +176,12 @@ function need(host: SessionsHost, id: string) {
   return rec
 }
 
-function pairedOnly(call: Call): void {
+function pairedOnly(call: Exchange): void {
   // Only a paired device: the admin token alone doesn't name one.
   if (!call.deviceId) throw refuse(401, 'not_signed', W.unauthorized)
 }
 
-async function sessionRoute(host: SessionsHost, call: Call, id: string, rest: string): Promise<boolean> {
+async function sessionRoute(host: SessionsHost, call: Exchange, id: string, rest: string): Promise<boolean> {
   const { method } = call
   const q = call.url.searchParams
   const send = (body: unknown) => answer(call.res, 200, body)
@@ -300,7 +300,7 @@ async function sessionRoute(host: SessionsHost, call: Call, id: string, rest: st
   let m = AGENT_EVENTS.exec(rest)
   if (m) {
     if (method !== 'GET') return false
-    await agentEvents(host, call, id, m[1]!)
+    await workerPosts(host, call, id, m[1]!)
     return true
   }
   m = BLOCKED_RETRY.exec(rest)
@@ -345,7 +345,7 @@ async function sessionRoute(host: SessionsHost, call: Call, id: string, rest: st
 
 const ONE_MILLION = /\[1m\]/i
 
-async function usageTodosRewind(host: SessionsHost, call: Call, id: string, rest: string): Promise<void> {
+async function usageTodosRewind(host: SessionsHost, call: Exchange, id: string, rest: string): Promise<void> {
   const rec = need(host, id)
   const { method } = call
   if (rest === '/spend' && method === 'GET') {
@@ -397,7 +397,7 @@ export function agentIdOk(host: SessionsHost, raw: string): string | null {
   return host.validAgentId(id) ? id : null
 }
 
-async function agentEvents(host: SessionsHost, call: Call, id: string, raw: string): Promise<void> {
+async function workerPosts(host: SessionsHost, call: Exchange, id: string, raw: string): Promise<void> {
   need(host, id)
   const agentId = agentIdOk(host, raw)
   if (agentId === null) throw refuse(400, 'unknown_engine', W.badAgent)
@@ -409,7 +409,7 @@ async function agentEvents(host: SessionsHost, call: Call, id: string, raw: stri
   answer(call.res, 200, r)
 }
 
-async function permissions(host: SessionsHost, call: Call, id: string): Promise<void> {
+async function permissions(host: SessionsHost, call: Exchange, id: string): Promise<void> {
   const rec = need(host, id)
   if (host.isCodex(id)) throw unsupported()
   const r = host.rulesInEffect(rec.workFolder, { allow: unique(host.sessionRules(id)) })
@@ -432,7 +432,7 @@ const VERDICTS: Readonly<Record<string, ApprovalAnswer['verdict']>> = { grant: '
 /** A malformed Always choice's codes (the approvals piece's), and the wire's code for each. */
 const CHOICE_CODES: Readonly<Record<string, string>> = { bad_scope: 'bad_scope', bad_rule: 'rule_unreadable', rule_unreadable: 'rule_unreadable' }
 
-async function approve(host: SessionsHost, call: Call, id: string): Promise<void> {
+async function approve(host: SessionsHost, call: Exchange, id: string): Promise<void> {
   const body = obj(await call.body())
   const verdict = body.verdict
   if (typeof verdict !== 'string' || !Object.hasOwn(VERDICTS, verdict)) throw refuse(400, 'verdict_wrong', W.badDecision)
@@ -458,7 +458,7 @@ async function approve(host: SessionsHost, call: Call, id: string): Promise<void
   answer(call.res, 200, { success: true })
 }
 
-async function allowSeveral(host: SessionsHost, call: Call, id: string): Promise<void> {
+async function allowSeveral(host: SessionsHost, call: Exchange, id: string): Promise<void> {
   need(host, id)
   const ids = obj(await call.body()).refs
   const ok = Array.isArray(ids) && ids.length >= 1 && ids.length <= 50 && ids.every(x => typeof x === 'string' && ASK_ID.test(x))
@@ -471,7 +471,7 @@ async function allowSeveral(host: SessionsHost, call: Call, id: string): Promise
 
 // ---- Held and queued messages ----
 
-async function held(host: SessionsHost, call: Call, id: string, heldId: string): Promise<void> {
+async function held(host: SessionsHost, call: Exchange, id: string, heldId: string): Promise<void> {
   need(host, id)
   const where = host.holdsIt(id, heldId) ? id : host.continuesIn(id)
   let r: 'ok' | 'gone' | 'sending'
@@ -498,7 +498,7 @@ async function held(host: SessionsHost, call: Call, id: string, heldId: string):
   answer(call.res, 200, { chat: host.sessionView(where) })
 }
 
-async function queue(host: SessionsHost, call: Call, id: string, raw: string, mode: 'remove' | 'edit'): Promise<void> {
+async function queue(host: SessionsHost, call: Exchange, id: string, raw: string, mode: 'remove' | 'edit'): Promise<void> {
   need(host, id)
   const where = host.continuesIn(id)
   let queueId: string

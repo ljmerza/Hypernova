@@ -16,21 +16,21 @@ import { fileURLToPath } from 'node:url'
 const DIR = path.dirname(fileURLToPath(import.meta.url))
 const argv = process.argv.slice(2)
 
-function readJson(p, d) {
+function loadJson(p, d) {
   try { return JSON.parse(fs.readFileSync(p, 'utf8')) } catch { return d }
 }
-function writeJson(p, v) {
+function storeJson(p, v) {
   fs.mkdirSync(path.dirname(p), { recursive: true })
   fs.writeFileSync(p + '.tmp', JSON.stringify(v))
   fs.renameSync(p + '.tmp', p)
 }
 
 if (argv.includes('--bg')) {
-  const cfg = readJson(path.join(DIR, 'bg.json'), {})
+  const cfg = loadJson(path.join(DIR, 'bg.json'), {})
   fs.appendFileSync(path.join(DIR, 'bg-calls.jsonl'), JSON.stringify({ argv, cwd: process.cwd() }) + '\n')
   const conf = process.env.CLAUDE_CONFIG_DIR
-  if (cfg.registry && conf) writeJson(path.join(conf, 'sessions', `${cfg.registry.pid}.json`), cfg.registry)
-  if (cfg.state && conf) writeJson(path.join(conf, 'jobs', cfg.state.job, 'state.json'), cfg.state)
+  if (cfg.registry && conf) storeJson(path.join(conf, 'sessions', `${cfg.registry.pid}.json`), cfg.registry)
+  if (cfg.state && conf) storeJson(path.join(conf, 'jobs', cfg.state.job, 'state.json'), cfg.state)
   const finish = () => {
     if (cfg.stdout) process.stdout.write(cfg.stdout)
     if (cfg.stderr) process.stderr.write(cfg.stderr)
@@ -50,7 +50,7 @@ function tui() {
     argv, cwd: process.cwd(), env: { PROVIDER_ONLY: process.env.PROVIDER_ONLY ?? null }, sizes: [], keys: '',
     lines: [], picks: [], drawn: 0,
   }
-  const save = () => writeJson(recFile, rec)
+  const save = () => storeJson(recFile, rec)
   save()
 
   let raw = null      // the scenario file's text, as last applied

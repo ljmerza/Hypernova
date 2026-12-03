@@ -7,7 +7,7 @@ import { withSandbox } from './helpers.ts'
 
 test('randomToken: length for 18 and 32 bytes, URL-safe alphabet, two differ', () =>
   withSandbox((s) => {
-    const r = s.run<string[]>(`return [u.randomToken(), u.randomToken(), u.randomToken(18), u.randomToken(32)]`)
+    const r = s.run<string[]>(`return [u.freshToken(), u.freshToken(), u.freshToken(18), u.freshToken(32)]`)
     assert.equal(r[0]!.length, 43) // 32 bytes, base64url without padding
     assert.equal(r[2]!.length, 24)
     assert.equal(r[3]!.length, 43)
@@ -17,7 +17,7 @@ test('randomToken: length for 18 and 32 bytes, URL-safe alphabet, two differ', (
 
 test('sha256: known vectors', () =>
   withSandbox((s) => {
-    const r = s.run<string[]>(`return [u.sha256('abc'), u.sha256(''), u.sha256('é')]`)
+    const r = s.run<string[]>(`return [u.contentHash('abc'), u.contentHash(''), u.contentHash('é')]`)
     assert.equal(r[0], 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
     assert.equal(r[1], 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')
     assert.equal(r[2], createHash('sha256').update(Buffer.from('é', 'utf8')).digest('hex'), 'UTF-8 bytes')
@@ -26,14 +26,14 @@ test('sha256: known vectors', () =>
 test('safeEqual: equal, unequal, different lengths, non-ASCII', () =>
   withSandbox((s) => {
     const r = s.run<boolean[]>(`return [
-      u.safeEqual('secret', 'secret'),
-      u.safeEqual('secret', 'secreT'),
-      u.safeEqual('secret', 'secrets'),
-      u.safeEqual('', ''),
-      u.safeEqual('héllo', 'héllo'),
-      u.safeEqual('é', 'e\\u0301'),
-      u.safeEqual('é', 'ab'),
-      u.safeEqual('ü', 'ö'),
+      u.sameSecret('secret', 'secret'),
+      u.sameSecret('secret', 'secreT'),
+      u.sameSecret('secret', 'secrets'),
+      u.sameSecret('', ''),
+      u.sameSecret('héllo', 'héllo'),
+      u.sameSecret('é', 'e\\u0301'),
+      u.sameSecret('é', 'ab'),
+      u.sameSecret('ü', 'ö'),
     ]`)
     assert.deepEqual(r, [true, false, false, true, true, false, false, false])
   }))
@@ -41,8 +41,8 @@ test('safeEqual: equal, unequal, different lengths, non-ASCII', () =>
 test('trimText: null, at, below and over the limit', () =>
   withSandbox((s) => {
     const r = s.run<unknown[]>(`return [
-      u.trimText(null, 5), u.trimText(undefined, 5), u.trimText('abcde', 5), u.trimText('abc', 5),
-      u.trimText('abcdef', 5), u.trimText('', 0),
+      u.clipText(null, 5), u.clipText(undefined, 5), u.clipText('abcde', 5), u.clipText('abc', 5),
+      u.clipText('abcdef', 5), u.clipText('', 0),
     ]`)
     assert.deepEqual(r, [null, null, 'abcde', 'abc', 'abcd…', ''])
     assert.equal((r[4] as string).length, 5)
@@ -61,24 +61,24 @@ test('tail: at, below and over the limit, default 65536', () =>
 
 test('projectSlug: everything but ASCII letters and digits becomes -', () =>
   withSandbox((s) => {
-    const r = s.run<string[]>(`return [u.projectSlug('/home/ada/my.app'), u.projectSlug('/Users/x/Proj_1 é'), u.projectSlug('')]`)
+    const r = s.run<string[]>(`return [u.workspaceSlug('/home/ada/my.app'), u.workspaceSlug('/Users/x/Proj_1 é'), u.workspaceSlug('')]`)
     assert.deepEqual(r, ['-home-ada-my-app', '-Users-x-Proj-1--', ''])
   }))
 
 test('projectNameOf: Home, trailing slashes on either side, /, a sibling sharing the prefix, default home from HOME', () =>
   withSandbox((s) => {
     const r = s.run<string[]>(`return [
-      u.projectNameOf('/Users/you', '/Users/you'),
-      u.projectNameOf('/Users/you/', '/Users/you'),
-      u.projectNameOf('/Users/you', '/Users/you//'),
-      u.projectNameOf('/Users/you/code/app', '/Users/you'),
-      u.projectNameOf('/Users/you/code/app/', '/Users/you'),
-      u.projectNameOf('/', '/Users/you'),
-      u.projectNameOf('/Users/you-old', '/Users/you'),
-      u.projectNameOf('/Users/you', ''),
-      u.projectNameOf(process.env.HOME),
-      u.projectNameOf(process.env.HOME + '/proj'),
-      (() => { const h = process.env.HOME; process.env.HOME = '/elsewhere'; const a = [u.projectNameOf('/elsewhere/'), u.projectNameOf(h)]; process.env.HOME = h; return a })(),
+      u.workspaceNameOf('/Users/you', '/Users/you'),
+      u.workspaceNameOf('/Users/you/', '/Users/you'),
+      u.workspaceNameOf('/Users/you', '/Users/you//'),
+      u.workspaceNameOf('/Users/you/code/app', '/Users/you'),
+      u.workspaceNameOf('/Users/you/code/app/', '/Users/you'),
+      u.workspaceNameOf('/', '/Users/you'),
+      u.workspaceNameOf('/Users/you-old', '/Users/you'),
+      u.workspaceNameOf('/Users/you', ''),
+      u.workspaceNameOf(process.env.HOME),
+      u.workspaceNameOf(process.env.HOME + '/proj'),
+      (() => { const h = process.env.HOME; process.env.HOME = '/elsewhere'; const a = [u.workspaceNameOf('/elsewhere/'), u.workspaceNameOf(h)]; process.env.HOME = h; return a })(),
     ]`)
     assert.deepEqual(r, ['Home', 'Home', 'Home', 'app', 'app', '', 'you-old', 'you', 'Home', 'proj', ['Home', 'home']])
   }))
@@ -101,7 +101,7 @@ const localtimeZone = (): string | null => {
 test('systemZone: a name Intl accepts', () =>
   withSandbox((s) => {
     const r = s.run<{ zone: string; ok: boolean }>(`
-      const zone = u.systemZone()
+      const zone = u.localZone()
       let ok = true
       try { new Intl.DateTimeFormat('en-US', { timeZone: zone }) } catch { ok = false }
       return { zone, ok }
@@ -113,16 +113,16 @@ test('systemZone: a name Intl accepts', () =>
 
 test('systemZone: the starting zone when /etc/localtime names none', { skip: localtimeZone() !== null ? `this machine's /etc/localtime names ${localtimeZone()}, which wins` : false }, () =>
   withSandbox((s) => {
-    assert.equal(s.run(`return u.systemZone()`, { env: { TZ: 'Not/AZone' } }), 'UTC', 'a bogus TZ gives UTC')
-    assert.equal(s.run(`return u.systemZone()`, { env: { TZ: 'Asia/Tokyo' } }), 'Asia/Tokyo', 'a real TZ is kept')
+    assert.equal(s.run(`return u.localZone()`, { env: { TZ: 'Not/AZone' } }), 'UTC', 'a bogus TZ gives UTC')
+    assert.equal(s.run(`return u.localZone()`, { env: { TZ: 'Asia/Tokyo' } }), 'Asia/Tokyo', 'a real TZ is kept')
   }))
 
 test('macName: the host name on Linux, and the same within a minute', { skip: process.platform === 'darwin' ? 'Linux behaviour' : false }, () =>
   withSandbox((s) => {
     const r = s.run<string[]>(`
       const os2 = await import('node:os')
-      const first = u.macName()
-      const again = u.macName()
+      const first = u.computerName()
+      const again = u.computerName()
       return [first, again, os2.hostname()]
     `)
     assert.equal(r[0], hostname())

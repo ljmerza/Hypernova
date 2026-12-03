@@ -2,19 +2,19 @@
 // claude-status/, and this file gives it the daemon's terminals and folders, and answers the two routes.
 import { join } from 'node:path'
 import { dbg } from './debug-log.ts'
-import { CLAUDE_DIR, findClaude, log } from './util.ts'
-import { endTermAndWait, ensureTerm, pressKeys, termAlive, termScreen, typeInto } from './terms.ts'
-import { boxLines, menuOf, newTermId, sessionEnv, spawnHolder } from './term-link.ts'
-import { deleteHiddenTranscript, transcriptDirs } from './term/hidden.ts'
+import { CLAUDE_DIR, locateClaude, log } from './util.ts'
+import { endTtyAndWait, ensureTty, pushKeys, ttyAlive, ttyScreen, enterText } from './terms.ts'
+import { boxLines, dialogOf, newTermId, sessionEnv, spawnHolder } from './term-link.ts'
+import { dropConcealedLog, transcriptFolders } from './term/hidden.ts'
 import { PROBES_ROOT, readyProbeFolder } from './probe-place.ts'
-import { PROBE_ENV } from './usage/probe/probe.ts'
-import { Refusal, answer, type Call } from './http/kit.ts'
+import { PROBE_VARS } from './usage/probe/probe.ts'
+import { Refusal, answer, type Exchange } from './http/kit.ts'
 import { openStatusProbe, type StatusHost, type StatusProbe } from './claude-status/probe.ts'
 
 export type { ClaudeStatus } from './claude-status/probe.ts'
 
 /** The probe's own folder, outside the home (probe-place.ts). */
-export const STATUS_DIR = join(PROBES_ROOT, 'status-probe')
+export const STATUS_PROBE_HOME = join(PROBES_ROOT, 'status-probe')
 
 /**
  * The reading's own flags: hooks off, nothing else. Unlike the probes that open a project's folder (mcp-probe.ts
@@ -25,15 +25,15 @@ export const STATUS_DIR = join(PROBES_ROOT, 'status-probe')
 export const STATUS_FLAGS: readonly string[] = ['--settings', JSON.stringify({ disableAllHooks: true })]
 
 /** The probes' variables less DISABLE_TELEMETRY, so `/status` lists the features the owner's sessions have. */
-export const STATUS_ENV: Record<string, string> = Object.fromEntries(Object.entries(PROBE_ENV).filter(([name]) => name !== 'DISABLE_TELEMETRY'))
+export const STATUS_ENV: Record<string, string> = Object.fromEntries(Object.entries(PROBE_VARS).filter(([name]) => name !== 'DISABLE_TELEMETRY'))
 
 const host: StatusHost = {
-  folder: STATUS_DIR,
+  folder: STATUS_PROBE_HOME,
   claudeConfigDir: CLAUDE_DIR,
-  findClaude: () => findClaude(),
+  findClaude: () => locateClaude(),
   hideFolder: (dir) => readyProbeFolder(dir),
-  transcriptFolders: (configDir, cwd) => transcriptDirs(configDir, cwd),
-  deleteTranscript: (configDir, cwd, sessionId, existed) => deleteHiddenTranscript(configDir, cwd, sessionId, existed),
+  transcriptFolders: (configDir, cwd) => transcriptFolders(configDir, cwd),
+  deleteTranscript: (configDir, cwd, sessionId, existed) => dropConcealedLog(configDir, cwd, sessionId, existed),
   guardFlags: async () => [...STATUS_FLAGS],
   env: STATUS_ENV,
   newTerminalId: () => newTermId(),
@@ -52,15 +52,15 @@ const host: StatusHost = {
       waitForTty: false,
       autoTrust: true,
     }),
-  linkTerminal: (id) => ensureTerm(id),
-  terminalScreen: (id) => termScreen(id),
-  terminalAlive: (id, pid) => termAlive(id, pid),
+  linkTerminal: (id) => ensureTty(id),
+  terminalScreen: (id) => ttyScreen(id),
+  terminalAlive: (id, pid) => ttyAlive(id, pid),
   typeInto: async (id, text) => {
-    const r = await typeInto(id, text)
+    const r = await enterText(id, text)
     return r.ok ? { ok: true } : { ok: false, reason: String(r.reason) }
   },
-  pressKeys: (id, keys) => void pressKeys(id, keys),
-  endTerminal: (id) => endTermAndWait(id),
+  pressKeys: (id, keys) => void pushKeys(id, keys),
+  endTerminal: (id) => endTtyAndWait(id),
   killProcess: (pid) => {
     try {
       process.kill(pid, 'SIGTERM')
@@ -68,7 +68,7 @@ const host: StatusHost = {
   },
   inputBox: (lines) => boxLines(lines),
   menuOn: (lines) => {
-    const m = menuOf(lines)
+    const m = dialogOf(lines)
     // The piece reads a menu in the screen reader's own names; term-link gives the wire's.
     return m ? { title: m.heading ?? null, options: m.alternatives.map((o) => ({ label: o.caption })) } : null
   },
@@ -91,24 +91,24 @@ export const useStatusProbe = (p: StatusProbe | null): void => {
 
 const READ_WORDS = 'Only a paired phone can read these.'
 
-function agentOf(v: unknown): 'claude' {
+function engineOf(v: unknown): 'claude' {
   if (v === 'claude' || v === undefined || v === null) return 'claude'
   throw new Refusal(400, 'unknown_engine', 'Only Claude Code has a status page.')
 }
 
 /** `GET /api/engines/health-report` and `POST /api/engines/health-report/refresh`: a paired client only. */
-export async function statusRoute(call: Call): Promise<boolean> {
+export async function statusRoute(call: Exchange): Promise<boolean> {
   const { path, method, res } = call
   if (path !== '/api/engines/health-report' && path !== '/api/engines/health-report/refresh') return false
   if (typeof call.deviceId !== 'string' || call.deviceId === '') throw new Refusal(401, 'not_signed', READ_WORDS)
   if (path === '/api/engines/health-report' && method === 'GET') {
-    agentOf(call.url.searchParams.get('engine'))
+    engineOf(call.url.searchParams.get('engine'))
     answer(res, 200, await probe.get())
     return true
   }
   if (path === '/api/engines/health-report/refresh' && method === 'POST') {
     const body = await call.body()
-    agentOf(body?.engine)
+    engineOf(body?.engine)
     answer(res, 200, await probe.refresh())
     return true
   }

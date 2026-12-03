@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { makeHost, start, end, T0, shellOf } from './host.ts'
-import type { Shell } from '../../../src/agents/shells/shells.ts'
+import type { DetachedRun } from '../../../src/agents/shells/shells.ts'
 
 const wsShell = JSON.parse(readFileSync(new URL('../../../../protocol/fixtures/ws-shell.json', import.meta.url), 'utf8'))
 const rest = JSON.parse(readFileSync(new URL('../../../../protocol/fixtures/rest-agents-shells.json', import.meta.url), 'utf8'))
@@ -25,7 +25,7 @@ test('a Shell has exactly the keys of the fixtures, in the same order, in list()
   t.shells.started('S', start('b2', { toolUseId: null, command: null, description: null, monitor: true }), T0 + 1)
   t.shells.listed('S', [{ id: 'b3', type: 'shell', status: 'running', command: 'x' }], T0 + 2)
   t.shells.notified('S', end('b1', 'failed', 'exit code 3'), T0 + 5)
-  const shown: Shell[] = [...t.shells.list('S'), ...t.sent]
+  const shown: DetachedRun[] = [...t.shells.list('S'), ...t.sent]
   assert.ok(shown.length >= 6)
   for (const s of shown) {
     assert.deepEqual(Object.keys(s), Object.keys(wsShell.process))

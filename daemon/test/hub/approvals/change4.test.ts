@@ -3,7 +3,7 @@
 
 import { describe, it, beforeEach, afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { openApprovals, AWAY_MS, type Approvals } from '../../../src/hub/approvals/approvals.ts'
+import { openApprovals, ABSENT_MS, type Approvals } from '../../../src/hub/approvals/approvals.ts'
 import { standIn, toolAsk, S1, CODEX, type StandIn } from './host.ts'
 
 const T0 = 1_800_000_000_000
@@ -40,7 +40,7 @@ describe('change 4: the settled message’s actor and unclear verdict', () => {
     const refused = ap.requestApproval(toolAsk({ chatRef: CODEX, function: 'shell', toolArgs: { command: 'ls' } }), null)
     const d = ap.pendingIdsOf(CODEX)[0]!
     h.clear()
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     assert.deepEqual(await refused, { verdict: 'timed_out' })
     assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: d, chatRef: CODEX, verdict: 'refuse', actor: 'timed_out' }])
     assert.equal(h.eventOf(CODEX, `a:${d}`)!.resolution, 'timeout')
@@ -49,7 +49,7 @@ describe('change 4: the settled message’s actor and unclear verdict', () => {
     const handed = ap.requestApproval(toolAsk(), null)
     const b = ap.pendingIdsOf(S1)[0]!
     h.clear()
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     assert.deepEqual(await handed, { verdict: 'timed_out' })
     assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: b, chatRef: S1, verdict: 'unclear', actor: 'timed_out' }])
     assert.equal(h.eventOf(S1, `a:${b}`)!.resolution, 'terminal')
@@ -67,7 +67,7 @@ describe('change 4: the settled message’s actor and unclear verdict', () => {
     ap.noteDialogOnScreen(S1, null)
     ap.resolveSession(S1)
     ap.requestApproval(toolAsk(), null)
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     for (const m of h.broadcasts('permit.settled')) {
       assert.ok(!['unknown'].includes(m.verdict as string), String(m.verdict))
       assert.ok(!['mac', 'terminal', 'timeout'].includes(m.actor as string), String(m.actor))

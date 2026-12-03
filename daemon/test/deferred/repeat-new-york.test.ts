@@ -2,7 +2,7 @@ process.env.TZ = 'America/New_York'
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextOccurrence } from '../../src/deferred/deferred.ts'
+import { nextFiring } from '../../src/deferred/deferred.ts'
 import { harness, only, HOUR, DAY } from './helpers.ts'
 
 test('the TZ for this process is New York', () => {
@@ -28,22 +28,22 @@ test('occurrences across a week', async () => {
 
 test('nextOccurrence: strictly after, same day later, and wraps the week', () => {
   const mon9 = new Date(2026, 0, 5, 9, 0).getTime()
-  assert.equal(nextOccurrence([1], '09:00', mon9 - 1), mon9)
-  assert.equal(nextOccurrence([1], '09:00', mon9), new Date(2026, 0, 12, 9, 0).getTime())
-  assert.equal(nextOccurrence([0], '00:00', mon9), new Date(2026, 0, 11, 0, 0).getTime())
-  assert.equal(nextOccurrence([6], '23:59', mon9), new Date(2026, 0, 10, 23, 59).getTime())
+  assert.equal(nextFiring([1], '09:00', mon9 - 1), mon9)
+  assert.equal(nextFiring([1], '09:00', mon9), new Date(2026, 0, 12, 9, 0).getTime())
+  assert.equal(nextFiring([0], '00:00', mon9), new Date(2026, 0, 11, 0, 0).getTime())
+  assert.equal(nextFiring([6], '23:59', mon9), new Date(2026, 0, 10, 23, 59).getTime())
 })
 
 test('spring forward: a time that does not exist goes at the first valid moment after it', () => {
   // Sunday 8 March 2026: 02:00 EST -> 03:00 EDT (07:00Z)
   const sat = new Date(2026, 2, 7, 12, 0).getTime()
-  assert.equal(new Date(nextOccurrence([0], '02:30', sat)!).toISOString(), '2026-03-08T07:00:00.000Z')
-  assert.equal(new Date(nextOccurrence([0], '02:00', sat)!).toISOString(), '2026-03-08T07:00:00.000Z')
+  assert.equal(new Date(nextFiring([0], '02:30', sat)!).toISOString(), '2026-03-08T07:00:00.000Z')
+  assert.equal(new Date(nextFiring([0], '02:00', sat)!).toISOString(), '2026-03-08T07:00:00.000Z')
   // times either side are normal
-  assert.equal(new Date(nextOccurrence([0], '01:59', sat)!).toISOString(), '2026-03-08T06:59:00.000Z')
-  assert.equal(new Date(nextOccurrence([0], '03:00', sat)!).toISOString(), '2026-03-08T07:00:00.000Z')
+  assert.equal(new Date(nextFiring([0], '01:59', sat)!).toISOString(), '2026-03-08T06:59:00.000Z')
+  assert.equal(new Date(nextFiring([0], '03:00', sat)!).toISOString(), '2026-03-08T07:00:00.000Z')
   // the next week it's back to 02:30 EDT
-  const after = nextOccurrence([0], '02:30', Date.parse('2026-03-08T07:00:00Z'))!
+  const after = nextFiring([0], '02:30', Date.parse('2026-03-08T07:00:00Z'))!
   assert.equal(new Date(after).toISOString(), '2026-03-15T06:30:00.000Z')
 })
 

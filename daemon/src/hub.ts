@@ -10,27 +10,27 @@ import { join } from 'node:path'
 import { dbg } from './debug-log.ts'
 import { postOut } from './posts.ts'
 import { questionWords } from './question-words.ts'
-import { CLAUDE_DIR, installedClaudeVersion, log, outdatedClaude, projectNameOf, projectSlug, tail, trimText } from './util.ts'
-import { fallbackTitle, feedLine, flushAbsorbed, isLauncher, maskSecrets, newParseState, newToolEvent, queueNow, queueView, squash, turnOutput, type Ev, type ParseState, type ToolEv } from './normalize.ts'
-import { rateFor, recordReading, type Rate } from './usage-rate.ts'
+import { CLAUDE_DIR, installedClaudeVersion, log, outdatedClaude, workspaceNameOf, workspaceSlug, tail, clipText } from './util.ts'
+import { guessedTitle, readOneLine, releaseAbsorbed, startsWorkers, hideSecrets, freshReadState, newToolPost, upcomingNow, upcomingView, squash, turnOutput, type Ev, type ReadState, type ToolEv } from './normalize.ts'
+import { paceFor, logSample, type Pace } from './usage-rate.ts'
 import { chartsAfterLine, noteChartCall } from './charts.ts'
-import { applyLinks, backgroundRunning, endSessionAgents, launchedInBackground, noteProcess } from './agents.ts'
-import { getManaged, isSdk, isSubscription, listDevices, managedSessions, settings } from './store.ts'
-import type { TermView } from './terms.ts'
-import { registryBusy, type Menu } from './term-link.ts'
-import { isHiddenCwd } from './term/hidden.ts'
+import { linkWorkers, detachedRunning, endChatWorkers, startedDetached, noteProcess } from './agents.ts'
+import { managedFor, runsInSdk, paysByPlan, listPhones, managedChats, settings } from './store.ts'
+import type { TtyView } from './terms.ts'
+import { registryBusy, type Dialog } from './term-link.ts'
+import { concealedCwd } from './term/hidden.ts'
 import type { PlanWindow } from './usage-screen.ts'
 import type { Blocker, LimitNotice } from './blockers.ts'
 /** A session's heldUp (the Session.blocked rows); the server's pieces keep their own block (own-names.ts converts). */
 import { blockOf, fileOut, heldUpOf, type HeldUp as Blocked } from './own-names.ts'
-import { cutByRestart, fromBeforeBoot, noteOpen, runsAgain, startAfterBoot } from './reboot.ts'
+import { endedByRestart, predatesBoot, rememberOpen, restartsOnBoot, beginAfterBoot } from './reboot.ts'
 import { bringBack, replacedOf, setReplaced, stoppedProcess } from './rewound.ts'
 import { deletedOf, setDeleted, undelete } from './deleted.ts'
 import { offeredByResume } from './resume-offer.ts'
-import { getAccount, noteBlocker, noteHealthy, noteLimitNotice, noteLogin, stillBlocks, usageStale } from './account.ts'
-import { folderView } from './files.ts'
-import { bypassBlockedByRoot } from './platform.ts'
-import { linkOf } from './switch-book.ts'
+import { getIdentity, noteObstacle, noteBackendFine, noteCapAlert, noteSignin, stillObstructs, allowanceStale } from './account.ts'
+import { folderAccess } from './files.ts'
+import { bypassRefusedForRoot } from './platform.ts'
+import { hopOf } from './switch-book.ts'
 import { blockedCount, forgetBlocked, noteBlocked, onBlockedChange, sawToolResult, takeRetryGrant } from './blocked.ts'
 import { heldView, moveHeld, type HeldView } from './held.ts'
 import { clearedFrom, linkCleared, namingTitle } from './cleared.ts'
@@ -38,40 +38,40 @@ import { TODO_TOOLS, todoNow, type TodoNow } from './todos.ts'
 import { ruleString } from './always.ts'
 import { deaths, jobEnd } from './job-deaths.ts'
 import { prCacheReader, reviewCount } from './pr-review.ts'
-import { openRecords, type Client, type Rec as RecordsRec, type Session as RecordsSession } from './hub/records/records.ts'
+import { openRecords, type Subscriber, type ChatRecord as RecordsRec, type Chat as RecordsSession } from './hub/records/records.ts'
 import { openTranscripts } from './hub/transcripts/transcripts.ts'
 import type { TranscriptsHost } from './hub/transcripts/contract.ts'
-import { AWAY_MESSAGE, AWAY_MS, HANDED_BACK as HANDED_BACK_WORDS, SESSION_TOOLS, openApprovals, type Answer, type HandedBackAsk } from './hub/approvals/approvals.ts'
+import { ABSENT_TEXT, ABSENT_MS, HANDED_BACK as HANDED_BACK_WORDS, CHAT_TOOLS, openApprovals, type Answer, type HandedBackAsk } from './hub/approvals/approvals.ts'
 import { openRegistry, type AgentJob } from './hub/registry/registry.ts'
 import { openUsage, type ModelWindow, type Reading, type Usage as MeterUsage } from './hub/usage/usage.ts'
 
-export type { SessionState, TurnStep, TurnNow } from './hub/records/records.ts'
+export type { ChatState as SessionState, TurnStep, TurnNow } from './hub/records/records.ts'
 export type { Approval, ApprovalAsk, AwayRule, Answer } from './hub/approvals/approvals.ts'
 export type { Window, ModelWindow, ProbeHealth } from './hub/usage/usage.ts'
 export type { AgentJob } from './hub/registry/registry.ts'
-export { AWAY_MESSAGE, AWAY_MS, SESSION_TOOLS }
+export { ABSENT_TEXT as AWAY_MESSAGE, ABSENT_MS as AWAY_MS, CHAT_TOOLS as SESSION_TOOLS }
 /** The notice's two wordings for asks handed back to Claude Code's own dialog. */
 export const HANDED_BACK: { readonly terminal: string; readonly card: string } = HANDED_BACK_WORDS
 /** The usage clients get, with the spend pace's own type. */
-export type Usage = Omit<MeterUsage, 'rate'> & { rate?: Rate | null }
+export type Allowance = Omit<MeterUsage, 'rate'> & { rate?: Pace | null }
 /** What carrying on after a limit (resume.ts) hears of each session, and what it adds to the block a session shows. */
-type ResumeHooks = {
+type CarryOnHooks = {
   blocked(sessionId: string, block: Blocked | null, at: number): void
   replied(sessionId: string, at: number): void
   noticed(sessionId: string, notice: LimitNotice, at: number): void
-  view(session: Session): Blocked | null
+  view(session: Chat): Blocked | null
 }
 
 /** A session as clients receive it, with the daemon's own types for what the records piece passes through. */
-export type Session = Omit<RecordsSession, 'tty' | 'dialog' | 'heldUp' | 'parked' | 'todo'> & {
-  tty: TermView | null
-  dialog: Menu | null
+export type Chat = Omit<RecordsSession, 'tty' | 'dialog' | 'heldUp' | 'parked' | 'todo'> & {
+  tty: TtyView | null
+  dialog: Dialog | null
   heldUp: Blocked | null
   parked?: HeldView[]
   todo: TodoNow | null
 }
 /** A session's record: what a client sees of it, its transcript as read so far, its process. */
-type Rec = Omit<RecordsRec, 'tty' | 'dialog' | 'heldUp' | 'parked' | 'todo' | 'parse'> & Pick<Session, 'tty' | 'dialog' | 'heldUp'> & { todo?: TodoNow | null; parse: ParseState | null }
+type ChatRecord = Omit<RecordsRec, 'tty' | 'dialog' | 'heldUp' | 'parked' | 'todo' | 'parse'> & Pick<Chat, 'tty' | 'dialog' | 'heldUp'> & { todo?: TodoNow | null; parse: ReadState | null }
 
 /**
  * The pieces' debug lines, all about a session. Each is its own call with fixed words, as the debug log's
@@ -89,33 +89,33 @@ const TONE = { info: 'info', warn: 'warn', error: 'error', plain: 'info', alert:
 const BUCKET = { five_hour: 'short_window', seven_day: 'weekly_window' } as const
 /** What this file reads of the account, under the wire's names (account.ts makes it). */
 type AccountSeen = { condition: string; cap?: { bucket: string } | null }
-const accountNow = (): AccountSeen => getAccount() as unknown as AccountSeen
+const accountNow = (): AccountSeen => getIdentity() as unknown as AccountSeen
 
 /** The pieces reach each other only through these, so none is needed before all are open. */
-const asRec = (r: unknown): Rec => r as Rec
-const raw = (r: Rec): RecordsRec => r as unknown as RecordsRec
+const asRec = (r: unknown): ChatRecord => r as ChatRecord
+const raw = (r: ChatRecord): RecordsRec => r as unknown as RecordsRec
 
 const records = openRecords({
   claudeDir: () => CLAUDE_DIR,
   home: () => process.env.HOME ?? '/',
-  projectSlug: (cwd) => projectSlug(cwd),
-  projectNameOf: (cwd) => projectNameOf(cwd),
-  managed: (id) => getManaged(id) as never,
-  isSdk: (id) => isSdk(id),
-  isSubscription: (providerId) => isSubscription(providerId),
-  bypassBlockedByRoot: () => bypassBlockedByRoot(),
+  projectSlug: (cwd) => workspaceSlug(cwd),
+  projectNameOf: (cwd) => workspaceNameOf(cwd),
+  managed: (id) => managedFor(id) as never,
+  isSdk: (id) => runsInSdk(id),
+  isSubscription: (providerId) => paysByPlan(providerId),
+  bypassBlockedByRoot: () => bypassRefusedForRoot(),
   clearedFrom: (id) => clearedFrom(id),
   isDeleted: (id) => deletedOf(id) != null,
   isReplaced: (id) => replacedOf(id) != null,
-  cutByRestart: (id) => cutByRestart(id),
-  runsAgain: (id) => runsAgain(id),
+  cutByRestart: (id) => endedByRestart(id),
+  runsAgain: (id) => restartsOnBoot(id),
   folderView: (cwd) => {
-    const f = folderView(cwd)
+    const f = folderAccess(cwd)
     return { browsable: f.canOpenFolder, outsideProjects: f.beyondWorkspaces }
   },
   switchLink: (id) => {
     // Only a session that switched agents carries the links.
-    const { from, to } = linkOf(id)
+    const { from, to } = hopOf(id)
     return { from: from ?? undefined, to: to ?? undefined }
   },
   blockedCount: (id) => blockedCount(id),
@@ -124,23 +124,23 @@ const records = openRecords({
   jobDied: (id) => registry.jobDied(id),
   pendingApprovalIds: (id) => approvals.pendingIdsOf(id),
   sessionEnded: (id) => approvals.sessionEnded(id),
-  backgroundRunning: (id) => backgroundRunning(id),
-  launchedInBackground: (id, toolUseId) => launchedInBackground(id, toolUseId),
-  isLauncher: (name) => isLauncher(name),
-  maskSecrets: (text) => maskSecrets(text),
-  turnOutput: (parse) => turnOutput(parse as unknown as ParseState),
+  backgroundRunning: (id) => detachedRunning(id),
+  launchedInBackground: (id, toolUseId) => startedDetached(id, toolUseId),
+  isLauncher: (name) => startsWorkers(name),
+  maskSecrets: (text) => hideSecrets(text),
+  turnOutput: (parse) => turnOutput(parse as unknown as ReadState),
   todoNow: (events) => todoNow(events as unknown as Ev[]) as never,
   questionWords: (text) => questionWords(text),
-  noteBlocker: (b, o) => noteBlocker(b as Blocker, o),
-  noteHealthy: (providerId, at, model) => noteHealthy(providerId, at, model),
-  noteLogin: (at) => noteLogin(at),
-  noteLimitNotice: (n, at) => noteLimitNotice(n as never, at),
-  stillBlocks: (b, providerId, at) => stillBlocks(blockOf(b)!, providerId, at),
+  noteBlocker: (b, o) => noteObstacle(b as Blocker, o),
+  noteHealthy: (providerId, at, model) => noteBackendFine(providerId, at, model),
+  noteLogin: (at) => noteSignin(at),
+  noteLimitNotice: (n, at) => noteCapAlert(n as never, at),
+  stillBlocks: (b, providerId, at) => stillObstructs(blockOf(b)!, providerId, at),
   dbg: (_area, event, fields) => sessionDebug(event, fields),
   log: (...parts) => log(...parts),
 })
 
-const transcripts = openTranscripts({
+const logReader = openTranscripts({
   getSession: (id) => records.getSession(id) as never,
   listSessionRecs: () => records.listSessionRecs() as never,
   upsertSession: (id, patch) => records.upsertSession(id, patch as never) as never,
@@ -164,39 +164,39 @@ const transcripts = openTranscripts({
       parse.blocker = tb
     }
   },
-  newParseState: () => newParseState(),
+  newParseState: () => freshReadState(),
   feedLine: (st, line) => {
-    feedLine(st as ParseState, line)
-    chartsAfterLine(st as ParseState, line)
+    readOneLine(st as ReadState, line)
+    chartsAfterLine(st as ReadState, line)
   },
-  flushAbsorbed: (st, before) => flushAbsorbed(st as ParseState, before),
-  queueNow: (st) => queueNow(st as ParseState),
+  flushAbsorbed: (st, before) => releaseAbsorbed(st as ReadState, before),
+  queueNow: (st) => upcomingNow(st as ReadState),
   // A session's upcoming prompts are on the wire (Session.queue rows); the reader's queue keeps its own names.
-  queueView: (entries) => queueView(entries).map((q) => {
+  queueView: (entries) => upcomingView(entries).map((q) => {
     const { id, text, files, at, clientId, ...rest } = q as unknown as { id: string; text: string; files?: unknown[]; at: number; clientId: string | null }
     return { ...rest, ref: id, content: text, ...(files ? { documents: files.map(fileOut) } : {}), moment: at, sendRef: clientId } as never
   }),
   squash: (text) => squash(text),
-  fallbackTitle: (st) => fallbackTitle(st as ParseState),
-  newToolEvent: (id, name, input, ts) => newToolEvent(id, name, input, ts),
-  isLauncher: (name) => isLauncher(name),
+  fallbackTitle: (st) => guessedTitle(st as ReadState),
+  newToolEvent: (id, name, input, ts) => newToolPost(id, name, input, ts),
+  isLauncher: (name) => startsWorkers(name),
   registryBusy: (pid) => registryBusy(pid),
   sawToolResult: (id, ev) => sawToolResult(id, ev),
   toolResultSeen: (toolUseId) => approvals.resolveByToolUse(toolUseId),
-  applyLinks: (id, links, quiet) => applyLinks(id, links, quiet),
-  launchedInBackground: (id, toolUseId) => launchedInBackground(id, toolUseId),
+  applyLinks: (id, links, quiet) => linkWorkers(id, links, quiet),
+  launchedInBackground: (id, toolUseId) => startedDetached(id, toolUseId),
   mainActive: (id, at) => registry.mainActive(id, at),
-  isSdk: (id) => isSdk(id),
-  isSubscription: (providerId) => isSubscription(providerId),
-  managed: (id) => getManaged(id),
-  managedSessions: () => managedSessions(),
+  isSdk: (id) => runsInSdk(id),
+  isSubscription: (providerId) => paysByPlan(providerId),
+  managed: (id) => managedFor(id),
+  managedSessions: () => managedChats(),
   isReplaced: (id) => replacedOf(id) != null,
   isDeleted: (id) => deletedOf(id) != null,
-  isHiddenCwd: (cwd) => isHiddenCwd(cwd),
+  isHiddenCwd: (cwd) => concealedCwd(cwd),
   offeredByResume: (path) => offeredByResume(path),
-  startAfterBoot: (lastActivity, termSessions) => void startAfterBoot(lastActivity, termSessions),
+  startAfterBoot: (lastActivity, termSessions) => void beginAfterBoot(lastActivity, termSessions),
   namingTitle: (title) => namingTitle(title),
-  trimText: (s, max) => trimText(s, max),
+  trimText: (s, max) => clipText(s, max),
   keepEnd: (s) => tail(s),
   isTodoTool: (name) => TODO_TOOLS.has(name),
   claudeDir: () => CLAUDE_DIR,
@@ -209,10 +209,10 @@ const transcripts = openTranscripts({
 
 const approvals = openApprovals({
   getSession: (id) => records.getSession(id),
-  eventOf: (sessionId, eventId) => getSession(sessionId)?.parse?.byId.get(eventId) as never,
-  putEvent: (sessionId, ev) => transcripts.putEvent(sessionId, ev as never),
-  emitEvent: (sessionId, eventId) => transcripts.emitEvent(sessionId, eventId),
-  dropEvent: (sessionId, eventId) => transcripts.dropEvent(sessionId, eventId),
+  eventOf: (sessionId, eventId) => getChat(sessionId)?.parse?.byId.get(eventId) as never,
+  putEvent: (sessionId, ev) => logReader.putEvent(sessionId, ev as never),
+  emitEvent: (sessionId, eventId) => logReader.emitEvent(sessionId, eventId),
+  dropEvent: (sessionId, eventId) => logReader.dropEvent(sessionId, eventId),
   notice: (sessionId, text, tone) => notice(sessionId, text, tone),
   setState: (sessionId, state, activity) => records.setState(sessionId, state, activity),
   upsertSession: (sessionId, patch) => void records.upsertSession(sessionId, patch as never),
@@ -221,8 +221,8 @@ const approvals = openApprovals({
   noteBlocked: (sessionId, call) => noteBlocked(sessionId, call),
   ruleString: (v) => ruleString(v),
   mainIdle: (sessionId) => registry.mainIsIdle(sessionId),
-  backgroundRunning: (sessionId) => backgroundRunning(sessionId),
-  deviceCount: () => listDevices().length,
+  backgroundRunning: (sessionId) => detachedRunning(sessionId),
+  deviceCount: () => listPhones().length,
   log: (line, ...rest) => log(line, ...rest),
 })
 
@@ -235,18 +235,18 @@ const registry = openRegistry({
   resend: (id) => records.resend(id),
   removeRecord: (id, replacedBy) => records.removeRecord(id, replacedBy),
   inForeignTerminal: (r) => records.inForeignTerminal(r as never),
-  ensureParsed: (r) => void transcripts.ensureParsed(r as never),
-  hasTranscript: (r) => transcripts.hasTranscript(r as never),
-  carryClearedTitle: (from, to) => transcripts.carryClearedTitle(from, to),
+  ensureParsed: (r) => void logReader.ensureParsed(r as never),
+  hasTranscript: (r) => logReader.hasTranscript(r as never),
+  carryClearedTitle: (from, to) => logReader.carryClearedTitle(from, to),
   hasPending: (id) => approvals.hasPending(id),
   resolveSession: (id, mainOnly, why) => approvals.resolveSession(id, mainOnly, why),
   forgetSessionAllowed: (id) => approvals.forgetSessionAllowed(id),
   carryAllowed: (from, to) => approvals.carryAllowed(from, to),
-  backgroundRunning: (id) => backgroundRunning(id),
-  endSessionAgents: (id) => endSessionAgents(id),
+  backgroundRunning: (id) => detachedRunning(id),
+  endSessionAgents: (id) => endChatWorkers(id),
   noteProcess: (id, startedAt) => noteProcess(id, startedAt as never),
-  isSdk: (id) => isSdk(id),
-  managed: (id) => getManaged(id),
+  isSdk: (id) => runsInSdk(id),
+  managed: (id) => managedFor(id),
   claudeAgentsOn: () => settings.claudeAgents === true,
   removalOf: (id) => deletedOf(id),
   setRemoval: (id, pid, at, open) => setDeleted(id, pid, at, open),
@@ -255,10 +255,10 @@ const registry = openRegistry({
   setReplaced: (id, by, pid) => setReplaced(id, by, pid),
   bringBack: (id) => bringBack(id),
   stoppedProcess: (mark, pid, startedAt) => stoppedProcess(mark, pid, startedAt),
-  fromBeforeBoot: (startedAt) => fromBeforeBoot(startedAt),
-  noteOpen: (ids) => noteOpen(ids),
-  runsAgain: (id) => runsAgain(id),
-  isHiddenCwd: (cwd) => isHiddenCwd(cwd),
+  fromBeforeBoot: (startedAt) => predatesBoot(startedAt),
+  noteOpen: (ids) => rememberOpen(ids),
+  runsAgain: (id) => restartsOnBoot(id),
+  isHiddenCwd: (cwd) => concealedCwd(cwd),
   signedOut: () => accountNow().condition === 'signed_out',
   jobEnd: (job) => jobEnd(job),
   seeJobs: (jobs) => deaths.see(jobs),
@@ -275,7 +275,7 @@ const registry = openRegistry({
   reviewOf: (state, status) => reviewCount(state, prStatuses(), status),
   claudeDir: () => CLAUDE_DIR,
   transcriptPathFor: (cwd, id) => records.transcriptPathFor(cwd, id),
-  trimText: (s, max) => trimText(s, max),
+  trimText: (s, max) => clipText(s, max),
   processAlive: (pid) => {
     try {
       process.kill(pid, 0)
@@ -290,14 +290,14 @@ const registry = openRegistry({
 })
 
 const usage = openUsage({
-  stale: () => usageStale(),
+  stale: () => allowanceStale(),
   limitedAt: (window) => {
     const account = accountNow()
     return account.condition === 'capped' && account.cap?.bucket === BUCKET[window]
   },
   working: () => records.anythingWorking(),
-  recordReading: (window, pct, resetsAt, observedAt, forced) => recordReading(window, pct, resetsAt, observedAt, forced),
-  rate: (working, fiveHour, sevenDay, now) => rateFor(working, fiveHour as never, sevenDay as never, now) as never,
+  recordReading: (window, pct, resetsAt, observedAt, forced) => logSample(window, pct, resetsAt, observedAt, forced),
+  rate: (working, fiveHour, sevenDay, now) => paceFor(working, fiveHour as never, sevenDay as never, now) as never,
   broadcast: (msg) => records.broadcast(msg),
 })
 
@@ -305,56 +305,56 @@ const usage = openUsage({
 onBlockedChange((id) => records.resend(id))
 
 // Phones and other listeners (hub/records).
-export function addClient(c: Client): () => void {
+export function joinClient(c: Subscriber): () => void {
   return records.addClient(c)
 }
-export function tapBroadcast(f: (msg: object) => void): void {
+export function tapFanOut(f: (msg: object) => void): void {
   records.tapBroadcast(f)
 }
-export function broadcast(msg: object): void {
+export function fanOut(msg: object): void {
   records.broadcast(msg)
 }
-export function clientCount(): number {
+export function audienceSize(): number {
   return records.clientCount()
 }
-export function phoneCount(): number {
+export function handsetsLinked(): number {
   return records.phoneCount()
 }
 
 // Each session's record and what phones get of it (hub/records).
-export function isCodexRec(r: { engine?: string }): boolean {
+export function isCodexChat(r: { engine?: string }): boolean {
   return r.engine === 'codex'
 }
-export function transcriptPathFor(cwd: string, id: string): string {
+export function transcriptFile(cwd: string, id: string): string {
   return records.transcriptPathFor(cwd, id)
 }
-export function view(r: Rec): Session {
-  return records.view(raw(r)) as unknown as Session
+export function view(r: ChatRecord): Chat {
+  return records.view(raw(r)) as unknown as Chat
 }
-export function getSession(id: string): Rec | undefined {
+export function getChat(id: string): ChatRecord | undefined {
   const r = records.getSession(id)
   return r && asRec(r)
 }
-export function listSessionRecs(): Rec[] {
+export function listChatRecs(): ChatRecord[] {
   return records.listSessionRecs().map(asRec)
 }
-export function listSessions(): Session[] {
-  return records.listSessions() as unknown as Session[]
+export function listChats(): Chat[] {
+  return records.listSessions() as unknown as Chat[]
 }
-export function upsertSession(id: string, patch: Partial<Rec> & { workFolder?: string }): Rec {
+export function upsertChat(id: string, patch: Partial<ChatRecord> & { workFolder?: string }): ChatRecord {
   return asRec(records.upsertSession(id, patch as never))
 }
-export function setState(id: string, state: RecordsSession['condition'], activity?: string | null): void {
+export function setCondition(id: string, state: RecordsSession['condition'], activity?: string | null): void {
   records.setState(id, state, activity)
 }
-export function isLiveTerminal(id: string): boolean {
+export function isLiveTty(id: string): boolean {
   return records.isLiveTerminal(id)
 }
 /** Each folder sessions ran in: its latest activity (under the wire's name, as a project shows it) and how many. */
-export function projectsFromSessions(): Map<string, { recentTime: number; count: number }> {
+export function workspacesFromChats(): Map<string, { recentTime: number; count: number }> {
   return new Map([...records.projectsFromSessions()].map(([path, p]) => [path, { recentTime: p.lastActivityAt, count: p.count }]))
 }
-export function resumeWith(h: ResumeHooks): void {
+export function carryOnWith(h: CarryOnHooks): void {
   records.resumeWith(h as never)
 }
 export function noteScreenTokens(id: string, tokens: number, seconds: number | null = null): void {
@@ -363,10 +363,10 @@ export function noteScreenTokens(id: string, tokens: number, seconds: number | n
 export function noteThreadOutput(id: string, total: number, last: number): void {
   records.noteThreadOutput(id, total, last)
 }
-export function sameModel(a: string | null | undefined, b: string | null | undefined): boolean {
+export function sameLlm(a: string | null | undefined, b: string | null | undefined): boolean {
   return records.sameModel(a, b)
 }
-export function noteStatusModel(id: string, model: unknown, at: number): void {
+export function noteStatusLlm(id: string, model: unknown, at: number): void {
   records.noteStatusModel(id, model, at)
 }
 export function noteEffortSet(id: string, at = Date.now()): void {
@@ -375,110 +375,110 @@ export function noteEffortSet(id: string, at = Date.now()): void {
 export function noteStatusEffort(id: string, level: unknown, at: number): void {
   records.noteStatusEffort(id, level, at)
 }
-export function setBlocked(id: string, b: Blocked | null, at = Date.now()): void {
+export function setHoldUp(id: string, b: Blocked | null, at = Date.now()): void {
   records.setBlocked(id, b, at)
 }
-export function reviewBlocked(): void {
+export function reviewHoldUps(): void {
   records.reviewBlocked()
 }
-export function blockSession(id: string, b: Blocker, at = Date.now()): void {
+export function stallChat(id: string, b: Blocker, at = Date.now()): void {
   records.blockSession(id, b, at)
 }
-export function sessionHealthy(id: string, at: number, model: string): void {
+export function chatFine(id: string, at: number, model: string): void {
   records.sessionHealthy(id, at, model)
 }
-export function anythingWorking(): boolean {
+export function anyBusy(): boolean {
   return records.anythingWorking()
 }
 
 // Reading transcripts into the chat (hub/transcripts).
-export function ensureParsed(r: Rec): ParseState {
-  return transcripts.ensureParsed(r as never) as ParseState
+export function readerFor(r: ChatRecord): ReadState {
+  return logReader.ensureParsed(r as never) as ReadState
 }
-export function eventsFor(id: string, limit = 400): Ev[] {
-  return transcripts.eventsFor(id, limit) as Ev[]
+export function postsFor(id: string, limit = 400): Ev[] {
+  return logReader.eventsFor(id, limit) as Ev[]
 }
-export function putEvent(sessionId: string, ev: Ev): void {
-  transcripts.putEvent(sessionId, ev)
+export function putPost(sessionId: string, ev: Ev): void {
+  logReader.putEvent(sessionId, ev)
 }
-export function emitEvent(sessionId: string, id: string): void {
-  transcripts.emitEvent(sessionId, id)
+export function emitPost(sessionId: string, id: string): void {
+  logReader.emitEvent(sessionId, id)
 }
 /** A notice in the chat, in the reader's tone words (info, warn, error); the wire's are taken as well. */
 export function notice(sessionId: string, text: string, tone: 'info' | 'warn' | 'error' | 'plain' | 'alert' = 'info'): void {
-  transcripts.notice(sessionId, text, TONE[tone])
+  logReader.notice(sessionId, text, TONE[tone])
 }
 export function dropEvent(sessionId: string, id: string): void {
-  transcripts.dropEvent(sessionId, id)
+  logReader.dropEvent(sessionId, id)
 }
 export function readQueueNow(id: string): void {
-  transcripts.readQueueNow(id)
+  logReader.readQueueNow(id)
 }
-export function finalRead(id: string): void {
-  transcripts.finalRead(id)
+export function lastRead(id: string): void {
+  logReader.finalRead(id)
 }
-export function seedFrom(id: string, parentId: string): void {
-  transcripts.seedFrom(id, parentId)
+export function copyPostsFrom(id: string, parentId: string): void {
+  logReader.seedFrom(id, parentId)
 }
-export function loadHistory(id: string, events: Ev[]): void {
-  transcripts.loadHistory(id, events)
+export function loadPast(id: string, events: Ev[]): void {
+  logReader.loadHistory(id, events)
 }
-export function pollTranscripts(): void {
-  transcripts.pollTranscripts()
+export function scanTranscripts(): void {
+  logReader.pollTranscripts()
 }
-export function toolRunning(id: string): boolean {
-  return transcripts.toolRunning(id)
+export function toolBusy(id: string): boolean {
+  return logReader.toolRunning(id)
 }
-export function startTool(sessionId: string, toolUseId: string, name: string, input: Record<string, unknown>): ToolEv {
-  const ev = transcripts.startTool(sessionId, toolUseId, name, input) as ToolEv
-  noteChartCall(getSession(sessionId)?.parse ?? null, ev, input)
+export function openTool(sessionId: string, toolUseId: string, name: string, input: Record<string, unknown>): ToolEv {
+  const ev = logReader.startTool(sessionId, toolUseId, name, input) as ToolEv
+  noteChartCall(getChat(sessionId)?.parse ?? null, ev, input)
   return ev
 }
-export function notePaste(termId: string, clientId: string, text: string): void {
-  transcripts.notePaste(termId, clientId, text)
+export function rememberPaste(termId: string, clientId: string, text: string): void {
+  logReader.notePaste(termId, clientId, text)
 }
-export function forgetPaste(termId: string, clientId: string, afterMs = 0): void {
-  transcripts.forgetPaste(termId, clientId, afterMs)
+export function dropPaste(termId: string, clientId: string, afterMs = 0): void {
+  logReader.forgetPaste(termId, clientId, afterMs)
 }
 export function keepTyped(termId: string, clientId: string, ms: number): void {
-  transcripts.keepTyped(termId, clientId, ms)
+  logReader.keepTyped(termId, clientId, ms)
 }
-export function claimPaste(termId: string | null | undefined, content: string | null, ts = Date.now()) {
-  return transcripts.claimPaste(termId, content, ts)
+export function matchPaste(termId: string | null | undefined, content: string | null, ts = Date.now()) {
+  return logReader.claimPaste(termId, content, ts)
 }
 export function claimRewritten(termId: string | null | undefined, ts: number) {
-  return transcripts.claimRewritten(termId, ts)
+  return logReader.claimRewritten(termId, ts)
 }
 export function discover(): void {
-  transcripts.discover()
+  logReader.discover()
 }
 export function discoverOlder(): Promise<number> {
-  return transcripts.discoverOlder()
+  return logReader.discoverOlder()
 }
 export function carryClearedTitle(from: string, to: string): void {
-  transcripts.carryClearedTitle(from, to)
+  logReader.carryClearedTitle(from, to)
 }
 
 // Asks waiting on the owner (hub/approvals).
-export function pendingApprovals() {
+export function pendingPermits() {
   return approvals.pendingApprovals()
 }
-export function hasPairedDevice(): boolean {
+export function hasEnrolledPhone(): boolean {
   return approvals.hasPairedDevice()
 }
-export function requestApproval(...args: Parameters<typeof approvals.requestApproval>): Promise<Answer> {
+export function requestPermit(...args: Parameters<typeof approvals.requestApproval>): Promise<Answer> {
   return approvals.requestApproval(...args)
 }
-export function answerApproval(id: string, ans: Answer, by: 'phone' | 'mac'): boolean {
+export function settlePermit(id: string, ans: Answer, by: 'phone' | 'mac'): boolean {
   return approvals.answerApproval(id, ans, by)
 }
 export function allowSeveral(sessionId: string, ids: string[], by: 'phone' | 'mac'): { allowed: string[]; gone: string[] } | null {
   return approvals.allowSeveral(sessionId, ids, by)
 }
-export function resolveSession(sessionId: string, mainOnly = false, why = 'moved_on'): void {
+export function settleChatPermits(sessionId: string, mainOnly = false, why = 'moved_on'): void {
   approvals.resolveSession(sessionId, mainOnly, why)
 }
-export function resolveByToolUse(toolUseId: string): void {
+export function settleByToolUse(toolUseId: string): void {
   approvals.resolveByToolUse(toolUseId)
 }
 export function noteDialogOnScreen(sessionId: string, dialog: { command: string | null } | null): void {
@@ -490,7 +490,7 @@ export function noteTermDialog(sessionId: string, dialog: boolean, card: boolean
 export function settleHandBack(sessionId: string, answered: (a: HandedBackAsk) => boolean): void {
   approvals.settleHandBack(sessionId, answered)
 }
-export function allowedForSession(sessionId: string, tool: string): boolean {
+export function allowedForChat(sessionId: string, tool: string): boolean {
   return approvals.allowedForSession(sessionId, tool)
 }
 export function sessionAllowedTools(sessionId: string): string[] {
@@ -499,15 +499,15 @@ export function sessionAllowedTools(sessionId: string): string[] {
 export function sessionAlwaysRules(sessionId: string): string[] {
   return approvals.sessionAlwaysRules(sessionId)
 }
-export function forgetSessionAllowed(sessionId: string): void {
+export function forgetChatAllowed(sessionId: string): void {
   approvals.forgetSessionAllowed(sessionId)
 }
-export function sessionRule(tool: string) {
+export function chatRule(tool: string) {
   return approvals.sessionRule(tool)
 }
 
 // Claude Code's process list, its background jobs, removing and restarting (hub/registry).
-export function pollRegistry(): void {
+export function scanRegistry(): void {
   registry.pollRegistry()
 }
 export function applyAgentList(list: AgentJob[]): void {
@@ -537,50 +537,50 @@ export function removeFromHome(id: string, pid: number | null, open = false): vo
 export function replaceSession(id: string, by: string, pid: number | null): void {
   registry.replaceSession(id, by, pid)
 }
-export function markRestarting(id: string, pid: number | null, ms: number): void {
+export function flagRestart(id: string, pid: number | null, ms: number): void {
   registry.markRestarting(id, pid, ms)
 }
-export function clearRestarting(id: string): void {
+export function unflagRestart(id: string): void {
   registry.clearRestarting(id)
 }
-export function isRestarting(id: string, now = Date.now()): boolean {
+export function comingBack(id: string, now = Date.now()): boolean {
   return registry.isRestarting(id, now)
 }
-export function mainStopped(id: string): void {
+export function topStopped(id: string): void {
   registry.mainStopped(id)
 }
-export function mainActive(id: string, at = Date.now()): void {
+export function topActive(id: string, at = Date.now()): void {
   registry.mainActive(id, at)
 }
-export function mainEnded(id: string): void {
+export function topEnded(id: string): void {
   registry.mainEnded(id)
 }
 
 // The usage meter (hub/usage).
-export function getUsage(): Usage {
-  return usage.getUsage() as Usage
+export function getAllowance(): Allowance {
+  return usage.getUsage() as Allowance
 }
-export function offerUsage(five: Reading | null, seven: Reading | null, observedAt: number, forced = false, noFive = false): void {
+export function offerAllowance(five: Reading | null, seven: Reading | null, observedAt: number, forced = false, noFive = false): void {
   usage.offerUsage(five, seven, observedAt, forced, noFive)
 }
-export function offerScreenUsage(five: PlanWindow | null, seven: PlanWindow | null, observedAt: number, noFive = false): void {
+export function offerScreenAllowance(five: PlanWindow | null, seven: PlanWindow | null, observedAt: number, noFive = false): void {
   usage.offerScreenUsage(five, seven, observedAt, noFive)
 }
-export function forceUsage(window: 'five_hour' | 'seven_day', resetsAt: number, observedAt: number): void {
+export function forceAllowance(window: 'five_hour' | 'seven_day', resetsAt: number, observedAt: number): void {
   usage.forceUsage(window, resetsAt, observedAt)
 }
-export function offerModelUsage(models: ModelWindow[], now = Date.now()): void {
+export function offerLlmAllowance(models: ModelWindow[], now = Date.now()): void {
   usage.offerModelUsage(models, now)
 }
-export function markModelUsageStale(): void {
+export function markLlmAllowanceStale(): void {
   usage.markModelUsageStale()
 }
-export function setProbeHealth(ok: boolean, since: number | null): void {
+export function setProbeOk(ok: boolean, since: number | null): void {
   usage.setProbeHealth(ok, since)
 }
-export function sendUsage(): void {
+export function announceAllowance(): void {
   usage.sendUsage()
 }
-export function tickUsage(): void {
+export function tickAllowance(): void {
   usage.tickUsage()
 }

@@ -2,13 +2,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setup, fakeClock, parseOf } from './host.ts'
-import type { Blocked, ResumeHooks } from '../../../src/hub/records/records.ts'
+import type { HoldUp, CarryOnHooks } from '../../../src/hub/records/records.ts'
 
-const limit: Blocked = { cause: 'cap_hit', content: 'Usage limit reached', refillTime: 99_000_000, wakeTime: null }
+const limit: HoldUp = { cause: 'cap_hit', content: 'Usage limit reached', refillTime: 99_000_000, wakeTime: null }
 
 function hooksLog() {
   const log: unknown[][] = []
-  const h: ResumeHooks = {
+  const h: CarryOnHooks = {
     blocked: (...a) => { log.push(['blocked', ...a]) },
     replied: (...a) => { log.push(['replied', ...a]) },
     noticed: (...a) => { log.push(['noticed', ...a]) },
@@ -147,7 +147,7 @@ test('applyAccount: every note in order, the account emptied, notices to the hoo
   const clock = fakeClock(t)
   const { s, recs } = setup()
   const order: string[] = []
-  const hl: ResumeHooks = {
+  const hl: CarryOnHooks = {
     blocked: (id, b) => order.push(`hook.blocked ${b ? b.cause : null}`),
     replied: (id, at) => order.push(`hook.replied ${at}`),
     noticed: (id, n, at) => order.push(`hook.noticed ${n.kind} ${at} blocked=${recs.getSession(id)!.heldUp?.cause ?? null}`),

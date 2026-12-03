@@ -81,10 +81,10 @@ export class DeferredError extends Error {
 // Constants
 
 const MINUTE = 60_000
-const HOUR = 60 * MINUTE
-const DAY = 24 * HOUR
+const SIXTY_MINUTES = 60 * MINUTE
+const DAY = 24 * SIXTY_MINUTES
 
-export const LIMITS = {
+export const BOUNDS = {
   maxText: 100_000,
   perSession: 20,
   total: 200,
@@ -92,7 +92,7 @@ export const LIMITS = {
   retryDelays: [MINUTE, 5 * MINUTE, 30 * MINUTE],
   oneTimeMaxFailures: 4,
   repeatMaxFailures: 3,
-  missedAfter: 12 * HOUR,         // an 'at' overdue by more than this is held as missed
+  missedAfter: 12 * SIXTY_MINUTES,         // an 'at' overdue by more than this is held as missed
   repeatLateGrace: 5 * MINUTE,    // a running timer that fires later than this skips the occurrence
   sentKeep: DAY,
   sentSettle: 5 * MINUTE,        // see sentGateExpired
@@ -119,7 +119,7 @@ export function localInstant(y: number, mo: number, d: number, H: number, M: num
   const target = Date.UTC(y, mo, d, H, M)
   if (wallKeyOf(c.getTime()) === target) return c.getTime()
   // In a gap the engine moves the time forward past the gap; search back for the transition instant.
-  let lo = c.getTime() - 6 * HOUR
+  let lo = c.getTime() - 6 * SIXTY_MINUTES
   let hi = c.getTime()
   if (wallKeyOf(hi) < target) {
     // Unexpected engine behaviour; fall back to scanning forward.
@@ -136,7 +136,7 @@ export function localInstant(y: number, mo: number, d: number, H: number, M: num
 }
 
 /** The first occurrence strictly after `after` of local `time` on one of `days`. */
-export function nextOccurrence(days: number[], time: string, after: number): number | null {
+export function nextFiring(days: number[], time: string, after: number): number | null {
   const m = TIME_RE.exec(time)
   if (!m || days.length === 0) return null
   const H = Number(m[1])
@@ -157,7 +157,7 @@ export function nextOccurrence(days: number[], time: string, after: number): num
 function validText(text: unknown): string {
   if (typeof text !== 'string') throw new DeferredError('bad_text', 'text must be a string')
   const t = text.trim()
-  if (t.length < 1 || t.length > LIMITS.maxText) throw new DeferredError('bad_text', `text must be 1 to ${LIMITS.maxText} characters`)
+  if (t.length < 1 || t.length > BOUNDS.maxText) throw new DeferredError('bad_text', `text must be 1 to ${BOUNDS.maxText} characters`)
   return t
 }
 
@@ -214,7 +214,7 @@ function cloneWhen(w: When): When {
 // ---------------------------------------------------------------------------
 // Internal record
 
-type Rec = Deferred & {
+type LaterRecord = Deferred & {
   inFlight: boolean        // marked in the store before deliver() is called
   backoff: boolean         // one-time item waiting out a retry delay (nextAt is the retry time)
   wakeAt: number | null    // held 'limited': when the known reset is due
@@ -222,7 +222,7 @@ type Rec = Deferred & {
 }
 
 type Gate = null | 'sent' | 'busy' | 'needs_person' | 'limited'
-type SessionState = { inFlight: string | null; gate: Gate; sawBusy: boolean; gateSince: number }
+type LaterGate = { inFlight: string | null; gate: Gate; sawBusy: boolean; gateSince: number }
 
 /**
  * New-session items have no session; they all share one delivery lane under this key, so they go one at a time,
@@ -234,13 +234,13 @@ function laneKey(r: { sessionId: string | null }): string {
   return r.sessionId ?? NEW_LANE
 }
 
-const STATUSES: Status[] = ['waiting', 'ready', 'held', 'sent', 'failed']
+const STANDINGS: Status[] = ['waiting', 'ready', 'held', 'sent', 'failed']
 const VIEW_HOLDS = new Set(['needs_person', 'limited'])
 
 function isNum(x: unknown): x is number { return typeof x === 'number' && Number.isFinite(x) }
 function numOrNull(x: unknown): number | null { return isNum(x) ? x : null }
 
-function reviveRec(raw: unknown): Rec | null {
+function reviveRec(raw: unknown): LaterRecord | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   if (typeof r.id !== 'string' || !r.id) return null
@@ -254,7 +254,7 @@ function reviveRec(raw: unknown): Rec | null {
   let when: When
   try { when = validWhen(r.when) } catch { return null }
   if (newSession && when.kind === 'idle') return null
-  if (!STATUSES.includes(r.status as Status)) return null
+  if (!STANDINGS.includes(r.status as Status)) return null
   if (!isNum(r.createdAt)) return null
   return {
     id: r.id, sessionId, newSession,
@@ -270,7 +270,7 @@ function reviveRec(raw: unknown): Rec | null {
   }
 }
 
-function toPublic(r: Rec): Deferred {
+function toPublic(r: LaterRecord): Deferred {
   return {
     id: r.id, sessionId: r.sessionId, newSession: cloneNewSession(r.newSession), lastSessionId: r.lastSessionId,
     text: r.text, when: cloneWhen(r.when),
@@ -292,7 +292,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
   const setTimer = options.setTimer ?? defaultSetTimer
   const storeFile = options.storeFile
 
-  let items: Rec[] = []
+  let items: LaterRecord[] = []
   let loaded = false
   let started = false
   let isPaused = false
@@ -300,8 +300,8 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
   let changed = false      // something visible changed in this operation
   let dirty = false        // the file is behind memory
   let depth = 0
-  let heldQueue: Rec[] = []
-  const sessions = new Map<string, SessionState>()
+  let heldQueue: LaterRecord[] = []
+  const sessions = new Map<string, LaterGate>()
 
   function warn(message: string): void {
     try {
@@ -310,7 +310,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     } catch { /* never let a logger break us */ }
   }
 
-  function st(sessionId: string): SessionState {
+  function st(sessionId: string): LaterGate {
     let s = sessions.get(sessionId)
     if (!s) { s = { inFlight: null, gate: null, sawBusy: false, gateSince: 0 }; sessions.set(sessionId, s) }
     return s
@@ -406,12 +406,12 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     if (started) arm()
   }
 
-  function touch(r: Rec): void {
+  function touch(r: LaterRecord): void {
     r.updatedAt = now()
     changed = true
   }
 
-  function setStatus(r: Rec, status: Status, why: string | null = null): void {
+  function setStatus(r: LaterRecord, status: Status, why: string | null = null): void {
     if (r.status === status && r.why === why) return
     r.status = status
     r.why = why
@@ -428,13 +428,13 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     touch(r)
   }
 
-  function setNextAt(r: Rec, at: number | null): void {
+  function setNextAt(r: LaterRecord, at: number | null): void {
     if (r.nextAt === at) return
     r.nextAt = at
     touch(r)
   }
 
-  function setWake(r: Rec, at: number | null): void {
+  function setWake(r: LaterRecord, at: number | null): void {
     if (at !== null && at <= now()) at = null // only a future reset is worth waking for
     if (r.wakeAt === at) return
     r.wakeAt = at
@@ -504,7 +504,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
 
   // ----- conditions --------------------------------------------------------
 
-  function sorted(list: Rec[]): Rec[] {
+  function sorted(list: LaterRecord[]): LaterRecord[] {
     return list
       .map((r, i) => ({ r, i }))
       .sort((a, b) => a.r.createdAt - b.r.createdAt || a.i - b.i)
@@ -516,16 +516,16 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
   }
 
   /** Items that are still trying to go, in a state the session's view can change. */
-  function active(r: Rec): boolean {
+  function active(r: LaterRecord): boolean {
     if (r.inFlight) return false
     return r.status === 'waiting' || r.status === 'ready' || (r.status === 'held' && VIEW_HOLDS.has(r.why ?? ''))
   }
 
-  function nextRepeat(r: Rec, t: number): number | null {
-    return r.when.kind === 'repeat' ? nextOccurrence(r.when.days, r.when.time, t) : null
+  function nextRepeat(r: LaterRecord, t: number): number | null {
+    return r.when.kind === 'repeat' ? nextFiring(r.when.days, r.when.time, t) : null
   }
 
-  function evalLimit(r: Rec, v: SessionView | null, t: number): void {
+  function evalLimit(r: LaterRecord, v: SessionView | null, t: number): void {
     const lt = limitTime(v, t)
     if (lt !== null) {
       setNextAt(r, lt)
@@ -539,7 +539,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
   }
 
   /** Set status and nextAt from the condition alone, as for a new item. */
-  function armCondition(r: Rec, t: number): void {
+  function armCondition(r: LaterRecord, t: number): void {
     r.backoff = false
     r.wakeAt = null
     const w = r.when
@@ -559,7 +559,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
         setStatus(r, w.at <= t ? 'ready' : 'waiting')
         break
       case 'repeat':
-        setNextAt(r, nextOccurrence(w.days, w.time, t))
+        setNextAt(r, nextFiring(w.days, w.time, t))
         setStatus(r, 'waiting')
         break
     }
@@ -575,7 +575,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     }
   }
 
-  function failGone(r: Rec): void {
+  function failGone(r: LaterRecord): void {
     setStatus(r, 'failed', 'session_gone')
   }
 
@@ -601,7 +601,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
       for (const r of items) if (laneKey(r) === sessionId && active(r)) failGone(r)
       return
     }
-    let chosen: Rec | null = null
+    let chosen: LaterRecord | null = null
     for (const r of candidates) {
       if (v.needsPerson) { setStatus(r, 'held', 'needs_person'); continue }
       if (!opts.ignoreLimit && r.when.kind !== 'limit' && limited(v, t)) {
@@ -619,15 +619,15 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
    * After a send, the next one waits for the session to finish (sessionWentIdle). As a safety valve, if
    * the host never says so, a view showing the session not busy a while after the send is accepted.
    */
-  function sentGateExpired(sessionId: string, s: SessionState): boolean {
-    if (now() - s.gateSince < LIMITS.sentSettle) return false
+  function sentGateExpired(sessionId: string, s: LaterGate): boolean {
+    if (now() - s.gateSince < BOUNDS.sentSettle) return false
     const v = view(sessionId)
     if (!v || v.busy) return false
     s.gate = null
     return true
   }
 
-  function startDelivery(r: Rec): void {
+  function startDelivery(r: LaterRecord): void {
     const s = st(laneKey(r))
     r.inFlight = true
     if (!save()) {
@@ -649,7 +649,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     ).then(res => op(() => finishDelivery(r, res)))
   }
 
-  function finishDelivery(r: Rec, res: DeliverResult): void {
+  function finishDelivery(r: LaterRecord, res: DeliverResult): void {
     const lane = laneKey(r)
     const isNew = lane === NEW_LANE
     const s = st(lane)
@@ -725,14 +725,14 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
         touch(r)
         if (r.when.kind === 'repeat') {
           setNextAt(r, nextRepeat(r, t))
-          if (r.failuresInARow >= LIMITS.repeatMaxFailures) setStatus(r, 'held', 'repeat_stopped')
+          if (r.failuresInARow >= BOUNDS.repeatMaxFailures) setStatus(r, 'held', 'repeat_stopped')
           else setStatus(r, 'waiting')
-        } else if (r.failuresInARow >= LIMITS.oneTimeMaxFailures) {
+        } else if (r.failuresInARow >= BOUNDS.oneTimeMaxFailures) {
           r.backoff = false
           setStatus(r, 'failed', 'delivery_failed')
         } else {
           r.backoff = true
-          setNextAt(r, t + LIMITS.retryDelays[Math.min(r.failuresInARow, LIMITS.retryDelays.length) - 1])
+          setNextAt(r, t + BOUNDS.retryDelays[Math.min(r.failuresInARow, BOUNDS.retryDelays.length) - 1])
           setStatus(r, 'waiting')
         }
         pump(lane)
@@ -742,9 +742,9 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
 
   // ----- time --------------------------------------------------------------
 
-  function dueAt(r: Rec): number | null {
+  function dueAt(r: LaterRecord): number | null {
     if (r.inFlight) return null
-    if (r.status === 'sent') return (r.lastSentAt ?? r.updatedAt) + LIMITS.sentKeep
+    if (r.status === 'sent') return (r.lastSentAt ?? r.updatedAt) + BOUNDS.sentKeep
     if (r.status === 'waiting') return r.nextAt
     if (r.when.kind === 'repeat' && (r.status === 'ready' || r.status === 'held')) {
       const due = r.nextAt
@@ -759,12 +759,12 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     if (timer) { timer.cancel(); timer = null }
     if (!started) return
     const t = now()
-    let soonest = t + LIMITS.maxTimer
+    let soonest = t + BOUNDS.maxTimer
     for (const r of items) {
       const d = dueAt(r)
       if (d !== null && d < soonest) soonest = d
     }
-    const ms = Math.max(0, Math.min(LIMITS.maxTimer, soonest - t))
+    const ms = Math.max(0, Math.min(BOUNDS.maxTimer, soonest - t))
     timer = setTimer(() => { timer = null; tick() }, ms)
   }
 
@@ -775,7 +775,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
       for (const r of [...items]) {
         if (r.inFlight) continue
         if (r.status === 'sent') {
-          if ((r.lastSentAt ?? r.updatedAt) + LIMITS.sentKeep <= t) {
+          if ((r.lastSentAt ?? r.updatedAt) + BOUNDS.sentKeep <= t) {
             items.splice(items.indexOf(r), 1)
             changed = true
           }
@@ -786,8 +786,8 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
           if (r.when.kind === 'repeat') {
             setNextAt(r, nextRepeat(r, t))
             // A timer that fires very late (sleep, clock jump) doesn't catch up on the occurrence.
-            if (overdue <= LIMITS.repeatLateGrace) setStatus(r, 'ready')
-          } else if (r.when.kind === 'at' && overdue > LIMITS.missedAfter) {
+            if (overdue <= BOUNDS.repeatLateGrace) setStatus(r, 'ready')
+          } else if (r.when.kind === 'at' && overdue > BOUNDS.missedAfter) {
             r.backoff = false
             setStatus(r, 'held', 'missed')
           } else {
@@ -843,7 +843,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
       if (r.status !== 'waiting') continue
       if (r.nextAt !== null && r.nextAt <= t && (r.backoff || r.when.kind === 'at')) {
         r.backoff = false
-        if (r.when.kind === 'at' && t - r.nextAt > LIMITS.missedAfter) setStatus(r, 'held', 'missed')
+        if (r.when.kind === 'at' && t - r.nextAt > BOUNDS.missedAfter) setStatus(r, 'held', 'missed')
         else setStatus(r, 'ready')
         continue
       }
@@ -858,20 +858,20 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
 
   // ----- the store ---------------------------------------------------------
 
-  function find(id: string): Rec | undefined {
+  function find(id: string): LaterRecord | undefined {
     return items.find(r => r.id === id)
   }
 
   function checkRoom(target: { sessionId: string | null; newSession: NewSession | null }): void {
     const unfinished = items.filter(r => r.status !== 'sent')
-    if (unfinished.length >= LIMITS.total) throw new DeferredError('too_many', `at most ${LIMITS.total} items altogether`)
+    if (unfinished.length >= BOUNDS.total) throw new DeferredError('too_many', `at most ${BOUNDS.total} items altogether`)
     if (target.newSession) {
       const f = folderKey(target.newSession.folder)
-      if (unfinished.filter(r => r.newSession && folderKey(r.newSession.folder) === f).length >= LIMITS.perSession) {
-        throw new DeferredError('too_many', `at most ${LIMITS.perSession} new-session items per folder`)
+      if (unfinished.filter(r => r.newSession && folderKey(r.newSession.folder) === f).length >= BOUNDS.perSession) {
+        throw new DeferredError('too_many', `at most ${BOUNDS.perSession} new-session items per folder`)
       }
-    } else if (unfinished.filter(r => r.sessionId === target.sessionId).length >= LIMITS.perSession) {
-      throw new DeferredError('too_many', `at most ${LIMITS.perSession} items per session`)
+    } else if (unfinished.filter(r => r.sessionId === target.sessionId).length >= BOUNDS.perSession) {
+      throw new DeferredError('too_many', `at most ${BOUNDS.perSession} items per session`)
     }
   }
 
@@ -881,7 +881,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
   }
 
   function checkNotPast(when: When, t: number): void {
-    if (when.kind === 'at' && when.at < t - LIMITS.pastTolerance) throw new DeferredError('in_the_past', 'that time has passed')
+    if (when.kind === 'at' && when.at < t - BOUNDS.pastTolerance) throw new DeferredError('in_the_past', 'that time has passed')
   }
 
   const store: DeferredStore = {
@@ -913,7 +913,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
         const t = now()
         checkNotPast(when, t)
         checkRoom({ sessionId, newSession })
-        const r: Rec = {
+        const r: LaterRecord = {
           id: randomUUID(), sessionId, newSession, lastSessionId: null, text, when,
           status: 'waiting', why: null, createdAt: t, updatedAt: t, nextAt: null,
           lastSentAt: null, timesSent: 0, failuresInARow: 0,

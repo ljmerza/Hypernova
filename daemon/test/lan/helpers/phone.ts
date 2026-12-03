@@ -52,7 +52,7 @@ export function selfSignedPem(dir: string, key: PhoneKey, cn: string): string {
 
 export const pemOfBase64Der = (b64: string): string => new X509Certificate(Buffer.from(b64, 'base64')).toString()
 
-export type Reply = {
+export type PhoneGot = {
   status: number
   headers: IncomingHttpHeaders
   text: string
@@ -92,7 +92,7 @@ export type LanCall = {
 }
 
 /** One HTTPS request over the local-network listener, as the phone app makes it (`Protocol: 2` on `/api/…` paths). */
-export function lanCall(o: LanCall): Promise<Reply> {
+export function lanCall(o: LanCall): Promise<PhoneGot> {
   const host = o.host ?? '127.0.0.1'
   const sent = o.body === undefined ? undefined : typeof o.body === 'string' ? o.body : JSON.stringify(o.body)
   const headers: Record<string, string | number> = {
@@ -140,7 +140,7 @@ export function lanCall(o: LanCall): Promise<Reply> {
 }
 
 /** One plain HTTP request to a loopback API, with headers of the test's choosing (a proxy's, say). */
-export function loopbackCall(o: { port: number; method?: string; path: string; token?: string | null; headers?: Record<string, string>; body?: unknown }): Promise<Reply> {
+export function loopbackCall(o: { port: number; method?: string; path: string; token?: string | null; headers?: Record<string, string>; body?: unknown }): Promise<PhoneGot> {
   const sent = o.body === undefined ? undefined : JSON.stringify(o.body)
   const headers: Record<string, string | number> = { host: `127.0.0.1:${o.port}`, ...protocolHeaders(o.method ?? 'GET', o.path), ...(o.headers ?? {}) }
   if (o.token) headers.authorization = `Bearer ${o.token}`

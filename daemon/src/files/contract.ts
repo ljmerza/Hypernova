@@ -40,7 +40,7 @@ export type Decision =
 export type FolderStanding = { canOpenFolder: boolean; beyondWorkspaces: boolean }
 
 // `GET /api/listing`'s answer (was `GET /v1/files`), and one of its entries (`FileEntry`).
-export type Row = {
+export type DirItem = {
   handle: string
   location: string
   category: 'directory' | 'document'
@@ -50,7 +50,7 @@ export type Row = {
   guardedBy?: 'private' | 'beyond' | 'directory'
 }
 
-export type Listing = { location: string; listing: Row[]; cutShort: boolean; count: number }
+export type DirPage = { location: string; listing: DirItem[]; cutShort: boolean; count: number }
 
 // `GET /api/directories`' answer (was `GET /v1/folders`, the app's `Folders`), and one of its rows.
 export type PickerRow = { handle: string; location: string }

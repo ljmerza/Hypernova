@@ -13,7 +13,7 @@ process.env.HOME = join(scratch, 'home')
 mkdirSync(process.env.HOME, { recursive: true })
 mkdirSync(process.env.HYPERNOVA_LOGS, { recursive: true })
 
-const { changeFormSetting, plainDescription, schemaOf, settingsForm, shapeOf, titleOf, undoFormChange } = await import('../src/agent-settings-form.ts')
+const { changeFormSetting, readableBlurb: plainDescription, schemaOf, settingsForm, shapeOf, headingOf: titleOf, undoFormChange } = await import('../src/agent-settings-form.ts')
 const { CLAUDE_KEYS, CLAUDE_NESTED, CODEX_KEYS, GROUPS } = await import('../src/agent-settings-classes.ts')
 const { IGNORED, problem, UNDERSTOOD } = await import('../src/json-schema-lite.ts')
 const { PLACEHOLDER } = await import('../src/agent-raw.ts')

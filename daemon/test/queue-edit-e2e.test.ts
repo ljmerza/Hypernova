@@ -8,9 +8,9 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const scratch = scratchDir('hn-qedit-')
 clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
@@ -22,7 +22,7 @@ const { api: API } = await usePorts()
 const requests: string[] = []
 let slowMs = 0
 let toolsAhead = 0
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   onMessages: (_sid, body) => {
@@ -44,9 +44,9 @@ writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPI
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice } = await import('../src/store.ts')
-const { pressKeys, scanTerms, termOf, watchMenus } = await import('../src/terms.ts')
-const { startServers } = await import('../src/http.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
+const { pushKeys: pressKeys, scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-qedit-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
@@ -58,9 +58,9 @@ const timers: NodeJS.Timeout[] = []
 let closeServers: (() => Promise<void>) | null = null
 before(() => {
   if (!realClaude) return
-  hooks.installIntegration()
+  hooks.setupIntegration()
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 400), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
+  timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -80,7 +80,7 @@ after(async () => {
 })
 
 const send = (id: string, text: string, clientId: string) => call('POST', `/api/chats/${id}/say`, { content: text, sendRef: clientId, park: true })
-const view = (id: string) => hub.listSessions().find((s: any) => s.ref === id) as any
+const view = (id: string) => hub.listChats().find((s: any) => s.ref === id) as any
 const heard = (words: string) => requests.some((r) => r.includes(words))
 const heardBefore = (a: string, b: string) => requests.findIndex((r) => r.includes(a)) < requests.findIndex((r) => r.includes(b))
 const events = async (id: string) => ((await call('GET', `/api/chats/${id}/posts`)).json?.posts ?? []) as any[]
@@ -91,7 +91,7 @@ async function queuedUp(name: string, queued: string[], ms = 25_000): Promise<st
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const id = r.json.chat.ref as string
   await until(`${name}: its reply`, () => {
-    const f = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+    const f = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
     return existsSync(f) && readFileSync(f, 'utf8').includes('All done.')
   })
   await until(`${name}: its terminal`, () => {
@@ -166,7 +166,7 @@ test('being edited during a tool step: the step ends and Claude doesn’t get it
   const r0 = await call('POST', '/api/chats', { workspacePath: proj, prompt: '[Hypernova test] step', askMode: 'default' })
   const id = r0.json.chat.ref as string
   await until('its reply', () => {
-    const f = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+    const f = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
     return existsSync(f) && readFileSync(f, 'utf8').includes('All done.')
   })
   await until('its terminal', () => {

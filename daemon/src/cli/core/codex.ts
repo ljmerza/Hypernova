@@ -5,7 +5,7 @@ export const CODEX_INSTALL_LINE = 'npm i -g @openai/codex'
 export const CODEX_SIGNIN_LINE = 'codex login --device-auth'
 export const CODEX_INSTALL_FIX = `${CODEX_INSTALL_LINE}   (needs Node.js and npm; or Codex's own build from its GitHub releases, in ~/.local/bin)\n${CODEX_SIGNIN_LINE}\nhypernova codex on`
 
-function planWord(plan: string): string {
+function planLabel(plan: string): string {
   if (plan === 'prolite') return 'Pro Lite'
   return plan.charAt(0).toUpperCase() + plan.slice(1)
 }
@@ -46,7 +46,7 @@ export function codexRows(c: CodexFacts | null | undefined, alone: boolean): Che
   } else if (c.identity?.loggedIn === true) {
     let text = 'Codex signed in'
     if (c.identity.variety === 'apiKey') text += ' with an API key (every turn costs money)'
-    else if (c.identity.tier) text += ` (ChatGPT ${planWord(c.identity.tier)})`
+    else if (c.identity.tier) text += ` (ChatGPT ${planLabel(c.identity.tier)})`
     rows.push({ name: 'codex-login', mark: 'ok', text })
   }
   return rows

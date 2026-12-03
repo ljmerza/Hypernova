@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { resolve as resolvePath } from 'node:path'
-import { answer, type Call, type Route } from './kit.ts'
+import { answer, type Exchange, type Route } from './kit.ts'
 import {
   W, refuse, isRefusal, joinWarning, folderGone, noProvider, typingWords, attachmentGone, noPrompt,
   providerNoModel, codexNoEffort, confirmPaid, changeWaiting, changeNeedsAnswer, notHeldTerminal, methodWords,
@@ -33,16 +33,16 @@ export type Managed = {
   id: string; cwd: string; providerId: string; model: string | null; permissionMode: string; createdAt: number
   engine?: 'sdk' | 'term'; context?: string; effort?: string | null; [k: string]: unknown
 }
-export type Sent = { id: string; queued: boolean; forked?: boolean; heldId?: string }
+export type Delivered = { id: string; queued: boolean; forked?: boolean; heldId?: string }
 /** What typing into a terminal did. */
-export type Typed = { ok: boolean; reason?: string; text?: string; queued?: boolean }
+export type KeysSent = { ok: boolean; reason?: string; text?: string; queued?: boolean }
 export type SwitchAsked = { title: string; warning: string[] }
 /** Typing `/model …` or `/effort …` where Claude Code may ask first. */
-export type AskTyped = { typed: Typed; asked: SwitchAsked | null; answered?: 'yes' | 'no' | null; stuck?: boolean }
+export type AskTyped = { typed: KeysSent; asked: SwitchAsked | null; answered?: 'yes' | 'no' | null; stuck?: boolean }
 /** A model choice as the models piece gives it (the `ModelOption` rows; `cost`'s fields have no rows and keep theirs). */
-export type ModelOption = { setTo: string | null; llm?: string | null; cost?: { input: number; output: number } | null; [k: string]: unknown }
+export type LlmChoice = { setTo: string | null; llm?: string | null; cost?: { input: number; output: number } | null; [k: string]: unknown }
 /** A Codex model as the Codex piece gives it (the `CodexModel` rows). */
-export type CodexModel = { setTo: string; handle: string; isUsual: boolean; thinkingLevels: string[]; [k: string]: unknown }
+export type CodexLlm = { setTo: string; handle: string; isUsual: boolean; thinkingLevels: string[]; [k: string]: unknown }
 /** A provider as the providers piece gives it (the `Provider` rows). */
 export type Provider = { ref: string; handle: string; category: 'anthropic' | 'openrouter' | 'self_hosted'; [k: string]: unknown }
 
@@ -89,9 +89,9 @@ export type SendHost = {
   ranAsJob(transcriptPath: string): Promise<boolean>
   createSharedTerminal(o: { cwd: string; prompt?: string; forkFrom?: string; resume?: string; providerId?: string; model?: string | null; permissionMode?: string; effort?: string | null; title?: string; extraArgs?: string[] }): string
   createAgentsJob(o: { cwd: string; prompt?: string; resume?: string; name?: string; providerId?: string; model?: string | null; permissionMode?: string; effort?: string | null; title?: string; extraArgs?: string[] }): Promise<string>
-  typeInto(term: string, text: string, replace: boolean, clientId?: string): Promise<Typed>
+  typeInto(term: string, text: string, replace: boolean, clientId?: string): Promise<KeysSent>
   pressKeys(term: string, keys: string): void
-  typeContinue(io: { type(text: string): Promise<Typed>; keys(d: string): void; sleep(ms: number): Promise<void> }, text: string): Promise<Typed>
+  typeContinue(io: { type(text: string): Promise<KeysSent>; keys(d: string): void; sleep(ms: number): Promise<void> }, text: string): Promise<KeysSent>
   continueText(id: string): string
   typeAsking(term: string, kind: 'model' | 'effort', command: string, confirm: boolean): Promise<AskTyped>
   endTermAndWait(term: string): Promise<boolean>
@@ -100,7 +100,7 @@ export type SendHost = {
   // Codex
   promptCodex(id: string, text: string, clientId?: string): Promise<{ queued: boolean }>
   resumeCodex(id: string): Promise<void>
-  codexModels(): Promise<CodexModel[]>
+  codexModels(): Promise<CodexLlm[]>
   setCodexModel(id: string, model: string, effort?: string): 'now' | 'next_turn'
   isCodexMode(mode: unknown): boolean
   codexInstalled(): boolean
@@ -109,7 +109,7 @@ export type SendHost = {
   // Providers and models
   findProvider(id: string): Provider | null
   getProvider(id: string | null | undefined): Provider
-  listModels(providerId: string): Promise<{ llms: ModelOption[] }[]>
+  listModels(providerId: string): Promise<{ llms: LlmChoice[] }[]>
   isClaudeEffort(v: unknown): v is string
   bypassBlockedByRoot(): boolean
   // Folders and attachments
@@ -137,7 +137,7 @@ export type SendHost = {
 export type Sending = {
   routes: Route
   promptSession(id: string, text: string, o?: { afterLimit?: boolean; replace?: boolean; clientId?: string; noFork?: boolean; typeOnly?: boolean }): Promise<{ id: string; queued: boolean; forked?: boolean }>
-  promptOrHold(id: string, text: string, clientId?: string): Promise<Sent>
+  promptOrHold(id: string, text: string, clientId?: string): Promise<Delivered>
   heldReady(id: string, prompt?: string): 'ready' | 'wait' | 'ended'
   dedupSend<T extends { id: string; queued: boolean; forked?: boolean }>(sessionId: string, clientId: string | undefined, send: () => Promise<T>, now?: () => number): Promise<T>
   moveSession(id: string, providerId: string): Promise<{ id: string; forked: boolean }>
@@ -153,7 +153,7 @@ export type Sending = {
   onBroadcast(msg: any): void
 }
 
-export const DEDUP_WINDOW_MS = 10 * 60 * 1000
+export const RESEND_GUARD_MS = 10 * 60 * 1000
 
 /** Internal knobs for tests; the server calls `openSending(host)` alone. */
 export type SendingOptions = { sleep?: (ms: number) => Promise<void> }
@@ -303,7 +303,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     return (await host.sharedTerminalsAvailable()) && host.hooksInstalled()
   }
 
-  function typingRefusal(typed: Typed) {
+  function typingRefusal(typed: KeysSent) {
     switch (typed.reason) {
       case 'no_input': return refuse(409, 'dialog_open', W.waiting)
       case 'busy_input': return refuse(409, 'unsent_text', typingWords(machine()), typeof typed.text === 'string' ? { unsentText: typed.text } : undefined)
@@ -440,12 +440,12 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     return 'ready'
   }
 
-  function held(id: string, text: string, clientId: string | null | undefined): Sent {
+  function held(id: string, text: string, clientId: string | null | undefined): Delivered {
     const h = host.hold(id, text, clientId ?? null)
     return { id, queued: true, heldId: h.id }
   }
 
-  async function promptOrHold(id: string, text: string, clientId?: string): Promise<Sent> {
+  async function promptOrHold(id: string, text: string, clientId?: string): Promise<Delivered> {
     if (host.isImmediateCommand(text)) return promptSession(id, text, { clientId })
     if (host.rebuildingQueue(id) || (host.heldCount(id) > 0 && heldReady(id) !== 'ended')) return held(id, text, clientId)
     const s = host.getSession(id)
@@ -463,7 +463,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   function dedupSend<T extends { id: string; queued: boolean; forked?: boolean }>(sessionId: string, clientId: string | undefined, send: () => Promise<T>, now: () => number = Date.now): Promise<T> {
     if (!clientId) return send()
     const t = now()
-    for (const [k, v] of dedup) if (t - v.at >= DEDUP_WINDOW_MS) dedup.delete(k)
+    for (const [k, v] of dedup) if (t - v.at >= RESEND_GUARD_MS) dedup.delete(k)
     const key = JSON.stringify([sessionId, clientId])
     const kept = dedup.get(key)
     if (kept) return kept.p as Promise<T>
@@ -590,7 +590,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     return refuse(409, 'occupied', message, { obstacle: OBSTACLE[reason] ?? reason, ...more })
   }
 
-  function askTypingRefusal(typed: Typed, kind: 'model' | 'effort') {
+  function askTypingRefusal(typed: KeysSent, kind: 'model' | 'effort') {
     switch (typed.reason) {
       case 'no_input': return busy('waiting', changeWaiting(kind))
       case 'busy_input': return busy('typing', typingWords(machine()), typeof typed.text === 'string' ? { unsentText: typed.text } : undefined)
@@ -905,9 +905,9 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     return false
   }
 
-  async function clearThenFollow(id: string, command: string, clientId?: string): Promise<Sent> {
+  async function clearThenFollow(id: string, command: string, clientId?: string): Promise<Delivered> {
     host.noteCleared(id)
-    let r: Sent
+    let r: Delivered
     try {
       r = await promptOrHold(id, command, clientId)
     } catch (e) {
@@ -920,10 +920,10 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     return { ...r, id: host.clearedTo(r.id) || r.id }
   }
 
-  async function commandThenWords(id: string, split: { command: string; words: string }, replace: boolean, clientId?: string): Promise<Sent> {
+  async function commandThenWords(id: string, split: { command: string; words: string }, replace: boolean, clientId?: string): Promise<Delivered> {
     const { command, words } = split
-    const cr: Sent = replace ? await promptSession(id, command, { replace: true }) : await promptOrHold(id, command)
-    const withFork = (r: Sent): Sent => (cr.forked ? { ...r, forked: true } : r)
+    const cr: Delivered = replace ? await promptSession(id, command, { replace: true }) : await promptOrHold(id, command)
+    const withFork = (r: Delivered): Delivered => (cr.forked ? { ...r, forked: true } : r)
     if (cr.heldId) return held(id, words, clientId)
     let there = cr.id
     if (CLEARS.has(command.trim())) {
@@ -943,7 +943,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
 
   // ------------------------------------------------------------ routes
 
-  async function routeNew(call: Call): Promise<void> {
+  async function routeNew(call: Exchange): Promise<void> {
     const body = asObject(await call.body())
     const files = filesOf(body.uploads)
     const id = await startSession(body, files, {})
@@ -952,7 +952,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     answer(call.res, 200, { chat: host.sessionView(id) })
   }
 
-  async function routePrompt(call: Call, id: string, kind: 'prompt' | 'continue'): Promise<void> {
+  async function routePrompt(call: Exchange, id: string, kind: 'prompt' | 'continue'): Promise<void> {
     mustSession(id)
     const body = asObject(await call.body())
     let raw: string
@@ -972,7 +972,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     const clientId = validClientId(body.sendRef)
     const replace = body.overwrite === true
     const hold = body.park === true
-    const r: Sent = await dedupSend<Sent>(id, clientId, async () => {
+    const r: Delivered = await dedupSend<Delivered>(id, clientId, async () => {
       if (kind === 'continue') return promptSession(id, text, { afterLimit, clientId })
       const at = continuesIn(id)
       const split = files.length === 0 ? host.splitCommand(text) : null
@@ -991,7 +991,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     answer(call.res, 200, out)
   }
 
-  async function routeChange(call: Call, id: string, kind: 'model' | 'effort' | 'provider'): Promise<void> {
+  async function routeChange(call: Exchange, id: string, kind: 'model' | 'effort' | 'provider'): Promise<void> {
     const s = mustSession(id)
     const codex = host.isCodex(id)
     if (kind === 'provider' && codex) throw refuse(409, 'engine_cannot', W.unsupported)
@@ -1022,7 +1022,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     answer(call.res, 200, { depth: r.effort, chat: r.session, takesEffect: WIRE_APPLIES[r.applies] ?? r.applies })
   }
 
-  const routes: Route = async (call: Call) => {
+  const routes: Route = async (call: Exchange) => {
     const path = call.path
     if (path === NEW_CHAT_PATH) {
       if (call.method !== 'POST') return false

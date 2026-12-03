@@ -7,7 +7,7 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { join } from 'node:path'
-import { addPhone, freePort, scratchDir } from './helpers/e2e.ts'
+import { addPhone, unusedPort, scratchDir } from './helpers/e2e.ts'
 
 const scratch = scratchDir('hypernova-advertise-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
@@ -22,16 +22,16 @@ writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
 chmodSync(fakeClaude, 0o755)
 process.env.CLAUDE_BIN = fakeClaude
 
-const API = await freePort()
-const LAN = await freePort()
+const API = await unusedPort()
+const LAN = await unusedPort()
 process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
+process.env.HYPERNOVA_LOCAL_PORT = String(await unusedPort())
 process.env.HYPERNOVA_LAN_PORT = String(LAN)
 process.env.HYPERNOVA_ADVERTISE = '192.168.1.76:47333'
 
-const { parseAdvertise, lanInfo } = await import('../src/lan.ts')
-const { startServers, startPairing } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { parseAdvertise, localnetInfo: lanInfo } = await import('../src/lan.ts')
+const { openListeners: startServers, startEnrolment: startPairing } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 settings.lanAccess = true
 const TOKEN = 'advertise-test-token-0123456789abcdef'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })

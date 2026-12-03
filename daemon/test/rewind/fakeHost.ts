@@ -8,7 +8,7 @@ import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ForkSession, RewindEvent, RewindHost, RewindSession } from '../../src/rewind/contract.ts'
 
-export type Call = [string, ...unknown[]]
+export type Recorded = [string, ...unknown[]]
 
 /** Every host method that changes something, or stops something. */
 export const CHANGING = new Set([
@@ -82,9 +82,9 @@ export type Fixture = {
   dir: string
   session: RewindSession
   host: RewindHost
-  calls: Call[]
+  calls: Recorded[]
   names(): string[]
-  changes(): Call[]
+  changes(): Recorded[]
   /** The original's transcript bytes are exactly as they were. */
   assertTranscriptUntouched(): void
   newId: string
@@ -119,7 +119,7 @@ export function fixture(t: TestContext, opts: Options = {}, sessionOver: Partial
     ...sessionOver,
   }
 
-  const calls: Call[] = []
+  const calls: Recorded[] = []
   const rec = (name: string, ...args: unknown[]) => { calls.push([name, ...args]) }
   const writesBeside = opts.forkWritesBeside ?? true
 

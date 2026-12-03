@@ -7,8 +7,8 @@
 // Not a dependency: the daemon has no TOML package, Node has none built in, and this is all it needs.
 
 /** A value the caller gets as what it is: a string, a boolean, or OTHER for anything else. */
-export const OTHER = Symbol('other')
-export type TomlValue = string | boolean | typeof OTHER
+export const ELSEWHERE = Symbol('other')
+export type TomlValue = string | boolean | typeof ELSEWHERE
 
 /**
  * One statement and its place in the text. A table's header, or a `key = value` directly in [table]:
@@ -29,7 +29,7 @@ const BARE_KEY = /[A-Za-z0-9_-]/
 const NUMBER = /^[+-]?(?:\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?|0x[\da-fA-F_]+|0o[0-7_]+|0b[01_]+|inf|nan)$/
 const DATE = /^\d{4}-\d{2}-\d{2}(?:[Tt]\d{2}:\d{2}.*)?$|^\d{2}:\d{2}(?::\d{2}.*)?$/
 const ESCAPES: Record<string, string> = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', e: '\x1b', '"': '"', '\\': '\\' }
-const MAX_DEPTH = 64
+const DEEPEST = 64
 
 /**
  * Walks [text], calling [onKey] for each table header (without a value) and each `key = value`,
@@ -166,7 +166,7 @@ export function scanToml(text: string, onKey: (path: string[], value?: TomlValue
 
 
   const value = (path: string[], depth: number): TomlValue => {
-    if (depth > MAX_DEPTH) return fail()
+    if (depth > DEEPEST) return fail()
     skipSpaces()
     const c = text[i]
     if (c === '"') return text.startsWith('"""', i) ? multiline('"') : basic()
@@ -177,7 +177,7 @@ export function scanToml(text: string, onKey: (path: string[], value?: TomlValue
         skipBlank()
         if (text[i] === ']') {
           i++
-          return OTHER
+          return ELSEWHERE
         }
         // An array's items aren't keys: what's inside its tables doesn't reach onKey.
         value([], depth + 1)
@@ -192,7 +192,7 @@ export function scanToml(text: string, onKey: (path: string[], value?: TomlValue
         skipBlank()
         if (text[i] === '}') {
           i++
-          return OTHER
+          return ELSEWHERE
         }
         const inner = key()
         if (text[i] !== '=') return fail()
@@ -215,9 +215,9 @@ export function scanToml(text: string, onKey: (path: string[], value?: TomlValue
     if (/^\d{4}-\d{2}-\d{2}$/.test(word) && text[i] === ' ' && /^\d{2}:\d{2}/.test(text.slice(i + 1, i + 6))) {
       i++
       while (i < text.length && !/[\s,\]}#]/.test(text[i]!)) i++
-      return OTHER
+      return ELSEWHERE
     }
-    if (NUMBER.test(word) || DATE.test(word)) return OTHER
+    if (NUMBER.test(word) || DATE.test(word)) return ELSEWHERE
     return fail()
   }
 

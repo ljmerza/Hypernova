@@ -5,9 +5,9 @@ import fs from 'node:fs'
 import net from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { socketPathOf, metaPathOf, packJson } from '../../termkeep/wire.ts'
-import { findBox, boxWords, looksBusy, readSpinner, readMode, signingIn } from '../../termkeep/screen.ts'
+import { locateBox, boxWords, looksBusy, readSpinner, readMode, signingIn } from '../../termkeep/screen.ts'
 import type {
-  SessionsHost, Sessions, LiveSession, Menu, Managed, Typed, MenuPick, CreateAgentsOptions, CreateSharedOptions,
+  SessionsHost, Sessions, LiveSession, Dialog, Managed, Typed, MenuPick, CreateAgentsOptions, CreateSharedOptions,
 } from './contract.ts'
 
 export type * from './contract.ts'
@@ -89,7 +89,7 @@ function fileExists(p: unknown): boolean {
 }
 
 /** A permission dialog's activity line. */
-function activityOf(menu: Menu): string {
+function activityOf(menu: Dialog): string {
   const p = menu.permission
   if (!p) return ''
   let text: string
@@ -233,7 +233,7 @@ export function openSessions(host: SessionsHost): Sessions {
     for (let i = 0; i < REDRAW_LOOKS; i++) {
       await sleep(REDRAW_LOOK_MS)
       const L = await lines(termId)
-      if (L && findBox(L)) return true
+      if (L && locateBox(L)) return true
     }
     return false
   }
@@ -253,11 +253,11 @@ export function openSessions(host: SessionsHost): Sessions {
   /** Idle, for an older holder: a box, not busy on screen or by the registry, and the screen above it still. */
   async function idleForClear(termId: string): Promise<boolean> {
     const a = await lines(termId)
-    const boxA = a && findBox(a)
+    const boxA = a && locateBox(a)
     if (!a || !boxA || looksBusy(boxA) || registryBusy(termId)) return false
     await sleep(STILL_MS)
     const b = await lines(termId)
-    const boxB = b && findBox(b)
+    const boxB = b && locateBox(b)
     if (!b || !boxB || looksBusy(boxB) || registryBusy(termId)) return false
     return sameJson(a.slice(0, boxA.top), b.slice(0, boxB.top))
   }
@@ -295,7 +295,7 @@ export function openSessions(host: SessionsHost): Sessions {
     let r = await requestWithRedraw(termId, { t: 'paste', text: typed, replace })
     if (older && r.reason === 'busy_input') {
       const L = await lines(termId)
-      const box = L && findBox(L)
+      const box = L && locateBox(L)
       const words = L && box ? boxWords(L, box) : ''
       if (L && box && words) {
         const mine = lastTyped.get(termId)
@@ -322,11 +322,11 @@ export function openSessions(host: SessionsHost): Sessions {
 
     // An older holder: Shift+Tab until the mode line shows it.
     let L = await lines(termId)
-    let box = L && findBox(L)
+    let box = L && locateBox(L)
     if (!box) {
       if (await redraw(termId)) {
         L = await lines(termId)
-        box = L && findBox(L)
+        box = L && locateBox(L)
       }
       if (!box) return { ok: false, reason: 'no_input' }
     }
@@ -336,7 +336,7 @@ export function openSessions(host: SessionsHost): Sessions {
       for (let look = 0; look < MODE_LOOKS; look++) {
         if (look > 0 || shown === undefined) {
           const l = await lines(termId)
-          const b = l && findBox(l)
+          const b = l && locateBox(l)
           if (!b) return false
           shown = readMode(b.below)
         }
@@ -350,14 +350,14 @@ export function openSessions(host: SessionsHost): Sessions {
     if (await cycleTo(mode, startMode)) return { ok: true, mode }
     if (startMode) await cycleTo(startMode, undefined)
     const l = await lines(termId)
-    const b = l && findBox(l)
+    const b = l && locateBox(l)
     return { ok: false, reason: 'unavailable', mode: b ? readMode(b.below) : null }
   }
 
   async function drawnForTyping(termId: string): Promise<void> {
     if (!isAttach(termId) || isCodexHolder(termId)) return
     const L = await lines(termId)
-    if (!L || findBox(L)) return
+    if (!L || locateBox(L)) return
     await redraw(termId)
   }
 
@@ -383,8 +383,8 @@ export function openSessions(host: SessionsHost): Sessions {
   }
 
   /** A menu's words through the host's masking rule, all but a permission dialog's command and its why (Change 5). */
-  function maskMenu(menu: Menu): Menu {
-    const out: Menu = {
+  function maskMenu(menu: Dialog): Dialog {
+    const out: Dialog = {
       ...menu,
       heading: mask(menu.heading),
       mainText: Array.isArray(menu.mainText) ? menu.mainText.map(l => mask(l)) : menu.mainText,
@@ -402,9 +402,9 @@ export function openSessions(host: SessionsHost): Sessions {
    * The menu as it goes on the session: its why worked out once per showing (on the menu as read), its shownAt kept
    * while it stays, and its words masked (Change 5), a permission dialog's command excepted.
    */
-  function showing(s: LiveSession, menu: Menu, now: number): Menu {
+  function showing(s: LiveSession, menu: Dialog, now: number): Dialog {
     const had = s.dialog && s.dialog.ref === menu.ref ? s.dialog : null
-    const out: Menu = maskMenu(menu)
+    const out: Dialog = maskMenu(menu)
     if (menu.permission && out.permission) {
       let why: unknown = null
       if ((menu.permission.because ?? null) !== null) {
@@ -425,7 +425,7 @@ export function openSessions(host: SessionsHost): Sessions {
     return out
   }
 
-  function logFirstPrompt(s: LiveSession, menu: Menu): void {
+  function logFirstPrompt(s: LiveSession, menu: Dialog): void {
     if (s.dialog && s.dialog.ref === menu.ref) return
     if (fileExists(s.transcriptPath)) return
     const kind = menu.submit !== null && menu.submit !== undefined ? 'checklist' : menu.permission ? 'permission' : 'menu'
@@ -469,7 +469,7 @@ export function openSessions(host: SessionsHost): Sessions {
 
     // 1. Tokens.
     if (!drifted && s.condition === 'busy') {
-      const box = findBox(L)
+      const box = locateBox(L)
       const sp = box ? readSpinner(box.above) : null
       if (sp && typeof sp.tokens === 'number') host.noteScreenTokens(id, sp.tokens, sp.seconds)
     }
@@ -527,11 +527,11 @@ export function openSessions(host: SessionsHost): Sessions {
     const moved: Typed = { ok: false, reason: 'menu_moved' }
     // Never in a terminal that shows another session (learned rule 1).
     if (termDrifted(termId)) return gone
-    const readAny = async (): Promise<Menu | null> => {
+    const readAny = async (): Promise<Dialog | null> => {
       const L = await lines(termId)
       return L ? host.readMenu(L) : null
     }
-    const readNow = async (): Promise<Menu | null> => {
+    const readNow = async (): Promise<Dialog | null> => {
       const m = await readAny()
       return m && m.ref === menuId ? m : null
     }
@@ -582,7 +582,7 @@ export function openSessions(host: SessionsHost): Sessions {
       await sleep(ROW_MS)
       // A list that scrolls shows other rows, and so reads with another id: the same list is the one
       // with its title still there and the option found by its label. Any other menu: gone.
-      const again: Menu | null = scrolls ? await readAny() : await readNow()
+      const again: Dialog | null = scrolls ? await readAny() : await readNow()
       if (!again || (again.ref !== menuId && (!again.beyondShown || again.heading !== title))) return gone
       menu = again
       if (menu.beyondShown) {
@@ -601,7 +601,7 @@ export function openSessions(host: SessionsHost): Sessions {
       const was = row.ticked
       const at = menu.caret
       const shownId = menu.ref
-      let last: Menu | null = menu
+      let last: Dialog | null = menu
       for (let i = 0; i < TICK_LOOKS; i++) {
         await sleep(TICK_LOOK_MS)
         const m = await readAny()
@@ -674,7 +674,7 @@ export function openSessions(host: SessionsHost): Sessions {
       const L = await lines(id)
       if (L) {
         if (L.some(l => l.trim() !== '')) shown = true
-        if (findBox(L)) return id
+        if (locateBox(L)) return id
       }
       if (shown && regOfSession(host.getSession(sessionId))?.status === 'waiting') return id
       if (Date.now() - from >= ms) break

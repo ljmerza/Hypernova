@@ -19,13 +19,13 @@ const hub = await import('../src/hub.ts')
 after(() => {
   // A failed assertion can leave an ask waiting, and its 10 minutes would hold the run open; so would
   // a Bash row still running (its output is watched until it ends).
-  for (const a of hub.pendingApprovals()) hub.resolveSession(a.chatRef)
+  for (const a of hub.pendingPermits()) hub.settleChatPermits(a.chatRef)
   for (const a of asked) if (a.toolUseId) void handleHook({ ...a.base, hook_event_name: 'PostToolUseFailure', tool_use_id: a.toolUseId, error: 'ended' }, {} as never, response() as never)
   rmSync(scratch, { recursive: true, force: true })
 })
 const store = await import('../src/store.ts')
-const { handleHook } = await import('../src/hooks.ts')
-store.addDevice({ id: 'log-phone', name: 'Phone', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, 'approval-log-device-token-0123456789abcdef')
+const { onHookCall: handleHook } = await import('../src/hooks.ts')
+store.storePhone({ id: 'log-phone', name: 'Phone', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, 'approval-log-device-token-0123456789abcdef')
 
 /** The hook's response, closed early when Claude Code hangs up. */
 const response = () => Object.assign(new EventEmitter(), { writableEnded: false })
@@ -45,7 +45,7 @@ function ask(o: { toolUseId?: string | null; agentId?: string } = {}) {
   if (toolUseId) void handleHook({ ...base, hook_event_name: 'PreToolUse', tool_use_id: toolUseId }, {} as never, response() as never)
   const res = response()
   const reply = handleHook({ ...base, hook_event_name: 'PermissionRequest', permission_suggestions: [] }, {} as never, res as never)
-  const waiting = () => hub.pendingApprovals().filter((a) => a.chatRef === sid)
+  const waiting = () => hub.pendingPermits().filter((a) => a.chatRef === sid)
   const out = { sid, toolUseId, base, res, reply, waiting }
   asked.push(out)
   return out
@@ -57,18 +57,18 @@ test('an approval opening is logged with its kind, tool and whether its call was
   assert.equal(a.waiting().length, 1)
   const [opened] = linesOf(a.sid)
   assert.match(opened!, new RegExp(`approval opened ${a.waiting()[0]!.ref.slice(0, 8)} in ${a.sid.slice(0, 8)}: tool Bash, main agent, call paired`))
-  hub.answerApproval(a.waiting()[0]!.ref, { verdict: 'refuse' }, 'phone')
+  hub.settlePermit(a.waiting()[0]!.ref, { verdict: 'refuse' }, 'phone')
   await a.reply
   assert.doesNotMatch(logText(), new RegExp(SECRET))
 })
 
 test('closed by the tool running elsewhere (its PostToolUse): tool_ran, and the session leaves needs you', async () => {
   const a = ask()
-  assert.equal(hub.getSession(a.sid)?.condition, 'your_turn')
+  assert.equal(hub.getChat(a.sid)?.condition, 'your_turn')
   void handleHook({ ...a.base, hook_event_name: 'PostToolUse', tool_use_id: a.toolUseId, tool_response: { stdout: '' } }, {} as never, response() as never)
   assert.deepEqual(await a.reply, {})
   assert.equal(a.waiting().length, 0)
-  assert.notEqual(hub.getSession(a.sid)?.condition, 'your_turn')
+  assert.notEqual(hub.getChat(a.sid)?.condition, 'your_turn')
   assert.match(linesOf(a.sid).at(-1)!, /approval closed \w{8} in \w{8}: tool_ran, unknown, after \d+s/)
 })
 
@@ -110,14 +110,14 @@ test('its dialog seen on the shared terminal, then gone two looks in a row: answ
   hub.noteDialogOnScreen(a.sid, null)
   assert.equal(a.waiting().length, 0)
   assert.deepEqual(await a.reply, {}, 'no decision: Claude Code’s own dialog had it')
-  assert.notEqual(hub.getSession(a.sid)?.condition, 'your_turn')
+  assert.notEqual(hub.getChat(a.sid)?.condition, 'your_turn')
   assert.match(linesOf(a.sid).at(-1)!, /: dialog_closed, unknown/)
 })
 
 test('answered from a phone: phone, with the decision; an agent’s and an unpaired call say so when opened', async () => {
   const a = ask({ toolUseId: null, agentId: 'a0123456789abcdef' })
   assert.match(linesOf(a.sid)[0]!, /: tool Bash, an agent, call not paired/)
-  hub.answerApproval(a.waiting()[0]!.ref, { verdict: 'allow' }, 'phone')
+  hub.settlePermit(a.waiting()[0]!.ref, { verdict: 'allow' }, 'phone')
   await a.reply
   assert.match(linesOf(a.sid).at(-1)!, /approval closed \w{8} in \w{8}: phone, allow/)
   assert.doesNotMatch(logText(), new RegExp(SECRET))

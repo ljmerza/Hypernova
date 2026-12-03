@@ -3,14 +3,14 @@
 import { closeSync, lstatSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TranscriptsHost } from './contract.ts'
-import { KB, MB, openRegular, parseLine, readAt, splitLines } from './files.ts'
+import { KB, MB, openRegular, parseLine, bytesAt, splitLines } from './files.ts'
 
-export type Found = { id: string; path: string; mtime: number }
+export type Discovered = { id: string; path: string; mtime: number }
 
 // Every transcript under <claudeDir>/projects/<folder>/<id>.jsonl, by session id; the same id in two
 // folders: the one written last. Unreadable folders are skipped; only regular files count.
-export function indexTranscripts(claudeDir: string): Map<string, Found> {
-  const out = new Map<string, Found>()
+export function indexTranscripts(claudeDir: string): Map<string, Discovered> {
+  const out = new Map<string, Discovered>()
   const projects = join(claudeDir, 'projects')
   let folders: string[]
   try {
@@ -50,7 +50,7 @@ export type HeadAndEnd = { cwd: string | null; time: number | null; title: strin
 
 const HEAD_FIRST = 64 * KB
 const HEAD_STEP = 512 * KB
-const HEAD_MAX = 8 * MB
+const PEEK_BYTES = 8 * MB
 const HEAD_ENOUGH = 256 * KB
 const END_SIZE = 64 * KB
 
@@ -98,8 +98,8 @@ export function readHeadAndEnd(host: TranscriptsHost, path: string): HeadAndEnd 
       }
     }
     const enough = (): boolean => found.cwd !== null && (!!fresh.firstPrompt || consumed >= HEAD_ENOUGH)
-    while (!done && pos < size && pos < HEAD_MAX) {
-      const chunk = readAt(fd, pos, Math.min(want, HEAD_MAX - pos))
+    while (!done && pos < size && pos < PEEK_BYTES) {
+      const chunk = bytesAt(fd, pos, Math.min(want, PEEK_BYTES - pos))
       want = HEAD_STEP
       if (!chunk.length) break
       pos += chunk.length
@@ -118,7 +118,7 @@ export function readHeadAndEnd(host: TranscriptsHost, path: string): HeadAndEnd 
 
     // From the end, newest line first.
     const start = Math.max(0, size - END_SIZE)
-    const tail = readAt(fd, start, size - start)
+    const tail = bytesAt(fd, start, size - start)
     let lines = tail.toString('utf8').split('\n')
     if (start > 0) lines = lines.slice(1)
     let customTitle: string | null = null

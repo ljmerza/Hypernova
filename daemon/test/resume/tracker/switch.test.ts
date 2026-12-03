@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Entry, SessionFacts } from '../../../src/resume/contract.ts'
+import type { Stoppage, SessionFacts } from '../../../src/resume/contract.ts'
 import { WORDS } from '../../../src/resume/tracker.ts'
-import { addSession, entry, fakeTerm, HOUR, makeHost, MIN, open, rec, rejects, SECRET, SEC, T0 } from './helpers.ts'
+import { addSession, entry, fakeTty, HOUR, makeHost, MIN, open, rec, rejects, SECRET, SEC, T0 } from './helpers.ts'
 
-function one(t: Parameters<typeof makeHost>[0], e: Entry | null, s: Partial<SessionFacts> = {}) {
+function one(t: Parameters<typeof makeHost>[0], e: Stoppage | null, s: Partial<SessionFacts> = {}) {
   const h = makeHost(t, { stored: e ? [e] : [] })
   const session = addSession(h, { id: 's1', ...s })
   const tr = open(h)
@@ -56,7 +56,7 @@ test('switch: already as asked: nothing', async (t) => {
     [entry({ sid: 's1', state: 'off', by: 'claude', noticed: true }), false],
   ] as const) {
     const { h, tr } = one(t, e, { term: null })
-    const term = fakeTerm()
+    const term = fakeTty()
     await tr.setAutoContinue('s1', on, term)
     assert.equal(h.saves.length, 0)
     assert.deepEqual(term.typed, [])
@@ -131,13 +131,13 @@ test('switch: an exited record with no reset arms from now', async (t) => {
 
 // ---- Claude Code's, through its own switch ----
 
-function claude(t: Parameters<typeof makeHost>[0], over: Partial<Entry> = {}, s: Partial<SessionFacts> = {}) {
+function claude(t: Parameters<typeof makeHost>[0], over: Partial<Stoppage> = {}, s: Partial<SessionFacts> = {}) {
   return one(t, entry({ sid: 's1', by: 'claude', noticed: true, noticeAt: T0, state: 'off', resetsAt: T0 + HOUR, at: T0 + HOUR, ...over }), s)
 }
 
 test('switch: Claude Code’s, on at the parsed time', async (t) => {
   const { h, tr } = claude(t)
-  const term = fakeTerm()
+  const term = fakeTty()
   await tr.setAutoContinue('s1', true, term)
   assert.deepEqual(term.typed, ['/rate-limit-options'])
   assert.deepEqual(term.chosen, [0])
@@ -152,12 +152,12 @@ test('switch: Claude Code’s, on at the parsed time', async (t) => {
 
 test('switch: Claude Code’s, on with an unparsable time falls back to the reset', async (t) => {
   const { h, tr } = claude(t, { why: 'setting' })
-  const term = fakeTerm()
+  const term = fakeTty()
   term.armTime = 'at 3:12pm'
   await tr.setAutoContinue('s1', true, term)
   assert.equal(rec(h, 's1')!.at, T0 + HOUR)
   const b = claude(t)
-  const term2 = fakeTerm()
+  const term2 = fakeTty()
   term2.armTime = null
   await b.tr.setAutoContinue('s1', true, term2)
   assert.equal(rec(b.h, 's1')!.at, T0 + HOUR)
@@ -165,7 +165,7 @@ test('switch: Claude Code’s, on with an unparsable time falls back to the rese
 
 test('switch: Claude Code’s, the host’s terminal of the session when none is given', async (t) => {
   const { h, tr } = claude(t)
-  const term = fakeTerm()
+  const term = fakeTty()
   h.terminals.set('term-s1', term)
   await tr.setAutoContinue('s1', true)
   assert.deepEqual(term.typed, ['/rate-limit-options'])
@@ -174,7 +174,7 @@ test('switch: Claude Code’s, the host’s terminal of the session when none is
 
 test('switch: Claude Code’s, off', async (t) => {
   const { h, tr } = claude(t, { state: 'armed', at: T0 + HOUR + MIN })
-  const term = fakeTerm()
+  const term = fakeTty()
   term.history.push('Usage limit reached · continuing automatically at in 61 min')
   await tr.setAutoContinue('s1', false, term)
   assert.deepEqual(term.pressed, ['\x1b'])
@@ -188,7 +188,7 @@ test('switch: Claude Code’s, off', async (t) => {
 
 test('switch: Claude Code’s, confirmed by the transcript while the screen says nothing', async (t) => {
   const { h, tr } = claude(t)
-  const term = fakeTerm()
+  const term = fakeTty()
   term.deaf = true
   term.onChoose = () => {
     h.time = T0 + SEC
@@ -202,7 +202,7 @@ test('switch: Claude Code’s, confirmed by the transcript while the screen says
 
 test('switch: a notice at the same moment as the one it had does not confirm', async (t) => {
   const { tr } = claude(t)
-  const term = fakeTerm()
+  const term = fakeTty()
   term.deaf = true
   term.onChoose = () => tr.onNotice('s1', { kind: 'armed', autoResumeAt: T0 + 2 * HOUR, text: 'x' }, T0)
   await rejects(tr.setAutoContinue('s1', true, term), 409, 'ok_missing', 'Didn’t go through. Open the terminal to check.')
@@ -210,7 +210,7 @@ test('switch: a notice at the same moment as the one it had does not confirm', a
 
 test('switch: Claude Code’s, the record replaced while switching is left alone', async (t) => {
   const { h, tr } = claude(t)
-  const term = fakeTerm()
+  const term = fakeTty()
   term.onChoose = () => tr.onReply('s1', T0 + SEC)
   await tr.setAutoContinue('s1', true, term)
   assert.equal(rec(h, 's1'), undefined)
@@ -228,18 +228,18 @@ test('switch: Claude Code’s refusals before any key is pressed', async (t) => 
   }
   {
     const { tr } = claude(t, {}, { state: 'working' })
-    const term = fakeTerm()
+    const term = fakeTty()
     await rejects(tr.setAutoContinue('s1', true, term), 409, 'cap_not_hit', 'Claude is working again: the limit is over.')
     assert.deepEqual(term.typed, [])
   }
   {
     const { tr } = claude(t, { state: 'armed' }, { state: 'starting' })
-    await rejects(tr.setAutoContinue('s1', false, fakeTerm()), 409, 'cap_not_hit', 'Claude is working again: the limit is over.')
+    await rejects(tr.setAutoContinue('s1', false, fakeTty()), 409, 'cap_not_hit', 'Claude is working again: the limit is over.')
   }
   {
     const { h, tr } = claude(t)
     h.approvals.add('s1')
-    const term = fakeTerm()
+    const term = fakeTty()
     await rejects(tr.setAutoContinue('s1', true, term), 409, 'permit_open', 'Claude is waiting for your answer above. Answer it first.')
     assert.deepEqual(term.typed, [])
   }
@@ -248,7 +248,7 @@ test('switch: Claude Code’s refusals before any key is pressed', async (t) => 
 test('switch: one at a time per session', async (t) => {
   const { h, tr } = claude(t)
   addSession(h, { id: 's2' })
-  const term = fakeTerm()
+  const term = fakeTty()
   let release!: () => void
   const gate = new Promise<void>((r) => { release = r })
   const realScreen = term.screen
@@ -257,7 +257,7 @@ test('switch: one at a time per session', async (t) => {
     return realScreen()
   }
   const first = tr.setAutoContinue('s1', true, term)
-  const second = fakeTerm()
+  const second = fakeTty()
   await rejects(tr.setAutoContinue('s1', true, second), 409, 'dialog_open', 'The terminal is still being changed. Try again in a moment.')
   assert.deepEqual(second.typed, [])
   release()
@@ -269,7 +269,7 @@ test('switch: one at a time per session', async (t) => {
 })
 
 test('switch: each failure code with its words, and the switch freed after it', async (t) => {
-  const cases: [string, (ft: ReturnType<typeof fakeTerm>) => void, number, string, string, unknown][] = [
+  const cases: [string, (ft: ReturnType<typeof fakeTty>) => void, number, string, string, unknown][] = [
     ['working', (ft) => { ft.busy = true }, 409, 'cap_not_hit', 'Claude is working again: the limit is over.', undefined],
     ['waiting (another menu)', (ft) => { ft.menu = { title: 'Allow this?', options: ['Yes'] } }, 409, 'dialog_open', 'Claude is showing something in the terminal. Open it to answer.', undefined],
     ['typing', (ft) => { ft.box = `half a thought ${SECRET}` }, 409, 'unsent_text', 'There’s unsent text in the terminal. Open it to finish.', { pending: `half a thought ${SECRET}` }],
@@ -282,13 +282,13 @@ test('switch: each failure code with its words, and the switch freed after it', 
   ]
   for (const [name, setup, status, code, words, extra] of cases) {
     const { h, tr } = claude(t)
-    const ft = fakeTerm()
+    const ft = fakeTty()
     setup(ft)
     await rejects(tr.setAutoContinue('s1', true, ft), status, code, words, extra)
     assert.equal(rec(h, 's1'), undefined, `${name}: nothing saved`)
     assert.ok(h.logs.some((l) => l.includes('switch') && l.includes('on')), name)
     // freed
-    const ok = fakeTerm()
+    const ok = fakeTty()
     await tr.setAutoContinue('s1', true, ok)
     assert.equal(rec(h, 's1')!.state, 'armed', name)
   }

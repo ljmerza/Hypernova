@@ -62,13 +62,13 @@ symlinkSync(join(AGENT, '.credentials.json'), join(TMP, 'cred.png'))
 const store = await import('../src/store.ts')
 store.settings.projectsRoot = CODE
 store.settings.browseOutsideProjects = false
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'files-pictures-device-token-0123456789ab'
-store.addDevice({ id: 'phone', name: 'Phone', model: 'Test', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+store.storePhone({ id: 'phone', name: 'Phone', model: 'Test', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
 
 const bodies: string[] = []
-type Answer = { status: number; headers: import('node:http').IncomingHttpHeaders; body: Buffer; json: any }
-function call(method: string, path: string): Promise<Answer> {
+type Got = { status: number; headers: import('node:http').IncomingHttpHeaders; body: Buffer; json: any }
+function call(method: string, path: string): Promise<Got> {
   return new Promise((done, fail) => {
     const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, protocol: '2', authorization: `Bearer ${TOKEN}` } }, (res) => {
       const parts: Buffer[] = []

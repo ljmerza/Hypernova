@@ -3,19 +3,19 @@
 // sessions the daemon started. The piece was written from a description and is kept as it came; this
 // file only hands it the daemon's folders and file writers.
 import { existsSync, readFileSync } from 'node:fs'
-import { HOME, SUPPORT, readJson, writeJson, writeText } from './util.ts'
+import { HOME, STATE_DIR, loadJson, storeJson, storeText } from './util.ts'
 import { MACHINE } from './platform.ts'
 import { openStore } from './store/core.ts'
 
 export type { Device, ManagedSession, ProviderBalance, ProviderInput, ProviderKind, ProviderModels, ProviderRecord, ProviderSaved, ProviderStatus, ProviderView, Settings } from './store/core.ts'
-export { CLAUDE_EFFORTS, NAME_MAX, OPENROUTER_URL, ProviderError, REMOVED_TEXT, cleanBaseUrl, cleanKey, isClaudeEffort, localHost, providerEnv, providerUrl } from './store/core.ts'
+export { CLAUDE_EFFORTS, LONGEST_NAME as NAME_MAX, OPENROUTER_BASE as OPENROUTER_URL, BackendError as ProviderError, GONE_TEXT as REMOVED_TEXT, tidyBaseUrl as cleanBaseUrl, tidyKey as cleanKey, isClaudeEffort, loopbackHost as localHost, backendEnv as providerEnv, backendUrl as providerUrl } from './store/core.ts'
 
 const store = openStore({
-  dir: SUPPORT,
+  dir: STATE_DIR,
   home: HOME,
   machine: MACHINE,
-  readJson: (path, fallback) => readJson(path, fallback),
-  writeJson: (path, value) => writeJson(path, value),
+  readJson: (path, fallback) => loadJson(path, fallback),
+  writeJson: (path, value) => storeJson(path, value),
   readText: (path) => {
     try {
       return readFileSync(path, 'utf8')
@@ -23,38 +23,38 @@ const store = openStore({
       return null
     }
   },
-  writeText: (path, text) => writeText(path, text),
+  writeText: (path, text) => storeText(path, text),
   exists: (path) => existsSync(path),
 })
 
 export const {
   identity,
-  adminToken,
-  hookSecret,
-  listDevices,
-  addDevice,
-  deviceForToken,
-  getDevice,
-  deviceForCert,
-  setDeviceCert,
-  hasDeviceCert,
-  removeDevice,
-  getProvider,
-  findProvider,
-  isSubscription,
-  providerRemoved,
-  useProvider,
-  providerStatusSource,
-  providerBalanceSource,
-  listProviders,
-  editProvider,
-  saveProvider,
-  deleteProvider,
+  adminToken: ownerToken,
+  hookSecret: hookKey,
+  listDevices: listPhones,
+  addDevice: storePhone,
+  deviceForToken: phoneForToken,
+  getDevice: getPhone,
+  deviceForCert: phoneForCredential,
+  setDeviceCert: setPhoneCredential,
+  hasDeviceCert: hasPhoneCredential,
+  removeDevice: removePhone,
+  getProvider: getBackend,
+  findProvider: findBackend,
+  isSubscription: paysByPlan,
+  providerRemoved: backendRemoved,
+  useProvider: useBackend,
+  providerStatusSource: backendStatusSource,
+  providerBalanceSource: backendBalanceSource,
+  listProviders: listBackends,
+  editProvider: editBackend,
+  saveProvider: saveBackend,
+  deleteProvider: deleteBackend,
   settings,
-  saveSettings,
-  managedSessions,
-  isSdk,
-  getManaged,
-  saveManaged,
-  setManagedProvider,
+  saveSettings: storeSettings,
+  managedSessions: managedChats,
+  isSdk: runsInSdk,
+  getManaged: managedFor,
+  saveManaged: storeManaged,
+  setManagedProvider: setManagedBackend,
 } = store

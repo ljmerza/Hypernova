@@ -1,5 +1,5 @@
 // The wire's names (Change 2): see NOTES.md "Change 2" for the old name of each field.
-export type ChangedFile = {
+export type ChangedDocument = {
   location: string             // relative to the session's folder, with "/"
   standing: 'M' | 'A' | 'D'
   newFile: boolean             // not tracked by git yet
@@ -9,11 +9,11 @@ export type ChangedFile = {
   editedHere: boolean          // this session's own edit tools wrote it
 }
 
-export type Changes = {
+export type Edits = {
   isRepo: boolean              // false: the folder isn't in a git repository
   headName: string | null
   reach: 'chat' | 'whole_folder'
-  documents: ChangedFile[]
+  documents: ChangedDocument[]
   elsewhereCount: number       // changed files this session didn't touch, left out of a 'chat' list
   notShown: number             // credential files that changed: counted, never listed
   beyondShown: boolean         // more files than the list holds
@@ -26,7 +26,7 @@ export type Changes = {
   uncommitted: number          // files with uncommitted changes in the folder, whatever the reach (untracked and credential files too)
 }
 
-export type FileDiff = { location: string; patch: string; cutShort: boolean; nonText: boolean }
+export type DocumentDiff = { location: string; patch: string; cutShort: boolean; nonText: boolean }
 
 export type ChangesHost = {
   /** True for a file that holds credentials (a project's .env and the like), by its absolute path. */

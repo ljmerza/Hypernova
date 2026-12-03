@@ -3,7 +3,7 @@
 import { describe, it, beforeEach, afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  openApprovals, AWAY_MS, AWAY_MESSAGE, SESSION_TOOLS, HANDED_BACK, type Approvals,
+  openApprovals, ABSENT_MS, ABSENT_TEXT, CHAT_TOOLS, HANDED_BACK, type Approvals,
 } from '../../../src/hub/approvals/approvals.ts'
 import { standIn, toolAsk, questionAsk, planAsk, flush, track, S1, S2, CODEX, type StandIn } from './host.ts'
 
@@ -22,9 +22,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 
 describe('constants', () => {
   it('have the exact values', () => {
-    assert.equal(AWAY_MS, 600_000)
-    assert.equal(AWAY_MESSAGE, "The user didn't respond within 10 minutes and is probably away from their phone. Don't retry or work around this. Stop here and wait until they come back.")
-    assert.deepEqual([...SESSION_TOOLS], ['WebFetch', 'WebSearch', 'Read', 'Glob', 'Grep', 'LS'])
+    assert.equal(ABSENT_MS, 600_000)
+    assert.equal(ABSENT_TEXT, "The user didn't respond within 10 minutes and is probably away from their phone. Don't retry or work around this. Stop here and wait until they come back.")
+    assert.deepEqual([...CHAT_TOOLS], ['WebFetch', 'WebSearch', 'Read', 'Glob', 'Grep', 'LS'])
     assert.deepEqual({ ...HANDED_BACK }, {
       terminal: 'Still waiting for your answer: the question is now in the session’s terminal. Open the terminal to answer it.',
       card: 'Still waiting for your answer below.',
@@ -41,7 +41,7 @@ describe('opening', () => {
     const a = ap.pendingApprovals()[0]!
     assert.match(a.ref, UUID)
     assert.deepEqual(a, {
-      ref: a.ref, chatRef: S1, madeTime: T0, lapseTime: T0 + AWAY_MS, autoDeny: false,
+      ref: a.ref, chatRef: S1, madeTime: T0, lapseTime: T0 + ABSENT_MS, autoDeny: false,
       category: 'call', function: 'Bash', gist: 'Run npm test', toolArgs: { command: 'npm test' }, cause: 'r',
       canRemember: true, alwaysRules: ['Bash(npm test *)'], alwaysScope: 'project',
       because: { category: 'k', content: 't', comesFrom: 's' }, canForChat: false, inquiries: null, proposal: null,
@@ -120,7 +120,7 @@ describe('opening', () => {
     ap.requestApproval(toolAsk(), null)
     ap.answerApproval(ap.pendingIdsOf(S1)[0]!, { verdict: 'allow' }, 'phone')
     const n = h.calls.length
-    mock.timers.tick(AWAY_MS * 2)
+    mock.timers.tick(ABSENT_MS * 2)
     assert.equal(h.calls.length, n)
   })
 })
@@ -147,14 +147,14 @@ describe('the close table', () => {
   it('timed out, rule terminal: broadcast verdict unclear actor timed_out, event resolution terminal', () => {
     ap.requestApproval(toolAsk(), null, undefined, 'terminal')
     const id = ap.pendingIdsOf(S1)[0]!
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'unclear', actor: 'timed_out' }])
     assert.equal(h.eventOf(S1, `a:${id}`)!.resolution, 'terminal')
   })
   it('timed out, rule deny: broadcast verdict refuse actor timed_out, event resolution timeout', () => {
     ap.requestApproval(toolAsk(), null, undefined, 'deny')
     const id = ap.pendingIdsOf(S1)[0]!
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     assert.deepEqual(h.broadcasts('permit.settled'), [{ topic: 'permit.settled', ref: id, chatRef: S1, verdict: 'refuse', actor: 'timed_out' }])
     assert.equal(h.eventOf(S1, `a:${id}`)!.resolution, 'timeout')
   })
@@ -186,10 +186,10 @@ describe('each how in the closed log line', () => {
   })
   it('timeout_handed_back and timeout_denied, after 600s', () => {
     ap.requestApproval(toolAsk(), null)
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     assert.match(h.logs.at(-1)!, line('timeout_handed_back', 'timeout', 600))
     ap.requestApproval(toolAsk(), null, undefined, 'deny')
-    mock.timers.tick(AWAY_MS)
+    mock.timers.tick(ABSENT_MS)
     assert.match(h.logs.at(-1)!, line('timeout_denied', 'timeout', 600))
   })
   it('dialog_closed, tool_ran, hung_up, and what resolveSession was given', () => {

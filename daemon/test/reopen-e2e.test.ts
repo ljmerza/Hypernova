@@ -46,17 +46,17 @@ process.env.HYPERNOVA_LAN_PORT = '0'
 
 const T = '[Hypernova test]'
 let messages = 0
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake'), onMessages: () => void messages++ })
 const settingsFile = join(claudeDir, 'settings.json')
 writeFileSync(settingsFile, JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice } = await import('../src/store.ts')
-const { createSharedSession, scanTerms, termOf, termScreen, watchMenus } = await import('../src/terms.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
+const { createSharedChat: createSharedSession, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { boxLines } = await import('../src/term-link.ts')
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-reopen-e2e-0123456789'
 addDevice({ id: 'phone', name: 'Phone', model: 'P', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
@@ -147,20 +147,20 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const view = (id: string) => hub.listSessions().find((s: any) => s.ref === id) as any
+const view = (id: string) => hub.listChats().find((s: any) => s.ref === id) as any
 const screenOf = async (tid: string) => (await termScreen(tid))?.text ?? ''
 
 test('real Claude Code: Resume brings an ended session back idle in one shared terminal, in its mode, and nothing reaches the provider', { skip, timeout: 300_000 }, async () => {
   // The integration for the test daemon (the route uses shared terminals only with it), then hooks off in this home.
-  hooks.installIntegration()
+  hooks.setupIntegration()
   const withHooks = JSON.parse(readFileSync(settingsFile, 'utf8'))
   writeFileSync(settingsFile, JSON.stringify({ ...withHooks, disableAllHooks: true }))
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 400), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
+  timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 
   // A session that ran once, in Accept edits, then was taken off Home: its terminal closes and it's in History.
   const id = createSharedSession({ cwd: proj, prompt: `${T} first words`, permissionMode: 'acceptEdits' })
-  const file = () => hub.transcriptPathFor(proj, id)
+  const file = () => hub.transcriptFile(proj, id)
   await until('its first reply, at rest', () => {
     scanTerms()
     return termOf(id) != null && view(id)?.condition === 'resting' && messages > 0

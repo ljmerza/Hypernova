@@ -2,26 +2,26 @@
 // under the names its callers use. Reading the transcripts, the status line and the model table is
 // usage/session/, written from a description and kept as it came; this file gives it the daemon's parts.
 import { join } from 'node:path'
-import { SUPPORT } from './util.ts'
-import { getSession, getUsage } from './hub.ts'
-import { getManaged, isSubscription } from './store.ts'
-import { openSessionUsage, type SessionRef, type SessionUsage } from './usage/session/session.ts'
+import { STATE_DIR } from './util.ts'
+import { getChat, getAllowance } from './hub.ts'
+import { managedFor, paysByPlan } from './store.ts'
+import { openSessionUsage, type SessionRef, type ChatSpend } from './usage/session/session.ts'
 
-export { callCost, contextWindow, modelInfo } from './usage/session/prices.ts'
-export type { SessionTokens, SessionUsage } from './usage/session/contract.ts'
+export { turnCost as callCost, contextSize as contextWindow, llmInfo as modelInfo } from './usage/session/prices.ts'
+export type { ChatTokens as SessionTokens, ChatSpend as SessionUsage } from './usage/session/contract.ts'
 
 const reader = openSessionUsage({
-  statusLineFolder: join(SUPPORT, 'statusline'),
+  statusLineFolder: join(STATE_DIR, 'statusline'),
   // The windows Claude Code's status lines reported, per model.
-  windowsFile: join(SUPPORT, 'context-windows.json'),
+  windowsFile: join(STATE_DIR, 'context-windows.json'),
   usage: () => {
-    const u = getUsage()
+    const u = getAllowance()
     return { shortWindow: u.shortWindow, weeklyWindow: u.weeklyWindow, comesFrom: u.comesFrom }
   },
-  isSubscription: (id) => isSubscription(id),
+  isSubscription: (id) => paysByPlan(id),
 })
 
-export const sessionUsage = (rec: SessionRef): SessionUsage => reader.sessionUsage(rec)
+export const chatSpend = (rec: SessionRef): ChatSpend => reader.sessionUsage(rec)
 
 const BIG_WINDOW = /\[1m\]/i
 
@@ -30,8 +30,8 @@ const BIG_WINDOW = /\[1m\]/i
  * its /usage, with the model it asked for chosen as that route chooses it, so the card and the strip agree.
  */
 export function sdkContextPct(id: string, model: string | null, used: number): number {
-  const own = getSession(id)?.llm ?? null
-  const saved = getManaged(id)?.model ?? null
+  const own = getChat(id)?.llm ?? null
+  const saved = managedFor(id)?.model ?? null
   const asked = own !== null && BIG_WINDOW.test(own) ? own : saved !== null && BIG_WINDOW.test(saved) ? saved : own
   return reader.contextOf({ id, model, used, asked }).pct
 }

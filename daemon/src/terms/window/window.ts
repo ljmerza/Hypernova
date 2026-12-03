@@ -38,7 +38,7 @@ export type Windows = {
 
 type AppKey = 'alacritty' | 'terminal' | 'iterm' | 'ghostty' | 'wezterm' | 'kitty'
 
-const APPS: Record<AppKey, { name: string; bundles: string[] }> = {
+const WINDOW_PROGRAMS: Record<AppKey, { name: string; bundles: string[] }> = {
   alacritty: { name: 'Alacritty', bundles: ['/Applications/Alacritty.app'] },
   terminal: {
     name: 'Terminal',
@@ -66,8 +66,8 @@ const GETCONF = '/usr/bin/getconf'
 const RUN_MS = 10_000
 const QUICK_MS = 3_000
 const HELP_MS = 15_000
-const RETRY_MS = 400
-const STALE_MS = 60_000
+const AGAIN_MS = 400
+const OLD_AFTER_MS = 60_000
 
 const HN_COMMENT = "# Hypernova's shared terminals (written by the Hypernova daemon; `hn` for help)."
 
@@ -139,7 +139,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 function knownKey(value: string | null | undefined): AppKey | null {
   if (typeof value !== 'string') return null
   const key = value.trim().toLowerCase()
-  return Object.hasOwn(APPS, key) ? (key as AppKey) : null
+  return Object.hasOwn(WINDOW_PROGRAMS, key) ? (key as AppKey) : null
 }
 
 export function openWindows(host: WindowHost): Windows {
@@ -174,7 +174,7 @@ export function openWindows(host: WindowHost): Windows {
   }
 
   function installedBundle(key: AppKey): string | null {
-    for (const bundle of APPS[key].bundles) if (host.exists(bundle)) return bundle
+    for (const bundle of WINDOW_PROGRAMS[key].bundles) if (host.exists(bundle)) return bundle
     return null
   }
 
@@ -201,7 +201,7 @@ export function openWindows(host: WindowHost): Windows {
       const bundle = installedBundle(key)
       if (bundle) return { key, bundle }
     }
-    return { key: 'terminal', bundle: installedBundle('terminal') ?? APPS.terminal.bundles[0] }
+    return { key: 'terminal', bundle: installedBundle('terminal') ?? WINDOW_PROGRAMS.terminal.bundles[0] }
   }
 
   async function bringForward(bundle: string): Promise<void> {
@@ -247,7 +247,7 @@ export function openWindows(host: WindowHost): Windows {
         const file = path.join(dir, name)
         try {
           const st = fs.lstatSync(file)
-          if (!st.isDirectory() && now - st.mtimeMs > STALE_MS) fs.unlinkSync(file)
+          if (!st.isDirectory() && now - st.mtimeMs > OLD_AFTER_MS) fs.unlinkSync(file)
         } catch {}
       }
     } catch {}
@@ -273,7 +273,7 @@ export function openWindows(host: WindowHost): Windows {
           try {
             await host.run(bin, args, RUN_MS)
           } catch {
-            await sleep(RETRY_MS)
+            await sleep(AGAIN_MS)
             await host.run(bin, args, RUN_MS)
           }
         } else {
@@ -307,7 +307,7 @@ export function openWindows(host: WindowHost): Windows {
 
     if (holder.windows > 0) {
       await bringForward(bundle)
-      return { app: APPS[key].name, already: true }
+      return { app: WINDOW_PROGRAMS[key].name, already: true }
     }
 
     let used: AppKey = key
@@ -317,11 +317,11 @@ export function openWindows(host: WindowHost): Windows {
       host.log('open on mac failed with', key, err)
       if (key === 'terminal') throw httpError('Couldn’t open a terminal window on the Mac.', 500)
       used = 'terminal'
-      const terminalBundle = installedBundle('terminal') ?? APPS.terminal.bundles[0]
+      const terminalBundle = installedBundle('terminal') ?? WINDOW_PROGRAMS.terminal.bundles[0]
       await openWith('terminal', terminalBundle, termId, holder.socket)
     }
     host.log('opened shared terminal', termId, 'in', used)
-    return { app: APPS[used].name, already: false }
+    return { app: WINDOW_PROGRAMS[used].name, already: false }
   }
 
   return { hnPath, writeHnBin, refreshClaudeCommands, openOnMac }

@@ -1,27 +1,27 @@
 // Wire shapes and the host/meter contract. Types only.
 
 // Wire names (change 1): a window's percent is `percentUsed`, its reset `refillTime`.
-export type Window = { percentUsed: number; refillTime: number } // percentUsed 0..100, refillTime epoch ms
+export type Bucket = { percentUsed: number; refillTime: number } // percentUsed 0..100, refillTime epoch ms
 /** A reading offered to the meter. pace: the value the spend pace is told, when not percentUsed. */
-export type Reading = Window & { pace?: number }
+export type Gauge = Bucket & { pace?: number }
 /** A model's own week, from the /usage screen. refillTime null when the screen gave none. */
-export type ModelWindow = { caption: string; percentUsed: number; refillTime: number | null }
-export type ProbeHealth = { success: boolean; beganTime: number | null }
+export type LlmBucket = { caption: string; percentUsed: number; refillTime: number | null }
+export type ProbeVitals = { success: boolean; beganTime: number | null }
 /** The spend pace: owned by the host, passed through untouched. */
-export type Rate = Record<string, unknown>
-export type Usage = {
-  shortWindow: Window | null
-  weeklyWindow: Window | null
-  pace?: Rate | null
-  perLlm?: ModelWindow[]
+export type Pace = Record<string, unknown>
+export type Allowance = {
+  shortWindow: Bucket | null
+  weeklyWindow: Bucket | null
+  pace?: Pace | null
+  perLlm?: LlmBucket[]
   perModelSeenTime?: number | null
   perModelOld?: boolean
-  sampler?: ProbeHealth
+  sampler?: ProbeVitals
   comesFrom: 'from_anthropic' | 'nothing' | 'outdated'
   seenTime: number | null
 }
 /** A window as the /usage screen shows it: a whole percent, the reset to the minute or missing. */
-export type PlanWindow = { pct: number; resetsAt: number | null }
+export type PlanBucket = { pct: number; resetsAt: number | null }
 export type WindowKey = 'five' | 'seven'
 
 export type UsageHost = {
@@ -34,17 +34,17 @@ export type UsageHost = {
   /** Tell the spend-pace keeper about a reading the meter took (see "Taking a reading"). */
   recordReading(window: WindowKey, pct: number, resetsAt: number, observedAt: number, forced: boolean): void
   /** The spend pace for these windows now; null when there is none. */
-  rate(working: boolean, fiveHour: Window | null, sevenDay: Window | null, now: number): Rate | null
+  rate(working: boolean, fiveHour: Bucket | null, sevenDay: Bucket | null, now: number): Pace | null
   /** Send a message to every connected phone. */
   broadcast(msg: object): void
 }
 
 export type UsageMeter = {
-  getUsage(): Usage
-  offerUsage(five: Reading | null, seven: Reading | null, observedAt: number, forced?: boolean, noFive?: boolean): void
-  offerScreenUsage(five: PlanWindow | null, seven: PlanWindow | null, observedAt: number, noFive?: boolean): void
+  getUsage(): Allowance
+  offerUsage(five: Gauge | null, seven: Gauge | null, observedAt: number, forced?: boolean, noFive?: boolean): void
+  offerScreenUsage(five: PlanBucket | null, seven: PlanBucket | null, observedAt: number, noFive?: boolean): void
   forceUsage(window: 'five_hour' | 'seven_day', resetsAt: number, observedAt: number): void
-  offerModelUsage(models: ModelWindow[], now?: number): void
+  offerModelUsage(models: LlmBucket[], now?: number): void
   markModelUsageStale(): void
   setProbeHealth(ok: boolean, since: number | null): void
   sendUsage(): void

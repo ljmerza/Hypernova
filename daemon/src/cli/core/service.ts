@@ -103,19 +103,19 @@ export function userManagerEnv(m: Pick<Machine, 'env' | 'uid'>, exists: (p: stri
   return env
 }
 
-function systemctl(m: Machine, ...args: string[]): Promise<ExecResult> {
+function serviceCtl(m: Machine, ...args: string[]): Promise<ExecResult> {
   return m.tools.exec('systemctl', ['--user', ...args], { env: userManagerEnv(m), timeoutMs: 30000 })
 }
 
-function firstLine(s: string): string {
+function topLine(s: string): string {
   return s.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? ''
 }
 
 export async function userManagerAnswers(m: Machine): Promise<{ ok: boolean; why: string }> {
   if (m.tools.locate('systemctl') === null) return { ok: false, why: 'This system has no systemd (a container?).' }
-  const r = await systemctl(m, 'show-environment')
+  const r = await serviceCtl(m, 'show-environment')
   if (r.code === 0) return { ok: true, why: '' }
-  return { ok: false, why: firstLine(r.stderr) || firstLine(r.stdout) || 'systemctl --user didn’t answer.' }
+  return { ok: false, why: topLine(r.stderr) || topLine(r.stdout) || 'systemctl --user didn’t answer.' }
 }
 
 export async function lingerIsOn(m: Machine): Promise<boolean | null> {
@@ -160,7 +160,7 @@ export async function installUserService(m: Machine, nodePath: string): Promise<
   fs.writeFileSync(m.serviceFile, serviceUnitText(m, nodePath), { mode: 0o644 })
   fs.chmodSync(m.serviceFile, 0o644)
   for (const args of [['daemon-reload'], ['enable', SERVICE_NAME], ['restart', SERVICE_NAME]]) {
-    const r = await systemctl(m, ...args)
+    const r = await serviceCtl(m, ...args)
     if (r.code !== 0) throw new Error(`systemctl --user ${args.join(' ')}: ${words(r)}`)
   }
 }
@@ -169,22 +169,22 @@ export async function removeUserService(m: Machine): Promise<string[]> {
   const notes: string[] = []
   const answers = (await userManagerAnswers(m)).ok
   if (answers) {
-    const r = await systemctl(m, 'disable', '--now', SERVICE_NAME)
+    const r = await serviceCtl(m, 'disable', '--now', SERVICE_NAME)
     if (r.code !== 0 && fs.existsSync(m.serviceFile)) {
       notes.push(`systemctl --user disable --now ${SERVICE_NAME}: ${r.stderr.trim() || r.stdout.trim()}`)
     }
   }
   fs.rmSync(m.serviceFile, { force: true })
-  if (answers) await systemctl(m, 'daemon-reload')
+  if (answers) await serviceCtl(m, 'daemon-reload')
   return notes
 }
 
 export async function userServiceFacts(m: Machine): Promise<ServiceFacts> {
   const installed = fs.existsSync(m.serviceFile)
   if (!(await userManagerAnswers(m)).ok) return { installed, enabled: false, active: false, pid: null }
-  const enabled = (await systemctl(m, 'is-enabled', SERVICE_NAME)).stdout.trim() === 'enabled'
-  const active = (await systemctl(m, 'is-active', SERVICE_NAME)).stdout.trim() === 'active'
-  const pidText = (await systemctl(m, 'show', SERVICE_NAME, '--property=MainPID', '--value')).stdout.trim()
+  const enabled = (await serviceCtl(m, 'is-enabled', SERVICE_NAME)).stdout.trim() === 'enabled'
+  const active = (await serviceCtl(m, 'is-active', SERVICE_NAME)).stdout.trim() === 'active'
+  const pidText = (await serviceCtl(m, 'show', SERVICE_NAME, '--property=MainPID', '--value')).stdout.trim()
   const n = /^\d+$/.test(pidText) ? Number(pidText) : 0
   return { installed, enabled, active, pid: n > 0 ? n : null }
 }

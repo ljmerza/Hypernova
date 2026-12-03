@@ -18,10 +18,10 @@ function baseEnv(extra: Record<string, string | undefined>): NodeJS.ProcessEnv {
   return env
 }
 
-type Run = { code: number | null; stdout: string; stderr: string }
+type Exit = { code: number | null; stdout: string; stderr: string }
 
 /** Runs the command line with node (only ever node, on our own cli.ts). */
-function run(args: string[], env: NodeJS.ProcessEnv): Promise<Run> {
+function run(args: string[], env: NodeJS.ProcessEnv): Promise<Exit> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [CLI, ...args], { cwd: WORK, env, stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
@@ -33,7 +33,7 @@ function run(args: string[], env: NodeJS.ProcessEnv): Promise<Run> {
   })
 }
 
-async function freePort(): Promise<number> {
+async function unusedPort(): Promise<number> {
   const s = net.createServer()
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', () => r()))
   const port = (s.address() as net.AddressInfo).port
@@ -251,7 +251,7 @@ test('cli setup sends exactly the request given to a test daemon on loopback', a
 
 test('cli start on a free port answers /api/hello and exits 0 on SIGTERM', async () => {
   const t = await tempDir()
-  const port = await freePort()
+  const port = await unusedPort()
   const support = join(t.root, 'support')
   await mkdir(support)
   const child = spawn(process.execPath, [CLI, 'start', '--port', String(port)], {

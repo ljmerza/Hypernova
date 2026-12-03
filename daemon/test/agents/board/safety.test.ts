@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import * as path from 'node:path'
 import {
-  world, A1, A2, RUN, T0, SEC, MIN, end, agentLink, workflowLink, launch, writeJson, writeLines, metaFile, agentFile, said,
+  world, A1, A2, RUN, T0, SEC, MIN, end, agentLink, workflowLink, launch, storeJson, writeLines, metaFile, workerTranscript, said,
 } from './host.ts'
 
 /** Records every path the file system is asked about while `fn` runs. */
@@ -32,9 +32,9 @@ test('an agent id that isn\'t one never makes a path and never reads a file', ()
     const bad = ['../x', 'a0123456789abcde', '..', 'A0123456789ABCDEF', 'a0123456789abcdef/../../x']
     // Files that would be found if a path were made from them.
     fs.mkdirSync(w.sub('S1'), { recursive: true })
-    writeJson(path.join(w.sub('S1'), 'agent-a0123456789abcde.meta.json'), { description: 'should not be read' })
-    writeJson(path.join(w.sub('S1'), 'agent-a0123456789abcde.jsonl'), '')
-    writeJson(path.join(w.dir, 'proj', 'S1', 'agent-x.meta.json'), { description: 'outside' })
+    storeJson(path.join(w.sub('S1'), 'agent-a0123456789abcde.meta.json'), { description: 'should not be read' })
+    storeJson(path.join(w.sub('S1'), 'agent-a0123456789abcde.jsonl'), '')
+    storeJson(path.join(w.dir, 'proj', 'S1', 'agent-x.meta.json'), { description: 'outside' })
     const touched = pathsTouched(() => {
       for (const id of bad) {
         w.board.hookActivity('S1', id, 'x', 'Read', 'a')
@@ -77,7 +77,7 @@ test('a run id that isn\'t one in a folder is ignored; summaries named otherwise
     const runs = path.join(w.sub('S1'), 'workflows')
     for (const name of ['wf_XYZ', 'wf_', 'notarun', `wf_${'a'.repeat(41)}`]) {
       writeLines(path.join(runs, name, 'journal.jsonl'), [{ type: 'started', agentId: A1, key: 'k' }])
-      writeJson(path.join(w.sums('S1'), `${name}.json`), { status: 'completed', workflowProgress: [{ type: 'workflow_agent', agentId: A2, state: 'completed' }] })
+      storeJson(path.join(w.sums('S1'), `${name}.json`), { status: 'completed', workflowProgress: [{ type: 'workflow_agent', agentId: A2, state: 'completed' }] })
     }
     w.board.pollAgents()
     const list = w.board.listAgents('S1')
@@ -91,12 +91,12 @@ test('nothing in a file can make a function throw: malformed JSON, wrong types e
   try {
     w.session('S1')
     const sub = w.sub('S1')
-    writeJson(metaFile(w, 'S1', A1), [1, 2, 3])
-    writeJson(metaFile(w, 'S1', A2), { agentType: 5, description: { x: 1 }, toolUseId: [], parentAgentId: '../x', workflowPhase: 7, model: false })
+    storeJson(metaFile(w, 'S1', A1), [1, 2, 3])
+    storeJson(metaFile(w, 'S1', A2), { agentType: 5, description: { x: 1 }, toolUseId: [], parentAgentId: '../x', workflowPhase: 7, model: false })
     fs.mkdirSync(metaFile(w, 'S1', 'a5555555555555555'), { recursive: true })
-    fs.mkdirSync(agentFile(w, 'S1', A2), { recursive: true }) // a folder where its file should be
+    fs.mkdirSync(workerTranscript(w, 'S1', A2), { recursive: true }) // a folder where its file should be
     launch(w, 'S1', 'a6666666666666666', 'toolu_6')
-    writeLines(agentFile(w, 'S1', 'a6666666666666666'), [
+    writeLines(workerTranscript(w, 'S1', 'a6666666666666666'), [
       'not json', '[]', '5', 'null', '{"type":"assistant"}', '{"type":"assistant","message":5}',
       { type: 'assistant', timestamp: 'yesterday', message: { content: 'x', usage: 'y', stop_reason: 5, model: 7, id: 3 } },
       { type: 'assistant', message: { content: [null, 5, { type: 'tool_use' }, { type: 'tool_use', id: 5 }, { type: 'tool_use', id: 'x', name: 5, input: 'no' }, { type: 'text', text: 5 }], usage: { input_tokens: 'a', output_tokens: Infinity } } },
@@ -110,7 +110,7 @@ test('nothing in a file can make a function throw: malformed JSON, wrong types e
     ])
     const runDir = path.join(sub, 'workflows', RUN)
     fs.mkdirSync(path.join(runDir, 'journal.jsonl'), { recursive: true })
-    writeJson(path.join(w.sums('S1'), `${RUN}.json`), { startTime: 'x', workflowName: 5, phases: 'x', taskId: '../x', workflowProgress: [null, 5, { type: 'workflow_agent', agentId: A1, startedAt: 'x', durationMs: 'y', state: 5, tokens: 'z' }], status: 7 })
+    storeJson(path.join(w.sums('S1'), `${RUN}.json`), { startTime: 'x', workflowName: 5, phases: 'x', taskId: '../x', workflowProgress: [null, 5, { type: 'workflow_agent', agentId: A1, startedAt: 'x', durationMs: 'y', state: 5, tokens: 'z' }], status: 7 })
     fs.mkdirSync(path.join(w.sums('S1'), 'wf_abc.json'), { recursive: true })
     const run = () => {
       w.board.pollAgents()
@@ -147,7 +147,7 @@ test('every function works when taken off the object', () => {
       hookStop, sdkTask, endSessionAgents, pollAgents, listAgents, agentsRunning, backgroundRunning, agentLabel, agentOnBoard, quiet,
     } = w.board
     assert.equal(validAgentId(A1), true)
-    writeJson(metaFile(w, 'S1', A1), { description: 'Loose' }, T0)
+    storeJson(metaFile(w, 'S1', A1), { description: 'Loose' }, T0)
     applyLinks('S1', [agentLink({ agentId: A1, toolUseId: 't1', ts: T0 }), workflowLink({ runId: RUN, toolUseId: 'tw', ts: T0 })])
     hookActivity('S1', A1, 'Explore', 'Read', 'x')
     hookToolDone('S1', A1)

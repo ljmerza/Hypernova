@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  world, A1, T0, SEC, MIN, HOUR, end, launch, writeJson, writeLines, appendLines, metaFile, agentFile, said, answered,
-  noteLine, noteText, subagentStopLine, iso, type World,
+  world, A1, T0, SEC, MIN, HOUR, end, launch, storeJson, writeLines, appendLines, metaFile, workerTranscript, said, answered,
+  noteLine, noteText, subagentStopLine, iso, type Scene,
 } from './host.ts'
 
 const WAITING = 'Agent "Fix" is waiting on its own background work'
@@ -33,18 +33,18 @@ function setup(lines: unknown[], fileTime = T0 + 5 * SEC) {
   const w = world()
   w.session('S1')
   const ev = launch(w, 'S1', A1, 'toolu_1', { label: 'Fix' })
-  writeJson(metaFile(w, 'S1', A1), { agentType: 'general-purpose', description: 'Fix', toolUseId: 'toolu_1' }, T0)
-  const file = agentFile(w, 'S1', A1)
+  storeJson(metaFile(w, 'S1', A1), { agentType: 'general-purpose', description: 'Fix', toolUseId: 'toolu_1' }, T0)
+  const file = workerTranscript(w, 'S1', A1)
   writeLines(file, [...lines, said({ ts: T0 + 4 * SEC, text: 'Waiting for it.', stop: 'end_turn' })], fileTime)
   return { w, ev, file }
 }
 
-function stopNaming(w: World, ...ids: string[]) {
+function stopNaming(w: Scene, ...ids: string[]) {
   w.board.hookSubagentStop('S1', A1, 'Waiting for it.', ids.map(id => ({ id, type: 'shell', status: 'running' })))
   w.fire()
 }
 
-const view = (w: World) => w.board.listAgents('S1').workers.find(a => a.ref === A1)!
+const view = (w: Scene) => w.board.listAgents('S1').workers.find(a => a.ref === A1)!
 
 test('a background command, then SubagentStop: still running, waiting for its background command; its call left running', () => {
   const { w, ev } = setup(bgCommand('c1', 'b1', T0))

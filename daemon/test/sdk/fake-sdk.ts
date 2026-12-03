@@ -9,7 +9,7 @@ import type {
   SDKUserMessage,
   SlashCommand,
 } from '@anthropic-ai/claude-agent-sdk'
-import type { ClaudeSdk } from '../../src/sdk.ts'
+import type { AgentSdk } from '../../src/sdk.ts'
 
 export type QueryParams = { prompt: string | AsyncIterable<SDKUserMessage>; options?: Options }
 
@@ -105,14 +105,14 @@ export function fakeSdk(script: Script = {}) {
     return record.q
   }
 
-  const sdk = { query } as unknown as Pick<ClaudeSdk, 'query'>
+  const sdk = { query } as unknown as Pick<AgentSdk, 'query'>
   return {
     sdk,
     started,
     get loads() {
       return loads
     },
-    load: (): Promise<Pick<ClaudeSdk, 'query'>> => {
+    load: (): Promise<Pick<AgentSdk, 'query'>> => {
       loads++
       return Promise.resolve(sdk)
     },

@@ -24,28 +24,28 @@ throwawayEnv(scratch, {
 
 const lan = await import('../../src/lan.ts')
 const store = await import('../../src/store.ts')
-const { startPairing } = await import('../../src/http.ts')
+const { startEnrolment: startPairing } = await import('../../src/http.ts')
 store.settings.lanAccess = true
 
 const until = waiter({ ms: 8000, every: 25 })
 
 after(async () => {
-  await lan.stopLan()
+  await lan.stopLocalnet()
   rmSync(scratch, { recursive: true, force: true })
 })
 
 describe('§9.12 behind WSL 2’s NAT', () => {
   test('9.12 no address advertised; the listener still runs; the pairing link has lan empty, lp and fp; off when lanAccess is false', async () => {
-    assert.deepEqual(lan.advertisedAddresses(), [])
+    assert.deepEqual(lan.offeredAddresses(), [])
     store.settings.lanAccess = true
-    assert.equal(lan.lanEnabled(), true)
+    assert.equal(lan.localnetEnabled(), true)
 
-    lan.startLan(
+    lan.startLocalnet(
       (_req: IncomingMessage, res: ServerResponse) => res.end('ok'),
       (_req: IncomingMessage, socket: Duplex) => socket.destroy(),
     )
-    await until('the listener to bind', () => lan.lanInfo() !== null)
-    const info = lan.lanInfo()!
+    await until('the listener to bind', () => lan.localnetInfo() !== null)
+    const info = lan.localnetInfo()!
     assert.ok(info.listenOn > 0)
     assert.deepEqual(info.ips, [])
 
@@ -56,8 +56,8 @@ describe('§9.12 behind WSL 2’s NAT', () => {
     assert.equal(link.searchParams.get('fp'), info.certHash)
 
     store.settings.lanAccess = false
-    assert.equal(lan.lanEnabled(), false)
-    await lan.stopLan()
-    assert.equal(lan.lanInfo(), null)
+    assert.equal(lan.localnetEnabled(), false)
+    await lan.stopLocalnet()
+    assert.equal(lan.localnetInfo(), null)
   })
 })

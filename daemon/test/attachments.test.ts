@@ -22,9 +22,9 @@ process.env.CLAUDE_BIN = fakeClaude
 
 const { api: API } = await usePorts()
 
-const { startServers } = await import('../src/http.ts')
-const { addDevice } = await import('../src/store.ts')
-const { ATTACH_DIR, MAX_ATTACHMENT } = await import('../src/attachments.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
+const { ENCLOSURE_DIR: ATTACH_DIR, MAX_ATTACHMENT } = await import('../src/attachments.ts')
 const TOKEN = 'attach-test-device-token-0123456789abcdef'
 addPhone(addDevice, TOKEN, { id: 'device', name: 'Pixel', model: 'Pixel 9' })
 
@@ -37,12 +37,12 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-type Reply = { status: number; json: any }
+type Got = { status: number; json: any }
 /**
  * POST /v1/attachments?name=[name]: [body] whole with its length, or (an array) in chunks with no
  * length, as a stream of unknown size arrives.
  */
-function upload(name: string, body: Buffer | Buffer[], token: string | null = TOKEN): Promise<Reply> {
+function upload(name: string, body: Buffer | Buffer[], token: string | null = TOKEN): Promise<Got> {
   return new Promise((resolve, reject) => {
     const headers: Record<string, string | number> = { host: `127.0.0.1:${API}`, protocol: '2', 'content-type': 'application/octet-stream' }
     if (token) headers.authorization = `Bearer ${token}`
@@ -116,7 +116,7 @@ test('a refused upload closes its connection, so the next request on a kept-aliv
 })
 
 test('an upload stopped while a write is on its way to the disk leaves nothing uncaught', async () => {
-  const { saveAttachment } = await import('../src/attachments.ts')
+  const { saveEnclosure: saveAttachment } = await import('../src/attachments.ts')
   async function* stopsMidWrite() {
     // The file open, then a chunk small enough that the next one is asked for at once: still writing as the phone goes.
     yield Buffer.from('x')

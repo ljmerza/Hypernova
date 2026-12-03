@@ -2,7 +2,7 @@ process.env.TZ = 'UTC'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  agentPath, assistant, clock, HOUR, L, ledger, MIN, prompt, sessionPath, tmp, toolResult, turn, user, writeLines,
+  agentPath, replyLine, clock, HOUR, L, ledger, MIN, prompt, sessionPath, tmp, toolOutput, turn, user, writeLines,
 } from './helpers.ts'
 
 const NOW = L(2026, 3, 10, 20, 0)
@@ -12,13 +12,13 @@ test('a turn runs from the prompt to the last reply or tool result before the ne
   const s = L(2026, 3, 10, 9, 0)
   writeLines(sessionPath(t.home, '-work-proj', 's1'), [
     prompt(s, 'build it'),
-    assistant(s + 2 * MIN, 'a1'),
-    toolResult(s + 5 * MIN),
-    assistant(s + 10 * MIN, 'a2'),
+    replyLine(s + 2 * MIN, 'a1'),
+    toolOutput(s + 5 * MIN),
+    replyLine(s + 10 * MIN, 'a2'),
     // a trailing non-reply line does not extend the turn
     { type: 'system', timestamp: new Date(s + 12 * MIN).toISOString(), uuid: 'sys', sessionId: 's1' },
     prompt(s + 60 * MIN, 'next'),
-    assistant(s + 63 * MIN, 'a3'),
+    replyLine(s + 63 * MIN, 'a3'),
   ])
   const l = ledger({ home: t.home, store: t.store, now: () => NOW })
   const r = await l.report('today')
@@ -33,9 +33,9 @@ test('gaps over 15 minutes inside a turn are not counted; 15 exactly is', async 
   const s = L(2026, 3, 10, 9, 0)
   writeLines(sessionPath(t.home, '-work-proj', 's1'), [
     prompt(s, 'go'),
-    assistant(s + 15 * MIN, 'a1'), // exactly 15: counts
-    assistant(s + 15 * MIN + 2 * HOUR, 'a2'), // waited out a limit: not counted
-    toolResult(s + 15 * MIN + 2 * HOUR + 10 * MIN), // counts
+    replyLine(s + 15 * MIN, 'a1'), // exactly 15: counts
+    replyLine(s + 15 * MIN + 2 * HOUR, 'a2'), // waited out a limit: not counted
+    toolOutput(s + 15 * MIN + 2 * HOUR + 10 * MIN), // counts
   ])
   const l = ledger({ home: t.home, store: t.store, now: () => NOW })
   const r = await l.report('today')
@@ -61,13 +61,13 @@ test('a session busy time is the union of its turns and its sub-agents; helpers 
   // main turn 9:00-9:10, then waits on an agent until 9:40 with no main lines in between (gap > 15 min)
   writeLines(sessionPath(t.home, '-work-proj', 's1'), [
     prompt(s, 'go'),
-    assistant(s + 10 * MIN, 'a1'),
-    toolResult(s + 40 * MIN),
-    assistant(s + 41 * MIN, 'a2'),
+    replyLine(s + 10 * MIN, 'a1'),
+    toolOutput(s + 40 * MIN),
+    replyLine(s + 41 * MIN, 'a2'),
   ])
   const agentLines = (from: number, to: number, p: string) => {
     const out = [user(from, 'agent task', { promptSource: 'sdk' })]
-    for (let x = from + 5 * MIN; x <= to; x += 5 * MIN) out.push(assistant(x, `${p}-${x}`))
+    for (let x = from + 5 * MIN; x <= to; x += 5 * MIN) out.push(replyLine(x, `${p}-${x}`))
     return out
   }
   writeLines(agentPath(t.home, '-work-proj', 's1', 'one'), agentLines(s + 5 * MIN, s + 40 * MIN, 'x'))

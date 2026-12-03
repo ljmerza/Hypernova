@@ -5,10 +5,10 @@ import { readFile } from 'node:fs/promises'
 import { afterEach, mock, test } from 'node:test'
 import { openBalances } from '../../src/providers/balance.ts'
 import { openProviderCheck } from '../../src/providers/check.ts'
-import type { BalanceHost, CheckInput, ModelList, ModelOption, ModelsHost, ProviderBalance, ProviderCheck, ProviderRecord } from '../../src/providers/contract.ts'
-import { parseKey } from '../../src/providers/keys.ts'
-import { CLAUDE_BUILTIN, mergeLists, openModels, parseCatalogue, settingsModels } from '../../src/providers/models.ts'
-import { assertClean, guard, json, keyFor, logSink, namedError, providerUrl, secret, standInFetch, type Answer } from './helpers.ts'
+import type { BalanceHost, CheckInput, LlmList, LlmChoice, ModelsHost, BackendBalance, BackendTrial, BackendRecord } from '../../src/providers/contract.ts'
+import { readKeyInfo } from '../../src/providers/keys.ts'
+import { CLAUDE_BUILTIN, joinLists, openModels, catalogueChoices, settingsLlms } from '../../src/providers/models.ts'
+import { assertClean, guard, json, keyFor, logSink, namedError, backendUrl, secret, standInFetch, type Canned } from './helpers.ts'
 
 guard()
 afterEach(() => mock.timers.reset())
@@ -45,23 +45,23 @@ function noOldKeys(v: unknown, what: string): void {
   for (const k of OLD_KEYS) assert.ok(!keys.has(k), `${what} still has ${k}`)
 }
 
-function assertCheck(r: ProviderCheck, what: string): void {
+function assertCheck(r: BackendTrial, what: string): void {
   assert.deepEqual(Object.keys(r), CHECK_KEYS, what)
   if (r.credit !== null) assertBalance(r.credit, `${what} credit`)
   noOldKeys(r, what)
 }
 
-function assertBalance(b: ProviderBalance, what: string): void {
+function assertBalance(b: BackendBalance, what: string): void {
   assert.deepEqual(Object.keys(b), BALANCE_KEYS, what)
   noOldKeys(b, what)
 }
 
-function assertRow(o: ModelOption, what: string): void {
+function assertRow(o: LlmChoice, what: string): void {
   assert.deepEqual(Object.keys(o), ROW_KEYS, what)
   if (o.cost !== null) assert.deepEqual(Object.keys(o.cost), COST_KEYS, `${what} cost`)
 }
 
-function assertList(l: ModelList, sub: boolean, what: string): void {
+function assertList(l: LlmList, sub: boolean, what: string): void {
   assert.deepEqual(Object.keys(l), sub ? SUB_LIST_KEYS : LIST_KEYS, what)
   for (const o of l.llms) assertRow(o, `${what} row ${o.handle}`)
   if (l.setDefault) assert.deepEqual(Object.keys(l.setDefault), SET_DEFAULT_KEYS, `${what} setDefault`)
@@ -71,7 +71,7 @@ function assertList(l: ModelList, sub: boolean, what: string): void {
 // ---- The key check ----
 
 test('a check: exactly condition, content, llms, credit, verifiedTime, on every path', async () => {
-  const cases: [string, Answer, CheckInput][] = [
+  const cases: [string, Canned, CheckInput][] = [
     ['fine with models', json(200, { data: [{ id: 'a' }] }), { kind: 'custom', baseUrl: GW_BASE, apiKey: GW_KEY }],
     ['fine with credit', json(200, keyBody), { kind: 'openrouter', baseUrl: BASE, apiKey: OR_KEY }],
     ['refused before asking', json(200, {}), { kind: 'openrouter', baseUrl: BASE, apiKey: null }],
@@ -95,7 +95,7 @@ test('a check: exactly condition, content, llms, credit, verifiedTime, on every 
 })
 
 test('a check: each condition word in its case', async () => {
-  const rows: [string, Answer, CheckInput][] = [
+  const rows: [string, Canned, CheckInput][] = [
     ['fine', json(200, { data: [] }), { kind: 'custom', baseUrl: GW_BASE, apiKey: GW_KEY }],
     ['key_refused', json(401, {}), { kind: 'custom', baseUrl: GW_BASE, apiKey: GW_KEY }],
     ['key_refused', json(403, {}), { kind: 'custom', baseUrl: GW_BASE, apiKey: GW_KEY }],
@@ -117,19 +117,19 @@ test('a check: each condition word in its case', async () => {
 
 // ---- Balances ----
 
-function balanceStand(answer: () => Answer) {
-  const or: ProviderRecord = { id: 'or', name: 'OpenRouter', kind: 'openrouter', baseUrl: BASE, apiKey: OR_KEY, models: {}, builtIn: false }
+function balanceStand(answer: () => Canned) {
+  const or: BackendRecord = { id: 'or', name: 'OpenRouter', kind: 'openrouter', baseUrl: BASE, apiKey: OR_KEY, models: {}, builtIn: false }
   let current = answer
   const host: BalanceHost = {
-    findProvider: id => (id === 'or' ? or : null), listProviders: () => [or], providerUrl, listSessions: () => [], providerStatus: () => null,
+    findProvider: id => (id === 'or' ? or : null), listProviders: () => [or], providerUrl: backendUrl, listSessions: () => [], providerStatus: () => null,
     clearProviderStatus: () => {}, providerKeyRefused: () => {}, publishProviders: () => {}, log: logSink().log,
     fetch: standInFetch(() => current()),
   }
-  return { b: openBalances(host), set: (a: () => Answer) => { current = a } }
+  return { b: openBalances(host), set: (a: () => Canned) => { current = a } }
 }
 
 test('a balance: exactly leftOver, spentToday, freeRemaining, freeCap, verifiedTime, trouble, from every path', async () => {
-  assertBalance(parseKey(keyBody, 3)!, 'parseKey')
+  assertBalance(readKeyInfo(keyBody, 3)!, 'parseKey')
   const s = balanceStand(() => json(200, keyBody))
   const good = await s.b.checkBalance('or', false, 0)
   assertBalance(good!, 'a good read')
@@ -143,7 +143,7 @@ test('a balance: exactly leftOver, spentToday, freeRemaining, freeCap, verifiedT
 })
 
 test('a balance: each trouble word in its case', async () => {
-  const rows: [ProviderBalance['trouble'], () => Answer][] = [
+  const rows: [BackendBalance['trouble'], () => Canned][] = [
     [null, () => json(200, keyBody)],
     ['key_refused', () => json(401, {})],
     ['no_route', () => json(403, {})],
@@ -159,9 +159,9 @@ test('a balance: each trouble word in its case', async () => {
 
 // ---- Model lists ----
 
-const SUB: ProviderRecord = { id: 'anthropic', name: 'Claude', kind: 'anthropic', baseUrl: null, apiKey: null, models: {}, builtIn: true }
-const OR: ProviderRecord = { id: 'or', name: 'OpenRouter', kind: 'openrouter', baseUrl: BASE, apiKey: OR_KEY, models: { default: 'openai/gpt-5', haiku: 'x/small' }, builtIn: false }
-const GW: ProviderRecord = { id: 'gw', name: 'Gate', kind: 'custom', baseUrl: GW_BASE, apiKey: GW_KEY, models: { opus: 'local/big' }, builtIn: false }
+const SUB: BackendRecord = { id: 'anthropic', name: 'Claude', kind: 'anthropic', baseUrl: null, apiKey: null, models: {}, builtIn: true }
+const OR: BackendRecord = { id: 'or', name: 'OpenRouter', kind: 'openrouter', baseUrl: BASE, apiKey: OR_KEY, models: { default: 'openai/gpt-5', haiku: 'x/small' }, builtIn: false }
+const GW: BackendRecord = { id: 'gw', name: 'Gate', kind: 'custom', baseUrl: GW_BASE, apiKey: GW_KEY, models: { opus: 'local/big' }, builtIn: false }
 const GPT5 = { id: 'openai/gpt-5', name: 'OpenAI: GPT-5', context_length: 400000, pricing: { prompt: '0.00000125', completion: '0.00001' }, supported_parameters: ['tools'] }
 const CC = [
   { value: 'default', resolvedModel: 'claude-opus-5-5', displayName: 'Default', description: 'Opus 5.5 · Best for everyday tasks' },
@@ -169,11 +169,11 @@ const CC = [
   { value: 'claude-opus-4-6', resolvedModel: 'claude-opus-4-6', displayName: 'Opus 4.6' },
 ]
 
-function modelsStand(providers: ProviderRecord[], catalogue: () => Answer = () => json(200, { data: [GPT5] })) {
+function modelsStand(providers: BackendRecord[], catalogue: () => Canned = () => json(200, { data: [GPT5] })) {
   let ask: () => Promise<unknown> = () => Promise.reject(new Error('no Claude Code here'))
   let saved: unknown = 'sonnet'
   const host: ModelsHost = {
-    listProviders: () => providers, providerUrl,
+    listProviders: () => providers, providerUrl: backendUrl,
     modelInfo: m => (m === 'claude-opus-5-5' ? { name: 'Opus 5.5', window: 1_000_000 } : m === 'claude-opus-4-6' ? { name: 'Opus 4.6', window: 200_000 } : null),
     askClaude: () => ask(), savedClaudeModel: () => saved, fetch: standInFetch(() => catalogue()), log: logSink().log,
   }
@@ -182,23 +182,23 @@ function modelsStand(providers: ProviderRecord[], catalogue: () => Answer = () =
 
 test('a row: exactly setTo, llm, about, windowTokens, cost, earlierVersions, seat, handle, from every maker', () => {
   const s = modelsStand([SUB])
-  const makers: [string, readonly ModelOption[]][] = [
+  const makers: [string, readonly LlmChoice[]][] = [
     ['CLAUDE_BUILTIN', CLAUDE_BUILTIN],
     ['fromClaude', s.m.fromClaude(CC)],
-    ['parseCatalogue', parseCatalogue({ data: [GPT5, { id: 'v/plain' }] })],
-    ['settingsModels', settingsModels(OR, parseCatalogue({ data: [GPT5] }))],
-    ['settingsModels with none', settingsModels({ id: 'x', kind: 'custom', baseUrl: null, models: {} })],
-    ['mergeLists', mergeLists(settingsModels(OR), parseCatalogue({ data: [GPT5] }))],
+    ['parseCatalogue', catalogueChoices({ data: [GPT5, { id: 'v/plain' }] })],
+    ['settingsModels', settingsLlms(OR, catalogueChoices({ data: [GPT5] }))],
+    ['settingsModels with none', settingsLlms({ id: 'x', kind: 'custom', baseUrl: null, models: {} })],
+    ['mergeLists', joinLists(settingsLlms(OR), catalogueChoices({ data: [GPT5] }))],
   ]
   for (const [what, rows] of makers) {
     assert.ok(rows.length > 0, what)
     for (const o of rows) assertRow(o, `${what} ${o.handle}`)
   }
   // Every slot word stays.
-  const seats = settingsModels({ id: 'x', kind: 'custom', baseUrl: null, models: { default: 'a', opus: 'b', sonnet: 'c', haiku: 'd' } }).map(o => o.seat)
+  const seats = settingsLlms({ id: 'x', kind: 'custom', baseUrl: null, models: { default: 'a', opus: 'b', sonnet: 'c', haiku: 'd' } }).map(o => o.seat)
   assert.deepEqual(seats, ['default', 'opus', 'sonnet', 'haiku'])
   // A row as a phone gets it, whole.
-  assert.deepEqual(parseCatalogue({ data: [GPT5] })[0], {
+  assert.deepEqual(catalogueChoices({ data: [GPT5] })[0], {
     setTo: 'openai/gpt-5', llm: 'openai/gpt-5', about: null, windowTokens: 400000, cost: { promptRate: 1.25, replyRate: 10 },
     earlierVersions: false, seat: null, handle: 'GPT-5',
   })
@@ -244,7 +244,7 @@ test('a model list: exactly backendRef, comesFrom, llms, verifiedTime, trouble (
   assert.deepEqual([noAddress!.comesFrom, noAddress!.trouble], ['config_file', 'no_route'])
 
   // The fallback after an unexpected throw.
-  const odd = { ...OR, get baseUrl(): never { throw new Error('odd record') } } as unknown as ProviderRecord
+  const odd = { ...OR, get baseUrl(): never { throw new Error('odd record') } } as unknown as BackendRecord
   const e = modelsStand([odd])
   const [fallback] = await e.m.listModels()
   assertList(fallback!, false, 'fallback')
@@ -287,7 +287,7 @@ test('the fixtures match byte for byte once serialised, so the key order is the 
 
   const fixture = await read('rest-models.json')
   const host: ModelsHost = {
-    listProviders: () => [SUB], providerUrl, askClaude: async () => {}, savedClaudeModel: () => 'sonnet', fetch: standInFetch(() => json(200, {})), log: () => {},
+    listProviders: () => [SUB], providerUrl: backendUrl, askClaude: async () => {}, savedClaudeModel: () => 'sonnet', fetch: standInFetch(() => json(200, {})), log: () => {},
     modelInfo: m => (m === 'claude-opus-5-5' || m === 'claude-sonnet-5-5' || m === 'claude-sonnet-5-5[1m]' ? { name: 'x', window: 1_000_000 } : null),
   }
   const m = openModels(host)
@@ -304,7 +304,7 @@ test('the fixtures match byte for byte once serialised, so the key order is the 
 test('change 2: a priced row from the catalogue has cost with exactly promptRate, replyRate, in that order, and the same numbers', async () => {
   const PRICED = { id: 'v/priced', name: 'V: Priced', pricing: { prompt: 0.000003, completion: '0.000015' }, supported_parameters: ['tools'] }
   const FREE = { id: 'v/free', pricing: { prompt: '0', completion: '0' } }
-  const rows = parseCatalogue({ data: [GPT5, PRICED, FREE] })
+  const rows = catalogueChoices({ data: [GPT5, PRICED, FREE] })
   const cost = (id: string) => rows.find(o => o.llm === id)!.cost
   for (const id of ['openai/gpt-5', 'v/priced', 'v/free']) assert.deepEqual(Object.keys(cost(id)!), ['promptRate', 'replyRate'], id)
   assert.deepEqual(cost('openai/gpt-5'), { promptRate: 1.25, replyRate: 10 })
@@ -312,7 +312,7 @@ test('change 2: a priced row from the catalogue has cost with exactly promptRate
   assert.deepEqual(cost('v/free'), { promptRate: 0, replyRate: 0 })
 
   // A saved model priced from the catalogue gets its own cost object, same keys and numbers.
-  const own = settingsModels(OR, rows)
+  const own = settingsLlms(OR, rows)
   assert.deepEqual(Object.keys(own[0]!.cost!), ['promptRate', 'replyRate'])
   assert.deepEqual(own[0]!.cost, { promptRate: 1.25, replyRate: 10 })
   assert.notEqual(own[0]!.cost, cost('openai/gpt-5'))
@@ -341,27 +341,27 @@ test('change 2: the list made from a provider\'s saved models comes from config_
   assert.deepEqual(lists[0]!.llms.map(o => [o.seat, o.llm]), [['default', null], ['opus', 'local/big']])
 
   // The unexpected-throw fallback too.
-  const odd = { ...OR, get baseUrl(): never { throw new Error('odd record') } } as unknown as ProviderRecord
+  const odd = { ...OR, get baseUrl(): never { throw new Error('odd record') } } as unknown as BackendRecord
   const [fallback] = await modelsStand([odd]).m.listModels()
   assert.deepEqual([fallback!.comesFrom, fallback!.trouble], ['config_file', 'no_route'])
 })
 
 test('change 2: no row or list holds input or output as cost keys, or settings as its source', async () => {
-  const noOld = (l: ModelList, what: string) => {
+  const noOld = (l: LlmList, what: string) => {
     assert.notEqual(l.comesFrom as string, 'settings', what)
     for (const o of l.llms) {
       if (o.cost === null) continue
       assert.ok(!('input' in o.cost) && !('output' in o.cost), `${what} ${o.handle}`)
     }
   }
-  const rowsOnly = (rows: readonly ModelOption[], what: string) => noOld({ backendRef: what, comesFrom: 'stock', llms: [...rows], verifiedTime: null, trouble: null }, what)
+  const rowsOnly = (rows: readonly LlmChoice[], what: string) => noOld({ backendRef: what, comesFrom: 'stock', llms: [...rows], verifiedTime: null, trouble: null }, what)
 
-  const catalogue = parseCatalogue({ data: [GPT5, { id: 'v/x', pricing: { prompt: '0.000001', completion: '0.000002' } }] })
+  const catalogue = catalogueChoices({ data: [GPT5, { id: 'v/x', pricing: { prompt: '0.000001', completion: '0.000002' } }] })
   rowsOnly(CLAUDE_BUILTIN, 'CLAUDE_BUILTIN')
   rowsOnly(modelsStand([SUB]).m.fromClaude(CC), 'fromClaude')
   rowsOnly(catalogue, 'parseCatalogue')
-  rowsOnly(settingsModels(OR, catalogue), 'settingsModels')
-  rowsOnly(mergeLists(settingsModels(OR, catalogue), catalogue), 'mergeLists')
+  rowsOnly(settingsLlms(OR, catalogue), 'settingsModels')
+  rowsOnly(joinLists(settingsLlms(OR, catalogue), catalogue), 'mergeLists')
 
   const good = modelsStand([SUB, OR, GW, { ...OR, id: 'or-bad', baseUrl: 'ftp://x' }])
   good.m.noteClaudeModels(CC, 5)

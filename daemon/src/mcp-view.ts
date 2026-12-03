@@ -9,8 +9,8 @@ import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, normalize } from 'node:path'
-import { claudeConfigFile, folderName, isTable, MCP_CONFIG_MAX, MCP_JSON_MAX, MCP_NAME, nameIsClean, own, parseTable, projectFolder, readCapped, repoRoot, within, conditionOf, type FileCondition, type FileState } from './agent-settings.ts'
-import { maskSecrets } from './normalize.ts'
+import { claudeConfigFile, folderName, isTable, MCP_CONFIG_MAX, MCP_JSON_MAX, MCP_NAME, nameIsClean, own, parseTable, projectFolder, readCapped, repoRoot, within, conditionOf, type FileCondition, type DocumentState } from './agent-settings.ts'
+import { hideSecrets } from './normalize.ts'
 import { CLAUDE_DIR, HOME } from './util.ts'
 
 export const MASK = '•••'
@@ -35,14 +35,14 @@ export function maskUrl(url: string): string {
     return secretName(decoded) && value ? `${sep}${name}=${MASK}` : m
   })
   out = out.replace(/#.*$/, (fragment) => (/[=]/.test(fragment) ? `#${MASK}` : fragment))
-  return maskSecrets(out)
+  return hideSecrets(out)
 }
 
 /** Free text that may quote a command or a URL (a connection's error, a tool's description): each URL and each secret-named flag in it masked. */
 export function maskText(text: string): string {
   const urls = text.replace(/[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s'"<>)\]]+/g, (u) => maskUrl(u))
   const flags = urls.replace(/(--?[A-Za-z0-9_.-]+)([= ])(\S+)/g, (m, flag: string, sep: string, value: string) => (secretName(flag) && !value.startsWith('-') ? `${flag}${sep}${MASK}` : m))
-  return maskSecrets(flags)
+  return hideSecrets(flags)
 }
 
 /** One value on its own, with no flag before it to say what it is. */
@@ -54,7 +54,7 @@ function maskOne(arg: string): string {
   if (/^bearer\s+\S/i.test(arg) || /^basic\s+\S/i.test(arg)) return `${arg.split(/\s+/)[0]} ${MASK}`
   const header = HEADER_SHAPED.exec(arg)
   if (header && secretName(header[1]!)) return `${header[1]}: ${MASK}`
-  return maskSecrets(arg)
+  return hideSecrets(arg)
 }
 
 /** Arguments as the phone may see them: the same count in the same order, each masked where it holds a secret. */
@@ -94,9 +94,9 @@ export function restoreArgs(next: readonly string[], original: readonly string[]
 // ── A config, as stored and as shown ─────────────────────────────────────
 
 export type RawConfig = Record<string, unknown>
-export type Transport = 'stdio' | 'http' | 'sse' | 'ws'
+export type Carrier = 'stdio' | 'http' | 'sse' | 'ws'
 
-export const transportOf = (v: unknown): Transport | null => {
+export const transportOf = (v: unknown): Carrier | null => {
   if (!isTable(v)) return null
   const type = own(v, 'type')
   if (type === 'stdio' || (type === undefined && typeof own(v, 'command') === 'string')) return 'stdio'
@@ -112,13 +112,13 @@ const cut = (s: string) => (s.length > SHOWN_MAX ? `${s.slice(0, SHOWN_MAX)}…`
 function namesOf(t: unknown): { names: string[]; hidden: number } {
   if (!isTable(t)) return { names: [], hidden: 0 }
   const all = Object.keys(t)
-  const names = all.filter((k) => VAR_NAME.test(k) && maskSecrets(k) === k).slice(0, 200)
+  const names = all.filter((k) => VAR_NAME.test(k) && hideSecrets(k) === k).slice(0, 200)
   return { names, hidden: all.length - names.length }
 }
 
 /** How a server is set up, in what may leave (the wire's names). */
 export type ServerSetup = {
-  connectVia: Transport | null
+  connectVia: Carrier | null
   launcher?: string
   arguments?: string[]
   link?: string
@@ -137,7 +137,7 @@ export function setupOf(v: unknown): ServerSetup {
   const out: ServerSetup = { connectVia: transport, envNames: [], headerNames: [], notShown: 0 }
   if (!isTable(v)) return out
   const command = own(v, 'command')
-  if (typeof command === 'string') out.launcher = cut(maskSecrets(command))
+  if (typeof command === 'string') out.launcher = cut(hideSecrets(command))
   const args = own(v, 'args')
   if (Array.isArray(args)) out.arguments = maskArgs(args.filter((a): a is string => typeof a === 'string')).map(cut)
   const url = own(v, 'url')
@@ -154,7 +154,7 @@ export function setupOf(v: unknown): ServerSetup {
     const clientId = own(oauth, 'clientId')
     const callbackPort = own(oauth, 'callbackPort')
     out.oauth = {
-      ...(typeof clientId === 'string' ? { clientId: cut(maskSecrets(clientId)) } : {}),
+      ...(typeof clientId === 'string' ? { clientId: cut(hideSecrets(clientId)) } : {}),
       ...(typeof callbackPort === 'number' ? { callbackPort } : {}),
     }
   }
@@ -179,7 +179,7 @@ export const HOME_FOLDER = 'home'
 export const folderId = (path: string, home: string = HOME) => (path === home ? HOME_FOLDER : createHash('sha256').update(`hn-folder\0${path}`).digest('hex').slice(0, 16))
 
 /** Claude Code's `~/.claude.json`, or why not. Read per request, nothing of it kept. */
-export async function readClaudeConfig(file: string = claudeConfigFile()): Promise<{ root: Record<string, unknown> | null; state: FileState }> {
+export async function readClaudeConfig(file: string = claudeConfigFile()): Promise<{ root: Record<string, unknown> | null; state: DocumentState }> {
   const read = await readCapped(file, MCP_CONFIG_MAX, true)
   if ('state' in read) return { root: null, state: read.state }
   const root = parseTable(read.text)
@@ -204,7 +204,7 @@ export function knownFolders(root: Record<string, unknown> | null, others: reado
 // ── The list ─────────────────────────────────────────────────────────────
 
 export type Scope = 'user' | 'local' | 'project' | 'settings'
-export type Approval = 'approved' | 'pending' | 'rejected'
+export type ServerConsent = 'approved' | 'pending' | 'rejected'
 /** A scope as a phone names it: settings.json's servers are `config_file`; Claude Code's own scopes keep their names. */
 export type WireScope = 'user' | 'local' | 'project' | 'config_file'
 export const scopeOut = (s: Scope): WireScope => (s === 'settings' ? 'config_file' : s)
@@ -212,9 +212,9 @@ export const scopeOut = (s: Scope): WireScope => (s === 'settings' ? 'config_fil
 export const scopeIn = (w: unknown): string | null => (w === 'config_file' ? 'settings' : typeof w === 'string' && w !== 'settings' ? w : null)
 /** An approval as a phone reads it. */
 export type Permit = 'approved' | 'awaiting' | 'turned_down'
-export const permitWord = (a: Approval): Permit => (a === 'pending' ? 'awaiting' : a === 'rejected' ? 'turned_down' : 'approved')
+export const permitWord = (a: ServerConsent): Permit => (a === 'pending' ? 'awaiting' : a === 'rejected' ? 'turned_down' : 'approved')
 /** One server in the list (the wire's names): [directory] and [workspace] for local and project scope, [gist] a command's base name or a host. */
-export type McpEntry = { handle: string; reach: WireScope; directory?: string; workspace?: string; connectVia: Transport | null; gist?: string; permit?: Permit }
+export type McpEntry = { handle: string; reach: WireScope; directory?: string; workspace?: string; connectVia: Carrier | null; gist?: string; permit?: Permit }
 export type McpList = { engine: 'claude'; condition: FileCondition; connectors: McpEntry[]; directories: Folder[]; notShown: number; foldersNotRead: number }
 
 const LIST_MAX = 400
@@ -227,13 +227,13 @@ function summaryOf(v: unknown): string | undefined {
   const command = own(v, 'command')
   if (typeof command === 'string') {
     const base = BASE.exec(command)?.[0]
-    return base && maskSecrets(base) === base ? base : undefined
+    return base && hideSecrets(base) === base ? base : undefined
   }
   const url = own(v, 'url')
   if (typeof url !== 'string') return undefined
   try {
     const host = new URL(url).hostname
-    return maskSecrets(host) === host ? host : undefined
+    return hideSecrets(host) === host ? host : undefined
   } catch {
     return undefined
   }
@@ -277,7 +277,7 @@ export function folderTrusted(root: Record<string, unknown> | null, folder: stri
  * A project server's approval, as Claude Code's own check in 2.1.316 (`claude mcp list` says the same):
  * rejected anywhere wins; the user's own settings count at once; a folder's own settings only once the folder is trusted.
  */
-export function approvalOf(name: string, folder: string, root: Record<string, unknown> | null, dirs: { claude?: string } = {}): Approval {
+export function approvalOf(name: string, folder: string, root: Record<string, unknown> | null, dirs: { claude?: string } = {}): ServerConsent {
   const user = settingsTable(join(dirs.claude ?? CLAUDE_DIR, 'settings.json'))
   const project = settingsTable(join(folder, '.claude', 'settings.json'))
   const local = settingsTable(join(folder, '.claude', 'settings.local.json'))
@@ -357,7 +357,7 @@ export async function approvedMcp(folder: string): Promise<ApprovedMcp> {
 export const approvedMcpArgs = (a: ApprovedMcp): string[] => [...(a.settings === '{}' ? [] : ['--settings', a.settings]), ...(a.strict ? ['--strict-mcp-config'] : [])]
 
 /** GET /api/engines/tool-servers, for Claude Code: every server in every scope a file says, with what shows on its row. Nothing is started. */
-export async function claudeList(others: readonly string[] = [], file: string = claudeConfigFile(), dirs: { claude?: string } = {}): Promise<McpList> {
+export async function claudeServers(others: readonly string[] = [], file: string = claudeConfigFile(), dirs: { claude?: string } = {}): Promise<McpList> {
   const { root, state } = await readClaudeConfig(file)
   const folders = knownFolders(root, others)
   const servers: McpEntry[] = []

@@ -1,8 +1,8 @@
 // Turns the per-file numbers of every transcript into per-day Claude Code records.
 
-import { dayKey, HOUR, splitByDay, unionIntervals, type Interval } from './calendar.ts'
-import { emptyClaudeDay, type ClaudeDay, type ProjectTotals, type Run } from './store.ts'
-import { addTally, tallySum, type Contribution, type LimitEvent, type LimitWindow, type TranscriptFile } from './transcript.ts'
+import { dateKey, SIXTY_MINUTES, splitByDay, unionIntervals, type Interval } from './calendar.ts'
+import { emptyClaudeDay, type ClaudeDay, type ProjectTotals, type Stint } from './store.ts'
+import { addTally, tallySum, type Contribution, type LimitEvent, type CapKind, type TranscriptFile } from './transcript.ts'
 
 export type LiveDay = ClaudeDay & { fileSet: Set<string> }
 export type LiveSession = {
@@ -12,10 +12,10 @@ export type LiveSession = {
 }
 export type LiveData = { days: Map<string, LiveDay>; sessions: LiveSession[] }
 
-const LIMIT_SPAN: Record<LimitWindow, number> = { short: 5 * HOUR, weekly: 7 * 24 * HOUR, model: 7 * 24 * HOUR }
+const CAP_SPAN: Record<CapKind, number> = { short: 5 * SIXTY_MINUTES, weekly: 7 * 24 * SIXTY_MINUTES, model: 7 * 24 * SIXTY_MINUTES }
 
 /** The project a folder belongs to: worktrees under <repo>/.claude/worktrees/ belong to <repo>. */
-export function projectOf(cwd: string | null | undefined): { name: string; path: string } {
+export function workspaceOf(cwd: string | null | undefined): { name: string; path: string } {
   let p = (cwd ?? '').replace(/[\\/]+$/, '')
   const m = /[\\/]\.claude[\\/]worktrees[\\/][^\\/]/.exec(p)
   if (m) p = p.slice(0, m.index)
@@ -65,7 +65,7 @@ export function computeLive(files: Iterable<TranscriptFile>): LiveData {
   for (const [sid, g] of groups) {
     const members = g.main ? [g.main, ...g.subs] : g.subs
     const cwdSource = g.main?.firstCwd ?? g.subs.find((s) => s.firstCwd)?.firstCwd ?? null
-    const proj = projectOf(cwdSource)
+    const proj = workspaceOf(cwdSource)
 
     const busy = unionIntervals(members.flatMap((f) => f.intervals))
     everyBusy.push(...busy)
@@ -82,10 +82,10 @@ export function computeLive(files: Iterable<TranscriptFile>): LiveData {
     }
     for (const sub of g.subs) {
       for (const [s, e] of unionIntervals(sub.intervals)) splitByDay(s, e, (key, ms) => { day(key).helperMs += ms })
-      if (sub.firstTs !== null) day(dayKey(sub.firstTs)).helpers++
+      if (sub.firstTs !== null) day(dateKey(sub.firstTs)).helpers++
     }
     if (g.main && g.main.firstTs !== null) {
-      const d = day(dayKey(g.main.firstTs))
+      const d = day(dateKey(g.main.firstTs))
       d.sessions++
       project(d, proj).sessions++
     }
@@ -105,12 +105,12 @@ export function computeLive(files: Iterable<TranscriptFile>): LiveData {
 
   // limits: same kind and same reset words within the kind's span are one limit, on the day it began
   limitEvents.sort((a, b) => a.at - b.at)
-  const open: { kind: LimitWindow; words: string; at: number }[] = []
+  const open: { kind: CapKind; words: string; at: number }[] = []
   for (const ev of limitEvents) {
-    const hit = open.find((o) => o.kind === ev.kind && o.words === ev.words && ev.at - o.at <= LIMIT_SPAN[ev.kind])
+    const hit = open.find((o) => o.kind === ev.kind && o.words === ev.words && ev.at - o.at <= CAP_SPAN[ev.kind])
     if (hit) continue
     open.push(ev)
-    day(dayKey(ev.at)).limits[ev.kind]++
+    day(dateKey(ev.at)).limits[ev.kind]++
   }
 
   // each day's longest session
@@ -118,7 +118,7 @@ export function computeLive(files: Iterable<TranscriptFile>): LiveData {
     for (const [key, ms] of s.perDay) {
       const d = day(key)
       if (!d.longest || ms > d.longest.ms) {
-        d.longest = { id: s.id, title: s.title, project: s.project, ms, startedAt: s.startedAt } satisfies Run
+        d.longest = { id: s.id, title: s.title, project: s.project, ms, startedAt: s.startedAt } satisfies Stint
       }
     }
   }

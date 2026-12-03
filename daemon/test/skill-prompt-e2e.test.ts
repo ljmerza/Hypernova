@@ -9,9 +9,9 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, findClaude, phoneCalls, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const scratch = scratchDir('hn-sp-')
 // A test run from inside a session has that session's own in its environment.
 clearAgentEnv()
@@ -23,7 +23,7 @@ const { api: API } = await usePorts()
 
 // What Claude would read, by session: every user message of every request.
 const heardBy = new Map<string, string[]>()
-const { CANNED, startFake } = await import('./fake-provider/server.ts')
+const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   onMessages: (sid, body) => {
@@ -38,10 +38,10 @@ writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPI
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { createSharedSession, scanTerms, termOf } = await import('../src/terms.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { createSharedChat: createSharedSession, scanTtys: scanTerms, ttyOf: termOf } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const { pasteParts } = await import('../src/term-link.ts')
 const TOKEN = 'test-device-token-skill-prompt-0123456789'
@@ -50,7 +50,7 @@ addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 const until = waiter({ ms: 45_000, every: 200 })
 const call = phoneCalls(API, TOKEN)
 const replies = (id: string): number => {
-  const file = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+  const file = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
   if (!existsSync(file)) return 0
   return readFileSync(file, 'utf8').split('\n').filter((l) => l.includes(CANNED) && JSON.parse(l).type === 'assistant').length
 }
@@ -63,7 +63,7 @@ async function ranWithWords(what: string, id: string, words: string, title = tru
     const ev = await call('GET', `/api/chats/${id}/posts`)
     return (ev.json?.posts ?? []).some((e: any) => e.category === 'user' && e.slashCall?.handle === '/hn-plain' && e.slashCall?.category === kind && e.slashCall?.arguments === words)
   })
-  if (title) assert.ok(hub.getSession(id)!.heading?.startsWith('/hn-plain look at the auth'), `${what}: its title is the skill and its task: ${hub.getSession(id)!.heading}`)
+  if (title) assert.ok(hub.getChat(id)!.heading?.startsWith('/hn-plain look at the auth'), `${what}: its title is the skill and its task: ${hub.getChat(id)!.heading}`)
 }
 
 const timers: NodeJS.Timeout[] = []
@@ -130,9 +130,9 @@ test('a skill’s name goes in by itself only when Claude Code would fold the pa
 })
 
 test('real Claude Code: a skill’s words reach the provider, started any way or typed in a chat', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 420_000 }, async () => {
-  hooks.installIntegration()
+  hooks.setupIntegration()
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(pollClaudeAgents, 1000))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(pollClaudeAgents, 1000))
 
   // ── A shared terminal ──
   settings.claudeAgents = false
@@ -151,7 +151,7 @@ test('real Claude Code: a skill’s words reach the provider, started any way or
   settings.claudeAgents = false
 
   // ── The SDK: no shared terminals here ──
-  hooks.uninstallIntegration()
+  hooks.removeIntegration()
   // (It tells the phone a command: the meta entry that says "skill" is in no stream it reads.)
   await started('SDK, lines', LINES, 'words_sent')
 })

@@ -11,7 +11,7 @@ import { root } from './env.ts'
 // come from a path here (erased at run time).
 const { keeperScript } = await import('../../../src/termkeep/wire.ts')
 const {
-  T, takeCols, takeRows, cleanTitle, compared, endsInMention, textToType, isOwnLeftover, boxShows, idleDue, findProgram,
+  WAITS, takeCols, takeRows, cleanTitle, compared, endsInMention, textToType, isOwnLeftover, boxShows, idleDue, findProgram,
 } = (await import(pathToFileURL(keeperScript).href)) as typeof import('../../../src/termkeep/keeper.ts')
 
 after(() => fs.rmSync(root, { recursive: true, force: true }))
@@ -103,7 +103,7 @@ test('own leftovers', () => {
 })
 
 test('idle: only with nobody watching for 12 hours, the agent running and quiet for 2 hours', () => {
-  assert.equal(T.idleTick, 60_000)
+  assert.equal(WAITS.idleTick, 60_000)
   const now = 100 * 3600_000
   const h = 3600_000
   assert.equal(idleDue(now, now - 12 * h, now - 2 * h, 0, true), true)

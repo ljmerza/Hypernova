@@ -7,9 +7,9 @@ import { open } from 'node:fs/promises'
 import { statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { CLAUDE_DIR } from './util.ts'
-import { classifyUserText, commandText } from './normalize.ts'
-import { isCodexRec, listSessionRecs } from './hub.ts'
-import { isHiddenCwd } from './term/hidden.ts'
+import { userTextKind, shortcutText } from './normalize.ts'
+import { isCodexChat, listChatRecs } from './hub.ts'
+import { concealedCwd } from './term/hidden.ts'
 
 export type SearchMark = { start: number; end: number }
 export type SearchHit = {
@@ -40,7 +40,7 @@ export const SEARCH_BUDGET_MS = 2500
 export const FILE_MAX = 64 * 1024 * 1024
 /** A line longer than this (pictures pasted into a prompt) isn't read. */
 const LINE_MAX = 8 * 1024 * 1024
-const CHUNK = 1024 * 1024
+const READ_BLOCK = 1024 * 1024
 /** The cache keeps this much text (characters) at most, the least recently searched dropped first. */
 const CACHE_CHARS = 24_000_000
 const SNIPPET = 120
@@ -79,7 +79,7 @@ function textsOf(o: any, doc: Doc): Msg[] {
     // A prompt typed while Claude worked, handed over between two steps (normalize.ts, feedLine).
     const a = o.attachment
     if (a?.type !== 'queued_command' || a.isMeta || (a.origin?.kind ?? 'human') !== 'human' || (a.commandMode ?? 'prompt') !== 'prompt') return []
-    const u = classifyUserText(a.prompt)
+    const u = userTextKind(a.prompt)
     const id = typeof a.source_uuid === 'string' ? a.source_uuid : o.uuid
     return u?.kind === 'prompt' ? once(doc, typeof id === 'string' ? `u:${id}` : null, u.text) : []
   }
@@ -103,9 +103,9 @@ function textsOf(o: any, doc: Doc): Msg[] {
 }
 
 function userText(content: unknown): string | null {
-  const u = classifyUserText(content)
+  const u = userTextKind(content)
   if (u?.kind === 'prompt') return u.text
-  if (u?.kind === 'command') return commandText(u.command)
+  if (u?.kind === 'command') return shortcutText(u.command)
   // A command's output isn't the owner's words.
   return null
 }
@@ -141,14 +141,14 @@ async function fill(doc: Doc, path: string, end: number, stop: () => boolean): P
   if (doc.offset >= end) return true
   const fh = await open(path, 'r')
   try {
-    const buf = Buffer.allocUnsafe(CHUNK)
+    const buf = Buffer.allocUnsafe(READ_BLOCK)
     let pos = doc.offset
     let parts: Buffer[] = []
     let partLen = 0
     let skipping = false
     while (pos < end) {
       if (stop()) return false
-      const { bytesRead } = await fh.read(buf, 0, Math.min(CHUNK, end - pos), pos)
+      const { bytesRead } = await fh.read(buf, 0, Math.min(READ_BLOCK, end - pos), pos)
       if (bytesRead <= 0) break
       let start = 0
       for (;;) {
@@ -357,8 +357,8 @@ async function search(query: string, sources: SearchSource[], opts: { max?: numb
  */
 export function historySources(): SearchSource[] {
   const root = resolve(join(CLAUDE_DIR, 'projects')) + sep
-  return listSessionRecs()
-    .filter((r) => !isCodexRec(r) && r.transcriptPath.endsWith('.jsonl') && resolve(r.transcriptPath).startsWith(root))
+  return listChatRecs()
+    .filter((r) => !isCodexChat(r) && r.transcriptPath.endsWith('.jsonl') && resolve(r.transcriptPath).startsWith(root))
     .map((r) => ({ id: r.ref, path: r.transcriptPath, at: r.recentTime }))
 }
 
@@ -366,10 +366,10 @@ export function historySources(): SearchSource[] {
 export async function searchHistory(query: string, aborted?: () => boolean): Promise<SearchAnswer> {
   const found = await searchTranscripts(query, historySources(), { aborted })
   // The usage probe's own sessions (term/hidden.ts) are never listed.
-  const recs = new Map(listSessionRecs().map((r) => [r.ref, r]))
+  const recs = new Map(listChatRecs().map((r) => [r.ref, r]))
   return {
     hits: found.results
-      .filter((h) => !isHiddenCwd(recs.get(h.id)?.workFolder))
+      .filter((h) => !concealedCwd(recs.get(h.id)?.workFolder))
       .map((h) => ({ ref: h.id, snippet: h.snippet, highlights: h.marks.map((m) => ({ begin: m.start, finish: m.end })), speaker: h.role, hitCount: h.matches })),
     incomplete: found.partial,
   }

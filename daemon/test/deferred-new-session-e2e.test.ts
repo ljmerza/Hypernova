@@ -6,9 +6,9 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const bin = realClaude ? realpathSync(realClaude) : ''
 const skip = realClaude ? false : CLAUDE_MISSING
 
@@ -39,19 +39,19 @@ const started = (name: string) => existsSync(join(MARKS, name))
 const entry = (name: string) => ({ command: process.execPath, args: [SERVER, name] })
 const writeMcp = (dir: string, ...names: string[]) => writeFileSync(join(dir, '.mcp.json'), JSON.stringify({ mcpServers: Object.fromEntries(names.map((n) => [n, entry(n)])) }))
 
-const { CANNED, startFake } = await import('./fake-provider/server.ts')
+const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake') })
 writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' }, enabledMcpjsonServers: ['good', 'sdkgood'] }))
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
 writeMcp(proj, 'good', 'evil')
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { scanTerms, watchMenus } = await import('../src/terms.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { scanTtys: scanTerms, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { startServers } = await import('../src/http.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const { deferred, startDeferred } = await import('../src/deferred-link.ts')
-const { createSession } = await import('../src/runner.ts')
+const { createChat: createSession } = await import('../src/runner.ts')
 settings.lanAccess = false
 const TOKEN = 'test-device-token-deferred-new-e2e-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
@@ -64,20 +64,20 @@ const call = async (method: string, path: string, body?: unknown) => {
   return { status: r.status, json: JSON.parse(text) as any }
 }
 const transcript = (id: string) => {
-  const r = hub.getSession(id)
+  const r = hub.getChat(id)
   if (!r) return ''
-  const p = hub.transcriptPathFor(r.workFolder, id)
+  const p = hub.transcriptFile(r.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 const replied = (id: string) => (transcript(id).match(new RegExp(CANNED, 'g')) ?? []).length >= 1
-const notices = (id: string) => [...hub.ensureParsed(hub.getSession(id)!).byId.values()].filter((e: any) => e.kind === 'notice').map((e: any) => e.text as string)
+const notices = (id: string) => [...hub.readerFor(hub.getChat(id)!).byId.values()].filter((e: any) => e.kind === 'notice').map((e: any) => e.text as string)
 
 const timers: NodeJS.Timeout[] = []
 let closeServers: (() => Promise<void>) | null = null
 before(() => {
   if (skip) return
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(pollClaudeAgents, 1000), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(pollClaudeAgents, 1000), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
   startDeferred()
 })
 after(async () => {
@@ -112,11 +112,11 @@ test('in a shared terminal: an item that fires once starts one session in the fo
   assert.equal(add.status, 200, JSON.stringify(add.json))
   const itemId = add.json.planned.ref
   const sid = await fired(itemId)
-  const r = hub.getSession(sid)!
+  const r = hub.getChat(sid)!
   assert.equal(r.workFolder, proj, 'in the folder')
   assert.ok(transcript(sid).includes('Say hello [Hypernova test].'), 'with the words')
   assert.equal(r.heading, '[Hypernova test] nightly')
-  await until('Claude Code to report its mode', () => hub.getSession(sid)?.askMode === 'acceptEdits')
+  await until('Claude Code to report its mode', () => hub.getChat(sid)?.askMode === 'acceptEdits')
   await sleep(2000)
   assert.equal(started('good'), true, 'the approved server started')
   assert.equal(started('evil'), false, 'the one nobody approved did not')
@@ -125,7 +125,7 @@ test('in a shared terminal: an item that fires once starts one session in the fo
   assert.equal((await call('GET', '/api/later')).json.scheduled.find((i: any) => i.ref === itemId).lastChatRef, sid)
   // Fired once: nothing more was started for it.
   await sleep(2000)
-  const mine = hub.listSessions().filter((s) => s.workFolder === proj)
+  const mine = hub.listChats().filter((s) => s.workFolder === proj)
   assert.equal(mine.length, 1, `one session, not two: ${JSON.stringify(mine.map((s) => s.heading))}`)
 })
 
@@ -144,7 +144,7 @@ test('as a `claude agents` job: the same', { skip, timeout: 180_000 }, async () 
     assert.equal(add.status, 200, JSON.stringify(add.json))
     const sid = await fired(add.json.planned.ref)
     await sleep(2000)
-    assert.equal(hub.getSession(sid)?.workFolder, folder)
+    assert.equal(hub.getChat(sid)?.workFolder, folder)
     assert.equal(started('agentgood'), true, 'the approved server started')
     assert.equal(started('agentevil'), false, 'the one nobody approved did not')
   } finally {

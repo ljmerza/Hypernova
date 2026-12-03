@@ -5,9 +5,9 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, findClaude, scratchDir, usePorts } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, locateClaude, scratchDir, usePorts } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 
 const scratch = scratchDir('hn-mcp-guard-')
@@ -25,11 +25,11 @@ for (const d of [HOME, CLAUDE]) mkdirSync(d, { recursive: true })
 
 const { api: API } = await usePorts()
 
-const { startServers } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 const { guardArgs } = await import('../src/mcp-probe.ts')
 const { folderId } = await import('../src/mcp-view.ts')
-const { forgetModelLists } = await import('../src/models.ts')
+const { forgetLlmLists: forgetModelLists } = await import('../src/models.ts')
 settings.lanAccess = false
 const TOKEN = 'mcp-guard-e2e-test-device-token-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })

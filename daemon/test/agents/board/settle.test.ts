@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as path from 'node:path'
 import {
-  world, A1, A2, RUN, T0, SEC, MIN, HOUR, launch, writeJson, writeLines, appendLines, metaFile, agentFile, said, setTime,
+  world, A1, A2, RUN, T0, SEC, MIN, HOUR, launch, storeJson, writeLines, appendLines, metaFile, workerTranscript, said, setTime,
   workflowLink,
 } from './host.ts'
 
@@ -10,8 +10,8 @@ function setup(lines: unknown[], fileTime = T0 + 10 * SEC) {
   const w = world()
   w.session('S1')
   const ev = launch(w, 'S1', A1, 'toolu_1')
-  writeJson(metaFile(w, 'S1', A1), { agentType: 'Explore', description: 'Look', toolUseId: 'toolu_1' }, T0)
-  const file = agentFile(w, 'S1', A1)
+  storeJson(metaFile(w, 'S1', A1), { agentType: 'Explore', description: 'Look', toolUseId: 'toolu_1' }, T0)
+  const file = workerTranscript(w, 'S1', A1)
   writeLines(file, lines, fileTime)
   return { w, ev, file }
 }
@@ -106,7 +106,7 @@ test('with no last word yet, the end of its file is read for one', () => {
   try {
     w.session('S1', 'ended')
     w.board.applyLinks('S1', [{ kind: 'agent', ts: T0, toolUseId: 't', agentId: A1, label: null, type: null, model: null, background: true, report: null }])
-    writeLines(agentFile(w, 'S1', A1), [said({ ts: T0, tools: [{ id: 'h', name: 'SubagentHandback', input: { message: 'Done.' } }] })], T0)
+    writeLines(workerTranscript(w, 'S1', A1), [said({ ts: T0, tools: [{ id: 'h', name: 'SubagentHandback', input: { message: 'Done.' } }] })], T0)
     w.clock.now = T0 + 3 * MIN
     w.board.pollAgents() // ended session, last active long ago, but an agent runs: looked at, not followed
     assert.equal(status(w), 'done')
@@ -148,7 +148,7 @@ test('a workflow with a running agent is not settled', () => {
     w.board.applyLinks('S1', [workflowLink({ runId: RUN, toolUseId: 'tw', ts: T0 })])
     const runDir = path.join(w.sub('S1'), 'workflows', RUN)
     writeLines(path.join(runDir, 'journal.jsonl'), [{ type: 'started', agentId: A2, key: 'k', label: 'x' }], T0)
-    writeLines(agentFile(w, 'S1', A2, RUN), [said({ ts: T0, tools: [{ id: 'c', name: 'Bash', input: {} }] })], T0 + 5 * MIN)
+    writeLines(workerTranscript(w, 'S1', A2, RUN), [said({ ts: T0, tools: [{ id: 'c', name: 'Bash', input: {} }] })], T0 + 5 * MIN)
     setTime(runDir, T0)
     w.clock.now = T0 + 6 * MIN
     w.board.pollAgents()
@@ -171,11 +171,11 @@ test('endSessionAgents: its agents end (done when its report, read to its end fi
     const ev2 = launch(w, 'S1', A2, 'toolu_2')
     const evw = w.toolEvent('S1', 'tw')
     w.board.applyLinks('S1', [workflowLink({ runId: RUN, toolUseId: 'tw', ts: T0 }), { kind: 'shell', ts: T0, taskId: 'b1', toolUseId: 'tb', monitor: false, command: 'sleep 1', description: null, until: 0, output: null }])
-    writeLines(agentFile(w, 'S1', A1), [said({ ts: T0, tools: [{ id: 'c', name: 'Bash', input: {} }] })], T0)
+    writeLines(workerTranscript(w, 'S1', A1), [said({ ts: T0, tools: [{ id: 'c', name: 'Bash', input: {} }] })], T0)
     w.clock.now = T0 + 10 * SEC
     w.board.pollAgents()
     // Its report in its last seconds, not yet followed.
-    appendLines(agentFile(w, 'S1', A1), [said({ ts: T0 + 11 * SEC, tools: [{ id: 'h', name: 'SubagentHandback', input: { message: 'Final.' } }] })], T0 + 11 * SEC)
+    appendLines(workerTranscript(w, 'S1', A1), [said({ ts: T0 + 11 * SEC, tools: [{ id: 'h', name: 'SubagentHandback', input: { message: 'Final.' } }] })], T0 + 11 * SEC)
     w.clock.now = T0 + 12 * SEC
     w.board.endSessionAgents('S1')
     const a1 = w.lastAgent(A1)!

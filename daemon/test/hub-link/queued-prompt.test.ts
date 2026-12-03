@@ -22,7 +22,7 @@ test('a phone prompt queued behind a turn keeps its sender, and its event arrive
   const t = new Transcript(world.transcriptFor(cwd, id), id, cwd)
   t.write(t.prompt('draw the coastline tiles at double resolution', { promptSource: 'typed' }))
 
-  const rec = hub.upsertSession(id, {
+  const rec = hub.upsertChat(id, {
     workFolder: cwd,
     transcriptPath: t.path,
     condition: 'busy',
@@ -30,21 +30,21 @@ test('a phone prompt queued behind a turn keeps its sender, and its event arrive
     tty: { ref: termId, computerCols: 1, handsetCols: 1 },
     recentTime: Date.now(),
   })
-  hub.ensureParsed(rec)
+  hub.readerFor(rec)
 
-  const feed = listen(hub.addClient)
+  const feed = listen(hub.joinClient)
   try {
     const until = waiter({ ms: 2000, every: 25, detail: () => `messages so far: ${JSON.stringify(feed.got).slice(0, 1500)}` })
 
     // Step 1: the phone's send into the shared terminal is noted, then Claude Code queues those words.
-    hub.notePaste(termId, clientId, words)
+    hub.rememberPaste(termId, clientId, words)
     t.append(t.queue('enqueue', { content: words }))
-    hub.pollTranscripts()
+    hub.scanTranscripts()
 
     await until('a session message for this session with a one-entry queue', () =>
       sessionMsgs(feed.got, id).some((m) => Array.isArray(m.chat.upcoming) && m.chat.upcoming.length === 1),
     )
-    const queued = hub.getSession(id)!
+    const queued = hub.getChat(id)!
     assert.equal(queued.upcoming.length, 1, 'one prompt is queued')
     assert.equal(queued.upcoming[0]!.content, words, 'the queue entry holds the words the phone sent')
     assert.equal(queued.upcoming[0]!.sendRef, clientId, 'the queue entry is named as the sending phone’s')
@@ -57,10 +57,10 @@ test('a phone prompt queued behind a turn keeps its sender, and its event arrive
     // Step 2: Claude takes the prompt mid-turn; its own line is not written yet.
     const beforeRemove = feed.got.length
     t.append(t.queue('remove', { content: words, reason: 'absorbed_mid_turn', commandUuid }))
-    hub.pollTranscripts()
+    hub.scanTranscripts()
     await settle()
 
-    assert.equal(hub.getSession(id)!.waitingCount, 1, 'queued stays 1 while the absorbed prompt’s own line is not in the transcript')
+    assert.equal(hub.getChat(id)!.waitingCount, 1, 'queued stays 1 while the absorbed prompt’s own line is not in the transcript')
     for (const m of sessionMsgs(feed.since(beforeRemove), id)) {
       assert.equal(m.chat.waitingCount, 1, 'no session message after the remove line shows the queue empty yet')
     }
@@ -72,7 +72,7 @@ test('a phone prompt queued behind a turn keeps its sender, and its event arrive
 
     // Step 3: more than 3 s later, with nothing new in the transcript, the hub gives the prompt out itself.
     const beforeLate = feed.got.length
-    withClockAhead(4000, () => hub.pollTranscripts())
+    withClockAhead(4000, () => hub.scanTranscripts())
 
     await until('an event message with the commandUuid as its id', () =>
       eventMsgs(feed.got, id).some((m) => m.post?.ref === commandUuid),
@@ -83,7 +83,7 @@ test('a phone prompt queued behind a turn keeps its sender, and its event arrive
     const event = eventMsgs(late, id).find((m) => m.post?.ref === commandUuid)
     assert.ok(event, 'the event for the absorbed prompt is sent by the late poll')
     assert.equal(event.post.sendRef, clientId, 'the prompt’s event is named as the sending phone’s')
-    assert.equal(hub.getSession(id)!.waitingCount, 0, 'the queue is empty once the prompt is given out')
+    assert.equal(hub.getChat(id)!.waitingCount, 0, 'the queue is empty once the prompt is given out')
 
     const eventAt = feed.got.findIndex((m) => m?.topic === 'post.added' && m.chatRef === id && m.post?.ref === commandUuid)
     const emptyAt = feed.got.findIndex((m) => m?.topic === 'chat.changed' && m.chat?.ref === id && m.chat.waitingCount === 0)

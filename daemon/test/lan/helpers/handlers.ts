@@ -4,17 +4,17 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer } from 'ws'
 
-export type Seen = { device: string | null; path: string; body: string; remotePort: number | null; upgrade: boolean }
+export type Observed = { device: string | null; path: string; body: string; remotePort: number | null; upgrade: boolean }
 
 export type Recording = {
   handler: (req: IncomingMessage, res: ServerResponse) => void
   upgrade: (req: IncomingMessage, socket: Duplex, head: Buffer) => void
-  seen: Seen[]
+  seen: Observed[]
   close(): void
 }
 
 export function recordingHandlers(lanDevice: (socket: Duplex) => { id: string } | null): Recording {
-  const seen: Seen[] = []
+  const seen: Observed[] = []
   const wss = new WebSocketServer({ noServer: true })
   const handler = (req: IncomingMessage, res: ServerResponse): void => {
     // decided when the request arrives, as the server's own handler does
@@ -22,7 +22,7 @@ export function recordingHandlers(lanDevice: (socket: Duplex) => { id: string } 
     const parts: Buffer[] = []
     req.on('data', (p: Buffer) => parts.push(p))
     req.on('end', () => {
-      const s: Seen = {
+      const s: Observed = {
         device,
         path: req.url ?? '',
         body: Buffer.concat(parts).toString('utf8'),

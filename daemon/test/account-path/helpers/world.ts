@@ -5,7 +5,7 @@ import { chmodSync, copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path'
 import { clearAgentEnv, scratchDir, sleep, throwawayEnv, usePorts } from '../../helpers/e2e.ts'
 
-export type World = {
+export type Scene = {
   /** The scratch folder everything lives in. */
   scratch: string
   /** Claude Code's own folder (CLAUDE_CONFIG_DIR). */
@@ -21,7 +21,7 @@ export type World = {
  * with CLAUDE_CONFIG_DIR, FAKE_CLAUDE_STATE and CLAUDE_BIN inside the scratch folder. [fakeClaude] is the path
  * of fixtures/fake-claude.sh, as the calling test file finds it. Call it before any `await import` of the product.
  */
-export async function makeWorld(prefix: string, fakeClaude: string): Promise<World> {
+export async function makeWorld(prefix: string, fakeClaude: string): Promise<Scene> {
   clearAgentEnv()
   const scratch = scratchDir(prefix)
   await usePorts()
@@ -51,7 +51,7 @@ export async function makeWorld(prefix: string, fakeClaude: string): Promise<Wor
 }
 
 /** The end of a test file: the account's cancelLogin, about 300 ms, then the scratch folder removed. */
-export async function endWorld(world: World, cancelLogin: () => void): Promise<void> {
+export async function endWorld(world: Scene, cancelLogin: () => void): Promise<void> {
   try {
     cancelLogin()
   } finally {

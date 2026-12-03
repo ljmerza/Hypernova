@@ -15,10 +15,10 @@ test('readJson: a good file, a missing file, a broken file, a folder', () =>
     const r = s.run<unknown[]>(`
       const d = ${JSON.stringify(dir)}
       return [
-        u.readJson(path.join(d, 'good.json'), null),
-        u.readJson(path.join(d, 'missing.json'), { fallback: true }),
-        u.readJson(path.join(d, 'broken.json'), 'fb'),
-        u.readJson(d, 7),
+        u.loadJson(path.join(d, 'good.json'), null),
+        u.loadJson(path.join(d, 'missing.json'), { fallback: true }),
+        u.loadJson(path.join(d, 'broken.json'), 'fb'),
+        u.loadJson(d, 7),
       ]
     `)
     assert.deepEqual(r, [{ a: [1, 2], b: 'c' }, { fallback: true }, 'fb', 7])
@@ -31,10 +31,10 @@ test('writeJson/writeText: exact content, 0600 by default, 0644 when asked, no t
     s.run(`
       const d = ${JSON.stringify(dir)}
       process.umask(0o077) // the mode asked for wins over the umask
-      u.writeJson(path.join(d, 'a.json'), { x: 1, y: [true, null], z: 'é' })
-      u.writeJson(path.join(d, 'b.json'), [1], 0o644)
-      u.writeText(path.join(d, 'c.txt'), 'no newline added')
-      u.writeText(path.join(d, 'd.txt'), 'line\\n', 0o644)
+      u.storeJson(path.join(d, 'a.json'), { x: 1, y: [true, null], z: 'é' })
+      u.storeJson(path.join(d, 'b.json'), [1], 0o644)
+      u.storeText(path.join(d, 'c.txt'), 'no newline added')
+      u.storeText(path.join(d, 'd.txt'), 'line\\n', 0o644)
     `)
     assert.equal(readFileSync(join(dir, 'a.json'), 'utf8'), '{\n  "x": 1,\n  "y": [\n    true,\n    null\n  ],\n  "z": "é"\n}\n')
     assert.equal(readFileSync(join(dir, 'b.json'), 'utf8'), '[\n  1\n]\n')
@@ -59,9 +59,9 @@ test('writeJson/writeText: replacing a file that had another mode gives exactly 
     chmodSync(join(dir, 't.txt'), 0o755)
     s.run(`
       const d = ${JSON.stringify(dir)}
-      u.writeJson(path.join(d, 'a.json'), { new: 1 })
-      u.writeJson(path.join(d, 'b.json'), { new: 2 }, 0o644)
-      u.writeText(path.join(d, 't.txt'), 'new')
+      u.storeJson(path.join(d, 'a.json'), { new: 1 })
+      u.storeJson(path.join(d, 'b.json'), { new: 2 }, 0o644)
+      u.storeText(path.join(d, 't.txt'), 'new')
     `)
     assert.equal(mode(join(dir, 'a.json')), 0o600)
     assert.equal(mode(join(dir, 'b.json')), 0o644)
@@ -78,8 +78,8 @@ test('writeJson: a missing folder (and parents) is made with 0700; an existing f
     chmodSync(kept, 0o755)
     s.run(`
       process.umask(0)
-      u.writeJson(path.join(${JSON.stringify(s.root)}, 'new', 'deeper', 'state.json'), { ok: true })
-      u.writeText(path.join(${JSON.stringify(kept)}, 'x.txt'), 'x')
+      u.storeJson(path.join(${JSON.stringify(s.root)}, 'new', 'deeper', 'state.json'), { ok: true })
+      u.storeText(path.join(${JSON.stringify(kept)}, 'x.txt'), 'x')
     `)
     assert.equal(mode(join(s.root, 'new')), 0o700)
     assert.equal(mode(join(s.root, 'new', 'deeper')), 0o700)
@@ -96,11 +96,11 @@ test('writeJson: errors are thrown to the caller and no temporary file is left',
       const d = ${JSON.stringify(locked)}
       const out = {}
       fs.chmodSync(d, 0o500)
-      try { u.writeJson(path.join(d, 'a.json'), { new: true }); out.threw = false } catch (e) { out.threw = e.code }
+      try { u.storeJson(path.join(d, 'a.json'), { new: true }); out.threw = false } catch (e) { out.threw = e.code }
       fs.chmodSync(d, 0o700)
       // a rename that fails after the temporary file was written: the target is a non-empty folder
       fs.mkdirSync(path.join(d, 'dir.json')); fs.writeFileSync(path.join(d, 'dir.json', 'inside'), '')
-      try { u.writeText(path.join(d, 'dir.json'), 'x'); out.threw2 = false } catch (e) { out.threw2 = e.code }
+      try { u.storeText(path.join(d, 'dir.json'), 'x'); out.threw2 = false } catch (e) { out.threw2 = e.code }
       out.files = fs.readdirSync(d).sort()
       out.old = fs.readFileSync(path.join(d, 'a.json'), 'utf8')
       return out
@@ -128,7 +128,7 @@ test('writeJson: a reader never sees a partial file while a large file is replac
     const writer = s.start(`
       const f = ${JSON.stringify(file)}
       const payload = 'y'.repeat(1 << 20)
-      for (let round = 0; round < 150; round++) u.writeJson(f, { round, payload, tailMarker: round })
+      for (let round = 0; round < 150; round++) u.storeJson(f, { round, payload, tailMarker: round })
       fs.writeFileSync(${JSON.stringify(stop)}, '')
       return fs.readdirSync(path.dirname(f)).filter((n) => n.includes('big.json') && n !== 'big.json')
     `)

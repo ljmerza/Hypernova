@@ -7,9 +7,9 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { Agent } from 'node:https'
 import { join } from 'node:path'
 import { addPhone, callDaemon, clearAgentEnv, scratchDir, sleep, throwawayEnv, usePorts, waiter } from '../helpers/e2e.ts'
-import type { Answer } from '../helpers/e2e.ts'
+import type { Got } from '../helpers/e2e.ts'
 import { connectError, csrBase64, lanCall, loopbackCall, newKey, openSocket, pemOfBase64Der, refusedStatus, selfSignedPem, sha256Hex } from './helpers/phone.ts'
-import type { Creds, LanCall, Reply, Socketed } from './helpers/phone.ts'
+import type { Creds, LanCall, PhoneGot, Socketed } from './helpers/phone.ts'
 
 // ---------------------------------------------------------------------------------------------------------------
 // The environment, before any import of the product: everything inside the scratch folder.
@@ -26,7 +26,7 @@ throwawayEnv(scratch, {
   HYPERNOVA_WSL: '0',
 })
 
-const { startServers, startPairing } = await import('../../src/http.ts')
+const { openListeners: startServers, startEnrolment: startPairing } = await import('../../src/http.ts')
 const store = await import('../../src/store.ts')
 const lan = await import('../../src/lan.ts')
 
@@ -34,7 +34,7 @@ const phones = join(scratch, 'phones')
 const projectsRoot = join(scratch, 'projects')
 store.settings.lanAccess = true
 store.settings.projectsRoot = projectsRoot
-store.saveSettings()
+store.storeSettings()
 
 const until = waiter({ ms: 8000, every: 25 })
 const token = (name: string): string => `${name}-${sha256Hex(Buffer.from(`${name}${Math.random()}`)).slice(0, 32)}`
@@ -48,10 +48,10 @@ const sockets: Socketed[] = []
 const A = { id: 'phone-alpha', token: token('alpha') }
 const B = { id: 'phone-bravo', token: token('bravo') }
 
-const api = (t: string | null, method: string, path: string, body?: unknown): Promise<Answer> => callDaemon(ports.api, t, method, path, body)
-const owner = (method: string, path: string, body?: unknown): Promise<Answer> => callDaemon(ports.local, store.adminToken, method, path, body)
+const api = (t: string | null, method: string, path: string, body?: unknown): Promise<Got> => callDaemon(ports.api, t, method, path, body)
+const owner = (method: string, path: string, body?: unknown): Promise<Got> => callDaemon(ports.local, store.ownerToken, method, path, body)
 /** Over the listener, pinned to the server's certificate. */
-const over = (o: Omit<LanCall, 'port' | 'pin'> & { port?: number }): Promise<Reply> => lanCall({ port: lanPort, pin: fp, ...o })
+const over = (o: Omit<LanCall, 'port' | 'pin'> & { port?: number }): Promise<PhoneGot> => lanCall({ port: lanPort, pin: fp, ...o })
 
 function isError(a: { status: number; json: any; text: string }, status: number, code?: string): void {
   assert.equal(a.status, status, `HTTP ${a.status} ${a.text.slice(0, 300)}`)
@@ -81,12 +81,12 @@ const wsApi = (t: string): Promise<Socketed> => openSocket(`ws://127.0.0.1:${por
 const snapshotOf = (s: Socketed): Promise<any> => s.next((m) => m?.topic === 'overview.full')
 
 before(async () => {
-  addPhone(store.addDevice, A.token, { id: A.id, name: 'Alpha', model: 'Test Phone' })
-  addPhone(store.addDevice, B.token, { id: B.id, name: 'Bravo', model: 'Test Phone' })
+  addPhone(store.storePhone, A.token, { id: A.id, name: 'Alpha', model: 'Test Phone' })
+  addPhone(store.storePhone, B.token, { id: B.id, name: 'Bravo', model: 'Test Phone' })
   close = startServers()
-  await until('the local-network listener to bind', () => lan.lanInfo() !== null)
-  lanPort = lan.lanInfo()!.listenOn
-  fp = lan.lanInfo()!.certHash
+  await until('the local-network listener to bind', () => lan.localnetInfo() !== null)
+  lanPort = lan.localnetInfo()!.listenOn
+  fp = lan.localnetInfo()!.certHash
   await until('the phone API to answer', async () => {
     try {
       return (await api(null, 'GET', '/api/health')).status === 200
@@ -99,7 +99,7 @@ before(async () => {
 after(async () => {
   for (const s of sockets) s.ws.terminate()
   if (close) await close()
-  await lan.stopLan()
+  await lan.stopLocalnet()
   rmSync(scratch, { recursive: true, force: true })
 })
 
@@ -112,14 +112,14 @@ describe('§9 the whole server over the local-network listener', () => {
     const snap = await api(A.token, 'GET', '/api/overview')
     assert.equal(snap.status, 200, snap.text)
     assert.deepEqual(Object.keys(snap.json.localNet).sort(), ['certHash', 'hasDeviceCertificate', 'ips', 'listenOn'], 'localNet has exactly those four keys')
-    assert.equal(snap.json.localNet.certHash, lan.lanInfo()!.certHash)
+    assert.equal(snap.json.localNet.certHash, lan.localnetInfo()!.certHash)
     assert.equal(snap.json.localNet.listenOn, lanPort)
 
     const health = await lanCall({ port: lanPort, path: '/api/health' })
     assert.equal(health.status, 200, health.text)
     assert.equal(health.json.success, true)
     assert.equal(health.serverFp, snap.json.localNet.certHash, 'the certificate is the overview’s localNet.certHash')
-    assert.equal(health.serverFp, lan.lanInfo()!.certHash, 'and lanInfo()’s')
+    assert.equal(health.serverFp, lan.localnetInfo()!.certHash, 'and lanInfo()’s')
     const kept = await lanCall({ port: lanPort, path: '/v1/health' })
     assert.equal(kept.status, 200, kept.text)
     assert.equal(kept.json.ok, true, 'GET /v1/health is kept, with its old shape')
@@ -133,7 +133,7 @@ describe('§9 the whole server over the local-network listener', () => {
     assert.equal(beforeA.json.localNet.hasDeviceCertificate, false, 'false before it asked')
 
     isError(await api(A.token, 'POST', '/api/phones/certificate', { certRequest: Buffer.from('not a request at all, just some words here').toString('base64') }), 400, 'cert_request_wrong')
-    isError(await api(store.adminToken, 'POST', '/api/phones/certificate', { certRequest: csrBase64(phones, newKey(phones), A.id) }), 401)
+    isError(await api(store.ownerToken, 'POST', '/api/phones/certificate', { certRequest: csrBase64(phones, newKey(phones), A.id) }), 401)
 
     const key = newKey(phones)
     const got = await api(A.token, 'POST', '/api/phones/certificate', { certRequest: csrBase64(phones, key, A.id) })
@@ -158,7 +158,7 @@ describe('§9 the whole server over the local-network listener', () => {
     const status = await owner('GET', '/local/status')
     assert.equal(status.status, 200, status.text)
     assert.equal(status.json.lan.deviceCert, false, 'false on /local/status (a kept route: lan and deviceCert keep their names)')
-    const adminSnap = await api(store.adminToken, 'GET', '/api/overview')
+    const adminSnap = await api(store.ownerToken, 'GET', '/api/overview')
     assert.equal(adminSnap.status, 200, adminSnap.text)
     assert.equal(adminSnap.json.localNet.hasDeviceCertificate, false, 'false for the admin token')
   })
@@ -169,7 +169,7 @@ describe('§9 the whole server over the local-network listener', () => {
     assert.equal(ok.json.localNet.hasDeviceCertificate, true)
     isError(await over({ path: '/api/overview', token: B.token, creds: certA }), 401, 'other_phone')
     isError(await over({ path: '/api/overview', creds: certA }), 401, 'not_signed')
-    isError(await over({ path: '/api/overview', token: store.adminToken, creds: certA }), 401)
+    isError(await over({ path: '/api/overview', token: store.ownerToken, creds: certA }), 401)
     const key = newKey(phones)
     isError(await over({ path: '/api/overview', token: A.token, creds: { key: key.pem, cert: selfSignedPem(phones, key, A.id) } }), 401, 'certificate_needed')
   })
@@ -213,7 +213,7 @@ describe('§9 the whole server over the local-network listener', () => {
 
   test('9.6 the owner forgetting a device cuts its open kept-alive connection; DELETE /api/phones/self then certificate_needed', async () => {
     const C = { id: 'phone-charlie', token: token('charlie') }
-    addPhone(store.addDevice, C.token, { id: C.id, name: 'Charlie', model: 'Test Phone' })
+    addPhone(store.storePhone, C.token, { id: C.id, name: 'Charlie', model: 'Test Phone' })
     const certC = await certify(C)
     const agent = new Agent({ keepAlive: true, maxSockets: 1 })
     try {
@@ -230,7 +230,7 @@ describe('§9 the whole server over the local-network listener', () => {
     }
 
     const D = { id: 'phone-delta', token: token('delta') }
-    addPhone(store.addDevice, D.token, { id: D.id, name: 'Delta', model: 'Test Phone' })
+    addPhone(store.storePhone, D.token, { id: D.id, name: 'Delta', model: 'Test Phone' })
     const certD = await certify(D)
     const gone = await over({ method: 'DELETE', path: '/api/phones/self', token: D.token, creds: certD })
     assert.equal(gone.status, 200, gone.text)
@@ -239,14 +239,14 @@ describe('§9 the whole server over the local-network listener', () => {
   })
 
   test('9.7 pairing over the listener: 5 wrong from 127.0.0.1 then 429 attempts_used_up; ::1 still pairs and gets certified; the phone API never limits', async () => {
-    lan.resetPairLimits()
+    lan.resetEnrolLimits()
     const shown = await startPairing()
     const wrong = (i: number): string => {
       const last = shown.code.slice(-1)
       const swap = /\d/.test(last) ? String((Number(last) + 1 + (i % 8)) % 10) : last === 'a' ? 'b' : 'a'
       return shown.code.slice(0, -1) + swap
     }
-    const pair = (code: string, host: string): Promise<Reply> =>
+    const pair = (code: string, host: string): Promise<PhoneGot> =>
       over({ host, method: 'POST', path: '/api/link-phone', body: { passcode: code, phoneName: 'Echo', llm: 'Test Phone' } })
 
     for (let i = 0; i < 5; i++) isError(await pair(wrong(i), '127.0.0.1'), 403, 'pairing_code_spent')
@@ -278,7 +278,7 @@ describe('§9 the whole server over the local-network listener', () => {
       const a = await api(null, 'POST', '/api/link-phone', { passcode: again.code === '000000' ? '111111' : '000000', phoneName: 'Foxtrot', llm: 'Test Phone' })
       isError(a, 403, 'pairing_code_spent')
     }
-    lan.resetPairLimits()
+    lan.resetEnrolLimits()
   })
 
   test('9.8 the certificate’s end on record decides hasDeviceCertificate: past false, real end true, missing false', async () => {
@@ -286,15 +286,15 @@ describe('§9 the whole server over the local-network listener', () => {
     const certFp = sha256Hex(certA2.der)
     const end = x.validToDate.getTime()
     try {
-      assert.equal(store.setDeviceCert(A.id, certFp, Date.now() - 60_000), true)
+      assert.equal(store.setPhoneCredential(A.id, certFp, Date.now() - 60_000), true)
       assert.equal((await api(A.token, 'GET', '/api/overview')).json.localNet.hasDeviceCertificate, false, 'an end in the past')
-      store.setDeviceCert(A.id, certFp, end)
+      store.setPhoneCredential(A.id, certFp, end)
       assert.equal((await api(A.token, 'GET', '/api/overview')).json.localNet.hasDeviceCertificate, true, 'its real end')
-      const record = store.getDevice(A.id)!
+      const record = store.getPhone(A.id)!
       delete record.certExpiresAt
       assert.equal((await api(A.token, 'GET', '/api/overview')).json.localNet.hasDeviceCertificate, false, 'no certExpiresAt')
     } finally {
-      store.setDeviceCert(A.id, certFp, end)
+      store.setPhoneCredential(A.id, certFp, end)
     }
   })
 
@@ -324,8 +324,8 @@ describe('§9 the whole server over the local-network listener', () => {
     assert.equal(toldOn.localNet.certHash, fp, 'the same fingerprint')
     assert.ok(toldOn.localNet.listenOn > 0)
     assert.equal('hasDeviceCertificate' in toldOn.localNet, false, 'nothing per device in a message to everyone')
-    await until('the listener to bind again', () => lan.lanInfo() !== null)
-    lanPort = lan.lanInfo()!.listenOn
+    await until('the listener to bind again', () => lan.localnetInfo() !== null)
+    lanPort = lan.localnetInfo()!.listenOn
     assert.equal(toldOn.localNet.listenOn, lanPort)
     const health = await lanCall({ port: lanPort, path: '/api/health' })
     assert.equal(health.status, 200)

@@ -34,7 +34,7 @@ after(() => {
 })
 
 const hub = await import('../src/hub.ts')
-const { handleHook } = await import('../src/hooks.ts')
+const { onHookCall: handleHook } = await import('../src/hooks.ts')
 
 const hookOf = (sid: string) => (name: string, more: Record<string, unknown> = {}) =>
   handleHook({ session_id: sid, cwd, hook_event_name: name, permission_mode: 'default', ...more }, {} as never, { on() {}, writableEnded: true } as never)
@@ -44,7 +44,7 @@ const registered = (pid: number, sid: string, status: 'busy' | 'idle', statusUpd
     join(registry, `${pid}.json`),
     JSON.stringify({ pid, sessionId: sid, cwd, kind: 'interactive', status, statusUpdatedAt, updatedAt: statusUpdatedAt, startedAt }),
   )
-const turnStartedAt = (sid: string) => hub.view(hub.getSession(sid)!).roundLaunchTime
+const turnStartedAt = (sid: string) => hub.view(hub.getChat(sid)!).roundLaunchTime
 const tool = (id: string) => ({ tool_name: 'Bash', tool_input: { command: 'sleep 4' }, tool_use_id: id })
 
 /** Turn one under way since 20 s ago, with a second prompt typed while its last reply is written. */
@@ -53,7 +53,7 @@ async function turnOneWithAQueuedPrompt(pid: number, sid: string): Promise<numbe
   const firstBusy = Date.now() - 20_000
   await hook('UserPromptSubmit', { prompt: '[Hypernova test] one' })
   registered(pid, sid, 'busy', firstBusy, firstBusy - 1000)
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.ok(turnStartedAt(sid) !== null, 'turn one has a clock')
   // The queued prompt's UserPromptSubmit comes now, inside turn one: the same turn.
   const before = turnStartedAt(sid)
@@ -71,12 +71,12 @@ test('a queued prompt’s own turn counts from its own start, not from the regis
   // Turn one ends. Claude Code goes straight on to the queued prompt; its registry hasn't been rewritten yet.
   await hook('Stop', { last_assistant_message: 'First.' })
   const stoppedAt = Date.now()
-  assert.equal(hub.getSession(sid)!.condition, 'resting')
+  assert.equal(hub.getChat(sid)!.condition, 'resting')
   assert.equal(turnStartedAt(sid), null, 'out of the turn, no clock')
 
   // The registry is read in that moment: busy, with turn one's stamp.
-  hub.pollRegistry()
-  assert.equal(hub.getSession(sid)!.condition, 'busy')
+  hub.scanRegistry()
+  assert.equal(hub.getChat(sid)!.condition, 'busy')
   const two = turnStartedAt(sid)!
   assert.ok(
     two >= stoppedAt,
@@ -86,7 +86,7 @@ test('a queued prompt’s own turn counts from its own start, not from the regis
 
   // Claude Code then rewrites its stamp for the new turn, and the new turn's first tool call comes: the same turn.
   registered(pid, sid, 'busy', Date.now(), firstBusy - 1000)
-  hub.pollRegistry()
+  hub.scanRegistry()
   await hook('PreToolUse', tool('toolu_q1'))
   assert.equal(turnStartedAt(sid), two)
 })
@@ -100,7 +100,7 @@ test('read after Claude Code rewrote its stamp for the queued turn, the new stam
   await new Promise((r) => setTimeout(r, 5))
   const rewritten = Date.now()
   registered(pid, sid, 'busy', rewritten, firstBusy - 1000)
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(turnStartedAt(sid), rewritten)
 })
 
@@ -109,7 +109,7 @@ test('a turn already under way when the server first sees the session still coun
   const pid = procs[2]!.pid!
   const at = Date.now() - 42_000
   registered(pid, sid, 'busy', at, at - 1000)
-  hub.pollRegistry()
-  assert.equal(hub.getSession(sid)!.condition, 'busy')
+  hub.scanRegistry()
+  assert.equal(hub.getChat(sid)!.condition, 'busy')
   assert.equal(turnStartedAt(sid), at)
 })

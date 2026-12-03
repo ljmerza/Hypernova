@@ -1,7 +1,7 @@
 // Decides which `codex` command lines are the interactive terminal interface.
 // No imports from this project: a short-lived command-line tool loads this on every `codex`.
 
-const SUBCOMMANDS = new Set([
+const CODEX_VERBS = new Set([
   'exec', 'e', 'review', 'login', 'logout', 'mcp', 'plugin', 'app-server', 'remote-control', 'app',
   'completion', 'update', 'doctor', 'sandbox', 'debug', 'apply', 'a', 'agents', 'queue', 'archive',
   'delete', 'migrate-rollouts', 'unarchive', 'cloud', 'exec-server', 'features', 'help',
@@ -12,7 +12,7 @@ const TAKES_VALUE = new Set([
   '-p', '--profile', '--enable', '--disable', '--add-dir',
 ])
 
-const FLAGS = new Set(['--search', '--no-alt-screen', '--full-auto', '--last'])
+const BARE_SWITCHES = new Set(['--search', '--no-alt-screen', '--full-auto', '--last'])
 
 const ID = /^[\w-]{8,80}$/
 
@@ -38,9 +38,9 @@ export function terminalStart(args: string[]): { resume: string | null } | null 
       i++
       continue
     }
-    if (FLAGS.has(w)) continue
+    if (BARE_SWITCHES.has(w)) continue
     if (w.startsWith('-')) return null
-    if (SUBCOMMANDS.has(w)) return null
+    if (CODEX_VERBS.has(w)) return null
     if (prompt) return null
     prompt = true
   }

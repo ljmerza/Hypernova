@@ -21,15 +21,15 @@
 import { constants as fsConstants, readFileSync, statSync } from 'node:fs'
 import { open, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
-import { maskSecrets } from './normalize.ts'
-import { OTHER, scanToml } from './toml-reader.ts'
+import { hideSecrets } from './normalize.ts'
+import { ELSEWHERE, scanToml } from './toml-reader.ts'
 import { CLAUDE_DIR, HOME } from './util.ts'
 
 /** How a file went: it's there and read, not there (the agent's defaults), not parseable, or not readable. */
-export type FileState = 'ok' | 'missing' | 'malformed' | 'unreadable'
+export type DocumentState = 'ok' | 'missing' | 'malformed' | 'unreadable'
 /** The same, in the wire's words: what a phone is told about a file. */
 export type FileCondition = 'fine' | 'absent' | 'malformed' | 'cannot_read'
-export const conditionOf = (s: FileState): FileCondition => (s === 'ok' ? 'fine' : s === 'missing' ? 'absent' : s === 'unreadable' ? 'cannot_read' : 'malformed')
+export const conditionOf = (s: DocumentState): FileCondition => (s === 'ok' ? 'fine' : s === 'missing' ? 'absent' : s === 'unreadable' ? 'cannot_read' : 'malformed')
 
 /** One shown key (the wire's names): not in the file, in it with a value of the known shape (applied), or in it with anything else (which stays here). */
 export type ShownValue =
@@ -119,7 +119,7 @@ const HOST = /^(?:[A-Za-z0-9][A-Za-z0-9-]{0,62}(?:\.[A-Za-z0-9][A-Za-z0-9-]{0,62
 const FOLDER = /^[\p{L}\p{N}][\p{L}\p{N} _.+-]{0,63}$/u
 
 /** Whether [s] passes: short, and with nothing in it that maskSecrets would hide. */
-const clean = (s: string) => s.length <= VALUE_MAX && maskSecrets(s) === s
+const clean = (s: string) => s.length <= VALUE_MAX && hideSecrets(s) === s
 export const nameIsClean = clean
 /** Whether [s] could be shown as a model's id. */
 export const modelIdFits = (s: string) => clean(s) && MODEL_ID.test(s)
@@ -141,7 +141,7 @@ function names(all: readonly string[]): { names: string[]; hidden: number } {
 }
 
 /** The file's text, or why not. It follows links (Claude Code's own file may be one) and reads only a regular file, so a pipe can't hang the daemon. */
-function read(file: string): { text: string } | { state: FileState } {
+function read(file: string): { text: string } | { state: DocumentState } {
   try {
     const st = statSync(file)
     if (!st.isFile() || st.size > FILE_MAX) return { state: 'unreadable' }
@@ -239,10 +239,10 @@ export function codexSettings(dir: string = codexHome()): AgentSettings<CodexSum
       const [first, second] = path as [string, string | undefined]
       // A table's header has no value, and one written inline is OTHER: either way not a plain value.
       if (second === undefined) {
-        top.set(first, v === undefined ? OTHER : v)
+        top.set(first, v === undefined ? ELSEWHERE : v)
         return
       }
-      if (!top.has(first)) top.set(first, OTHER)
+      if (!top.has(first)) top.set(first, ELSEWHERE)
       if (first === 'projects') projects.add(second)
       else if (first === 'mcp_servers') servers.add(second)
     })
@@ -255,7 +255,7 @@ export function codexSettings(dir: string = codexHome()): AgentSettings<CodexSum
   const values = CODEX_SHOWN.map((rule) => {
     const v = top.get(rule.key)
     // A table, an array, a number or a date isn't any of these keys' shapes: unrecognised, not passed through.
-    return shown(rule, top.has(rule.key), v === OTHER ? undefined : v)
+    return shown(rule, top.has(rule.key), v === ELSEWHERE ? undefined : v)
   })
   const n = names([...servers])
   return {
@@ -292,7 +292,7 @@ export function folderName(path: string, home: string = HOME): string | null {
  * A file's text, at most [max] bytes, or why not. It opens first and asks about what it opened, so a
  * pipe can't hang it and nothing can be swapped in between; without [follow], a link is refused.
  */
-export async function readCapped(file: string, max: number, follow: boolean): Promise<{ text: string } | { state: FileState }> {
+export async function readCapped(file: string, max: number, follow: boolean): Promise<{ text: string } | { state: DocumentState }> {
   let h: Awaited<ReturnType<typeof open>> | undefined
   try {
     h = await open(file, fsConstants.O_RDONLY | fsConstants.O_NONBLOCK | (follow ? 0 : fsConstants.O_NOFOLLOW))
@@ -374,7 +374,7 @@ export async function claudeMcp(settingsNames: readonly string[] = [], file: str
   for (const n of settingsNames) add(n, 'user')
 
   const read = await readCapped(file, CONFIG_MAX, true)
-  let state: FileState = 'ok'
+  let state: DocumentState = 'ok'
   let foldersNotRead = 0
   if ('state' in read) state = read.state
   else {
@@ -499,7 +499,7 @@ export async function sessionMcp(cwd: string, file: string = claudeConfigFile(),
     }
   }
 
-  let state: FileState = 'ok'
+  let state: DocumentState = 'ok'
   const names = new Set(claudeSettings(settingsDir).gist?.mcpServers ?? [])
   const read = await readCapped(file, CONFIG_MAX, true)
   if ('state' in read) state = read.state

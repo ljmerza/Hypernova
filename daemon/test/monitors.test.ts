@@ -18,7 +18,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const hub = await import('../src/hub.ts')
 const agents = await import('../src/agents.ts')
-const { handleHook } = await import('../src/hooks.ts')
+const { onHookCall: handleHook } = await import('../src/hooks.ts')
 const here = dirname(fileURLToPath(import.meta.url))
 
 let n = 0
@@ -50,21 +50,21 @@ function session(id: string, lines: object[], state = 'resting') {
   mkdirSync(join(dir, id, 'subagents'), { recursive: true })
   const transcriptPath = join(dir, `${id}.jsonl`)
   writeFileSync(transcriptPath, lines.map(line).join(''))
-  const r = hub.upsertSession(id, { workFolder: '/tmp/monitors', transcriptPath, startedIn: 'tty', condition: state as never })
-  hub.ensureParsed(r)
-  agents.pollAgents()
+  const r = hub.upsertChat(id, { workFolder: '/tmp/monitors', transcriptPath, startedIn: 'tty', condition: state as never })
+  hub.readerFor(r)
+  agents.pollWorkers()
   return {
     transcriptPath,
     add(more: object[]) {
       appendFileSync(transcriptPath, more.map(line).join(''))
-      hub.pollTranscripts()
-      agents.pollAgents()
+      hub.scanTranscripts()
+      agents.pollWorkers()
     },
   }
 }
 /** The session as a client hears it: what's undefined isn't on the wire. */
-const wire = (id: string) => JSON.parse(JSON.stringify(hub.view(hub.getSession(id)!)))
-const row = (id: string, task: string) => agents.listAgents(id).processes.find((s) => s.ref === task)!
+const wire = (id: string) => JSON.parse(JSON.stringify(hub.view(hub.getChat(id)!)))
+const row = (id: string, task: string) => agents.listWorkers(id).processes.find((s) => s.ref === task)!
 const hook = (o: object) => handleHook(o as never, {} as never, {} as never)
 /** Moves the clock on by [by] ms for [run]. */
 function later(by: number, run: () => void): void {
@@ -95,8 +95,8 @@ test('a Monitor alone: it counts as a Monitor, among the shells so an older clie
   assert.equal(s.shellsRunning, 1)
   assert.equal(s.monitorsRunning, 1)
   assert.equal(row(id, 'bmon00001').category, 'monitor')
-  hub.upsertSession(id, { condition: 'over' })
-  agents.pollAgents()
+  hub.upsertChat(id, { condition: 'over' })
+  agents.pollWorkers()
 })
 
 test('both: each is counted apart, and the shell outlives the Monitor', () => {
@@ -107,8 +107,8 @@ test('both: each is counted apart, and the shell outlives the Monitor', () => {
   s.add([ended('bmon00002')])
   assert.equal(wire(id).shellsRunning, 1)
   assert.equal('monitorsRunning' in wire(id), false)
-  hub.upsertSession(id, { condition: 'over' })
-  agents.pollAgents()
+  hub.upsertChat(id, { condition: 'over' })
+  agents.pollWorkers()
 })
 
 test('a Monitor ends: its stream, not its events', () => {
@@ -126,7 +126,7 @@ test('a Monitor past its stated time stops counting by itself, with no word from
   session(id, monitor('bmon00004', 60_000, { timeoutMs: 15 * 60_000 }))
   assert.equal(wire(id).monitorsRunning, 1)
   later(20 * 60_000, () => {
-    agents.pollAgents()
+    agents.pollWorkers()
     assert.equal('monitorsRunning' in wire(id), false)
     assert.equal('shellsRunning' in wire(id), false)
     assert.equal(row(id, 'bmon00004').progress, 'halted')
@@ -155,8 +155,8 @@ test('one only a Stop list names reads as a shell, and its call\'s result, read 
   s.add(monitor('bmon00006', 1000, { timeoutMs: 15 * 60_000 }))
   assert.equal(wire(id).shellsRunning, 1)
   assert.equal(wire(id).monitorsRunning, 1)
-  hub.upsertSession(id, { condition: 'over' })
-  agents.pollAgents()
+  hub.upsertChat(id, { condition: 'over' })
+  agents.pollWorkers()
 })
 
 test('the session ending, however it goes, leaves no Monitor: not known, not counted, not holding anything', async () => {
@@ -168,15 +168,15 @@ test('the session ending, however it goes, leaves no Monitor: not known, not cou
     assert.equal('monitorsRunning' in wire(id), false, reason)
     assert.equal('shellsRunning' in wire(id), false, reason)
     assert.equal(row(id, 'bmon00007').progress, 'unclear', reason)
-    hub.upsertSession(id, { condition: 'over' })
-    agents.pollAgents()
+    hub.upsertChat(id, { condition: 'over' })
+    agents.pollWorkers()
   }
   // Its record marked ended, with nothing said about the command.
   const id = newId()
   session(id, monitor('bmon00008', 60_000, { persistent: true }))
   assert.equal(wire(id).monitorsRunning, 1)
-  hub.upsertSession(id, { condition: 'over' })
-  agents.pollAgents()
+  hub.upsertChat(id, { condition: 'over' })
+  agents.pollWorkers()
   assert.equal('monitorsRunning' in wire(id), false)
 })
 
@@ -185,11 +185,11 @@ test('a process newer than the Monitor means it\'s not known any more, so a resu
   session(id, monitor('bmon00009', 60_000, { timeoutMs: 15 * 60_000 }))
   assert.equal(wire(id).monitorsRunning, 1)
   agents.noteProcess(id, Date.now() - 1000)
-  agents.pollAgents()
+  agents.pollWorkers()
   assert.equal('monitorsRunning' in wire(id), false)
   assert.equal(row(id, 'bmon00009').progress, 'unclear')
-  hub.upsertSession(id, { condition: 'over' })
-  agents.pollAgents()
+  hub.upsertChat(id, { condition: 'over' })
+  agents.pollWorkers()
 })
 
 test('a persistent Monitor holds its session for 12 hours at most, then it is only a shell still running', () => {
@@ -197,19 +197,19 @@ test('a persistent Monitor holds its session for 12 hours at most, then it is on
   session(id, monitor('bmon00010', 60_000, { timeoutMs: 3_600_000, persistent: true }))
   assert.equal(wire(id).monitorsRunning, 1)
   later(11 * HOUR, () => {
-    agents.pollAgents()
+    agents.pollWorkers()
     assert.equal(wire(id).monitorsRunning, 1, 'still within its 12 hours')
   })
   later(12 * HOUR, () => {
-    agents.pollAgents()
+    agents.pollWorkers()
     const s = wire(id)
     assert.equal('monitorsRunning' in s, false, 'no more Working')
     assert.equal(s.shellsRunning, 1, 'it may well still run, so it stays counted')
     assert.equal(row(id, 'bmon00010').progress, 'in_flight')
     assert.equal(row(id, 'bmon00010').category, 'monitor')
   })
-  hub.upsertSession(id, { condition: 'over' })
-  agents.pollAgents()
+  hub.upsertChat(id, { condition: 'over' })
+  agents.pollWorkers()
 })
 
 test('a Monitor whose result states no time goes by the same 12 hours', () => {
@@ -217,11 +217,11 @@ test('a Monitor whose result states no time goes by the same 12 hours', () => {
   session(id, monitor('bmon00011', 60_000, {}))
   assert.equal(wire(id).monitorsRunning, 1)
   later(12 * HOUR, () => {
-    agents.pollAgents()
+    agents.pollWorkers()
     assert.equal('monitorsRunning' in wire(id), false)
   })
-  hub.upsertSession(id, { condition: 'over' })
-  agents.pollAgents()
+  hub.upsertChat(id, { condition: 'over' })
+  agents.pollWorkers()
 })
 
 test('a daemon restart reads the same answer from the transcript: running, past its time, and past the 12 hours', () => {
@@ -236,10 +236,10 @@ test('a daemon restart reads the same answer from the transcript: running, past 
     const code = `
       const hub = await import(${JSON.stringify(join(here, '../src/hub.ts'))})
       const agents = await import(${JSON.stringify(join(here, '../src/agents.ts'))})
-      const r = hub.upsertSession(${JSON.stringify(id)}, { workFolder: '/tmp/monitors', transcriptPath: ${JSON.stringify(transcriptPath)}, startedIn: 'tty', condition: ${JSON.stringify(state)} })
-      hub.ensureParsed(r)
-      agents.pollAgents()
-      console.log(JSON.stringify({ s: JSON.parse(JSON.stringify(hub.view(hub.getSession(${JSON.stringify(id)})))), list: agents.listAgents(${JSON.stringify(id)}).processes }))
+      const r = hub.upsertChat(${JSON.stringify(id)}, { workFolder: '/tmp/monitors', transcriptPath: ${JSON.stringify(transcriptPath)}, startedIn: 'tty', condition: ${JSON.stringify(state)} })
+      hub.readerFor(r)
+      agents.pollWorkers()
+      console.log(JSON.stringify({ s: JSON.parse(JSON.stringify(hub.view(hub.getChat(${JSON.stringify(id)})))), list: agents.listWorkers(${JSON.stringify(id)}).processes }))
       process.exit(0)
     `
     return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, HYPERNOVA_SUPPORT: join(scratch, 'support-restarted'), HYPERNOVA_LOGS: join(scratch, 'logs2') }, encoding: 'utf8' }).trim().split('\n').pop()!)
@@ -256,6 +256,6 @@ test('a daemon restart reads the same answer from the transcript: running, past 
   const gone = run('over')
   assert.equal('monitorsRunning' in gone.s, false)
   assert.equal('shellsRunning' in gone.s, false)
-  hub.upsertSession(id, { condition: 'over' })
-  agents.pollAgents()
+  hub.upsertChat(id, { condition: 'over' })
+  agents.pollWorkers()
 })

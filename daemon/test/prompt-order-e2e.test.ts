@@ -9,9 +9,9 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const scratch = scratchDir('hn-order-')
 clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
@@ -23,7 +23,7 @@ const { api: API } = await usePorts()
 // Every main-loop request, oldest first: the words of its user messages.
 const requests: string[] = []
 let toolsAhead = 0
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   onMessages: (_sid, body) => {
@@ -43,10 +43,10 @@ writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPI
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { scanTerms, termOf, watchMenus } = await import('../src/terms.ts')
-const { startServers } = await import('../src/http.ts')
+const { scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-order-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
@@ -59,9 +59,9 @@ let closeServers: (() => Promise<void>) | null = null
 const live = !!realClaude
 before(() => {
   if (!live) return
-  hooks.installIntegration()
+  hooks.setupIntegration()
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 400), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
+  timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -86,12 +86,12 @@ async function atRest(first: string): Promise<string> {
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const id = r.json.chat.ref as string
   await until(`${first}: its reply`, () => {
-    const f = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+    const f = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
     return existsSync(f) && readFileSync(f, 'utf8').includes('All done.')
   })
   await until(`${first}: its terminal`, () => {
     scanTerms()
-    return termOf(id) != null && hub.getSession(id)?.condition === 'resting'
+    return termOf(id) != null && hub.getChat(id)?.condition === 'resting'
   })
   await sleep(800)
   return id
@@ -105,7 +105,7 @@ function linesWith(needle: string): string[] {
   return out
 }
 /** The session Claude got [words] in, by its title. */
-const sessionTitled = (words: string) => hub.listSessions().find((s: any) => s.heading === words)
+const sessionTitled = (words: string) => hub.listChats().find((s: any) => s.heading === words)
 /** [words] reached Claude as a plain prompt in a conversation that /clear emptied, never as anything's arguments. */
 function clearedThenHeard(what: string, words: string, before: string): void {
   const i = heardFirstIn(words)
@@ -127,7 +127,7 @@ test('one send holding /clear and words after it (the “/” list’s “/clear
   clearedThenHeard('a space', words, 'joined by a space')
   await until('its title', () => !!sessionTitled(words))
   assert.equal(r.json.chat.ref, sessionTitled(words)!.ref, 'the answer names the session it went on in, so a client follows')
-  assert.ok(!hub.listSessions().some((s: any) => s.title?.startsWith('/clear read')), 'no session is titled with both')
+  assert.ok(!hub.listChats().some((s: any) => s.title?.startsWith('/clear read')), 'no session is titled with both')
 })
 
 test('/clear alone, as the “/” list sends it: the answer names the session it went on in, so a client moves there', { skip, timeout: 180_000 }, async () => {
@@ -150,7 +150,7 @@ test('/clear while Claude works through a tool, then a message: the turn finishe
   const id = await atRest('tool step clear')
   toolsAhead = 1
   await hold(id, '[Hypernova test] a step with a tool', 'c-tool')
-  await until('the tool runs', () => hub.getSession(id)?.condition === 'busy' && String(hub.getSession(id)?.busyWith ?? '').startsWith('Bash'))
+  await until('the tool runs', () => hub.getChat(id)?.condition === 'busy' && String(hub.getChat(id)?.busyWith ?? '').startsWith('Bash'))
   const words = 'read and stop /tmp/three.md [Hypernova test]'
   const a = await hold(id, '/clear', 'c-clear')
   assert.equal(a.status, 200, JSON.stringify(a.json))
@@ -165,7 +165,7 @@ test('/compact while Claude works through a tool, then a message: the message co
   const id = await atRest('tool step compact')
   toolsAhead = 1
   await hold(id, '[Hypernova test] a step before compacting', 'c-tool2')
-  await until('the tool runs', () => hub.getSession(id)?.condition === 'busy' && String(hub.getSession(id)?.busyWith ?? '').startsWith('Bash'))
+  await until('the tool runs', () => hub.getChat(id)?.condition === 'busy' && String(hub.getChat(id)?.busyWith ?? '').startsWith('Bash'))
   const words = 'read and stop /tmp/four.md [Hypernova test]'
   await hold(id, '/compact', 'c-compact')
   await hold(id, words, 'c-after2')
@@ -203,14 +203,14 @@ test('a message to the old session some time after /clear goes on in the emptied
 
 test('held behind an open question: /clear and a message both wait, then go in order, the message into the emptied conversation', { skip, timeout: 180_000 }, async () => {
   const id = await atRest('held clear')
-  void hub.requestApproval({ chatRef: id, category: 'call', function: 'Bash', gist: 'Bash: ls', toolArgs: { command: 'ls' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
+  void hub.requestPermit({ chatRef: id, category: 'call', function: 'Bash', gist: 'Bash: ls', toolArgs: { command: 'ls' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
   const words = 'read and stop /tmp/six.md [Hypernova test]'
   const a = await hold(id, '/clear', 'c-held1')
   const b = await hold(id, words, 'c-held2')
   assert.equal(a.json.wasParked, true, JSON.stringify(a.json))
   assert.equal(b.json.wasParked, true, JSON.stringify(b.json))
-  const [ask] = hub.pendingApprovals().filter((x: any) => x.chatRef === id)
-  hub.answerApproval(ask!.ref, { verdict: 'refuse' }, 'phone')
+  const [ask] = hub.pendingPermits().filter((x: any) => x.chatRef === id)
+  hub.settlePermit(ask!.ref, { verdict: 'refuse' }, 'phone')
   await until('the words reach Claude', () => heardFirstIn(words) >= 0, 60_000)
   clearedThenHeard('held', words, 'held clear')
 })
@@ -223,14 +223,14 @@ test('the same in a `claude agents` job: /clear while it works through a tool, t
     assert.equal(r.status, 200, JSON.stringify(r.json))
     const id = r.json.chat.ref as string
     await until('its reply', () => {
-      const f = hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+      const f = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
       return existsSync(f) && readFileSync(f, 'utf8').includes('All done.')
     })
-    await until('at rest', () => hub.getSession(id)?.condition === 'resting')
+    await until('at rest', () => hub.getChat(id)?.condition === 'resting')
     await sleep(1500)
     toolsAhead = 1
     await hold(id, '[Hypernova test] a step in the job', 'c-job1')
-    await until('the tool runs', () => hub.getSession(id)?.condition === 'busy' && String(hub.getSession(id)?.busyWith ?? '').startsWith('Bash'), 30_000)
+    await until('the tool runs', () => hub.getChat(id)?.condition === 'busy' && String(hub.getChat(id)?.busyWith ?? '').startsWith('Bash'), 30_000)
     const words = 'read and stop /tmp/seven.md [Hypernova test]'
     const a = await hold(id, '/clear', 'c-job2')
     assert.equal(a.status, 200, JSON.stringify(a.json))

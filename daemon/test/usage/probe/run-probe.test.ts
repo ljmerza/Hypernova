@@ -1,7 +1,7 @@
 import { test, describe, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { openUsageProbe, PROBE_ARGS, PROBE_ENV } from '../../../src/usage/probe/probe.ts'
-import { readUsageScreen } from '../../../src/usage/probe/screen.ts'
+import { openUsageProbe, PROBE_FLAGS, PROBE_VARS } from '../../../src/usage/probe/probe.ts'
+import { readAllowanceScreen } from '../../../src/usage/probe/screen.ts'
 import { BOX_SCREEN, FakeClock, FakeHost, TRUST_SCREEN, UUID, dialog, fixture } from './helpers.ts'
 
 const hosts: FakeHost[] = []
@@ -49,7 +49,7 @@ describe('runProbe', () => {
     assert.equal(r.why, 'read')
     assert.equal(r.text, fixture('max-fable.txt'))
     assert.equal(typeof r.at, 'number')
-    assert.deepEqual(r.screen, readUsageScreen(fixture('max-fable.txt'), r.at!))
+    assert.deepEqual(r.screen, readAllowanceScreen(fixture('max-fable.txt'), r.at!))
     // Fresh as of the moment the rows were read: the read after the last sleep before cleanup.
     const reads = host.called('terminalScreen')
     assert.equal(r.at, reads[reads.length - 1].t)
@@ -61,9 +61,9 @@ describe('runProbe', () => {
     assert.equal(o.cwd, host.folder)
     assert.equal(o.file, '/stand-in/claude-never-run')
     assert.match(o.sessionId, UUID)
-    assert.deepEqual(o.args, [...PROBE_ARGS, '--session-id', o.sessionId])
+    assert.deepEqual(o.args, [...PROBE_FLAGS, '--session-id', o.sessionId])
     assert.equal(o.args.length, 5)
-    assert.deepEqual(o.extraEnv, PROBE_ENV)
+    assert.deepEqual(o.extraEnv, PROBE_VARS)
     assert.equal(o.cols, 100)
     assert.equal(o.rows, 50)
     // Which transcript folders existed was noted before the terminal started.

@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { startFake, KINDS } from './server.ts'
+import { launchStub, KINDS } from './server.ts'
 
 const DEFAULT_PORT = 48279
 const REAL_DAEMON_PORT = 47322
@@ -14,7 +14,7 @@ class CliError extends Error {}
 
 type Parsed = { positional: string[]; flags: Map<string, string> }
 
-export function parseArgs(argv: string[]): Parsed {
+export function readArgs(argv: string[]): Parsed {
   const positional: string[] = []
   const flags = new Map<string, string>()
   for (let i = 0; i < argv.length; i++) {
@@ -90,14 +90,14 @@ async function call(port: number, dir: string, method: string, path: string, bod
 }
 
 export async function main(argv: string[], env: NodeJS.ProcessEnv, out: (s: string) => void): Promise<number> {
-  const { positional, flags } = parseArgs(argv)
+  const { positional, flags } = readArgs(argv)
   const [cmd, ...rest] = positional
   const dir = folder(env)
 
   switch (cmd) {
     case 'start': {
       const port = portOf(flags, env)
-      const fake = await startFake({ dir, port })
+      const fake = await launchStub({ dir, port })
       out(`fake provider at ${fake.url} (OpenRouter-style: ${fake.url}/or), token in ${join(dir, 'token')}`)
       await new Promise<void>((resolve) => {
         // `on`, not `once`: a second signal while closing must not kill it uncleanly.

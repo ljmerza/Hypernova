@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { applyIntegration, claudeAgentsDefault, fetchClaude, findClaude, readClaudeLogin, readClaudeVersion } from '../../src/cli/core/index.ts'
-import { REAL, deadPort, makeHome, startDaemon, testMachine, writeFile } from './helpers.ts'
+import { REAL, closedPort, makeHome, startDaemon, testMachine, writeFile } from './helpers.ts'
 
 test('claudeAgentsDefault: a missing file is written with claudeAgents on', (t) => {
   const { m } = testMachine(t)
@@ -139,7 +139,7 @@ function integrationDaemon(dir: string, script: string): void {
 }
 
 test('applyIntegration with the daemon down runs the daemon’s integration.ts with node', async (t) => {
-  const port = await deadPort()
+  const port = await closedPort()
   const { m, tools } = testMachine(t, { localPort: port, apiPort: port, answer: (c) => (c.program === process.execPath ? REAL : undefined) })
   integrationDaemon(m.daemonDir, [
     'const word: string = process.argv[2]',
@@ -158,7 +158,7 @@ test('applyIntegration with the daemon down runs the daemon’s integration.ts w
 })
 
 test('applyIntegration with the daemon down: failures and odd output', async (t) => {
-  const port = await deadPort()
+  const port = await closedPort()
   const { m } = testMachine(t, { localPort: port, apiPort: port, answer: (c) => (c.program === process.execPath ? REAL : undefined) })
   await assert.rejects(applyIntegration(m, true), { message: 'The daemon isn’t installed, so nothing knows its hooks. Run hypernova setup first.' })
 

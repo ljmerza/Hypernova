@@ -181,7 +181,7 @@ async function serve(name: string, port: number): Promise<void> {
   const requireDaemon = createRequire(join(DAEMON, 'package.json'))
   const ws = requireDaemon('ws') as typeof import('ws')
 
-  const identity = tls.serverIdentity()
+  const identity = tls.serverKeys()
   if (!identity) throw new Error(`${name}: can't serve without certificates, and none could be created in ${folder}`)
 
   const address = process.env.HYPERNOVA_DEMO_ADDRESS || DEFAULT_ADDRESS
@@ -218,7 +218,7 @@ async function serve(name: string, port: number): Promise<void> {
   async function overviewFor(device: Device | null): Promise<Obj> {
     const s = await snapshotFile()
     // The Lan rows of wire/mapping.tsv (CHANGE-4): listenOn is the port, certHash the identity's fingerprint.
-    return { ...s, localNet: { listenOn: port, ips: [address], certHash: identity!.fingerprint, hasDeviceCertificate: store.hasDeviceCert(device) } }
+    return { ...s, localNet: { listenOn: port, ips: [address], certHash: identity!.fingerprint, hasDeviceCertificate: store.hasPhoneCredential(device) } }
   }
 
   // ----- the pairing code
@@ -226,7 +226,7 @@ async function serve(name: string, port: number): Promise<void> {
   let code = ''
   let link = ''
   async function newCode(): Promise<void> {
-    code = util.randomToken(16)
+    code = util.freshToken(16)
     let n: string
     try {
       n = await computerHandle()
@@ -258,7 +258,7 @@ async function serve(name: string, port: number): Promise<void> {
     if (!s || typeof s.getPeerCertificate !== 'function' || !s.encrypted || !s.authorized) return null
     const peer = s.getPeerCertificate()
     if (!peer || !peer.raw) return null
-    const d = store.deviceForCert(tls.certFingerprint(peer.raw))
+    const d = store.phoneForCredential(tls.credentialFingerprint(peer.raw))
     const cn = (peer.subject as { CN?: unknown } | undefined)?.CN
     return d && typeof cn === 'string' && d.id === cn ? d : null
   }
@@ -293,7 +293,7 @@ async function serve(name: string, port: number): Promise<void> {
       (method === 'GET' && path === '/api/health') ||
       (method === 'POST' && path === '/api/link-phone') ||
       (method === 'POST' && path === '/api/phones/certificate')
-    const tokenDevice = store.deviceForToken(bearer(req))
+    const tokenDevice = store.phoneForToken(bearer(req))
     if (!open) {
       const certified = certifiedDevice(req.socket)
       if (!certified) throw new Refusal(401, 'device_cert_required', 'This route needs your device certificate on the local network.')
@@ -312,13 +312,13 @@ async function serve(name: string, port: number): Promise<void> {
       await newCode()
       const installId = typeof body.appCopyRef === 'string' ? body.appCopyRef : undefined
       if (installId !== undefined) {
-        for (const d of store.listDevices()) if (d.installId === installId) store.removeDevice(d.id)
+        for (const d of store.listPhones()) if (d.installId === installId) store.removePhone(d.id)
       }
       const now = Date.now()
-      const token = util.randomToken(32)
-      const device = store.addDevice(
+      const token = util.freshToken(32)
+      const device = store.storePhone(
         {
-          id: util.randomToken(8),
+          id: util.freshToken(8),
           name: cut(asText(body.phoneName) || 'Phone', NAME_MAX),
           model: cut(asText(body.llm) ?? '', NAME_MAX),
           createdAt: now,
@@ -335,11 +335,11 @@ async function serve(name: string, port: number): Promise<void> {
 
     if (method === 'POST' && path === '/api/phones/certificate') {
       try {
-        const issued = tls.issueDeviceCert(device.id, asText(body.certRequest) ?? '')
-        store.setDeviceCert(device.id, issued.certFingerprint, issued.expiresAt)
+        const issued = tls.issuePhoneCredential(device.id, asText(body.certRequest) ?? '')
+        store.setPhoneCredential(device.id, issued.certFingerprint, issued.expiresAt)
         return { certificate: issued.cert.toString('base64'), authority: issued.ca.toString('base64'), certHash: issued.fingerprint }
       } catch (e) {
-        if (e instanceof tls.TlsError) throw new Refusal(e.code === 'needs_https' ? 503 : 400, e.code, e.message)
+        if (e instanceof tls.CertFault) throw new Refusal(e.code === 'needs_https' ? 503 : 400, e.code, e.message)
         throw e
       }
     }
@@ -447,7 +447,7 @@ async function serve(name: string, port: number): Promise<void> {
     }
     const certified = certifiedDevice(req.socket)
     const token = bearer(req) || new URLSearchParams(q < 0 ? '' : url.slice(q + 1)).get('secret') || ''
-    const tokenDevice = store.deviceForToken(token)
+    const tokenDevice = store.phoneForToken(token)
     if (path !== '/api/live' || !certified || !tokenDevice || tokenDevice.id !== certified.id) {
       socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n')
       return

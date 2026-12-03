@@ -1,7 +1,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type { CheckRow, CliHost, CodexFacts, Machine } from './contract.ts'
-import { findClaude, readClaudeLogin, readClaudeVersion } from './agents.ts'
+import { locateClaude, readClaudeLogin, readClaudeVersion } from './agents.ts'
 import { codexRows } from './codex.ts'
 import { daemonCall, daemonHealth } from './daemon-client.ts'
 import { NODE_FLOOR_WORDS, nodeServiceable, nodeVersionOf, recordedNodePath } from './node-runtime.ts'
@@ -210,7 +210,7 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
   }
 
   // 14. Claude Code.
-  const claude = findClaude(m, host)
+  const claude = locateClaude(m, host)
   const codex: CodexFacts | null | undefined = st?.codex
   const codexAlone = !claude && Boolean(codex?.present)
   if (codexAlone) {

@@ -5,9 +5,9 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { openBoard } from '../../../src/agents/board/board.ts'
-import type { Board, BoardHost, BoardMessage, Ev, LiveSession, Agent, Workflow, AgentLink } from '../../../src/agents/board/board.ts'
+import type { Roster, BoardHost, BoardMessage, Post, LiveSession, Worker, Pipeline, WorkerLink } from '../../../src/agents/board/board.ts'
 import { openShells } from '../../../src/agents/shells/shells.ts'
-import type { Shell, ShellStart, ShellsHost, TaskEnd } from '../../../src/agents/shells/contract.ts'
+import type { DetachedRun, ShellStart, ShellsHost, TaskFinish } from '../../../src/agents/shells/contract.ts'
 
 export const T0 = Date.parse('2026-11-03T21:00:00.000Z')
 export const SEC = 1000
@@ -62,7 +62,7 @@ function num(v: string | null): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-export function readTaskEnd(text: string): TaskEnd | null {
+export function readTaskEnd(text: string): TaskFinish | null {
   if (typeof text !== 'string' || !text.includes('<task-notification>')) return null
   const taskId = tag(text, 'task-id')
   if (!taskId) return null
@@ -101,7 +101,7 @@ export function noteText(o: { taskId: string; toolUseId?: string; status?: strin
   return t + '</task-notification>'
 }
 
-export function end(o: Partial<TaskEnd> & { taskId: string }, ts: number): AgentLink {
+export function end(o: Partial<TaskFinish> & { taskId: string }, ts: number): WorkerLink {
   return {
     kind: 'end', ts,
     taskId: o.taskId,
@@ -118,7 +118,7 @@ export function end(o: Partial<TaskEnd> & { taskId: string }, ts: number): Agent
   }
 }
 
-export function agentLink(o: { agentId: string; toolUseId: string; ts: number; label?: string | null; type?: string | null; model?: string | null; background?: boolean; report?: { result: string | null; tokens: number | null; toolUses: number | null; durationMs: number | null } | null }): AgentLink {
+export function agentLink(o: { agentId: string; toolUseId: string; ts: number; label?: string | null; type?: string | null; model?: string | null; background?: boolean; report?: { result: string | null; tokens: number | null; toolUses: number | null; durationMs: number | null } | null }): WorkerLink {
   return {
     kind: 'agent', ts: o.ts, toolUseId: o.toolUseId, agentId: o.agentId,
     label: o.label ?? null, type: o.type ?? null, model: o.model ?? null,
@@ -126,30 +126,30 @@ export function agentLink(o: { agentId: string; toolUseId: string; ts: number; l
   }
 }
 
-export function workflowLink(o: { runId: string | null; toolUseId: string; ts: number; taskId?: string | null; name?: string | null; summary?: string | null; phases?: { title: string; detail: string | null }[] }): AgentLink {
+export function workflowLink(o: { runId: string | null; toolUseId: string; ts: number; taskId?: string | null; name?: string | null; summary?: string | null; phases?: { title: string; detail: string | null }[] }): WorkerLink {
   return {
     kind: 'workflow', ts: o.ts, toolUseId: o.toolUseId, runId: o.runId, taskId: o.taskId ?? null,
     name: o.name ?? null, summary: o.summary ?? null, phases: o.phases ?? [],
   }
 }
 
-export type Rec = {
+export type Logged = {
   sent: BoardMessage[]
   running: { sessionId: string; n: number }[]
   emitted: { sessionId: string; eventId: string }[]
   logs: unknown[][]
-  finished: { ev: Ev; end: unknown; at: number }[]
+  finished: { ev: Post; end: unknown; at: number }[]
   recounts: string[]
-  shellSent: Shell[]
+  shellSent: DetachedRun[]
   counts: { sessionId: string; counts: unknown }[]
   parsed: string[]
 }
 
-export type World = {
+export type Scene = {
   dir: string
   host: BoardHost
-  board: Board
-  rec: Rec
+  board: Roster
+  rec: Logged
   sessions: Map<string, LiveSession>
   clock: { now: number }
   timers: { fn: () => void; ms: number; at: number }[]
@@ -158,24 +158,24 @@ export type World = {
   sub(id: string): string
   sums(id: string): string
   /** A tool event in the session's main transcript. */
-  toolEvent(sessionId: string, id: string): Ev
+  toolEvent(sessionId: string, id: string): Post
   fire(): void
   advance(ms: number): void
-  agents(sessionId?: string): Agent[]
-  workflows(sessionId?: string): Workflow[]
-  lastAgent(id: string): Agent | undefined
-  lastWorkflow(id: string): Workflow | undefined
+  agents(sessionId?: string): Worker[]
+  workflows(sessionId?: string): Pipeline[]
+  lastAgent(id: string): Worker | undefined
+  lastWorkflow(id: string): Pipeline | undefined
   clear(): void
   done(): void
 }
 
-export function world(): World {
+export function world(): Scene {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-test-'))
   const sessions = new Map<string, LiveSession>()
   const clock = { now: T0 }
   const timers: { fn: () => void; ms: number; at: number }[] = []
-  const rec: Rec = { sent: [], running: [], emitted: [], logs: [], finished: [], recounts: [], shellSent: [], counts: [], parsed: [] }
-  let board: Board | null = null
+  const rec: Logged = { sent: [], running: [], emitted: [], logs: [], finished: [], recounts: [], shellSent: [], counts: [], parsed: [] }
+  let board: Roster | null = null
 
   const shellsHost: ShellsHost = {
     sessionState: id => sessions.get(id)?.state ?? null,
@@ -247,7 +247,7 @@ export function world(): World {
   board = openBoard(host)
   const b = board
 
-  const w: World = {
+  const w: Scene = {
     dir, host, board: b, rec, sessions, clock, timers,
     session(id, state = 'working') {
       fs.mkdirSync(path.join(dir, 'proj'), { recursive: true })
@@ -261,7 +261,7 @@ export function world(): World {
     sub: id => path.join(dir, 'proj', id, 'subagents'),
     sums: id => path.join(dir, 'proj', id, 'workflows'),
     toolEvent(sessionId, id) {
-      const ev: Ev = { id, kind: 'tool', ts: clock.now, status: 'running' }
+      const ev: Post = { id, kind: 'tool', ts: clock.now, status: 'running' }
       sessions.get(sessionId)!.parse!.byId.set(id, ev)
       return ev
     },
@@ -278,10 +278,10 @@ export function world(): World {
       for (const t of due) t.fn()
     },
     agents(sessionId) {
-      return rec.sent.filter(m => m.topic === 'worker.changed' && (!sessionId || m.worker.chatRef === sessionId)).map(m => (m as { worker: Agent }).worker)
+      return rec.sent.filter(m => m.topic === 'worker.changed' && (!sessionId || m.worker.chatRef === sessionId)).map(m => (m as { worker: Worker }).worker)
     },
     workflows(sessionId) {
-      return rec.sent.filter(m => m.topic === 'pipeline.changed' && (!sessionId || m.pipeline.chatRef === sessionId)).map(m => (m as { pipeline: Workflow }).pipeline)
+      return rec.sent.filter(m => m.topic === 'pipeline.changed' && (!sessionId || m.pipeline.chatRef === sessionId)).map(m => (m as { pipeline: Pipeline }).pipeline)
     },
     lastAgent(id) {
       const all = w.agents().filter(a => a.ref === id)
@@ -318,7 +318,7 @@ export function setTime(p: string, t: number): void {
   fs.utimesSync(p, new Date(t), new Date(t))
 }
 
-export function writeJson(p: string, v: unknown, t?: number): void {
+export function storeJson(p: string, v: unknown, t?: number): void {
   fs.mkdirSync(path.dirname(p), { recursive: true })
   fs.writeFileSync(p, typeof v === 'string' ? v : JSON.stringify(v))
   if (t !== undefined) setTime(p, t)
@@ -369,16 +369,16 @@ export function subagentStopLine(ts: number): Record<string, unknown> {
   return { type: 'attachment', timestamp: iso(ts), attachment: { type: 'hook_success', hookEvent: 'SubagentStop' } }
 }
 
-export function agentFile(w: World, sessionId: string, id: string, run?: string): string {
+export function workerTranscript(w: Scene, sessionId: string, id: string, run?: string): string {
   return run ? path.join(w.sub(sessionId), 'workflows', run, `agent-${id}.jsonl`) : path.join(w.sub(sessionId), `agent-${id}.jsonl`)
 }
 
-export function metaFile(w: World, sessionId: string, id: string, run?: string): string {
+export function metaFile(w: Scene, sessionId: string, id: string, run?: string): string {
   return run ? path.join(w.sub(sessionId), 'workflows', run, `agent-${id}.meta.json`) : path.join(w.sub(sessionId), `agent-${id}.meta.json`)
 }
 
 /** A background agent started by a link, its call a running tool event; the board knows it. */
-export function launch(w: World, sessionId: string, id: string, toolUseId: string, extra: { label?: string; type?: string } = {}): Ev {
+export function launch(w: Scene, sessionId: string, id: string, toolUseId: string, extra: { label?: string; type?: string } = {}): Post {
   const ev = w.toolEvent(sessionId, toolUseId)
   w.board.applyLinks(sessionId, [agentLink({ agentId: id, toolUseId, ts: w.clock.now, label: extra.label ?? 'Review the parser', type: extra.type ?? 'Explore' })])
   return ev

@@ -11,19 +11,19 @@
 // Every action reads the state back, and that decides what the phone is told. Screens are never logged or sent on: only what
 // mcp-screen.ts picks out of them, since a server's page prints its whole command.
 
-import { agentJobOf, getSession } from './hub.ts'
+import { agentJobOf, getChat } from './hub.ts'
 import { claudeConfigFile, sessionMcp, type SessionMcpServer } from './agent-settings.ts'
-import { attachAgentsTerm, attachDrifted, drawnForTyping, menusQuiet, pressKeys, termOf, termScreen, typeInto, type Typed } from './terms.ts'
-import { isSdk, settings } from './store.ts'
-import { isCodex } from './codex-link.ts'
+import { attachAgentsTerm, attachDrifted, drawnForTyping, menusQuiet, pushKeys, ttyOf, ttyScreen, enterText, type Typed } from './terms.ts'
+import { runsInSdk, settings } from './store.ts'
+import { codexKnows } from './codex-link.ts'
 import { MACHINE } from './platform.ts'
 import { log } from './util.ts'
 import { McpRefused } from './mcp-edit.ts'
 import { codexLive, codexThreadStatus, codexToggle, reloadShared } from './mcp-codex.ts'
 import { isDisabled, forgetTools } from './mcp-routes.ts'
-import { forgetLive, LIVE_NAME, liveOf, liveServers, settled, STANDING, toggleServer, toolWire, type LiveServer, type LiveStatus, type LiveTool } from './mcp-probe.ts'
+import { forgetLive, LIVE_NAME, runningServer, liveServers, settled, STANDING, toggleServer, toolWire, type LiveServer, type LiveStatus, type LiveTool } from './mcp-probe.ts'
 import { mcpHits, noMcpServersCount, readMcpList, readMcpPage, readMcpTools, showsMcpDialog, wholeName, type McpHit, type McpScreenRow } from './mcp-screen.ts'
-import { claudeList, folderId, heldBack, maskText, readClaudeConfig } from './mcp-view.ts'
+import { claudeServers, folderId, heldBack, maskText, readClaudeConfig } from './mcp-view.ts'
 import { runningQuery } from './runner.ts'
 
 export type SessionKind = 'terminal' | 'job' | 'turn' | 'rest' | 'codex' | 'watched' | 'ended'
@@ -32,7 +32,7 @@ export type McpAction = 'reconnect' | 'enable' | 'disable'
 export type McpOutcome = 'done' | 'failed' | 'no_change' | 'unconfirmed' | 'next_turn' | 'new_sessions'
 
 /** A row in the server's own words; [rowWire] gives a phone its names. */
-type Row = {
+type ServerLine = {
   name: string
   status: LiveStatus
   source: string
@@ -51,17 +51,17 @@ type Row = {
   actions: McpAction[]
   signIn: boolean
 }
-type Live = {
+type Running = {
   agent: 'claude' | 'codex'
   kind: SessionKind
   /** The rows are this session's own connections, not what a new one would get. */
   live: boolean
   folder: string
-  servers: Row[]
+  servers: ServerLine[]
   /** Why the rows couldn't be read this time, in words. */
   unread?: { code: string; words: string }
 }
-type Acted = { ok: true; action: McpAction; name: string; outcome: McpOutcome; said?: string; server: Row | null; reply: Live }
+type Acted = { ok: true; action: McpAction; name: string; outcome: McpOutcome; said?: string; server: ServerLine | null; reply: Running }
 
 // ── The wire's names (mapping.tsv) ────────────────────────────────────────
 
@@ -75,7 +75,7 @@ export type SessionMcpLive = { engine: 'claude' | 'codex'; category: string; fro
 export type SessionMcpActed = { success: true; intent: string; handle: string; ending: string; spokenText?: string; connector: SessionMcpRow | null; response: SessionMcpLive }
 
 /** A row in the wire's names, key by key in the order it was made. */
-function rowWire(r: Row): SessionMcpRow {
+function rowWire(r: ServerLine): SessionMcpRow {
   const out: SessionMcpRow = {}
   for (const [k, v] of Object.entries(r)) {
     if (k === 'name') out.handle = v
@@ -93,14 +93,14 @@ function rowWire(r: Row): SessionMcpRow {
   return out
 }
 
-function liveReplyWire(l: Live): SessionMcpLive {
+function liveReplyWire(l: Running): SessionMcpLive {
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(l)) {
     if (k === 'agent') out.engine = v
     else if (k === 'kind') out.category = CATEGORY[v as SessionKind]
     else if (k === 'live') out.fromRunning = v
     else if (k === 'folder') out.directory = v
-    else if (k === 'servers') out.connections = (v as Row[]).map(rowWire)
+    else if (k === 'servers') out.connections = (v as ServerLine[]).map(rowWire)
     else if (k === 'unread') out.missedNote = { cause: (v as { code: string }).code, phrase: (v as { words: string }).words }
     else out[k] = v
   }
@@ -119,7 +119,7 @@ function actedWire(a: Acted): SessionMcpActed {
   }
 }
 
-type SessionRec = NonNullable<ReturnType<typeof getSession>>
+type SessionRec = NonNullable<ReturnType<typeof getChat>>
 
 // ── The terminal ──────────────────────────────────────────────────────────
 
@@ -130,7 +130,7 @@ export type TermOps = {
   /** Before the first look: a `claude attach` drawn for another client's size is drawn for its own (terms.ts). */
   ready?: (tid: string) => Promise<void>
 }
-const realOps: TermOps = { type: (tid, text) => typeInto(tid, text), keys: pressKeys, screen: async (tid) => (await termScreen(tid))?.text ?? null, ready: drawnForTyping }
+const realOps: TermOps = { type: (tid, text) => enterText(tid, text), keys: pushKeys, screen: async (tid) => (await ttyScreen(tid))?.text ?? null, ready: drawnForTyping }
 let ops = realOps
 /** Tests play a terminal here. */
 export const useTermOps = (o: TermOps | null) => {
@@ -141,7 +141,7 @@ let POLL_MS = 120
 let OPEN_MS = 6000
 /** Its slowest answer: a reconnect waits for the server, measured 20 s for one that takes 20 s, with nothing on the screen meanwhile. */
 let ACT_MS = 45_000
-let SETTLE_MS = 12_000
+let QUIET_MS = 12_000
 let SETTLE_POLL_MS = 1500
 const KEY_MS = 30
 const PAGES = 12
@@ -150,7 +150,7 @@ export const useMcpTimes = (t: { poll?: number; open?: number; act?: number; set
   POLL_MS = t.poll ?? POLL_MS
   OPEN_MS = t.open ?? OPEN_MS
   ACT_MS = t.act ?? ACT_MS
-  SETTLE_MS = t.settle ?? SETTLE_MS
+  QUIET_MS = t.settle ?? QUIET_MS
   SETTLE_POLL_MS = t.settlePoll ?? SETTLE_POLL_MS
 }
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -404,7 +404,7 @@ async function details(cwd: string): Promise<Map<string, SessionMcpServer>> {
   }
 }
 
-function rowOf(kind: SessionKind, live: boolean, s: { name: string; status: LiveStatus; source: string; toolCount: number | null; tools?: LiveTool[]; error?: string; serverMessage?: string; cut?: boolean; offForNew?: boolean }, more: SessionMcpServer | undefined): Row {
+function rowOf(kind: SessionKind, live: boolean, s: { name: string; status: LiveStatus; source: string; toolCount: number | null; tools?: LiveTool[]; error?: string; serverMessage?: string; cut?: boolean; offForNew?: boolean }, more: SessionMcpServer | undefined): ServerLine {
   return {
     name: s.name,
     status: s.status,
@@ -427,11 +427,11 @@ function rowOf(kind: SessionKind, live: boolean, s: { name: string; status: Live
 const liveRow = (kind: SessionKind, live: boolean, s: LiveServer, more: SessionMcpServer | undefined) => rowOf(kind, live, { ...s, toolCount: s.tools.length }, more)
 
 /** A terminal's rows: whole names, what the folder's files add, and the project's servers it never started (it doesn't list those). */
-async function terminalRows(kind: SessionKind, rec: SessionRec, screen: ReadRow[]): Promise<Row[]> {
+async function terminalRows(kind: SessionKind, rec: SessionRec, screen: ReadRow[]): Promise<ServerLine[]> {
   const more = await details(rec.workFolder)
   const { root } = await readClaudeConfig(claudeConfigFile())
-  const names = screen.some((r) => r.cut) ? (await claudeList([rec.workFolder])).connectors.map((s) => s.handle) : []
-  const rows: Row[] = []
+  const names = screen.some((r) => r.cut) ? (await claudeServers([rec.workFolder])).connectors.map((s) => s.handle) : []
+  const rows: ServerLine[] = []
   for (const r of screen) {
     const name = r.cut ? (wholeName(r.name, names) ?? r.name) : r.name
     const cut = r.cut && name === r.name
@@ -445,7 +445,7 @@ async function terminalRows(kind: SessionKind, rec: SessionRec, screen: ReadRow[
 }
 
 /** What a new session in the folder would get, from a process of its own: for what has no connection to ask. */
-async function folderRows(kind: SessionKind, rec: SessionRec, fresh: boolean): Promise<Row[]> {
+async function folderRows(kind: SessionKind, rec: SessionRec, fresh: boolean): Promise<ServerLine[]> {
   const held = await heldBack(rec.workFolder)
   const more = await details(rec.workFolder)
   return (await liveServers(rec.workFolder, held.waiting, held.rejected, fresh)).map((s) => liveRow(kind, false, s, more.get(s.name)))
@@ -462,20 +462,20 @@ export function kindFrom(s: { ended: boolean; codex: boolean; sdk: boolean; turn
   return s.term ? 'terminal' : 'watched'
 }
 
-const sessionOf = (id: string): SessionRec => {
-  const rec = getSession(id)
+const chatOf = (id: string): SessionRec => {
+  const rec = getChat(id)
   if (!rec) throw new McpRefused(404, 'chat_missing', 'That session no longer exists.')
   return rec
 }
 
 function kindOf(rec: SessionRec): SessionKind {
   const job = settings.claudeAgents === true && !!agentJobOf(rec.ref)
-  return kindFrom({ ended: rec.condition === 'over', codex: isCodex(rec.ref), sdk: isSdk(rec.ref), turn: !!runningQuery(rec.ref), term: !!termOf(rec.ref), job })
+  return kindFrom({ ended: rec.condition === 'over', codex: codexKnows(rec.ref), sdk: runsInSdk(rec.ref), turn: !!runningQuery(rec.ref), term: !!ttyOf(rec.ref), job })
 }
 
 /** The terminal to type in: a job's through `claude attach`, one that shows another session replaced or refused. */
 async function terminalOf(rec: SessionRec): Promise<string> {
-  let tid = termOf(rec.ref)
+  let tid = ttyOf(rec.ref)
   const job = settings.claudeAgents === true && (!tid || attachDrifted(tid, rec.ref)) ? agentJobOf(rec.ref) : null
   if (job) {
     tid = await attachAgentsTerm(rec.ref, rec.workFolder, job)
@@ -502,13 +502,13 @@ const limited = <T>(p: Promise<T>, ms: number): Promise<T> =>
     )
   })
 
-async function turnRows(rec: SessionRec, q: NonNullable<ReturnType<typeof runningQuery>>, ms = 3000): Promise<Row[]> {
+async function turnRows(rec: SessionRec, q: NonNullable<ReturnType<typeof runningQuery>>, ms = 3000): Promise<ServerLine[]> {
   const more = await details(rec.workFolder)
   const raw = await limited(settled(q, ms), TURN_ASK_MS)
-  return raw.flatMap((r) => liveOf(r) ?? []).map((s) => liveRow('turn', true, s, more.get(s.name)))
+  return raw.flatMap((r) => runningServer(r) ?? []).map((s) => liveRow('turn', true, s, more.get(s.name)))
 }
 
-async function codexRows(id: string, fresh: boolean): Promise<{ live: boolean; rows: Row[] }> {
+async function codexRows(id: string, fresh: boolean): Promise<{ live: boolean; rows: ServerLine[] }> {
   const t = await codexThreadStatus(id)
   if (t) return { live: true, rows: t.map((s) => liveRow('codex', true, s, undefined)) }
   return { live: false, rows: (await codexLive(fresh)).map((s) => liveRow('codex', false, s, undefined)) }
@@ -521,11 +521,11 @@ export async function sessionMcpLive(id: string, o: { fresh?: boolean } = {}): P
   return liveReplyWire(await readLive(id, o))
 }
 
-async function readLive(id: string, o: { fresh?: boolean } = {}): Promise<Live> {
-  const rec = sessionOf(id)
+async function readLive(id: string, o: { fresh?: boolean } = {}): Promise<Running> {
+  const rec = chatOf(id)
   const kind = kindOf(rec)
   const folder = folderId(rec.workFolder)
-  const base = { agent: isCodex(id) ? ('codex' as const) : ('claude' as const), kind, folder }
+  const base = { agent: codexKnows(id) ? ('codex' as const) : ('claude' as const), kind, folder }
   switch (kind) {
     case 'codex': {
       const { live, rows } = await codexRows(id, !!o.fresh)
@@ -566,7 +566,7 @@ export async function sessionMcpTools(id: string, name: string): Promise<{ handl
 
 async function readTools(id: string, name: string): Promise<{ name: string; live: boolean; tools: LiveTool[] }> {
   if (!LIVE_NAME.test(name)) throw new McpRefused(400, 'handle_wrong', 'That isn’t a server’s name.')
-  const rec = sessionOf(id)
+  const rec = chatOf(id)
   const kind = kindOf(rec)
   if (kind === 'terminal' || kind === 'job') {
     const tid = await terminalOf(rec)
@@ -586,7 +586,7 @@ async function readTools(id: string, name: string): Promise<{ name: string; live
   return { name, live: reply.live, tools: row.tools ?? [] }
 }
 
-const actedOn = (reply: Live, action: McpAction, name: string, outcome: McpOutcome, said?: string | null): Acted => {
+const actedOn = (reply: Running, action: McpAction, name: string, outcome: McpOutcome, said?: string | null): Acted => {
   forgetLive()
   forgetTools()
   return { ok: true, action, name, outcome, ...(said ? { said } : {}), server: reply.servers.find((r) => r.name === name) ?? null, reply }
@@ -628,7 +628,7 @@ async function actInTerminal(rec: SessionRec, kind: SessionKind, action: McpActi
         return actedOn({ ...base, servers: [], unread: { code: e.code, words: e.message } }, action, name, 'unconfirmed', hit?.words)
       }
       const now = after.find((r) => r.name === name)
-      if (now?.status === 'pending' && action !== 'disable' && Date.now() - t0 < SETTLE_MS) {
+      if (now?.status === 'pending' && action !== 'disable' && Date.now() - t0 < QUIET_MS) {
         await sleep(SETTLE_POLL_MS)
         continue
       }
@@ -649,7 +649,7 @@ async function actInTurn(rec: SessionRec, q: NonNullable<ReturnType<typeof runni
     said = wordsOf(e)
   }
   const base = { agent: 'claude' as const, kind: 'turn' as const, live: true, folder: folderId(rec.workFolder) }
-  const servers = await turnRows(rec, q, action === 'disable' ? 500 : SETTLE_MS)
+  const servers = await turnRows(rec, q, action === 'disable' ? 500 : QUIET_MS)
   const now = servers.find((r) => r.name === name)
   const ok = action === 'disable' ? now?.status === 'disabled' : now?.status === 'connected' || (action === 'enable' && now?.status === 'pending')
   log(`session mcp: ${action} ${name} on the turn of ${rec.ref.slice(0, 8)}: ${ok ? 'took' : 'didn’t take'}`)
@@ -665,7 +665,7 @@ export async function sessionMcpAct(id: string, intent: unknown, name: unknown):
 async function act(id: string, action: unknown, name: unknown): Promise<Acted> {
   if (action !== 'reconnect' && action !== 'enable' && action !== 'disable') throw new McpRefused(400, 'unknown_intent', 'Say reconnect, enable or disable.')
   if (typeof name !== 'string' || !LIVE_NAME.test(name)) throw new McpRefused(400, 'handle_wrong', 'That isn’t a server’s name.')
-  const rec = sessionOf(id)
+  const rec = chatOf(id)
   const kind = kindOf(rec)
   switch (kind) {
     case 'watched':
@@ -695,7 +695,7 @@ async function actAtRest(rec: SessionRec, action: McpAction, name: string): Prom
   if (held.waiting.includes(name) || held.rejected.includes(name)) throw new McpRefused(409, 'permit_needed', 'Approve this one in Settings first.')
   await toggleServer(rec.workFolder, held.waiting, name, action === 'enable')
   forgetLive(rec.workFolder)
-  const reply: Live = { agent: 'claude', kind: 'rest', live: false, folder: folderId(rec.workFolder), servers: await folderRows('rest', rec, true) }
+  const reply: Running = { agent: 'claude', kind: 'rest', live: false, folder: folderId(rec.workFolder), servers: await folderRows('rest', rec, true) }
   return actedOn(reply, action, name, 'next_turn')
 }
 
@@ -709,7 +709,7 @@ async function actOnCodex(rec: SessionRec, action: McpAction, name: string): Pro
   for (;;) {
     const { live, rows } = await codexRows(rec.ref, true)
     const now = rows.find((r) => r.name === name)
-    if (live && now?.status === 'pending' && action !== 'disable' && Date.now() - t0 < SETTLE_MS) {
+    if (live && now?.status === 'pending' && action !== 'disable' && Date.now() - t0 < QUIET_MS) {
       await sleep(SETTLE_POLL_MS)
       continue
     }

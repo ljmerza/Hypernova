@@ -4,36 +4,36 @@
 import { open } from 'node:fs/promises'
 import { setImmediate as yieldToLoop } from 'node:timers/promises'
 import { basename } from 'node:path'
-import { dayKey, MINUTE, type Interval } from './calendar.ts'
+import { dateKey, MINUTE, type Interval } from './calendar.ts'
 import { lineKey, messageKey, type Claimant, type Ownership } from './copies.ts'
 
 export const MAX_GAP = 15 * MINUTE
-const CHUNK = 1024 * 1024
+const READ_BLOCK = 1024 * 1024
 const HUGE_LINE = 64 * 1024
 
-export type Tally = { fresh: number; written: number; cacheRead: number; cacheStored: number }
-export const zeroTally = (): Tally => ({ fresh: 0, written: 0, cacheRead: 0, cacheStored: 0 })
-export const tallySum = (t: Tally): number => t.fresh + t.written + t.cacheRead + t.cacheStored
-export function addTally(into: Tally, from: Tally): void {
+export type TokenCounts = { fresh: number; written: number; cacheRead: number; cacheStored: number }
+export const zeroTally = (): TokenCounts => ({ fresh: 0, written: 0, cacheRead: 0, cacheStored: 0 })
+export const tallySum = (t: TokenCounts): number => t.fresh + t.written + t.cacheRead + t.cacheStored
+export function addTally(into: TokenCounts, from: TokenCounts): void {
   into.fresh += from.fresh
   into.written += from.written
   into.cacheRead += from.cacheRead
   into.cacheStored += from.cacheStored
 }
 
-export type LimitWindow = 'short' | 'weekly' | 'model'
-export type LimitEvent = { kind: LimitWindow; words: string; at: number }
+export type CapKind = 'short' | 'weekly' | 'model'
+export type LimitEvent = { kind: CapKind; words: string; at: number }
 
 /** Numbers one file contributes to one day (or one copied message contributes). */
 export type Contribution = {
-  tally: Tally
+  tally: TokenCounts
   asked: number
   tools: Map<string, number>
   files: Set<string>
 }
 const newContribution = (): Contribution => ({ tally: zeroTally(), asked: 0, tools: new Map(), files: new Set() })
 
-type CurrentMessage = { id: number; day: string; usage: Tally; toolIds: Set<string>; target: Contribution }
+type CurrentMessage = { id: number; day: string; usage: TokenCounts; toolIds: Set<string>; target: Contribution }
 
 const BUILTIN_COMMANDS = new Set([
   'effort', 'model', 'clear', 'compact', 'context', 'help', 'config', 'resume', 'exit', 'quit', 'login', 'logout',
@@ -46,7 +46,7 @@ const BUILTIN_COMMANDS = new Set([
 const PLUMBING = ['<local-command-stdout>', '<local-command-caveat>', '<bash-input>', '<bash-stdout>', '<bash-stderr>',
   '<local-command-stderr>']
 
-const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+const WRITING_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 
 export function groupTool(name: string): string {
   return name.startsWith('mcp__') ? 'MCP' : name
@@ -87,7 +87,7 @@ export type UserKind =
   | { kind: 'other' }
 
 /** Classifies the text of a user entry by how it begins. */
-export function classifyUserText(raw: string): UserKind {
+export function userTextKind(raw: string): UserKind {
   const text = raw.trimStart()
   if (text === '') return { kind: 'other' }
   if (text.startsWith('<command-name>') || text.startsWith('<command-message>')) {
@@ -104,7 +104,7 @@ export function classifyUserText(raw: string): UserKind {
 }
 
 /** Recognizes a usage-limit API error. Returns null for anything else (credit, spend, login...). */
-export function parseLimit(text: string): { kind: LimitWindow; words: string } | null {
+export function parseLimit(text: string): { kind: CapKind; words: string } | null {
   const old = /Claude AI usage limit reached\|(\d+)/.exec(text)
   if (old) return { kind: 'short', words: old[1] }
   const m = /hit your ([^·\n]*?)\s*limit\b/i.exec(text)
@@ -114,7 +114,7 @@ export function parseLimit(text: string): { kind: LimitWindow; words: string } |
   const resets = /resets?\s+([^\n]*)/i.exec(text.slice(m.index + m[0].length))
   const words = resets ? resets[1].trim() : ''
   const rest = what.replace(/\bweekly\b/, '').trim()
-  let kind: LimitWindow
+  let kind: CapKind
   if (what === 'session' || /^(5|five)[- ]?hour$/.test(what)) kind = 'short'
   else if (rest === '') kind = 'weekly'
   else kind = 'model'
@@ -280,7 +280,7 @@ export class TranscriptFile {
       const isToolResult = toolResult || obj.toolUseResult !== undefined
       let start = false
       if (!isToolResult && this.kind === 'main' && obj.isSidechain !== true) {
-        const c = classifyUserText(text)
+        const c = userTextKind(text)
         if (c.kind === 'command') {
           start = true
           if (c.asked && ts !== null) this.ask(ts, c.text, !copied)
@@ -303,7 +303,7 @@ export class TranscriptFile {
         } else if (a.commandMode === undefined || a.commandMode === 'prompt') {
           const promptText = typeof a.prompt === 'string' ? a.prompt : userContent(a.prompt).text
           const at = parseTime(a.timestamp) ?? ts
-          const c = classifyUserText(promptText)
+          const c = userTextKind(promptText)
           if (at !== null && (c.kind === 'prompt' || (c.kind === 'command' && c.asked))) {
             this.queue(at, c.text, !copied)
           }
@@ -323,7 +323,7 @@ export class TranscriptFile {
       if (!this.copyTitle) this.copyTitle = key.slice(0, 200)
       return
     }
-    this.day(dayKey(at)).asked++
+    this.day(dateKey(at)).asked++
     if (!this.promptTitle) this.promptTitle = key.slice(0, 200)
   }
 
@@ -340,7 +340,7 @@ export class TranscriptFile {
       if (!this.copyTitle) this.copyTitle = key.slice(0, 200)
       return
     }
-    this.day(dayKey(ts)).asked++
+    this.day(dateKey(ts)).asked++
     if (!this.promptTitle) this.promptTitle = key.slice(0, 200)
   }
 
@@ -363,7 +363,7 @@ export class TranscriptFile {
     } else {
       if (this.ids.has(id)) return // a non-consecutive repeat of a message already counted
       this.ids.add(id)
-      const day = dayKey(ts)
+      const day = dateKey(ts)
       cur = { id, day, usage: zeroTally(), toolIds: new Set(), target: this.day(day) }
       this.cur = cur
     }
@@ -373,7 +373,7 @@ export class TranscriptFile {
   private applyMessage(cur: CurrentMessage, msg: any): void {
     const u = msg.usage
     if (u && typeof u === 'object') {
-      const next: Tally = {
+      const next: TokenCounts = {
         fresh: Math.max(cur.usage.fresh, num(u.input_tokens)),
         written: Math.max(cur.usage.written, num(u.output_tokens)),
         cacheRead: Math.max(cur.usage.cacheRead, num(u.cache_read_input_tokens)),
@@ -394,7 +394,7 @@ export class TranscriptFile {
       cur.toolIds.add(tid)
       const name = groupTool(item.name)
       cur.target.tools.set(name, (cur.target.tools.get(name) ?? 0) + 1)
-      if (EDIT_TOOLS.has(item.name) && item.input && typeof item.input === 'object') {
+      if (WRITING_TOOLS.has(item.name) && item.input && typeof item.input === 'object') {
         const p = item.name === 'NotebookEdit' ? (item.input.notebook_path ?? item.input.file_path) : item.input.file_path
         if (typeof p === 'string' && p !== '') cur.target.files.add(p)
       }
@@ -425,12 +425,12 @@ function scanHugeLine(buf: Buffer): { toolResult: boolean; ts: number | null; co
 export async function readAppended(f: TranscriptFile, size: number): Promise<void> {
   const fh = await open(f.path, 'r')
   try {
-    const buf = Buffer.allocUnsafe(CHUNK)
+    const buf = Buffer.allocUnsafe(READ_BLOCK)
     let pos = f.offset
     let carry: Buffer[] = []
     let carryLen = 0
     while (pos < size) {
-      const { bytesRead } = await fh.read(buf, 0, Math.min(CHUNK, size - pos), pos)
+      const { bytesRead } = await fh.read(buf, 0, Math.min(READ_BLOCK, size - pos), pos)
       if (bytesRead <= 0) break
       const chunk = buf.subarray(0, bytesRead)
       let from = 0

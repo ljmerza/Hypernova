@@ -1,28 +1,28 @@
 // The server's entry point (`node main.ts`): starts every module, in order, and keeps them ticking.
-import { startAccount } from './account.ts'
+import { startIdentity } from './account.ts'
 import { startActivity } from './activity-link.ts'
-import { pollAgents } from './agents.ts'
-import { reapAttachments } from './attachments.ts'
-import { startBattery } from './battery.ts'
+import { pollWorkers } from './agents.ts'
+import { reapEnclosures } from './attachments.ts'
+import { startPower } from './battery.ts'
 import { pollClaudeAgents } from './claude-agents.ts'
 import { reapClientLogs } from './client-logs.ts'
-import { restoreCodex, startCodex, tickCodex } from './codex-link.ts'
+import { reviveCodex, beginCodex, codexHeartbeat } from './codex-link.ts'
 import { dbg, dbgError } from './debug-log.ts'
 import { startDeferred, waitingAttachments } from './deferred-link.ts'
-import { ensureProjectsRoot } from './files.ts'
-import { refreshHooks, refreshShell } from './hooks.ts'
-import { announceApp, appInfo, sendClaudeStartMode, startServers } from './http.ts'
-import { broadcast, discover, discoverOlder, pollRegistry, pollTranscripts, tickUsage } from './hub.ts'
-import { has, PLATFORM } from './platform.ts'
+import { ensureWorkspacesRoot } from './files.ts'
+import { renewHooks, rewriteShellBlock } from './hooks.ts'
+import { announceApp, appFacts, sendClaudeStartMode, openListeners } from './http.ts'
+import { fanOut, discover, discoverOlder, scanRegistry, scanTranscripts, tickAllowance } from './hub.ts'
+import { has, THIS_OS } from './platform.ts'
 import { startReleaseCheck } from './releases.ts'
 import { serverUpdateHook, startServerUpdate, updateView } from './server-update.ts'
-import { pollStatusLine } from './services.ts'
-import { attachWaitingJobs, refreshClaudeCommands, scanTerms, watchMenus, writeHnBin } from './terms.ts'
-import { startUsageProbe } from './usage-probe.ts'
-import { API_PORT, LOCAL_PORT, log, VERSION } from './util.ts'
+import { readStatusLine } from './services.ts'
+import { attachWaitingJobs, refreshClaudeShortcuts, scanTtys, watchDialogs, writeHnLauncher } from './terms.ts'
+import { startAllowanceProbe } from './usage-probe.ts'
+import { LOOPBACK_PORT, CLI_PORT, log, APP_RELEASE } from './util.ts'
 
 // 1. Before anything else
-log(`hypernova ${VERSION} starting on ${PLATFORM} as pid ${process.pid}, api ${API_PORT}, local ${LOCAL_PORT}`)
+log(`hypernova ${APP_RELEASE} starting on ${THIS_OS} as pid ${process.pid}, api ${LOOPBACK_PORT}, local ${CLI_PORT}`)
 process.on('uncaughtException', (e) => {
   log('uncaught', e)
   dbgError('error', 'uncaught', e)
@@ -31,18 +31,18 @@ process.on('unhandledRejection', (e) => {
   log('unhandled rejection', e)
   dbgError('error', 'unhandled-rejection', e)
 })
-dbg('debug', 'daemon-start', { version: VERSION, platform: PLATFORM, pid: process.pid })
+dbg('debug', 'daemon-start', { version: APP_RELEASE, platform: THIS_OS, pid: process.pid })
 
 // 2. Starting, in this order
 try {
-  ensureProjectsRoot()
+  ensureWorkspacesRoot()
 } catch (e) {
   log('cannot check or create the folder for new projects, continuing anyway', e)
 }
-writeHnBin()
-refreshShell()
-refreshHooks()
-refreshClaudeCommands()
+writeHnLauncher()
+rewriteShellBlock()
+renewHooks()
+refreshClaudeShortcuts()
 discover()
 // The rest of the history is read in the background; the deferred work starts once it has settled.
 discoverOlder()
@@ -53,22 +53,22 @@ discoverOlder()
     (e: unknown) => log('failed to load the older conversations from the history', e),
   )
   .then(() => startDeferred())
-restoreCodex()
-scanTerms()
-pollRegistry()
+reviveCodex()
+scanTtys()
+scanRegistry()
 pollClaudeAgents()
-pollStatusLine()
-startServers()
-startCodex()
-startAccount()
-if (has('battery')) startBattery()
-reapAttachments(waitingAttachments())
+readStatusLine()
+openListeners()
+beginCodex()
+startIdentity()
+if (has('battery')) startPower()
+reapEnclosures(waitingAttachments())
 reapClientLogs()
 startActivity()
-startUsageProbe()
-const justUpdated = startServerUpdate({ changed: () => broadcast({ topic: 'upgrade.changed', upgrade: updateView() }) })
+startAllowanceProbe()
+const justUpdated = startServerUpdate({ changed: () => fanOut({ topic: 'upgrade.changed', upgrade: updateView() }) })
 startReleaseCheck(
-  { offered: () => appInfo()?.versionCode ?? null, published: announceApp, server: serverUpdateHook },
+  { offered: () => appFacts()?.versionCode ?? null, published: announceApp, server: serverUpdateHook },
   justUpdated ? 5000 : undefined,
 )
 
@@ -77,17 +77,17 @@ const SIX_HOURS = 6 * 60 * 60 * 1000
 const every = (ms: number, tick: () => unknown): void => {
   setInterval(() => tick(), ms)
 }
-every(700, pollTranscripts)
-every(800, watchMenus) // a rejection is left to the unhandled-rejection handler
-every(1500, scanTerms)
-every(2000, pollRegistry)
-every(2000, pollAgents)
-every(3000, pollStatusLine)
-every(3000, tickUsage)
-every(3000, tickCodex)
+every(700, scanTranscripts)
+every(800, watchDialogs) // a rejection is left to the unhandled-rejection handler
+every(1500, scanTtys)
+every(2000, scanRegistry)
+every(2000, pollWorkers)
+every(3000, readStatusLine)
+every(3000, tickAllowance)
+every(3000, codexHeartbeat)
 every(3000, sendClaudeStartMode)
 every(5000, pollClaudeAgents)
-every(SIX_HOURS, () => reapAttachments(waitingAttachments()))
+every(SIX_HOURS, () => reapEnclosures(waitingAttachments()))
 every(SIX_HOURS, reapClientLogs)
 setTimeout(() => attachWaitingJobs(), 4000)
 setTimeout(() => attachWaitingJobs(), 20_000)

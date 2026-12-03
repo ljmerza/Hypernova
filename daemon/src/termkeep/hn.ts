@@ -9,7 +9,7 @@ import {
   FRAME_BYTES, FRAME_JSON, FrameReader, packFrame, packJson, socketPathOf, metaPathOf, termsDir, freshKeeperId,
   startKeeper, agentEnv, codexTuiArgsFor,
 } from './wire.ts'
-import type { KeeperMeta, KeeperSpec, TerminalApp } from './wire.ts'
+import type { KeeperMeta, KeeperSpec, TtyApp } from './wire.ts'
 
 const NOT_FOR_ME = 97
 const ESC = '\x1b'
@@ -50,7 +50,7 @@ export function sessionIdFromArgs(args: string[]): string | null {
   return null
 }
 
-export function terminalFromEnv(env: NodeJS.ProcessEnv): TerminalApp {
+export function terminalFromEnv(env: NodeJS.ProcessEnv): TtyApp {
   if (env.ALACRITTY_SOCKET || env.ALACRITTY_WINDOW_ID || env.ALACRITTY_LOG) {
     return { app: 'alacritty', socket: env.ALACRITTY_SOCKET || null }
   }
@@ -65,7 +65,7 @@ export function terminalFromEnv(env: NodeJS.ProcessEnv): TerminalApp {
 // ---------------------------------------------------------------------------
 // Sessions
 
-type Session = KeeperMeta
+type Chat = KeeperMeta
 
 function alive(pid: number): boolean {
   try {
@@ -76,10 +76,10 @@ function alive(pid: number): boolean {
   }
 }
 
-export function listSessions(): Session[] {
+export function listChats(): Chat[] {
   let names: string[] = []
   try { names = fs.readdirSync(termsDir) } catch {}
-  const out: Session[] = []
+  const out: Chat[] = []
   for (const n of names) {
     if (!n.endsWith('.json')) continue
     const m = readJsonFile<any>(path.join(termsDir, n), null)
@@ -96,7 +96,7 @@ export function listSessions(): Session[] {
   return out
 }
 
-function folderOf(s: Session): string {
+function folderOf(s: Chat): string {
   return path.basename(String(s.cwd ?? ''))
 }
 
@@ -108,7 +108,7 @@ export function ageText(ms: number): string {
   return `${Math.round(s / 86400)}d`
 }
 
-function lsLine(s: Session, now: number): string {
+function lsLine(s: Chat, now: number): string {
   const agent = s.agent === 'codex' ? 'codex  ' : ''
   let where = s.tty > 0 ? 'window open' : 'no window'
   if (s.phone > 0) where += ', on a phone'
@@ -117,7 +117,7 @@ function lsLine(s: Session, now: number): string {
 }
 
 function cmdLs(): number {
-  const all = listSessions()
+  const all = listChats()
   if (all.length === 0) {
     process.stdout.write('No shared terminals are running.\n')
     return 0
@@ -130,7 +130,7 @@ function cmdLs(): number {
 // ---------------------------------------------------------------------------
 // Connecting
 
-function connectOnce(p: string): Promise<net.Socket | null> {
+function dialOnce(p: string): Promise<net.Socket | null> {
   return new Promise(resolve => {
     const s = net.connect(p)
     const fail = () => { s.destroy(); resolve(null) }
@@ -142,13 +142,13 @@ function connectOnce(p: string): Promise<net.Socket | null> {
   })
 }
 
-export async function connectWithin(id: string, ms: number, pid?: number | null): Promise<net.Socket | null> {
+export async function dialWithin(id: string, ms: number, pid?: number | null): Promise<net.Socket | null> {
   const t0 = Date.now()
   const p = socketPathOf(id)
   for (;;) {
     if (pid && Date.now() - t0 >= 150 && !alive(pid)) return null
     if (fs.existsSync(p)) {
-      const s = await connectOnce(p)
+      const s = await dialOnce(p)
       if (s) return s
     }
     if (Date.now() - t0 >= ms) return null
@@ -256,7 +256,7 @@ function attach(first: net.Socket, firstId: string, reattach: boolean): void {
       const text = typeof m.text === 'string' && m.text ? `\r\n${dim(`[hn] ${m.text}`)}\r\n` : undefined
       leave(0, { reset: true, text })
     }
-    const next = await connectWithin(to, 4000)
+    const next = await dialWithin(to, 4000)
     if (!next) {
       leaving = true
       leave(1, {
@@ -337,7 +337,7 @@ async function startAndAttach(spec: KeeperSpec): Promise<void> {
     process.exit(NOT_FOR_ME)
   }
   if (!pid) process.exit(NOT_FOR_ME)
-  const sock = await connectWithin(spec.id, 4000, pid)
+  const sock = await dialWithin(spec.id, 4000, pid)
   if (!sock) process.exit(NOT_FOR_ME)
   attach(sock, spec.id, false)
 }
@@ -367,7 +367,7 @@ async function cmdAttach(query: string | undefined): Promise<void> {
     process.stderr.write('`hn attach` has to run in a terminal.\n')
     process.exit(2)
   }
-  const all = listSessions()
+  const all = listChats()
   const q = query !== undefined && query !== '' ? query.toLowerCase() : null
   const matches = q === null
     ? all.filter(s => !(s.tty > 0))
@@ -392,7 +392,7 @@ async function cmdAttach(query: string | undefined): Promise<void> {
     process.stderr.write("You're already inside that session.\n")
     process.exit(1)
   }
-  const sock = fs.existsSync(metaPathOf(s.id)) ? await connectOnce(socketPathOf(s.id)) : null
+  const sock = fs.existsSync(metaPathOf(s.id)) ? await dialOnce(socketPathOf(s.id)) : null
   if (!sock) {
     process.stderr.write('That session has ended.\n')
     process.exit(1)
@@ -400,7 +400,7 @@ async function cmdAttach(query: string | undefined): Promise<void> {
   attach(sock, s.id, true)
 }
 
-const HELP = `hn: share a terminal session with the app.
+const HN_GUIDE = `hn: share a terminal session with the app.
 
   hn run [args...]        start the agent in a shared session
   hn run-codex [args...]  start Codex in a shared session
@@ -420,7 +420,7 @@ async function main(): Promise<void> {
     case 'ls':
     case 'list': process.exit(cmdLs())
     default:
-      process.stdout.write(HELP)
+      process.stdout.write(HN_GUIDE)
       process.exit(cmd === undefined || cmd === 'help' || cmd === '-h' || cmd === '--help' ? 0 : 2)
   }
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Entry, LimitNotice } from '../../../src/resume/contract.ts'
+import type { Stoppage, CapAlert } from '../../../src/resume/contract.ts'
 import { addSession, block, entry, HOUR, makeHost, MIN, OTHER, open, rec, SEC, SUB, T0 } from './helpers.ts'
 
 // ---- Lifting (the block is gone) ----
@@ -21,7 +21,7 @@ test('lifting: an armed record stays armed with liftedAt; logged as lifted', (t)
 })
 
 test('lifting: the others become ready at now, keeping cancelled, repeated, exited and dropping other whys', (t) => {
-  const whys: [Entry['why'], Entry['why']][] = [
+  const whys: [Stoppage['why'], Stoppage['why']][] = [
     ['cancelled', 'cancelled'],
     ['repeated', 'repeated'],
     ['exited', 'exited'],
@@ -100,7 +100,7 @@ test('a reply after the block removes the record; one from before or at it does 
 
 // ---- Notices ----
 
-function withRecord(t: Parameters<typeof makeHost>[0], over: Partial<Entry> = {}) {
+function withRecord(t: Parameters<typeof makeHost>[0], over: Partial<Stoppage> = {}) {
   const h = makeHost(t, { stored: [entry({ sid: 's1', by: 'claude', resetsAt: T0 + HOUR, at: T0 + HOUR, ...over })] })
   addSession(h, { id: 's1', blocked: block('limit', { resetsAt: T0 + HOUR }) })
   const tr = open(h)
@@ -108,14 +108,14 @@ function withRecord(t: Parameters<typeof makeHost>[0], over: Partial<Entry> = {}
 }
 
 const N = {
-  armed: (autoResumeAt: number | null): LimitNotice => ({ kind: 'armed', autoResumeAt, text: 'notice words' }),
-  cancelled: { kind: 'cancelled', text: 'notice words' } as LimitNotice,
-  off: (why: 'setting' | 'far' | 'repeated' | 'exited'): LimitNotice => ({ kind: 'off', why, text: 'notice words' }),
-  ready: (why: 'slept' | 'dropped'): LimitNotice => ({ kind: 'ready', why, text: 'notice words' }),
-  reset: { kind: 'reset', text: 'notice words' } as LimitNotice,
+  armed: (autoResumeAt: number | null): CapAlert => ({ kind: 'armed', autoResumeAt, text: 'notice words' }),
+  cancelled: { kind: 'cancelled', text: 'notice words' } as CapAlert,
+  off: (why: 'setting' | 'far' | 'repeated' | 'exited'): CapAlert => ({ kind: 'off', why, text: 'notice words' }),
+  ready: (why: 'slept' | 'dropped'): CapAlert => ({ kind: 'ready', why, text: 'notice words' }),
+  reset: { kind: 'reset', text: 'notice words' } as CapAlert,
 }
 
-const STATES: Entry['state'][] = ['armed', 'off', 'ready', 'fired', 'hidden']
+const STATES: Stoppage['state'][] = ['armed', 'off', 'ready', 'fired', 'hidden']
 
 test('notice reset: the record goes, in every state', (t) => {
   for (const state of STATES) {

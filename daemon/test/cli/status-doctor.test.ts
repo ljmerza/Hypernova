@@ -21,13 +21,13 @@ const FULL_STATUS = {
   apk: null,
 }
 
-function installService(k: Kit): void {
+function setupService(k: Kit): void {
   writeFile(k.m.serviceFile, 'unit')
 }
 
 test('status, running', async (t) => {
   const k = await kit(t, { status: FULL_STATUS })
-  installService(k)
+  setupService(k)
   assert.equal(await cmdStatus(k.m, k.host, {}, []), 0)
   assert.deepEqual(k.tools.lines, [
     'Hypernova 0.28.99 on box',
@@ -86,7 +86,7 @@ test('status, not running', async (t) => {
     if (c.args[1] === 'show') return { stdout: '0\n' }
     return undefined
   } })
-  installService(k)
+  setupService(k)
   assert.equal(await cmdStatus(k.m, k.host, {}, []), 1)
   const out = k.tools.lines
   assert.match(out[0], /^Hypernova on \S/)
@@ -108,7 +108,7 @@ test('status on a Mac uses the LaunchAgent', async (t) => {
 
 test('status --json', async (t) => {
   const k = await kit(t, { status: FULL_STATUS })
-  installService(k)
+  setupService(k)
   assert.equal(await cmdStatus(k.m, k.host, { json: true }, []), 0)
   const j = JSON.parse(k.tools.lines.join('\n'))
   assert.deepEqual(j, {
@@ -139,7 +139,7 @@ async function healthy(t: Parameters<typeof kit>[0], o: KitOptions = {}): Promis
   recordNodePath(k.m, process.execPath)
   makeDaemonSource(k.m.programDir)
   fs.mkdirSync(path.join(k.m.daemonDir, 'node_modules', 'node-pty'), { recursive: true })
-  installService(k)
+  setupService(k)
   writeFile(path.join(k.m.logDir, 'daemon.log'), 'started\n')
   return k
 }

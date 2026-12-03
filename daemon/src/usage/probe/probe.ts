@@ -10,14 +10,14 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { modelWeeks, planWindows, readUsageScreen } from './screen.ts'
-import type { ModelWeek, PlanWindow, UsageScreen } from './screen.ts'
-import type { ProbeClock, ProbeHost, ProbeResult, RunProbeOptions, UsageProbe } from './contract.ts'
+import { llmWeeks, planBuckets, readAllowanceScreen } from './screen.ts'
+import type { LlmWeek, PlanBucket, AllowanceScreen } from './screen.ts'
+import type { ProbeClock, ProbeHost, ProbeOutcome, RunProbeOptions, UsageProbe } from './contract.ts'
 
 export type * from './contract.ts'
 
-export const PROBE_ARGS = ['--settings', '{"disableAllHooks":true}', '--strict-mcp-config']
-export const PROBE_ENV: Record<string, string> = { DISABLE_AUTOUPDATER: '1', DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' }
+export const PROBE_FLAGS = ['--settings', '{"disableAllHooks":true}', '--strict-mcp-config']
+export const PROBE_VARS: Record<string, string> = { DISABLE_AUTOUPDATER: '1', DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' }
 
 /** The only text the probe ever types, and the only key it ever presses. */
 const USAGE_COMMAND = '/usage'
@@ -25,7 +25,7 @@ const ESC = '\x1b'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
-const HOUR = 60 * MINUTE
+const SIXTY_MINUTES = 60 * MINUTE
 
 /** Waiting for the input box. */
 const BOX_WAIT_MS = 30 * SECOND
@@ -41,14 +41,14 @@ const REFRESHING_MS = 8 * SECOND
 const WAIT_WORKING_MS = 2 * MINUTE
 const WAIT_WATCHED_MS = 15 * MINUTE
 const WAIT_IDLE_MS = 60 * MINUTE
-const WAIT_MAX_MS = 4 * HOUR
+const LONGEST_WAIT_MS = 4 * SIXTY_MINUTES
 const WAIT_SOON_MS = 2 * MINUTE
 /** A client's ask makes a look only when the last one started longer ago than this. */
-const ASKED_GAP_MS = 30 * SECOND
+const ASK_SPACING_MS = 30 * SECOND
 
-const TICK_MS = 15 * SECOND
-const SWEEP_EVERY_MS = 6 * HOUR
-const STATUS_LINE_AGE_MS = 7 * 24 * HOUR
+const BEAT_MS = 15 * SECOND
+const SWEEP_EVERY_MS = 6 * SIXTY_MINUTES
+const STATUS_LINE_AGE_MS = 7 * 24 * SIXTY_MINUTES
 const LIMIT_LOOK_DELAY_MS = 5 * SECOND
 
 /** At this many failed looks in a row the probe's health is reported bad. */
@@ -69,7 +69,7 @@ type Outcome =
 const pctText = (pct: number): string => `${pct}%`
 
 /** What a look found, in words: `5-hour 23%, week 62%[, Fable 41%]`. */
-function saidOf(fiveHour: PlanWindow | null, sevenDay: PlanWindow | null, noFive: boolean, models: ModelWeek[]): string {
+function saidOf(fiveHour: PlanBucket | null, sevenDay: PlanBucket | null, noFive: boolean, models: LlmWeek[]): string {
   const parts: string[] = []
   if (fiveHour) parts.push(`5-hour ${pctText(fiveHour.pct)}`)
   else if (sevenDay && noFive) parts.push('no 5-hour window')
@@ -93,7 +93,7 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
   /** The look under way (SDK and screen), if any. */
   let look: Promise<boolean> | null = null
   /** The terminal look under way, if any. */
-  let terminal: Promise<ProbeResult> | null = null
+  let terminal: Promise<ProbeOutcome> | null = null
   let lastLookStart: number | null = null
   let failures = 0
   let soon = false
@@ -104,9 +104,9 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
   // -------------------------------------------------------------------------
   // One look at the screen
 
-  async function lookAtScreen(o: RunProbeOptions): Promise<ProbeResult> {
+  async function lookAtScreen(o: RunProbeOptions): Promise<ProbeOutcome> {
     let text: string | null = null
-    let screen: UsageScreen | null = null
+    let screen: AllowanceScreen | null = null
     // Set once a terminal start has been attempted: from then on, it must be ended and its transcript deleted.
     let term: { id: string; sessionId: string; pid: number | null; folder: string; configDir: string; existed: Record<string, boolean> } | null = null
     let outcome: Outcome
@@ -129,8 +129,8 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
       term = { id, sessionId, pid: null, folder, configDir, existed }
       term.pid = host.startTerminal({
         id, cwd: folder, file,
-        args: [...PROBE_ARGS, '--session-id', sessionId],
-        extraEnv: PROBE_ENV,
+        args: [...PROBE_FLAGS, '--session-id', sessionId],
+        extraEnv: PROBE_VARS,
         cols, rows, sessionId,
       })
       const pid = term.pid
@@ -188,7 +188,7 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
     }
   }
 
-  async function waitForRows(id: string, pid: number | null, seen: (text: string, screen: UsageScreen) => void): Promise<Outcome> {
+  async function waitForRows(id: string, pid: number | null, seen: (text: string, screen: AllowanceScreen) => void): Promise<Outcome> {
     const deadline = clock.now() + ROWS_WAIT_MS
     let refreshingSince: number | null = null
     let lastOk = false
@@ -198,7 +198,7 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
         if (!host.terminalAlive(id, pid)) return { kind: 'fail', why: 'ended' }
       } else {
         const at = clock.now()
-        const read = readUsageScreen(shot.text, at)
+        const read = readAllowanceScreen(shot.text, at)
         seen(shot.text, read)
         lastOk = read.ok
         if (read.error !== null && !read.ok) return { kind: 'fail', why: `error: ${read.error}` }
@@ -243,9 +243,9 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
   }
 
   /** One terminal at a time: a call while one runs gets that one's answer. */
-  function runProbe(o: RunProbeOptions = {}): Promise<ProbeResult> {
+  function runProbe(o: RunProbeOptions = {}): Promise<ProbeOutcome> {
     if (terminal) return terminal
-    const p = lookAtScreen(o ?? {}).catch((e: unknown): ProbeResult => {
+    const p = lookAtScreen(o ?? {}).catch((e: unknown): ProbeOutcome => {
       host.log('usage probe failed', e)
       return { ok: false, why: 'failed', screen: null, text: null }
     })
@@ -264,7 +264,7 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
 
     let sdk
     try {
-      sdk = await host.askSdk(host.hideFolder(host.folder), PROBE_ENV)
+      sdk = await host.askSdk(host.hideFolder(host.folder), PROBE_VARS)
     } catch (e) {
       sdk = { ok: false as const, why: `threw: ${messageOf(e)}` }
     }
@@ -287,7 +287,7 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
 
     if (r.ok && r.screen) {
       const rows = r.screen.rows
-      const pw = planWindows(rows)
+      const pw = planBuckets(rows)
       const noFive = pw.fiveHour === null && pw.sevenDay !== null
       let said = ''
       if (typeof r.at === 'number') {
@@ -303,7 +303,7 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
         host.log(`usage probe (${why}):${said ? ` ${said};` : ''} per-model weeks unavailable (${r.screen.partial}); keeping the last ones, again in 2 minutes`)
       } else {
         soon = false
-        const weeks = modelWeeks(rows)
+        const weeks = llmWeeks(rows)
         host.offerModelWeeks(weeks)
         const listed = weeks.length ? weeks.map(w => `${w.label} ${pctText(w.pct)}`).join(', ') : 'no per-model weeks'
         host.log(`usage probe (${why}): ${said ? `${said}; ` : ''}${listed}`)
@@ -337,7 +337,7 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
 
   function waitMs(working = false, watched = true): number {
     const usual = working ? WAIT_WORKING_MS : watched ? WAIT_WATCHED_MS : WAIT_IDLE_MS
-    if (failures > 0) return Math.min(usual * 2 ** failures, WAIT_MAX_MS)
+    if (failures > 0) return Math.min(usual * 2 ** failures, LONGEST_WAIT_MS)
     if (soon) return Math.min(usual, WAIT_SOON_MS)
     return usual
   }
@@ -361,7 +361,7 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
   async function refreshUsage(): Promise<unknown> {
     if (look) {
       await look
-    } else if ((lastLookStart === null || clock.now() - lastLookStart > ASKED_GAP_MS) && !host.usageStale()) {
+    } else if ((lastLookStart === null || clock.now() - lastLookStart > ASK_SPACING_MS) && !host.usageStale()) {
       await probeUsage('asked')
     }
     return host.usage()
@@ -408,7 +408,7 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
   function start(): void {
     if (started) return
     started = true
-    clock.every(TICK_MS, () => {
+    clock.every(BEAT_MS, () => {
       try {
         const why = timedLookDue()
         if (why) void probeUsage(why)

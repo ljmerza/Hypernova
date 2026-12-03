@@ -6,14 +6,14 @@ import { chmodSync, createWriteStream, lstatSync, mkdirSync, readdirSync, rename
 import { once } from 'node:events'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
-import { SUPPORT, log } from './util.ts'
+import { STATE_DIR, log } from './util.ts'
 
-export const CLIENT_LOGS_DIR = join(SUPPORT, 'client-logs')
+export const CLIENT_LOGS_DIR = join(STATE_DIR, 'client-logs')
 /** A client's 5 MB of log, its crash file and a little room. */
 export const MAX_CLIENT_LOG = 6 * 1024 * 1024
 /** The newest this many per device. */
 export const KEEP_PER_DEVICE = 5
-const KEEP_MS = 30 * 24 * 3600_000
+const RETAIN_MS = 30 * 24 * 3600_000
 /** Attempts a device may make in [RATE_WINDOW_MS]: a person tapping Send, not a loop. */
 export const RATE_MAX = 10
 const RATE_WINDOW_MS = 3600_000
@@ -120,7 +120,7 @@ export function reapClientLogs(now = Date.now()): void {
     try {
       for (const f of readdirSync(dir)) {
         const file = join(dir, f)
-        if (now - statSync(file).mtimeMs > KEEP_MS) {
+        if (now - statSync(file).mtimeMs > RETAIN_MS) {
           rmSync(file, { force: true })
           n++
         }

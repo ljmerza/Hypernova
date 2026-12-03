@@ -4,12 +4,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const HIDDEN_MARK: string = '.hypernova-hidden';
+export const CONCEAL_FILE: string = '.hypernova-hidden';
 
 const MARK_CONTENT = 'Hypernova starts Claude Code in this folder for its own usage check. Nothing in it belongs to you; leave it alone.\n';
 const DIR_MODE = 0o700;
 const MARK_MODE = 0o600;
-const SESSION_ID = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
+const CHAT_ID = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
 
 function errCode(e: unknown): string | undefined {
   return e !== null && typeof e === 'object' && 'code' in e ? String((e as { code: unknown }).code) : undefined;
@@ -54,9 +54,9 @@ function makeDirs(dir: string): void {
   }
 }
 
-export function hiddenDir(dir: string): string {
+export function concealedDir(dir: string): string {
   makeDirs(dir);
-  const marker = path.join(dir, HIDDEN_MARK);
+  const marker = path.join(dir, CONCEAL_FILE);
   let fd: number;
   try {
     // O_EXCL: fails if anything (even a dangling link) is already at that name.
@@ -74,21 +74,21 @@ export function hiddenDir(dir: string): string {
   return dir;
 }
 
-export function isHiddenCwd(cwd: string | null | undefined): boolean {
+export function concealedCwd(cwd: string | null | undefined): boolean {
   if (typeof cwd !== 'string' || cwd === '') return false;
   try {
-    return fs.statSync(path.join(cwd, HIDDEN_MARK), { throwIfNoEntry: false }) !== undefined;
+    return fs.statSync(path.join(cwd, CONCEAL_FILE), { throwIfNoEntry: false }) !== undefined;
   } catch {
     return false;
   }
 }
 
-export const encodeProjectDir = (cwd: string): string => cwd.replace(/[^A-Za-z0-9]/g, '-');
+export const encodeWorkspaceDir = (cwd: string): string => cwd.replace(/[^A-Za-z0-9]/g, '-');
 
-export function transcriptDirs(configDir: string, cwd: string): string[] {
+export function transcriptFolders(configDir: string, cwd: string): string[] {
   const dirs: string[] = [];
   try {
-    const first = path.join(configDir, 'projects', encodeProjectDir(cwd));
+    const first = path.join(configDir, 'projects', encodeWorkspaceDir(cwd));
     dirs.push(first);
     let real: string | undefined;
     try {
@@ -97,7 +97,7 @@ export function transcriptDirs(configDir: string, cwd: string): string[] {
       real = undefined;
     }
     if (real !== undefined) {
-      const second = path.join(configDir, 'projects', encodeProjectDir(real));
+      const second = path.join(configDir, 'projects', encodeWorkspaceDir(real));
       if (second !== first) dirs.push(second);
     }
   } catch {
@@ -141,14 +141,14 @@ function cleanOne(projectsReal: string, dir: string, name: string, keepDir: bool
   return deleted;
 }
 
-export function deleteHiddenTranscript(
+export function dropConcealedLog(
   configDir: string,
   cwd: string,
   sessionId: string,
   dirExisted: Record<string, boolean> = {},
 ): boolean {
   try {
-    if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return false;
+    if (typeof sessionId !== 'string' || !CHAT_ID.test(sessionId)) return false;
     if (typeof configDir !== 'string' || typeof cwd !== 'string') return false;
     let projectsReal: string;
     try {
@@ -159,7 +159,7 @@ export function deleteHiddenTranscript(
     const record = dirExisted ?? {};
     const name = sessionId + '.jsonl';
     let any = false;
-    for (const dir of transcriptDirs(configDir, cwd)) {
+    for (const dir of transcriptFolders(configDir, cwd)) {
       let keep = false;
       try {
         keep = Object.prototype.hasOwnProperty.call(record, dir) && record[dir] === true;

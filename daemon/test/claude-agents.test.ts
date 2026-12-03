@@ -133,12 +133,12 @@ process.env.CLAUDE_BIN = claudeLink
 const { api: API } = await usePorts()
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { answerMenu, attachAgentsTerm, attachDrifted, attachWaitingJobs, createAgentsSession, createSharedSession, endTermAndWait, scanTerms, termOf, watchMenus } = await import('../src/terms.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { pickInDialog: answerMenu, attachAgentsTerm, attachDrifted, attachWaitingJobs, createAgentsSession, createSharedChat: createSharedSession, endTtyAndWait: endTermAndWait, scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { setDeleted } = await import('../src/deleted.ts')
 const { setReplaced } = await import('../src/rewound.ts')
 const { agentJobCommand, parseAgentList, ranAsJob } = await import('../src/claude-agents.ts')
-const { heldReady, promptSession, startServers } = await import('../src/http.ts')
+const { heldReady, promptChat: promptSession, openListeners: startServers } = await import('../src/http.ts')
 const { askAside } = await import('../src/aside.ts')
 const { heldOf } = await import('../src/held.ts')
 const TOKEN = 'test-device-token-agents-0123456789'
@@ -189,15 +189,15 @@ function job(id: string, jobId: string, status = 'idle', o: { name?: string; spa
 test('setting off: a claude agents entry in the registry is passed over, as before', () => {
   settings.claudeAgents = false
   job('agents-off-1', 'aaaa0001')
-  hub.pollRegistry()
-  assert.equal(hub.getSession('agents-off-1'), undefined)
+  hub.scanRegistry()
+  assert.equal(hub.getChat('agents-off-1'), undefined)
   assert.equal(hub.agentJobOf('agents-off-1'), null)
 })
 
 test('the setting from the phone: POST /api/claude-engine {asJobs}, saved, said to every phone, taken without a restart', async () => {
   settings.claudeAgents = false
   const feed: any[] = []
-  hub.addClient({ send: (s) => feed.push(JSON.parse(s)) })
+  hub.joinClient({ send: (s) => feed.push(JSON.parse(s)) })
   const bad = await post('/api/claude-engine', { asJobs: 'yes' })
   assert.equal(bad.status, 400)
   assert.equal(bad.json.refusal.cause, 'setting_wrong')
@@ -211,7 +211,7 @@ test('the setting from the phone: POST /api/claude-engine {asJobs}, saved, said 
   assert.ok(feed.some((m) => m.topic === 'claude.changed' && m.claude.asJobs === true))
   // The registry's next look takes the job, no restart.
   job('agents-route-1', 'rout0001')
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(hub.agentJobOf('agents-route-1'), 'rout0001')
   const off = await post('/api/claude-engine', { asJobs: false })
   assert.equal(off.json.claude.asJobs, false)
@@ -223,12 +223,12 @@ test('the setting from the phone: POST /api/claude-engine {asJobs}, saved, said 
 test('setting on: a claude agents session is live, with the job id claude attach takes', () => {
   settings.claudeAgents = true
   const pid = job('agents-on-1', 'bbbb0001')
-  hub.pollRegistry()
-  assert.equal(hub.getSession('agents-on-1')?.pid, pid)
+  hub.scanRegistry()
+  assert.equal(hub.getChat('agents-on-1')?.pid, pid)
   assert.equal(hub.agentJobOf('agents-on-1'), 'bbbb0001')
   // Idle with its process running: the phone offers Stop.
-  assert.equal(hub.listSessions().find((s) => s.ref === 'agents-on-1')?.engineBusy, true)
-  assert.equal(hub.isLiveTerminal('agents-on-1'), true)
+  assert.equal(hub.listChats().find((s) => s.ref === 'agents-on-1')?.engineBusy, true)
+  assert.equal(hub.isLiveTty('agents-on-1'), true)
   assert.equal(hub.sessionOfAgentJob('bbbb0001'), 'agents-on-1')
   assert.equal(hub.sessionOfAgentJob('nope0000'), null)
 })
@@ -236,7 +236,7 @@ test('setting on: a claude agents session is live, with the job id claude attach
 test('attachAgentsTerm: `claude attach <job>` in a shared terminal of the session, ready once the box shows', async () => {
   settings.claudeAgents = true
   job('agents-attach-1', 'cccc0001')
-  hub.pollRegistry()
+  hub.scanRegistry()
   const tid = await attachAgentsTerm('agents-attach-1', scratch, 'cccc0001')
   assert.ok(tid, 'a holder with the input box')
   assert.equal(readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'attached'), 'utf8').trim(), 'cccc0001')
@@ -256,10 +256,10 @@ test('a job claude attach refuses (removed): null at once, not after the whole w
 test('promptSession never forks a claude agents session: a terminal that won’t open is a 409', async () => {
   settings.claudeAgents = true
   job('agents-prompt-1', 'gone0000')
-  hub.pollRegistry()
-  const before = hub.listSessions().length
+  hub.scanRegistry()
+  const before = hub.listChats().length
   await assert.rejects(promptSession('agents-prompt-1', 'hello'), (e: any) => e.status === 409 && e.code === 'tty_occupied')
-  assert.equal(hub.listSessions().length, before, 'no fork, no resume')
+  assert.equal(hub.listChats().length, before, 'no fork, no resume')
 })
 
 test('createAgentsSession: `claude --bg` with the phone’s choices, the session id read from the registry', async () => {
@@ -269,8 +269,8 @@ test('createAgentsSession: `claude --bg` with the phone’s choices, the session
   const args = readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'bg-args'), 'utf8').trim()
   assert.match(args, /^--bg --model sonnet --permission-mode acceptEdits /)
   assert.match(args, /-- Tidy the README$/)
-  assert.equal(hub.getSession(sid)?.heading, 'Tidy the README')
-  assert.equal(hub.getSession(sid)?.workFolder, scratch)
+  assert.equal(hub.getChat(sid)?.heading, 'Tidy the README')
+  assert.equal(hub.getChat(sid)?.workFolder, scratch)
 })
 
 test('createAgentsSession: a job stopped on a dialog before its first prompt (nothing registered) is read from its state file, and claude attach shows the dialog at once', async () => {
@@ -297,12 +297,12 @@ test('createAgentsSession: a job stopped on a dialog before its first prompt (no
     assert.ok(termOf(id), 'a claude attach holder')
     assert.equal(readFileSync(join(S, 'attached'), 'utf8').trim(), 'decaf001')
     await settleMenus(id, (m: any) => m?.submit != null)
-    const menu = hub.getSession(id)!.dialog!
+    const menu = hub.getChat(id)!.dialog!
     assert.equal(menu.heading, '3 new MCP servers found in this project')
     assert.deepEqual(menu.alternatives.map((o) => o.caption), ['alpha', 'bravo', 'charlie', 'Enable selected'])
     // claude agents lists it blocked: it needs you, and the card says what, not "… — attach to respond".
     hub.applyAgentList([{ id: 'decaf001', sessionId: id, cwd: scratch, state: 'blocked' }])
-    const s = hub.listSessions().find((x) => x.ref === id)!
+    const s = hub.listChats().find((x) => x.ref === id)!
     assert.equal(s.condition, 'your_turn')
     assert.equal(s.inquiry ?? null, null)
     assert.equal(s.busyWith ?? null, null)
@@ -319,7 +319,7 @@ test('createAgentsSession: a job stopped on a dialog before its first prompt (no
 test('attachAgentsTerm: Claude asking something (no input box) is still an open terminal, so typing says why', async () => {
   settings.claudeAgents = true
   job('agents-ask-1', 'ask00000', 'waiting')
-  hub.pollRegistry()
+  hub.scanRegistry()
   const t0 = Date.now()
   const tid = await attachAgentsTerm('agents-ask-1', scratch, 'ask00000')
   assert.ok(tid, 'the holder, not null ("didn’t open")')
@@ -345,18 +345,18 @@ test('parseAgentList: the background jobs of claude agents --json --all, nothing
 
 test('applyAgentList: every job is a session, finished and stopped ones too, with its job id; a job gone from the list ends', () => {
   settings.claudeAgents = true
-  transcript('agents-done-1')
+  seedLog('agents-done-1')
   hub.applyAgentList([
     { id: 'eeee0001', sessionId: 'agents-done-1', cwd: scratch, name: 'Finished one', state: 'done', startedAt: 1000 },
     { id: 'eeee0002', sessionId: 'agents-blocked-1', cwd: scratch, name: 'Stopped on a question', state: 'blocked', startedAt: 1000 },
   ])
-  const done = hub.getSession('agents-done-1')
+  const done = hub.getChat('agents-done-1')
   assert.equal(done?.condition, 'resting', 'on Home (done), not History (ended)')
   assert.equal(done?.heading, 'Finished one')
   assert.equal(hub.agentJobOf('agents-done-1'), 'eeee0001')
-  assert.equal(hub.getSession('agents-blocked-1')?.condition, 'your_turn')
+  assert.equal(hub.getChat('agents-blocked-1')?.condition, 'your_turn')
   hub.applyAgentList([{ id: 'eeee0002', sessionId: 'agents-blocked-1', cwd: scratch, state: 'blocked' }])
-  assert.equal(hub.getSession('agents-done-1')?.condition, 'over')
+  assert.equal(hub.getChat('agents-done-1')?.condition, 'over')
   assert.equal(hub.agentJobOf('agents-done-1'), null)
 })
 
@@ -364,29 +364,29 @@ test('a running job claude agents shows as blocked waits on the owner, though th
   settings.claudeAgents = true
   job('agents-blocked-2', 'eeee0003', 'idle')
   hub.applyAgentList([{ id: 'eeee0003', sessionId: 'agents-blocked-2', cwd: scratch, state: 'blocked' }])
-  hub.pollRegistry()
-  assert.equal(hub.getSession('agents-blocked-2')?.condition, 'your_turn')
+  hub.scanRegistry()
+  assert.equal(hub.getChat('agents-blocked-2')?.condition, 'your_turn')
 })
 
 test('promptSession: a finished job (no process) is typed into through claude attach, never resumed as a copy', async () => {
   settings.claudeAgents = true
   hub.applyAgentList([{ id: 'ffff0001', sessionId: 'agents-wake-1', cwd: scratch, state: 'done' }])
-  const before = hub.listSessions().length
+  const before = hub.listChats().length
   // The stand-in's box never empties on Enter, so the send itself comes back "not sent": what
   // counts here is where it went.
   await promptSession('agents-wake-1', 'and one more thing').catch((e) => assert.ok(['undelivered', 'unnoticed'].includes(e.code), e.message))
   assert.equal(readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'attached'), 'utf8').trim(), 'ffff0001')
-  assert.equal(hub.listSessions().length, before, 'no fork, no resume')
+  assert.equal(hub.listChats().length, before, 'no fork, no resume')
 })
 
 test('a claude agents session says its job id to the phone; one forgotten is gone from the list', () => {
   settings.claudeAgents = true
   hub.applyAgentList([{ id: 'abab0001', sessionId: 'agents-forget-1', cwd: scratch, state: 'done' }])
-  assert.equal(hub.listSessions().find((s) => s.ref === 'agents-forget-1')?.runsAsJob, 'abab0001')
+  assert.equal(hub.listChats().find((s) => s.ref === 'agents-forget-1')?.runsAsJob, 'abab0001')
   // Done, no process: nothing for claude stop, so the phone doesn't offer it.
-  assert.equal(hub.listSessions().find((s) => s.ref === 'agents-forget-1')?.engineBusy, false)
+  assert.equal(hub.listChats().find((s) => s.ref === 'agents-forget-1')?.engineBusy, false)
   hub.forgetSession('agents-forget-1')
-  assert.equal(hub.getSession('agents-forget-1'), undefined)
+  assert.equal(hub.getChat('agents-forget-1'), undefined)
   assert.equal(hub.agentJobOf('agents-forget-1'), null)
 })
 
@@ -417,31 +417,31 @@ test('a blocked job that asked in words has its question, not "waiting in the te
     { id: 'qqqq0003', sessionId: 'agents-q-3', cwd: scratch, state: 'blocked' },
   ])
   jobState('qqqq0003', 'Complete steps 1–3, then tell me')
-  hub.pollRegistry()
-  const asked = hub.listSessions().find((s) => s.ref === 'agents-q-1')
+  hub.scanRegistry()
+  const asked = hub.listChats().find((s) => s.ref === 'agents-q-1')
   assert.equal(asked?.condition, 'your_turn')
   assert.equal(asked?.inquiry, 'Say "go" when the bridge is awake')
   assert.equal(asked?.busyWith, 'Say "go" when the bridge is awake')
-  const dialog = hub.listSessions().find((s) => s.ref === 'agents-q-2')
+  const dialog = hub.listChats().find((s) => s.ref === 'agents-q-2')
   assert.equal(dialog?.condition, 'your_turn')
   assert.equal(dialog?.inquiry ?? null, null)
   // Stopped (no process): what it waits for is a reply, read on the next list.
   hub.applyAgentList([{ id: 'qqqq0003', sessionId: 'agents-q-3', cwd: scratch, state: 'blocked' }])
-  assert.equal(hub.getSession('agents-q-3')?.inquiry, 'Complete steps 1–3, then tell me')
+  assert.equal(hub.getChat('agents-q-3')?.inquiry, 'Complete steps 1–3, then tell me')
 })
 
 test('a spare Claude Code started ahead (registered "bg", not listed by claude agents) is no session', () => {
   settings.claudeAgents = true
   job('agents-spare-1', 'spar0001', 'idle', { spare: true })
-  hub.pollRegistry()
-  assert.equal(hub.getSession('agents-spare-1'), undefined)
+  hub.scanRegistry()
+  assert.equal(hub.getChat('agents-spare-1'), undefined)
   assert.equal(hub.agentJobOf('agents-spare-1'), null)
 })
 
 test('a claude attach holder that drifted to another session is replaced, never typed into', async () => {
   settings.claudeAgents = true
   job('agents-drift-1', 'drift000', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const first = await attachAgentsTerm('agents-drift-1', scratch, 'drift000')
   assert.ok(first)
   scanTerms()
@@ -456,7 +456,7 @@ test('a claude attach holder that drifted to another session is replaced, never 
 test('attachDrifted: a holder showing its own session (title = its registry name) has not drifted', async () => {
   settings.claudeAgents = true
   job('agents-own-1', 'cccc0002', 'idle', { name: 'Own name' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const tid = await attachAgentsTerm('agents-own-1', scratch, 'cccc0002')
   assert.ok(tid)
   assert.equal(attachDrifted(tid!, 'agents-own-1'), false)
@@ -467,7 +467,7 @@ async function settleMenus(id: string, want: (m: unknown) => boolean): Promise<v
   const t0 = Date.now()
   while (Date.now() - t0 < 6000) {
     await watchMenus()
-    if (want(hub.getSession(id)?.dialog ?? null)) return
+    if (want(hub.getChat(id)?.dialog ?? null)) return
     await new Promise((ok) => setTimeout(ok, 200))
   }
 }
@@ -477,22 +477,22 @@ test('Claude Code’s own permission dialog through claude attach: a menu with p
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'perm-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'permission-screens', 'attach-ask-rule.txt')))
   // The Arc session as it was: a job at work, its registry "busy", no approval open.
   job('agents-perm-1', 'perm0000', 'busy')
-  hub.pollRegistry()
-  assert.equal(hub.getSession('agents-perm-1')?.condition, 'busy')
+  hub.scanRegistry()
+  assert.equal(hub.getChat('agents-perm-1')?.condition, 'busy')
   const tid = await attachAgentsTerm('agents-perm-1', scratch, 'perm0000', 1500)
   assert.ok(tid)
   scanTerms()
   assert.equal(termOf('agents-perm-1'), tid)
   await settleMenus('agents-perm-1', (m) => m !== null)
-  const s = hub.getSession('agents-perm-1')!
+  const s = hub.getChat('agents-perm-1')!
   assert.equal(s.dialog?.permission?.function, 'Bash command')
   assert.match(s.dialog?.permission?.invocation ?? '', /check\.py http:\/\/192\.168\.1\.76:8108 \/healthz/)
   assert.equal(s.condition, 'your_turn')
   assert.match(s.busyWith ?? '', /^Bash command: \/media\/cubxi\/docker\/projects\/arc\/\.venv\/bin\/python/)
   // The registry still says busy, and a tool call elsewhere says working: it still needs you.
-  hub.pollRegistry()
-  hub.setState('agents-perm-1', 'busy', 'Read: x')
-  assert.equal(hub.getSession('agents-perm-1')?.condition, 'your_turn')
+  hub.scanRegistry()
+  hub.setCondition('agents-perm-1', 'busy', 'Read: x')
+  assert.equal(hub.getChat('agents-perm-1')?.condition, 'your_turn')
   // Held prompts wait for it (http.ts, heldReady).
   assert.equal(heldReady('agents-perm-1'), 'wait')
   // Allow: option 0, where the cursor already is, so Enter goes in.
@@ -501,19 +501,19 @@ test('Claude Code’s own permission dialog through claude attach: a menu with p
   const t0 = Date.now()
   while (!(existsSync(keys) && readFileSync(keys, 'utf8').includes('\n')) && Date.now() - t0 < 3000) await new Promise((ok) => setTimeout(ok, 50))
   assert.equal(readFileSync(keys, 'utf8'), '\n', 'Enter, nothing else')
-  assert.equal(hub.getSession('agents-perm-1')?.dialog, null)
+  assert.equal(hub.getChat('agents-perm-1')?.dialog, null)
 })
 
 test('a question form of several questions: its steps on the menu, Back/Next and a jump press ← and → there', async () => {
   settings.claudeAgents = true
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'form-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'question-screens', 'two-questions.txt')))
   job('agents-form-1', 'form0000', 'busy')
-  hub.pollRegistry()
+  hub.scanRegistry()
   const tid = await attachAgentsTerm('agents-form-1', scratch, 'form0000', 1500)
   assert.ok(tid)
   scanTerms()
   await settleMenus('agents-form-1', (m) => m !== null)
-  const menu = hub.getSession('agents-form-1')!.dialog!
+  const menu = hub.getChat('agents-form-1')!.dialog!
   assert.deepEqual(menu.pages, { captions: ['Versioning', 'First version'], repliedTo: [false, false] })
   const keys = join(process.env.FAKE_AGENTS_DIR!, 'keys-form0000')
   const pressed = async (n: number) => {
@@ -524,7 +524,7 @@ test('a question form of several questions: its steps on the menu, Back/Next and
   // Next: one →.
   assert.deepEqual(await answerMenu(tid!, menu.ref, { move: 1 }), { ok: true })
   assert.equal(await pressed(3), '\x1b[C')
-  assert.equal(hub.getSession('agents-form-1')?.dialog, null, 'off the session until the next look')
+  assert.equal(hub.getChat('agents-form-1')?.dialog, null, 'off the session until the next look')
   await settleMenus('agents-form-1', (m) => m !== null)
   // Back: one ←.
   assert.deepEqual(await answerMenu(tid!, menu.ref, { move: -1 }), { ok: true })
@@ -543,29 +543,29 @@ test('Claude Code’s own sign-in in a terminal: the session says so while it sh
   settings.claudeAgents = true
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'perm-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'login-screens', 'code-prompt.txt')))
   job('agents-login-1', 'login000', 'busy')
-  hub.pollRegistry()
+  hub.scanRegistry()
   const tid = await attachAgentsTerm('agents-login-1', scratch, 'login000', 1500)
   assert.ok(tid)
   scanTerms()
   const t0 = Date.now()
-  while (!hub.getSession('agents-login-1')?.loginScreen && Date.now() - t0 < 6000) {
+  while (!hub.getChat('agents-login-1')?.loginScreen && Date.now() - t0 < 6000) {
     await watchMenus()
     await new Promise((ok) => setTimeout(ok, 200))
   }
-  const s = hub.listSessions().find((x) => x.ref === 'agents-login-1')!
+  const s = hub.listChats().find((x) => x.ref === 'agents-login-1')!
   assert.equal(s.loginScreen, true)
   assert.equal(s.dialog, null)
   assert.ok(!JSON.stringify(s).includes('oauth/authorize'))
   assert.ok(await endTermAndWait(tid!))
   await watchMenus()
-  assert.equal(hub.getSession('agents-login-1')?.loginScreen, false)
+  assert.equal(hub.getChat('agents-login-1')?.loginScreen, false)
 })
 
 test('a claude attach holder that drifted: its dialog is not the session’s menu', async () => {
   settings.claudeAgents = true
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'perm-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'permission-screens', 'attach-ask-rule.txt')))
   job('agents-perm-2', 'permdrft', 'busy', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const tid = await attachAgentsTerm('agents-perm-2', scratch, 'permdrft', 1500)
   assert.ok(tid)
   scanTerms()
@@ -573,8 +573,8 @@ test('a claude attach holder that drifted: its dialog is not the session’s men
   while (!attachDrifted(tid!, 'agents-perm-2') && Date.now() - t0 < 5000) await new Promise((ok) => setTimeout(ok, 100))
   assert.equal(attachDrifted(tid!, 'agents-perm-2'), true)
   for (let i = 0; i < 3; i++) await watchMenus()
-  assert.equal(hub.getSession('agents-perm-2')?.dialog, null)
-  assert.equal(hub.getSession('agents-perm-2')?.condition, 'busy')
+  assert.equal(hub.getChat('agents-perm-2')?.dialog, null)
+  assert.equal(hub.getChat('agents-perm-2')?.condition, 'busy')
 })
 
 /** The Shift+Tabs the stand-in took on job [jobId]'s [n]th attach (0 when it had none or wasn't attached). */
@@ -597,14 +597,14 @@ async function handedBack(sid: string, command: string, agent?: string): Promise
   let out: Promise<object>
   mock.timers.enable({ apis: ['setTimeout'] })
   try {
-    out = hooks.handleHook({ session_id: sid, cwd: scratch, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command }, ...(agent ? { agent_id: agent } : {}) }, {} as never, res as never)
+    out = hooks.onHookCall({ session_id: sid, cwd: scratch, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command }, ...(agent ? { agent_id: agent } : {}) }, {} as never, res as never)
     mock.timers.tick(hub.AWAY_MS)
   } finally {
     mock.timers.reset()
   }
   assert.deepEqual(await out, {}, 'no decision: Claude Code asks in its own dialog')
 }
-const handBackNotices = (sid: string) => hub.eventsFor(sid).filter((e) => e.kind === 'notice' && Object.values(hub.HANDED_BACK).includes(e.text))
+const handBackNotices = (sid: string) => hub.postsFor(sid).filter((e) => e.kind === 'notice' && Object.values(hub.HANDED_BACK).includes(e.text))
 const until = async (ok: () => boolean, ms = 6000): Promise<void> => {
   const t0 = Date.now()
   while (!ok() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 100))
@@ -615,13 +615,13 @@ test('an ask handed back on a claude agents job with no terminal: claude attach 
   // A subagent's ask, as Claude Code shows it in its session's terminal.
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'perm-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'permission-screens', 'subagent-ask.txt')))
   job('agents-hb-1', 'hb000001', 'busy')
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(termOf('agents-hb-1'), null, 'nothing attached: nobody reads its dialogs')
   const feed: any[] = []
-  hub.addClient({ send: (s: string) => feed.push(JSON.parse(s)) })
+  hub.joinClient({ send: (s: string) => feed.push(JSON.parse(s)) })
   await handedBack('agents-hb-1', 'ls /media/cubxi/docker/projects/hypernova/daemon/test', 'agent-1')
   await settleMenus('agents-hb-1', (m: any) => !!m?.permission)
-  const s = hub.getSession('agents-hb-1')!
+  const s = hub.getChat('agents-hb-1')!
   assert.ok(termOf('agents-hb-1'), 'a claude attach holder')
   assert.equal(attaches('hb000001'), 1)
   assert.equal(s.dialog?.permission?.function, 'Bash command · from the general-purpose agent')
@@ -641,7 +641,7 @@ test('an ask handed back on a claude agents job with no terminal: claude attach 
   assert.deepEqual(notes.map((e) => e.id), [noticeId])
   assert.equal(notes[0]!.kind === 'notice' && notes[0]!.text, hub.HANDED_BACK.card)
   // Allow on the card: Enter in the dialog, which closes; then the notice goes.
-  const menuId = hub.getSession('agents-hb-1')!.dialog!.ref
+  const menuId = hub.getChat('agents-hb-1')!.dialog!.ref
   const r = await post('/api/chats/agents-hb-1/dialog', { dialogRef: menuId, selection: 0 })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const keys = join(process.env.FAKE_AGENTS_DIR!, 'keys-hb000001-1')
@@ -660,13 +660,13 @@ test('a menu says when it came up (shownAt): an answer naming another showing is
   settings.claudeAgents = true
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'perm-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'permission-screens', 'subagent-ask.txt')))
   job('agents-shown-1', 'hbshown1', 'busy')
-  hub.pollRegistry()
+  hub.scanRegistry()
   await handedBack('agents-shown-1', 'ls /media/cubxi/docker/projects/hypernova/daemon/test', 'agent-1')
   await settleMenus('agents-shown-1', (m: any) => !!m?.permission)
-  const menu = hub.getSession('agents-shown-1')!.dialog!
+  const menu = hub.getChat('agents-shown-1')!.dialog!
   assert.equal(typeof menu.appearTime, 'number')
   await watchMenus()
-  assert.equal(hub.getSession('agents-shown-1')!.dialog!.appearTime, menu.appearTime, 'the same showing while it stays')
+  assert.equal(hub.getChat('agents-shown-1')!.dialog!.appearTime, menu.appearTime, 'the same showing while it stays')
   // A notification from an earlier showing of the same words: refused, and no key goes in.
   const stale = await post('/api/chats/agents-shown-1/dialog', { dialogRef: menu.ref, selection: 0, appearTime: menu.appearTime! - 1 })
   assert.equal(stale.status, 409, JSON.stringify(stale.json))
@@ -690,27 +690,27 @@ test('a restart handed a held ask back: a job waiting with no ask held gets clau
   job('agents-rs-3', 'hbrs0003', 'waiting')
   jobState('hbrs0003', 'approve Bash: git status')
   hub.applyAgentList([...listed.filter((j) => !j.sessionId.startsWith('agents-rs')), { id: 'hbrs0001', sessionId: 'agents-rs-1', cwd: scratch, state: 'blocked' }, { id: 'hbrs0002', sessionId: 'agents-rs-2', cwd: scratch, state: 'working' }, { id: 'hbrs0003', sessionId: 'agents-rs-3', cwd: scratch, state: 'blocked' }])
-  hub.pollRegistry()
+  hub.scanRegistry()
   // What it waits for, in the job's words, not a question typed in words because of the hook's failure.
-  const waiting = hub.listSessions().find((s) => s.ref === 'agents-rs-1')!
+  const waiting = hub.listChats().find((s) => s.ref === 'agents-rs-1')!
   assert.equal(waiting.inquiry ?? null, null)
   assert.equal(waiting.condition, 'your_turn')
   assert.ok(!String(waiting.busyWith).includes('hook failed'), String(waiting.busyWith))
   // Its ask is still held by this daemon's hook: the card is there already.
-  const held = hub.requestApproval({ chatRef: 'agents-rs-3', category: 'call', function: 'Bash', gist: 'Bash: git status', toolArgs: { command: 'git status' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
+  const held = hub.requestPermit({ chatRef: 'agents-rs-3', category: 'call', function: 'Bash', gist: 'Bash: git status', toolArgs: { command: 'git status' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
   attachWaitingJobs()
   await settleMenus('agents-rs-1', (m: any) => !!m?.permission)
   assert.ok(termOf('agents-rs-1'), 'a claude attach holder')
   assert.equal(attaches('hbrs0001'), 1)
-  assert.ok(hub.getSession('agents-rs-1')?.dialog?.permission)
-  assert.equal(hub.getSession('agents-rs-1')?.condition, 'your_turn')
+  assert.ok(hub.getChat('agents-rs-1')?.dialog?.permission)
+  assert.equal(hub.getChat('agents-rs-1')?.condition, 'your_turn')
   assert.equal(attaches('hbrs0002'), 0, 'at work: nothing to hand back')
   assert.equal(attaches('hbrs0003'), 0, 'an ask still held has its card')
   // Twice is once (a second look at start).
   attachWaitingJobs()
   await new Promise((ok) => setTimeout(ok, 300))
   assert.equal(attaches('hbrs0001'), 1)
-  hub.answerApproval(hub.pendingApprovals().find((a) => a.chatRef === 'agents-rs-3')!.ref, { verdict: 'allow' }, 'phone')
+  hub.settlePermit(hub.pendingPermits().find((a) => a.chatRef === 'agents-rs-3')!.ref, { verdict: 'allow' }, 'phone')
   await held
 })
 
@@ -718,20 +718,20 @@ test('an ask handed back while the job’s claude attach shows another session: 
   settings.claudeAgents = true
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'perm-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'permission-screens', 'attach-ask-rule.txt')))
   job('agents-hb-2', 'hbdrift0', 'busy', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const first = await attachAgentsTerm('agents-hb-2', scratch, 'hbdrift0', 1500)
   assert.ok(first)
   scanTerms()
   await until(() => attachDrifted(first!, 'agents-hb-2'), 5000)
   assert.equal(attachDrifted(first!, 'agents-hb-2'), true)
   for (let i = 0; i < 3; i++) await watchMenus()
-  assert.equal(hub.getSession('agents-hb-2')?.dialog, null, 'the drifted holder’s dialog isn’t the session’s')
+  assert.equal(hub.getChat('agents-hb-2')?.dialog, null, 'the drifted holder’s dialog isn’t the session’s')
   await handedBack('agents-hb-2', 'python check.py')
   await until(() => !!termOf('agents-hb-2') && termOf('agents-hb-2') !== first)
   await settleMenus('agents-hb-2', (m: any) => !!m?.permission)
   assert.notEqual(termOf('agents-hb-2'), first, 'a fresh claude attach')
   assert.equal(attaches('hbdrift0'), 2)
-  assert.equal(hub.getSession('agents-hb-2')?.dialog?.permission?.function, 'Bash command')
+  assert.equal(hub.getChat('agents-hb-2')?.dialog?.permission?.function, 'Bash command')
   assert.equal(readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'keys-hbdrift0-1'), 'utf8'), '', 'nothing pressed in the drifted one')
   const notes = handBackNotices('agents-hb-2')
   assert.equal(notes.length, 1)
@@ -742,7 +742,7 @@ test('an ask handed back on a job whose terminal is attached already: no second 
   settings.claudeAgents = true
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'perm-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'permission-screens', 'attach-ask-rule.txt')))
   job('agents-hb-3', 'hb000003', 'busy')
-  hub.pollRegistry()
+  hub.scanRegistry()
   const tid = await attachAgentsTerm('agents-hb-3', scratch, 'hb000003', 1500)
   assert.ok(tid)
   scanTerms()
@@ -756,7 +756,7 @@ test('an ask handed back on a job whose terminal is attached already: no second 
 test('the mode route on a claude agents job with no terminal: claude attach, then Shift+Tab until the mode shows', async () => {
   settings.claudeAgents = true
   job('agents-mode-1', 'mode0000', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(termOf('agents-mode-1'), null)
   const r = await post('/api/chats/agents-mode-1/ask-mode', { askMode: 'plan' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
@@ -783,7 +783,7 @@ test('the mode route on a finished claude agents job (no process) attaches to it
 test('the mode route never presses Shift+Tab in a claude attach holder that drifted: a fresh attach takes it', async () => {
   settings.claudeAgents = true
   job('agents-mode-3', 'modedrft', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const first = await attachAgentsTerm('agents-mode-3', scratch, 'modedrft')
   assert.ok(first)
   scanTerms()
@@ -828,8 +828,8 @@ async function settledAside(id: string): Promise<any> {
 test('/btw to a claude agents job at work: typed through claude attach at once, never held or queued; its answer read off the panel, which Space closes', async () => {
   settings.claudeAgents = true
   job('agents-btw-1', 'btw00001', 'busy', { name: 'Mine' })
-  hub.pollRegistry()
-  assert.equal(hub.getSession('agents-btw-1')?.condition, 'busy')
+  hub.scanRegistry()
+  assert.equal(hub.getChat('agents-btw-1')?.condition, 'busy')
   assert.equal(termOf('agents-btw-1'), null)
   const r = await post('/api/chats/agents-btw-1/aside', { inquiry: 'Why does the parser\n  wrap around?' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
@@ -859,7 +859,7 @@ test('/btw to a claude agents job at work: typed through claude attach at once, 
 test('/btw: Claude Code’s error in the panel comes back as failed, in its words', async () => {
   settings.claudeAgents = true
   job('agents-btw-2', 'btwfail1', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const r = await post('/api/chats/agents-btw-2/aside', { inquiry: 'Is the build green?' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const a = await settledAside('agents-btw-2')
@@ -871,7 +871,7 @@ test('/btw: Claude Code’s error in the panel comes back as failed, in its word
 test('/btw never types into a claude attach holder that shows another session', async () => {
   settings.claudeAgents = true
   job('agents-btw-3', 'btwdrft1', 'busy', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const r = await post('/api/chats/agents-btw-3/aside', { inquiry: 'Which file?' })
   assert.equal(r.status, 409)
   assert.equal(r.json.refusal.cause, 'tty_occupied')
@@ -882,22 +882,22 @@ test('/btw never types into a claude attach holder that shows another session', 
 test('/btw: an empty question is a 400, a session without a terminal Hypernova holds a 409, never a fork', async () => {
   settings.claudeAgents = true
   job('agents-btw-4', 'btw00004', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const empty = await post('/api/chats/agents-btw-4/aside', { inquiry: '  \n ' })
   assert.equal(empty.status, 400)
   assert.equal(empty.json.refusal.cause, 'nothing_given')
   settings.claudeAgents = false
-  hub.upsertSession('agents-btw-5', { workFolder: scratch, startedIn: 'tty', condition: 'resting', heading: 'Plain', recentTime: Date.now() })
-  const before = hub.listSessions().length
+  hub.upsertChat('agents-btw-5', { workFolder: scratch, startedIn: 'tty', condition: 'resting', heading: 'Plain', recentTime: Date.now() })
+  const before = hub.listChats().length
   await assert.rejects(askAside('agents-btw-5', 'Where is it?'), (e: any) => e.status === 409 && e.code === 'tty_missing')
-  assert.equal(hub.listSessions().length, before)
+  assert.equal(hub.listChats().length, before)
   settings.claudeAgents = true
 })
 
 test('the mode route refuses a claude attach that shows another session from the start, pressing nothing', async () => {
   settings.claudeAgents = true
   job('agents-mode-4', 'modestuk', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const r = await post('/api/chats/agents-mode-4/ask-mode', { askMode: 'plan' })
   assert.equal(r.status, 409)
   assert.equal(r.json.refusal.cause, 'tty_occupied')
@@ -907,10 +907,10 @@ test('the mode route refuses a claude attach that shows another session from the
 
 // AG4: a job keeps the Claude Code it started on until `claude respawn`.
 const { installedClaudeVersion, outdatedClaude } = await import('../src/util.ts')
-const { termAlive } = await import('../src/terms.ts')
+const { ttyAlive: termAlive } = await import('../src/terms.ts')
 
 /** Claude Code updating itself: `claude` now links to versions/[v] (the same stand-in). */
-function installClaude(v: string): void {
+function setupClaude(v: string): void {
   const file = join(scratch, 'versions', v)
   if (!existsSync(file)) copyFileSync(fake, file)
   chmodSync(file, 0o755)
@@ -935,9 +935,9 @@ test('outdatedClaude: older than the installed one, by each number, never newer 
 
 test('installedClaudeVersion: the version file claude links to, followed when Claude Code updates itself', () => {
   assert.equal(installedClaudeVersion(), '2.1.314')
-  installClaude('2.1.320')
+  setupClaude('2.1.320')
   assert.equal(installedClaudeVersion(), '2.1.320')
-  installClaude('2.1.314')
+  setupClaude('2.1.314')
   assert.equal(installedClaudeVersion(), '2.1.314')
 })
 
@@ -946,22 +946,22 @@ test('a job on an older Claude Code says so, with both versions; one on the inst
   const oldPid = job('agents-old-1', 'old00001', 'busy', { version: '2.1.312' })
   job('agents-new-1', 'new00001', 'idle', { version: '2.1.314' })
   job('agents-nov-1', 'nov00001', 'idle')
-  hub.pollRegistry()
-  const view = (id: string) => hub.listSessions().find((s) => s.ref === id)
+  hub.scanRegistry()
+  const view = (id: string) => hub.listChats().find((s) => s.ref === id)
   assert.deepEqual(view('agents-old-1')?.engineOutdated, { tally: '2.1.312', present: '2.1.314' })
   assert.equal(view('agents-new-1')?.engineOutdated, undefined)
   assert.equal(view('agents-nov-1')?.engineOutdated, undefined)
   assert.ok(!('agentOutdated' in JSON.parse(JSON.stringify(view('agents-new-1')))), 'absent on the wire')
   // Claude Code updated itself: the job that was current is now behind too.
-  installClaude('2.1.320')
+  setupClaude('2.1.320')
   try {
-    hub.pollRegistry()
+    hub.scanRegistry()
     assert.deepEqual(view('agents-new-1')?.engineOutdated, { tally: '2.1.314', present: '2.1.320' })
     assert.deepEqual(view('agents-old-1')?.engineOutdated, { tally: '2.1.312', present: '2.1.320' })
   } finally {
-    installClaude('2.1.314')
+    setupClaude('2.1.314')
   }
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(view('agents-new-1')?.engineOutdated, undefined)
   // Its process gone (stopped): no process runs an old Claude Code, so nothing to restart.
   const p = procs.find((c) => c.pid === oldPid)!
@@ -969,7 +969,7 @@ test('a job on an older Claude Code says so, with both versions; one on the inst
     p.once('exit', ok)
     p.kill('SIGKILL')
   })
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(view('agents-old-1')?.condition, 'over')
   assert.equal(view('agents-old-1')?.engineOutdated, undefined)
 })
@@ -977,8 +977,8 @@ test('a job on an older Claude Code says so, with both versions; one on the inst
 test('the respawn route: the attach holder ends first, then claude respawn <job>; the session without its notice', async () => {
   settings.claudeAgents = true
   job('agents-respawn-1', 'resp0001', 'idle', { version: '2.1.312' })
-  hub.pollRegistry()
-  assert.ok(hub.getSession('agents-respawn-1')?.engineOutdated)
+  hub.scanRegistry()
+  assert.ok(hub.getChat('agents-respawn-1')?.engineOutdated)
   const tid = await attachAgentsTerm('agents-respawn-1', scratch, 'resp0001')
   assert.ok(tid)
   scanTerms()
@@ -994,13 +994,13 @@ test('the respawn route: the attach holder ends first, then claude respawn <job>
 test('the respawn route: Claude Code’s words when it refuses; a session that is no claude agents job is a 409', async () => {
   settings.claudeAgents = true
   job('agents-respawn-2', 'nore0000', 'idle', { version: '2.1.312' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const r = await post('/api/chats/agents-respawn-2/relaunch', {})
   assert.equal(r.status, 409)
   assert.equal(r.json.refusal.cause, 'jobs_refused')
   assert.match(r.json.refusal.sentence, /isn't running/)
-  assert.ok(hub.getSession('agents-respawn-2')?.engineOutdated, 'still on the old one')
-  hub.upsertSession('agents-plain-1', { workFolder: scratch, startedIn: 'tty' })
+  assert.ok(hub.getChat('agents-respawn-2')?.engineOutdated, 'still on the old one')
+  hub.upsertChat('agents-plain-1', { workFolder: scratch, startedIn: 'tty' })
   const plain = await post('/api/chats/agents-plain-1/relaunch', {})
   assert.equal(plain.status, 409)
   assert.equal(plain.json.refusal.cause, 'not_job_mode')
@@ -1018,8 +1018,8 @@ test('the respawn-all route: claude respawn <job> for each job on an older Claud
   job('agents-all-2', 'all00002', 'busy', { version: '2.1.300' })
   job('agents-all-3', 'all00003', 'idle', { version: '2.1.314' })
   job('agents-all-4', 'nore0001', 'idle', { version: '2.1.312' })
-  hub.pollRegistry()
-  assert.equal(hub.getSession('agents-all-3')?.engineOutdated, undefined, 'on the installed one')
+  hub.scanRegistry()
+  assert.equal(hub.getChat('agents-all-3')?.engineOutdated, undefined, 'on the installed one')
   const tid = await attachAgentsTerm('agents-all-1', scratch, 'all00001')
   assert.ok(tid)
   scanTerms()
@@ -1034,9 +1034,9 @@ test('the respawn-all route: claude respawn <job> for each job on an older Claud
   for (const j of ['all00001', 'all00002', 'nore0001']) assert.ok(verbs.includes(`respawn ${j}`), JSON.stringify(verbs))
   assert.ok(!verbs.some((v) => v.includes('all00003') || v.includes('--all')), 'never the current one, never --all')
   assert.equal(termAlive(tid!, null), false, 'its claude attach holder went first')
-  assert.equal(hub.getSession('agents-all-1')?.engineOutdated, undefined)
-  assert.equal(hub.getSession('agents-all-2')?.engineOutdated, undefined)
-  assert.ok(hub.getSession('agents-all-4')?.engineOutdated, 'refused: still on the old one')
+  assert.equal(hub.getChat('agents-all-1')?.engineOutdated, undefined)
+  assert.equal(hub.getChat('agents-all-2')?.engineOutdated, undefined)
+  assert.ok(hub.getChat('agents-all-4')?.engineOutdated, 'refused: still on the old one')
   // `ids`: only those of them; one on the installed Claude Code is passed over all the same.
   const from2 = verbsSince(0).length
   const only = await post('/api/background-jobs/relaunch', { refs: ['agents-all-3', 'agents-all-4'] })
@@ -1067,18 +1067,18 @@ test('createAgentsSession with an effort: `claude --bg --effort`, and the sessio
   const bgArgs = () => readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'bg-args'), 'utf8').trim()
   const sid = await createAgentsSession({ cwd: scratch, model: 'opus', effort: 'xhigh', prompt: 'Think hard about the parser' })
   assert.match(bgArgs(), /^--bg --model opus --effort xhigh -- Think hard about the parser$/)
-  assert.equal(hub.listSessions().find((s) => s.ref === sid)?.depth, 'xhigh')
+  assert.equal(hub.listChats().find((s) => s.ref === sid)?.depth, 'xhigh')
   await createAgentsSession({ cwd: scratch, prompt: 'Plain one' })
   assert.equal(bgArgs(), '--bg -- Plain one')
 })
 
 test('a new session with an effort Claude Code doesn’t have is refused before anything starts', async () => {
   settings.claudeAgents = true
-  const before = hub.listSessions().length
+  const before = hub.listChats().length
   const bad = await post('/api/chats', { workspacePath: scratch, prompt: 'Too much', depth: 'ultracode' })
   assert.equal(bad.status, 400)
   assert.equal(bad.json.refusal.cause, 'depth_unknown')
-  assert.equal(hub.listSessions().length, before)
+  assert.equal(hub.listChats().length, before)
 })
 
 test('createSharedSession: --effort among a shared terminal’s arguments, kept with the session', async () => {
@@ -1100,7 +1100,7 @@ test('createSharedSession: --effort among a shared terminal’s arguments, kept 
   const at = args!.indexOf('--effort')
   assert.ok(at > 0 && args![at + 1] === 'low', JSON.stringify(args))
   assert.ok(at < args!.indexOf('--'), 'before the prompt')
-  assert.equal(hub.getSession(id)?.depth, 'low')
+  assert.equal(hub.getChat(id)?.depth, 'low')
 })
 
 /** The arguments of session [id]'s shared terminal holder, once it has one. */
@@ -1125,21 +1125,21 @@ const effortArg = (args: string[] | null): string | null => {
 }
 
 test('createSharedSession resuming: the effort it last ran at again, not the default; none known, none; not on another provider', async () => {
-  const { editProvider, saveManaged } = await import('../src/store.ts')
+  const { editBackend: editProvider, storeManaged: saveManaged } = await import('../src/store.ts')
   // What the status line last said (or the phone set) wins over what it started with.
   saveManaged({ id: 'resume-effort-1', cwd: scratch, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'term', effort: 'low' })
-  hub.upsertSession('resume-effort-1', { workFolder: scratch, startedIn: 'this_app', condition: 'over', depth: 'max' })
+  hub.upsertChat('resume-effort-1', { workFolder: scratch, startedIn: 'this_app', condition: 'over', depth: 'max' })
   createSharedSession({ cwd: scratch, resume: 'resume-effort-1', prompt: 'Go on' })
   const a1 = await holderArgs('resume-effort-1')
   assert.equal(effortArg(a1), 'max', JSON.stringify(a1))
   assert.ok(a1!.indexOf('--effort') < a1!.indexOf('--'), 'before the prompt')
   // Only what it was started with: that one.
   saveManaged({ id: 'resume-effort-2', cwd: scratch, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'term', effort: 'medium' })
-  hub.upsertSession('resume-effort-2', { workFolder: scratch, startedIn: 'this_app', condition: 'over' })
+  hub.upsertChat('resume-effort-2', { workFolder: scratch, startedIn: 'this_app', condition: 'over' })
   createSharedSession({ cwd: scratch, resume: 'resume-effort-2', prompt: 'Go on' })
   assert.equal(effortArg(await holderArgs('resume-effort-2')), 'medium')
   // None known: nothing passed, Claude Code's own default.
-  hub.upsertSession('resume-effort-3', { workFolder: scratch, startedIn: 'tty', condition: 'over' })
+  hub.upsertChat('resume-effort-3', { workFolder: scratch, startedIn: 'tty', condition: 'over' })
   createSharedSession({ cwd: scratch, resume: 'resume-effort-3', prompt: 'Go on' })
   const a3 = await holderArgs('resume-effort-3')
   assert.ok(a3, 'its holder')
@@ -1147,7 +1147,7 @@ test('createSharedSession resuming: the effort it last ran at again, not the def
   // On another provider (the phone offers no effort there): none either.
   const other = editProvider({ name: 'Gateway test', kind: 'custom', baseUrl: 'https://llm.example' }).provider
   saveManaged({ id: 'resume-effort-4', cwd: scratch, providerId: other.id, model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
-  hub.upsertSession('resume-effort-4', { workFolder: scratch, startedIn: 'this_app', condition: 'over', backendRef: other.id, depth: 'high' })
+  hub.upsertChat('resume-effort-4', { workFolder: scratch, startedIn: 'this_app', condition: 'over', backendRef: other.id, depth: 'high' })
   createSharedSession({ cwd: scratch, resume: 'resume-effort-4', prompt: 'Go on' })
   const a4 = await holderArgs('resume-effort-4')
   assert.ok(a4, 'its holder')
@@ -1157,7 +1157,7 @@ test('createSharedSession resuming: the effort it last ran at again, not the def
 test('the effort route on a claude agents job: claude attach, then /effort typed into its box', async () => {
   settings.claudeAgents = true
   job('agents-effort-1', 'eff00000', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(termOf('agents-effort-1'), null)
   const r = await post('/api/chats/agents-effort-1/depth', { depth: 'max' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
@@ -1175,36 +1175,36 @@ test('the effort route on a claude agents job: claude attach, then /effort typed
 test('the effort route never types into a claude attach that shows another session', async () => {
   settings.claudeAgents = true
   job('agents-effort-2', 'effstuk0', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const r = await post('/api/chats/agents-effort-2/depth', { depth: 'high' })
   assert.equal(r.status, 409, JSON.stringify(r.json))
   assert.equal(r.json.refusal.cause, 'occupied')
   assert.equal(r.json.refusal.obstacle, 'tty_occupied')
   assert.deepEqual(typed('effstuk0'), [])
-  assert.equal(hub.getSession('agents-effort-2')?.depth ?? null, null)
+  assert.equal(hub.getChat('agents-effort-2')?.depth ?? null, null)
 })
 
 test('the status line’s effort is the session’s, unless the phone set one after it was written', () => {
   settings.claudeAgents = true
   job('agents-effort-3', 'eff00003', 'idle')
-  hub.pollRegistry()
+  hub.scanRegistry()
   hub.noteStatusEffort('agents-effort-3', 'high', Date.now())
-  assert.equal(hub.getSession('agents-effort-3')?.depth, 'high')
+  assert.equal(hub.getChat('agents-effort-3')?.depth, 'high')
   // Set from the phone just now: an older line doesn't take it back, a newer one has the last word.
-  hub.upsertSession('agents-effort-3', { depth: 'low' })
+  hub.upsertChat('agents-effort-3', { depth: 'low' })
   hub.noteEffortSet('agents-effort-3', 2000)
   hub.noteStatusEffort('agents-effort-3', 'high', 1000)
-  assert.equal(hub.getSession('agents-effort-3')?.depth, 'low')
+  assert.equal(hub.getChat('agents-effort-3')?.depth, 'low')
   hub.noteStatusEffort('agents-effort-3', 'medium', 3000)
-  assert.equal(hub.getSession('agents-effort-3')?.depth, 'medium')
+  assert.equal(hub.getChat('agents-effort-3')?.depth, 'medium')
   // Not an effort: nothing.
   hub.noteStatusEffort('agents-effort-3', { level: 'max' }, 4000)
-  assert.equal(hub.getSession('agents-effort-3')?.depth, 'medium')
+  assert.equal(hub.getChat('agents-effort-3')?.depth, 'medium')
 })
 
 // ── Model (docs/PROTOCOL.md, "A session's model") ────────────────────────
 
-const { useClaudeProbe, noteClaudeModels } = await import('../src/models.ts')
+const { swapClaudeProbe: useClaudeProbe, noteClaudeLlms: noteClaudeModels } = await import('../src/models.ts')
 // Claude Code's own list, as its initialize answer gives it (no Claude Code is started).
 useClaudeProbe(async () =>
   noteClaudeModels([
@@ -1216,7 +1216,7 @@ useClaudeProbe(async () =>
 test('the model route on a claude agents job with no terminal: claude attach, then /model typed into its box', async () => {
   settings.claudeAgents = true
   job('agents-model-1', 'effmod00', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   assert.equal(termOf('agents-model-1'), null)
   const r = await post('/api/chats/agents-model-1/llm', { llm: 'sonnet' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
@@ -1242,20 +1242,20 @@ test('the model route on a finished claude agents job attaches to it, never keep
 test('the model route never types into a claude attach that shows another session', async () => {
   settings.claudeAgents = true
   job('agents-model-3', 'effstuk1', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
-  const before = hub.getSession('agents-model-3')?.llm ?? null
+  hub.scanRegistry()
+  const before = hub.getChat('agents-model-3')?.llm ?? null
   const r = await post('/api/chats/agents-model-3/llm', { llm: 'sonnet' })
   assert.equal(r.status, 409, JSON.stringify(r.json))
   assert.equal(r.json.refusal.cause, 'occupied')
   assert.equal(r.json.refusal.obstacle, 'tty_occupied')
   assert.deepEqual(typed('effstuk1'), [])
-  assert.equal(hub.getSession('agents-model-3')?.llm ?? null, before, 'no model shown that wasn’t applied')
+  assert.equal(hub.getChat('agents-model-3')?.llm ?? null, before, 'no model shown that wasn’t applied')
 })
 
 test('the model route replaces a claude attach holder that drifted, typing only into the fresh one', async () => {
   settings.claudeAgents = true
   job('agents-model-4', 'effdrft0', 'idle', { name: 'Mine' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const first = await attachAgentsTerm('agents-model-4', scratch, 'effdrft0')
   assert.ok(first)
   scanTerms()
@@ -1291,7 +1291,7 @@ function del(path: string): Promise<{ status: number; json: any }> {
 /** The `{topic:"job.died"}` messages every phone hears from now on. */
 function deathFeed(): any[] {
   const feed: any[] = []
-  hub.addClient({ send: (s) => void (JSON.parse(s).topic === 'job.died' && feed.push(JSON.parse(s))) })
+  hub.joinClient({ send: (s) => void (JSON.parse(s).topic === 'job.died' && feed.push(JSON.parse(s))) })
   return feed
 }
 
@@ -1301,13 +1301,13 @@ test('a job that crashes mid-turn: one job.died with Claude Code’s reason, its
   const pid = job('agents-died-1', 'died0001', 'busy', { name: 'Crashy' })
   const list = [{ id: 'died0001', sessionId: 'agents-died-1', cwd: scratch, name: 'Crashy', state: 'working' }]
   hub.applyAgentList(list)
-  hub.pollRegistry()
-  assert.equal(hub.getSession('agents-died-1')?.condition, 'busy')
+  hub.scanRegistry()
+  assert.equal(hub.getChat('agents-died-1')?.condition, 'busy')
   // The process dies mid-turn: gone from the registry, and Claude Code marks the job failed.
   process.kill(pid, 'SIGKILL')
   await new Promise((ok) => setTimeout(ok, 100))
   rmSync(join(registry, `${pid}.json`), { force: true })
-  hub.pollRegistry()
+  hub.scanRegistry()
   jobEnded('died0001', 'failed', 'exit 1 — Error: ANTHROPIC_API_KEY=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 rejected')
   hub.applyAgentList([{ ...list[0]!, state: 'failed' }])
   assert.equal(feed.length, 1, JSON.stringify(feed))
@@ -1315,7 +1315,7 @@ test('a job that crashes mid-turn: one job.died with Claude Code’s reason, its
   assert.equal(feed[0].chore, 'died0001')
   assert.match(feed[0].cause, /^exit 1 — Error: /)
   assert.doesNotMatch(feed[0].cause, /sk-ant-api03/, 'secrets masked')
-  const s = hub.listSessions().find((x) => x.ref === 'agents-died-1')
+  const s = hub.listChats().find((x) => x.ref === 'agents-died-1')
   assert.equal(s?.condition, 'resting', 'on Home with the finished ones')
   assert.equal(s?.died?.cause, feed[0].cause)
   hub.applyAgentList([{ ...list[0]!, state: 'failed' }])
@@ -1323,7 +1323,7 @@ test('a job that crashes mid-turn: one job.died with Claude Code’s reason, its
   assert.equal(feed.length, 1, 'never twice for one death')
   // At work again (a prompt woke it): no longer died; dying once more is a new death.
   hub.applyAgentList([{ ...list[0]!, state: 'working' }])
-  assert.equal(hub.listSessions().find((x) => x.ref === 'agents-died-1')?.died, undefined)
+  assert.equal(hub.listChats().find((x) => x.ref === 'agents-died-1')?.died, undefined)
   jobEnded('died0001', 'failed', 'SIGKILL (137)')
   hub.applyAgentList([{ ...list[0]!, state: 'failed' }])
   assert.equal(feed.length, 2)
@@ -1349,7 +1349,7 @@ test('a job that finishes normally: no job.died, and its session has no died', (
   jobEnded('fine0001', 'done', 'Pushed the fix')
   hub.applyAgentList([{ ...j, state: 'done' }])
   assert.deepEqual(feed, [])
-  assert.equal(hub.listSessions().find((x) => x.ref === 'agents-fine-1')?.died, undefined)
+  assert.equal(hub.listChats().find((x) => x.ref === 'agents-fine-1')?.died, undefined)
 })
 
 test('the owner’s Stop and Delete from the phone: no job.died, whatever the job ends as', async () => {
@@ -1375,7 +1375,7 @@ test('the owner’s Stop and Delete from the phone: no job.died, whatever the jo
 // ── Off Home, back from History (docs/PROTOCOL.md, "Session menu", "History") ──────
 
 /** A transcript on disk for session [id], as Claude Code leaves it. */
-function transcript(id: string): void {
+function seedLog(id: string): void {
   const dir = join(process.env.CLAUDE_CONFIG_DIR!, 'projects', 'delete-tests')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, `${id}.jsonl`), JSON.stringify({ type: 'user', cwd: scratch, sessionId: id, timestamp: new Date().toISOString(), message: { role: 'user', content: 'hello' } }) + '\n')
@@ -1384,27 +1384,27 @@ function transcript(id: string): void {
 test('Remove: a finished session that is no job goes to History, its transcript left, and stays there through a restart’s look', async () => {
   const removed: string[] = []
   const heard: any[] = []
-  hub.addClient({ send: (s) => { const m = JSON.parse(s); if (m.topic === 'chat.gone') removed.push(m.ref); if (m.topic === 'chat.changed' && m.chat.ref === 'delete-plain-1') heard.push(m.chat) } })
-  for (const id of ['delete-plain-1', 'delete-kept-1']) transcript(id)
+  hub.joinClient({ send: (s) => { const m = JSON.parse(s); if (m.topic === 'chat.gone') removed.push(m.ref); if (m.topic === 'chat.changed' && m.chat.ref === 'delete-plain-1') heard.push(m.chat) } })
+  for (const id of ['delete-plain-1', 'delete-kept-1']) seedLog(id)
   hub.discover()
   // An SDK-less idle one at rest on Home: it leaves Home by this, not by already being ended.
-  hub.upsertSession('delete-plain-1', { condition: 'resting' })
+  hub.upsertChat('delete-plain-1', { condition: 'resting' })
   const r = await del('/api/chats/delete-plain-1')
   assert.equal(r.status, 200, JSON.stringify(r.json))
   assert.equal(r.json.success, true)
   assert.equal(r.json.chat.condition, 'over', 'the answer says where it is now')
-  assert.equal(hub.getSession('delete-plain-1')?.condition, 'over')
+  assert.equal(hub.getChat('delete-plain-1')?.condition, 'over')
   assert.ok(!removed.includes('delete-plain-1'), 'no client is told it has gone')
   assert.equal(heard.at(-1).condition, 'over', 'every client hears it ended')
   assert.ok(existsSync(join(process.env.CLAUDE_CONFIG_DIR!, 'projects', 'delete-tests', 'delete-plain-1.jsonl')), 'the transcript stays')
   hub.discover()
-  assert.equal(hub.getSession('delete-plain-1')?.condition, 'over', 'still in History after a restart’s look')
-  assert.ok(hub.getSession('delete-kept-1'), 'another one is untouched')
-  assert.ok(hub.listSessions().some((s) => s.ref === 'delete-plain-1'))
+  assert.equal(hub.getChat('delete-plain-1')?.condition, 'over', 'still in History after a restart’s look')
+  assert.ok(hub.getChat('delete-kept-1'), 'another one is untouched')
+  assert.ok(hub.listChats().some((s) => s.ref === 'delete-plain-1'))
   // Nothing late about it puts it back on Home.
-  hub.upsertSession('delete-plain-1', { condition: 'resting' })
-  hub.setState('delete-plain-1', 'busy', 'Thinking')
-  assert.equal(hub.getSession('delete-plain-1')?.condition, 'over')
+  hub.upsertChat('delete-plain-1', { condition: 'resting' })
+  hub.setCondition('delete-plain-1', 'busy', 'Thinking')
+  assert.equal(hub.getChat('delete-plain-1')?.condition, 'over')
   assert.equal((await del('/api/chats/delete-plain-1')).status, 200, 'asked again it stays put')
 })
 
@@ -1418,11 +1418,11 @@ test('Delete: an idle session with a shared terminal closes the terminal first',
     if (!tid) await new Promise((ok) => setTimeout(ok, 100))
   }
   assert.ok(tid, 'its holder runs')
-  hub.upsertSession(id, { condition: 'resting' })
+  hub.upsertChat(id, { condition: 'resting' })
   const r = await del(`/api/chats/${id}`)
   assert.equal(r.status, 200, JSON.stringify(r.json))
   assert.equal(termAlive(tid!, null), false, 'the terminal closed')
-  assert.equal(hub.getSession(id)?.condition, 'over')
+  assert.equal(hub.getChat(id)?.condition, 'over')
 })
 
 test('Delete: refused with the reason for a terminal Hypernova doesn’t hold that’s at work; nothing is forgotten', async () => {
@@ -1430,22 +1430,22 @@ test('Delete: refused with the reason for a terminal Hypernova doesn’t hold th
   procs.push(p)
   const entry = join(registry, `${p.pid}.json`)
   writeFileSync(entry, JSON.stringify({ pid: p.pid, sessionId: 'delete-open-1', cwd: scratch, kind: 'interactive', status: 'busy', startedAt: Date.now(), updatedAt: Date.now() }))
-  hub.pollRegistry()
+  hub.scanRegistry()
   const working = await del('/api/chats/delete-open-1')
   assert.equal(working.status, 409)
   assert.equal(working.json.refusal.cause, 'mid_round')
-  assert.ok(hub.getSession('delete-open-1'))
+  assert.ok(hub.getChat('delete-open-1'))
   // A Monitor running with its main agent at rest: at work too. A plain shell isn't.
   writeFileSync(entry, JSON.stringify({ pid: p.pid, sessionId: 'delete-open-1', cwd: scratch, kind: 'interactive', status: 'idle', startedAt: Date.now(), updatedAt: Date.now() }))
-  hub.pollRegistry()
-  hub.upsertSession('delete-open-1', { shellsRunning: 1, monitorsRunning: 1 })
+  hub.scanRegistry()
+  hub.upsertChat('delete-open-1', { shellsRunning: 1, monitorsRunning: 1 })
   assert.equal((await del('/api/chats/delete-open-1')).json.refusal.cause, 'mid_round')
-  assert.equal(hub.getSession('delete-open-1')?.condition, 'resting')
+  assert.equal(hub.getChat('delete-open-1')?.condition, 'resting')
   rmSync(entry)
   // Stop and Restart stay a job's own.
-  hub.upsertSession('delete-plain-2', { workFolder: scratch, startedIn: 'tty' })
+  hub.upsertChat('delete-plain-2', { workFolder: scratch, startedIn: 'tty' })
   assert.equal((await post('/api/chats/delete-plain-2/end', {})).json.refusal.cause, 'not_job_mode')
-  assert.ok(hub.getSession('delete-plain-2'))
+  assert.ok(hub.getChat('delete-plain-2'))
 })
 
 test('Remove: a terminal Hypernova doesn’t hold goes to History with its claude left running; a new prompt there brings it back', async () => {
@@ -1459,42 +1459,42 @@ test('Remove: a terminal Hypernova doesn’t hold goes to History with its claud
   const alive = () => { try { process.kill(p.pid!, 0); return p.exitCode === null && p.signalCode === null } catch { return false } }
   const res = { on() {}, writableEnded: false }
   reg('idle')
-  hub.pollRegistry()
-  assert.equal(hub.getSession(sid)?.condition, 'resting')
-  assert.equal(hub.view(hub.getSession(sid)!).removeLeavesOpen, true, 'the clients can tell this server leaves it open')
+  hub.scanRegistry()
+  assert.equal(hub.getChat(sid)?.condition, 'resting')
+  assert.equal(hub.view(hub.getChat(sid)!).removeLeavesOpen, true, 'the clients can tell this server leaves it open')
   const r = await del(`/api/chats/${sid}`)
   assert.equal(r.status, 200, JSON.stringify(r.json))
   assert.equal(r.json.chat.condition, 'over')
   assert.equal(r.json.chat.removeLeavesOpen, undefined)
   assert.ok(alive(), 'its claude runs on, untouched')
   // Still at its prompt there: the registry's looks, and a late hook, leave it in History.
-  hub.pollRegistry()
-  hub.pollRegistry()
-  assert.equal(hub.getSession(sid)?.condition, 'over')
-  await hooks.handleHook({ session_id: sid, cwd: scratch, hook_event_name: 'Stop' }, {} as never, res as never)
-  assert.equal(hub.getSession(sid)?.condition, 'over')
-  hub.upsertSession(sid, { latestWords: 'late words' })
-  assert.equal(hub.getSession(sid)?.condition, 'over')
+  hub.scanRegistry()
+  hub.scanRegistry()
+  assert.equal(hub.getChat(sid)?.condition, 'over')
+  await hooks.onHookCall({ session_id: sid, cwd: scratch, hook_event_name: 'Stop' }, {} as never, res as never)
+  assert.equal(hub.getChat(sid)?.condition, 'over')
+  hub.upsertChat(sid, { latestWords: 'late words' })
+  assert.equal(hub.getChat(sid)?.condition, 'over')
   // A new prompt typed into that terminal: back on Home, and its claude still the same one.
-  await hooks.handleHook({ session_id: sid, cwd: scratch, hook_event_name: 'UserPromptSubmit', prompt: 'carry on' }, {} as never, res as never)
-  assert.equal(hub.getSession(sid)?.condition, 'busy')
+  await hooks.onHookCall({ session_id: sid, cwd: scratch, hook_event_name: 'UserPromptSubmit', prompt: 'carry on' }, {} as never, res as never)
+  assert.equal(hub.getChat(sid)?.condition, 'busy')
   reg('busy')
-  hub.pollRegistry()
-  assert.equal(hub.getSession(sid)?.condition, 'busy')
+  hub.scanRegistry()
+  assert.equal(hub.getChat(sid)?.condition, 'busy')
   assert.ok(alive())
   // Removed again at rest; this time the registry is first to see it at work (a task's own turn, say).
   reg('idle')
-  hub.pollRegistry()
-  assert.equal(hub.getSession(sid)?.condition, 'resting')
+  hub.scanRegistry()
+  assert.equal(hub.getChat(sid)?.condition, 'resting')
   assert.equal((await del(`/api/chats/${sid}`)).status, 200)
-  hub.pollRegistry()
-  assert.equal(hub.getSession(sid)?.condition, 'over')
+  hub.scanRegistry()
+  assert.equal(hub.getChat(sid)?.condition, 'over')
   reg('busy')
-  hub.pollRegistry()
-  assert.equal(hub.getSession(sid)?.condition, 'busy', 'at work again: back on Home')
+  hub.scanRegistry()
+  assert.equal(hub.getChat(sid)?.condition, 'busy', 'at work again: back on Home')
   reg('idle')
-  hub.pollRegistry()
-  assert.equal(hub.getSession(sid)?.condition, 'resting')
+  hub.scanRegistry()
+  assert.equal(hub.getChat(sid)?.condition, 'resting')
   // A daemon restart in between keeps it off Home (the line is in deleted-sessions.json, with its claude's pid).
   assert.equal((await del(`/api/chats/${sid}`)).status, 200)
   const kept = JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8'))[sid]
@@ -1506,97 +1506,97 @@ test('Remove: a terminal Hypernova doesn’t hold goes to History with its claud
 
 test('Remove: what its stopped claude says on the way out doesn’t bring it back; `claude --resume` does', async () => {
   const sid = 'delete-resume-1'
-  hub.upsertSession(sid, { workFolder: scratch, startedIn: 'tty', condition: 'over' })
+  hub.upsertChat(sid, { workFolder: scratch, startedIn: 'tty', condition: 'over' })
   assert.equal((await del(`/api/chats/${sid}`)).status, 200)
-  hub.upsertSession(sid, { workFolder: scratch })
-  assert.equal(hub.getSession(sid)?.condition, 'over', 'a late word about it leaves it in History')
+  hub.upsertChat(sid, { workFolder: scratch })
+  assert.equal(hub.getChat(sid)?.condition, 'over', 'a late word about it leaves it in History')
   const p = spawn('sleep', ['30'], { stdio: 'ignore' })
   procs.push(p)
   const entry = join(registry, `${p.pid}.json`)
   // A claude started before the delete: on its way out.
   writeFileSync(entry, JSON.stringify({ pid: p.pid, sessionId: sid, cwd: scratch, kind: 'interactive', status: 'idle', startedAt: Date.now() - 60_000, updatedAt: Date.now() }))
-  hub.pollRegistry()
-  assert.equal(hub.getSession(sid)?.condition, 'over')
+  hub.scanRegistry()
+  assert.equal(hub.getChat(sid)?.condition, 'over')
   // Started since: resumed by hand, an ordinary session again.
   writeFileSync(entry, JSON.stringify({ pid: p.pid, sessionId: sid, cwd: scratch, kind: 'interactive', status: 'idle', startedAt: Date.now() + 1000, updatedAt: Date.now() }))
-  hub.pollRegistry()
-  assert.equal(hub.getSession(sid)?.condition, 'resting')
+  hub.scanRegistry()
+  assert.equal(hub.getChat(sid)?.condition, 'resting')
   rmSync(entry)
 })
 
 test('Remove: a job goes with claude rm to History, and a list read before the rm doesn’t put it back on Home', async () => {
   settings.claudeAgents = true
-  transcript('delete-job-1')
+  seedLog('delete-job-1')
   const job = { id: 'dele0001', sessionId: 'delete-job-1', cwd: scratch, state: 'done', startedAt: Date.now() - 60_000 }
   hub.applyAgentList([job])
-  assert.equal(hub.getSession('delete-job-1')?.condition, 'resting', 'a finished job is on Home')
+  assert.equal(hub.getChat('delete-job-1')?.condition, 'resting', 'a finished job is on Home')
   const from = verbsSince(0).length
   const r = await del('/api/chats/delete-job-1')
   assert.equal(r.status, 200, JSON.stringify(r.json))
   assert.deepEqual(verbsSince(from), ['rm dele0001'])
-  assert.equal(hub.getSession('delete-job-1')?.condition, 'over')
-  assert.equal(hub.view(hub.getSession('delete-job-1')!).runsAsJob, undefined)
+  assert.equal(hub.getChat('delete-job-1')?.condition, 'over')
+  assert.equal(hub.view(hub.getChat('delete-job-1')!).runsAsJob, undefined)
   hub.applyAgentList([job])
-  assert.equal(hub.getSession('delete-job-1')?.condition, 'over', 'that list was read before the rm')
+  assert.equal(hub.getChat('delete-job-1')?.condition, 'over', 'that list was read before the rm')
   hub.discover()
-  assert.equal(hub.getSession('delete-job-1')?.condition, 'over')
+  assert.equal(hub.getChat('delete-job-1')?.condition, 'over')
   // Started since (`claude --resume <id> --bg`, /resume in the agent view): on Home again.
   hub.applyAgentList([{ ...job, state: 'working', startedAt: Date.now() + 1000 }])
-  assert.equal(hub.getSession('delete-job-1')?.condition, 'launching')
+  assert.equal(hub.getChat('delete-job-1')?.condition, 'launching')
   hub.applyAgentList([])
-  assert.equal(hub.getSession('delete-job-1')?.condition, 'over', 'a `claude rm` in a terminal: to History too')
+  assert.equal(hub.getChat('delete-job-1')?.condition, 'over', 'a `claude rm` in a terminal: to History too')
 })
 
 test('Home mirrors `claude agents`: every job it lists, a stopped one included, even one whose SessionEnd came before its process went', async () => {
   settings.claudeAgents = true
-  transcript('mirror-job-1')
+  seedLog('mirror-job-1')
   const p = spawn('sleep', ['30'], { stdio: 'ignore' })
   procs.push(p)
   const entry = join(registry, `${p.pid}.json`)
   writeFileSync(entry, JSON.stringify({ pid: p.pid, sessionId: 'mirror-job-1', cwd: scratch, kind: 'bg', jobId: 'mirr0001', status: 'idle', startedAt: Date.now(), updatedAt: Date.now() }))
   const job = { id: 'mirr0001', sessionId: 'mirror-job-1', cwd: scratch, state: 'working', startedAt: Date.now() }
   hub.applyAgentList([job])
-  hub.pollRegistry()
-  assert.equal(hub.getSession('mirror-job-1')?.condition, 'resting')
+  hub.scanRegistry()
+  assert.equal(hub.getChat('mirror-job-1')?.condition, 'resting')
   // `claude stop`: its SessionEnd hook, then its process and registry entry go.
-  hub.setState('mirror-job-1', 'over')
+  hub.setCondition('mirror-job-1', 'over')
   rmSync(entry)
   await new Promise<void>((ok) => { p.once('exit', () => ok()); p.kill() })
-  hub.pollRegistry()
+  hub.scanRegistry()
   hub.applyAgentList([{ ...job, state: 'stopped' }])
-  assert.equal(hub.getSession('mirror-job-1')?.condition, 'resting', 'still listed, so still on Home')
+  assert.equal(hub.getChat('mirror-job-1')?.condition, 'resting', 'still listed, so still on Home')
   hub.applyAgentList([])
 })
 
 test('Home mirrors `claude agents`: a job resumed with no prompt waits on nothing; a shell job that leaves the list leaves no History row', async () => {
   settings.claudeAgents = true
-  transcript('mirror-job-2')
+  seedLog('mirror-job-2')
   const jobDir = join(process.env.CLAUDE_CONFIG_DIR!, 'jobs', 'mirr0002')
   mkdirSync(jobDir, { recursive: true })
   writeFileSync(join(jobDir, 'state.json'), JSON.stringify({ state: 'working', tempo: 'blocked', needs: 'send a prompt to start' }))
   hub.applyAgentList([{ id: 'mirr0002', sessionId: 'mirror-job-2', cwd: scratch, state: 'blocked', startedAt: Date.now() }])
-  assert.equal(hub.getSession('mirror-job-2')?.condition, 'resting')
-  assert.equal(hub.getSession('mirror-job-2')?.inquiry ?? null, null)
+  assert.equal(hub.getChat('mirror-job-2')?.condition, 'resting')
+  assert.equal(hub.getChat('mirror-job-2')?.inquiry ?? null, null)
   hub.applyAgentList([])
   // `claude --bg --exec`: a row with no conversation behind it, which Claude Code drops by itself.
   hub.applyAgentList([{ id: 'mirr0003', sessionId: 'mirror-shell-1', cwd: scratch, state: 'done', startedAt: Date.now() }])
-  assert.equal(hub.getSession('mirror-shell-1')?.condition, 'resting')
+  assert.equal(hub.getChat('mirror-shell-1')?.condition, 'resting')
   hub.applyAgentList([])
-  assert.equal(hub.getSession('mirror-shell-1'), undefined)
-  assert.equal(hub.getSession('mirror-job-2')?.condition, 'over')
+  assert.equal(hub.getChat('mirror-shell-1'), undefined)
+  assert.equal(hub.getChat('mirror-job-2')?.condition, 'over')
 })
 
 test('Resume from History: a removed session that ran as a job goes on as a job under its own id with no prompt, its line gone from the file', async () => {
   settings.claudeAgents = true
-  hooks.installIntegration()
+  hooks.setupIntegration()
   const sid = 'feedbeef-0000-4000-8000-000000000001'
   // Since 2026-11-16 ("Resume from History, idle") only one Claude Code stamped as a job's comes back as a job.
   transcriptOf(sid, jobLine(sid))
   hub.discover()
-  hub.upsertSession(sid, { condition: 'resting', heading: 'A conversation' })
+  hub.upsertChat(sid, { condition: 'resting', heading: 'A conversation' })
   assert.equal((await del(`/api/chats/${sid}`)).status, 200)
   assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8')), sid))
-  assert.equal(hub.getSession(sid)?.condition, 'over')
+  assert.equal(hub.getChat(sid)?.condition, 'over')
   const r = await post(`/api/chats/${sid}/pick-up`, {})
   assert.equal(r.status, 200, JSON.stringify(r.json))
   assert.equal(r.json.chat.ref, sid)
@@ -1610,17 +1610,17 @@ test('Resume from History: a removed session that ran as a job goes on as a job 
   assert.ok(!Object.hasOwn(JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8')), sid))
   // The list hasn't caught up yet: the job isn't taken for gone.
   hub.applyAgentList([])
-  assert.notEqual(hub.getSession(sid)?.condition, 'over')
-  hooks.uninstallIntegration()
+  assert.notEqual(hub.getChat(sid)?.condition, 'over')
+  hooks.removeIntegration()
 })
 
 test('Resume from History: a removed session that never ran as a job comes back in a shared terminal, in its mode, with the setting on', async () => {
   settings.claudeAgents = true
-  hooks.installIntegration()
+  hooks.setupIntegration()
   const sid = randomUUID()
   transcriptOf(sid, plainLine(sid))
   hub.discover()
-  hub.upsertSession(sid, { condition: 'resting', heading: 'A plain one', askMode: 'plan' })
+  hub.upsertChat(sid, { condition: 'resting', heading: 'A plain one', askMode: 'plan' })
   assert.equal((await del(`/api/chats/${sid}`)).status, 200)
   rmSync(join(fakeDir(), 'bg-args'), { force: true })
   const r = await post(`/api/chats/${sid}/pick-up`, {})
@@ -1632,21 +1632,21 @@ test('Resume from History: a removed session that never ran as a job comes back 
   assert.ok(args.includes('--resume') && args.includes(sid), args.join(' '))
   assert.equal(args[args.indexOf('--permission-mode') + 1], 'plan', args.join(' '))
   assert.ok(!args.includes('--'), 'no prompt')
-  hooks.uninstallIntegration()
+  hooks.removeIntegration()
   const tid = await new Promise<string | null>((ok) => { scanTerms(); ok(termOf(sid)) })
   if (tid) await endTermAndWait(tid)
 })
 
 test('Resume from History: refused while its folder is gone, and it stays in History; a session that went on elsewhere or runs just answers', async () => {
-  transcript('delete-gone-1')
-  hub.upsertSession('delete-gone-1', { workFolder: join(scratch, 'worktree-gone'), condition: 'over' })
+  seedLog('delete-gone-1')
+  hub.upsertChat('delete-gone-1', { workFolder: join(scratch, 'worktree-gone'), condition: 'over' })
   assert.equal((await del('/api/chats/delete-gone-1')).status, 200)
   const gone = await post('/api/chats/delete-gone-1/pick-up', {})
   assert.equal(gone.status, 409)
   assert.equal(gone.json.refusal.cause, 'folder_gone')
-  assert.equal(hub.getSession('delete-gone-1')?.condition, 'over')
+  assert.equal(hub.getChat('delete-gone-1')?.condition, 'over')
   assert.equal((await post('/api/chats/no-such-one/pick-up', {})).json.refusal.cause, 'chat_missing')
-  hub.upsertSession('delete-live-1', { workFolder: scratch, condition: 'resting' })
+  hub.upsertChat('delete-live-1', { workFolder: scratch, condition: 'resting' })
   const live = await post('/api/chats/delete-live-1/pick-up', {})
   assert.equal(live.status, 200)
   assert.equal(live.json.chat.condition, 'resting')
@@ -1654,28 +1654,28 @@ test('Resume from History: refused while its folder is gone, and it stays in His
 
 test('Opening one from History starts nothing; writing in it is what resumes it, and says so when its folder has gone', async () => {
   settings.claudeAgents = false
-  hooks.installIntegration()
+  hooks.setupIntegration()
   const sid = randomUUID()
-  transcript(sid)
+  seedLog(sid)
   hub.discover()
   assert.equal((await del(`/api/chats/${sid}`)).status, 200)
   const events = await get(`/api/chats/${sid}/posts?most=50`)
   assert.equal(events.status, 200)
-  assert.equal(hub.getSession(sid)?.condition, 'over', 'still in History')
+  assert.equal(hub.getChat(sid)?.condition, 'over', 'still in History')
   scanTerms()
   assert.equal(termOf(sid), null, 'no terminal')
   assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8')), sid), 'still removed')
   // Its folder gone: refused as it's written, in the words the route has, and still removed.
   const gone = randomUUID()
-  transcript(gone)
+  seedLog(gone)
   hub.discover()
-  hub.upsertSession(gone, { workFolder: join(scratch, 'worktree-gone-2'), condition: 'over' })
+  hub.upsertChat(gone, { workFolder: join(scratch, 'worktree-gone-2'), condition: 'over' })
   assert.equal((await del(`/api/chats/${gone}`)).status, 200)
   const refused = await post(`/api/chats/${gone}/say`, { content: 'carry on' })
   assert.equal(refused.status, 409)
   assert.equal(refused.json.refusal.cause, 'folder_gone')
   assert.match(refused.json.refusal.sentence, /worktree-gone-2/)
-  assert.equal(hub.getSession(gone)?.condition, 'over')
+  assert.equal(hub.getChat(gone)?.condition, 'over')
   assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8')), gone))
   // Written to: it runs again under its own id, off the removed list.
   const r = await post(`/api/chats/${sid}/say`, { content: 'carry on' })
@@ -1686,7 +1686,7 @@ test('Opening one from History starts nothing; writing in it is what resumes it,
   const { args } = await restartHolderArgs(sid)
   assert.ok(args.includes('--resume') && args.includes(sid), args.join(' '))
   settings.claudeAgents = true
-  hooks.uninstallIntegration()
+  hooks.removeIntegration()
   scanTerms()
   const tid = termOf(sid)
   if (tid) await endTermAndWait(tid)
@@ -1694,9 +1694,9 @@ test('Opening one from History starts nothing; writing in it is what resumes it,
 
 test('Resume from History: not a job on another provider, nor with the setting off: a shared terminal on the same id, off the removed list too', async () => {
   settings.claudeAgents = false
-  hooks.installIntegration()
+  hooks.setupIntegration()
   const sid = randomUUID()
-  transcript(sid)
+  seedLog(sid)
   hub.discover()
   assert.equal((await del(`/api/chats/${sid}`)).status, 200)
   const r = await post(`/api/chats/${sid}/pick-up`, {})
@@ -1705,7 +1705,7 @@ test('Resume from History: not a job on another provider, nor with the setting o
   const { args } = await restartHolderArgs(sid)
   assert.ok(args.includes('--resume') && args.includes(sid), args.join(' '))
   settings.claudeAgents = true
-  hooks.uninstallIntegration()
+  hooks.removeIntegration()
   const tid = await new Promise<string | null>((ok) => { scanTerms(); ok(termOf(sid)) })
   if (tid) await endTermAndWait(tid)
 })
@@ -1737,9 +1737,9 @@ const bgArgs = () => (existsSync(join(fakeDir(), 'bg-args')) ? readFileSync(join
 async function removedSession(id: string, ...lines: string[]): Promise<void> {
   transcriptOf(id, ...lines)
   hub.discover()
-  hub.upsertSession(id, { condition: 'resting', heading: 'A conversation' })
+  hub.upsertChat(id, { condition: 'resting', heading: 'A conversation' })
   assert.equal((await del(`/api/chats/${id}`)).status, 200)
-  assert.equal(hub.getSession(id)?.condition, 'over')
+  assert.equal(hub.getChat(id)?.condition, 'over')
   assert.ok(Object.hasOwn(removedLines(), id))
 }
 async function endHolderOf(id: string): Promise<void> {
@@ -1764,7 +1764,7 @@ test('ranAsJob: Claude Code’s stamp on a message, anywhere in the file; never 
 
 test('Writing in an ended session that was a job: a job again under its own id, as …/resume starts one, the words through claude attach, its line gone from the file', async () => {
   settings.claudeAgents = true
-  hooks.installIntegration()
+  hooks.setupIntegration()
   const sid = randomUUID()
   await removedSession(sid, jobLine(sid))
   assert.equal(hub.agentJobOf(sid), null, '`claude rm` took its job id')
@@ -1789,15 +1789,15 @@ test('Writing in an ended session that was a job: a job again under its own id, 
   assert.equal(bgArgs(), null)
   assert.match(readFileSync(join(fakeDir(), 'typed-effa0001'), 'utf8'), /and more/)
   await endHolderOf(sid)
-  hooks.uninstallIntegration()
+  hooks.removeIntegration()
 })
 
 test('Writing in an ended session that was a job: its own mode and effort again, and a copy when Claude Code says it runs somewhere already', async () => {
   settings.claudeAgents = true
-  hooks.installIntegration()
+  hooks.setupIntegration()
   const sid = randomUUID()
   await removedSession(sid, jobLine(sid))
-  hub.upsertSession(sid, { askMode: 'plan', depth: 'high' })
+  hub.upsertChat(sid, { askMode: 'plan', depth: 'high' })
   const copy = randomUUID()
   nextBg('effa0002', copy)
   const r = await post(`/api/chats/${sid}/say`, { content: 'carry on' })
@@ -1808,14 +1808,14 @@ test('Writing in an ended session that was a job: its own mode and effort again,
   assert.match(args, /--permission-mode plan/)
   assert.match(args, /--effort high/)
   assert.equal(readFileSync(join(fakeDir(), 'typed-effa0002'), 'utf8').trim(), 'carry on')
-  assert.equal(hub.getSession(sid)?.condition, 'over')
+  assert.equal(hub.getChat(sid)?.condition, 'over')
   await endHolderOf(copy)
-  hooks.uninstallIntegration()
+  hooks.removeIntegration()
 })
 
 test('Writing in an ended session that was no job: a shared terminal as ever, though the words mention the stamp; a job with the setting off too', async () => {
   settings.claudeAgents = true
-  hooks.installIntegration()
+  hooks.setupIntegration()
   const plain = randomUUID()
   await removedSession(plain, plainLine(plain, 'what is "sessionKind":"bg" for?'))
   nextBg('effa0003', plain)
@@ -1839,13 +1839,13 @@ test('Writing in an ended session that was no job: a shared terminal as ever, th
   assert.ok(!Object.hasOwn(removedLines(), off))
   settings.claudeAgents = true
   await endHolderOf(off)
-  hooks.uninstallIntegration()
+  hooks.removeIntegration()
 })
 
 test('Writing in an ended job: not as a job on another provider or with a switch’s context; a held prompt never resumes', async () => {
   settings.claudeAgents = true
-  hooks.installIntegration()
-  const { saveManaged } = await import('../src/store.ts')
+  hooks.setupIntegration()
+  const { storeManaged: saveManaged } = await import('../src/store.ts')
   const other = randomUUID()
   await removedSession(other, jobLine(other))
   saveManaged({ id: other, cwd: scratch, providerId: 'some-provider', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
@@ -1858,23 +1858,23 @@ test('Writing in an ended job: not as a job on another provider or with a switch
   nextBg('effa0006', held)
   await assert.rejects(promptSession(held, 'carry on', { typeOnly: true }), (e: any) => e.code === 'tty_missing')
   assert.equal(bgArgs(), null, 'no job for a held prompt')
-  assert.equal(hub.getSession(held)?.condition, 'over')
-  hooks.uninstallIntegration()
+  assert.equal(hub.getChat(held)?.condition, 'over')
+  hooks.removeIntegration()
 })
 
 test('Writing in an ended job whose folder has gone: folder_gone, no job started, still removed; a job that won’t start or open says so, and a second try doesn’t start another', async () => {
   settings.claudeAgents = true
-  hooks.installIntegration()
+  hooks.setupIntegration()
   const gone = randomUUID()
   await removedSession(gone, jobLine(gone))
-  hub.upsertSession(gone, { workFolder: join(scratch, 'worktree-gone-3') })
+  hub.upsertChat(gone, { workFolder: join(scratch, 'worktree-gone-3') })
   nextBg('effa0007', gone)
   const refused = await post(`/api/chats/${gone}/say`, { content: 'carry on' })
   assert.equal(refused.status, 409)
   assert.equal(refused.json.refusal.cause, 'folder_gone')
   assert.match(refused.json.refusal.sentence, /worktree-gone-3/)
   assert.equal(bgArgs(), null)
-  assert.equal(hub.getSession(gone)?.condition, 'over')
+  assert.equal(hub.getChat(gone)?.condition, 'over')
   assert.ok(Object.hasOwn(removedLines(), gone))
   // `claude --bg` refuses: a refusal the phone shows, the words back in its box, and it's still in History.
   const refuses = randomUUID()
@@ -1884,7 +1884,7 @@ test('Writing in an ended job whose folder has gone: folder_gone, no job started
   rmSync(join(fakeDir(), 'bg-refuses'))
   assert.equal(no.status, 409)
   assert.match(no.json.refusal.sentence, /didn’t start the session/)
-  assert.equal(hub.getSession(refuses)?.condition, 'over')
+  assert.equal(hub.getChat(refuses)?.condition, 'over')
   // It started, and `claude attach` won't open: a refusal too, and it's a job now, so no second one.
   const shut = randomUUID()
   await removedSession(shut, jobLine(shut))
@@ -1897,7 +1897,7 @@ test('Writing in an ended job whose folder has gone: folder_gone, no job started
   assert.equal((await post(`/api/chats/${shut}/say`, { content: 'carry on' })).json.refusal.cause, 'tty_occupied')
   assert.equal(bgArgs(), null)
   rmSync(join(fakeDir(), 'bg-as'))
-  hooks.uninstallIntegration()
+  hooks.removeIntegration()
 })
 
 test('History reaches what /resume would offer: older than the start’s look, from any project, removed ones whatever /resume makes of them; never a rewind’s, nor -p runs; search finds them', async () => {
@@ -1918,18 +1918,18 @@ test('History reaches what /resume would offer: older than the start’s look, f
   setDeleted('older-removed-1', null)
   setReplaced('older-rewound-1', 'older-plain-1', null)
   const resynced: number[] = []
-  const stop = hub.addClient({ send: () => {}, resync: () => resynced.push(hub.listSessions().length) })
+  const stop = hub.joinClient({ send: () => {}, resync: () => resynced.push(hub.listChats().length) })
   const heard: string[] = []
-  const stop2 = hub.addClient({ send: (s) => { const m = JSON.parse(s); if (m.topic === 'chat.changed') heard.push(m.chat.ref) } })
+  const stop2 = hub.joinClient({ send: (s) => { const m = JSON.parse(s); if (m.topic === 'chat.changed') heard.push(m.chat.ref) } })
   hub.discover()
-  assert.equal(hub.getSession('older-plain-1'), undefined, 'not in the start’s look: 200 days old')
+  assert.equal(hub.getChat('older-plain-1'), undefined, 'not in the start’s look: 200 days old')
   assert.ok((await hub.discoverOlder()) >= 2)
-  assert.equal(hub.getSession('older-plain-1')?.condition, 'over')
-  assert.equal(hub.getSession('older-plain-1')?.heading, 'needleword from older-plain-1')
-  assert.equal(hub.getSession('older-removed-1')?.condition, 'over', 'removed: always in History')
-  assert.equal(hub.getSession('older-print-1'), undefined, '/resume doesn’t offer a -p run')
-  assert.equal(hub.getSession('older-side-1'), undefined, 'nor an agent’s transcript')
-  assert.equal(hub.getSession('older-rewound-1'), undefined, 'a rewind’s stays hidden')
+  assert.equal(hub.getChat('older-plain-1')?.condition, 'over')
+  assert.equal(hub.getChat('older-plain-1')?.heading, 'needleword from older-plain-1')
+  assert.equal(hub.getChat('older-removed-1')?.condition, 'over', 'removed: always in History')
+  assert.equal(hub.getChat('older-print-1'), undefined, '/resume doesn’t offer a -p run')
+  assert.equal(hub.getChat('older-side-1'), undefined, 'nor an agent’s transcript')
+  assert.equal(hub.getChat('older-rewound-1'), undefined, 'a rewind’s stays hidden')
   assert.equal(resynced.length, 1, 'one snapshot for the lot')
   assert.ok(!heard.includes('older-plain-1'), 'no message for each')
   assert.equal(await hub.discoverOlder(), 0, 'read once')
@@ -1971,15 +1971,15 @@ test('Restart: a shared terminal closes and the same conversation resumes in a n
   const transcriptFile = join(process.env.CLAUDE_CONFIG_DIR!, 'projects', 'restart-tests', `${id}.jsonl`)
   mkdirSync(join(process.env.CLAUDE_CONFIG_DIR!, 'projects', 'restart-tests'), { recursive: true })
   writeFileSync(transcriptFile, JSON.stringify({ type: 'user', cwd: scratch, sessionId: id, timestamp: new Date().toISOString(), message: { role: 'user', content: 'Quick one' } }) + '\n')
-  hub.upsertSession(id, { condition: 'resting', transcriptPath: transcriptFile, askMode: 'plan' })
-  const before = hub.listSessions().length
+  hub.upsertChat(id, { condition: 'resting', transcriptPath: transcriptFile, askMode: 'plan' })
+  const before = hub.listChats().length
   const removed: string[] = []
-  hub.addClient({ send: (s) => { const m = JSON.parse(s); if (m.topic === 'chat.gone') removed.push(m.ref) } })
+  hub.joinClient({ send: (s) => { const m = JSON.parse(s); if (m.topic === 'chat.gone') removed.push(m.ref) } })
   const r = await post(`/api/chats/${id}/reboot`, {})
   assert.equal(r.status, 200, JSON.stringify(r.json))
   assert.equal(r.json.chat.ref, id, 'the same id')
   assert.equal(r.json.chat.condition, 'launching')
-  assert.equal(hub.listSessions().length, before, 'one card')
+  assert.equal(hub.listChats().length, before, 'one card')
   assert.deepEqual(removed, [])
   assert.equal(termAlive(first.term, null), false, 'the old terminal closed')
   assert.ok(existsSync(transcriptFile), 'the conversation stays')
@@ -1993,12 +1993,12 @@ test('Restart: a shared terminal closes and the same conversation resumes in a n
   assert.equal(a[a.indexOf('--model') + 1], 'sonnet')
   assert.equal(a[a.indexOf('--effort') + 1], 'low')
   // The old claude's last word isn't the session ending.
-  assert.equal(hub.isRestarting(id), true)
+  assert.equal(hub.comingBack(id), true)
   // One at a time: a second would close the terminal this one just opened.
   const again = await post(`/api/chats/${id}/reboot`, {})
   assert.equal(again.status, 409)
   assert.equal(again.json.refusal.cause, 'occupied')
-  hub.clearRestarting(id)
+  hub.unflagRestart(id)
 })
 
 test('Restart: at work it still goes (the phone asked), never a bypass; a job is claude respawn; what can’t says why', async () => {
@@ -2009,16 +2009,16 @@ test('Restart: at work it still goes (the phone asked), never a bypass; a job is
     scanTerms()
     await new Promise((ok) => setTimeout(ok, 50))
   }
-  hub.upsertSession(id, { condition: 'busy', askMode: 'bypassPermissions' })
+  hub.upsertChat(id, { condition: 'busy', askMode: 'bypassPermissions' })
   const r = await post(`/api/chats/${id}/reboot`, {})
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const second = await restartHolderArgs(id, first.term)
   assert.ok(!second.args.includes('bypassPermissions'), JSON.stringify(second.args))
-  hub.clearRestarting(id)
+  hub.unflagRestart(id)
   // A job: the same route as respawn.
   settings.claudeAgents = true
   job('restart-job-1', 'rest0001', 'idle', { version: '2.1.312' })
-  hub.pollRegistry()
+  hub.scanRegistry()
   const from = verbsSince(0).length
   const j = await post('/api/chats/restart-job-1/reboot', {})
   assert.equal(j.status, 200, JSON.stringify(j.json))
@@ -2028,14 +2028,14 @@ test('Restart: at work it still goes (the phone asked), never a bypass; a job is
   procs.push(p)
   const entry = join(registry, `${p.pid}.json`)
   writeFileSync(entry, JSON.stringify({ pid: p.pid, sessionId: 'restart-open-1', cwd: scratch, kind: 'interactive', status: 'idle', startedAt: Date.now(), updatedAt: Date.now() }))
-  hub.pollRegistry()
+  hub.scanRegistry()
   const open = await post('/api/chats/restart-open-1/reboot', {})
   assert.equal(open.status, 409)
   assert.equal(open.json.refusal.cause, 'tty_showing')
-  assert.ok(hub.getSession('restart-open-1'), 'nothing forgotten')
+  assert.ok(hub.getChat('restart-open-1'), 'nothing forgotten')
   rmSync(entry)
   // Nothing running.
-  hub.upsertSession('restart-ended-1', { workFolder: scratch, startedIn: 'tty', condition: 'over' })
+  hub.upsertChat('restart-ended-1', { workFolder: scratch, startedIn: 'tty', condition: 'over' })
   const ended = await post('/api/chats/restart-ended-1/reboot', {})
   assert.equal(ended.status, 409)
   assert.equal(ended.json.refusal.cause, 'not_open')

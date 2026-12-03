@@ -12,7 +12,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isTable, own, parseTable } from './agent-settings.ts'
-import { backupDir, jsonEditPath, pruneBackups, readCurrent, sha256, textOf, writeAtomic, writeBackup, type Agent } from './agent-settings-edit.ts'
+import { backupDir, jsonEditPath, pruneBackups, readCurrent, contentHash, textOf, writeAtomic, writeBackup, type EngineKind } from './agent-settings-edit.ts'
 import { McpRefused, serial } from './mcp-edit.ts'
 import { withAppServer } from './mcp-codex.ts'
 import { MASK, maskText, maskUrl, secretName } from './mcp-view.ts'
@@ -77,9 +77,9 @@ const GUARDED_SHAPES: readonly RegExp[] = [
   /^HYPERNOVA_/,
 ]
 
-export type Guard = 'refused' | 'guarded' | 'plain'
+export type Protection = 'refused' | 'guarded' | 'plain'
 /** Which it is. Claude Code reads names in capitals, so that's how they're compared. */
-export function guardOf(name: string): Guard {
+export function guardOf(name: string): Protection {
   const n = name.toUpperCase()
   if (REFUSED_NAMES.has(n) || REFUSED_SHAPE.test(n)) return 'refused'
   if (RUN_NAMES.has(n) || DATA_NAMES.has(n) || GUARDED_SHAPES.some((r) => r.test(n))) return 'guarded'
@@ -88,14 +88,14 @@ export function guardOf(name: string): Guard {
 
 // ── What a value is ──────────────────────────────────────────────────────
 
-const FLAGS: readonly (readonly [string, string])[] = [['1', '0'], ['true', 'false'], ['True', 'False'], ['TRUE', 'FALSE'], ['yes', 'no'], ['Yes', 'No'], ['YES', 'NO'], ['on', 'off'], ['On', 'Off'], ['ON', 'OFF']]
+const TRUTHY_PAIRS: readonly (readonly [string, string])[] = [['1', '0'], ['true', 'false'], ['True', 'False'], ['TRUE', 'FALSE'], ['yes', 'no'], ['Yes', 'No'], ['YES', 'NO'], ['on', 'off'], ['On', 'Off'], ['ON', 'OFF']]
 type Stored = string | number | boolean
 
 /** A flag's two forms, if [v] is one: the file keeps the one it has. */
 const pairOf = (v: Stored): readonly [Stored, Stored] | null => {
   if (typeof v === 'boolean') return [true, false]
   if (typeof v === 'number') return v === 0 || v === 1 ? [1, 0] : null
-  return FLAGS.find((p) => p.includes(v)) ?? null
+  return TRUTHY_PAIRS.find((p) => p.includes(v)) ?? null
 }
 const isOn = (v: Stored, pair: readonly [Stored, Stored]) => v === pair[0]
 
@@ -200,18 +200,18 @@ export async function claudeEnv(folder: string, folderLabel: string, dir: string
 // ── Undo ─────────────────────────────────────────────────────────────────
 
 /** The last change. For Claude Code a whole file's backup; for Codex the value before. Kept as settings backups are. */
-type Last = { agent: Agent; file?: string; scope: string; folderPath: string | null; name: string; wrote: string | null; backup: string | null; before: Stored | null; existed: boolean; after: Stored | null; afterHash?: string }
-const lastFile = (agent: Agent) => join(backupDir(), `env-last-${agent}.json`)
-function saveLast(last: Last): void {
+type PriorWrite = { agent: EngineKind; file?: string; scope: string; folderPath: string | null; name: string; wrote: string | null; backup: string | null; before: Stored | null; existed: boolean; after: Stored | null; afterHash?: string }
+const lastFile = (agent: EngineKind) => join(backupDir(), `env-last-${agent}.json`)
+function saveLast(last: PriorWrite): void {
   mkdirSync(backupDir(), { recursive: true, mode: 0o700 })
   const tmp = `${lastFile(last.agent)}.${randomBytes(6).toString('hex')}`
   writeFileSync(tmp, JSON.stringify(last), { mode: 0o600 })
   renameSync(tmp, lastFile(last.agent))
 }
-function readLast(agent: Agent): Last | null {
+function readLast(agent: EngineKind): PriorWrite | null {
   try {
     const l = JSON.parse(readFileSync(lastFile(agent), 'utf8'))
-    return isTable(l) && typeof l.name === 'string' ? (l as unknown as Last) : null
+    return isTable(l) && typeof l.name === 'string' ? (l as unknown as PriorWrite) : null
   } catch {
     return null
   }
@@ -220,7 +220,7 @@ function readLast(agent: Agent): Last | null {
 const words = (name: string, v: Stored | null) => (v === null ? '(not set)' : (shownValue(name, v).setTo ?? MASK))
 export const changeWords = (name: string, from: Stored | null, to: Stored | null) => `${name}: ${words(name, from)} → ${words(name, to)}`
 
-function offerFrom(last: Last | null, currentHash: string | null, id: (p: string | null) => string | null): EnvUndo | null {
+function offerFrom(last: PriorWrite | null, currentHash: string | null, id: (p: string | null) => string | null): EnvUndo | null {
   if (!last || last.wrote !== currentHash) return null
   // What would put a refused one back stays on the server's backup.
   if (last.before !== null && guardOf(last.name) === 'refused') return null
@@ -275,7 +275,7 @@ function writeClaude(file: string, scope: string, folderPath: string | null, nam
   const text = cur ? textOf(cur.bytes) : null
   if (cur && (text === null || !parseTable(text))) refuse(409, 'file_malformed', 'That file isn’t valid, so nothing was written. Fix it on the server.')
   const next = jsonEditPath(text ?? '{}\n', ['env', name], to)
-  const wrote = sha256(next)
+  const wrote = contentHash(next)
   let backup: string | null = null
   if (to === null && !cur) return null
   mkdirSync(join(file, '..'), { recursive: true })
@@ -374,7 +374,7 @@ export function claudeUndo(body: Record<string, unknown>) {
       rmSync(file, { force: true })
     } else {
       const bytes = readFileSync(join(backupDir(), last!.backup))
-      hash = sha256(bytes)
+      hash = contentHash(bytes)
       writeAtomic(file, bytes, cur?.stat ?? null, () => {
         if ((readCurrent(file)?.hash ?? null) !== last!.wrote) throw stale()
       })

@@ -1,6 +1,6 @@
 import { test, describe, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { openUsageProbe, PROBE_ENV } from '../../../src/usage/probe/probe.ts'
+import { openUsageProbe, PROBE_VARS } from '../../../src/usage/probe/probe.ts'
 import { FakeClock, FakeHost, fixture } from './helpers.ts'
 
 const hosts: FakeHost[] = []
@@ -52,7 +52,7 @@ describe('probeUsage', () => {
     const realAsk = host.askSdk.bind(host)
     host.askSdk = async (f, e) => { clock.t += 250; return realAsk(f, e) }
     assert.equal(await probe.probeUsage('hourly'), true)
-    assert.deepEqual(host.called('askSdk').map(c => c.args), [[host.folder, PROBE_ENV]])
+    assert.deepEqual(host.called('askSdk').map(c => c.args), [[host.folder, PROBE_VARS]])
     assert.ok(host.names().indexOf('hideFolder') < host.names().indexOf('askSdk'))
     assert.deepEqual(host.called('offerPlanWindows').map(c => c.args), [[SDK_OK.fiveHour, SDK_OK.sevenDay, SDK_OK.at, false]])
     assert.deepEqual(host.called('offerModelWeeks').map(c => c.args), [[SDK_OK.models, SDK_OK.at]])

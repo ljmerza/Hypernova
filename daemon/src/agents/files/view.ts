@@ -3,12 +3,12 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { randomBytes } from 'node:crypto'
-import type { AgentEvents, AgentView, Ev, Reading, ViewHost } from './contract.ts'
+import type { WorkerPosts, AgentView, Post, TranscriptSlice, ViewHost } from './contract.ts'
 import { agentFileIn, isAgentId, subagentsFolder } from './where.ts'
 
 const MB = 1024 * 1024
 const STARTING_MS = 2 * 60 * 1000
-const KEEP_MS = 10 * 60 * 1000
+const RETAIN_MS = 10 * 60 * 1000
 const MAX_READINGS = 8
 const DEFAULT_LIMIT = 200
 const CURSOR = /^([0-9a-f]{8})\.([0-9]{1,15})$/
@@ -19,9 +19,9 @@ export type ViewOptions = {
   requestBytes?: number  // new bytes read per request at most (512 MB)
 }
 
-type Kept = {
+type Followed = {
   file: string              // the real path this reading follows
-  reading: Reading
+  reading: TranscriptSlice
   generation: string
   offset: number            // bytes of the file consumed (complete lines and the carried tail)
   carry: Buffer[]           // bytes of a last line still waiting for its newline
@@ -71,7 +71,7 @@ function isInside(child: string, folder: string): boolean {
 export function openAgentView(host: ViewHost, options: ViewOptions = {}): AgentView {
   const pieceBytes = Math.max(1, Math.floor(options.pieceBytes ?? 8 * MB))
   const requestBytes = Math.max(1, Math.floor(options.requestBytes ?? 512 * MB))
-  const kept = new Map<string, Kept>() // in order of last request, oldest first
+  const kept = new Map<string, Followed>() // in order of last request, oldest first
 
   /** The checked real path of an agent's file, with what it was when checked. */
   function resolve(sessionId: string, agentId: string): Resolved | null {
@@ -124,7 +124,7 @@ export function openAgentView(host: ViewHost, options: ViewOptions = {}): AgentV
     }
   }
 
-  function fresh(file: string, now: number, oldGeneration?: string): Kept {
+  function fresh(file: string, now: number, oldGeneration?: string): Followed {
     return {
       file,
       reading: host.openReader(),
@@ -137,7 +137,7 @@ export function openAgentView(host: ViewHost, options: ViewOptions = {}): AgentV
     }
   }
 
-  function restart(k: Kept): void {
+  function restart(k: Followed): void {
     k.reading = host.openReader()
     k.generation = newGeneration(k.generation)
     k.offset = 0
@@ -146,11 +146,11 @@ export function openAgentView(host: ViewHost, options: ViewOptions = {}): AgentV
     k.stamps = new Map()
   }
 
-  function stampId(k: Kept, id: string): void {
+  function stampId(k: Followed, id: string): void {
     if (k.reading.byId.has(id)) k.stamps.set(id, ++k.stamp)
   }
 
-  function readOne(k: Kept, text: string): void {
+  function readOne(k: Followed, text: string): void {
     if (text.trim() === '') return
     let value: unknown
     try {
@@ -178,7 +178,7 @@ export function openAgentView(host: ViewHost, options: ViewOptions = {}): AgentV
   }
 
   /** Feeds the complete lines in `chunk` (with what was carried); keeps the unfinished tail. */
-  function feed(k: Kept, chunk: Buffer): void {
+  function feed(k: Followed, chunk: Buffer): void {
     let start = 0
     for (;;) {
       const nl = chunk.indexOf(0x0a, start)
@@ -195,7 +195,7 @@ export function openAgentView(host: ViewHost, options: ViewOptions = {}): AgentV
   }
 
   /** Reads what the file gained since the last request (complete lines only). */
-  function follow(k: Kept, r: Resolved): void {
+  function follow(k: Followed, r: Resolved): void {
     let fd: number | null = null
     try {
       fd = openChecked(r)
@@ -224,11 +224,11 @@ export function openAgentView(host: ViewHost, options: ViewOptions = {}): AgentV
 
   function prune(now: number): void {
     for (const [key, k] of kept) {
-      if (now - k.asked > KEEP_MS) kept.delete(key)
+      if (now - k.asked > RETAIN_MS) kept.delete(key)
     }
   }
 
-  function answer(k: Kept, limit: number | undefined, after: string | null | undefined): AgentEvents {
+  function answer(k: Followed, limit: number | undefined, after: string | null | undefined): WorkerPosts {
     const n = Math.max(1, typeof limit === 'number' && Number.isFinite(limit) ? Math.floor(limit) : DEFAULT_LIMIT)
     const events = k.reading.events
     const cursor = `${k.generation}.${k.stamp}`
@@ -236,7 +236,7 @@ export function openAgentView(host: ViewHost, options: ViewOptions = {}): AgentV
     if (m && m[1] === k.generation) {
       const since = Number(m[2])
       if (since <= k.stamp) {
-        const newer: Ev[] = []
+        const newer: Post[] = []
         let fits = true
         for (const ev of events) {
           if ((k.stamps.get(ev.id) ?? 0) > since) {
@@ -253,7 +253,7 @@ export function openAgentView(host: ViewHost, options: ViewOptions = {}): AgentV
     return { posts: window, pageMark: cursor, whole: true }
   }
 
-  function agentEvents(sessionId: string, agentId: string, limit: number = DEFAULT_LIMIT, after: string | null = null): AgentEvents | null {
+  function agentEvents(sessionId: string, agentId: string, limit: number = DEFAULT_LIMIT, after: string | null = null): WorkerPosts | null {
     if (!isAgentId(agentId)) return null
     const now = host.now()
     prune(now)

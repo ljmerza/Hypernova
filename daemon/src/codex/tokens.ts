@@ -4,7 +4,7 @@
 //
 // Reads no files, no environment and no clock: time comes from the host.
 
-export type Window = { pct: number; resetsAt: number }
+export type Bucket = { pct: number; resetsAt: number }
 
 export type ThreadTotal = { input: number; cached: number; output: number }
 
@@ -23,7 +23,7 @@ export type TokenHost = {
   /** The output tokens so far, for the live count while a turn runs. */
   noteOutputTokens(thread: string, total: number, last: number): void
   /** The account's usage windows as they stand, or null when there are none to show. */
-  limits(): { fiveHour: Window | null; sevenDay: Window | null } | null
+  limits(): { fiveHour: Bucket | null; sevenDay: Bucket | null } | null
   /** The display name of a model, or null when unknown. */
   modelName(model: string | null): string | null
 }
@@ -66,7 +66,7 @@ type KeptTotal = {
   cacheWriteInputTokens: number | undefined
 }
 
-type Kept = {
+type Retained = {
   total: KeptTotal | undefined
   used: number | undefined
   window: number | undefined
@@ -117,13 +117,13 @@ function readTotal(v: unknown): KeptTotal | undefined {
 }
 
 /** The host's window under the strip's names, keys always in the same order. */
-function stripWindow(w: Window | null | undefined): StripWindow | null {
+function stripWindow(w: Bucket | null | undefined): StripWindow | null {
   if (w === null || w === undefined) return null
   return { percentUsed: w.pct, refillTime: w.resetsAt }
 }
 
 export function openTokenBook(host: TokenHost): TokenBook {
-  const kept = new Map<string, Kept>()
+  const kept = new Map<string, Retained>()
 
   function update(thread: string, params: unknown): void {
     const usage = asObject(field(asObject(params), 'tokenUsage'))

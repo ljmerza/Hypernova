@@ -2,8 +2,8 @@
 // It starts no process and reads no file; everything it knows comes through its host.
 
 import type {
-  Blocked, Blocker, Client, Ev, LimitNotice, Rec, Records, RecordsHost, ResumeHooks, Session,
-  SessionState, TurnNow, TurnStep,
+  HoldUp, Obstacle, Subscriber, Post, CapAlert, ChatRecord, Records, RecordsHost, CarryOnHooks, Chat,
+  ChatState, TurnNow, TurnStep,
 } from './contract.ts'
 
 export type * from './contract.ts'
@@ -34,7 +34,7 @@ function freshPriv(): Priv {
   }
 }
 
-const inTurn = (s: SessionState | undefined): boolean => s === 'launching' || s === 'busy' || s === 'your_turn'
+const inTurn = (s: ChatState | undefined): boolean => s === 'launching' || s === 'busy' || s === 'your_turn'
 
 /** A Blocker's kind as a session's `heldUp.cause` says it (the table's Session.blocked.kind and Session.kind rows). */
 const CAUSE_WORDS: Record<string, string> = {
@@ -60,18 +60,18 @@ const isStr = (v: unknown): v is string => typeof v === 'string'
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 export function openRecords(host: RecordsHost): Records {
-  const clients = new Set<Client>()
+  const clients = new Set<Subscriber>()
   const taps: Array<(msg: object) => void> = []
-  const recs = new Map<string, Rec>()
+  const recs = new Map<string, ChatRecord>()
   const privs = new Map<string, Priv>()
   let quiet = 0
-  const defaultHooks: ResumeHooks = {
+  const defaultHooks: CarryOnHooks = {
     blocked() {},
     replied() {},
     noticed() {},
     view: (s) => s.heldUp,
   }
-  let hooks: ResumeHooks = defaultHooks
+  let hooks: CarryOnHooks = defaultHooks
 
   const priv = (id: string): Priv => {
     let p = privs.get(id)
@@ -97,12 +97,12 @@ export function openRecords(host: RecordsHost): Records {
     return `${host.claudeDir()}/projects/${host.projectSlug(cwd)}/${id}.jsonl`
   }
 
-  function inForeignTerminal(r: Rec): boolean {
+  function inForeignTerminal(r: ChatRecord): boolean {
     return r.startedIn === 'tty' && r.condition !== 'over' && r.pid != null && r.tty == null &&
       host.agentJobOf(r.ref) == null && r.engine !== 'codex' && !host.isSdk(r.ref)
   }
 
-  function newRec(id: string, patch: Partial<Rec>): Rec {
+  function newRec(id: string, patch: Partial<ChatRecord>): ChatRecord {
     const m = host.managed(id)
     const now = Date.now()
     let title = m?.title
@@ -146,7 +146,7 @@ export function openRecords(host: RecordsHost): Records {
   }
 
   /** Claude's last words: the newest finished assistant text after the newest user event. */
-  function lastWords(r: Rec): string | null {
+  function lastWords(r: ChatRecord): string | null {
     const evs = r.parse?.events
     if (!evs) return null
     for (let i = evs.length - 1; i >= 0; i--) {
@@ -157,7 +157,7 @@ export function openRecords(host: RecordsHost): Records {
     return null
   }
 
-  function questionText(r: Rec, approvals: string[]): string | undefined {
+  function questionText(r: ChatRecord, approvals: string[]): string | undefined {
     if (approvals.length > 0 || r.dialog?.permission) return undefined
     const q = r.inquiry
     if (!isStr(q) || q === '' || /^login required\b/i.test(q)) return undefined
@@ -171,7 +171,7 @@ export function openRecords(host: RecordsHost): Records {
     return q
   }
 
-  function view(r: Rec): Session {
+  function view(r: ChatRecord): Chat {
     const id = r.ref
     const approvals = host.pendingApprovalIds(id)
     const folder = host.folderView(r.workFolder)
@@ -180,7 +180,7 @@ export function openRecords(host: RecordsHost): Records {
     const died = host.jobDied(id)
     const held = host.heldView(id)
     // The host's answers keep their shapes; they take the wire's names here, as the view is made.
-    const s: Session = {
+    const s: Chat = {
       ref: id,
       heading: r.heading,
       workFolder: r.workFolder,
@@ -238,17 +238,17 @@ export function openRecords(host: RecordsHost): Records {
     return s
   }
 
-  function heldRec(id: string): Rec | undefined {
+  function heldRec(id: string): ChatRecord | undefined {
     return recs.get(id)
   }
 
   // ── The turn ────────────────────────────────────────────────────────────────────────────────
 
-  function stepOf(r: Rec, p: Priv): TurnStep | null {
+  function stepOf(r: ChatRecord, p: Priv): TurnStep | null {
     const evs = r.parse?.events ?? []
     const since = (r.roundLaunchTime ?? 0) - STEP_SLACK_MS
     const noted = p.toolStarts.size > 0
-    let best: { ev: Ev; began: number } | null = null
+    let best: { ev: Post; began: number } | null = null
     let running = 0
     const stop = Math.max(0, evs.length - STEP_EVENTS)
     for (let i = evs.length - 1; i >= stop; i--) {
@@ -264,11 +264,11 @@ export function openRecords(host: RecordsHost): Records {
         if (at == null) continue
         began = at
       }
-      if (isStr(commandOf(e))) running++
+      if (isStr(shortcutOf(e))) running++
       if (!best || began > best.began) best = { ev: e, began }
     }
     if (!best) return null
-    const cmd = commandOf(best.ev)
+    const cmd = shortcutOf(best.ev)
     return {
       function: toolName(best.ev),
       invocation: isStr(cmd) && cmd.trim() !== '' ? host.maskSecrets(cmd) : null,
@@ -277,7 +277,7 @@ export function openRecords(host: RecordsHost): Records {
     }
   }
 
-  function turnNow(r: Rec, p: Priv): TurnNow {
+  function turnNow(r: ChatRecord, p: Priv): TurnNow {
     const start = r.roundLaunchTime ?? 0
     const parse = r.parse
     const fromTranscript = parse && parse.turnAt >= start - TURN_AT_SLACK_MS ? host.turnOutput(parse) : 0
@@ -299,7 +299,7 @@ export function openRecords(host: RecordsHost): Records {
   }
 
   /** The turn clock, when a patch has a state. */
-  function clock(r: Rec, p: Priv, was: SessionState, patch: Partial<Rec>): void {
+  function clock(r: ChatRecord, p: Priv, was: ChatState, patch: Partial<ChatRecord>): void {
     const now = Date.now()
     const wasIn = inTurn(was)
     if (!inTurn(r.condition)) {
@@ -330,7 +330,7 @@ export function openRecords(host: RecordsHost): Records {
     r.round = turnNow(r, p)
   }
 
-  function refreshTurn(r: Rec): void {
+  function refreshTurn(r: ChatRecord): void {
     if (heldRec(r.ref) !== r || !inTurn(r.condition)) return
     const t = turnNow(r, priv(r.ref))
     if (!same(t, r.round)) upsertSession(r.ref, { round: t })
@@ -338,7 +338,7 @@ export function openRecords(host: RecordsHost): Records {
 
   // ── upsertSession ───────────────────────────────────────────────────────────────────────────
 
-  function upsertSession(id: string, patchIn: Partial<Rec>): Rec {
+  function upsertSession(id: string, patchIn: Partial<ChatRecord>): ChatRecord {
     let r = recs.get(id)
     const isNew = !r
     let held = true
@@ -408,12 +408,12 @@ export function openRecords(host: RecordsHost): Records {
     return true
   }
 
-  function setState(id: string, state: SessionState, activity?: string | null): void {
+  function setState(id: string, state: ChatState, activity?: string | null): void {
     const r = recs.get(id)
     if (!r) return
     // A permission dialog on screen keeps "needs you": another call doesn't hide it.
     if (r.condition === 'your_turn' && r.dialog?.permission && state === 'busy') return
-    const patch: Partial<Rec> = { condition: state, recentTime: Date.now() }
+    const patch: Partial<ChatRecord> = { condition: state, recentTime: Date.now() }
     if (activity !== undefined) patch.busyWith = activity
     if (state === 'resting' || state === 'over') patch.busyWith = null
     upsertSession(id, patch)
@@ -421,13 +421,13 @@ export function openRecords(host: RecordsHost): Records {
 
   // ── What stops Claude ───────────────────────────────────────────────────────────────────────
 
-  function setBlocked(id: string, b: Blocked | null, at: number = Date.now()): void {
+  function setBlocked(id: string, b: HoldUp | null, at: number = Date.now()): void {
     const r = recs.get(id)
     if (!r) return
     const p = priv(id)
     const show = b != null && host.stillBlocks(b, r.backendRef, at) ? b : null
     p.blockedAt = show ? at : null
-    const patch: Partial<Rec> = {}
+    const patch: Partial<ChatRecord> = {}
     if (!same(show, r.heldUp)) {
       patch.heldUp = show
       hooks.blocked(id, show, at)
@@ -449,12 +449,12 @@ export function openRecords(host: RecordsHost): Records {
     if (r.heldUp) setBlocked(id, null)
   }
 
-  function applyAccount(r: Rec): void {
+  function applyAccount(r: ChatRecord): void {
     const parse = r.parse
     if (!parse) return
     const id = r.ref
     const notes = parse.account.splice(0, parse.account.length)
-    const kept: Array<{ notice: LimitNotice; at: number }> = []
+    const kept: Array<{ notice: CapAlert; at: number }> = []
     for (const n of notes) {
       switch (n.kind) {
         case 'blocker':
@@ -614,7 +614,7 @@ export function openRecords(host: RecordsHost): Records {
         if (!host.stillBlocks(r.heldUp, r.backendRef, privs.get(r.ref)?.blockedAt ?? 0)) setBlocked(r.ref, null)
       }
     },
-    blockSession(id, b: Blocker, at = Date.now()) {
+    blockSession(id, b: Obstacle, at = Date.now()) {
       const r = recs.get(id)
       if (!r) return
       host.noteBlocker(b, { at, sessionId: id, providerId: r.backendRef })
@@ -626,13 +626,13 @@ export function openRecords(host: RecordsHost): Records {
   }
 }
 
-function toolName(e: Ev): string {
+function toolName(e: Post): string {
   if (isStr(e.name)) return e.name
   if (isStr(e.tool)) return e.tool   // a fallback for the name, in the reader's names like every event field
   return ''
 }
 
-function commandOf(e: Ev): unknown {
+function shortcutOf(e: Post): unknown {
   const input = e.input
   return input != null && typeof input === 'object' ? (input as Record<string, unknown>).command : undefined
 }

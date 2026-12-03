@@ -4,12 +4,12 @@
 // (measured on 2.1.316 and 2.1.318), so here all of it comes out, and what stays is typed back in, in
 // order. Being edited, a prompt moves to the held line (held.ts), where nothing sends it until the owner has
 // finished, and whatever was behind it waits behind it there.
-import { attachAgentsTerm, termOf, typeInto, unqueue } from './terms.ts'
-import { agentJobOf, ensureParsed, getSession, isCodexRec, readQueueNow } from './hub.ts'
+import { attachAgentsTerm, ttyOf, enterText, unqueue } from './terms.ts'
+import { agentJobOf, readerFor, getChat, isCodexChat, readQueueNow } from './hub.ts'
 import { holdFirst } from './held.ts'
-import { splitAttachments } from './attachments.ts'
-import { isSdk, settings } from './store.ts'
-import { takeQueued } from './runner.ts'
+import { splitEnclosures } from './attachments.ts'
+import { runsInSdk, settings } from './store.ts'
+import { takeUpcoming } from './runner.ts'
 import { takeCodexQueued } from './codex-link.ts'
 import type { QueueEntry } from './normalize.ts'
 
@@ -33,21 +33,21 @@ const heldFrom = (e: QueueEntry, editing = false) => ({ prompt: typedAs(e), at: 
 
 /** Out of the line and gone ([mode] `remove`), or into the held line, being edited ([mode] `edit`). */
 export async function takeFromQueue(id: string, queueId: string, mode: 'remove' | 'edit'): Promise<Taken> {
-  const r = getSession(id)
+  const r = getChat(id)
   if (!r) return { ok: false, code: 'gone' }
-  if (isSdk(id) || isCodexRec(r)) {
-    const list = (isSdk(id) ? takeQueued : takeCodexQueued)(id, queueId, mode === 'edit')
+  if (runsInSdk(id) || isCodexChat(r)) {
+    const list = (runsInSdk(id) ? takeUpcoming : takeCodexQueued)(id, queueId, mode === 'edit')
     if (!list?.length) return { ok: false, code: 'gone' }
     return mode === 'remove' ? { ok: true } : intoHeld(id, list[0]!, list.slice(1), [])
   }
   if (rebuilding.has(id)) return { ok: false, code: 'busy' }
-  const st = ensureParsed(r)
+  const st = readerFor(r)
   readQueueNow(id)
   if (!st.queue.some((e) => e.id === queueId)) return { ok: false, code: 'gone' }
   // Up would bring it back and nothing could type it again.
   if (st.queue.some((e) => !e.content)) return { ok: false, code: 'unreadable' }
-  const job = settings.claudeAgents === true && !termOf(id) ? agentJobOf(id) : null
-  const tid = job ? await attachAgentsTerm(id, r.workFolder, job) : termOf(id)
+  const job = settings.claudeAgents === true && !ttyOf(id) ? agentJobOf(id) : null
+  const tid = job ? await attachAgentsTerm(id, r.workFolder, job) : ttyOf(id)
   if (!tid) return { ok: false, code: 'no_terminal' }
 
   rebuilding.add(id)
@@ -73,7 +73,7 @@ export async function takeFromQueue(id: string, queueId: string, mode: 'remove' 
     // Typed back in order; what the box won't take now waits first in the held line, so it isn't lost.
     const left: QueueEntry[] = []
     for (const e of stays) {
-      if (left.length || !(await typeInto(tid, typedAs(e), false, e.clientId ?? undefined)).ok) left.push(e)
+      if (left.length || !(await enterText(tid, typedAs(e), false, e.clientId ?? undefined)).ok) left.push(e)
     }
     if (!target) {
       holdFirst(id, left.map((e) => heldFrom(e)))
@@ -93,5 +93,5 @@ export async function takeFromQueue(id: string, queueId: string, mode: 'remove' 
 /** [target], being edited, with [before] ahead of it and [behind] behind it. Its words for the edit sheet. */
 function intoHeld(id: string, target: QueueEntry, behind: QueueEntry[], before: QueueEntry[]): Taken {
   const made = holdFirst(id, [...before.map((e) => heldFrom(e)), heldFrom(target, true), ...behind.map((e) => heldFrom(e))])
-  return { ok: true, heldId: made[before.length]!.id, text: splitAttachments(typedAs(target)).text }
+  return { ok: true, heldId: made[before.length]!.id, text: splitEnclosures(typedAs(target)).text }
 }

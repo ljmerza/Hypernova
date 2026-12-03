@@ -158,7 +158,7 @@ test('step 5: long random-looking runs', () => {
   assert.equal(maskSteps.longRuns('ab1-'.repeat(8)), M) // separators don't reset the kind
 })
 
-function timeOf(f: () => void): number {
+function toMillis(f: () => void): number {
   const t0 = performance.now()
   f()
   return performance.now() - t0
@@ -170,12 +170,12 @@ test('each step is linear on crafted long lines', () => {
     const make = (n: number) => u.repeat(Math.ceil(n / u.length))
     const small = make(100_000)
     const big = make(400_000)
-    timeOf(() => maskForCommand(small)) // warm up
+    toMillis(() => maskForCommand(small)) // warm up
     let a = Infinity
     let b = Infinity
     for (let i = 0; i < 3; i++) {
-      a = Math.min(a, timeOf(() => { maskForTitle(small); maskForCommand(small) }))
-      b = Math.min(b, timeOf(() => { maskForTitle(big); maskForCommand(big) }))
+      a = Math.min(a, toMillis(() => { maskForTitle(small); maskForCommand(small) }))
+      b = Math.min(b, toMillis(() => { maskForTitle(big); maskForCommand(big) }))
     }
     assert.ok(a < 1000, `${JSON.stringify(u)}: ${a}ms`)
     assert.ok(b < Math.max(12 * a, 60), `${JSON.stringify(u)}: ${a}ms then ${b}ms`)

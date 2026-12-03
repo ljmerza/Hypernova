@@ -2,13 +2,13 @@
 // (new Date(y, m, d)), never by adding 24 hours, so daylight-saving days are 23 or 25 hours long.
 
 export const MINUTE = 60_000
-export const HOUR = 60 * MINUTE
+export const SIXTY_MINUTES = 60 * MINUTE
 
 function pad(n: number): string {
   return n < 10 ? `0${n}` : String(n)
 }
 
-export function dayKey(ms: number): string {
+export function dateKey(ms: number): string {
   const d = new Date(ms)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
@@ -36,9 +36,9 @@ export function nextMidnight(ms: number): number {
 }
 
 /** The key `n` calendar days after (or before, if negative) `key`. */
-export function addDays(key: string, n: number): string {
+export function shiftDate(key: string, n: number): string {
   const [y, m, d] = key.split('-').map(Number)
-  return dayKey(new Date(y, m - 1, d + n).getTime())
+  return dateKey(new Date(y, m - 1, d + n).getTime())
 }
 
 /** Calls `add(key, ms)` for each local day the interval [start, end) touches. */
@@ -47,7 +47,7 @@ export function splitByDay(start: number, end: number, add: (key: string, ms: nu
   while (s < end) {
     const boundary = nextMidnight(s)
     const e = Math.min(end, boundary)
-    if (e > s) add(dayKey(s), e - s)
+    if (e > s) add(dateKey(s), e - s)
     if (boundary <= s) break // defensive: never loop forever
     s = e
   }

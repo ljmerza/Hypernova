@@ -14,15 +14,15 @@
 // read-only, valid JSON, nothing else moved, the file looked at again last thing). No backup and no Undo record: what it
 // replaces is Claude Code's write of the session's pick, and a backup of that would push the owner's own out of the 20 kept.
 
-import { jsonEditPath, openForEdit, readCurrent, readLast, textOf, parseJson, fileOf, writeAtomic, EditRefused } from './agent-settings-edit.ts'
+import { jsonEditPath, openForEdit, readCurrent, readLast, textOf, objectFromText, fileOf, writeAtomic, EditRefused } from './agent-settings-edit.ts'
 import type { AskTyped } from './model-confirm.ts'
 import { log } from './util.ts'
 
 /** The settings' `model`: the word saved, or null when there's no such key. */
-export type Saved = string | null
+export type Stored = string | null
 
 /** What's in the file now: its `model` and its hash (null: no file), or why it can't be said. */
-export type Look = { ok: true; model: Saved; hash: string | null } | { ok: false; why: string }
+export type Look = { ok: true; model: Stored; hash: string | null } | { ok: false; why: string }
 
 /** Putting [to] back over the file whose hash is [hash]: done, the file moved since (look again), or the refusal's code. */
 export type Restored = 'ok' | 'changed' | string
@@ -32,7 +32,7 @@ export type LastWrite = { key: string; wrote: string } | null
 
 export type KeeperDeps = {
   look(): Look
-  restore(to: Saved, hash: string | null): Restored
+  restore(to: Stored, hash: string | null): Restored
   lastWrite(): LastWrite
   sleep(ms: number): Promise<void>
   now(): number
@@ -40,7 +40,7 @@ export type KeeperDeps = {
 }
 
 /** The pick a typed command makes: `/model <value>` its value, `/model default` no key; anything else isn't a pick. */
-export function pickOf(command: string): Saved | undefined {
+export function pickOf(command: string): Stored | undefined {
   const m = /^\/model (\S+)$/.exec(command.trim())
   if (!m) return undefined
   return m[1] === 'default' ? null : m[1]!
@@ -52,19 +52,19 @@ export function mayHaveSaved(t: AskTyped): boolean {
   return !(t.asked && t.answered === 'no')
 }
 
-const same = (a: Saved, b: Saved) => (a === null || b === null ? a === b : a.trim().toLowerCase() === b.trim().toLowerCase())
+const same = (a: Stored, b: Stored) => (a === null || b === null ? a === b : a.trim().toLowerCase() === b.trim().toLowerCase())
 
 /**
  * What to do with the file's `model` [now], given the [noted] value and the [picks] in flight: still the noted value is
  * waiting (Claude Code hasn't saved yet, or won't); a pick in flight is put back; anything else is someone else's.
  */
-export function verdict(now: Saved, noted: Saved, picks: readonly Saved[]): 'wait' | 'restore' | 'leave' {
+export function verdict(now: Stored, noted: Stored, picks: readonly Stored[]): 'wait' | 'restore' | 'leave' {
   if (same(now, noted)) return 'wait'
   return picks.some((p) => same(p, now)) ? 'restore' : 'leave'
 }
 
 /** One noted value and the switches that share it: two switches close together keep the first one's. */
-type Hold = { noted: Saved; picks: Saved[]; pending: number; mark: string; over: boolean }
+type Hold = { noted: Stored; picks: Stored[]; pending: number; mark: string; over: boolean }
 const markOf = (l: LastWrite) => (l ? `${l.key}\u0000${l.wrote}` : '')
 
 /** How often the file is looked at, and for how long after a switch (Claude Code checks a model for up to 15 s first). */
@@ -79,7 +79,7 @@ export function makeKeeper(deps: KeeperDeps, o: { pollMs?: number; waitMs?: numb
   /** A test's way in, between the note and the typing. */
   const testHooks: { afterNote?: () => void | Promise<void> } = {}
 
-  function begin(pick: Saved): Hold | null {
+  function begin(pick: Stored): Hold | null {
     // One given up on (a change of someone else's was found) is no use to a new switch: it notes afresh.
     if (hold && !hold.over) {
       hold.picks.push(pick)
@@ -194,7 +194,7 @@ export function fileDeps(file: string): KeeperDeps {
         const cur = readCurrent(file)
         if (!cur) return { ok: true, model: null, hash: null }
         const text = textOf(cur.bytes)
-        const doc = text === null ? null : parseJson(text)
+        const doc = text === null ? null : objectFromText(text)
         if (!doc) return { ok: false, why: 'file_malformed' }
         if (!Object.hasOwn(doc, 'model')) return { ok: true, model: null, hash: cur.hash }
         return typeof doc.model === 'string' ? { ok: true, model: doc.model, hash: cur.hash } : { ok: false, why: 'unusual_value' }
@@ -202,7 +202,7 @@ export function fileDeps(file: string): KeeperDeps {
         return { ok: false, why: e instanceof EditRefused ? e.code : 'file_unreadable' }
       }
     },
-    restore(to: Saved, hash: string | null): Restored {
+    restore(to: Stored, hash: string | null): Restored {
       try {
         const { cur, text } = openForEdit('claude', file, hash)
         if (!cur || text === null) return 'changed'

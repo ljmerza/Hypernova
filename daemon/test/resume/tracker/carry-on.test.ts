@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { DeliveryOutcome, Entry } from '../../../src/resume/contract.ts'
+import type { DeliveryOutcome, Stoppage } from '../../../src/resume/contract.ts'
 import { addSession, block, entry, HOUR, makeHost, MIN, OTHER, open, rec, SEC, SUB, T0, WORDS_FOR } from './helpers.ts'
 
 /** A daemon record armed for `at`, its session known, the clock at `at`. */
-function armed(t: Parameters<typeof makeHost>[0], over: Partial<Entry> = {}, session: Parameters<typeof addSession>[1] = { id: 's1' }) {
+function armed(t: Parameters<typeof makeHost>[0], over: Partial<Stoppage> = {}, session: Parameters<typeof addSession>[1] = { id: 's1' }) {
   const e = entry({ sid: session.id, state: 'armed', by: 'hypernova', at: T0, resetsAt: T0 - MIN, createdAt: T0 - HOUR, since: T0 - HOUR, ...over })
   const h = makeHost(t, { stored: [e] })
   addSession(h, { providerId: e.providerId, ...session })
@@ -14,7 +14,7 @@ function armed(t: Parameters<typeof makeHost>[0], over: Partial<Entry> = {}, ses
 }
 
 test('carrying on: the words by kind, fired once only, logged with who', async (t) => {
-  const cases: [Partial<Entry>, string][] = [
+  const cases: [Partial<Stoppage>, string][] = [
     [{ providerId: SUB, kind: 'limit' }, WORDS_FOR.afterSubscription],
     [{ providerId: OTHER, kind: 'provider' }, WORDS_FOR.afterProvider],
     [{ providerId: SUB, kind: 'logged_out', login: true }, WORDS_FOR.afterLogin],
@@ -160,7 +160,7 @@ test('carrying on: an approval, a menu or needs_you waits 20 s', async (t) => {
 })
 
 test('carrying on: each delivery outcome', async (t) => {
-  const cases: [DeliveryOutcome | 'boom', (r: Entry | undefined) => void][] = [
+  const cases: [DeliveryOutcome | 'boom', (r: Stoppage | undefined) => void][] = [
     ['later', (r) => { assert.equal(r!.state, 'armed'); assert.equal(r!.at, T0 + 20 * SEC) }],
     ['owner_text', (r) => { assert.equal(r!.state, 'ready'); assert.equal(r!.why, 'dropped'); assert.equal(r!.at, T0); assert.equal(r!.liftedAt, T0) }],
     ['nowhere', (r) => { assert.equal(r!.state, 'ready'); assert.equal(r!.why, 'repeated'); assert.equal(r!.at, T0) }],

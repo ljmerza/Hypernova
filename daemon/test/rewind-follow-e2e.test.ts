@@ -7,9 +7,9 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 /** HN_REWIND_DUMP=<folder> records the rewind's screens, as they are, to compare Claude Code versions. */
 const dump = process.env.HN_REWIND_DUMP
 const scratch = scratchDir('hn-rwfollow-')
@@ -21,7 +21,7 @@ throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_
 const { api: API } = await usePorts()
 
 const T = '[Hypernova test]'
-const { startFake } = await import('./fake-provider/server.ts')
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   // Each reply names the message it answers, so a chat shows whose conversation it is.
@@ -38,10 +38,10 @@ writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPI
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice } = await import('../src/store.ts')
-const { pressKeys, scanTerms, termOf, termScreen, typeInto, watchMenus } = await import('../src/terms.ts')
-const { parseTranscript } = await import('../src/normalize.ts')
-const { startServers } = await import('../src/http.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
+const { pushKeys: pressKeys, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, enterText: typeInto, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { wholeTranscript: parseTranscript } = await import('../src/normalize.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-rwfollow-01234567'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
@@ -54,10 +54,10 @@ let closeServers: (() => Promise<void>) | null = null
 const feed: any[] = []
 before(() => {
   if (!realClaude) return
-  hooks.installIntegration()
+  hooks.setupIntegration()
   closeServers = startServers()
-  hub.addClient({ send: (s) => feed.push(JSON.parse(s)) })
-  timers.push(setInterval(hub.pollRegistry, 400), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
+  hub.joinClient({ send: (s) => feed.push(JSON.parse(s)) })
+  timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -76,10 +76,10 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const view = (id: string) => hub.listSessions().find((s: any) => s.ref === id) as any
+const view = (id: string) => hub.listChats().find((s: any) => s.ref === id) as any
 const events = async (id: string) => ((await call('GET', `/api/chats/${id}/posts`)).json?.posts ?? []) as any[]
 const said = async (id: string) => (await events(id)).filter((e) => e.category === 'user' || e.category === 'assistant').map((e) => `${e.category}: ${e.content}`)
-const fileOf = (id: string) => hub.transcriptPathFor(hub.getSession(id)!.workFolder, id)
+const fileOf = (id: string) => hub.transcriptFile(hub.getChat(id)!.workFolder, id)
 const replied = (id: string, words: string) => existsSync(fileOf(id)) && readFileSync(fileOf(id), 'utf8').includes(`Answer to: ${T} ${words}`)
 const screen = async (term: string) => (await termScreen(term))?.text ?? ''
 async function onScreen(term: string, what: string | RegExp, ms = 20_000): Promise<string> {
@@ -182,7 +182,7 @@ test('/clear, then /resume of the rewound session: the card goes to each convers
   let cleared = ''
   await until('the terminal runs a new session', () => {
     scanTerms()
-    cleared = hub.listSessions().find((s: any) => s.tty?.ref === a.term)?.ref ?? ''
+    cleared = hub.listChats().find((s: any) => s.tty?.ref === a.term)?.ref ?? ''
     return !!cleared && cleared !== a.id
   })
   await idle(cleared)

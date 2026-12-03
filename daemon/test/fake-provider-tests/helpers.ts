@@ -1,9 +1,9 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { startFake, type Fake, type Scripted } from '../fake-provider/server.ts'
+import { launchStub, type Double, type Scripted } from '../fake-provider/server.ts'
 
-export type Started = Fake & { dir: string; root: string; stop: () => Promise<void> }
+export type Started = Double & { dir: string; root: string; stop: () => Promise<void> }
 
 /** Starts a stand-in on 127.0.0.1 port 0 inside its own mkdtemp folder. */
 export async function start(o: {
@@ -14,7 +14,7 @@ export async function start(o: {
 } = {}): Promise<Started> {
   const root = await mkdtemp(join(tmpdir(), 'fake-provider-test-'))
   const dir = o.dir ? o.dir(root) : join(root, 'fp')
-  const fake = await startFake({ dir, token: o.token, onMessages: o.onMessages, script: o.script })
+  const fake = await launchStub({ dir, token: o.token, onMessages: o.onMessages, script: o.script })
   return {
     ...fake,
     dir,
@@ -33,7 +33,7 @@ export async function tempDir(): Promise<{ root: string; done: () => Promise<voi
 }
 
 /** A control API call with the right token (or the token given). */
-export async function ctl(f: Fake, method: string, path: string, body?: unknown, token: string | null = f.token): Promise<{ status: number; json: any }> {
+export async function ctl(f: Double, method: string, path: string, body?: unknown, token: string | null = f.token): Promise<{ status: number; json: any }> {
   const headers: Record<string, string> = {}
   if (token !== null) headers['x-fake-token'] = token
   if (body !== undefined) headers['content-type'] = 'application/json'
@@ -42,17 +42,17 @@ export async function ctl(f: Fake, method: string, path: string, body?: unknown,
   return { status: res.status, json: text ? JSON.parse(text) : null }
 }
 
-export function addFault(f: Fake, fault: Record<string, unknown>) {
+export function addFault(f: Double, fault: Record<string, unknown>) {
   return ctl(f, 'POST', '/_fake/faults', fault)
 }
 
-export async function faultsAndLog(f: Fake): Promise<{ faults: any[]; log: any[] }> {
+export async function faultsAndLog(f: Double): Promise<{ faults: any[]; log: any[] }> {
   const r = await ctl(f, 'GET', '/_fake/faults')
   return r.json
 }
 
 /** Sends a message request the way Claude Code does. */
-export function message(f: Fake, o: { sid?: string; stream?: boolean; body?: Record<string, unknown>; path?: string; headers?: Record<string, string> } = {}) {
+export function message(f: Double, o: { sid?: string; stream?: boolean; body?: Record<string, unknown>; path?: string; headers?: Record<string, string> } = {}) {
   const headers: Record<string, string> = { 'content-type': 'application/json', 'x-api-key': 'k', 'anthropic-version': '2023-06-01', ...o.headers }
   if (o.sid !== undefined) headers['x-claude-code-session-id'] = o.sid
   const body = { model: 'claude-test', max_tokens: 100, messages: [{ role: 'user', content: 'hi' }], stream: o.stream ?? true, ...o.body }

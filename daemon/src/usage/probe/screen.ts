@@ -1,16 +1,16 @@
 // The /usage screen reader: Claude Code's Usage tab, read as plain text.
 // Pure: no host, no files, no clock but the `now` it is given.
 
-export type ScreenRow = { title: string; pct: number; reset: string | null; resetsAt: number | null }
-export type UsageScreen = {
-  rows: ScreenRow[]
+export type MeterRow = { title: string; pct: number; reset: string | null; resetsAt: number | null }
+export type AllowanceScreen = {
+  rows: MeterRow[]
   ok: boolean
   loading: boolean
   error: string | null
   partial: string | null
 }
-export type ModelWeek = { label: string; pct: number; resetsAt: number | null }
-export type PlanWindow = { pct: number; resetsAt: number | null }
+export type LlmWeek = { label: string; pct: number; resetsAt: number | null }
+export type PlanBucket = { pct: number; resetsAt: number | null }
 
 // ---------------------------------------------------------------------------
 // Lines
@@ -77,9 +77,9 @@ function findResetBelow(lines: string[], i: number): string | null {
 const SESSION = 'current session'
 const ALL_MODELS_WEEK = 'current week (all models)'
 
-export function readUsageScreen(text: string, now: number = Date.now()): UsageScreen {
+export function readAllowanceScreen(text: string, now: number = Date.now()): AllowanceScreen {
   const lines = text.replace(/\r/g, '').split('\n').map(l => l.replace(/\s+$/, ''))
-  const rows: ScreenRow[] = []
+  const rows: MeterRow[] = []
   for (let i = 0; i < lines.length; i++) {
     const m = PERCENT_LINE.exec(lines[i])
     if (!m) continue
@@ -90,7 +90,7 @@ export function readUsageScreen(text: string, now: number = Date.now()): UsageSc
       title: found.title,
       pct: Number(m[2]),
       reset,
-      resetsAt: reset === null ? null : parseReset(reset, now),
+      resetsAt: reset === null ? null : readRefill(reset, now),
     })
   }
 
@@ -126,8 +126,8 @@ export function readUsageScreen(text: string, now: number = Date.now()): UsageSc
 // ---------------------------------------------------------------------------
 // Rows to windows
 
-export function modelWeeks(rows: ScreenRow[]): ModelWeek[] {
-  const out: ModelWeek[] = []
+export function llmWeeks(rows: MeterRow[]): LlmWeek[] {
+  const out: LlmWeek[] = []
   const seen = new Set<string>()
   for (const row of rows) {
     const m = /^current week \((.*)\)$/i.exec(row.title.trim())
@@ -141,8 +141,8 @@ export function modelWeeks(rows: ScreenRow[]): ModelWeek[] {
   return out
 }
 
-export function planWindows(rows: ScreenRow[]): { fiveHour: PlanWindow | null; sevenDay: PlanWindow | null } {
-  const find = (title: string): PlanWindow | null => {
+export function planBuckets(rows: MeterRow[]): { fiveHour: PlanBucket | null; sevenDay: PlanBucket | null } {
+  const find = (title: string): PlanBucket | null => {
     const row = rows.find(r => r.title.trim().toLowerCase() === title)
     return row ? { pct: row.pct, resetsAt: row.resetsAt } : null
   }
@@ -152,18 +152,18 @@ export function planWindows(rows: ScreenRow[]): { fiveHour: PlanWindow | null; s
 // ---------------------------------------------------------------------------
 // Reset times
 
-const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
-const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+const JAN_TO_DEC = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+const SUN_TO_SAT = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 
 function monthOf(word: string): number | null {
   const w = word.toLowerCase()
-  const i = MONTHS.findIndex(m => m === w || m.slice(0, 3) === w)
+  const i = JAN_TO_DEC.findIndex(m => m === w || m.slice(0, 3) === w)
   return i < 0 ? null : i
 }
 
 function weekdayOf(word: string): number | null {
   const w = word.toLowerCase()
-  const i = WEEKDAYS.findIndex(d => d === w || d.slice(0, 3) === w)
+  const i = SUN_TO_SAT.findIndex(d => d === w || d.slice(0, 3) === w)
   return i < 0 ? null : i
 }
 
@@ -226,7 +226,7 @@ function wallAt(t: number, zone: string | null): Wall & { wd: number } {
 }
 
 /** The zone's offset from UTC at instant [t], in ms. */
-function offsetAt(t: number, zone: string): number {
+function zoneShift(t: number, zone: string): number {
   const parts: Record<string, number> = {}
   for (const p of formatter(zone).formatToParts(new Date(t))) {
     if (p.type !== 'literal') parts[p.type] = Number(p.value)
@@ -239,8 +239,8 @@ function offsetAt(t: number, zone: string): number {
 function instantOf(w: Wall, zone: string | null): number {
   if (zone === null) return new Date(w.y, w.mo, w.d, w.h, w.mi).getTime()
   const guess = Date.UTC(w.y, w.mo, w.d, w.h, w.mi)
-  let t = guess - offsetAt(guess, zone)
-  const second = offsetAt(t, zone)
+  let t = guess - zoneShift(guess, zone)
+  const second = zoneShift(t, zone)
   if (guess - second !== t) t = guess - second
   return t
 }
@@ -249,7 +249,7 @@ function instantOf(w: Wall, zone: string | null): number {
 const GRACE_MS = 10 * 60 * 1000
 
 /** A reset as Claude Code writes it (`7pm (Europe/Moscow)`, `Oct 21, 10am`, `Thu 10am`…) to epoch ms, or null. */
-export function parseReset(text: string, now: number = Date.now()): number | null {
+export function readRefill(text: string, now: number = Date.now()): number | null {
   if (typeof text !== 'string') return null
   let s = text.trim()
   let zone: string | null = null

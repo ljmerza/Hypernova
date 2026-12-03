@@ -27,8 +27,8 @@ const { api: API } = await usePorts()
 
 const { classify, maskedText, parseError, PLACEHOLDER, PLAIN_KEYS, restored } = await import('../src/agent-raw.ts')
 const { folderId } = await import('../src/mcp-view.ts')
-const { startServers } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'agent-raw-test-device-token-0123456789abcd'
 addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })

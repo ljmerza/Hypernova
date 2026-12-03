@@ -16,14 +16,14 @@ export {
   agentEnv as sessionEnv,
   codexTuiArgsFor as codexTuiArgs,
   agentBusy as registryBusy,
-  type Role,
-  type TerminalApp,
+  type PeerKind as Role,
+  type TtyApp as TerminalApp,
   type KeeperSpec as HolderSpec,
   type KeeperMeta as TermMeta,
   type KeeperState as TermState,
 } from './termkeep/wire.ts'
 export {
-  findBox as boxLines,
+  locateBox as boxLines,
   boxWords as boxText,
   typedFromRow as typedOf,
   splitForTyping as pasteParts,
@@ -31,10 +31,10 @@ export {
   readSpinner as spinnerOf,
   readMode as modeOf,
   signingIn as loginScreen,
-  type MenuOption,
+  type DialogChoice as MenuOption,
   type Steps,
 } from './termkeep/screen.ts'
-import { readMenu, type Menu as ReadMenu } from './termkeep/screen.ts'
+import { readMenu, type Dialog as ReadMenu } from './termkeep/screen.ts'
 import { readChecklist, type Checklist } from './term/checklist.ts'
 import { whyFromDialog, type Why } from './why.ts'
 
@@ -49,7 +49,7 @@ export type MenuChoice = { caption: string; subline: string | null; selected: bo
  * notification's answer names it, so one from an earlier showing of the same words is refused
  * (docs/PROTOCOL.md, the session's dialog route).
  */
-export type Menu = {
+export type Dialog = {
   ref: string
   heading: string | null
   mainText: string[]
@@ -66,7 +66,7 @@ export type Menu = {
 }
 
 /** A menu as the screen reader gives it, under the wire's names. */
-function wireMenu(m: Checklist | ReadMenu, submit: number | null): Menu {
+function wireMenu(m: Checklist | ReadMenu, submit: number | null): Dialog {
   const p = m.permission
   return {
     ref: m.id,
@@ -87,7 +87,7 @@ function wireMenu(m: Checklist | ReadMenu, submit: number | null): Menu {
  * A menu or dialog on a screen of plain lines; a permission dialog's reason read with why.ts. A checklist
  * (term/checklist.ts) has its rows' ticks and its submit item; any other menu has `submit: null`.
  */
-export const menuOf = (lines: string[]): Menu | null => {
+export const dialogOf = (lines: string[]): Dialog | null => {
   const explain = (p: string[]) => whyFromDialog(p)
   const checklist = readChecklist(lines, explain)
   if (checklist) return wireMenu(checklist, checklist.submit)

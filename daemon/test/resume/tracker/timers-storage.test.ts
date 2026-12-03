@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Entry } from '../../../src/resume/contract.ts'
+import type { Stoppage } from '../../../src/resume/contract.ts'
 import { addSession, block, entry, fire, HOUR, makeHost, MIN, OTHER, open, rec, SECRET, SEC, SUB, T0 } from './helpers.ts'
 
 // ---- Timers ----
@@ -191,7 +191,7 @@ test('storage: a record written by an earlier version, missing newer fields, loa
 })
 
 test('storage: a record without noticeAt or rearms counts again from 0', async (t) => {
-  const old = entry({ sid: 's1', state: 'fired', firedAt: T0 }) as Partial<Entry>
+  const old = entry({ sid: 's1', state: 'fired', firedAt: T0 }) as Partial<Stoppage>
   delete old.rearms
   delete old.noticeAt
   const h = makeHost(t, { stored: [old] })

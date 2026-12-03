@@ -4,12 +4,12 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  CUT_KEEP_MS,
-  CUT_RECENT_MS,
-  CUT_MAX,
-  OPEN_GRACE_MS,
-  containerStartedAt,
-  cutShort,
+  HALTED_RETAIN_MS,
+  HALTED_RECENT_MS,
+  HALTED_CAP,
+  OPEN_SLACK_MS,
+  containerBootTime,
+  stoppedEarly,
   openRestarts,
   type OpenFile,
   type RestartHost,
@@ -19,10 +19,10 @@ const H = 3600_000
 const MIN = 60_000
 
 test('the constants', () => {
-  assert.equal(CUT_KEEP_MS, 48 * 3600_000)
-  assert.equal(CUT_RECENT_MS, 48 * 3600_000)
-  assert.equal(CUT_MAX, 10)
-  assert.equal(OPEN_GRACE_MS, 60_000)
+  assert.equal(HALTED_RETAIN_MS, 48 * 3600_000)
+  assert.equal(HALTED_RECENT_MS, 48 * 3600_000)
+  assert.equal(HALTED_CAP, 10)
+  assert.equal(OPEN_SLACK_MS, 60_000)
 })
 
 // ---- containerStartedAt ----
@@ -33,7 +33,7 @@ describe('containerStartedAt', () => {
   test('tini, host boot 1 000 000 → 1 123 450', () => {
     const asked: string[] = []
     assert.equal(
-      containerStartedAt(1_000_000, f => {
+      containerBootTime(1_000_000, f => {
         asked.push(f)
         return STAT
       }),
@@ -42,24 +42,24 @@ describe('containerStartedAt', () => {
     assert.deepEqual(asked, ['/proc/1/stat'])
   })
   test('(my (odd) cmd), host boot 0 → 123 450', () => {
-    assert.equal(containerStartedAt(0, () => STAT.replace('(tini)', '(my (odd) cmd)')), 123_450)
+    assert.equal(containerBootTime(0, () => STAT.replace('(tini)', '(my (odd) cmd)')), 123_450)
   })
   test('reading throws → null', () => {
     assert.equal(
-      containerStartedAt(0, () => {
+      containerBootTime(0, () => {
         throw new Error('no')
       }),
       null,
     )
   })
   test('garbage → null', () => {
-    assert.equal(containerStartedAt(0, () => 'garbage'), null)
+    assert.equal(containerBootTime(0, () => 'garbage'), null)
   })
   test('a start time of 0 → null', () => {
-    assert.equal(containerStartedAt(0, () => STAT.replace(' 12345 ', ' 0 ')), null)
+    assert.equal(containerBootTime(0, () => STAT.replace(' 12345 ', ' 0 ')), null)
   })
   test('too few fields → null', () => {
-    assert.equal(containerStartedAt(0, () => '1 (x) S 0 1'), null)
+    assert.equal(containerBootTime(0, () => '1 (x) S 0 1'), null)
   })
 })
 
@@ -76,26 +76,26 @@ describe('cutShort', () => {
     return boot - (n + 1) * H
   }
   test('written after the boot → {}', () => {
-    assert.deepEqual(cutShort({ at: boot + 1, open: ids, cut: {} }, boot, act), {})
+    assert.deepEqual(stoppedEarly({ at: boot + 1, open: ids, cut: {} }, boot, act), {})
   })
   test('written at the boot → {}', () => {
-    assert.deepEqual(cutShort({ at: boot, open: ids, cut: {} }, boot, act), {})
+    assert.deepEqual(stoppedEarly({ at: boot, open: ids, cut: {} }, boot, act), {})
   })
   test('written before → exactly s0…s9, each boot', () => {
     const want = Object.fromEntries(ids.slice(0, 10).map(id => [id, boot]))
-    assert.deepEqual(cutShort({ at: boot - 1, open: ids, cut: {} }, boot, act), want)
+    assert.deepEqual(stoppedEarly({ at: boot - 1, open: ids, cut: {} }, boot, act), want)
   })
   test('the most recent ten whatever the order, duplicates counted once', () => {
     const shuffled = [...ids].reverse().concat(['s0', 's3'])
-    const got = cutShort({ at: boot - 1, open: shuffled, cut: {} }, boot, act)
+    const got = stoppedEarly({ at: boot - 1, open: shuffled, cut: {} }, boot, act)
     assert.deepEqual(Object.keys(got).sort(), ids.slice(0, 10).sort())
   })
   test('an id lastActivity does not know → not cut', () => {
-    assert.deepEqual(cutShort({ at: boot - 1, open: ['who'], cut: {} }, boot, act), {})
+    assert.deepEqual(stoppedEarly({ at: boot - 1, open: ['who'], cut: {} }, boot, act), {})
   })
   test('exactly 48 hours before counts; the boot itself does not', () => {
-    const a = (id: string) => (id === 'edge' ? boot - CUT_RECENT_MS : boot)
-    assert.deepEqual(cutShort({ at: 0, open: ['edge', 'at'], cut: {} }, boot, a), { edge: boot })
+    const a = (id: string) => (id === 'edge' ? boot - HALTED_RECENT_MS : boot)
+    assert.deepEqual(stoppedEarly({ at: 0, open: ['edge', 'at'], cut: {} }, boot, a), { edge: boot })
   })
 })
 

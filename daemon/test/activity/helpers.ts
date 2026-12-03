@@ -54,12 +54,12 @@ export function prompt(ts: number, text: string, o: Base & { promptSource?: stri
   return user(ts, text, { promptSource: 'typed', ...o })
 }
 
-export function toolResult(ts: number, o: Base = {}): object {
+export function toolOutput(ts: number, o: Base = {}): object {
   return user(ts, [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }], { ...o, extra: { toolUseResult: { ok: true }, ...o.extra } })
 }
 
-export type Usage = { input?: number; output?: number; cacheRead?: number; cacheWrite?: number }
-export function assistant(ts: number, id: string, o: Base & { usage?: Usage; tools?: { name: string; input?: object; id?: string }[]; text?: string } = {}): object {
+export type TokenUse = { input?: number; output?: number; cacheRead?: number; cacheWrite?: number }
+export function replyLine(ts: number, id: string, o: Base & { usage?: TokenUse; tools?: { name: string; input?: object; id?: string }[]; text?: string } = {}): object {
   const u = o.usage ?? {}
   const content: object[] = []
   if (o.text) content.push({ type: 'text', text: o.text })
@@ -90,12 +90,12 @@ export function queued(ts: number, text: string, mode = 'prompt'): object {
 }
 
 /** A simple turn: prompt at `start`, assistant replies every `step` until `start + len`. */
-export function turn(start: number, len: number, o: Base & { step?: number; idPrefix?: string; text?: string; usage?: Usage } = {}): object[] {
+export function turn(start: number, len: number, o: Base & { step?: number; idPrefix?: string; text?: string; usage?: TokenUse } = {}): object[] {
   const step = o.step ?? MIN
   const out: object[] = [prompt(start, o.text ?? `do work ${start}`, o)]
   let i = 0
-  for (let t = start + step; t <= start + len; t += step) out.push(assistant(t, `${o.idPrefix ?? 'm'}-${start}-${i++}`, o))
-  if ((len % step) !== 0) out.push(assistant(start + len, `${o.idPrefix ?? 'm'}-${start}-end`, o))
+  for (let t = start + step; t <= start + len; t += step) out.push(replyLine(t, `${o.idPrefix ?? 'm'}-${start}-${i++}`, o))
+  if ((len % step) !== 0) out.push(replyLine(start + len, `${o.idPrefix ?? 'm'}-${start}-end`, o))
   return out
 }
 

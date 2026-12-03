@@ -189,7 +189,7 @@ export function restoredRule(sent: string, stored: string | null): string | null
 // ── How much it lets through ─────────────────────────────────────────────
 
 /** A command with one of these first can run anything at all. */
-const RUNS_ANYTHING = new Set(['bash', 'sh', 'zsh', 'dash', 'fish', 'ksh', 'python', 'python2', 'python3', 'node', 'nodejs', 'deno', 'bun', 'perl', 'ruby', 'php', 'lua', 'eval', 'exec', 'sudo', 'su', 'doas', 'env', 'xargs', 'nohup', 'time', 'npx', 'bunx', 'pnpx', 'uvx', 'docker', 'podman', 'ssh'])
+const SHELL_LIKE = new Set(['bash', 'sh', 'zsh', 'dash', 'fish', 'ksh', 'python', 'python2', 'python3', 'node', 'nodejs', 'deno', 'bun', 'perl', 'ruby', 'php', 'lua', 'eval', 'exec', 'sudo', 'su', 'doas', 'env', 'xargs', 'nohup', 'time', 'npx', 'bunx', 'pnpx', 'uvx', 'docker', 'podman', 'ssh'])
 
 /** In Allow, what [rule] does if it's wide enough to say so; null for an ordinary one. */
 export function broadWords(rule: string): string | null {
@@ -198,7 +198,7 @@ export function broadWords(rule: string): string | null {
   if (tool === 'Bash') {
     if (all) return 'Claude Code can run any command without asking. That’s close to Bypass.'
     const first = /^(?:[A-Za-z0-9_./-]*\/)?([A-Za-z0-9_.+-]+)(?=$|[\s:])/.exec(content!.trim())?.[1]
-    if (first && RUNS_ANYTHING.has(first)) return `${first} can run anything, so this lets Claude Code run any program that way without asking. That’s close to Bypass.`
+    if (first && SHELL_LIKE.has(first)) return `${first} can run anything, so this lets Claude Code run any program that way without asking. That’s close to Bypass.`
     return null
   }
   const everywhere = all || (content !== undefined && /^(?:\/\/|~\/|\/)?\*\*(?:\/\*+)?$/.test(content))

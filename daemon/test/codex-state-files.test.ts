@@ -28,9 +28,9 @@ writeFileSync(threadsFile, JSON.stringify([
 writeFileSync(join(support, 'switches.json'), JSON.stringify({ a: { to: 'b' }, b: { from: 'a', to: 'c' }, c: { from: 'b' } }))
 writeFileSync(join(support, 'codex-state.json'), JSON.stringify({ ok: true, socket: '/x/s.sock', binary: '/x/codex', version: '0.163.0' }))
 
-const { isCodex, getThread, restoreCodex, setCodexMode, startCodex } = await import('../src/codex-link.ts')
-const { linkOf, chainBefore } = await import('../src/switch-book.ts')
-const { getSession } = await import('../src/hub.ts')
+const { codexKnows: isCodex, codexRecordOf: getThread, reviveCodex: restoreCodex, setCodexSandbox: setCodexMode, beginCodex: startCodex } = await import('../src/codex-link.ts')
+const { hopOf: linkOf, hopsBefore: chainBefore } = await import('../src/switch-book.ts')
+const { getChat: getSession } = await import('../src/hub.ts')
 const saved = () => JSON.parse(readFileSync(threadsFile, 'utf8')) as any[]
 
 test('codex-threads.json from before: every record loads, as sessions at rest', () => {

@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  world, A1, A2, A3, A4, A5, RUN, T0, SEC, MIN, end, agentLink, workflowLink, launch, writeJson, writeLines,
-  metaFile, agentFile, said,
+  world, A1, A2, A3, A4, A5, RUN, T0, SEC, MIN, end, agentLink, workflowLink, launch, storeJson, writeLines,
+  metaFile, workerTranscript, said,
 } from './host.ts'
 
 test('hookActivity: an unknown id without a meta file is not counted and logged once; with one, counted with its label', () => {
@@ -20,7 +20,7 @@ test('hookActivity: an unknown id without a meta file is not counted and logged 
     ])
     w.board.hookActivity('S1', '../etc', 'x', 'Read', 'a')
     assert.equal(w.rec.logs.length, 2, 'not a safe id: nothing at all')
-    writeJson(metaFile(w, 'S1', A1), { agentType: 'Explore', description: 'Review the parser', toolUseId: 'toolu_1' }, T0)
+    storeJson(metaFile(w, 'S1', A1), { agentType: 'Explore', description: 'Review the parser', toolUseId: 'toolu_1' }, T0)
     w.clock.now = T0 + SEC
     w.board.hookActivity('S1', A1, 'Explore', 'Read', 'parser.ts')
     const a = w.lastAgent(A1)!
@@ -113,8 +113,8 @@ test('the main Stop: an agent it no longer names ends (done with its report, sto
     w.session('S1')
     launch(w, 'S1', A1, 'toolu_1')
     launch(w, 'S1', A2, 'toolu_2')
-    writeLines(agentFile(w, 'S1', A1), [said({ ts: T0 + SEC, tools: [{ id: 'h', name: 'SubagentHandback', input: { message: 'Report one' } }] })], T0 + 2 * SEC)
-    writeLines(agentFile(w, 'S1', A2), [said({ ts: T0 + SEC, tools: [{ id: 'c', name: 'Bash', input: { command: 'x' } }] })], T0 + 3 * SEC)
+    writeLines(workerTranscript(w, 'S1', A1), [said({ ts: T0 + SEC, tools: [{ id: 'h', name: 'SubagentHandback', input: { message: 'Report one' } }] })], T0 + 2 * SEC)
+    writeLines(workerTranscript(w, 'S1', A2), [said({ ts: T0 + SEC, tools: [{ id: 'c', name: 'Bash', input: { command: 'x' } }] })], T0 + 3 * SEC)
     w.clock.now = T0 + MIN
     w.board.hookStop('S1', [])
     const a1 = w.lastAgent(A1)!
@@ -145,13 +145,13 @@ test('the main Stop does not end: one it names, a workflow\'s, one with a parent
       agentLink({ agentId: A2, toolUseId: 't2', ts: T0, background: false }),
       workflowLink({ runId: RUN, toolUseId: 'tw', ts: T0 }),
     ])
-    writeJson(metaFile(w, 'S1', A3, RUN), { agentType: 'workflow-subagent', description: 'wf' }, T0)
-    writeJson(metaFile(w, 'S1', A4), { agentType: 'general-purpose', description: 'child', parentAgentId: A1 }, T0)
+    storeJson(metaFile(w, 'S1', A3, RUN), { agentType: 'workflow-subagent', description: 'wf' }, T0)
+    storeJson(metaFile(w, 'S1', A4), { agentType: 'general-purpose', description: 'child', parentAgentId: A1 }, T0)
     w.board.pollAgents()
     // A waiting one.
-    writeJson(metaFile(w, 'S1', 'a5555555555555555'), { description: 'waits' }, T0)
+    storeJson(metaFile(w, 'S1', 'a5555555555555555'), { description: 'waits' }, T0)
     w.board.applyLinks('S1', [agentLink({ agentId: 'a5555555555555555', toolUseId: 't5', ts: T0 })])
-    writeLines(agentFile(w, 'S1', 'a5555555555555555'), [
+    writeLines(workerTranscript(w, 'S1', 'a5555555555555555'), [
       said({ ts: T0, tools: [{ id: 'b', name: 'Bash', input: { command: 'sleep 99', run_in_background: true } }] }),
       { type: 'user', timestamp: new Date(T0 + SEC).toISOString(), message: { content: [{ type: 'tool_result', tool_use_id: 'b', content: 'bg' }] }, toolUseResult: { backgroundTaskId: 'bwait1' } },
       said({ ts: T0 + 2 * SEC, text: 'Waiting.', stop: 'end_turn' }),

@@ -3,22 +3,22 @@ import { existsSync, readdirSync, lstatSync, realpathSync, rmSync, statSync } fr
 import { chmod, mkdir, open, rm } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import path from 'node:path'
-import type { Attachment, Attachments, AttachmentsHost } from './contract.ts'
-import { safeName } from './safe-name.ts'
+import type { Enclosure, Attachments, AttachmentsHost } from './contract.ts'
+import { tidyName } from './safe-name.ts'
 
-export type { Attachment, Attachments, AttachmentsHost } from './contract.ts'
-export { safeName } from './safe-name.ts'
+export type { Enclosure as Attachment, Attachments, AttachmentsHost } from './contract.ts'
+export { tidyName as safeName } from './safe-name.ts'
 
-export const MAX_ATTACHMENT = 30 * 1024 * 1024
+export const MAX_ENCLOSURE = 30 * 1024 * 1024
 
 const DAY = 24 * 60 * 60 * 1000
 const MAX_AGE = 30 * DAY
 const PROGRAM_RECHECK = 60 * 1000
 const MAX_SEEN_READS = 2000
 
-type HttpError = Error & { status: number; code: string }
+type Refusal = Error & { status: number; code: string }
 
-function httpError(status: number, code: string, message: string): HttpError {
+function httpError(status: number, code: string, message: string): Refusal {
   return Object.assign(new Error(message), { status, code })
 }
 
@@ -26,7 +26,7 @@ const tooLarge = () => httpError(413, 'oversized', 'That file is too big to atta
 const aborted = () => httpError(400, 'called_off', 'The upload stopped.')
 const emptyFile = () => httpError(400, 'file_blank', 'That file is empty.')
 
-function hasStatus(e: unknown): e is HttpError {
+function hasStatus(e: unknown): e is Refusal {
   return typeof e === 'object' && e !== null && typeof (e as { status?: unknown }).status === 'number'
 }
 
@@ -79,8 +79,8 @@ export function openAttachments(host: AttachmentsHost): Attachments {
     }
   }
 
-  async function saveAttachment(name: string, body: AsyncIterable<Buffer>): Promise<Attachment> {
-    const safe = safeName(name)
+  async function saveAttachment(name: string, body: AsyncIterable<Buffer>): Promise<Enclosure> {
+    const safe = tidyName(name)
     const folder = await makeUploadFolder()
     const file = path.join(folder, safe)
     let fh: FileHandle | undefined
@@ -109,7 +109,7 @@ export function openAttachments(host: AttachmentsHost): Attachments {
           : raw instanceof Uint8Array
             ? Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength)
             : Buffer.from(String(raw))
-        if (size + chunk.length > MAX_ATTACHMENT) throw tooLarge()
+        if (size + chunk.length > MAX_ENCLOSURE) throw tooLarge()
         try {
           await writeAll(fh, chunk)
         } catch (e) {
@@ -223,9 +223,9 @@ export function openAttachments(host: AttachmentsHost): Attachments {
     }
   }
 
-  function splitAttachments(text: string): { text: string; files: Attachment[] } {
+  function splitAttachments(text: string): { text: string; files: Enclosure[] } {
     const mention = /@"([^"\n]*)"[ \t]*\n?\n?/y
-    const files: Attachment[] = []
+    const files: Enclosure[] = []
     let pos = 0
     for (;;) {
       mention.lastIndex = pos

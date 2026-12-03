@@ -2,7 +2,7 @@ import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { openRewind, RewindError, type RewindResult } from '../../src/rewind/rewind.ts'
+import { openRewind, BacktrackError, type RewindResult } from '../../src/rewind/rewind.ts'
 import { fixture, ORIGINAL_ID, FILE_A, type Fixture } from './fakeHost.ts'
 import type { RewindSession } from '../../src/rewind/contract.ts'
 
@@ -17,7 +17,7 @@ async function run(f: Fixture, eventId: string, shared = false): Promise<RewindR
 
 async function refused(f: Fixture, eventId: string, status: number, code: string, message: string) {
   await assert.rejects(run(f, eventId), (err: unknown) => {
-    assert.ok(err instanceof RewindError, 'a RewindError')
+    assert.ok(err instanceof BacktrackError, 'a RewindError')
     assert.equal(err.status, status)
     assert.equal(err.code, code)
     assert.equal(err.message, message)
@@ -32,7 +32,7 @@ const STAYS = (reason: string) => `Rewound. ${reason}, so it stays on Home too. 
 
 describe('RewindError', () => {
   test('carries status and code and is an Error', () => {
-    const e = new RewindError(418, 'teapot', 'Short and stout')
+    const e = new BacktrackError(418, 'teapot', 'Short and stout')
     assert.ok(e instanceof Error)
     assert.equal(e.status, 418)
     assert.equal(e.code, 'teapot')
@@ -53,7 +53,7 @@ describe('refusals change nothing (rules 1 to 6)', () => {
     const f = fixture(t)
     const gone = { ...f.session, transcriptPath: join(f.dir, 'missing', 'nope.jsonl') }
     await assert.rejects(openRewind(f.host).rewindTo(gone, 'u-2', false), (err: any) => {
-      assert.ok(err instanceof RewindError)
+      assert.ok(err instanceof BacktrackError)
       assert.equal(err.status, 409)
       assert.equal(err.code, 'history_unsaved')
       assert.equal(err.message, 'Claude Code hasn’t saved this conversation yet. Try again in a moment.')
@@ -559,7 +559,7 @@ describe('Change 2: two refusal codes in the wire’s names', () => {
     const f = fixture(t)
     const gone = { ...f.session, transcriptPath: join(f.dir, 'missing', 'nope.jsonl') }
     await assert.rejects(openRewind(f.host).rewindTo(gone, 'u-2', false), (err: unknown) => {
-      assert.ok(err instanceof RewindError)
+      assert.ok(err instanceof BacktrackError)
       assert.equal(err.status, 409)
       assert.equal(err.code, 'history_unsaved')
       assert.equal(err.message, 'Claude Code hasn’t saved this conversation yet. Try again in a moment.')

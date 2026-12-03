@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { openStore, OPENROUTER_URL, type ProviderRecord, type Store } from '../../src/store/core.ts'
+import { openStore, OPENROUTER_BASE, type ProviderRecord, type Store } from '../../src/store/core.ts'
 import { setup, refuses, sameSecret } from './helpers.ts'
 import type { TestHost } from './host.ts'
 
@@ -42,7 +42,7 @@ test('adding without a key: keyChanged false; saveProvider returns the record', 
   assert.deepEqual(r.provider.models, {})
   const p = s.saveProvider({ kind: 'openrouter' })
   assert.equal(p.kind, 'openrouter')
-  assert.equal(p.baseUrl, OPENROUTER_URL)
+  assert.equal(p.baseUrl, OPENROUTER_BASE)
   assert.equal(p.name, 'Provider 2')
 })
 
@@ -85,7 +85,7 @@ test('openrouter turned custom keeps its existing address', t => {
   const p = s.saveProvider({ kind: 'openrouter' })
   // the stored address belongs to openrouter but a custom keeps the existing address
   const r = s.editProvider({ kind: 'custom' }, p.id)
-  assert.equal(r.provider.baseUrl, OPENROUTER_URL)
+  assert.equal(r.provider.baseUrl, OPENROUTER_BASE)
   assert.equal(r.provider.kind, 'custom')
 })
 
@@ -158,14 +158,14 @@ test('addressChanged and keyChanged on a change', t => {
 test('OpenRouter addresses', t => {
   const { s } = fresh(t)
   const p = s.saveProvider({ kind: 'openrouter', name: 'OR', apiKey: KEY_A })
-  assert.equal(p.baseUrl, OPENROUTER_URL)
+  assert.equal(p.baseUrl, OPENROUTER_BASE)
   // an openrouter one with its own address keeps it when none is given
   const q = s.saveProvider({ kind: 'openrouter', baseUrl: 'https://proxy.example/api/v1' })
   assert.equal(s.saveProvider({ name: 'Q' }, q.id).baseUrl, 'https://proxy.example/api')
   // a custom one turned openrouter gets OPENROUTER_URL, and its key moves host so is dropped
   const c = s.saveProvider({ kind: 'custom', baseUrl: 'https://gw.example', apiKey: KEY_A })
   const r = s.editProvider({ kind: 'openrouter' }, c.id)
-  assert.equal(r.provider.baseUrl, OPENROUTER_URL)
+  assert.equal(r.provider.baseUrl, OPENROUTER_BASE)
   assert.equal(r.keyDropped, true)
 })
 

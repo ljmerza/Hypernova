@@ -23,7 +23,7 @@ export { readApiError as classifyApiError, readProviderReset as providerReset } 
 export { stripTerminalTail as limitNoticeText, readLimitLine as classifyNotice } from './blockers/limit-lines.ts'
 
 /** The prompts that carry a session on. */
-export const CONTINUE_TEXT = {
+export const CARRY_ON_TEXT = {
   claude: CONTINUE_PROMPTS.limitReset,
   provider: CONTINUE_PROMPTS.rateLimitReset,
   manual: CONTINUE_PROMPTS.byHand,

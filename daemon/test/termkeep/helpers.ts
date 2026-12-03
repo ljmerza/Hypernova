@@ -74,7 +74,7 @@ export async function launch(spec: KeeperSpec): Promise<{ id: string; pid: numbe
   return { id: spec.id, pid, spec }
 }
 
-export class Client {
+export class HolderPeer {
   sock: net.Socket
   messages: any[] = []
   raw = ''
@@ -100,17 +100,17 @@ export class Client {
     sock.on('close', () => { this.closed = true })
   }
 
-  static async connect(id: string): Promise<Client> {
+  static async connect(id: string): Promise<HolderPeer> {
     const sock = await new Promise<net.Socket>((resolve, reject) => {
       const s = net.connect(socketPathOf(id))
       s.once('connect', () => resolve(s))
       s.once('error', reject)
     })
-    return new Client(sock)
+    return new HolderPeer(sock)
   }
 
-  static async open(id: string, hello: object): Promise<Client> {
-    const c = await Client.connect(id)
+  static async open(id: string, hello: object): Promise<HolderPeer> {
+    const c = await HolderPeer.connect(id)
     c.send({ t: 'hello', v: 1, ...hello })
     await c.next('hello')
     return c

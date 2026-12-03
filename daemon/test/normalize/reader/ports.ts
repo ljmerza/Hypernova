@@ -1,5 +1,5 @@
 // Stand-in ports for the tests: simple, predictable, and recording what they were asked.
-import type { Attachment, ClassifiedError, LimitNotice, ReaderPorts } from '../../../src/normalize/contract.ts'
+import type { Enclosure, ClassifiedError, CapAlert, ReaderPorts } from '../../../src/normalize/contract.ts'
 import { openTranscriptReader } from '../../../src/normalize/reader.ts'
 
 export const KEEP_DEFAULT = 10000
@@ -17,7 +17,7 @@ export function makePorts(): TestPorts {
     shorten: (s, max) => (s === null || s === undefined ? null : s.length > max ? s.slice(0, max - 1) + '…' : s),
     // The daemon names saved files as `[file: /path]` on their own lines.
     splitFiles: (text: string) => {
-      const files: Attachment[] = []
+      const files: Enclosure[] = []
       const kept: string[] = []
       for (const l of text.split('\n')) {
         const m = /^\[file: (.+)\]$/.exec(l.trim())
@@ -40,7 +40,7 @@ export function makePorts(): TestPorts {
       else r = { kind: null, tone: 'warn', text: 'Something went wrong', resetsAt: null }
       return r
     },
-    classifyLimitLine: (text: string, _at: number): LimitNotice | null => {
+    classifyLimitLine: (text: string, _at: number): CapAlert | null => {
       if (text.startsWith('LIMIT armed')) return { kind: 'armed', autoResumeAt: text.includes('at 7') ? 7_000_000 : null, text: 'Will resume by itself' }
       if (text.startsWith('LIMIT reset')) return { kind: 'reset', text: 'Limit reset' }
       if (text.startsWith('LIMIT off')) return { kind: 'off', why: 'setting', text: 'Auto resume off' }

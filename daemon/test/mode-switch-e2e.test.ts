@@ -6,9 +6,9 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = findClaude()
+const realClaude = locateClaude()
 const scratch = scratchDir('hn-sm-')
 clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
@@ -17,9 +17,9 @@ for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj', 'other/.claude']) mkdi
 throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, CODEX_HOME: join(scratch, 'codex'), ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
 const { api: API } = await usePorts()
 
-const { startFake } = await import('./fake-provider/server.ts')
-type Reply = { blocks: Array<{ text: string } | { tool: string; input: Record<string, unknown> }>; outputTokens?: number }
-const plan: Reply[] = []
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
+type CannedTurn = { blocks: Array<{ text: string } | { tool: string; input: Record<string, unknown> }>; outputTokens?: number }
+const plan: CannedTurn[] = []
 const fake = await startFake({
   dir: join(scratch, 'fake'),
   script: (_sid, body) => (body.tools?.length && body.stream === true ? (plan.shift() ?? { blocks: [{ text: 'All done.' }], outputTokens: 10 }) : null),
@@ -30,14 +30,14 @@ writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnbo
 writeFileSync(join(other, '.claude', 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'plan' } }))
 
 const hub = await import('../src/hub.ts')
-const { addDevice, settings } = await import('../src/store.ts')
-const { scanTerms, termOf, watchMenus } = await import('../src/terms.ts')
-const { startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-start-mode-0123456789'
 addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
-const until = waiter({ ms: 45_000, every: 100, detail: () => JSON.stringify(hub.listSessions().map((s) => [s.condition, s.askMode])) })
+const until = waiter({ ms: 45_000, every: 100, detail: () => JSON.stringify(hub.listChats().map((s) => [s.condition, s.askMode])) })
 const call = phoneCalls(API, TOKEN)
 
 const timers: NodeJS.Timeout[] = []
@@ -45,7 +45,7 @@ let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
   // Nothing waits on an answer any more: the ask's hook would hold the server open for its 10 minutes.
-  for (const s of hub.listSessions()) hub.resolveSession(s.ref)
+  for (const s of hub.listChats()) hub.settleChatPermits(s.ref)
   await closeServers?.()
   if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
   for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
@@ -60,7 +60,7 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const viewOf = (id: string) => hub.view(hub.getSession(id)!)
+const viewOf = (id: string) => hub.view(hub.getChat(id)!)
 async function start(cwd: string, prompt: string, permissionMode?: string): Promise<string> {
   const r = await call('POST', '/api/chats', { workspacePath: cwd, prompt, ...(permissionMode ? { askMode: permissionMode } : {}) })
   assert.equal(r.status, 200, JSON.stringify(r.json))
@@ -92,11 +92,11 @@ async function goThrough(id: string, label: string): Promise<string[]> {
 }
 
 test('real Claude Code: every mode change on a shared terminal and on a job', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 300_000 }, async () => {
-  hooks.installIntegration()
+  hooks.setupIntegration()
   const withHooks = JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8').trim() || '{}')
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ ...withHooks, env }))
   closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 500), setInterval(pollClaudeAgents, 1000))
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 500), setInterval(pollClaudeAgents, 1000))
 
   settings.claudeAgents = false
   const term = await start(proj, '[Hypernova test] a terminal')

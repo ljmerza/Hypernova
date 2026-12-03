@@ -12,7 +12,7 @@ export type StoreHost = {
   now?(): number                                // epoch ms; Date.now() when absent
 }
 
-export type Device = {
+export type PhoneRecord = {
   id: string; name: string; model: string; createdAt: number; lastSeenAt: number
   tokenHash: string                              // lowercase hex SHA-256 of the device's bearer token (UTF-8)
   appVersion?: string; client?: string           // client: which app paired (absent for the phone app)
@@ -21,17 +21,17 @@ export type Device = {
   installId?: string                             // the app install that paired
 }
 
-export type ProviderKind = 'anthropic' | 'openrouter' | 'custom'
+export type BackendKind = 'anthropic' | 'openrouter' | 'custom'
 export type ProviderModels = { default?: string; opus?: string; sonnet?: string; haiku?: string }
-export type ProviderRecord = {
-  id: string; name: string; kind: ProviderKind
+export type BackendRecord = {
+  id: string; name: string; kind: BackendKind
   baseUrl: string | null; apiKey: string | null
   models: ProviderModels
   builtIn: boolean
   removed?: boolean                              // only on the stand-in for a deleted provider; never saved
 }
 
-export type Settings = {
+export type Prefs = {
   projectsRoot: string
   terminalApp?: string | null
   lanAccess?: boolean
@@ -44,7 +44,7 @@ export type Settings = {
   loginContinue?: boolean
 }
 
-export type ManagedSession = {
+export type ManagedChat = {
   id: string; cwd: string; providerId: string; model: string | null; permissionMode: string; createdAt: number
   title?: string
   engine?: 'sdk' | 'term'                        // absent means 'sdk' (older files)
@@ -54,44 +54,44 @@ export type ManagedSession = {
   approvedMcpOnly?: boolean
 }
 
-export type ProviderStatus = { state: 'no_credit' | 'bad_key' | 'limited' | 'down'; text: string; since: number; resetsAt: number | null; budget: boolean }
-export type ProviderBalance = { remaining: number | null; usedToday: number | null; freeLeft: number | null; freeLimit: number | null; checkedAt: number; error: null | 'bad_key' | 'unreachable' }
-export type ProviderView = Omit<ProviderRecord, 'apiKey'> & { hasKey: boolean; status: ProviderStatus | null; balance: ProviderBalance | null }
-export type ProviderSaved = { provider: ProviderRecord; keyDropped: boolean; addressChanged: boolean; keyChanged: boolean }
-export type ProviderInput = Partial<ProviderRecord> & { name?: string; kind?: ProviderKind }
+export type BackendStatus = { state: 'no_credit' | 'bad_key' | 'limited' | 'down'; text: string; since: number; resetsAt: number | null; budget: boolean }
+export type BackendBalance = { remaining: number | null; usedToday: number | null; freeLeft: number | null; freeLimit: number | null; checkedAt: number; error: null | 'bad_key' | 'unreachable' }
+export type ProviderView = Omit<BackendRecord, 'apiKey'> & { hasKey: boolean; status: BackendStatus | null; balance: BackendBalance | null }
+export type BackendStored = { provider: BackendRecord; keyDropped: boolean; addressChanged: boolean; keyChanged: boolean }
+export type ProviderInput = Partial<BackendRecord> & { name?: string; kind?: BackendKind }
 
 export type Store = {
   identity: { id: string } & Record<string, unknown>
   adminToken: string
   hookSecret: string
   // devices
-  listDevices(): Omit<Device, 'tokenHash'>[]
-  addDevice(d: Omit<Device, 'tokenHash'>, token: string): Device
-  deviceForToken(token: string): Device | null
-  getDevice(id: string): Device | null
-  deviceForCert(fingerprint: string): Device | null
+  listDevices(): Omit<PhoneRecord, 'tokenHash'>[]
+  addDevice(d: Omit<PhoneRecord, 'tokenHash'>, token: string): PhoneRecord
+  deviceForToken(token: string): PhoneRecord | null
+  getDevice(id: string): PhoneRecord | null
+  deviceForCert(fingerprint: string): PhoneRecord | null
   setDeviceCert(id: string, fingerprint: string, expiresAt: number): boolean
-  hasDeviceCert(d: Device | null): boolean
+  hasDeviceCert(d: PhoneRecord | null): boolean
   removeDevice(id: string): boolean
   // providers
-  getProvider(id: string | undefined | null): ProviderRecord
-  findProvider(id: string): ProviderRecord | null
+  getProvider(id: string | undefined | null): BackendRecord
+  findProvider(id: string): BackendRecord | null
   isSubscription(id: string | undefined | null): boolean
   providerRemoved(id: string | undefined | null): boolean
-  useProvider(id: string | undefined | null): ProviderRecord
-  providerStatusSource(f: (id: string) => ProviderStatus | null): void
-  providerBalanceSource(f: (id: string) => ProviderBalance | null): void
+  useProvider(id: string | undefined | null): BackendRecord
+  providerStatusSource(f: (id: string) => BackendStatus | null): void
+  providerBalanceSource(f: (id: string) => BackendBalance | null): void
   listProviders(): ProviderView[]
-  editProvider(input: ProviderInput, id?: string): ProviderSaved
-  saveProvider(input: ProviderInput, id?: string): ProviderRecord
+  editProvider(input: ProviderInput, id?: string): BackendStored
+  saveProvider(input: ProviderInput, id?: string): BackendRecord
   deleteProvider(id: string): boolean
   // settings
-  settings: Settings
+  settings: Prefs
   saveSettings(): void
   // sessions the server runs itself
-  managedSessions(): ManagedSession[]
+  managedSessions(): ManagedChat[]
   isSdk(id: string): boolean
-  getManaged(id: string): ManagedSession | undefined
-  saveManaged(m: ManagedSession): void
-  setManagedProvider(id: string, providerId: string): ManagedSession | null
+  getManaged(id: string): ManagedChat | undefined
+  saveManaged(m: ManagedChat): void
+  setManagedProvider(id: string, providerId: string): ManagedChat | null
 }

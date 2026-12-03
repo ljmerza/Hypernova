@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, wr
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
-import { addPhone, freePort, scratchDir, usePorts } from './helpers/e2e.ts'
+import { addPhone, unusedPort, scratchDir, usePorts } from './helpers/e2e.ts'
 
 const scratch = scratchDir('hypernova-test-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
@@ -27,22 +27,22 @@ process.env.CLAUDE_BIN = fakeClaude
 
 const { api: API } = await usePorts()
 
-const { startServers, appInfo, announceApp } = await import('../src/http.ts')
+const { openListeners: startServers, appFacts: appInfo, announceApp } = await import('../src/http.ts')
 const { releaseChecker, parseNote } = await import('../src/releases.ts')
-const { addDevice } = await import('../src/store.ts')
+const { storePhone: addDevice } = await import('../src/store.ts')
 const TOKEN = 'test-device-token-releases-0123456789'
 addPhone(addDevice, TOKEN, { id: 'device', name: 'Pixel', model: 'Pixel 9' })
 const DIR = join(process.env.HYPERNOVA_SUPPORT, 'android')
 
 // ── The fake GitHub ──────────────────────────────────────────────────────
-type Release = { tag: string; note: unknown; apk: Buffer; noAssets?: boolean; names?: 'old' | 'client' | 'both'; desktop?: boolean }
-let release: Release | null = null
+type Published = { tag: string; note: unknown; apk: Buffer; noAssets?: boolean; names?: 'old' | 'client' | 'both'; desktop?: boolean }
+let release: Published | null = null
 /** An answer to the latest-release call instead of the release (a rate limit, an outage). */
 let latestAnswer: { status: number; headers?: Record<string, string> } | null = null
 let hits = { latest: 0, conditional: 0, note: 0, apk: 0, apkClient: 0 }
 let gh: import('node:http').Server
 let GH = ''
-const etagOf = (r: Release) => `"${r.tag}-${createHash('sha256').update(JSON.stringify(r.note)).digest('hex').slice(0, 8)}"`
+const etagOf = (r: Published) => `"${r.tag}-${createHash('sha256').update(JSON.stringify(r.note)).digest('hex').slice(0, 8)}"`
 function fake(req: IncomingMessage, res: ServerResponse): void {
   const path = req.url ?? '/'
   if (path === '/repos/ljmerza/Hypernova/releases/latest') {
@@ -258,7 +258,7 @@ test('the ETag is sent again: an unchanged release is a 304, and a later local r
 test('offline, GitHub failing or a release without a note: nothing changes and nothing throws', async () => {
   const old = Buffer.from('old build')
   localApk(100, old)
-  const dead = `http://127.0.0.1:${await freePort()}`
+  const dead = `http://127.0.0.1:${await unusedPort()}`
   const off = await releaseChecker({ api: dead, offered: () => 100, published: () => published++, enabled: () => true }).check()
   assert.equal(off.kind, 'error')
   latestAnswer = { status: 502 }

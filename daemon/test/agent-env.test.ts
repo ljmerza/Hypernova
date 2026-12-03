@@ -27,8 +27,8 @@ const { api: API } = await usePorts()
 
 const { guardOf, shownValue, changeWords } = await import('../src/agent-env.ts')
 const { folderId, MASK } = await import('../src/mcp-view.ts')
-const { startServers } = await import('../src/http.ts')
-const { addDevice, settings } = await import('../src/store.ts')
+const { openListeners: startServers } = await import('../src/http.ts')
+const { storePhone: addDevice, settings } = await import('../src/store.ts')
 const { useCodex } = await import('../src/mcp-codex.ts')
 settings.lanAccess = false
 const TOKEN = 'agent-env-test-device-token-0123456789abcd'

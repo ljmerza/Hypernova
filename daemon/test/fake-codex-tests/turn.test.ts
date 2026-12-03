@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Client, delay, setup } from './helpers.ts'
+import { WsPeer, delay, setup } from './helpers.ts'
 import type { Msg } from './helpers.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -17,7 +17,7 @@ function usage(turns: number) {
 }
 
 /** Notifications about one thread, after the answer to `answerId`. */
-function after(c: Client, answerId: number | string, threadId: string): Msg[] {
+function after(c: WsPeer, answerId: number | string, threadId: string): Msg[] {
   const i = c.messages.findIndex((m) => m.id === answerId && m.method === undefined)
   assert.ok(i >= 0, 'the answer arrived')
   return c.messages.slice(i + 1).filter((m) => m.params?.threadId === threadId)
@@ -26,8 +26,8 @@ function after(c: Client, answerId: number | string, threadId: string): Msg[] {
 test('a whole played turn: every notification in order with its fields', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const a = await Client.connect(socket)
-  const b = await Client.connect(socket)
+  const a = await WsPeer.connect(socket)
+  const b = await WsPeer.connect(socket)
   const threadId = (await a.call('thread/start', {})).result.thread.id
   fake.reply = 'The reply as set.'
   const sentAt = Date.now()
@@ -112,7 +112,7 @@ test('a whole played turn: every notification in order with its fields', async (
 test('a played turn without clientUserMessageId has clientId null; no text inputs give empty text', async (t) => {
   const { socket, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   const answer = await c.call('turn/start', { threadId: 'th-x', input: [{ type: 'image', url: 'u' }] })
   await c.next((m) => m.method === 'turn/completed')
   const item = after(c, answer.id!, 'th-x').find((m) => m.method === 'item/started')!.params.item
@@ -123,7 +123,7 @@ test('a played turn without clientUserMessageId has clientId null; no text input
 test('the delta carries reply as it is when the delta is sent', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   fake.reply = 'before'
   await c.call('turn/start', { threadId: 'th-r', input: [{ type: 'text', text: 'go' }] })
   fake.reply = 'changed after the answer'
@@ -136,7 +136,7 @@ test('the delta carries reply as it is when the delta is sent', async (t) => {
 test('tokens: running totals per thread, last 1050 each turn, a second thread starts at its own first turn', async (t) => {
   const { socket, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   const usageOf = async (threadId: string) => {
     const answer = await c.call('turn/start', { threadId, input: [{ type: 'text', text: 'x' }] })
     await c.next((m) => m.method === 'turn/completed' && m.params.turn.id === answer.result.turn.id)
@@ -166,7 +166,7 @@ test('tokens: running totals per thread, last 1050 each turn, a second thread st
 test('a turn that is not played does not count tokens', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   fake.autoTurn = false
   await c.call('turn/start', { threadId: 'th-t', input: [] })
   fake.end('th-t', 'completed')
@@ -180,7 +180,7 @@ test('autoTurn false: answered and running, nothing played; end sends turn/compl
   const { socket, fake, done } = await setup()
   t.after(done)
   fake.autoTurn = false
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   const answer = await c.call('turn/start', { threadId: 'th-m', input: [{ type: 'text', text: 'x' }] })
   const turnId = answer.result.turn.id
   assert.deepEqual(answer.result, { turn: { id: turnId, status: 'inProgress', items: [] } })
@@ -208,7 +208,7 @@ test('a new turn/start replaces the running turn', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
   fake.autoTurn = false
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   const first = (await c.call('turn/start', { threadId: 'th-p', input: [] })).result.turn.id
   const second = (await c.call('turn/start', { threadId: 'th-p', input: [] })).result.turn.id
   assert.notEqual(first, second)
@@ -221,7 +221,7 @@ test('a new turn/start replaces the running turn', async (t) => {
 test('turn/interrupt mid-play: turn/completed interrupted, and the play stops before its item/completed', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   const answer = await c.call('turn/start', { threadId: 'th-i', input: [{ type: 'text', text: 'long job' }] })
   const turnId = answer.result.turn.id
   await c.next((m) => m.method === 'turn/started')
@@ -243,7 +243,7 @@ test('turn/interrupt mid-play: turn/completed interrupted, and the play stops be
 test('a turn replaced mid-play stops silently and the new turn is not ended by the old play', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   const first = (await c.call('turn/start', { threadId: 'th-q', input: [] })).result.turn.id
   await c.next((m) => m.method === 'turn/started')
   fake.autoTurn = false
@@ -259,7 +259,7 @@ test('end with failed carries an error message', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
   fake.autoTurn = false
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   await c.call('turn/start', { threadId: 'th-f', input: [] })
   fake.end('th-f', 'failed')
   const completed = await c.next((m) => m.method === 'turn/completed')
@@ -272,7 +272,7 @@ test('end with failed carries an error message', async (t) => {
 test('close() mid-play stops the play and ends the clients', async (t) => {
   const { socket, fake, done } = await setup()
   t.after(done)
-  const c = await Client.connect(socket)
+  const c = await WsPeer.connect(socket)
   await c.call('turn/start', { threadId: 'th-c', input: [] })
   await c.next((m) => m.method === 'turn/started')
   const closed = c.closed()

@@ -2,24 +2,24 @@
 // The HTTP layer (not here) serves the page, checks the key and calls these functions.
 import { lstatSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CHECKLIST } from './qa-checklist.ts'
+import { QA_STEPS } from './qa-checklist.ts'
 import { MACHINE } from './platform.ts'
-import { SUPPORT, randomToken, readJson, writeJson } from './util.ts'
+import { STATE_DIR, freshToken, loadJson, storeJson } from './util.ts'
 import { QA_CSS, QA_SCRIPT, QA_TEMPLATES } from './qa-page.ts'
 
-export type ItemResult = { status: 'pass' | 'fail' | 'skip' | null; note: string; shots: string[]; updatedAt: number }
+export type StepResult = { status: 'pass' | 'fail' | 'skip' | null; note: string; shots: string[]; updatedAt: number }
 export type Observation = { id: string; text: string; shots: string[]; createdAt: number }
-export type Results = { items: Record<string, ItemResult>; observations: Observation[] }
+export type QaRecord = { items: Record<string, StepResult>; observations: Observation[] }
 
-const QA_DIR = join(SUPPORT, 'qa')
-const SHOTS_DIR = join(QA_DIR, 'shots')
+const QA_DIR = join(STATE_DIR, 'qa')
+const PICTURES_DIR = join(QA_DIR, 'shots')
 const RESULTS_FILE = join(QA_DIR, 'results.json')
 
 const MAX_TEXT = 20_000
 const MAX_ITEM_ID = 200
 const MAX_OBSERVATION_ID = 64
 
-mkdirSync(SHOTS_DIR, { recursive: true, mode: 0o700 })
+mkdirSync(PICTURES_DIR, { recursive: true, mode: 0o700 })
 
 // ---------------------------------------------------------------------------------------------------------------
 // The results file
@@ -29,17 +29,17 @@ type Json = Record<string, unknown>
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** The saved results; a missing or damaged file, or a damaged part of one, reads as empty. */
-function load(): Results {
-  const raw = readJson<unknown>(RESULTS_FILE, null)
+function load(): QaRecord {
+  const raw = loadJson<unknown>(RESULTS_FILE, null)
   const file = isObject(raw) ? raw : {}
   return {
-    items: (isObject(file.items) ? file.items : {}) as Record<string, ItemResult>,
+    items: (isObject(file.items) ? file.items : {}) as Record<string, StepResult>,
     observations: (Array.isArray(file.observations) ? file.observations : []) as Observation[],
   }
 }
 
-function store(results: Results): void {
-  writeJson(RESULTS_FILE, results)
+function store(results: QaRecord): void {
+  storeJson(RESULTS_FILE, results)
 }
 
 /** Sets an own key, so ids like `__proto__` stay plain keys and never touch a prototype. */
@@ -47,14 +47,14 @@ function setOwn<T>(obj: Record<string, T>, key: string, value: T): void {
   Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true })
 }
 
-const STATUSES: readonly unknown[] = ['pass', 'fail', 'skip', null]
+const STANDINGS: readonly unknown[] = ['pass', 'fail', 'skip', null]
 
 /** The item's result, created when missing; a damaged one from disk is mended keeping what's valid. */
-function itemOf(results: Results, id: string): ItemResult {
+function itemOf(results: QaRecord, id: string): StepResult {
   const had: unknown = Object.hasOwn(results.items, id) ? results.items[id] : undefined
   const old: Json = isObject(had) ? had : {}
-  const item: ItemResult = {
-    status: STATUSES.includes(old.status) ? (old.status as ItemResult['status']) : null,
+  const item: StepResult = {
+    status: STANDINGS.includes(old.status) ? (old.status as StepResult['status']) : null,
     note: typeof old.note === 'string' ? old.note : '',
     shots: Array.isArray(old.shots) ? old.shots.filter((s): s is string => typeof s === 'string') : [],
     updatedAt: typeof old.updatedAt === 'number' ? old.updatedAt : 0,
@@ -62,13 +62,13 @@ function itemOf(results: Results, id: string): ItemResult {
   if (isObject(had)) {
     // Keep the same object (and any extra fields an older build wrote); only mend its parts.
     Object.assign(had, item)
-    return had as ItemResult
+    return had as StepResult
   }
   setOwn(results.items, id, item)
   return item
 }
 
-function observationOf(results: Results, id: unknown): Observation | undefined {
+function observationOf(results: QaRecord, id: unknown): Observation | undefined {
   return results.observations.find((o) => isObject(o) && o.id === id)
 }
 
@@ -80,18 +80,18 @@ const validItemId = (v: unknown): v is string => typeof v === 'string' && v.leng
 // ---------------------------------------------------------------------------------------------------------------
 // Public API
 
-export function qaState(): { checklist: typeof CHECKLIST; results: Results } {
-  return { checklist: CHECKLIST, results: load() }
+export function qaNow(): { checklist: typeof QA_STEPS; results: QaRecord } {
+  return { checklist: QA_STEPS, results: load() }
 }
 
-export function qaSave(body: unknown): Results {
+export function qaStore(body: unknown): QaRecord {
   const results = load()
   if (!isObject(body)) return results
   const now = Date.now()
 
   if (validItemId(body.item)) {
     const item = itemOf(results, body.item)
-    if (Object.hasOwn(body, 'status') && STATUSES.includes(body.status)) item.status = body.status as ItemResult['status']
+    if (Object.hasOwn(body, 'status') && STANDINGS.includes(body.status)) item.status = body.status as StepResult['status']
     if (Object.hasOwn(body, 'note')) item.note = textOf(body.note)
     if (typeof body.removeShot === 'string') {
       const gone = body.removeShot
@@ -109,7 +109,7 @@ export function qaSave(body: unknown): Results {
       if (existing) {
         existing.text = textOf(obs.text)
       } else {
-        const id = typeof obs.id === 'string' && obs.id.length > 0 && obs.id.length <= MAX_OBSERVATION_ID ? obs.id : randomToken(6)
+        const id = typeof obs.id === 'string' && obs.id.length > 0 && obs.id.length <= MAX_OBSERVATION_ID ? obs.id : freshToken(6)
         results.observations.push({ id, text: textOf(obs.text), shots: [], createdAt: now })
       }
     }
@@ -126,9 +126,9 @@ function extensionOf(mime: string): string {
   return 'jpg'
 }
 
-export function qaShot(target: string, bytes: Buffer, mime: string): string {
-  const name = `${Date.now()}-${randomToken(4)}.${extensionOf(String(mime ?? ''))}`
-  writeFileSync(join(SHOTS_DIR, name), bytes, { mode: 0o600, flag: 'wx' })
+export function qaPicture(target: string, bytes: Buffer, mime: string): string {
+  const name = `${Date.now()}-${freshToken(4)}.${extensionOf(String(mime ?? ''))}`
+  writeFileSync(join(PICTURES_DIR, name), bytes, { mode: 0o600, flag: 'wx' })
   const results = load()
   if (target.startsWith('obs:')) {
     observationOf(results, target.slice(4))?.shots.push(name)
@@ -143,9 +143,9 @@ export function qaShot(target: string, bytes: Buffer, mime: string): string {
 
 const SHOT_NAME = /^[A-Za-z0-9_.-]+$/
 
-export function qaShotPath(name: string): string | null {
+export function qaPicturePath(name: string): string | null {
   if (typeof name !== 'string' || !SHOT_NAME.test(name) || name.startsWith('.')) return null
-  const path = join(SHOTS_DIR, name)
+  const path = join(PICTURES_DIR, name)
   try {
     // lstat: a symlink is not a regular file of the shots folder, wherever it points.
     return lstatSync(path).isFile() ? path : null
@@ -166,7 +166,7 @@ const LEAD =
   'Go through these in order. Mark each one, write what you saw, and paste screenshots (copy an image, click into a card, then paste) ' +
   `or pick them from your gallery. Everything saves on your ${MACHINE} as you go.`
 
-const PAGE = `<!doctype html>
+const QA_HTML = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -206,6 +206,6 @@ ${QA_SCRIPT}
 </html>
 `
 
-export function qaPage(): string {
-  return PAGE
+export function qaHtml(): string {
+  return QA_HTML
 }

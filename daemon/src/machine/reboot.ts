@@ -1,25 +1,25 @@
 // Restarts of the computer: the conversations they cut short stay on the phone's Home screen.
 
 import { readFileSync } from 'node:fs'
-import type { OpenFile, RestartHost, Restarts } from './contract.ts'
+import type { OpenDocument, RestartHost, Restarts } from './contract.ts'
 
-export type { OpenFile, RestartHost, Restarts } from './contract.ts'
+export type { OpenDocument as OpenFile, RestartHost, Restarts } from './contract.ts'
 
 /** A conversation cut short stays marked this long after the computer came back, unless it runs again first. */
-export const CUT_KEEP_MS = 48 * 3600_000
+export const HALTED_RETAIN_MS = 48 * 3600_000
 /** Only conversations active in the 48 hours before the restart count. */
-export const CUT_RECENT_MS = 48 * 3600_000
+export const HALTED_RECENT_MS = 48 * 3600_000
 /** At most this many, the most recently active. */
-export const CUT_MAX = 10
+export const HALTED_CAP = 10
 /** A session that ended stays on the open list for a minute. */
-export const OPEN_GRACE_MS = 60_000
+export const OPEN_SLACK_MS = 60_000
 
 /** A process started more than this long before the boot is from before it. */
 const BEFORE_BOOT_SLACK_MS = 10_000
 /** /proc/<pid>/stat counts clock ticks at this rate. */
 const TICKS_PER_SECOND = 100
 
-export function containerStartedAt(
+export function containerBootTime(
   hostBootMs: number,
   read: (f: string) => string = f => readFileSync(f, 'utf8'),
 ): number | null {
@@ -41,8 +41,8 @@ export function containerStartedAt(
   return Math.round(hostBootMs + (ticks * 1000) / TICKS_PER_SECOND)
 }
 
-export function cutShort(
-  file: OpenFile,
+export function stoppedEarly(
+  file: OpenDocument,
   boot: number,
   lastActivity: (id: string) => number | undefined,
 ): Record<string, number> {
@@ -51,10 +51,10 @@ export function cutShort(
   for (const id of new Set(file.open)) {
     const at = lastActivity(id)
     if (typeof at !== 'number' || !Number.isFinite(at)) continue
-    if (at >= boot - CUT_RECENT_MS && at < boot) recent.push({ id, at })
+    if (at >= boot - HALTED_RECENT_MS && at < boot) recent.push({ id, at })
   }
   recent.sort((a, b) => b.at - a.at)
-  return Object.fromEntries(recent.slice(0, CUT_MAX).map(({ id }) => [id, boot]))
+  return Object.fromEntries(recent.slice(0, HALTED_CAP).map(({ id }) => [id, boot]))
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -62,8 +62,8 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 /** The file as read: anything missing or of the wrong type reads as empty. */
-function readOpenFile(path: string): { file: OpenFile; existed: boolean } {
-  const empty: OpenFile = { at: 0, open: [], cut: {} }
+function readOpenFile(path: string): { file: OpenDocument; existed: boolean } {
+  const empty: OpenDocument = { at: 0, open: [], cut: {} }
   let text: string
   try {
     text = readFileSync(path, 'utf8')
@@ -111,7 +111,7 @@ export function openRestarts(host: RestartHost): Restarts {
     if (Number.isFinite(n) && n !== 0) boot = n
     else {
       const hostBoot = host.hostBootedAt()
-      const inside = host.inContainer() ? containerStartedAt(hostBoot, host.readText) : null
+      const inside = host.inContainer() ? containerBootTime(hostBoot, host.readText) : null
       boot = inside ?? hostBoot
     }
     return boot
@@ -133,7 +133,7 @@ export function openRestarts(host: RestartHost): Restarts {
   function write(now: number): void {
     const open = openList()
     writtenOpen = open
-    const value: OpenFile = { at: now, open, cut: Object.fromEntries(cut) }
+    const value: OpenDocument = { at: now, open, cut: Object.fromEntries(cut) }
     try {
       host.writeJson(host.file, value)
     } catch (e) {
@@ -147,13 +147,13 @@ export function openRestarts(host: RestartHost): Restarts {
     now: number = Date.now(),
   ): string[] {
     const b = bootedAt()
-    const file: OpenFile = existed ? atOpen : { at: 0, open: phoneSessions(), cut: {} }
-    const fresh = cutShort(file, b, lastActivity)
+    const file: OpenDocument = existed ? atOpen : { at: 0, open: phoneSessions(), cut: {} }
+    const fresh = stoppedEarly(file, b, lastActivity)
 
     const merged = new Map<string, number>([...Object.entries(atOpen.cut), ...Object.entries(fresh)])
     cut = new Map()
     for (const [id, t] of merged) {
-      if (now - t < CUT_KEEP_MS && lastActivity(id) !== undefined) cut.set(id, t)
+      if (now - t < HALTED_RETAIN_MS && lastActivity(id) !== undefined) cut.set(id, t)
     }
 
     seen.clear()
@@ -177,10 +177,10 @@ export function openRestarts(host: RestartHost): Restarts {
       seen.set(id, now)
       if (cut.delete(id)) markWent = true
     }
-    for (const [id, t] of seen) if (now - t > OPEN_GRACE_MS) seen.delete(id)
+    for (const [id, t] of seen) if (now - t > OPEN_SLACK_MS) seen.delete(id)
     const ranOut: string[] = []
     for (const [id, t] of cut) {
-      if (now - t >= CUT_KEEP_MS) {
+      if (now - t >= HALTED_RETAIN_MS) {
         cut.delete(id)
         ranOut.push(id)
       }
@@ -196,7 +196,7 @@ export function openRestarts(host: RestartHost): Restarts {
 
   function cutByRestart(id: string, now: number = Date.now()): boolean {
     const t = cut.get(id)
-    return t !== undefined && now - t < CUT_KEEP_MS
+    return t !== undefined && now - t < HALTED_RETAIN_MS
   }
 
   return { bootedAt, fromBeforeBoot, startAfterBoot, noteOpen, runsAgain, cutByRestart }

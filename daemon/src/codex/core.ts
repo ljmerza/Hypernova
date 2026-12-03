@@ -12,23 +12,23 @@ import { cutHeld, QUIET_MS } from './liveoutput.ts'
 import { CodexRefused, NO_CODEX_WORDS, messageOf, openConnection, type ConnectionTiming } from './connection.ts'
 import { openTokenBook, type UsageStrip } from './tokens.ts'
 import type {
-  Account, ChatEvent, CodexHost, ModelRow, QueueItem, SessionState, StartOpts, State, ThreadRecord,
-  StateWindow, TimelineHelpers, Usage, Window,
+  IdentityNow, ChatEvent, CodexHost, ModelRow, QueueItem, ChatState, StartOpts, CodexView, ThreadRecord,
+  StateWindow, TimelineHelpers, Allowance, Bucket,
 } from './contract.ts'
 
 export { CodexRefused, type CodexRefusal } from './connection.ts'
 
-const HOUR = 3_600_000
-const SIX_HOURS = 6 * HOUR
-const FIVE_HOURS = 5 * HOUR
-const SEVEN_DAYS = 7 * 24 * HOUR
+const SIXTY_MINUTES = 3_600_000
+const SIX_HOURS = 6 * SIXTY_MINUTES
+const SHORT_SPAN = 5 * SIXTY_MINUTES
+const SEVEN_DAYS = 7 * 24 * SIXTY_MINUTES
 
 const READ_ONLY_POLICY = { type: 'readOnly', networkAccess: false }
 const WORKSPACE_WRITE_POLICY = { type: 'workspaceWrite', writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false }
 
 const NO_CONTEXT_TEXT = 'This conversation goes on from one the user had with another agent. No history was carried over.'
 
-type Live = {
+type Running = {
   turn: string | null
   turnStart: number
   clockOf: string | null
@@ -92,21 +92,21 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   const following = new Set<string>()
   const historyRead = new Set<string>()
   const waiting = new Map<string, { cwd: string; origin: 'hypernova' | 'terminal' }>()
-  const lives = new Map<string, Live>()
+  const lives = new Map<string, Running>()
   const asksWaiting = new Map<string | number, AbortController>()
   const inFlight = new Map<string, Promise<any>>()
 
   // ---- account state ----
-  let account: Account | null = null
-  let usage: Usage | null = null
+  let account: IdentityNow | null = null
+  let usage: Allowance | null = null
   let accountReadAt = 0
-  let accountRead: Promise<State | null> | null = null
+  let accountRead: Promise<CodexView | null> | null = null
   let lastAnnounced: string | null = null
   let modelsCache: { at: number; rows: ModelRow[] } | null = null
   /** Codex's `model/list` as it came, the visible ones: [modelsCache]'s rows are these with the owner's default marked. */
   let modelsRaw: any[] | null = null
 
-  function live(id: string): Live {
+  function live(id: string): Running {
     let l = lives.get(id)
     if (!l) {
       l = {
@@ -120,7 +120,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   }
 
   /** A turn begins: its clock starts, its counts and "Stop already spoke" start over. */
-  function newTurnClock(lv: Live, turnId: string | null): void {
+  function newTurnClock(lv: Running, turnId: string | null): void {
     lv.turnStart = now()
     lv.clockOf = turnId
     // A Stop asked while this turn was being sent already spoke for it.
@@ -172,7 +172,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     }
   }
 
-  function setState(id: string, state: SessionState, activity: string | null = null): void {
+  function setState(id: string, state: ChatState, activity: string | null = null): void {
     host.setState(id, state, activity)
   }
 
@@ -207,7 +207,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     }
   }
 
-  function noteDone(lv: Live, turnId: unknown): void {
+  function noteDone(lv: Running, turnId: unknown): void {
     if (turnId === null || turnId === undefined) return
     lv.doneTurns.push(String(turnId))
     while (lv.doneTurns.length > 8) lv.doneTurns.shift()
@@ -394,7 +394,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   }
 
   /** Drops what's held of live output: the finished item carries the full masked output. */
-  function dropHeld(lv: Live, itemId?: string): void {
+  function dropHeld(lv: Running, itemId?: string): void {
     for (const [k, h] of lv.held) {
       if (itemId !== undefined && k !== itemId) continue
       if (h.timer) clearTimeout(h.timer)
@@ -403,7 +403,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   }
 
   /** Sends what can go out of an item's held output, masked; the rest stays held. */
-  function letOut(id: string, lv: Live, itemId: string, mode: 'piece' | 'quiet'): void {
+  function letOut(id: string, lv: Running, itemId: string, mode: 'piece' | 'quiet'): void {
     const h = lv.held.get(itemId)
     if (!h) return
     const ev = host.session(id) ? host.chatOf(id).byId.get(itemId) : undefined
@@ -416,7 +416,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   }
 
   /** A piece of live tool output: held, masked as a whole, and let out once no secret can still be arriving in it. */
-  function onOutputPiece(id: string, lv: Live, itemId: string, delta: string): void {
+  function onOutputPiece(id: string, lv: Running, itemId: string, delta: string): void {
     let h = lv.held.get(itemId)
     if (!h) { h = { text: '', timer: null }; lv.held.set(itemId, h) }
     h.text += delta
@@ -930,7 +930,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
 
   // ---- account, usage, models ----
 
-  function describe(at: number = now()): State | null {
+  function describe(at: number = now()): CodexView | null {
     const c = install.check()
     if (!c.path) return null
     const on = host.isCodexOn()
@@ -955,13 +955,13 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   }
 
   /** The usage windows as they stand, with today's names (what tokens.ts gets), or null when the state has none. */
-  function currentUsage(at: number = now()): Usage | null {
+  function currentUsage(at: number = now()): Allowance | null {
     if (!install.check().path || !host.isCodexOn() || !usage) return null
-    return { fiveHour: rolled(usage.fiveHour, FIVE_HOURS, at), sevenDay: rolled(usage.sevenDay, SEVEN_DAYS, at), limited: usage.limited, observedAt: usage.observedAt }
+    return { fiveHour: rolled(usage.fiveHour, SHORT_SPAN, at), sevenDay: rolled(usage.sevenDay, SEVEN_DAYS, at), limited: usage.limited, observedAt: usage.observedAt }
   }
 
   /** A usage window as clients see it. */
-  const windowOut = (w: Window | null): StateWindow | null => (w ? { percentUsed: w.pct, refillTime: w.resetsAt } : null)
+  const windowOut = (w: Bucket | null): StateWindow | null => (w ? { percentUsed: w.pct, refillTime: w.resetsAt } : null)
 
   function announce(): void {
     const s = describe()
@@ -971,7 +971,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     host.broadcast({ topic: 'codex.changed', codex: s })
   }
 
-  function refreshAccount(): Promise<State | null> {
+  function refreshAccount(): Promise<CodexView | null> {
     if (accountRead) return accountRead
     const p = (async () => {
       accountReadAt = now()
@@ -1017,7 +1017,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
    */
   async function listModels(fresh: boolean = false): Promise<ModelRow[]> {
     let l: Awaited<ReturnType<typeof needLink>> | null = null
-    if (fresh || !modelsCache || !modelsRaw || now() - modelsCache.at >= HOUR) {
+    if (fresh || !modelsCache || !modelsRaw || now() - modelsCache.at >= SIXTY_MINUTES) {
       l = await needLink()
       const r: any = await l.call('model/list', {})
       modelsRaw = (Array.isArray(r?.data) ? r.data : []).filter((m: any) => m && !m.hidden && typeof m.model === 'string')

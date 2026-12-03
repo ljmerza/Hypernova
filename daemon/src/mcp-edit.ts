@@ -16,8 +16,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { isTable, own, parseTable } from './agent-settings.ts'
 import { backupDir, jsonEditPath, readCurrent, textOf, writeAtomic } from './agent-settings-edit.ts'
 import { maskArgs, maskText, maskUrl, MASK, folderTrusted, readClaudeConfig, restoreArgs, findConfig, transportOf, configHash, scopeOut, type RawConfig, type Scope, type WireScope } from './mcp-view.ts'
-import { childEnv } from './runner.ts'
-import { HOME, findClaude, log } from './util.ts'
+import { spawnEnv } from './runner.ts'
+import { HOME, locateClaude, log } from './util.ts'
 import { MACHINE } from './platform.ts'
 
 export class McpRefused extends Error {
@@ -191,7 +191,7 @@ export const useCli = (f: typeof cliHook) => {
 export function runCli(bin: string, args: string[], cwd: string, env: Record<string, string> = {}, input?: string, timeout: number = CLI_MS): Promise<CliResult> {
   return new Promise((resolve) => {
     const started = dbgProc(bin, args)
-    const child = execFile(bin, args, { cwd, env: childEnv(env), timeout, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    const child = execFile(bin, args, { cwd, env: spawnEnv(env), timeout, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       const code = err ? (typeof (err as NodeJS.ErrnoException).code === 'number' ? ((err as NodeJS.ErrnoException).code as unknown as number) : 1) : 0
       started(code)
       resolve({ code, stdout: String(stdout), stderr: String(stderr) })
@@ -202,7 +202,7 @@ export function runCli(bin: string, args: string[], cwd: string, env: Record<str
 }
 
 const claudeBin = () => {
-  const bin = findClaude()
+  const bin = locateClaude()
   if (!bin) throw new McpRefused(409, 'claude_missing', `Claude Code isn’t installed on this ${MACHINE}.`)
   return bin
 }
@@ -230,7 +230,7 @@ const failed = (r: CliResult, secrets: readonly string[], fallback: string) => n
 
 type LastOp = 'add' | 'remove' | 'edit'
 /** The last change, whole: an entry's secrets are in it, so it's kept as a settings backup is, 0600 in a 0700 folder. */
-type Last = { op: LastOp; name: string; scope: Scope; folder: string | null; before: RawConfig | null; after: RawConfig | null }
+type PriorWrite = { op: LastOp; name: string; scope: Scope; folder: string | null; before: RawConfig | null; after: RawConfig | null }
 /** What Undo would do, as a phone reads it. */
 export type McpUndo = { operation: string; handle: string; reach: WireScope; directory: string | null; needsCheck: boolean; launcher: string | null }
 /** The last change's kind, as a phone reads it. */
@@ -238,16 +238,16 @@ export const OPERATION: Record<LastOp, string> = { add: 'insert', remove: 'drop'
 
 const lastFile = (agent: string) => join(backupDir(), `mcp-last-${agent}.json`)
 
-function saveLast(agent: string, last: Last): void {
+function saveLast(agent: string, last: PriorWrite): void {
   mkdirSync(backupDir(), { recursive: true, mode: 0o700 })
   const tmp = `${lastFile(agent)}.${randomBytes(6).toString('hex')}`
   writeFileSync(tmp, JSON.stringify(last), { mode: 0o600 })
   renameSync(tmp, lastFile(agent))
 }
-export function readLast(agent: string): Last | null {
+export function readLast(agent: string): PriorWrite | null {
   try {
     const l = JSON.parse(readFileSync(lastFile(agent), 'utf8'))
-    return isTable(l) && typeof l.op === 'string' && typeof l.name === 'string' ? (l as unknown as Last) : null
+    return isTable(l) && typeof l.op === 'string' && typeof l.name === 'string' ? (l as unknown as PriorWrite) : null
   } catch {
     return null
   }
@@ -454,8 +454,8 @@ export function resetChoices(folder: string): Promise<{ success: true }> {
  * it runs in one nobody sees, wide enough that its URL doesn't wrap. The phone opens the sign-in page; the browser
  * ends at localhost, which on a phone is nothing; the owner pastes that address and it goes in as if typed.
  */
-type Login = { id: string; write: (s: string) => void; kill: () => void; output: () => string; done: Promise<number>; at: number; name: string }
-const logins = new Map<string, Login>()
+type Signin = { id: string; write: (s: string) => void; kill: () => void; output: () => string; done: Promise<number>; at: number; name: string }
+const logins = new Map<string, Signin>()
 const LOGIN_TTL = 10 * 60_000
 const LOGIN_FIRST_MS = 30_000
 const LOGIN_DONE_MS = 30_000
@@ -470,7 +470,7 @@ export const usePty = (f: PtySpawn | null) => {
   ptyHook = f
 }
 
-async function loginTerminal(bin: string, args: string[], cwd: string): Promise<Login> {
+async function loginTerminal(bin: string, args: string[], cwd: string): Promise<Signin> {
   let spawnPty = ptyHook
   if (!spawnPty) {
     try {
@@ -480,7 +480,7 @@ async function loginTerminal(bin: string, args: string[], cwd: string): Promise<
       throw new McpRefused(409, 'tty_missing', 'This server can’t run a terminal for the sign-in. Run the command on the server instead.')
     }
   }
-  const child = spawnPty(bin, args, { cwd, env: childEnv({}), cols: 2000, rows: 50, name: 'xterm-256color' })
+  const child = spawnPty(bin, args, { cwd, env: spawnEnv({}), cols: 2000, rows: 50, name: 'xterm-256color' })
   let out = ''
   child.onData((d) => {
     if (out.length < 256 * 1024) out += d

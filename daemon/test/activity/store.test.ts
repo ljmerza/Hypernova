@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { setTimeout as sleep } from 'node:timers/promises'
 import {
-  agentPath, assistant, clock, HOUR, L, ledger, MIN, prompt, sessionPath, tmp, turn, user, writeLines,
+  agentPath, replyLine, clock, HOUR, L, ledger, MIN, prompt, sessionPath, tmp, turn, user, writeLines,
 } from './helpers.ts'
 
 const D8 = L(2026, 3, 8, 10)
@@ -16,13 +16,13 @@ const NOW = L(2026, 3, 10, 12)
 function twoDays(home: string): void {
   writeLines(sessionPath(home, 'p', 'a'), [
     ...turn(D8, 30 * MIN, { cwd: '/w/proj', idPrefix: 'a', usage: { output: 10 } }),
-    assistant(D8 + 31 * MIN, 'ae', { cwd: '/w/proj', tools: [{ name: 'Edit', input: { file_path: '/w/proj/x.ts' } }] }),
+    replyLine(D8 + 31 * MIN, 'ae', { cwd: '/w/proj', tools: [{ name: 'Edit', input: { file_path: '/w/proj/x.ts' } }] }),
   ])
   writeLines(sessionPath(home, 'p', 'b'), [
     ...turn(D9, 60 * MIN, { cwd: '/w/proj', idPrefix: 'b', usage: { output: 1 } }),
-    assistant(D9 + 61 * MIN, 'be', { cwd: '/w/proj', tools: [{ name: 'Edit', input: { file_path: '/w/proj/x.ts' } }] }),
+    replyLine(D9 + 61 * MIN, 'be', { cwd: '/w/proj', tools: [{ name: 'Edit', input: { file_path: '/w/proj/x.ts' } }] }),
   ])
-  writeLines(agentPath(home, 'p', 'b', 'h'), [user(D9, 'task'), assistant(D9 + 5 * MIN, 'h1')])
+  writeLines(agentPath(home, 'p', 'b', 'h'), [user(D9, 'task'), replyLine(D9 + 5 * MIN, 'h1')])
 }
 
 test('a store file is created on open, holding localCountsSince', () => {
@@ -247,7 +247,7 @@ test('import: a missing or unreadable prior file is skipped with a warning', asy
 test('prompt day', async () => {
   // a session that started on a kept day keeps counting the session on that day only
   const t = tmp()
-  writeLines(sessionPath(t.home, 'p', 's'), [prompt(D9, 'hello'), assistant(D9 + MIN, 'x'), prompt(NOW - HOUR, 'again'), assistant(NOW - HOUR + MIN, 'y')])
+  writeLines(sessionPath(t.home, 'p', 's'), [prompt(D9, 'hello'), replyLine(D9 + MIN, 'x'), prompt(NOW - HOUR, 'again'), replyLine(NOW - HOUR + MIN, 'y')])
   const l = ledger({ home: t.home, store: t.store, now: () => NOW })
   const r = await l.report('last7')
   assert.equal(r.newChats, 1)
