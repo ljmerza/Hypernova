@@ -13,17 +13,17 @@ const scratch = openScratch('rewind-flow-job')
 after(() => scratch.remove())
 
 const hub = await import('../../../src/hub.ts')
-const { backtrackTo: rewindTo } = await import('../../../src/rewind.ts')
+const { backtrackTo } = await import('../../../src/rewind.ts')
 const { replacedOf, wentOn } = await import('../../../src/rewound.ts')
 const { settings } = await import('../../../src/store.ts')
-const { workspaceSlug: projectSlug } = await import('../../../src/util.ts')
+const { workspaceSlug } = await import('../../../src/util.ts')
 
 test('rule 1: rewinding a session that runs as a claude agents job stops its terminal then its job, hides it until a claude resumed by hand shows up', async () => {
   const originalId = randomUUID()
   const termId = `term-flow-${originalId.slice(0, 8)}`
   const jobId = `job-flow-${originalId.slice(0, 8)}`
   const cwd = scratch.cwd
-  const transcriptPath = join(scratch.claudeDir, 'projects', projectSlug(cwd), `${originalId}.jsonl`)
+  const transcriptPath = join(scratch.claudeDir, 'projects', workspaceSlug(cwd), `${originalId}.jsonl`)
   const convo = conversation(originalId, cwd, 'Reconcile the March ledger', [
     { prompt: 'Find why the March ledger is off by 42.17', reply: 'Two refunds were booked twice; both are on 14 March.' },
     { prompt: 'Undo the second booking of each refund', reply: 'Done: the March ledger now balances.' },
@@ -51,7 +51,7 @@ test('rule 1: rewinding a session that runs as a claude agents job stops its ter
     const current = hub.getChat(originalId)
     assert.ok(current, 'rule 1 setup: the original has a record before the rewind')
     const { stops, asked } = recordingStops()
-    const answer = await rewindTo(current, convo.prompts[1]!.id, true, stops)
+    const answer = await backtrackTo(current, convo.prompts[1]!.id, true, stops)
 
     assert.deepEqual(asked, [`term ${termId}`, `job ${jobId}`], 'rule 1: the stops are asked to end its terminal (by its id) and then to stop its job (by the job id), and nothing else')
     assert.equal(answer.originalStays, null, 'rule 1: originalStays is null when every stop succeeded')

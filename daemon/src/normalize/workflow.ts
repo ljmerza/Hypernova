@@ -1,130 +1,125 @@
-// Reading a Workflow call's script: its name and its phases.
+// A Workflow call's script, read without running it: the workflow's name and its phases.
 import type { PipelineStage } from './contract.ts'
 import { isObj } from './text.ts'
 
-/** A string literal starting at `i` (a quote): its value and the index after it, or null. */
+const NAME_WINDOW = 8000
+const WORKFLOW_TITLE_CHARS = 80
+const PHASES_WINDOW = 20000
+const PHASES_MAX = 20
+const TITLE_MAX = 60
+const DETAIL_MAX = 200
+const QUOTES = new Set(["'", '"', '`'])
+
+/** The string literal whose opening quote is at `i`: its value and the index after its closing quote. */
 export function literalAt(s: string, i: number): { value: string; end: number } | null {
-  const q = s[i]
-  if (q !== "'" && q !== '"' && q !== '`') return null
-  let v = ''
-  let k = i + 1
-  while (k < s.length) {
-    const c = s[k]
+  const quote = s.charAt(i)
+  if (!QUOTES.has(quote)) return null
+  const parts: string[] = []
+  for (let k = i + 1; k < s.length; k++) {
+    const c = s.charAt(k)
+    if (c === quote) return { value: parts.join(''), end: k + 1 }
     if (c === '\\') {
-      if (k + 1 >= s.length) return null
-      v += s[k + 1]
-      k += 2
-    } else if (c === q) {
-      return { value: v, end: k + 1 }
-    } else {
-      v += c
       k++
+      if (k >= s.length) break
+      parts.push(s.charAt(k))
+    } else {
+      parts.push(c)
     }
   }
   return null
 }
 
-/** Each `word` key in `s` from `from` on: where the key starts and where its value starts. */
-function* keys(s: string, word: string, from = 0, to = s.length): Generator<{ at: number; value: number }> {
-  const re = new RegExp(`(?<![A-Za-z0-9_$])${word}\\s*:\\s*`, 'g')
-  re.lastIndex = from
-  for (;;) {
-    const m = re.exec(s)
-    if (!m || m.index >= to) return
-    yield { at: m.index, value: m.index + m[0].length }
+/** Where the values of every `word` key start, for keys beginning in [lo, hi). */
+function valueStarts(s: string, word: string, lo: number, hi: number): number[] {
+  const pattern = new RegExp(`(?<![\\w$])${word}\\s*:\\s*`, 'y')
+  const found: number[] = []
+  for (let at = s.indexOf(word, lo); at >= 0 && at < hi; at = s.indexOf(word, at + 1)) {
+    pattern.lastIndex = at
+    const m = pattern.exec(s)
+    if (m) found.push(at + m[0].length)
   }
+  return found
 }
 
-function keyLiteral(s: string, word: string, from = 0, to = s.length): string | null {
-  for (const k of keys(s, word, from, to)) {
-    const lit = literalAt(s, k.value)
-    return lit && lit.end <= to ? lit.value : null
-  }
-  return null
+/** The value of the first `word` key in [lo, hi) when it is a string literal closing by `hi`; else null. */
+function firstKeyValue(s: string, word: string, lo: number, hi: number): string | null {
+  const [start] = valueStarts(s, word, lo, hi)
+  if (start === undefined) return null
+  const lit = literalAt(s, start)
+  return lit !== null && lit.end <= hi ? lit.value : null
 }
 
-export function nameOfWorkflow(input: Record<string, unknown>): string {
-  if (!isObj(input)) return 'workflow'
-  if (typeof input.script === 'string') {
-    const v = keyLiteral(input.script.slice(0, 8000), 'name')
-    if (v !== null && v.trim() !== '') return v.trim().slice(0, 80)
-  }
-  if (typeof input.name === 'string' && input.name.trim() !== '') return input.name.trim()
-  if (typeof input.scriptPath === 'string' && input.scriptPath !== '') {
-    const p = input.scriptPath
-    const base = p.slice(p.lastIndexOf('/') + 1)
-    const dot = base.lastIndexOf('.')
-    return dot >= 0 && dot < base.length - 1 ? base.slice(0, dot) : base
-  }
-  return 'workflow'
-}
-
-/** The index after the `]` matching the `[` at `open`, skipping string literals; -1 when none. */
-function matchingBracket(s: string, open: number): number {
-  let depth = 0
-  let k = open
-  while (k < s.length) {
-    const c = s[k]
-    if (c === "'" || c === '"' || c === '`') {
-      const lit = literalAt(s, k)
-      if (!lit) return -1
-      k = lit.end
-      continue
-    }
-    if (c === '[') depth++
-    else if (c === ']') {
-      depth--
-      if (depth === 0) return k
-    }
-    k++
-  }
-  return -1
-}
-
-/** The first `}` at or after `from` that isn't inside a string literal, or `to`. */
-function objectEnd(s: string, from: number, to: number): number {
+/**
+ * Walks `s` from `from` to `to`, stepping over string literals, and gives the index where `stop`
+ * says so; `fail` when a literal doesn't close in time, `to` when the walk runs out.
+ */
+function walk(s: string, from: number, to: number, stop: (c: string, k: number) => boolean, fail: number): number {
   let k = from
   while (k < to) {
-    const c = s[k]
-    if (c === "'" || c === '"' || c === '`') {
+    const c = s.charAt(k)
+    if (QUOTES.has(c)) {
       const lit = literalAt(s, k)
-      if (!lit || lit.end > to) return to
+      if (lit === null || lit.end > to) return fail
       k = lit.end
-      continue
+    } else {
+      if (stop(c, k)) return k
+      k++
     }
-    if (c === '}') return k
-    k++
   }
   return to
 }
 
+function fileStem(path: string): string {
+  const file = path.slice(path.lastIndexOf('/') + 1)
+  const dot = file.lastIndexOf('.')
+  if (dot < 0 || dot === file.length - 1) return file
+  return file.slice(0, dot)
+}
+
+export function nameOfWorkflow(input: Record<string, unknown>): string {
+  if (!isObj(input)) return 'workflow'
+  const { script, name, scriptPath } = input
+  if (typeof script === 'string') {
+    const head = script.slice(0, NAME_WINDOW)
+    const fromScript = (firstKeyValue(head, 'name', 0, head.length) ?? '').trim()
+    if (fromScript !== '') return fromScript.slice(0, WORKFLOW_TITLE_CHARS)
+  }
+  if (typeof name === 'string' && name.trim() !== '') return name.trim()
+  if (typeof scriptPath === 'string' && scriptPath !== '') return fileStem(scriptPath)
+  return 'workflow'
+}
+
+/** The `[ … ]` of the first `phases` key whose value is an array: [after `[`, at `]`], or null. */
+function phasesBody(s: string): [number, number] | null {
+  const open = valueStarts(s, 'phases', 0, s.length).find(v => s.charAt(v) === '[')
+  if (open === undefined) return null
+  let depth = 0
+  const close = walk(s, open, s.length, c => {
+    if (c === '[') depth++
+    else if (c === ']') depth--
+    return depth === 0
+  }, -1)
+  return close < 0 || close >= s.length ? null : [open + 1, close]
+}
+
 export function phasesOfWorkflow(script: unknown): PipelineStage[] {
   if (typeof script !== 'string') return []
-  const s = script.slice(0, 20000)
-  let bodyStart = -1
-  let bodyEnd = -1
-  for (const k of keys(s, 'phases')) {
-    if (s[k.value] !== '[') continue
-    const close = matchingBracket(s, k.value)
-    if (close < 0) return []
-    bodyStart = k.value + 1
-    bodyEnd = close
-    break
-  }
-  if (bodyStart < 0) return []
-  const out: PipelineStage[] = []
-  for (const k of keys(s, 'title', bodyStart, bodyEnd)) {
-    if (out.length >= 20) break
-    const lit = literalAt(s, k.value)
-    if (!lit || lit.end > bodyEnd) continue
+  const s = script.slice(0, PHASES_WINDOW)
+  const body = phasesBody(s)
+  if (body === null) return []
+  const [lo, hi] = body
+  const phases: PipelineStage[] = []
+  for (const start of valueStarts(s, 'title', lo, hi)) {
+    if (phases.length === PHASES_MAX) break
+    const lit = literalAt(s, start)
+    if (lit === null || lit.end > hi) continue
     const title = lit.value.trim()
     if (title === '') continue
-    const brace = s.lastIndexOf('{', k.at)
-    const from = brace >= bodyStart ? brace : bodyStart
-    const to = objectEnd(s, lit.end, bodyEnd)
-    const d = keyLiteral(s, 'detail', from, to)
-    const detail = d === null || d.trim() === '' ? null : d.trim().slice(0, 200)
-    out.push({ title: title.slice(0, 60), detail })
+    const keyAt = s.lastIndexOf('title', start)
+    const objStart = Math.max(s.lastIndexOf('{', keyAt), lo)
+    const objEnd = walk(s, lit.end, hi, c => c === '}', hi)
+    const detail = (firstKeyValue(s, 'detail', objStart, objEnd) ?? '').trim()
+    phases.push({ title: title.slice(0, TITLE_MAX), detail: detail === '' ? null : detail.slice(0, DETAIL_MAX) })
   }
-  return out
+  return phases
 }
