@@ -10,8 +10,8 @@ import {
   powerNews,
   stableMinutes,
   openBattery,
-  type Battery,
-  type BatteryRead,
+  type Power,
+  type PowerRead,
   type BatteryMessage,
 } from '../../src/machine/battery.ts'
 
@@ -181,7 +181,7 @@ describe('parseIoreg', () => {
 // ---- batteryNews ----
 
 describe('batteryNews', () => {
-  const b: Battery = { charge: 50, plugged: false, onMains: false, runtimeLeft: 100 }
+  const b: Power = { charge: 50, plugged: false, onMains: false, runtimeLeft: 100 }
   test('both null: false', () => assert.equal(powerNews(null, null), false))
   test('coming or going', () => {
     assert.equal(powerNews(null, b), true)
@@ -240,13 +240,13 @@ describe('steadyMinutes', () => {
 describe('steadyBattery: the recorded sequence', () => {
   const t0 = 1_800_000_000_000
   const M = 60_000
-  const dis = (percent: number, minutesLeft: number | null): Battery => ({
+  const dis = (percent: number, minutesLeft: number | null): Power => ({
     charge: percent,
     plugged: false,
     onMains: false,
     runtimeLeft: minutesLeft,
   })
-  const chg = (percent: number, minutesLeft: number | null): Battery => ({
+  const chg = (percent: number, minutesLeft: number | null): Power => ({
     charge: percent,
     plugged: true,
     onMains: true,
@@ -321,7 +321,7 @@ function recorder() {
   const logs: unknown[][] = []
   return { msgs, logs, host: { broadcast: (m: BatteryMessage) => void msgs.push(m), log: (...p: unknown[]) => void logs.push(p) } }
 }
-const reads = (r: BatteryRead) => async () => r
+const reads = (r: PowerRead) => async () => r
 
 describe('readBattery: reads in a row', () => {
   test('the table', async () => {
@@ -377,7 +377,7 @@ describe('readBattery: reads in a row', () => {
     let calls = 0
     const slow = () => {
       calls++
-      return new Promise<BatteryRead>(res => {
+      return new Promise<PowerRead>(res => {
         release = () => res({ pmset: DIS_84, ioreg: null })
       })
     }

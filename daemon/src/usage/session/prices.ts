@@ -1,7 +1,7 @@
 /** Pure: the model table, context windows and list-price cost of one API call. */
 import type { ModelInfo, Cost } from './contract.ts'
 
-export type { ModelInfo, Cost as Price }
+export type { ModelInfo, Cost }
 
 const SEARCH = 0.01
 

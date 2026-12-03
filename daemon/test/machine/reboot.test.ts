@@ -11,7 +11,7 @@ import {
   containerBootTime,
   stoppedEarly,
   openRestarts,
-  type OpenFile,
+  type OpenDocument,
   type RestartHost,
 } from '../../src/machine/reboot.ts'
 
@@ -130,7 +130,7 @@ function fixture(over: Partial<RestartHost> & { boot?: number } = {}): Fixture {
   }
   return { host, logs, file }
 }
-const readFile = (f: string): OpenFile => JSON.parse(readFileSync(f, 'utf8'))
+const readFile = (f: string): OpenDocument => JSON.parse(readFileSync(f, 'utf8'))
 const put = (f: string, v: unknown) => writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v))
 
 describe('bootedAt and fromBeforeBoot', () => {

@@ -2,7 +2,7 @@
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AccountNow, MenuSeen, ModelWeek, PlanWindow, ProbeClock, ProbeHost, SdkLook, KeysSent } from '../../../src/usage/probe/contract.ts'
+import type { AccountNow, MenuSeen, LlmWeek, PlanBucket, ProbeClock, ProbeHost, SdkLook, KeysSent } from '../../../src/usage/probe/contract.ts'
 
 export const FIXTURES = join(import.meta.dirname, 'fixtures')
 export const fixture = (name: string): string => readFileSync(join(FIXTURES, name), 'utf8')
@@ -196,10 +196,10 @@ export class FakeHost implements ProbeHost {
     if (this.sdkGate) await this.sdkGate
     return this.sdk
   }
-  offerPlanWindows(fiveHour: PlanWindow | null, sevenDay: PlanWindow | null, at: number, noFive: boolean): void {
+  offerPlanWindows(fiveHour: PlanBucket | null, sevenDay: PlanBucket | null, at: number, noFive: boolean): void {
     this.rec('offerPlanWindows', fiveHour, sevenDay, at, noFive)
   }
-  offerModelWeeks(...args: [ModelWeek[], number?]): void {
+  offerModelWeeks(...args: [LlmWeek[], number?]): void {
     this.rec('offerModelWeeks', ...args)
   }
   markModelWeeksStale(): void {

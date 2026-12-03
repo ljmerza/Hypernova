@@ -1,7 +1,7 @@
 // Types only: the shapes the session-level module exchanges with the server.
 import type { Holders, KeysSent, HolderInfo, RegistryEntry } from '../holders/contract.ts'
 
-export type { Holders, KeysSent as Typed, HolderInfo, RegistryEntry }
+export type { Holders, KeysSent, HolderInfo, RegistryEntry }
 
 // The wire's names (change 7): a menu is what a session carries as its `dialog` (the `Session.menu` rows);
 // a session record holds the wire's `Session` names and words.

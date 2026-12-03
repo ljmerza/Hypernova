@@ -12,14 +12,14 @@ import type {
 } from './contract.ts'
 
 export type {
-  Power as Battery,
+  Power,
   BatteryClock,
   BatteryHost,
   BatteryMessage,
-  PowerRead as BatteryRead,
+  PowerRead,
   BatteryReader,
-  PowerTimes as BatteryTimes,
-  Forecast as Estimate,
+  PowerTimes,
+  Forecast,
 } from './contract.ts'
 
 /** pmset's own estimate caps here (20 hours): at or over it, it's no estimate. */

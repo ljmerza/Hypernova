@@ -1,5 +1,5 @@
-// The /usage screen reader: Claude Code's Usage tab, read as plain text.
-// Pure: no host, no files, no clock but the `now` it is given.
+// The /usage screen reader. It reads Claude Code's Usage tab as plain text.
+// Pure: no host, no files, no clock except the `now` it is given.
 
 export type MeterRow = { title: string; pct: number; reset: string | null; resetsAt: number | null }
 export type AllowanceScreen = {
@@ -12,317 +12,365 @@ export type AllowanceScreen = {
 export type LlmWeek = { label: string; pct: number; resetsAt: number | null }
 export type PlanBucket = { pct: number; resetsAt: number | null }
 
-// ---------------------------------------------------------------------------
-// Lines
+// ===========================================================================
+// Sorting the lines
 
-/** Block elements and shades (U+2580–U+259F) and the squares Claude Code may draw a meter with. */
-const METER_CHARS = '\\u2580-\\u259F\\u25A0\\u25A1'
-const METER_LINE = new RegExp(`^[\\s${METER_CHARS}]*[${METER_CHARS}][\\s${METER_CHARS}]*$`)
-/** A meter (or nothing, or spaces), then `N% used` at the end. */
-const PERCENT_LINE = new RegExp(`^([\\s${METER_CHARS}]*?)(\\d{1,3}(?:\\.\\d+)?)%\\s+used\\s*$`)
-const HAS_METER = new RegExp(`[${METER_CHARS}]`)
-/** `<title> · Resets <when>` (the narrow layout's title line). */
-const NARROW_TITLE = /^(.*?)\s+·\s+(?:Resets|Expires)\s+(.+?)\s*$/
-/** `Resets <when>`, possibly with words before it after ` · `. */
-const RESET_IN_LINE = /(?:^|\s·\s+)(?:Resets|Expires)\s+(.+?)\s*$/
-const RESET_ONLY_LINE = /^\s*(?:Resets|Expires)\s/
+/** What a meter is drawn with: U+2580–U+259F, plus the two squares. */
+const METER_GLYPHS = '\\u2580-\\u259F\\u25A0\\u25A1'
+/** Only meter characters and spaces, at least one meter character. */
+const BAR_ONLY = new RegExp(`^[\\s${METER_GLYPHS}]*[${METER_GLYPHS}][\\s${METER_GLYPHS}]*$`)
+/** Meter characters and spaces (maybe none), then `N% used` to the end of the line. */
+const USED = new RegExp(`^[\\s${METER_GLYPHS}]*?(\\d{1,3}(?:\\.\\d+)?)%\\s+used$`)
+const ANY_BAR = new RegExp(`[${METER_GLYPHS}]`)
+/** `Resets <when>` / `Expires <when>`, at the line's start or after ` · `. */
+const REFILL_WORDS = /(?:^|\s·\s+)(?:Resets|Expires)\s+(\S.*)$/
+/** A line that is only a reset, with nothing before it. */
+const REFILL_LEADS = /^(?:Resets|Expires)\s/
+/** The narrow layout: `<title> · Resets <when>`. */
+const TITLE_AND_REFILL = /^(.*?)\s+·\s+(?:Resets|Expires)\s+(\S.*)$/
 
-const isBlank = (line: string): boolean => line.trim() === ''
-const isMeter = (line: string): boolean => METER_LINE.test(line)
-const isPercent = (line: string): boolean => PERCENT_LINE.test(line)
+type Line =
+  | { kind: 'blank' }
+  | { kind: 'bar' }
+  | { kind: 'used'; pct: number; bare: boolean }
+  | { kind: 'words'; text: string }
 
-/** How far above the percent line a title may sit. */
-const TITLE_REACH = 6
-/** How many lines under the percent line a reset may sit. */
-const RESET_REACH = 3
+function sortLine(raw: string): Line {
+  const text = raw.trim()
+  if (text === '') return { kind: 'blank' }
+  const used = USED.exec(text)
+  if (used) return { kind: 'used', pct: Number(used[1]), bare: !ANY_BAR.test(text) }
+  if (BAR_ONLY.test(text)) return { kind: 'bar' }
+  return { kind: 'words', text }
+}
 
-function findTitle(lines: string[], i: number): { title: string; reset: string | null } | null {
-  const percentAlone = !HAS_METER.test(PERCENT_LINE.exec(lines[i])![1])
-  let skippedBlank = false
-  for (let j = i - 1; j >= 0 && i - j <= TITLE_REACH; j--) {
-    const line = lines[j]
-    if (isBlank(line)) {
-      // The one blank line an empty narrow meter leaves between the title and the percent.
-      if (skippedBlank || !percentAlone || j === 0) return null
-      const above = lines[j - 1]
-      const aboveThat = j >= 2 ? lines[j - 2] : ''
-      if (isBlank(above) || isMeter(above) || isPercent(above) || RESET_ONLY_LINE.test(above)) return null
-      if (isMeter(aboveThat) || isPercent(aboveThat)) return null
-      skippedBlank = true
-      continue
+/** Furthest up a title may be, and furthest down a reset may be, counted from the percent line. */
+const TITLE_SPAN = 6
+const REFILL_SPAN = 3
+
+/**
+ * Whether the blank line at [b] is the one an empty narrow meter leaves. That holds only when the line
+ * above it could be a title that starts its own block: words, not a bare reset, and not right under a
+ * meter or a percent line (which would make it part of the block before).
+ */
+function emptyMeterGap(lines: Line[], b: number): boolean {
+  const above = lines[b - 1]
+  if (above === undefined || above.kind !== 'words' || REFILL_LEADS.test(above.text)) return false
+  const higher = lines[b - 2]
+  return higher === undefined || (higher.kind !== 'bar' && higher.kind !== 'used')
+}
+
+/** The title (and, in the narrow layout, the reset) of the percent line at [at], or null when it has none. */
+function titleAbove(lines: Line[], at: number, bare: boolean): { title: string; reset: string | null } | null {
+  let gapUsed = !bare
+  for (let k = at - 1; k >= 0 && at - k <= TITLE_SPAN; k--) {
+    const line = lines[k]
+    switch (line.kind) {
+      case 'used':
+        return null
+      case 'bar':
+        continue
+      case 'blank':
+        if (gapUsed || !emptyMeterGap(lines, k)) return null
+        gapUsed = true
+        continue
+      case 'words': {
+        const both = TITLE_AND_REFILL.exec(line.text)
+        if (!both) return { title: line.text, reset: null }
+        const title = both[1].trim()
+        return title === '' ? null : { title, reset: both[2].trim() }
+      }
     }
-    if (isPercent(line)) return null
-    if (isMeter(line)) continue
-    const text = line.trim()
-    const narrow = NARROW_TITLE.exec(text)
-    if (narrow) {
-      const title = narrow[1].trim()
-      return title ? { title, reset: narrow[2].trim() || null } : null
-    }
-    return { title: text, reset: null }
   }
   return null
 }
 
-function findResetBelow(lines: string[], i: number): string | null {
-  for (let j = i + 1; j < lines.length && j - i <= RESET_REACH; j++) {
-    const line = lines[j]
-    if (isBlank(line) || isPercent(line)) return null
-    const m = RESET_IN_LINE.exec(line.trim())
-    if (m && m[1].trim()) return m[1].trim()
+/** The reset in the first of the lines under the percent line at [at] that has one. */
+function refillBelow(lines: Line[], at: number): string | null {
+  for (let k = at + 1; k < lines.length && k - at <= REFILL_SPAN; k++) {
+    const line = lines[k]
+    if (line.kind === 'blank' || line.kind === 'used') return null
+    if (line.kind !== 'words') continue
+    const m = REFILL_WORDS.exec(line.text)
+    if (m) return m[1].trim()
   }
   return null
 }
 
-const SESSION = 'current session'
-const ALL_MODELS_WEEK = 'current week (all models)'
+// ===========================================================================
+// The screen
+
+const SESSION_TITLE = 'current session'
+const WEEK_TITLE = 'current week (all models)'
+const titleIs = (row: MeterRow, wanted: string): boolean => row.title.trim().toLowerCase() === wanted
+
+const LOADING_MARKS = ['Loading usage data', 'Refreshing…', 'Refreshing...']
+const FETCH_FAILURES = ['Failed to load usage data', 'Usage endpoint is rate limited']
+const FETCH_FAILED = 'Failed to load usage data'
+const ERROR_LINE = /^\s*Error:\s*(.*?)\s*$/
+const PARTIAL_LINE = /^\s*(?:per-model breakdown unavailable|partial usage data)/i
+
+function screenError(rawLines: string[], text: string): string | null {
+  for (const raw of rawLines) {
+    const m = ERROR_LINE.exec(raw)
+    if (m && m[1] !== '') return m[1]
+  }
+  return FETCH_FAILURES.some(words => text.includes(words)) ? FETCH_FAILED : null
+}
+
+function screenPartial(rawLines: string[]): string | null {
+  const line = rawLines.find(raw => PARTIAL_LINE.test(raw))
+  return line === undefined ? null : line.trim()
+}
 
 export function readAllowanceScreen(text: string, now: number = Date.now()): AllowanceScreen {
-  const lines = text.replace(/\r/g, '').split('\n').map(l => l.replace(/\s+$/, ''))
+  const rawLines = text.split(/\r?\n/).map(raw => raw.replace(/\r/g, ''))
+  const lines = rawLines.map(sortLine)
+
   const rows: MeterRow[] = []
-  for (let i = 0; i < lines.length; i++) {
-    const m = PERCENT_LINE.exec(lines[i])
-    if (!m) continue
-    const found = findTitle(lines, i)
-    if (!found) continue
-    const reset = found.reset ?? findResetBelow(lines, i)
-    rows.push({
-      title: found.title,
-      pct: Number(m[2]),
-      reset,
-      resetsAt: reset === null ? null : readRefill(reset, now),
-    })
-  }
-
-  const ok = rows.some(r => {
-    const t = r.title.toLowerCase()
-    return t === SESSION || t === ALL_MODELS_WEEK
+  lines.forEach((line, at) => {
+    if (line.kind !== 'used') return
+    const head = titleAbove(lines, at, line.bare)
+    if (head === null) return
+    const reset = head.reset ?? refillBelow(lines, at)
+    rows.push({ title: head.title, pct: line.pct, reset, resetsAt: reset === null ? null : readRefill(reset, now) })
   })
-  const loading = text.includes('Loading usage data') || text.includes('Refreshing…') || text.includes('Refreshing...')
 
-  let error: string | null = null
-  for (const line of lines) {
-    const m = /^\s*Error:(.*)$/.exec(line)
-    if (m && m[1].trim()) {
-      error = m[1].trim()
-      break
-    }
+  return {
+    rows,
+    ok: rows.some(row => titleIs(row, SESSION_TITLE) || titleIs(row, WEEK_TITLE)),
+    loading: LOADING_MARKS.some(mark => text.includes(mark)),
+    error: screenError(rawLines, text),
+    partial: screenPartial(rawLines),
   }
-  if (error === null && (text.includes('Failed to load usage data') || text.includes('Usage endpoint is rate limited'))) {
-    error = 'Failed to load usage data'
-  }
-
-  let partial: string | null = null
-  for (const line of lines) {
-    if (/^\s*(?:per-model breakdown unavailable|partial usage data)/i.test(line)) {
-      partial = line.trim()
-      break
-    }
-  }
-
-  return { rows, ok, loading, error, partial }
 }
 
-// ---------------------------------------------------------------------------
-// Rows to windows
+// ===========================================================================
+// What the rows mean
+
+const MODEL_WEEK_TITLE = /^current week \((.*)\)$/i
 
 export function llmWeeks(rows: MeterRow[]): LlmWeek[] {
-  const out: LlmWeek[] = []
-  const seen = new Set<string>()
+  const weeks: LlmWeek[] = []
   for (const row of rows) {
-    const m = /^current week \((.*)\)$/i.exec(row.title.trim())
-    if (!m) continue
-    if (m[1].trim().toLowerCase() === 'all models') continue
-    const label = m[1].trim().replace(/(?:^|\s+)only$/i, '').trim()
-    if (!label || seen.has(label)) continue
-    seen.add(label)
-    out.push({ label, pct: row.pct, resetsAt: row.resetsAt })
+    const m = MODEL_WEEK_TITLE.exec(row.title.trim())
+    if (m === null) continue
+    const name = m[1].trim()
+    if (name.toLowerCase() === 'all models') continue
+    const label = name.replace(/(?:^|\s+)only$/i, '').trim()
+    if (label === '' || weeks.some(w => w.label === label)) continue
+    weeks.push({ label, pct: row.pct, resetsAt: row.resetsAt })
   }
-  return out
+  return weeks
 }
 
 export function planBuckets(rows: MeterRow[]): { fiveHour: PlanBucket | null; sevenDay: PlanBucket | null } {
-  const find = (title: string): PlanBucket | null => {
-    const row = rows.find(r => r.title.trim().toLowerCase() === title)
-    return row ? { pct: row.pct, resetsAt: row.resetsAt } : null
+  const bucket = (wanted: string): PlanBucket | null => {
+    for (const row of rows) if (titleIs(row, wanted)) return { pct: row.pct, resetsAt: row.resetsAt }
+    return null
   }
-  return { fiveHour: find(SESSION), sevenDay: find(ALL_MODELS_WEEK) }
+  return { fiveHour: bucket(SESSION_TITLE), sevenDay: bucket(WEEK_TITLE) }
 }
 
-// ---------------------------------------------------------------------------
+// ===========================================================================
 // Reset times
 
 const JAN_TO_DEC = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
 const SUN_TO_SAT = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 
-function monthOf(word: string): number | null {
+/** Where [word] is in [names], by the whole name or its first three letters (letter case aside), or -1. */
+function nameIndex(names: string[], word: string): number {
   const w = word.toLowerCase()
-  const i = JAN_TO_DEC.findIndex(m => m === w || m.slice(0, 3) === w)
-  return i < 0 ? null : i
+  return names.findIndex(name => name === w || name.slice(0, 3) === w)
 }
 
-function weekdayOf(word: string): number | null {
-  const w = word.toLowerCase()
-  const i = SUN_TO_SAT.findIndex(d => d === w || d.slice(0, 3) === w)
-  return i < 0 ? null : i
-}
+/** A month's index; the name may end with a dot (`Oct.`). */
+const monthIndex = (word: string): number => nameIndex(JAN_TO_DEC, word.replace(/\.$/, ''))
 
-/** A clock: `7pm`, `6:20am`, `12am`, `19:00`. Null when it isn't one. */
-function clockOf(text: string): { h: number; mi: number } | null {
-  let m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i.exec(text)
-  if (m) {
-    const h12 = Number(m[1])
-    const mi = m[2] === undefined ? 0 : Number(m[2])
-    if (h12 < 1 || h12 > 12 || mi > 59) return null
-    const pm = m[3].toLowerCase() === 'pm'
-    return { h: (h12 % 12) + (pm ? 12 : 0), mi }
+type Clock = { h: number; mi: number }
+
+function readClock(token: string): Clock | null {
+  const twelve = /^(\d{1,2})(?::(\d{2}))?(am|pm)$/i.exec(token)
+  if (twelve) {
+    const hour = Number(twelve[1])
+    const mi = twelve[2] === undefined ? 0 : Number(twelve[2])
+    if (hour < 1 || hour > 12 || mi > 59) return null
+    return { h: (hour % 12) + (twelve[3].toLowerCase() === 'pm' ? 12 : 0), mi }
   }
-  m = /^(\d{1,2}):(\d{2})$/.exec(text)
-  if (m) {
-    const h = Number(m[1])
-    const mi = Number(m[2])
-    if (h > 23 || mi > 59) return null
-    return { h, mi }
+  const day = /^(\d{1,2}):(\d{2})$/.exec(token)
+  if (day) {
+    const h = Number(day[1])
+    const mi = Number(day[2])
+    return h > 23 || mi > 59 ? null : { h, mi }
   }
   return null
 }
 
-type Wall = { y: number; mo: number; d: number; h: number; mi: number }
-
-function zoneKnown(zone: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: zone })
-    return true
-  } catch {
-    return false
-  }
+/** A day of the month token (`21`, and after the month also `21st`), or null. */
+function readDay(token: string, ordinal: boolean): number | null {
+  const m = (ordinal ? /^(\d{1,2})(?:st|nd|rd|th)?$/i : /^(\d{1,2})$/).exec(token)
+  if (m === null) return null
+  const d = Number(m[1])
+  return d >= 1 && d <= 31 ? d : null
 }
 
-const formatters = new Map<string, Intl.DateTimeFormat>()
-function formatter(zone: string): Intl.DateTimeFormat {
-  let f = formatters.get(zone)
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-US', {
-      timeZone: zone, hourCycle: 'h23',
-      year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
-    })
-    formatters.set(zone, f)
-  }
-  return f
+/** What the words say, before any zone or `now` is applied. */
+type Said =
+  | { kind: 'time'; clock: Clock }
+  | { kind: 'weekday'; weekday: number; clock: Clock }
+  | { kind: 'date'; month: number; day: number; year: number | null; clock: Clock }
+
+/** A word of the reset, and whether a comma followed it. */
+type Token = { word: string; comma: boolean }
+
+function tokenize(words: string): Token[] {
+  return words
+    .replace(/(\d)\s+(am|pm)\b/gi, '$1$2')
+    .split(/\s+/)
+    .filter(t => t !== '')
+    .map(t => (t.endsWith(',') ? { word: t.slice(0, -1), comma: true } : { word: t, comma: false }))
 }
 
-/** The wall time (and weekday) at instant [t] in [zone], or the machine's own zone when null. */
-function wallAt(t: number, zone: string | null): Wall & { wd: number } {
-  if (zone === null) {
-    const d = new Date(t)
-    return { y: d.getFullYear(), mo: d.getMonth(), d: d.getDate(), h: d.getHours(), mi: d.getMinutes(), wd: d.getDay() }
+function readWords(words: string): Said | null {
+  const tokens = tokenize(words)
+  // A comma may follow any word but the last.
+  if (tokens.length === 0 || tokens[tokens.length - 1].comma) return null
+
+  // A weekday first (by its name, no dot); before a date it is ignored.
+  let weekday: number | null = null
+  if (tokens.length > 1 && nameIndex(SUN_TO_SAT, tokens[0].word) >= 0) weekday = nameIndex(SUN_TO_SAT, tokens.shift()!.word)
+
+  if (tokens.length === 1) {
+    const clock = readClock(tokens[0].word)
+    if (clock === null) return null
+    return weekday === null ? { kind: 'time', clock } : { kind: 'weekday', weekday, clock }
   }
-  const parts: Record<string, number> = {}
-  for (const p of formatter(zone).formatToParts(new Date(t))) {
-    if (p.type !== 'literal') parts[p.type] = Number(p.value)
+  if (tokens.length < 2 || tokens[0].comma) return null
+
+  // A date: `Oct 21` (an ordinal day too) or `21 Oct`, then a year, then a clock.
+  let month = monthIndex(tokens[0].word)
+  let day = readDay(tokens[1].word, true)
+  if (month < 0) {
+    month = monthIndex(tokens[1].word)
+    day = readDay(tokens[0].word, false)
   }
-  const y = parts.year, mo = parts.month - 1, d = parts.day
-  return { y, mo, d, h: parts.hour, mi: parts.minute, wd: new Date(Date.UTC(y, mo, d)).getUTCDay() }
-}
-
-/** The zone's offset from UTC at instant [t], in ms. */
-function zoneShift(t: number, zone: string): number {
-  const parts: Record<string, number> = {}
-  for (const p of formatter(zone).formatToParts(new Date(t))) {
-    if (p.type !== 'literal') parts[p.type] = Number(p.value)
-  }
-  const asUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
-  return asUtc - Math.floor(t / 1000) * 1000
-}
-
-/** The instant a wall time in [zone] means (days past a month's end roll over). */
-function instantOf(w: Wall, zone: string | null): number {
-  if (zone === null) return new Date(w.y, w.mo, w.d, w.h, w.mi).getTime()
-  const guess = Date.UTC(w.y, w.mo, w.d, w.h, w.mi)
-  let t = guess - zoneShift(guess, zone)
-  const second = zoneShift(t, zone)
-  if (guess - second !== t) t = guess - second
-  return t
-}
-
-/** How long ago a time may be and still count as today's (or this weekday's). */
-const GRACE_MS = 10 * 60 * 1000
-
-/** A reset as Claude Code writes it (`7pm (Europe/Moscow)`, `Oct 21, 10am`, `Thu 10am`…) to epoch ms, or null. */
-export function readRefill(text: string, now: number = Date.now()): number | null {
-  if (typeof text !== 'string') return null
-  let s = text.trim()
-  let zone: string | null = null
-  const z = /\(([^()]*)\)\s*$/.exec(s)
-  if (z) {
-    const name = z[1].trim()
-    if (name && zoneKnown(name)) zone = name
-    s = s.slice(0, z.index).trim()
-  }
-  s = s.replace(/\s+at\s+/gi, ', ').replace(/\s+/g, ' ').trim()
-  if (!s) return null
-
-  const today = wallAt(now, zone)
-
-  // A time alone.
-  const alone = clockOf(s)
-  if (alone) {
-    let t = instantOf({ y: today.y, mo: today.mo, d: today.d, ...alone }, zone)
-    if (t < now - GRACE_MS) t = instantOf({ y: today.y, mo: today.mo, d: today.d + 1, ...alone }, zone)
-    return t
-  }
-
-  // A weekday and a time.
-  let m = /^([a-z]+),? (.+)$/i.exec(s)
-  if (m && weekdayOf(m[1]) !== null) {
-    const clock = clockOf(m[2])
-    if (clock) {
-      const delta = (weekdayOf(m[1])! - today.wd + 7) % 7
-      let t = instantOf({ y: today.y, mo: today.mo, d: today.d + delta, ...clock }, zone)
-      if (t < now - GRACE_MS) t = instantOf({ y: today.y, mo: today.mo, d: today.d + delta + 7, ...clock }, zone)
-      return t
-    }
-    // A weekday before a date: the date decides.
-    s = m[2]
-  }
-
-  // A date: `Oct 21[, 2027][, 10am]` or `21 Oct[ 2026][, 19:00]`.
-  let mo: number | null = null
-  let day = 0
-  let rest = ''
-  m = /^([a-z]+)\.? (\d{1,2})(?:st|nd|rd|th)?(?:,? (.*))?$/i.exec(s)
-  if (m && monthOf(m[1]) !== null) {
-    mo = monthOf(m[1])
-    day = Number(m[2])
-    rest = m[3] ?? ''
-  } else {
-    m = /^(\d{1,2}) ([a-z]+)\.?(?:,? (.*))?$/i.exec(s)
-    if (m && monthOf(m[2]) !== null) {
-      mo = monthOf(m[2])
-      day = Number(m[1])
-      rest = m[3] ?? ''
-    }
-  }
-  if (mo === null || day < 1 || day > 31) return null
-
+  if (month < 0 || day === null) return null
+  let rest = tokens.slice(2)
   let year: number | null = null
-  const y = /^(\d{4})(?:,? (.*))?$/.exec(rest)
-  if (y) {
-    year = Number(y[1])
-    rest = y[2] ?? ''
+  if (rest.length > 0 && /^\d{4}$/.test(rest[0].word)) {
+    year = Number(rest[0].word)
+    rest = rest.slice(1)
   }
-  let clock: { h: number; mi: number } = { h: 0, mi: 0 }
-  if (rest) {
-    const c = clockOf(rest)
-    if (!c) return null
+  if (rest.length > 1) return null
+  let clock: Clock = { h: 0, mi: 0 }
+  if (rest.length === 1) {
+    const c = readClock(rest[0].word)
+    if (c === null) return null
     clock = c
   }
+  return { kind: 'date', month, day, year, clock }
+}
 
-  if (year !== null) return instantOf({ y: year, mo, d: day, ...clock }, zone)
-  let best: number | null = null
-  for (const yy of [today.y - 1, today.y, today.y + 1]) {
-    const t = instantOf({ y: yy, mo, d: day, ...clock }, zone)
-    if (best === null || Math.abs(t - now) < Math.abs(best - now)) best = t
+/** A wall date and time; the day may run past the month's end (it rolls over). */
+type Wall = { y: number; mo: number; d: number; h: number; mi: number }
+
+const zoneParts = new Map<string, Intl.DateTimeFormat>()
+
+/** The formatter for [zone], or null when this machine doesn't know it. */
+function zoneFormat(zone: string): Intl.DateTimeFormat | null {
+  const known = zoneParts.get(zone)
+  if (known) return known
+  try {
+    const f = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: 'numeric', minute: 'numeric', second: 'numeric',
+    })
+    zoneParts.set(zone, f)
+    return f
+  } catch {
+    return null
   }
-  return best
+}
+
+/** The wall clock in [f]'s zone at instant [t], read as if it were UTC (ms). */
+function wallAsUtc(f: Intl.DateTimeFormat, t: number): number {
+  const p: Record<string, number> = {}
+  for (const part of f.formatToParts(new Date(t))) if (part.type !== 'literal') p[part.type] = Number(part.value)
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second)
+}
+
+/** How far [f]'s zone is ahead of UTC at instant [t], in ms. */
+function zoneShift(f: Intl.DateTimeFormat, t: number): number {
+  return wallAsUtc(f, t) - (t - (((t % 1000) + 1000) % 1000))
+}
+
+/** Turns wall times into instants and back, in one zone (or the machine's own when [f] is null). */
+type Zone = {
+  toInstant(w: Wall): number
+  today(t: number): { y: number; mo: number; d: number; weekday: number }
+}
+
+function zoneOf(f: Intl.DateTimeFormat | null): Zone {
+  if (f === null) {
+    return {
+      toInstant: w => new Date(w.y, w.mo, w.d, w.h, w.mi).getTime(),
+      today: t => {
+        const d = new Date(t)
+        return { y: d.getFullYear(), mo: d.getMonth(), d: d.getDate(), weekday: d.getDay() }
+      },
+    }
+  }
+  return {
+    toInstant: w => {
+      const asUtc = Date.UTC(w.y, w.mo, w.d, w.h, w.mi)
+      const first = asUtc - zoneShift(f, asUtc)
+      // Across a daylight-saving change the shift at the answer can differ from the shift at the guess.
+      return asUtc - zoneShift(f, first)
+    },
+    today: t => {
+      const wall = new Date(wallAsUtc(f, t))
+      return { y: wall.getUTCFullYear(), mo: wall.getUTCMonth(), d: wall.getUTCDate(), weekday: wall.getUTCDay() }
+    },
+  }
+}
+
+/** A time may be this long gone and still be today's (or this weekday's). */
+const LATE_BY_MS = 10 * 60 * 1000
+
+/** A reset as Claude Code writes it, to the instant it means; null when it doesn't read. */
+export function readRefill(text: string, now: number = Date.now()): number | null {
+  if (typeof text !== 'string') return null
+  let words = text.trim()
+  let format: Intl.DateTimeFormat | null = null
+  const named = /\(([^()]*)\)$/.exec(words)
+  if (named) {
+    const name = named[1].trim()
+    if (name !== '') format = zoneFormat(name)
+    words = words.slice(0, named.index).trim()
+  }
+  const said = readWords(words.replace(/\s+at\s+/gi, ', '))
+  if (said === null) return null
+
+  const zone = zoneOf(format)
+  const today = zone.today(now)
+
+  switch (said.kind) {
+    case 'time':
+    case 'weekday': {
+      const ahead = said.kind === 'time' ? 0 : (said.weekday - today.weekday + 7) % 7
+      const step = said.kind === 'time' ? 1 : 7
+      const on = (days: number): number => zone.toInstant({ y: today.y, mo: today.mo, d: today.d + days, ...said.clock })
+      const first = on(ahead)
+      return first >= now - LATE_BY_MS ? first : on(ahead + step)
+    }
+    case 'date': {
+      const at = (y: number): number => zone.toInstant({ y, mo: said.month, d: said.day, ...said.clock })
+      if (said.year !== null) return at(said.year)
+      return [today.y - 1, today.y, today.y + 1]
+        .map(at)
+        .reduce((best, t) => (Math.abs(t - now) < Math.abs(best - now) ? t : best))
+    }
+  }
 }

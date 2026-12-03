@@ -1,7 +1,7 @@
 // Types only: what the probe needs from its host, and what it offers.
 import type { LlmWeek, PlanBucket, AllowanceScreen } from './screen.ts'
 
-export type { LlmWeek as ModelWeek, PlanBucket as PlanWindow, MeterRow as ScreenRow, AllowanceScreen as UsageScreen } from './screen.ts'
+export type { LlmWeek, PlanBucket, MeterRow, AllowanceScreen } from './screen.ts'
 
 export type ScreenText = { text: string }
 export type MenuSeen = { title: string | null; options: { label: string }[] }
