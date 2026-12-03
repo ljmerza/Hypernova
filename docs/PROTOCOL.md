@@ -799,8 +799,10 @@ Event =
   | {ref, category: "heads_up", stamp, content, mood: "plain" | "alert" | "broke",
        slashCall?: string,           // on a command's output: the id of that command's user event
        notDelivered?: Unsent,            // prompts that were queued, then left the queue without reaching Claude
-       holdup?: string}           // the kind of API error that stopped Claude, named as Session.heldUp
+       holdup?: string,           // the kind of API error that stopped Claude, named as Session.heldUp
                                   // names it (see Account)
+       haltedBy?: "person" | "other_chat" | "claude_code" | "unclear"}
+                                  // only on a stopped turn's line: who stopped it (see Stopped turns)
 ```
 
 ### Chart
@@ -7148,9 +7150,38 @@ provider, in a session where Claude changed no files:
 Some entries are left out entirely: meta entries (`isMeta`: for example the caveat line before a
 command, a skill's body, a prompt command's expanded text, and skills the model loads on its own);
 the summary written after a compaction; system reminders; task notifications (these are read, but
-only to learn how agents ended; see Agents and workflows); "[Request interrupted…"; and subagents'
+only to learn how agents ended; see Agents and workflows); and subagents'
 entries (`isSidechain`; user, assistant and system ones all count). Claude Code 2.1.29x puts
-subagents' entries in each agent's own file, which is read separately.
+subagents' entries in each agent's own file, which is read separately. "[Request interrupted…" isn't
+shown as the person's words: it becomes the stopped turn's line (Stopped turns).
+
+#### Stopped turns
+
+A turn that was stopped (Esc at the keyboard, the app's Stop, another session, Claude Code itself)
+has one quiet line in the chat: a `heads_up` with `content: "Stopped."`, `mood: "plain"` and
+`haltedBy`, the only event that carries it. Two things make it, and a turn gets one line either way:
+
+- **The transcript:** Claude Code writes a user entry starting "[Request interrupted" (`… by user]`,
+  `… by user for tool use]`). In a session's own transcript (not an agent's file) it becomes the line,
+  its `ref` the entry's `uuid`, with `haltedBy: "unclear"`, unless the turn (the events since its
+  last `mine`) already has one. Claude Code writes no such entry when a turn is stopped before Claude
+  has answered anything.
+- **The Interrupt hook** (Claude Code 2.1.335 and newer; Hooks): the daemon first reads what the
+  transcript has added (Claude Code writes the entry a few milliseconds before it calls the hook),
+  then marks the turn's line with who stopped it, or, when the turn has none, adds one at the end
+  with a `ref` starting `halt:`. A line that already names someone keeps it.
+
+| `source` in the hook | `haltedBy` |
+|---|---|
+| `user`: Esc in the terminal (`via: "terminal"`), and so also the app's Stop, which presses Esc in the session's terminal; or a client's Stop (`via: "client"`) | `person` |
+| `session`: another session's Claude | `other_chat` |
+| `system`: Claude Code itself (for example a refused permission that ended the turn) | `claude_code` |
+| anything else, or no hook (Claude Code 2.1.334 and older) | `unclear` |
+
+The daemon can't tell the app's Stop from Esc pressed at the computer: both are Esc in the same
+terminal. A line marked by the hook is the daemon's own: read again from the transcript (a daemon
+restart), it says `unclear`, and one with no transcript entry is gone. A session the daemon runs
+through the SDK keeps the daemon's own "Stopped." notice, which has no `haltedBy`.
 
 #### Agent and Workflow calls
 
@@ -7807,6 +7838,7 @@ removes precisely those entries and no others.
 | StopFailure | 10 | no | Claude Code fires it instead of Stop when an API error ended the turn (with its `error`, `error_details`, `last_assistant_message`). The session stops `resting` with `heldUp` (see Account); because its message is Claude Code's error, `latestWords` is left unchanged. |
 | SubagentStop | 10 | no | An agent's turn ended (`agent_id`, `last_assistant_message`, `background_tasks`). It ends that agent, unless it waits on its own background work (see Agents and workflows) |
 | PermissionDenied | 10 | no | Matcher `*`; auto mode's classifier refused a call (`tool_name`, `tool_input`, `tool_use_id`, `reason`). The call goes on the session's Blocked tab (see Blocked calls), and the daemon answers `{}` |
+| Interrupt | 10 | no, and only on Claude Code 2.1.335 or newer | The main agent's turn was stopped (`source`: `user`, `session` or `system`; `reason`; `via`: `terminal` or `client`). The turn's line in the chat says who (see Stopped turns), and the daemon answers `{}`. A subagent's is ignored |
 
 - **Matcher:** `*` on PermissionRequest, PreToolUse, PostToolUse, PostToolUseFailure and
   PermissionDenied.
@@ -7814,6 +7846,13 @@ removes precisely those entries and no others.
   daemon starts (at the same moment the shell block is rewritten; not by a daemon running on its own
   `HYPERNOVA_SUPPORT`). The integration counts as installed even without them, so an older install
   never looks disconnected.
+- **Interrupt** is named only while the installed Claude Code knows it: 2.1.334 and older open a
+  "Settings Warning" dialog at start, waiting for a key, for a settings file that names a hook event
+  they don't know. Installing adds it when the installed Claude Code (its file's name, else
+  `--version`) is 2.1.335 or newer, and takes ours out when it is older, keeping anyone else's. The
+  daemon checks again when it starts and every minute after, so an update or a downgrade is followed
+  (not by a daemon running on its own `HYPERNOVA_SUPPORT`). When the version can't be read, the entry
+  is left as it is.
 - **SDK sessions:** the daemon knows the ids of the sessions it runs through the SDK and disregards
   any hook call naming one, since the SDK itself already delivers those sessions' events and
   approvals.

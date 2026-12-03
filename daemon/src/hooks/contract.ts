@@ -43,8 +43,7 @@ export type HookHost = {
   trace(fields: { hook: unknown; session: string | undefined; tool: unknown }): void
 
   // Sessions
-  /** [hook]: the event's name; a new prompt can bring back a session that was only resting off Home. */
-  ignoredSession(id: string, hook?: unknown): boolean
+  ignoredSession(id: string, hook?: unknown): boolean   // hook: the event's hook_event_name as it came
   findSession(id: string): SessionInfo | null
   changeSession(id: string, fields: Record<string, unknown>): void
   loadSession(id: string): void
@@ -60,6 +59,7 @@ export type HookHost = {
   endBackground(id: string): void
   turnEnded(id: string, backgroundTasks: unknown): void
   clearedNote(id: string): void
+  turnInterrupted(sessionId: string, source: string | null): void   // the main agent's turn was stopped; source as Claude Code said it
 
   // Tools
   startToolRow(id: string, toolUseId: string, tool: string, input: Record<string, unknown>): ToolCallState
@@ -127,6 +127,7 @@ export type IntegrationHost = {
   codexOn(): boolean
   claudeFound(): boolean
   devCopy: boolean
+  interruptKnown(): boolean | null   // the installed Claude Code knows the Interrupt event: true; it doesn't: false; can't tell: null
   log(...parts: unknown[]): void
   readJsonOr<T>(path: string, fallback: T): T
   writeJsonAtomic(path: string, value: unknown, mode: number): void
@@ -140,6 +141,7 @@ export type Integration = {
   addMissingHooks(): boolean
   healStaleSecret(): boolean
   atStart(): void
+  syncInterrupt(): boolean
   refreshShellBlock(): void
   codexTurnedOn(): void
   secretPathMatches(path: string): boolean

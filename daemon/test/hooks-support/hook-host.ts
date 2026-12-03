@@ -15,6 +15,8 @@ export type FakeHookHost = {
   names(): string[]
   callsOf(name: string): Call[]
   opts: HostOptions
+  /** Every ignoredSession question, as [id, hook] (kept apart from `calls` so names() is unchanged). */
+  ignoredAsked: unknown[][]
 }
 
 export type HostOptions = {
@@ -41,12 +43,16 @@ export function fakeHookHost(opts: HostOptions = {}): FakeHookHost {
   const traces: unknown[] = []
   const sessions = new Map<string, SessionInfo & Record<string, unknown>>()
   const asks: FakeHookHost['asks'] = []
+  const ignoredAsked: unknown[][] = []
   const rec = (name: string, ...args: unknown[]) => { calls.push([name, ...args]) }
 
   const host: HookHost = {
     log: (...parts) => { logs.push(parts) },
     trace: (fields) => { traces.push(fields); rec('trace', fields) },
-    ignoredSession: (id) => opts.ignored?.has(id) ?? false,
+    ignoredSession: (...args: unknown[]) => {
+      ignoredAsked.push(args)
+      return opts.ignored?.has(args[0] as string) ?? false
+    },
     findSession: (id) => sessions.get(id) ?? null,
     changeSession: (id, fields) => {
       rec('changeSession', id, fields)
@@ -68,6 +74,7 @@ export function fakeHookHost(opts: HostOptions = {}): FakeHookHost {
     endBackground: (id) => rec('endBackground', id),
     turnEnded: (id, bg) => rec('turnEnded', id, bg),
     clearedNote: (id) => rec('clearedNote', id),
+    turnInterrupted: (id, source) => rec('turnInterrupted', id, source),
     startToolRow: (id, toolUseId, tool, input): ToolCallState => {
       rec('startToolRow', id, toolUseId, tool, input)
       return { summary: `summary of ${tool}` }
@@ -124,7 +131,7 @@ export function fakeHookHost(opts: HostOptions = {}): FakeHookHost {
   }
 
   return {
-    host, calls, logs, traces, sessions, asks, opts,
+    host, calls, logs, traces, sessions, asks, opts, ignoredAsked,
     names: () => calls.map((c) => c[0]).filter((n) => n !== 'trace'),
     callsOf: (name) => calls.filter((c) => c[0] === name),
   }

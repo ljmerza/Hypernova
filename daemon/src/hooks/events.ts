@@ -194,6 +194,11 @@ export function openHookEvents(host: HookHost): HookEvents {
     const toolUseId = nonEmpty(ev.tool_use_id)
 
     switch (ev.hook_event_name) {
+      case 'Interrupt':
+        // Only the main agent's turn goes on the chat's line; reason, via and prompt_id go nowhere.
+        if (agentId === null) host.turnInterrupted(id, nonEmpty(ev.source))
+        return {}
+
       case 'SessionStart':
         host.setSessionState(id, 'idle')
         return {}

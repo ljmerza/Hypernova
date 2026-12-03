@@ -1,0 +1,12 @@
+{
+  "topic": "post.added",
+  "chatRef": "sess-stopped",
+  "post": {
+    "ref": "halt:00000000-0000-4000-8000-000000000001",
+    "category": "heads_up",
+    "stamp": 1800000000000,
+    "content": "Stopped.",
+    "mood": "plain",
+    "haltedBy": "person"
+  }
+}

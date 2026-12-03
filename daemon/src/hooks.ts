@@ -5,7 +5,7 @@
 import { join } from 'node:path'
 import { userInfo } from 'node:os'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { CLAUDE_DIR, HOME, LOCAL_PORT, SUPPORT, claudeCached, log, readJson, writeJson, writeText } from './util.ts'
+import { CLAUDE_DIR, HOME, LOCAL_PORT, SUPPORT, claudeCached, installedClaudeVersion, log, readJson, writeJson, writeText } from './util.ts'
 import { HN_BIN, watchHandedBack } from './terms.ts'
 import { MAC_PATH_LINE, ON_MAC, PLATFORM, shellRc } from './platform.ts'
 import { hookSecret, isSdk, isSubscription, settings } from './store.ts'
@@ -16,6 +16,7 @@ import {
   emitEvent,
   ensureParsed,
   finalRead,
+  putEvent,
   forgetSessionAllowed,
   getSession,
   hasPairedDevice,
@@ -48,6 +49,13 @@ import { deletedOf, wakeOpen } from './deleted.ts'
 import { whyFromRules, whyFromSuggestions } from './why.ts'
 import { openHookEvents } from './hooks/events.ts'
 import { openIntegration } from './hooks/integration.ts'
+import { haltedByOf, markHalted } from './halted.ts'
+import { atLeast } from './claude-status/view.ts'
+
+/** The first Claude Code that knows the Interrupt hook; older ones open a warning dialog at start for a settings file naming it. */
+export const INTERRUPT_SINCE = '2.1.335'
+/** How often the daemon checks that the Interrupt hook matches the installed Claude Code (an update or a downgrade). */
+const INTERRUPT_CHECK_MS = 60_000
 
 const events = openHookEvents({
   log,
@@ -74,6 +82,18 @@ const events = openHookEvents({
   mainGone: mainEnded,
   endBackground: endSessionAgents,
   turnEnded: hookStop,
+  // Claude Code 2.1.335's Interrupt: the stopped turn's line says who stopped it (halted.ts).
+  turnInterrupted: (id, source) =>
+    markHalted(
+      {
+        catchUp: finalRead,
+        events: (sid) => getSession(sid)?.parse?.events ?? null,
+        putEvent,
+        emitEvent,
+      },
+      id,
+      haltedByOf(source),
+    ),
   clearedNote: (id) => noteCleared(id),
   startToolRow: startTool,
   toolIsRunning: toolRunning,
@@ -138,6 +158,11 @@ const integration = openIntegration({
   macPathLine: MAC_PATH_LINE,
   codexOn: () => !!settings.codex,
   claudeFound: () => !!claudeCached(),
+  // The installed Claude Code's version, from its file's name or `--version`: null when there's none or it can't be read.
+  interruptKnown: () => {
+    const version = installedClaudeVersion()
+    return version === null ? null : atLeast(version, INTERRUPT_SINCE)
+  },
   // A development daemon on its own state folder leaves the owner's settings and shell alone.
   get devCopy() {
     return !!process.env.HYPERNOVA_SUPPORT
@@ -167,4 +192,13 @@ export const uninstallIntegration = () => integration.uninstall()
 export const refreshShell = () => integration.refreshShellBlock()
 export const addOptionalHooks = () => integration.addMissingHooks()
 export const healHooks = () => integration.healStaleSecret()
-export const refreshHooks = () => integration.atStart()
+/** The Interrupt hook kept in step with the installed Claude Code: now, then every minute (a development copy never touches it). */
+export const syncInterruptHook = () => integration.syncInterrupt()
+let interruptWatch: NodeJS.Timeout | null = null
+export const refreshHooks = () => {
+  integration.atStart()
+  if (interruptWatch === null) {
+    interruptWatch = setInterval(syncInterruptHook, INTERRUPT_CHECK_MS)
+    interruptWatch.unref()
+  }
+}
