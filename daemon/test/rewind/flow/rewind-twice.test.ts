@@ -10,9 +10,9 @@ const scratch = openScratch('rewind-flow-twice')
 after(() => scratch.remove())
 
 const hub = await import('../../../src/hub.ts')
-const { backtrackTo: rewindTo } = await import('../../../src/rewind.ts')
+const { backtrackTo } = await import('../../../src/rewind.ts')
 const { replacedSessions, wentOn } = await import('../../../src/rewound.ts')
-const { workspaceSlug: projectSlug } = await import('../../../src/util.ts')
+const { workspaceSlug } = await import('../../../src/util.ts')
 
 type HubRecord = NonNullable<ReturnType<typeof hub.getChat>>
 
@@ -30,7 +30,7 @@ async function rewindTwice(label: string, shared: boolean): Promise<{ firstId: s
   const originalId = randomUUID()
   const cwd = scratch.cwd
   const title = 'Speed up the invoice export (rewound)'
-  const transcriptPath = join(scratch.claudeDir, 'projects', projectSlug(cwd), `${originalId}.jsonl`)
+  const transcriptPath = join(scratch.claudeDir, 'projects', workspaceSlug(cwd), `${originalId}.jsonl`)
   const convo = conversation(originalId, cwd, title, [
     { prompt: 'Profile the invoice export on the 2025 archive', reply: 'Most of the 9.4 s goes to formatting dates one row at a time.' },
     { prompt: 'Format the dates once per batch instead', reply: 'Done: the export now takes 1.8 s.' },
@@ -46,7 +46,7 @@ async function rewindTwice(label: string, shared: boolean): Promise<{ firstId: s
   const { stops, asked } = recordingStops()
 
   // First rewind: to just before the third prompt.
-  const first = await rewindTo(original, convo.prompts[2]!.id, shared, stops)
+  const first = await backtrackTo(original, convo.prompts[2]!.id, shared, stops)
   const firstId = first.chat.ref
   const askedAfterFirst = [...asked]
   assert.notEqual(firstId, originalId, `${label}: the first copy is a session of its own`)
@@ -58,7 +58,7 @@ async function rewindTwice(label: string, shared: boolean): Promise<{ firstId: s
   assert.equal(firstRows.length, 2, `${label}: the first copy's record has two user rows`)
 
   // Second rewind: the copy, to just before its own second prompt.
-  const second = await rewindTo(firstRec, firstRows[1]!.id, shared, stops)
+  const second = await backtrackTo(firstRec, firstRows[1]!.id, shared, stops)
   const secondId = second.chat.ref
   assert.notEqual(secondId, firstId, `${label}: the second copy is a session of its own`)
   assert.notEqual(secondId, originalId, `${label}: the second copy is not the original`)
