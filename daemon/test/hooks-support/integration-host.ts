@@ -16,6 +16,8 @@ export type FakeIntegration = {
   writeSettings(v: unknown): string
   readSettingsText(): string
   readSettings(): Record<string, unknown>
+  /** What the fake interruptKnown() answers; settable per test. Default null. */
+  interrupt: { known: boolean | null; asked: number }
 }
 
 export const PREFIX = 'http://127.0.0.1:47322/hooks/'
@@ -31,7 +33,10 @@ function atomic(p: string, text: string, mode: number): void {
   fs.renameSync(tmp, p)
 }
 
-export function fakeIntegration(over: Partial<IntegrationHost> & { codex?: boolean; claude?: boolean } = {}): FakeIntegration {
+export function fakeIntegration(
+  over: Partial<IntegrationHost> & { codex?: boolean; claude?: boolean; interruptIs?: boolean | null } = {},
+): FakeIntegration {
+  const interrupt = { known: over.interruptIs ?? null, asked: 0 }
   const dir = tempDir('hn-int-')
   const home = path.join(dir, 'home')
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true })
@@ -52,6 +57,7 @@ export function fakeIntegration(over: Partial<IntegrationHost> & { codex?: boole
     codexOn: () => over.codex ?? false,
     claudeFound: () => over.claude ?? true,
     devCopy: false,
+    interruptKnown: () => { interrupt.asked++; return interrupt.known },
     log: (...parts) => { logs.push(parts) },
     readJsonOr<T>(p: string, fallback: T): T {
       try {
@@ -65,7 +71,7 @@ export function fakeIntegration(over: Partial<IntegrationHost> & { codex?: boole
     ...over,
   }
   return {
-    host, dir, home, logs, support,
+    host, dir, home, logs, support, interrupt,
     settingsFile: host.settingsFile,
     rcPath: host.rcPath,
     writeSettings: (v) => {

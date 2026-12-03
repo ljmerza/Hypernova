@@ -3,6 +3,7 @@ export type Diff = { path: string; added: number; removed: number; hunks: { oldS
 export type Command = { name: string; args: string; kind: 'local' | 'prompt' | 'skill' | 'bash' }
 export type Unsent = { reason: 'returned' | 'dropped'; prompts: { text: string; clientId: string | null }[] }
 export type BlockKind = 'limit' | 'model' | 'no_credit' | 'logged_out' | 'no_subscription' | 'on_hold' | 'provider' | 'signed_in'
+export type HaltedBy = 'person' | 'other_chat' | 'claude_code' | 'unclear'
 
 export type Ev =
   | { id: string; kind: 'user'; ts: number; text: string; files?: Attachment[]; command?: Command; clientId?: string }
@@ -16,7 +17,7 @@ export type Ev =
     }
   | { id: string; kind: 'approval'; ts: number; approvalId: string; summary: string; resolution: null | 'allow' | 'deny' | 'timeout' | 'terminal' }
   | { id: string; kind: 'result'; ts: number; ok: boolean; durationMs: number; costUsd: number | null; turns: number; error: string | null }
-  | { id: string; kind: 'notice'; ts: number; text: string; tone: 'info' | 'warn' | 'error'; command?: string; unsent?: Unsent; blocker?: BlockKind }
+  | { id: string; kind: 'notice'; ts: number; text: string; tone: 'info' | 'warn' | 'error'; command?: string; unsent?: Unsent; blocker?: BlockKind; haltedBy?: HaltedBy }
 export type ToolEv = Extract<Ev, { kind: 'tool' }>
 
 export type QueuedPrompt = { id: string; text: string; files?: Attachment[]; at: number; clientId: string | null }

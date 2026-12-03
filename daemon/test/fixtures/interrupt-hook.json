@@ -1,0 +1,82 @@
+{
+  "about": "Claude Code 2.1.335's Interrupt hook, recorded in a throwaway home against the fake provider: Esc pressed in a real terminal while a turn waited on its reply (esc) and while its Bash command ran (escTool); claude -p over stream-json sent a control_request interrupt with no interrupted_by (client), with interrupted_by session (session) and with interrupted_by system (system). In the hooks, session ids and paths are replaced and every other key and value is as recorded. transcript holds the user lines Claude Code wrote for a stopped turn, 7 to 14 ms before the hook came (a turn stopped before any reply wrote none): interruptedForTool is whole, with its session and paths replaced and its branch renamed; interrupted keeps only the keys the reader looks at, with its ids shortened.",
+  "esc": {
+    "session_id": "SESSION",
+    "transcript_path": "TRANSCRIPT",
+    "cwd": "CWD",
+    "prompt_id": "9c1dc5e9-9b49-46c4-bc7b-051d73a2166a",
+    "permission_mode": "auto",
+    "effort": { "level": "medium" },
+    "hook_event_name": "Interrupt",
+    "source": "user",
+    "reason": "stop",
+    "via": "terminal"
+  },
+  "client": {
+    "session_id": "SESSION",
+    "transcript_path": "TRANSCRIPT",
+    "cwd": "CWD",
+    "prompt_id": "0c399b98-49ec-4e8d-b4c2-4566bdb5bec0",
+    "permission_mode": "default",
+    "effort": { "level": "medium" },
+    "hook_event_name": "Interrupt",
+    "source": "user",
+    "reason": "stop",
+    "via": "client"
+  },
+  "session": {
+    "session_id": "SESSION",
+    "transcript_path": "TRANSCRIPT",
+    "cwd": "CWD",
+    "prompt_id": "295e421c-c59b-4bda-9216-91c4a57688c0",
+    "permission_mode": "default",
+    "effort": { "level": "medium" },
+    "hook_event_name": "Interrupt",
+    "source": "session",
+    "reason": "stop",
+    "via": "client"
+  },
+  "system": {
+    "session_id": "SESSION",
+    "transcript_path": "TRANSCRIPT",
+    "cwd": "CWD",
+    "prompt_id": "a39ded05-d51a-4a2b-af44-da5b2aeeef82",
+    "permission_mode": "default",
+    "effort": { "level": "medium" },
+    "hook_event_name": "Interrupt",
+    "source": "system",
+    "reason": "stop",
+    "via": "client"
+  },
+  "transcript": {
+    "interrupted": {
+      "parentUuid": "f874bae4-0000-4000-8000-000000000001",
+      "isSidechain": false,
+      "promptId": "9c3bd6a1-6af6-414a-9cb1-af523a2f745f",
+      "type": "user",
+      "message": { "role": "user", "content": [{ "type": "text", "text": "[Request interrupted by user]" }] },
+      "uuid": "08902253-0000-4000-8000-000000000002",
+      "timestamp": "2026-12-03T14:37:42.973Z",
+      "sessionId": "SESSION",
+      "cwd": "CWD"
+    },
+    "interruptedForTool": {
+      "parentUuid": "93246ff5-4fcf-40a5-9b66-b44987baa97c",
+      "isSidechain": false,
+      "promptId": "89d43746-b2e5-4a91-9e26-aef8b86359ed",
+      "type": "user",
+      "message": { "role": "user", "content": [{ "type": "text", "text": "[Request interrupted by user for tool use]" }] },
+      "rowSource": "harness",
+      "uuid": "98891a03-8c73-48a1-bc23-debfb7ce6303",
+      "timestamp": "2026-12-03T14:38:46.148Z",
+      "interruptedMessageId": "msg_ciGIB8qWSHatIE5i",
+      "session_id": "SESSION",
+      "userType": "external",
+      "entrypoint": "cli",
+      "version": "2.1.335",
+      "gitBranch": "main",
+      "sessionId": "SESSION",
+      "cwd": "CWD"
+    }
+  }
+}

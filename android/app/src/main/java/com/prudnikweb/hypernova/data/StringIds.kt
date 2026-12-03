@@ -968,6 +968,10 @@ val Str.id: Int
         Str.top_bar_turn_said -> R.string.top_bar_turn_said
         Str.top_bar_week_pace -> R.string.top_bar_week_pace
         Str.top_bar_week_pace_even_said -> R.string.top_bar_week_pace_even_said
+        Str.turn_stopped -> R.string.turn_stopped
+        Str.turn_stopped_by_claude -> R.string.turn_stopped_by_claude
+        Str.turn_stopped_by_session -> R.string.turn_stopped_by_session
+        Str.turn_stopped_by_you -> R.string.turn_stopped_by_you
         Str.unpaired_body -> R.string.unpaired_body
         Str.unpaired_body_linux -> R.string.unpaired_body_linux
         Str.untitled_session -> R.string.untitled_session

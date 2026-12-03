@@ -22,6 +22,9 @@ const REQUIRED: Record<string, number> = {
   SessionEnd: 10,
 }
 const OPTIONAL: Record<string, number> = { StopFailure: 10, SubagentStop: 10, PermissionDenied: 10 }
+/** Neither required nor optional: named only while the installed Claude Code knows it (2.1.335 and later). */
+const INTERRUPT = 'Interrupt'
+const INTERRUPT_TIMEOUT = 10
 const TOOL_EVENTS = new Set(['PermissionRequest', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied'])
 
 export const SETTINGS_REFUSAL =
@@ -478,6 +481,25 @@ export function openIntegration(host: IntegrationHost): Integration {
     }
   }
 
+  function allRequiredOurs(hooks: Json): boolean {
+    return Object.keys(REQUIRED).every((ev) => eventHasOurs(hooks[ev]))
+  }
+
+  /** Install's part for Interrupt, by what interruptKnown() says (asked once). */
+  function installInterrupt(hooks: Json): void {
+    const known = host.interruptKnown()
+    if (known === null) return // left exactly as it is
+    const current = (hooks[INTERRUPT] as unknown[] | undefined) ?? []
+    const { groups, changed } = stripOurs(current)
+    if (known) {
+      groups.push(groupFor(INTERRUPT, INTERRUPT_TIMEOUT))
+      hooks[INTERRUPT] = groups
+    } else if (changed) {
+      if (groups.length > 0) hooks[INTERRUPT] = groups
+      else delete hooks[INTERRUPT]
+    }
+  }
+
   function install(): IntegrationStatus {
     const settings = readSettingsStrict()
     const existing = hooksForChange(settings)
@@ -491,6 +513,7 @@ export function openIntegration(host: IntegrationHost): Integration {
       hooks[event] = groups
     }
     if (!existing) settings.hooks = hooks
+    installInterrupt(hooks)
     installStatusLine(settings)
     writeSettingsIfChanged(settings, before)
     installShellBlock()
@@ -528,7 +551,7 @@ export function openIntegration(host: IntegrationHost): Integration {
     const settings = readSettingsStrict()
     const hooks = settings.hooks
     if (!isObj(hooks)) return false
-    if (!Object.keys(REQUIRED).every((ev) => eventHasOurs(hooks[ev]))) return false
+    if (!allRequiredOurs(hooks)) return false
     const missing = Object.keys(OPTIONAL).filter((ev) => !eventHasOurs(hooks[ev]) && (hooks[ev] === undefined || Array.isArray(hooks[ev])))
     if (missing.length === 0) return false
     backup(host.settingsFile, 'settings')
@@ -566,11 +589,44 @@ export function openIntegration(host: IntegrationHost): Integration {
     return true
   }
 
+  function syncInterrupt(): boolean {
+    if (host.devCopy) return false
+    try {
+      const settings = readSettingsStrict()
+      const hooks = settings.hooks
+      if (!isObj(hooks) || !allRequiredOurs(hooks)) return false
+      const known = host.interruptKnown()
+      const current = hooks[INTERRUPT]
+      if (known === true && (current === undefined || (Array.isArray(current) && !eventHasOurs(current)))) {
+        backup(host.settingsFile, 'settings')
+        hooks[INTERRUPT] = [...((current as unknown[] | undefined) ?? []), groupFor(INTERRUPT, INTERRUPT_TIMEOUT)]
+        writeSettings(settings)
+        host.log('hooks: added Interrupt')
+        return true
+      }
+      if (known === false && Array.isArray(current) && eventHasOurs(current)) {
+        backup(host.settingsFile, 'settings')
+        const { groups } = stripOurs(current)
+        if (groups.length > 0) hooks[INTERRUPT] = groups
+        else delete hooks[INTERRUPT]
+        if (Object.keys(hooks).length === 0) delete settings.hooks
+        writeSettings(settings)
+        host.log('hooks: took out Interrupt, which this Claude Code doesn\'t know')
+        return true
+      }
+      return false
+    } catch (e) {
+      logFailure('left the hooks alone:', e)
+      return false
+    }
+  }
+
   function atStart(): void {
     if (host.devCopy) return
     try {
       healStaleSecret()
       addMissingHooks()
+      syncInterrupt()
       const sl = readSettingsTolerant().statusLine
       if (isObj(sl) && typeof sl.command === 'string' && isOurCommand(sl.command)) writeOwnScript()
     } catch (e) {
@@ -607,5 +663,5 @@ export function openIntegration(host: IntegrationHost): Integration {
     return timingSafeEqual(a, b)
   }
 
-  return { status, install, uninstall, addMissingHooks, healStaleSecret, atStart, refreshShellBlock, codexTurnedOn, secretPathMatches }
+  return { status, install, uninstall, addMissingHooks, healStaleSecret, syncInterrupt, atStart, refreshShellBlock, codexTurnedOn, secretPathMatches }
 }

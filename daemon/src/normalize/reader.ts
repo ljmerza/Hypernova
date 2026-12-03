@@ -977,6 +977,21 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     }
   }
 
+  /** Change 3: a stopped turn's one quiet line, unless the turn already has one. */
+  function addStopLine(st: TranscriptState, m: Mem, line: Record<string, any>, content: unknown, time: number): void {
+    if (m.agentFile) return
+    if (!textBlocks(content).join('\n').trim().startsWith('[Request interrupted')) return
+    const id = maybeStr(line.uuid) ?? `stop:${time}`
+    if (st.byId.has(id)) return
+    for (let i = st.events.length - 1; i >= 0; i--) {
+      const e = st.events[i]
+      if (e.kind === 'user') break
+      if (isObj(e) && 'haltedBy' in e) return
+    }
+    addEvent(st, { id, kind: 'notice', ts: time, text: 'Stopped.', tone: 'info', haltedBy: 'unclear' })
+    st.changed.add(id)
+  }
+
   function readUser(st: TranscriptState, m: Mem, line: Record<string, any>, time: number): void {
     const msg: Record<string, any> = isObj(line.message) ? line.message : {}
     const content = msg.content
@@ -1025,6 +1040,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     if (head !== null && head.trimStart().startsWith('<task-notification>')) noteEnd(st, readTaskEnd(head), time)
     const r = readUserContent(content)
     if (!r) {
+      addStopLine(st, m, line, content, time)
       if (line.promptSource) {
         useDequeue(m)
         raiseTurn(st, time)

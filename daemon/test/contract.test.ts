@@ -572,6 +572,17 @@ test('{t:"event"} of each kind the transcript brings, a notice, and {t:"event.re
   contract('ws-event-removed', heard('post.gone'))
 })
 
+test('{t:"event"} a stopped turn\'s line, who stopped it from Claude Code\'s Interrupt hook', async () => {
+  hub.upsertSession('sess-stopped', { workFolder: cwd, startedIn: 'tty', condition: 'busy' })
+  await handleHook(
+    { session_id: 'sess-stopped', cwd, hook_event_name: 'Interrupt', source: 'user', reason: 'stop', via: 'terminal', prompt_id: '9c1dc5e9-9b49-46c4-bc7b-051d73a2166a' },
+    {} as never,
+    {} as never,
+  )
+  contract('ws-event-stopped', heard('post.added', (m) => m.chatRef === 'sess-stopped' && m.post.haltedBy !== undefined))
+  hub.forgetSession('sess-stopped')
+})
+
 test('{t:"approval"} and {t:"approval.resolved"}', async () => {
   contract('ws-approval', heard('permit.opened', (m) => m.permit.ref === mainApproval.ref))
   await ok(post(`/api/permits/${mainApproval.ref}`, { verdict: 'grant' }))

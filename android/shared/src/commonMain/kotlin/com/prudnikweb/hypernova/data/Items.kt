@@ -141,7 +141,7 @@ object Posts {
             else Post.Reply(e.ref, e.content, e.stillComing, servesOn(e.content))
         is PostRecord.Musing -> Post.Musing(e.ref, e.letterCount)
         is PostRecord.RoundEnd -> Post.RoundEnd(e.ref, e.success, e.tookMs, e.dollars, e.rounds, e.trouble)
-        is PostRecord.Alert -> Post.Alert(e.ref, e.content, tone(e.mood), e.slashCall, e.holdup)
+        is PostRecord.Alert -> Post.Alert(e.ref, e.content, tone(e.mood), e.slashCall, e.holdup, e.haltedBy)
         is PostRecord.Unrecognised -> if (e.content.isNullOrBlank()) null else Post.Alert(e.ref, e.content, Mood.Plain)
         is PostRecord.Call -> when {
             e.name == "Bash" -> terminalRow(e, now, active)
