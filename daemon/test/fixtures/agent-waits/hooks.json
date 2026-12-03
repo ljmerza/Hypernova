@@ -1,0 +1,69 @@
+{
+  "subagentStop": [
+    {
+      "hook_event_name": "SubagentStop",
+      "agent_id": "aa53b08c635deac66",
+      "agent_type": "general-purpose",
+      "last_assistant_message": "Waiting for my shell.",
+      "background_tasks": [
+        {
+          "id": "aa53b08c635deac66",
+          "type": "subagent",
+          "status": "running",
+          "description": "Shell waiter",
+          "agent_type": "general-purpose"
+        },
+        {
+          "id": "bgfaqkk1b",
+          "type": "shell",
+          "status": "running",
+          "description": "Long sleep",
+          "command": "sleep 50"
+        }
+      ]
+    },
+    {
+      "hook_event_name": "SubagentStop",
+      "agent_id": "aa53b08c635deac66",
+      "agent_type": "general-purpose",
+      "last_assistant_message": "My shell finished.",
+      "background_tasks": [
+        {
+          "id": "aa53b08c635deac66",
+          "type": "subagent",
+          "status": "running",
+          "description": "Shell waiter",
+          "agent_type": "general-purpose"
+        }
+      ]
+    }
+  ],
+  "stop": [
+    {
+      "hook_event_name": "Stop",
+      "last_assistant_message": "Noted.",
+      "background_tasks": [
+        {
+          "id": "aa53b08c635deac66",
+          "type": "subagent",
+          "status": "running",
+          "description": "Shell waiter",
+          "agent_type": "general-purpose"
+        }
+      ]
+    },
+    {
+      "hook_event_name": "Stop",
+      "last_assistant_message": "Noted.",
+      "background_tasks": [
+        {
+          "id": "bgfaqkk1b",
+          "type": "shell",
+          "status": "running",
+          "description": "Long sleep",
+          "command": "sleep 50"
+        }
+      ]
+    }
+  ]
+}

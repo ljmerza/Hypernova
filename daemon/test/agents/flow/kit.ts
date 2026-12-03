@@ -89,6 +89,26 @@ export function quiet(path: string, agoMs: number): void {
   utimesSync(path, at, at)
 }
 
+/**
+ * One look (`pollAgents`) with the server's clock [aheadMs] on: `Date.now` gives the real time plus the offset for
+ * that synchronous call only, and the real one is put back in `finally`. Nothing else in the tests moves the clock.
+ */
+export function lookAhead(srv: Server, aheadMs: number): void {
+  const realNow = Date.now
+  Date.now = () => realNow() + aheadMs
+  try {
+    srv.agents.pollAgents()
+  } finally {
+    Date.now = realNow
+  }
+}
+
+/** A background command ends: its output file is written ending with the line Claude Code writes when a command ends. */
+export function commandExits(outputFile: string, output = ''): void {
+  mkdirSync(dirname(outputFile), { recursive: true })
+  writeFileSync(outputFile, output + '[exited with code 0]\n')
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Files
 
@@ -424,6 +444,12 @@ export function agentOn(s: Sess, agentId: string) {
 
 export function workflowOn(s: Sess, runId: string) {
   return s.srv.agents.listAgents(s.id).pipelines.find((x) => x.ref === runId)
+}
+
+/** A background command on the session's board (`processes`), by its task id or, failing that, its call id. */
+export function processOn(s: Sess, shellId: string, callId?: string) {
+  const all = s.srv.agents.listAgents(s.id).processes
+  return all.find((x) => x.ref === shellId) ?? (callId ? all.find((x) => x.callRef === callId) : undefined)
 }
 
 /** The session's count of running agents, as its record says. */

@@ -3,7 +3,7 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   HOUR, MIN, SEC, agentHook, agentOn, clock, count, eventually, finishedNote, listen, logLines, newCallId, newSession,
-  openSession, quiet, row, settle, shellEndNote, startServer, subagent, waitsNote, writeMeta,
+  lookAhead, commandExits, processOn, openSession, quiet, row, settle, shellEndNote, startServer, subagent, waitsNote, writeMeta,
   type Sess, type Sub,
 } from './kit.ts'
 
@@ -36,12 +36,22 @@ function waitingAgent(name: string, startAgoMs: number, stepMs = 2 * SEC): Waiti
   return { s, a, callId, shell, lastWords }
 }
 
-/** SubagentStop naming the agent's background command, still running. */
+/** A SubagentStop list's entry naming the agent itself, as Claude Code 2.1.334 sends it (CHANGE-5). */
+function selfEntry(a: Sub) {
+  return { id: a.id, type: 'subagent', status: 'running', description: a.description, agent_type: a.type }
+}
+
+/** A SubagentStop list's entry naming one of the agent's background commands, still running (CHANGE-5: `type: "shell"`). */
+function shellEntry(shellId: string, description: string, command: string) {
+  return { id: shellId, type: 'shell', status: 'running', description, command }
+}
+
+/** SubagentStop naming the agent's background command, still running, and the agent itself. */
 function stopWhileWaiting(w: Waiting) {
   return agentHook(w.a, 'SubagentStop', {
     stop_hook_active: false,
     last_assistant_message: w.lastWords,
-    background_tasks: [{ id: w.shell.shellId, type: 'local_bash', status: 'running', description: w.shell.description, command: w.shell.command }],
+    background_tasks: [shellEntry(w.shell.shellId, w.shell.description, w.shell.command), selfEntry(w.a)],
   })
 }
 
@@ -96,9 +106,9 @@ test('rule 11: an agent waiting on its own background command, until it hands ba
     a.log.result(lsCall, 'app-release.apk', { stdout: 'app-release.apk', stderr: '', interrupted: false })
     const report = 'The release build passes; app-release.apk is 14 MB.'
     a.log.handback(report)
-    await agentHook(a, 'SubagentStop', { stop_hook_active: false, last_assistant_message: report, background_tasks: [] })
+    await agentHook(a, 'SubagentStop', { stop_hook_active: false, last_assistant_message: report, background_tasks: [selfEntry(a)] })
     const done = agentOn(s, a.id)
-    assert.equal(done?.progress, 'finished', 'rule 11: SubagentStop with an empty background_tasks after the hand-back: done')
+    assert.equal(done?.progress, 'finished', 'rule 11: SubagentStop naming no command (only the agent itself) after the hand-back: done')
     assert.equal(done?.finalWords, report, "rule 11: its result is the hand-back's message")
     assert.equal(done?.busyWith, null, 'rule 11: activity is null once done')
     assert.equal(count(s), 0, 'rule 11: the count is 0 once done')
@@ -132,8 +142,9 @@ test('rule 11: an agent waiting on two background commands', async () => {
     stop_hook_active: false,
     last_assistant_message: waitWords,
     background_tasks: [
-      { id: unit.shellId, type: 'local_bash', status: 'running', description: 'Unit suite', command: 'npm run test:unit' },
-      { id: e2e.shellId, type: 'local_bash', status: 'running', description: 'E2E suite', command: 'npm run test:e2e' },
+      shellEntry(unit.shellId, 'Unit suite', 'npm run test:unit'),
+      shellEntry(e2e.shellId, 'E2E suite', 'npm run test:e2e'),
+      selfEntry(a),
     ],
   })
   assert.equal(agentOn(s, a.id)?.busyWith, 'Waiting for its 2 background commands',
@@ -146,8 +157,8 @@ test('rule 11: an agent waiting on two background commands', async () => {
   )
   const final = 'Both suites pass: 412 unit tests and 37 e2e tests.'
   a.log.say(final, { stop: 'end_turn' })
-  await agentHook(a, 'SubagentStop', { stop_hook_active: false, last_assistant_message: final, background_tasks: [] })
-  assert.equal(agentOn(s, a.id)?.progress, 'finished', 'rule 11: SubagentStop with an empty list after both ended: done')
+  await agentHook(a, 'SubagentStop', { stop_hook_active: false, last_assistant_message: final, background_tasks: [selfEntry(a)] })
+  assert.equal(agentOn(s, a.id)?.progress, 'finished', 'rule 11: SubagentStop naming no command (only the agent itself) after both ended: done')
 })
 
 test('rule 12: the cap on a wait', async () => {
@@ -163,23 +174,50 @@ test('rule 12: the cap on a wait', async () => {
   }
   quiet(under.a.file, 110 * MIN) // 1 h 50 min
   quiet(past.a.file, 130 * MIN)  // 2 h 10 min
+
+  // 1. Both commands still run: neither agent is capped, however long ago its file was written.
   agents.pollAgents()
+  for (const [w, what] of [[under, '1 h 50 min'], [past, '2 h 10 min']] as const) {
+    const ag = agentOn(w.s, w.a.id)
+    assert.equal(ag?.progress, 'in_flight', `rule 12: an agent quiet ${what} whose command still runs is running`)
+    assert.equal(ag?.busyWith, WAITING_ONE, `rule 12: ... and still waiting (${what})`)
+    assert.equal(count(w.s), 1, `rule 12: ... and its session's count is 1 (${what})`)
+    const cmd = processOn(w.s, w.shell.shellId, w.shell.callId)
+    assert.ok(cmd, `rule 12: its command is on the board (processes) (${what})`)
+    assert.equal(cmd.progress, 'in_flight', `rule 12: ... and still in_flight after the SubagentStop naming it (${what})`)
+  }
 
-  const u = agentOn(under.s, under.a.id)
-  assert.equal(u?.progress, 'in_flight', 'rule 12: an agent quiet 1 h 50 min is still running')
-  assert.equal(u?.busyWith, WAITING_ONE, 'rule 12: ... and still waiting')
+  // 2. Thirteen hours on, the commands still run: still no cap.
+  lookAhead(srv, 13 * HOUR)
+  for (const w of [under, past]) {
+    assert.equal(agentOn(w.s, w.a.id)?.progress, 'in_flight', 'rule 12: with the clock 13 h on and its command still running, it is running')
+    assert.equal(count(w.s), 1, "rule 12: ... and its session's count is 1 (13 h on)")
+  }
 
+  // 3. The second agent's command ends with no wake-up. The look before saw it running, so the cap waits 2 h from then.
+  commandExits(past.shell.outputFile, 'BUILD SUCCESSFUL in 4m 12s\n')
+  lookAhead(srv, 13 * HOUR)
+  const ended = processOn(past.s, past.shell.shellId, past.shell.callId)
+  assert.ok(ended, 'rule 12: the ended command is on the board (processes)')
+  assert.notEqual(ended.progress, 'in_flight', 'rule 12: once its output file ends with "[exited with code 0]" the command is no longer in_flight')
+  assert.equal(agentOn(past.s, past.a.id)?.progress, 'in_flight',
+    'rule 12: the agent whose command just ended is still running (its command was seen running at the look before)')
+
+  // 4. Past that deadline, with nothing of its own still going, it is capped; the other agent's command still runs.
+  lookAhead(srv, 15 * HOUR + 10 * MIN)
   const p = agentOn(past.s, past.a.id)
-  assert.equal(p?.progress, 'halted', 'rule 12: an agent quiet 2 h 10 min while waiting is stopped')
+  assert.equal(p?.progress, 'halted', 'rule 12: 2 h 10 min after its command was last seen running, the waiting agent is stopped')
   assert.equal(p?.finalWords, null, 'rule 12: the capped agent has no result')
   assert.equal(p?.busyWith, null, 'rule 12: the capped agent has no activity')
   assert.equal(count(past.s), 0, "rule 12: the capped agent's session count is 0")
+  assert.equal(agentOn(under.s, under.a.id)?.progress, 'in_flight', 'rule 12: the agent whose command still runs is still running (15 h 10 min on)')
 
-  agents.pollAgents()
+  lookAhead(srv, 15 * HOUR + 10 * MIN)
   await eventually(() => logLines(srv, 'waited past its cap', past.s.id).length > 0)
   assert.equal(logLines(srv, 'waited past its cap', past.s.id).length, 1,
-    "rule 12: daemon.log has exactly one 'waited past its cap' line with the session's id, after two polls")
+    "rule 12: daemon.log has exactly one 'waited past its cap' line with the session's id, after two looks")
 
+  // 5. A hook from it brings it back.
   await agentHook(past.a, 'PreToolUse', {
     tool_name: 'Bash', tool_input: { command: 'tail -n 20 build.log', description: 'Read the build log' }, tool_use_id: newCallId(),
   })
@@ -188,7 +226,7 @@ test('rule 12: the cap on a wait', async () => {
   assert.ok((back?.busyWith ?? '').startsWith('Bash'), 'rule 12: ... its activity starting with Bash')
 })
 
-test('rule 13: the server restarted mid-wait: a waiting agent is found waiting, then capped', () => {
+test('rule 13: the server restarted mid-wait: a waiting agent is found waiting, then capped once its command ends', () => {
   // Everything is written before the server hears of the session.
   const s = newSession(srv, 'rule13-restart-waiting', clock(30 * MIN))
   s.main.prompt('Build the docs site in the background.')
@@ -196,7 +234,7 @@ test('rule 13: the server restarted mid-wait: a waiting agent is found waiting, 
   const callId = s.main.launchAgent(a)
   writeMeta(a, { toolUseId: callId })
   a.log.prompt('Build the docs site. Report what you find.')
-  a.log.backgroundBash('npm run docs:build', 'Build the docs')
+  const shell = a.log.backgroundBash('npm run docs:build', 'Build the docs')
   a.log.say('The docs build is running; I will wait for it.', { stop: 'end_turn' })
   a.log.hookDone('SubagentStop') // the attachment Claude Code writes after the SubagentStop hook
   s.main.notify(waitsNote(a, callId))
@@ -209,7 +247,13 @@ test('rule 13: the server restarted mid-wait: a waiting agent is found waiting, 
 
   quiet(a.file, 3 * HOUR)
   agents.pollAgents()
-  assert.equal(agentOn(s, a.id)?.progress, 'halted', 'rule 13: once its file is 3 hours quiet the waiting agent is stopped')
+  assert.equal(agentOn(s, a.id)?.progress, 'in_flight', 'rule 13: with its file 3 hours quiet but its command still running, the waiting agent is running')
+  assert.equal(count(s), 1, 'rule 13: ... and the count is 1')
+
+  commandExits(shell.outputFile, 'Built 214 pages.\n')
+  agents.pollAgents()
+  lookAhead(srv, 2 * HOUR + 10 * MIN)
+  assert.equal(agentOn(s, a.id)?.progress, 'halted', 'rule 13: 2 h 10 min after its command ended, the waiting agent is stopped')
 })
 
 test('rule 13: the server restarted after the wait: an agent that waited, then handed back, is done', () => {

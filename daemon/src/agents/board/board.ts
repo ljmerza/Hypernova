@@ -155,6 +155,8 @@ type A = {
   notReported: boolean
   waited: boolean
   lastCheckAt: number | null
+  /** Change 3: the last regular look that found it waiting with work still going; null for none. */
+  workSeenAt: number | null
 }
 
 type W = {
@@ -334,6 +336,7 @@ export function openBoard(host: BoardHost): Board {
       ctx: 0, outs: new Map(), outSum: 0, counted: false,
       work: new Map(), calls: new Map(), stops: new Map(),
       turnOver: false, waitSaidAt: null, notReported: false, waited: false, lastCheckAt: null,
+      workSeenAt: null,
     }
     s.agents.set(id, a)
     touchA(s, a, true)
@@ -1522,6 +1525,16 @@ export function openBoard(host: BoardHost): Board {
     }
     // 7. Commands.
     host.shells.settle(s.id, wh.live)
+    // Change 3: each waiting agent whose work is still going (as the shells piece now has it) remembers this look.
+    if (wh.live) {
+      const t = now()
+      let going: Set<string> | null = null
+      for (const a of s.agents.values()) {
+        if (!waits(a) || a.work.size === 0) continue
+        going ??= commandsGoing(s)
+        if (workGoing(s, a, going)) a.workSeenAt = t
+      }
+    }
   }
 
   // ------------------------------------------------------------ ends nobody announces
@@ -1541,7 +1554,12 @@ export function openBoard(host: BoardHost): Board {
     const cutOff = wh.blocked || a.lastWord === 'apiError'
     if (!gone && !cutOff && wh.live && still < ON_TOOL_MAX_MS && (a.lastWord === 'tool' || a.lastWord === 'working')) return
     const waiting = waits(a)
-    if (!gone && wh.live && waiting && still < capOf(a, lastWrite)) return
+    if (!gone && wh.live && waiting) {
+      // Change 3: never capped while any of its work is still going; else the later deadline.
+      if (workGoing(s, a, commandsGoing(s))) return
+      const deadline = Math.max(lastWrite + capOf(a, lastWrite), a.workSeenAt !== null ? a.workSeenAt + WAIT_CAP_MS : -Infinity)
+      if (t < deadline) return
+    }
     const status = guessStatus(a)
     const why = gone ? 'its claude process is gone'
       : waiting && wh.live ? 'waited past its cap on background work'
@@ -1551,6 +1569,27 @@ export function openBoard(host: BoardHost): Board {
       : 'its file went quiet'
     endAgent(s, a, status, ft ?? a.lastActivityAt, false)
     logOnce(`quiet|${s.id}|${a.id}|${why}`, `agent ended ${status}: ${why}:`, a.id, 'in', s.id, `(last write ${Math.round(still / MIN)} min ago)`)
+  }
+
+  /** Change 3: the task ids of the session's commands the shells piece has `in_flight`. */
+  function commandsGoing(s: S): Set<string> {
+    const ids = new Set<string>()
+    let list: ReturnType<BoardHost['shells']['list']> = []
+    try {
+      list = host.shells.list(s.id)
+    } catch { /* none */ }
+    for (const c of Array.isArray(list) ? list : []) {
+      if (c && c.progress === 'in_flight' && typeof c.ref === 'string') ids.add(c.ref)
+    }
+    return ids
+  }
+
+  /** Change 3: any of its outstanding work still going: a command `in_flight` in the shells piece, or its own agent `running` here. */
+  function workGoing(s: S, a: A, commands: Set<string>): boolean {
+    for (const [id, w] of a.work) {
+      if (w.kind === 'command' ? commands.has(id) : s.agents.get(id)?.status === 'running') return true
+    }
+    return false
   }
 
   function capOf(a: A, lastWrite: number): number {

@@ -270,6 +270,14 @@ test('the cap: done with last words, stopped after "hasn\'t reported yet"', () =
       assert.equal(w.board.agentOnBoard('S1', A1)!.status, 'running')
       w.clock.now = T0 + 5 * SEC + 2 * HOUR + MIN
       w.board.pollAgents()
+      assert.equal(w.board.agentOnBoard('S1', A1)!.status, 'running', 'not capped while the shells piece has its command in_flight')
+      const seen = w.clock.now
+      w.host.shells.ended('S1', 'b1', 'done', seen)
+      w.clock.now = seen + 2 * HOUR - SEC
+      w.board.pollAgents()
+      assert.equal(w.board.agentOnBoard('S1', A1)!.status, 'running')
+      w.clock.now = seen + 2 * HOUR + MIN
+      w.board.pollAgents()
       const a = view(w)
       assert.equal(a.progress, 'finished')
       assert.equal(a.finalWords, 'Waiting for it.')
@@ -283,6 +291,11 @@ test('the cap: done with last words, stopped after "hasn\'t reported yet"', () =
       stopNaming(w, 'b1')
       w.board.applyLinks('S1', [end({ taskId: A1, status: 'completed', summary: WAITING, result: 'Agent "Fix" has not reported yet' }, w.clock.now)])
       w.clock.now = T0 + 5 * SEC + 2 * HOUR + MIN
+      w.board.pollAgents()
+      assert.equal(view(w).progress, 'in_flight', 'not capped while the shells piece has its command in_flight')
+      const seen = w.clock.now
+      w.host.shells.ended('S1', 'b1', 'done', seen)
+      w.clock.now = seen + 2 * HOUR + MIN
       w.board.pollAgents()
       assert.equal(view(w).progress, 'halted')
     } finally { w.done() }
@@ -305,6 +318,7 @@ test('the cap: a long Monitor extends it up to its end plus 10 minutes; a persis
       assert.equal(w.board.agentOnBoard('S1', A1)!.status, 'running')
       w.clock.now = cap + MIN
       w.board.pollAgents()
+      assert.notEqual(w.host.shells.list('S1')[0]!.progress, 'in_flight', 'the shells piece ended it past its time')
       assert.equal(w.board.agentOnBoard('S1', A1)!.status, 'done')
     } finally { w.done() }
   }
@@ -318,6 +332,15 @@ test('the cap: a long Monitor extends it up to its end plus 10 minutes; a persis
       w.board.pollAgents()
       assert.equal(w.board.agentOnBoard('S1', A1)!.status, 'running')
       w.clock.now = T0 + 5 * SEC + 12 * HOUR + MIN
+      w.board.pollAgents()
+      assert.equal(w.board.agentOnBoard('S1', A1)!.status, 'running', 'a persistent Monitor still in_flight keeps it running past 12 h')
+      assert.equal(w.host.shells.list('S1')[0]!.progress, 'in_flight')
+      const seen = w.clock.now
+      w.host.shells.ended('S1', 'bm1', 'stopped', seen)
+      w.clock.now = seen + 2 * HOUR - SEC
+      w.board.pollAgents()
+      assert.equal(w.board.agentOnBoard('S1', A1)!.status, 'running')
+      w.clock.now = seen + 2 * HOUR + MIN
       w.board.pollAgents()
       assert.equal(w.board.agentOnBoard('S1', A1)!.status, 'done')
     } finally { w.done() }
