@@ -1,19 +1,13 @@
 // A character's width on the holder's copy of the screen (docs/PROTOCOL.md, "Shared terminals",
 // "Widths"): the same as Claude Code's and the phone page's, so a snapshot drawn there has its columns
 // where live output would put them.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { sleep } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-widths-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-mkdirSync(process.env.HOME, { recursive: true })
+const { dir: scratch } = await throwaway('hn-widths-', { zdot: false, made: ['home'] })
 
 const { spawnHolder } = await import('../src/term-link.ts')
 const { endTty: endTerm, bridgePhone: relayPhone, awaitTty: waitForTerm } = await import('../src/terms.ts')
@@ -24,8 +18,6 @@ const { SerializeAddon } = require('@xterm/addon-serialize') as typeof import('@
 const { UnicodeGraphemesAddon } = require('@xterm/addon-unicode-graphemes') as typeof import('@xterm/addon-unicode-graphemes')
 type Term = InstanceType<typeof Terminal>
 
-after(() => rmSync(scratch, { recursive: true, force: true }))
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** A terminal counting widths as the holder and the page do (or, without the add-on, xterm's own way). */
 function terminal(cols = 80, rows = 24, widths = true): Term {

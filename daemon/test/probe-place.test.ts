@@ -1,24 +1,17 @@
 // probe-place.ts: where the probes' folders go, and how they're made. Scratch folders only; no program runs.
 // The real Claude Code's side of it is probe-place-e2e.test.ts.
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, lstatSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, symlinkSync } from 'node:fs'
 import { join, sep } from 'node:path'
-import { scratchDir } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-probe-place-unit-')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.HOME = join(scratch, 'home')
-process.env.TMPDIR = join(scratch, 'tmp')
-for (const d of ['home', 'tmp']) mkdirSync(join(scratch, d), { recursive: true })
+const { dir: scratch } = await throwaway('hn-probe-place-unit-', { quiet: true, claude: false, zdot: false, made: ['home', 'tmp'] })
 
 const { PROBES_ROOT, probeRoot, projectAbove, readyProbeFolder } = await import('../src/probe-place.ts')
 const { CONCEAL_FILE: HIDDEN_MARK, concealedCwd: isHiddenCwd } = await import('../src/term/hidden.ts')
 const { STATUS_PROBE_HOME: STATUS_DIR } = await import('../src/claude-status.ts')
 const { PROBE_HOME: PROBE_DIR } = await import('../src/usage-probe.ts')
-
-after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const made = (...parts: string[]) => {
   const p = join(scratch, ...parts)

@@ -1,16 +1,10 @@
 // An MCP call's summary on its tool event: what it was called with, not its name again
 // (docs/PROTOCOL.md, "Reading transcripts"). Approvals keep toolSummary's form.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hypernova-test-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-after(() => rmSync(scratch, { recursive: true, force: true }))
+await throwaway('hypernova-test-', { zdot: false, made: [] })
 
 const { eventSummary, mcpArgument, newToolPost: newToolEvent, toolLine: toolSummary } = await import('../src/normalize.ts')
 const HA = 'mcp__home-assistant__ha_get_state'

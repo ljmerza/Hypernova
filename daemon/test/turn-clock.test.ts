@@ -1,24 +1,14 @@
 // Session.roundLaunchTime, the session sheet's "This turn" and Home's "for 12 min": set as a session
 // goes into a turn (or from the time the patch brings: Claude Code's registry stamp), kept through
 // a stop for the owner's answer, cleared when the turn is over.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-turn-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
-after(() => rmSync(scratch, { recursive: true, force: true }))
+const place = await throwaway('hn-turn-', { make: ['proj'] })
 
 const hub = await import('../src/hub.ts')
-const cwd = join(scratch, 'proj')
-mkdirSync(cwd, { recursive: true })
+const cwd = place.at('proj')
 const turn = (id: string) => hub.listChats().find((s) => s.ref === id)!.roundLaunchTime
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 

@@ -1,54 +1,29 @@
 // The real Claude Code against a tiny real MCP server, through the phone's routes, in a throwaway home. Nothing
 // here costs tokens: no prompt is ever sent. Skipped where Claude Code isn't installed (CI).
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer as httpServer } from 'node:http'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, locateClaude, scratchDir, usePorts } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude } from './helpers/e2e.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 
-const scratch = scratchDir('hn-mcp-e2e-')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.CODEX_HOME = join(scratch, 'codex')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_WSL = '0'
+const place = await throwaway('hn-mcp-e2e-', { codex: 'codex', ports: true, made: ['home', 'claude'], env: { HYPERNOVA_WSL: '0' } })
+const scratch = place.dir
 process.env.CLAUDE_BIN = bin || join(scratch, 'none')
-const CLAUDE = process.env.CLAUDE_CONFIG_DIR
-mkdirSync(process.env.HOME, { recursive: true })
-mkdirSync(CLAUDE, { recursive: true })
+const CLAUDE = place.claude!
 
-const { api: API } = await usePorts()
-
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { folderId } = await import('../src/mcp-view.ts')
 const { backupDir } = await import('../src/agent-settings-edit.ts')
 settings.lanAccess = false
 const TOKEN = 'mcp-e2e-test-device-token-0123456789abcdef'
-addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
-
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
+const daemon = await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
 
 const SECRET = 'PLANTEDe2eSecret0123456789abcdefABCDEF'
 const dir = join(scratch, 'work')
@@ -74,8 +49,8 @@ createInterface({ input: process.stdin }).on('line', (l) => {
 const marks = () => (existsSync(MARKS) ? readFileSync(MARKS, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
 
 const call = async (method: string, path: string, body?: unknown) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
-  const text = await r.text()
+  const r = await daemon.call(method, path, body)
+  const text = r.text
   assert.ok(!text.includes(SECRET), `a secret reached the phone from ${path}: ${text}`)
   return { status: r.status, body: JSON.parse(text) as any }
 }

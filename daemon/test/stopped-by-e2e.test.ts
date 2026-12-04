@@ -5,10 +5,11 @@
 // isn't installed (CI) or is older than 2.1.335.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile, execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude, sleep } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 /** The real Claude Code's version: its file's name, as its installer names it, else what --version says. */
@@ -22,13 +23,10 @@ function semverOf(bin: string): string | null {
   }
 }
 const version = realClaude ? semverOf(realClaude) : null
-const scratch = scratchDir('hn-stopby-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-stopby-', { clean: true, quiet: true, ports: true, make: ['proj'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
 
 let slowMs = 0
 let slowAsked = 0
@@ -44,47 +42,36 @@ const fake = await startFake({
   },
 })
 const settingsFile = join(claudeDir, 'settings.json')
-writeFileSync(settingsFile, JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
+useProvider(claudeDir, fake.url)
+trustFolders(claudeDir, [proj])
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
 const { scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const { notOlderThan: atLeast } = await import('../src/claude-status/view.ts')
 const TOKEN = 'test-device-token-stopby-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 
-const until = waiter({ ms: 60_000, every: 150 })
-const call = phoneCalls(API, TOKEN)
+const until = (what: string, check: () => unknown, ms = 60_000) => waitFor(what, check, { ms, every: 150 })
+const call = daemon.call
 const children: Array<ReturnType<typeof spawn>> = []
 
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
 const skip = !realClaude ? CLAUDE_MISSING : !atLeast(version, hooks.INTERRUPT_SINCE) ? `Claude Code ${version ?? '(unknown)'} has no Interrupt hook` : false
-before(() => {
+before(async () => {
   if (skip) return
   hooks.setupIntegration()
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
   for (const c of children) if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL')
-  await closeServers?.()
-  if (realClaude && !skip) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
-  for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  await daemon.close()
+  if (realClaude && !skip) await stopAgentDaemon(realClaude, proj)
+  endRecorded([join(place.support, 'terms'), join(claudeDir, 'sessions')])
   fake.server.closeAllConnections?.()
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 const view = (id: string) => hub.listChats().find((s: any) => s.ref === id) as any

@@ -8,34 +8,35 @@
 // HN_E2E_CLAUDE names the build. Skipped where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile, execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, lstatSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
-import { CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, throwawayEnv } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude } from './helpers/e2e.ts'
+import { endRecorded, stopAgentDaemon, throwaway, trustFolders, useProvider } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-probe-place-')
+const found = locateClaude()
+// No CLAUDE_CONFIG_DIR: Claude Code finds its folder in the (throwaway) home.
+const place = await throwaway('hn-probe-place-', { clean: true, quiet: true, support: 'work/data/hypernova', claude: false, made: ['zdot', 'tmp', 'home/.claude', 'work/.claude'] })
+delete process.env.CLAUDE_CONFIG_DIR
+const scratch = place.dir
 const realClaude = ((found) => {
   if (!found || basename(found) === 'claude') return found
   mkdirSync(join(scratch, 'bin'), { recursive: true })
   symlinkSync(found, join(scratch, 'bin', 'claude'))
   return join(scratch, 'bin', 'claude')
-})(locateClaude())
-clearAgentEnv()
-const home = join(scratch, 'home')
+})(found)
+if (realClaude) process.env.CLAUDE_BIN = realClaude
+const home = place.home
 const claudeDir = join(home, '.claude')
-const work = join(scratch, 'work')
-const support = join(work, 'data', 'hypernova')
-for (const d of ['zdot', 'tmp']) mkdirSync(join(scratch, d), { recursive: true })
-for (const d of [claudeDir, join(work, '.claude')]) mkdirSync(d, { recursive: true })
+const work = place.at('work')
+const support = place.support
 execFileSync('git', ['init', '-q', work])
-// No CLAUDE_CONFIG_DIR: Claude Code finds its folder in the (throwaway) home.
-throwawayEnv(scratch, { HYPERNOVA_SUPPORT: support, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
 
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const prompts: string[] = []
 const fake = await startFake({ dir: join(scratch, 'fake'), onMessages: (sid) => void prompts.push(sid) })
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
-writeFileSync(join(home, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true }))
+useProvider(claudeDir, fake.url)
+trustFolders(home, [])
 // The fixture: a local settings file with a permission rule, at the top of the work tree.
 const LOCAL_FILE = join(work, '.claude', 'settings.local.json')
 writeFileSync(LOCAL_FILE, JSON.stringify({ permissions: { allow: ['Bash(echo hypernova-fixture-rule:*)'] } }))
@@ -49,18 +50,9 @@ const hub = await import('../src/hub.ts')
 const terms = await import('../src/terms.ts')
 
 after(async () => {
-  if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: scratch, timeout: 30_000 }, () => ok()))
-  for (const dir of [join(support, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  if (realClaude) await stopAgentDaemon(realClaude, scratch)
+  endRecorded([join(support, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
-  // The probes' folders are under the scratch folder's tmp (TMPDIR), so they go with it.
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 const filesUnder = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String) : [])

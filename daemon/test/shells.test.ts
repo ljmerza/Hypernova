@@ -2,24 +2,21 @@
 // "Background commands"). The transcript lines and hook payloads in test/fixtures/background-shells
 // are Claude Code 2.1.317's own, recorded against a scripted provider in a throwaway HOME: paths
 // and the session id are placeholders here, the one secret in them is fake.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hypernova-test-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
+const place = await throwaway('hypernova-test-', { zdot: false, made: ['tmp'] })
+const scratch = place.dir
 // A machine that's been up for a day, whatever this one's real uptime. The processes below are real pids given start times
 // from before their commands, which main.jsonl spreads over 6 minutes, and a runner may have booted more recently than that:
 // reboot.ts would then skip them as left from before its boot.
 process.env.HYPERNOVA_BOOTED_AT = String(Date.now() - 24 * 3600_000)
-after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const hub = await import('../src/hub.ts')
 const agents = await import('../src/agents.ts')
@@ -27,8 +24,7 @@ const { onHookCall: handleHook } = await import('../src/hooks.ts')
 
 const here = dirname(fileURLToPath(import.meta.url))
 const fixtures = join(here, 'fixtures', 'background-shells')
-const tasks = join(scratch, 'tmp')
-mkdirSync(tasks, { recursive: true })
+const tasks = place.at('tmp')
 
 /** The recorded lines of a file, for session [sid], each moved so that the last of all is [end] ms ago. */
 function recorded(file: string, sid: string, end = 1000): any[] {

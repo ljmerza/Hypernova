@@ -1,23 +1,18 @@
 // What a New session form opens on (start-modes.ts): the
 // agent's own setting, from its own file, and anything in that file that isn't one of the form's modes falls back
 // rather than widens. Every file here is this test's own, under a throwaway home.
-import { test, after, beforeEach } from 'node:test'
+import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-start-modes-'))
-const support = join(scratch, 'support')
-process.env.HYPERNOVA_SUPPORT = support
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.HOME = join(scratch, 'home')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.CODEX_HOME = join(scratch, 'codex')
-for (const d of [process.env.HOME, process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME, support]) mkdirSync(d, { recursive: true })
-const claudeFile = join(process.env.CLAUDE_CONFIG_DIR, 'settings.json')
-const codexFile = join(process.env.CODEX_HOME, 'config.toml')
+const place = await throwaway('hn-start-modes-', { zdot: false, codex: 'codex', make: ['support'] })
+const scratch = place.dir
+const support = place.support
+const claudeFile = join(place.claude!, 'settings.json')
+const codexFile = join(place.codex!, 'config.toml')
 
 // As v0.27.0 left it, before the daemon has read it: this is what an update finds.
 const settingsFile = join(support, 'settings.json')
@@ -26,7 +21,6 @@ writeFileSync(settingsFile, JSON.stringify({ projectsRoot: '/nowhere', loginCont
 const store = await import('../src/store.ts')
 const { startMode } = await import('../src/start-modes.ts')
 
-after(() => rmSync(scratch, { recursive: true, force: true }))
 beforeEach(() => {
   rmSync(claudeFile, { recursive: true, force: true })
   rmSync(codexFile, { recursive: true, force: true })

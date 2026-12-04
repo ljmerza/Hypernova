@@ -5,21 +5,17 @@
 // reaches a model or the owner's own Claude Code. Skipped where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { locateClaude } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
-const scratch = scratchDir('hn-sp-')
 // A test run from inside a session has that session's own in its environment.
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-for (const d of ['home', 'zdot', 'tmp', 'claude/skills/hn-plain', 'claude/skills/hn-args', 'proj']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-sp-', { clean: true, quiet: true, ports: true, make: ['claude/skills/hn-plain', 'claude/skills/hn-args', 'proj'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
 
 // What Claude would read, by session: every user message of every request.
 const heardBy = new Map<string, string[]>()
@@ -34,21 +30,20 @@ const fake = await startFake({
 const SKILL_BODY = 'SKILLBODY-PLAIN do the throwaway thing.'
 writeFileSync(join(claudeDir, 'skills/hn-plain/SKILL.md'), `---\nname: hn-plain\ndescription: A throwaway skill with no arguments placeholder\n---\n\n${SKILL_BODY}\n`)
 writeFileSync(join(claudeDir, 'skills/hn-args/SKILL.md'), '---\nname: hn-args\ndescription: A throwaway skill that names its arguments\n---\n\nSKILLBODY-ARGS for [$ARGUMENTS] end.\n')
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
+useProvider(claudeDir, fake.url)
+trustFolders(claudeDir, [proj])
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { createSharedChat: createSharedSession, scanTtys: scanTerms, ttyOf: termOf } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const { pasteParts } = await import('../src/term-link.ts')
 const TOKEN = 'test-device-token-skill-prompt-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 
-const until = waiter({ ms: 45_000, every: 200 })
-const call = phoneCalls(API, TOKEN)
+const until = (what: string, check: () => unknown, ms = 45_000) => waitFor(what, check, { ms, every: 200 })
+const call = daemon.call
 const replies = (id: string): number => {
   const file = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
   if (!existsSync(file)) return 0
@@ -67,22 +62,13 @@ async function ranWithWords(what: string, id: string, words: string, title = tru
 }
 
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
-  await closeServers?.()
+  await daemon.close()
   // Claude Code's background daemon of this home, then what still holds a terminal.
-  if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
-  for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  if (realClaude) await stopAgentDaemon(realClaude, proj)
+  endRecorded([join(place.support, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 const SEVERAL = 'look at the auth changes and ignore the tests. Also check the migrations. [Hypernova test]'
@@ -131,7 +117,7 @@ test('a skill’s name goes in by itself only when Claude Code would fold the pa
 
 test('real Claude Code: a skill’s words reach the provider, started any way or typed in a chat', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 420_000 }, async () => {
   hooks.setupIntegration()
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(pollClaudeAgents, 1000))
 
   // ── A shared terminal ──

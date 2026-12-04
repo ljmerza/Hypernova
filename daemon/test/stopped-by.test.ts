@@ -1,28 +1,21 @@
 // A stopped turn's one line in the chat and who stopped it (docs/PROTOCOL.md, "Stopped turns"), from Claude Code
 // 2.1.335's Interrupt hook as recorded (fixtures/interrupt-hook.json) and the transcript's "[Request interrupted…"
 // line; and the Interrupt hook named in Claude Code's settings only while the installed Claude Code knows it.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-stopped-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
-after(() => rmSync(scratch, { recursive: true, force: true }))
+const place = await throwaway('hn-stopped-', { make: ['proj'] })
+const scratch = place.dir
 
 const hub = await import('../src/hub.ts')
 const hooks = await import('../src/hooks.ts')
 const { forgetClaudeVersion } = await import('../src/util.ts')
 const { postOut } = await import('../src/posts.ts')
 
-const cwd = join(scratch, 'proj')
-mkdirSync(cwd, { recursive: true })
+const cwd = place.at('proj')
 const fx = JSON.parse(readFileSync(new URL('./fixtures/interrupt-hook.json', import.meta.url), 'utf8'))
 
 /** A recorded payload for session [sid], its paths this test's own. */

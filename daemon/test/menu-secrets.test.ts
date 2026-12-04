@@ -4,28 +4,23 @@
 // a permission dialog drawn as Claude Code draws one, so this runs on CI too. menu-secrets-e2e.test.ts does the same with the real one.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import WebSocket from 'ws'
-import { addPhone, clearAgentEnv, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { sleep } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, standInClaude, throwaway, until as waitFor } from './helpers/kit.ts'
 import { screenFile } from './played-mcp-term.ts'
 
-const scratch = scratchDir('hn-menusecrets-')
-clearAgentEnv()
-const logs = join(scratch, 'logs')
-const bin = join(scratch, 'bin')
-const proj = join(scratch, 'proj')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj', 'logs', 'bin', 'bin/scn', 'bin/rec']) mkdirSync(join(scratch, d), { recursive: true })
+const place = await throwaway('hn-menusecrets-', { clean: true, quiet: true, ports: true, make: ['proj', 'logs', 'bin/scn', 'bin/rec'] })
+const logs = place.logs
+const bin = place.at('bin')
+const proj = place.at('proj')
 // The stand-in for Claude Code draws whatever its scenario file says (test/terms/sessions/fixtures/fake-agent.mjs).
 const agent = join(bin, 'fake-agent.mjs')
 writeFileSync(agent, `#!${process.execPath}\n` + readFileSync(join(import.meta.dirname, 'terms', 'sessions', 'fixtures', 'fake-agent.mjs'), 'utf8'))
 chmodSync(agent, 0o755)
 // Claude Code's own subcommands the server runs on the side (its version, for the snapshot) answer at once; a session is the stand-in.
-const claude = join(bin, 'claude-stand-in.sh')
-writeFileSync(claude, `#!/bin/sh\ncase "$1" in --session-id|--resume) exec ${JSON.stringify(agent)} "$@" ;; esac\necho "2.1.327 (Claude Code)"\n`)
-chmodSync(claude, 0o755)
-throwawayEnv(scratch, { HYPERNOVA_LOGS: logs, CLAUDE_CONFIG_DIR: join(scratch, 'claude'), CLAUDE_BIN: claude })
-const { api: API } = await usePorts()
+standInClaude(place, { name: 'bin/claude-stand-in.sh', script: `#!/bin/sh\ncase "$1" in --session-id|--resume) exec ${JSON.stringify(agent)} "$@" ;; esac\necho "2.1.327 (Claude Code)"\n` })
 
 // The token the 2.1.327 fixtures hold (made up when they were recorded), and another made up for the dialog.
 const PAGE_TOKEN = 'Xq7RmZp2LwT9cVb4NkHs8DjF1gYa6oUe3iEt5Qn0rWx'
@@ -33,15 +28,14 @@ const TOKEN = 'Wv3Nq8ZxL5tRk2HmP9cYb6FjD4sGa7Ue'
 const SECRETS = [PAGE_TOKEN, TOKEN]
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
 const { setDebug, flushDebug, debugFile } = await import('../src/debug-log.ts')
 const { createSharedChat: createSharedSession, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const PHONE = 'test-device-token-menu-secrets-in-process-0123'
-addPhone(addDevice, PHONE, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: PHONE, phone: { model: 'P' } })
+const API = daemon.api
 
 // Generous: the menu watch and the holders are slow on a loaded machine.
-const until = waiter({ ms: 60_000, every: 100 })
+const until = (what: string, check: () => unknown, ms = 60_000) => waitFor(what, check, { ms, every: 100 })
 const scenario = (scn: Record<string, unknown>) => {
   const p = join(bin, 'scn', 'default.json')
   writeFileSync(p + '.tmp', JSON.stringify({ ...scn, n: Math.random() }))
@@ -58,11 +52,10 @@ const pathsTo = (v: unknown, at = '$'): string[] => {
 let frames: string[] = []
 let ws: WebSocket | null = null
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
 let id = ''
 before(async () => {
   setDebug(true, 1, 'test')
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(scanTerms, 300), setInterval(watchMenus, 200))
   ws = new WebSocket(`ws://127.0.0.1:${API}/api/live`, { headers: { authorization: `Bearer ${PHONE}`, protocol: '2' } })
   ws.on('message', (d) => frames.push(String(d)))
@@ -77,16 +70,9 @@ before(async () => {
 after(async () => {
   for (const t of timers) clearInterval(t)
   ws?.close()
-  await closeServers?.()
+  await daemon.close()
   // Only the holders this test started, by their own pids.
-  const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
-  for (const f of existsSync(terms) ? readdirSync(terms) : []) {
-    if (!f.endsWith('.json')) continue
-    try {
-      process.kill(JSON.parse(readFileSync(join(terms, f), 'utf8')).pid, 'SIGKILL')
-    } catch {}
-  }
-  rmSync(scratch, { recursive: true, force: true })
+  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms')])
 })
 
 /** Where a secret is on the phone's side and in the logs: each place, with the paths in its JSON. */

@@ -2,25 +2,17 @@
 // Code's fullscreen view keeps its own history, so the phone's drag reaches it as mouse-wheel
 // turns. They go in as `keys`: scrolling isn't using the terminal, so a Mac window keeps its size,
 // and nothing but scrolling passes.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { connect } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { sleep } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-scroll-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-mkdirSync(process.env.HOME, { recursive: true })
+const { dir: scratch } = await throwaway('hn-scroll-', { zdot: false, made: ['home'] })
 
 const { msg, sockPath, spawnHolder } = await import('../src/term-link.ts')
 const { endTty: endTerm, isScroll, bridgePhone: relayPhone, awaitTty: waitForTerm } = await import('../src/terms.ts')
 
-after(() => rmSync(scratch, { recursive: true, force: true }))
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 test('only scrolling passes as scrolling', () => {
   assert.ok(isScroll('\x1b[<64;12;5M'), 'a wheel turn up')

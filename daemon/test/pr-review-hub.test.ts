@@ -1,25 +1,19 @@
 // Ready for review through the server's own pieces: a `claude agents` job's state file and Claude Code's pull request
 // cache, in a throwaway Claude folder, reach the session phones see as reviewPrCount, and only as a count.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { scratchDir } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-pr-review-')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-mkdirSync(process.env.HOME, { recursive: true })
-mkdirSync(join(process.env.CLAUDE_CONFIG_DIR, 'sessions'), { recursive: true })
+const place = await throwaway('hn-pr-review-', { zdot: false, made: ['home', 'claude/sessions'] })
+const scratch = place.dir
 
 const hub = await import('../src/hub.ts')
 const { settings } = await import('../src/store.ts')
-after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const FIX = new URL('./fixtures/pr-review/', import.meta.url)
-const CACHE = join(process.env.CLAUDE_CONFIG_DIR, 'gh-pr-status-cache.json')
+const CACHE = join(place.claude!, 'gh-pr-status-cache.json')
 const JOB = 'a1b2c3d4'
 const ID = '3f1c2a90-0000-4000-8000-000000000001'
 const P41 = 'https://github.com/example/widgets/pull/41'

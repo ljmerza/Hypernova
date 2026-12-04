@@ -6,20 +6,17 @@
 // where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { locateClaude, sleep } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
-const scratch = scratchDir('hn-waits-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-const seen = join(scratch, 'seen')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj', 'seen']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-waits-', { clean: true, quiet: true, ports: true, make: ['proj', 'seen'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
+const seen = place.at('seen')
 
 const SHELL_SECONDS = 50
 const T = '[Hypernova test] an agent waits on its own shell'
@@ -48,23 +45,21 @@ const fake = await startFake({
 })
 // Beside the daemon's own hooks, two that keep what Claude Code sends at a turn's end, to check what it says.
 const keep = (name: string) => [{ hooks: [{ type: 'command', command: `cat >> ${join(seen, name)}; echo >> ${join(seen, name)}` }] }]
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({
-  env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' },
+useProvider(claudeDir, fake.url, {
   permissions: { allow: ['Bash(sleep:*)', 'Agent'] },
   hooks: { SubagentStop: keep('subagent-stop.jsonl'), Stop: keep('stop.jsonl') },
-}))
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
+})
+trustFolders(claudeDir, [proj])
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const agents = await import('../src/agents.ts')
 const TOKEN = 'test-device-token-agent-waits-e2e-0123456'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 
-const call = phoneCalls(API, TOKEN)
+const call = daemon.call
 let sid = ''
 const viewOf = (id: string) => JSON.parse(JSON.stringify(hub.view(hub.getChat(id)!)))
 const lines = (name: string): any[] => {
@@ -84,30 +79,21 @@ const state = () => {
   const w = agents.listWorkers(sid)
   return JSON.stringify({ condition: v.condition, busyWorkerCount: v.busyWorkerCount, shellsRunning: v.shellsRunning, workers: w.workers.map((a) => [a.progress, a.busyWith]), processes: w.processes.map((p) => p.progress) })
 }
-const until = waiter({ ms: 60_000, every: 100, detail: state })
+const until = (what: string, check: () => unknown, ms = 60_000) => waitFor(what, check, { ms, every: 100, detail: state })
 
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
-  await closeServers?.()
-  if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
-  for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  await daemon.close()
+  if (realClaude) await stopAgentDaemon(realClaude, proj)
+  endRecorded([join(place.support, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 test('real Claude Code: an agent that ends its turn while its own background command runs counts as running until it finishes', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 280_000 }, async () => {
   hooks.setupIntegration()
   settings.claudeAgents = false
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800), setInterval(agents.pollWorkers, 1000))
 
   const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: T, askMode: 'default' })

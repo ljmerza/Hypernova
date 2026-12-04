@@ -5,24 +5,19 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude, sleep } from './helpers/e2e.ts'
+import { throwaway, trustFolders } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
-clearAgentEnv()
 
-const scratch = scratchDir('hn-rules-e2e-')
-const HOME = join(scratch, 'home')
+const place = await throwaway('hn-rules-e2e-', { clean: true, zdot: false, made: ['home/proj', 'claude'] })
+const scratch = place.dir
+const HOME = place.home
 const CWD = join(HOME, 'proj')
-const CLAUDE = join(scratch, 'claude')
-process.env.HOME = HOME
-process.env.CLAUDE_CONFIG_DIR = CLAUDE
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-mkdirSync(CWD, { recursive: true })
-mkdirSync(CLAUDE, { recursive: true })
+const CLAUDE = place.claude!
 const SETTINGS = join(CLAUDE, 'settings.json')
 
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
@@ -45,7 +40,7 @@ const fake = await startFake({
     return plan.shift() ?? { blocks: [{ text: 'done' }] }
   },
 })
-writeFileSync(join(CLAUDE, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [CWD]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
+trustFolders(CLAUDE, [CWD])
 const env = { PATH: process.env.PATH!, HOME, CLAUDE_CONFIG_DIR: CLAUDE, TERM: 'xterm-256color', ANTHROPIC_AUTH_TOKEN: 'sk-fake', ANTHROPIC_BASE_URL: fake.url, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
 const QUIET = ['--settings', '{"disableAllHooks":true}', '--model', 'claude-sonnet-4-5']
 const bash = (command: string): Plan => ({ blocks: [{ tool: 'Bash', input: { command, description: 'x' } }] })
@@ -53,7 +48,6 @@ const CMD = 'node -e 1'
 
 after(async () => {
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 /** One call in print mode, with these rules: what became of it. */

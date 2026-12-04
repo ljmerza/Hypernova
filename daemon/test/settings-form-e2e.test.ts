@@ -1,25 +1,22 @@
 // What the form offers against what the real Claude Code accepts: `claude doctor` in a throwaway home, which reports
 // each invalid value in a settings file with no login and no model. Skipped where Claude Code isn't installed (CI).
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CLAUDE_MISSING, locateClaude, scratchDir } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 
-const scratch = scratchDir('hn-form-e2e-')
-const HOME = join(scratch, 'home')
+const place = await throwaway('hn-form-e2e-', { clean: true, claude: false, zdot: false, made: ['home/.claude', 'support', 'logs'], env: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:9' } })
+delete process.env.CLAUDE_CONFIG_DIR
+const scratch = place.dir
+const HOME = place.home
 const CLAUDE = join(HOME, '.claude')
-for (const k of Object.keys(process.env)) if (/^(CLAUDE_|CLAUDECODE|ANTHROPIC_)/.test(k)) delete process.env[k]
-process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:9'
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 const binary = realClaude ? realpathSync(realClaude) : ''
-process.env.HOME = HOME
-for (const d of [CLAUDE, process.env.HYPERNOVA_SUPPORT, process.env.HYPERNOVA_LOGS]) mkdirSync(d!, { recursive: true })
 
 const { changeFormSetting, settingsForm } = await import('../src/agent-settings-form.ts')
 const { CLAUDE_KEYS } = await import('../src/agent-settings-classes.ts')
@@ -27,7 +24,6 @@ const dirs = { claude: CLAUDE, claudeConfig: join(scratch, 'none.json') }
 const FILE = join(CLAUDE, 'settings.json')
 const noModels = async () => null
 
-after(() => rmSync(scratch, { recursive: true, force: true }))
 
 /** What doctor says of a file: each `key: why` it reports. */
 function doctor(doc: unknown): string[] {

@@ -6,21 +6,17 @@
 // Claude Code isn't installed (CI). docs/PROTOCOL.md, "Approvals", "Settled elsewhere".
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { locateClaude, sleep } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
-const scratch = scratchDir('hn-stale-ask-')
 // A test run from inside a session has that session's own in its environment, its job's folder above all.
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, CODEX_HOME: join(scratch, 'codex'), ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-stale-ask-', { clean: true, quiet: true, ports: true, codex: 'codex', made: ['home', 'zdot', 'tmp', 'claude', 'proj'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
 
 const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
 type CannedTurn = { blocks: Array<{ text: string } | { tool: string; input: Record<string, unknown> }>; outputTokens?: number; verdict?: 'not_flagged' | 'flagged'; verdictWaitMs?: number }
@@ -45,46 +41,34 @@ const fake = await startFake({
   },
 })
 const fakeReply = (text: string) => fetch(`${fake.url}/_fake/reply`, { method: 'POST', headers: { 'x-fake-token': fake.token, 'content-type': 'application/json' }, body: JSON.stringify({ text }) })
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
+trustFolders(claudeDir, [proj])
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { attachAgentsTerm, attachDrifted, createAgentsSession, createSharedChat: createSharedSession, pushKeys: pressKeys, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { dialogOf: menuOf } = await import('../src/term-link.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-stale-ask-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 
-const until = waiter({ ms: 45_000, every: 200 })
-const call = phoneCalls(API, TOKEN)
+const until = (what: string, check: () => unknown, ms = 45_000) => waitFor(what, check, { ms, every: 200 })
+const call = daemon.call
 
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
   // Nothing waits on an answer any more: an ask's hook would hold the server open for its 10 minutes.
   for (const a of hub.pendingPermits()) hub.settleChatPermits(a.chatRef)
   // A Bash row left running (a case that failed mid-command) is watched for its output for half an hour.
   for (const s of hub.listChats()) for (const e of hub.getChat(s.ref)?.parse?.byId.values() ?? []) if (e.kind === 'tool' && e.status === 'running') e.status = 'error'
-  await closeServers?.()
-  if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
-  for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  await daemon.close()
+  if (realClaude) await stopAgentDaemon(realClaude, proj)
+  endRecorded([join(place.support, 'terms'), join(claudeDir, 'sessions')])
   fake.server.closeAllConnections()
   await fake.close()
-  // The transcripts go with the throwaway home; a Claude Code on its way out writes its .claude.json once
-  // more, so a second sweep a moment later.
-  rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
+  // A Claude Code on its way out writes its .claude.json once more: a moment for that before the folder goes at exit.
   await sleep(3000)
-  rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
 })
 
 const hookFile = join(scratch, 'hooks.jsonl')
@@ -130,7 +114,7 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   }
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ ...s, env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' }, permissions: { ...s.permissions, ask: ['Bash(curl:*)'] } }))
   settings.claudeAgents = true
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800), setInterval(pollClaudeAgents, 1000))
   const bash = (command: string): CannedTurn => ({ blocks: [{ tool: 'Bash', input: { command, description: 'Make a marker' } }], outputTokens: 20, verdict: 'not_flagged' })
   // Named, as the owner's job is: an unnamed job's `claude attach` titled itself "Claude Code" here, not the

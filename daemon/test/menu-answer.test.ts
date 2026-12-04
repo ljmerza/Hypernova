@@ -5,34 +5,26 @@
 // every tap was refused as moved: the routes handed the terminals piece a pick in names it no longer read.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, callDaemon, clearAgentEnv, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, standInClaude, throwaway, until as waitFor } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-menuanswer-')
-clearAgentEnv()
-const bin = join(scratch, 'bin')
-const proj = join(scratch, 'proj')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj', 'logs', 'bin', 'bin/scn', 'bin/rec']) mkdirSync(join(scratch, d), { recursive: true })
+const place = await throwaway('hn-menuanswer-', { clean: true, quiet: true, ports: true, make: ['proj', 'logs', 'bin/scn', 'bin/rec'] })
+const bin = place.at('bin')
+const proj = place.at('proj')
 // The stand-in for Claude Code draws whatever its scenario file says, and records the keys and picks it gets.
 const agent = join(bin, 'fake-agent.mjs')
 writeFileSync(agent, `#!${process.execPath}\n` + readFileSync(join(import.meta.dirname, 'terms', 'sessions', 'fixtures', 'fake-agent.mjs'), 'utf8'))
 chmodSync(agent, 0o755)
-const claude = join(bin, 'claude-stand-in.sh')
-writeFileSync(claude, `#!/bin/sh\ncase "$1" in --session-id|--resume) exec ${JSON.stringify(agent)} "$@" ;; esac\necho "2.1.332 (Claude Code)"\n`)
-chmodSync(claude, 0o755)
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: join(scratch, 'claude'), CLAUDE_BIN: claude })
-const { api: API } = await usePorts()
+standInClaude(place, { name: 'bin/claude-stand-in.sh', script: `#!/bin/sh\ncase "$1" in --session-id|--resume) exec ${JSON.stringify(agent)} "$@" ;; esac\necho "2.1.332 (Claude Code)"\n` })
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
 const { createSharedChat: createSharedSession, scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const PHONE = 'test-device-token-menu-answer-in-process-0123456'
-addPhone(addDevice, PHONE, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: PHONE, phone: { model: 'P' } })
 
-const until = waiter({ ms: 60_000, every: 100 })
-const call = (method: string, path: string, body?: unknown) => callDaemon(API, PHONE, method, path, body)
+const until = (what: string, check: () => unknown, ms = 60_000) => waitFor(what, check, { ms, every: 100 })
+const call = daemon.call
 let n = 0
 const scenario = (scn: Record<string, unknown>) => {
   const p = join(bin, 'scn', 'default.json')
@@ -55,10 +47,9 @@ const MENU = {
 }
 
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
 let id = ''
 before(async () => {
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(scanTerms, 300), setInterval(watchMenus, 200))
   scenario({ screen: 'box' })
   id = createSharedSession({ cwd: proj, permissionMode: 'default' })
@@ -66,16 +57,9 @@ before(async () => {
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
-  await closeServers?.()
+  await daemon.close()
   // Only the holders this test started, by their own pids.
-  const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
-  for (const f of existsSync(terms) ? readdirSync(terms) : []) {
-    if (!f.endsWith('.json')) continue
-    try {
-      process.kill(JSON.parse(readFileSync(join(terms, f), 'utf8')).pid, 'SIGKILL')
-    } catch {}
-  }
-  rmSync(scratch, { recursive: true, force: true })
+  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms')])
 })
 
 /** The menu drawn, and on the phone; its dialog as the phone reads it. */

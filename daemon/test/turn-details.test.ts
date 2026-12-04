@@ -2,24 +2,21 @@
 // the stops for the owner's answer, its tokens, the step it's on and how many commands run at once.
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { sleep } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-turn-')))
-for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_)/.test(k)) delete process.env[k]
-Object.assign(process.env, { HYPERNOVA_SUPPORT: join(scratch, 'support'), HYPERNOVA_LOGS: join(scratch, 'logs'), CLAUDE_CONFIG_DIR: join(scratch, 'claude'), HOME: join(scratch, 'home') })
+const { dir: scratch } = await throwaway('hn-turn-', { clean: true, zdot: false, made: [] })
 
 const { boxLines, spinnerOf } = await import('../src/term-link.ts')
 const { readOneLine: feedLine, freshReadState: newParseState, turnOutput } = await import('../src/normalize.ts')
 const hub = await import('../src/hub.ts')
 
 const FIXTURES = join(import.meta.dirname, 'fixtures', 'spinner-screens')
-const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
 // A running Bash call has a timer watching its output: ended here, or the process stays up for it.
 after(() => {
   for (const r of hub.listChatRecs()) for (const e of r.parse?.events ?? []) if (e.kind === 'tool') e.status = 'done'
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 test('spinner lines Claude Code really wrote: its time and tokens, or nothing when it doesn’t read as one', () => {

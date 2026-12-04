@@ -5,34 +5,23 @@
 import { test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
-import { addPhone, unusedPort, scratchDir, usePorts } from './helpers/e2e.ts'
+import { unusedPort } from './helpers/e2e.ts'
+import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hypernova-test-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
 // Only <support>/android counts, whatever a checkout's dist/ holds.
-process.env.HYPERNOVA_NO_DEV_APK = '1'
-mkdirSync(process.env.HOME, { recursive: true })
-const fakeClaude = join(scratch, 'claude-bin')
-writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
-chmodSync(fakeClaude, 0o755)
-process.env.CLAUDE_BIN = fakeClaude
+const place = await throwaway('hypernova-test-', { real: false, ports: true, made: ['home'], env: { HYPERNOVA_NO_DEV_APK: '1' } })
+standInClaude(place)
 
-const { api: API } = await usePorts()
-
-const { openListeners: startServers, appFacts: appInfo, announceApp } = await import('../src/http.ts')
+const { appFacts: appInfo, announceApp } = await import('../src/http.ts')
 const { releaseChecker, parseNote } = await import('../src/releases.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
 const TOKEN = 'test-device-token-releases-0123456789'
-addPhone(addDevice, TOKEN, { id: 'device', name: 'Pixel', model: 'Pixel 9' })
-const DIR = join(process.env.HYPERNOVA_SUPPORT, 'android')
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { id: 'device', name: 'Pixel', model: 'Pixel 9' } })
+const API = daemon.api
+const DIR = join(place.support, 'android')
 
 // ── The fake GitHub ──────────────────────────────────────────────────────
 type Published = { tag: string; note: unknown; apk: Buffer; noAssets?: boolean; names?: 'old' | 'client' | 'both'; desktop?: boolean }
@@ -115,17 +104,15 @@ let published = 0
 const checker = (extra: Partial<Parameters<typeof releaseChecker>[0]> = {}) =>
   releaseChecker({ api: GH, offered: () => appInfo()?.versionCode ?? null, published: () => published++, enabled: () => true, ...extra })
 
-let close: () => Promise<void>
 before(async () => {
   gh = createHttpServer(fake)
   await new Promise<void>((r) => gh.listen(0, '127.0.0.1', () => r()))
   GH = `http://127.0.0.1:${(gh.address() as { port: number }).port}`
-  close = startServers()
+  await daemon.open()
 })
 after(async () => {
-  await close?.()
+  await daemon.close()
   await new Promise((r) => gh.close(r))
-  rmSync(scratch, { recursive: true, force: true })
 })
 beforeEach(() => {
   rmSync(DIR, { recursive: true, force: true })

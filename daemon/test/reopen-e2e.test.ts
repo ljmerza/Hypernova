@@ -7,80 +7,34 @@
 // isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
-import { createServer } from 'node:net'
-import { homedir, tmpdir } from 'node:os'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { locateClaude, sleep } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor, useProvider } from './helpers/kit.ts'
 
-const realClaude = [process.env.HN_E2E_CLAUDE, join(homedir(), '.local/bin/claude')].find((p) => p && existsSync(p))
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-reopen-')))
-for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_)/.test(k)) delete process.env[k]
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj']) mkdirSync(join(scratch, d), { recursive: true })
-Object.assign(process.env, {
-  HYPERNOVA_SUPPORT: join(scratch, 'support'),
-  HYPERNOVA_LOGS: join(scratch, 'logs'),
-  CLAUDE_CONFIG_DIR: claudeDir,
-  HOME: join(scratch, 'home'),
-  ZDOTDIR: join(scratch, 'zdot'),
-  TMPDIR: join(scratch, 'tmp'),
-  DISABLE_AUTOUPDATER: '1',
-  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-  ...(realClaude ? { CLAUDE_BIN: realClaude } : {}),
-})
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+const realClaude = locateClaude()
+const place = await throwaway('hn-reopen-', { clean: true, quiet: true, ports: true, make: ['proj'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
 
 const T = '[Hypernova test]'
 let messages = 0
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake'), onMessages: () => void messages++ })
 const settingsFile = join(claudeDir, 'settings.json')
-writeFileSync(settingsFile, JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
+useProvider(claudeDir, fake.url)
+trustFolders(claudeDir, [proj])
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
 const { createSharedChat: createSharedSession, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { boxLines } = await import('../src/term-link.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-reopen-e2e-0123456789'
-addDevice({ id: 'phone', name: 'Phone', model: 'P', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 
-const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
-async function until(what: string, check: () => boolean | Promise<boolean>, ms = 60_000): Promise<void> {
-  const t0 = Date.now()
-  while (!(await check())) {
-    if (Date.now() - t0 > ms) throw new Error(`waited ${ms} ms for ${what}`)
-    await sleep(200)
-  }
-}
-function call(method: string, path: string, body?: object): Promise<{ status: number; json: any }> {
-  return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' } }, (res) => {
-      let data = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (data += c))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, json: data ? JSON.parse(data) : null }))
-    })
-    req.on('error', reject)
-    req.end(body ? JSON.stringify(body) : undefined)
-  })
-}
+const until = (what: string, check: () => boolean | Promise<boolean>, ms = 60_000) => waitFor(what, check, { ms, every: 200 })
+const call = daemon.call
 /** Every request the provider got (the control API's own aren't counted), as "METHOD path". */
 async function providerLog(): Promise<string[]> {
   const r = await fetch(`${fake.url}/_fake/faults`, { headers: { 'x-fake-token': fake.token } })
@@ -89,62 +43,41 @@ async function providerLog(): Promise<string[]> {
 /** The transcript's user messages, as text. */
 function userLines(path: string): string[] {
   if (!existsSync(path)) return []
-  const out: string[] = []
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    if (!line) continue
-    const o = JSON.parse(line)
-    if (o.type !== 'user' || o.isMeta) continue
-    const c = o.message?.content
-    out.push(typeof c === 'string' ? c : (Array.isArray(c) ? c : []).map((b: any) => b?.text ?? '').join(''))
-  }
-  return out
+  const entries = readFileSync(path, 'utf8').split('\n').filter(Boolean).map((text) => JSON.parse(text))
+  return entries
+    .filter((entry) => entry.type === 'user' && !entry.isMeta)
+    .map((entry) => {
+      const words = entry.message?.content
+      if (typeof words === 'string') return words
+      return (Array.isArray(words) ? words : []).map((part: any) => part?.text ?? '').join('')
+    })
 }
-/** The holders of session [id] there are now, by their files' names. */
-function holderFiles(id: string): string[] {
-  const dir = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
-  return (existsSync(dir) ? readdirSync(dir) : []).filter((f) => {
-    if (!f.endsWith('.json')) return false
+/** The holders of session [id] there are now: each one's file name and what it runs. A file that can't be read is passed over. */
+function holdersOf(id: string): { name: string; args: string[] }[] {
+  const folder = join(place.support, 'terms')
+  const names = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.json')) : []
+  return names.flatMap((name) => {
     try {
-      return JSON.parse(readFileSync(join(dir, f), 'utf8')).sessionId === id
+      const record = JSON.parse(readFileSync(join(folder, name), 'utf8'))
+      return record.sessionId === id ? [{ name, args: record.args }] : []
     } catch {
-      return false
+      return []
     }
   })
 }
-/** What each holder of session [id] runs. */
-function holderArgs(id: string): string[][] {
-  const dir = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
-  const out: string[][] = []
-  for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-    if (!f.endsWith('.json')) continue
-    try {
-      const meta = JSON.parse(readFileSync(join(dir, f), 'utf8'))
-      if (meta.sessionId === id) out.push(meta.args)
-    } catch {}
-  }
-  return out
-}
+const holderFiles = (id: string): string[] => holdersOf(id).map((holder) => holder.name)
+const holderArgs = (id: string): string[][] => holdersOf(id).map((holder) => holder.args)
 
-let closeServers: (() => Promise<void>) | null = null
 const timers: NodeJS.Timeout[] = []
 const skip = realClaude ? false : 'Claude Code isn’t installed here'
 after(async () => {
   for (const t of timers) clearInterval(t)
-  await closeServers?.()
+  await daemon.close()
   // Only what this test started: the holders and their claudes, by the pids their own files name.
-  if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
-  for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  if (realClaude) await stopAgentDaemon(realClaude, proj)
+  endRecorded([join(place.support, 'terms'), join(claudeDir, 'sessions')])
   fake.server.closeAllConnections?.()
   await fake.close()
-  // The transcripts go with the throwaway home.
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 const view = (id: string) => hub.listChats().find((s: any) => s.ref === id) as any
@@ -155,7 +88,7 @@ test('real Claude Code: Resume brings an ended session back idle in one shared t
   hooks.setupIntegration()
   const withHooks = JSON.parse(readFileSync(settingsFile, 'utf8'))
   writeFileSync(settingsFile, JSON.stringify({ ...withHooks, disableAllHooks: true }))
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 
   // A session that ran once, in Accept edits, then was taken off Home: its terminal closes and it's in History.

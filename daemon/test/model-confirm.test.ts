@@ -4,35 +4,24 @@
 // (fixtures/fake-claude-model.mjs); the dialog's words are read off the real one's screen (fixtures/model-screens).
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { scratchDir, usePorts, waiter } from './helpers/e2e.ts'
+import { sleep } from './helpers/e2e.ts'
+import { pairedDaemon, standInClaude, throwaway, until as waitFor } from './helpers/kit.ts'
 
-const scratch = scratchDir('hypernova-model-confirm-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-const FAKE = join(scratch, 'fake')
+const place = await throwaway('hypernova-model-confirm-', { real: false, ports: true, made: ['home', 'fake', 'proj', 'claude/sessions'] })
+const scratch = place.dir
+const FAKE = place.at('fake')
 process.env.FAKE_MODEL_DIR = FAKE
-for (const d of [process.env.HOME, FAKE, join(scratch, 'proj'), join(scratch, 'claude', 'sessions')]) mkdirSync(d, { recursive: true })
-const fakeClaude = join(scratch, 'claude-bin')
-writeFileSync(fakeClaude, `#!/bin/sh\ncase "$1" in --version) echo "9.9.9 (Claude Code)" ;; *) exec "${process.execPath}" "${join(import.meta.dirname, 'fixtures', 'fake-claude-model.mjs')}" ;; esac\n`)
-chmodSync(fakeClaude, 0o755)
-process.env.CLAUDE_BIN = fakeClaude
+standInClaude(place, { runs: join(import.meta.dirname, 'fixtures', 'fake-claude-model.mjs') })
 
-const { api: API } = await usePorts()
-
-const { openListeners: startServers } = await import('../src/http.ts')
 const store = await import('../src/store.ts')
 const hub = await import('../src/hub.ts')
 const terms = await import('../src/terms.ts')
 const { switchDialogOf } = await import('../src/model-confirm.ts')
 const { swapClaudeProbe: useClaudeProbe, noteClaudeLlms: noteClaudeModels } = await import('../src/models.ts')
 const TOKEN = 'test-device-token-model-confirm-0123456789'
-store.storePhone({ id: 'phone', name: 'Phone', model: 'P', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 useClaudeProbe(async () =>
   noteClaudeModels([
     { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'claude-sonnet-5-5' },
@@ -41,35 +30,22 @@ useClaudeProbe(async () =>
   ]),
 )
 
-let close: () => Promise<void>
 let scan: NodeJS.Timeout
 before(async () => {
-  close = startServers()
+  await daemon.open()
   scan = setInterval(terms.scanTtys, 200)
-  await new Promise((r) => setTimeout(r, 200))
+  await sleep(200)
 })
 after(async () => {
   clearInterval(scan)
   // The holders this test started, and only those, end before their folder goes.
   for (const r of hub.listChats()) if (r.tty) await terms.endTtyAndWait(r.tty.ref)
-  await close?.()
-  await new Promise((r) => setTimeout(r, 300))
-  rmSync(scratch, { recursive: true, force: true })
+  await daemon.close()
+  await sleep(300)
 })
 
-function post(path: string, body: object): Promise<{ status: number; json: any }> {
-  return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port: API, method: 'POST', path, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' } }, (res) => {
-      let data = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (data += c))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, json: data ? JSON.parse(data) : null }))
-    })
-    req.on('error', reject)
-    req.end(JSON.stringify(body))
-  })
-}
-const until = waiter({ ms: 8000, every: 50 })
+const post = (path: string, body: object) => daemon.call('POST', path, body)
+const until = (what: string, check: () => unknown, ms = 8000) => waitFor(what, check, { ms, every: 50 })
 const answers = () => (existsSync(join(FAKE, 'answers')) ? readFileSync(join(FAKE, 'answers'), 'utf8').trim().split('\n') : [])
 const screenLines = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', 'model-screens', `${name}.txt`), 'utf8').replace(/\n$/, '').split('\n')
 

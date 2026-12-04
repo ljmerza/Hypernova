@@ -5,21 +5,17 @@
 // each file as it is, so the phone reads no `location` and drops every file: the words show, the attachment doesn't.
 // Driven through the hub as a terminal session's transcript is read: Claude Code's own transcript lines, read by the
 // hub, then the posts route's postsOut and the session as the hub shows it.
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-post-files-')))
-for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_)/.test(k)) delete process.env[k]
-Object.assign(process.env, { HYPERNOVA_SUPPORT: join(scratch, 'support'), HYPERNOVA_LOGS: join(scratch, 'logs'), CLAUDE_CONFIG_DIR: join(scratch, 'claude'), HOME: join(scratch, 'home') })
+const { dir: scratch } = await throwaway('hn-post-files-', { clean: true, zdot: false, made: [] })
 
 const { ENCLOSURE_DIR: ATTACH_DIR } = await import('../src/attachments.ts')
 const { postsOut, messageOut } = await import('../src/posts.ts')
 const hub = await import('../src/hub.ts')
-
-after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const ID = '6e61266a-4a4c-4d66-bbba-b42456a9f5f8'
 const CWD = join(scratch, 'home', 'Projects', 'app')
