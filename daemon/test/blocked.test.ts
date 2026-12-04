@@ -3,28 +3,20 @@
 // minutes; Allow & retry types the owner's approval in and answers the same call's next approval;
 // Dismiss keeps it gone after the transcript is read again. The transcript lines are shaped as the
 // recorded refusal's (fixtures/permission-denied.json), with Claude Code 2.1.312's auto mode words.
-import { test, after, mock } from 'node:test'
+import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-blocked-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
-after(() => rmSync(scratch, { recursive: true, force: true }))
+const place = await throwaway('hn-blocked-', { real: false, make: ['proj'] })
 
 const hub = await import('../src/hub.ts')
 const blocked = await import('../src/blocked.ts')
 const hooks = await import('../src/hooks.ts')
 const { STATE_DIR: SUPPORT } = await import('../src/util.ts')
 
-const cwd = join(scratch, 'proj')
-mkdirSync(cwd, { recursive: true })
+const cwd = place.at('proj')
 const AUTO = (why: string) =>
   `Permission for this action was denied by the Claude Code auto mode classifier. Reason: ${why}. If you have other tasks that don't depend on this action, continue working on those. IMPORTANT: You *may* attempt to accomplish this action using other tools.`
 const hook = (sid: string, ev: object) => hooks.onHookCall({ session_id: sid, cwd, ...ev }, {} as never, {} as never)

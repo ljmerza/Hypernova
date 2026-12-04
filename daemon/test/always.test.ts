@@ -3,46 +3,18 @@
 // phone can choose (and for none, Claude Code's suggestion as it was), the answer's checks, the
 // rules in effect for "this session", and "Allow these N", which only ever allows. Suggestions are
 // written by hand in the shapes Claude Code 2.1.314 sends; no settings file is read or written.
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, phoneCalls, scratchDir, usePorts } from './helpers/e2e.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-always-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
-
-const { api: API } = await usePorts()
+const { dir: scratch } = await throwaway('hn-always-', { real: false, ports: true })
 
 const hub = await import('../src/hub.ts')
 const { onHookCall: handleHook } = await import('../src/hooks.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const always = await import('../src/always.ts')
 const TOKEN = 'always-test-device-token-0123456789abcdef'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })
-
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 50; i++) {
-    try {
-      if ((await call('GET', '/v1/health')).status === 200) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
-
-const call = phoneCalls(API, TOKEN)
+const { call } = await pairedDaemon({ token: TOKEN })
 
 // Claude Code's own suggestion for `npm test --prefix daemon`: a prefix rule for the project's local
 // file, written as 2.1.314 writes one (a space, then *).

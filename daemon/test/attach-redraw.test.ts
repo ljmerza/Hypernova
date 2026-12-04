@@ -4,20 +4,14 @@
 // refused as "Claude is showing something in the terminal" while the terminal showed an idle box with a suggestion.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { standInClaude, throwaway, until } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-redraw-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-mkdirSync(process.env.HOME, { recursive: true })
+const place = await throwaway('hn-redraw-', { real: false, zdot: false, made: ['home'] })
+const scratch = place.dir
 // Named as Claude Code is, so a holder's args read as `claude attach <job>`.
-const claude = join(scratch, 'claude-bin')
-writeFileSync(claude, `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dirname, 'fixtures', 'fake-claude-attach.mjs')}"\n`)
-chmodSync(claude, 0o755)
+const claude = standInClaude(place, { bin: false, script: `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dirname, 'fixtures', 'fake-claude-attach.mjs')}"\n` })
 
 const { spawnHolder } = await import('../src/term-link.ts')
 const { endTtyAndWait: endTermAndWait, ensureTty: ensureTerm, changeTtyMode: switchTermMode, ttyScreen: termScreen, enterText: typeInto } = await import('../src/terms.ts')
@@ -27,10 +21,8 @@ after(async () => {
   for (const id of started) await endTermAndWait(id, 3000)
   // The daemon's side notices each end a moment later, and makes its folder again if it's gone by then.
   await new Promise((r) => setTimeout(r, 1000))
-  rmSync(scratch, { recursive: true, force: true })
 })
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let n = 0
 /** A holder running the stand-in, connected and showing its first screen. */
 async function holder(mode: string, args = ['attach', 'job0']): Promise<{ id: string; dir: string }> {
@@ -52,11 +44,11 @@ async function holder(mode: string, args = ['attach', 'job0']): Promise<{ id: st
     autoTrust: false,
   })
   started.push(id)
-  for (let i = 0; i < 100; i++) {
+  const drew = async () => {
     ensureTerm(id)
-    if ((await termScreen(id))?.text.includes('Line 0 of a long reply')) return { id, dir }
-    await sleep(50)
+    return (await termScreen(id))?.text.includes('Line 0 of a long reply')
   }
+  if (await until('the stand-in drawing', drew).catch(() => false)) return { id, dir }
   throw new Error('the stand-in never drew')
 }
 const said = (r: { ok: boolean; reason?: string }) => ({ ok: r.ok, reason: r.reason })

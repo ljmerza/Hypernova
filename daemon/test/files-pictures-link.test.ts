@@ -2,39 +2,19 @@
 // `~/.claude/jobs/<id>/tmp/` opens for viewing through the
 // real route, and nothing else under `~/.claude` does. Real files and links in a throwaway home; the rule
 // itself is proven in test/files/, this proves it reaches the wire.
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const box = mkdtempSync(join(tmpdir(), 'hn-files-pictures-'))
-const home = join(box, 'home')
-process.env.HOME = home
-process.env.HYPERNOVA_SUPPORT = join(home, '.local', 'share', 'hypernova')
-process.env.HYPERNOVA_LOGS = join(box, 'logs')
-const AGENT = join(home, '.claude')
-process.env.CLAUDE_CONFIG_DIR = AGENT
-process.env.ZDOTDIR = join(box, 'zdot')
-const notClaude = join(box, 'not-claude')
-writeFileSync(notClaude, '#!/bin/sh\necho "0.0.1 (Claude Code)"\n')
-chmodSync(notClaude, 0o755)
-process.env.CLAUDE_BIN = notClaude
-for (const d of [home, process.env.HYPERNOVA_SUPPORT, AGENT, process.env.ZDOTDIR]) mkdirSync(d, { recursive: true })
-
-const port = () =>
-  new Promise<number>((done) => {
-    const s = createServer().listen(0, '127.0.0.1', () => {
-      const p = (s.address() as { port: number }).port
-      s.close(() => done(p))
-    })
-  })
-const API = await port()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await port())
-process.env.HYPERNOVA_LAN_PORT = '0'
+const place = await throwaway('hn-files-pictures-', { real: false, support: 'home/.local/share/hypernova', claude: 'home/.claude', ports: true, made: ['home', 'support', 'claude', 'zdot'] })
+const box = place.dir
+const home = place.home
+const AGENT = place.claude!
+standInClaude(place, { name: 'not-claude', version: '0.0.1' })
+const API = place.api!
 
 // A real 1×1 PNG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
@@ -62,9 +42,8 @@ symlinkSync(join(AGENT, '.credentials.json'), join(TMP, 'cred.png'))
 const store = await import('../src/store.ts')
 store.settings.projectsRoot = CODE
 store.settings.browseOutsideProjects = false
-const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'files-pictures-device-token-0123456789ab'
-store.storePhone({ id: 'phone', name: 'Phone', model: 'Test', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+await pairedDaemon({ token: TOKEN, phone: { name: 'Phone', model: 'Test' } })
 
 const bodies: string[] = []
 type Got = { status: number; headers: import('node:http').IncomingHttpHeaders; body: Buffer; json: any }
@@ -94,20 +73,6 @@ const refusal = async (route: string, p: string, extra = '') => {
   return r && { ...r, code: r.cause }
 }
 
-let stop: () => Promise<void>
-before(async () => {
-  stop = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await call('GET', '/v1/health')).status === 200) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await stop?.()
-  rmSync(box, { recursive: true, force: true })
-})
 
 test('a real picture in a session’s tmp folder opens for viewing, by its full path and by ~/', async () => {
   for (const p of [join(TMP, 'a', 'b.png'), '~/.claude/jobs/x/tmp/a/b.png']) {

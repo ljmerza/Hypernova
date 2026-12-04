@@ -7,7 +7,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { createServer as httpServer } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { locateClaude, scratchDir } from './helpers/e2e.ts'
+import { locateClaude } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const nvm = join(homedir(), '.nvm/versions/node')
@@ -22,14 +23,12 @@ const realCodex = [process.env.HN_E2E_CODEX, ...(existsSync(nvm) ? readdirSync(n
     }
   })
 
-const scratch = scratchDir('hn-env-e2e-')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-const home = join(scratch, 'home')
-const claudeDir = join(scratch, 'claude')
-const codexDir = join(scratch, 'codex')
-const proj = join(scratch, 'proj')
-for (const d of [home, claudeDir, codexDir, join(proj, '.claude')]) mkdirSync(d, { recursive: true })
+const place = await throwaway('hn-env-e2e-', { claude: false, zdot: false, made: ['home', 'claude', 'codex', 'proj/.claude'] })
+const scratch = place.dir
+const home = place.home
+const claudeDir = place.at('claude')
+const codexDir = place.at('codex')
+const proj = place.at('proj')
 const { loadSdk: claudeSdk } = await import('../src/sdk.ts')
 
 test('Claude Code: local wins, the shell loses, a running session sees new and changed values at its next command, and keeps a deleted one', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 120_000 }, async () => {

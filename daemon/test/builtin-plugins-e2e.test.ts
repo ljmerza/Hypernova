@@ -2,20 +2,19 @@
 // shipped beside one of ours, every change to one refused before Claude Code is asked, its details readable, and its
 // on/off left as it was. No prompt is sent. Skipped where Claude Code isn't installed (CI), and where it lists no
 // built-in plugins (before 2.1.332).
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, phoneCalls, scratchDir, throwawayEnv, usePorts } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude } from './helpers/e2e.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
-const scratch = scratchDir('hn-builtin-plugins-e2e-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-for (const d of ['home', 'zdot', 'tmp', 'claude']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, CLAUDE_BIN: realClaude ? realpathSync(realClaude) : join(scratch, 'none') })
-process.env.HYPERNOVA_WSL = '0'
+const place = await throwaway('hn-builtin-plugins-e2e-', { clean: true, quiet: true, ports: true, env: { HYPERNOVA_WSL: '0' } })
+const scratch = place.dir
+const claudeDir = place.claude!
+process.env.CLAUDE_BIN = realClaude ? realpathSync(realClaude) : place.at('none')
 
 /** What this Claude Code lists of its own, straight from it, before the daemon starts. */
 const builtIns: string[] = (() => {
@@ -29,26 +28,10 @@ const builtIns: string[] = (() => {
 })()
 const skip = !realClaude ? CLAUDE_MISSING : builtIns.length === 0 ? 'this Claude Code lists no built-in plugins' : false
 
-const { api: API } = await usePorts()
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'builtin-plugins-e2e-device-token-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
-const call = phoneCalls(API, TOKEN)
-
-let close: (() => Promise<void>) | null = null
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    if ((await call('GET', '/api/health').catch(() => null))?.status === 200) return
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
+const { call } = await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
 
 const ok = async (p: Promise<{ status: number; json: any; text: string }>) => {
   const r = await p

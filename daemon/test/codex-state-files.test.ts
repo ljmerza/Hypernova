@@ -1,23 +1,15 @@
 // The state files the earlier Codex code left on people's disks, read by what replaced it through the daemon's own
 // wiring (codex-link.ts, switch-book.ts): codex-threads.json, switches.json and codex-state.json, shapes as
 // docs/PROTOCOL.md and CLAUDE.md name them, with a field neither knows, which has to survive a save.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-cxs-'))
-const support = join(scratch, 'support')
-process.env.HOME = join(scratch, 'home')
-process.env.HYPERNOVA_SUPPORT = support
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'home', '.claude')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_CODEX = join(scratch, 'no-codex-here')
-mkdirSync(support, { recursive: true })
-for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d!, { recursive: true })
-after(() => rmSync(scratch, { recursive: true, force: true }))
+const place = await throwaway('hn-cxs-', { real: false, claude: 'home/.claude', make: ['support'] })
+const support = place.support
+process.env.HYPERNOVA_CODEX = place.at('no-codex-here')
 
 const threadsFile = join(support, 'codex-threads.json')
 writeFileSync(threadsFile, JSON.stringify([

@@ -2,21 +2,13 @@
 // security rules of an approval proven on that real path, not a stand-in: nobody to ask, a hang-up,
 // the whole command reaching the ask, an answer that isn't one, and a permissive mode kept out of an
 // Always. The rules themselves are tested in test/hooks/.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { EventEmitter } from 'node:events'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-hooks-link-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
-after(() => rmSync(scratch, { recursive: true, force: true }))
+const { dir: scratch } = await throwaway('hn-hooks-link-', { real: false })
 
 const hub = await import('../src/hub.ts')
 const store = await import('../src/store.ts')

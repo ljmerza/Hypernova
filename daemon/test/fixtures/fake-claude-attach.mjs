@@ -7,6 +7,7 @@
 // Each resize is a line in $FAKE_ATTACH_DIR/resized. Other keys do nothing.
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { onKeys, quitOnHangup } from '../helpers/tty-standin.ts'
 
 const dir = process.env.FAKE_ATTACH_DIR ?? '.'
 const mode = process.env.FAKE_ATTACH_MODE ?? 'box'
@@ -40,8 +41,7 @@ process.stdout.on('resize', () => {
   drawn = true
   draw()
 })
-process.stdin.setRawMode?.(true)
-process.stdin.on('data', (d) => {
+onKeys((d) => {
   if (!drawn || mode === 'menu') return
   // Keys such as Shift+Tab do nothing here.
   for (const ch of d.toString('utf8').replace(/\x1b\[[0-9;]*[A-Za-z~]/g, '')) {
@@ -52,5 +52,4 @@ process.stdin.on('data', (d) => {
   }
   draw()
 })
-process.on('SIGHUP', () => process.exit(0))
-process.on('SIGTERM', () => process.exit(0))
+quitOnHangup()

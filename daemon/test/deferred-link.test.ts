@@ -3,16 +3,11 @@
 // notification, all with a stand-in for the send. A real session's "when this finishes" is checked by hand.
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-deferred-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.HOME = join(scratch, 'home')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.CODEX_HOME = join(scratch, 'codex')
+const { dir: scratch } = await throwaway('hn-deferred-', { real: false, zdot: false, codex: 'codex', made: [] })
 
 import type { SessionState } from '../src/hub.ts'
 const hub = await import('../src/hub.ts')
@@ -47,7 +42,6 @@ const statusOf = (id: string) => deferred().list().find((i) => i.id === id)?.sta
 
 after(() => {
   deferred().stop()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 test('a session finishing its turn sends what waits for it, once, and clients hear each change', async () => {

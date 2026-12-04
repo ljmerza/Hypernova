@@ -1,18 +1,13 @@
 // Seeing, checking and updating Claude Code and Codex, with stand-ins for both programs on a throwaway home. No real update runs.
 import { test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { standInClaude, throwaway } from './helpers/kit.ts'
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-agent-update-')))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.HOME = join(scratch, 'home')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.CODEX_HOME = join(scratch, 'codex-home')
-for (const d of [process.env.HOME, process.env.HYPERNOVA_SUPPORT, process.env.HYPERNOVA_LOGS]) mkdirSync(d, { recursive: true })
+const place = await throwaway('hn-agent-update-', { zdot: false, codex: 'codex-home', made: ['home', 'support', 'logs'] })
+const scratch = place.dir
 
 const CLAUDE_DIR = join(scratch, 'fake-claude')
 const CODEX_DIR = join(scratch, 'fake-codex')
@@ -21,10 +16,10 @@ const CODEX = join(CODEX_DIR, 'codex')
 
 /** A stand-in: says what's in its `version` file, prints its `doctor` file, and for `update` runs its `update` script, noting how it was called. */
 function fake(dir: string, bin: string, versionLine: (v: string) => string): void {
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(
-    bin,
-    `#!/bin/sh
+  standInClaude(place, {
+    name: bin,
+    bin: false,
+    script: `#!/bin/sh
 D="${dir}"
 case "$1" in
   --version) v=$(cat "$D/version"); echo "${versionLine('$v')}" ;;
@@ -34,8 +29,7 @@ case "$1" in
   *) echo "other $*" >> "$D/calls" ;;
 esac
 `,
-  )
-  chmodSync(bin, 0o755)
+  })
 }
 fake(CLAUDE_DIR, CLAUDE, (v) => `${v} (Claude Code)`)
 fake(CODEX_DIR, CODEX, (v) => `codex-cli ${v}`)
@@ -72,7 +66,6 @@ before(async () => {
 })
 after(() => {
   server.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 const stateFile = () => join(process.env.HYPERNOVA_SUPPORT!, 'agent-updates.json')

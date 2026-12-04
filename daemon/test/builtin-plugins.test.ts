@@ -3,17 +3,10 @@
 // cc-plugin-privacy turned off (fixtures/plugin-lists/claude-2.1.332.json, the scratch path shortened to /scratch).
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { scratchDir } from './helpers/e2e.ts'
+import { readFileSync } from 'node:fs'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-builtin-plugins-')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-mkdirSync(process.env.HOME, { recursive: true })
-mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true })
+await throwaway('hn-builtin-plugins-', { zdot: false })
 
 const { extrasRoute, useExtrasCli } = await import('../src/agent-extras.ts')
 
@@ -27,7 +20,6 @@ useExtrasCli(async (_agent, args) => {
 })
 after(() => {
   useExtrasCli(null)
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 /** One call to the plugin routes, as the HTTP layer makes it: the answer, or the refusal it threw. */

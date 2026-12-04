@@ -1,18 +1,19 @@
 // The session sheet's git line, beside "What changed": the branch, its upstream and how far apart
 // they are (against a local bare upstream, nothing fetched), the uncommitted files in the folder,
 // the linked worktree's name, a folder that isn't a repository, and git too slow to wait for.
-import { test, before, after } from 'node:test'
+import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { editsOf, gitLineTimeout } from '../src/changes.ts'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hypernova-gitline-'))
-const bare = join(scratch, 'up.git')
-const repo = join(scratch, 'repo')
-const other = join(scratch, 'other')
+const place = await throwaway('hypernova-gitline-', { real: false, claude: false, zdot: false, made: ['home'] })
+const scratch = place.dir
+const bare = place.at('up.git')
+const repo = place.at('repo')
+const other = place.at('other')
 const git = (cwd: string, ...a: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', ...a], { cwd, stdio: 'ignore' })
 const commit = (cwd: string, file: string, text: string) => {
@@ -35,7 +36,6 @@ before(() => {
   commit(repo, 'c.txt', 'c\n')
   commit(repo, 'd.txt', 'd\n')
 })
-after(() => rmSync(scratch, { recursive: true, force: true }))
 
 test('the branch, its upstream and how far apart', async () => {
   const c = await editsOf(repo, [])

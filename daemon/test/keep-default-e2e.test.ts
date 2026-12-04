@@ -5,21 +5,18 @@
 // Nothing reaches a model or the owner's own Claude Code. Skipped where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts } from './helpers/e2e.ts'
+import { locateClaude, sleep } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
-const scratch = scratchDir('hn-kd-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, CODEX_HOME: join(scratch, 'codex'), ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-kd-', { clean: true, quiet: true, ports: true, codex: 'codex', made: ['home', 'zdot', 'tmp', 'claude', 'proj'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
 
 /** The model of each main-loop request (the one with tools), by the marker in its last user message. */
 const asked: { model: string; text: string }[] = []
@@ -37,15 +34,15 @@ const fake = await startFake({
   },
 })
 const env = { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' }
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
+trustFolders(claudeDir, [proj])
 const SETTINGS = join(claudeDir, 'settings.json')
 /** The owner's default, as he'd have it: `sonnet`. */
-writeFileSync(SETTINGS, JSON.stringify({ env, model: 'sonnet' }, null, 2) + '\n')
+useProvider(claudeDir, fake.url, { model: 'sonnet' })
 const saved = (): unknown => JSON.parse(readFileSync(SETTINGS, 'utf8')).model
 const hashNow = () => createHash('sha256').update(readFileSync(SETTINGS)).digest('hex')
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const terms = await import('../src/terms.ts')
 const { openListeners: startServers } = await import('../src/http.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
@@ -60,7 +57,7 @@ useClaudeProbe(async () =>
   ]),
 )
 const TOKEN = 'test-device-token-keep-default-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const { call } = await pairedDaemon({ token: TOKEN, phone: { name: 'Phone', model: 'P' }, start: 'later' })
 const QUIET = ['--settings', '{"disableAllHooks":true}']
 
 async function until(what: string, check: () => boolean | Promise<boolean>, ms = 45_000): Promise<void> {
@@ -70,25 +67,16 @@ async function until(what: string, check: () => boolean | Promise<boolean>, ms =
     await sleep(100)
   }
 }
-const call = phoneCalls(API, TOKEN)
 
 const timers: NodeJS.Timeout[] = []
 let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
   await closeServers?.()
-  if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
-  for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  if (realClaude) await stopAgentDaemon(realClaude, proj)
+  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
-  // The test sessions' transcripts go with the throwaway home.
-  rmSync(scratch, { recursive: true, force: true })
+  // The test sessions' transcripts go with the throwaway home when the file's process ends.
 })
 
 const idle = (id: string) => hub.view(hub.getChat(id)!).condition === 'resting' && !!hub.view(hub.getChat(id)!).latestWords

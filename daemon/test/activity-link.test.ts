@@ -2,22 +2,14 @@
 // batch wire-last rows) reaches the Activity ledger as dictated; the original's word `voice` no longer does.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { scratchDir } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-activity-link-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-for (const d of [process.env.HYPERNOVA_SUPPORT, process.env.HOME, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
+await throwaway('hn-activity-link-', { real: false, zdot: false, made: ['support', 'home', 'claude'] })
 
 const { noteInbound, ledger } = await import('../src/activity-link.ts')
 
 after(() => {
   ledger().stop()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 test('a prompt marked dictation counts as dictated; the old word voice and no mark do not', async () => {

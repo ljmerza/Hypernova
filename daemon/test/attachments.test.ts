@@ -1,67 +1,27 @@
 // POST /v1/attachments over HTTP (docs/PROTOCOL.md, "Attachments"; attachments.ts): a picked file's
 // bytes kept in <support>/attachments/<12 hex>/<name> (folder 0700, file 0600, the name made safe),
 // only with the device's token, and 30 MB at most, whether the phone says its length or streams it.
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { Agent, request } from 'node:http'
 import { basename, dirname, join } from 'node:path'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { pairedDaemon, rawCall, standInClaude, throwaway, type Got } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-attach-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-mkdirSync(process.env.HOME, { recursive: true })
-const fakeClaude = join(scratch, 'claude-bin')
-writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
-chmodSync(fakeClaude, 0o755)
-process.env.CLAUDE_BIN = fakeClaude
+const place = await throwaway('hn-attach-', { real: false, ports: true, made: ['home'] })
+standInClaude(place)
+const API = place.api!
 
-const { api: API } = await usePorts()
-
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
 const { ENCLOSURE_DIR: ATTACH_DIR, MAX_ATTACHMENT } = await import('../src/attachments.ts')
 const TOKEN = 'attach-test-device-token-0123456789abcdef'
-addPhone(addDevice, TOKEN, { id: 'device', name: 'Pixel', model: 'Pixel 9' })
+await pairedDaemon({ token: TOKEN, phone: { id: 'device', name: 'Pixel', model: 'Pixel 9' } })
 
-let close: () => Promise<void>
-before(() => {
-  close = startServers()
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
-
-type Got = { status: number; json: any }
 /**
  * POST /v1/attachments?name=[name]: [body] whole with its length, or (an array) in chunks with no
- * length, as a stream of unknown size arrives.
+ * length, as a stream of unknown size arrives; a connection of its own each time.
  */
-function upload(name: string, body: Buffer | Buffer[], token: string | null = TOKEN): Promise<Got> {
-  return new Promise((resolve, reject) => {
-    const headers: Record<string, string | number> = { host: `127.0.0.1:${API}`, protocol: '2', 'content-type': 'application/octet-stream' }
-    if (token) headers.authorization = `Bearer ${token}`
-    if (!Array.isArray(body)) headers['content-length'] = body.length
-    // A connection of its own each time: one whose refused body wasn't read isn't used again.
-    const req = request({ host: '127.0.0.1', port: API, method: 'POST', path: `/api/uploads?handle=${encodeURIComponent(name)}`, headers, agent: false }, (res) => {
-      let s = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (s += c))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, json: s ? JSON.parse(s) : null }))
-    })
-    // The daemon may answer and close before a refused body is all sent.
-    req.on('error', (e: any) => (e.code === 'EPIPE' || e.code === 'ECONNRESET' ? undefined : reject(e)))
-    if (Array.isArray(body)) {
-      for (const b of body) req.write(b)
-      req.end()
-    } else req.end(body)
-  })
-}
+const upload = (name: string, body: Buffer | Buffer[], token: string | null = TOKEN): Promise<Got> =>
+  rawCall(API, { method: 'POST', path: `/api/uploads?handle=${encodeURIComponent(name)}`, token, headers: { 'content-type': 'application/octet-stream' }, body })
 
 test('a picked file is kept as it came, under a safe name, for the device alone', async () => {
   const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3, 255])

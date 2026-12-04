@@ -2,40 +2,30 @@
 // log"), on free ports with scratch state: off writes nothing, on writes what it should, 24 hours ends it, and
 // every kind of secret and of conversation, planted in every way, is looked for in the file itself and in
 // `hypernova debug bundle`'s.
-import { after, before, mock, test } from 'node:test'
+import { after, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer, request, type Server } from 'node:http'
 import { join } from 'node:path'
 import WebSocket from 'ws'
-import { addPhone, unusedPort, scratchDir } from './helpers/e2e.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hypernova-debug-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_NO_DEV_APK = '1'
-mkdirSync(process.env.HOME, { recursive: true })
-const API = await unusedPort()
-const LOCAL = await unusedPort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(LOCAL)
-process.env.HYPERNOVA_LAN_PORT = '0'
+const place = await throwaway('hypernova-debug-', { real: false, ports: true, env: { HYPERNOVA_NO_DEV_APK: '1' }, made: ['home'] })
+const scratch = place.dir
+const API = place.api!
+const LOCAL = place.local!
 
 const { dbg, dbgError, dbgProc, debugFile, debugOn, debugView, DebugWriter, flushDebug, setDebug } = await import('../src/debug-log.ts')
 const scrub = await import('../src/debug-scrub.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice, ownerToken: adminToken, hookKey: hookSecret, settings } = await import('../src/store.ts')
+const { ownerToken: adminToken, hookKey: hookSecret, settings } = await import('../src/store.ts')
 const { cmdLogs, openMachine } = await import('../src/cli/core/index.ts')
 const { cliHost } = await import('../src/cli/host.ts')
 const { debug, bundle } = await import('../src/cli/debug.ts')
 const logs = (m: Parameters<typeof cmdLogs>[0], flags: Record<string, string | boolean>) => cmdLogs(m, cliHost, flags, [])
 
 const DEVICE_TOKEN = 'dGVzdC1kZXZpY2UtdG9rZW4tMDEyMzQ1Njc4OWFiY2RlZg'
-addPhone(addDevice, DEVICE_TOKEN, { id: 'devicedev1', name: 'Ada’s Pixel', model: 'Pixel 9' })
+await pairedDaemon({ token: DEVICE_TOKEN, phone: { id: 'devicedev1', name: 'Ada’s Pixel', model: 'Pixel 9' } })
 
 /** Every kind of secret, each with what must never be in a file. */
 const PEM_CERT = '-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUSECRETCERTSECRETCERT\n-----END CERTIFICATE-----'
@@ -61,20 +51,8 @@ const fileText = async () => {
   return existsSync(debugFile()) ? readFileSync(debugFile(), 'utf8') : ''
 }
 
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 50; i++) {
-    try {
-      if ((await send(API, 'GET', '/v1/health')).status === 200) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 100))
-  }
-})
-after(async () => {
+after(() => {
   setDebug(false)
-  await close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 function send(port: number, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: any }> {

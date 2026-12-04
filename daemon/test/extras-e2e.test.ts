@@ -1,14 +1,15 @@
 // Plugins and skills through the phone's routes, with real Claude Code and real Codex, a local marketplace and a throwaway
 // home. No prompt is sent. Skipped where they aren't installed (CI). A plugin's hook notes each time it runs, to
 // show what does and doesn't run someone else's code.
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createServer as httpServer } from 'node:http'
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, locateClaude, scratchDir, usePorts } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude } from './helpers/e2e.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const nvm = join(homedir(), '.nvm/versions/node')
@@ -25,43 +26,19 @@ const realCodex = [process.env.HN_E2E_CODEX, ...(existsSync(nvm) ? readdirSync(n
 const skipClaude = realClaude ? false : CLAUDE_MISSING
 const skipCodex = realCodex ? false : 'a current Codex isn’t installed here'
 
-const scratch = scratchDir('hn-extras-e2e-')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.CODEX_HOME = join(scratch, 'codex')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_WSL = '0'
-process.env.CLAUDE_BIN = realClaude ? realpathSync(realClaude) : join(scratch, 'none')
-process.env.HYPERNOVA_CODEX = realCodex ?? join(scratch, 'none')
-const CLAUDE = process.env.CLAUDE_CONFIG_DIR
-const CODEX = process.env.CODEX_HOME
-for (const d of [process.env.HOME, CLAUDE, CODEX]) mkdirSync(d, { recursive: true })
+const place = await throwaway('hn-extras-e2e-', { codex: 'codex', ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home', 'claude', 'codex'] })
+const scratch = place.dir
+process.env.CLAUDE_BIN = realClaude ? realpathSync(realClaude) : place.at('none')
+process.env.HYPERNOVA_CODEX = realCodex ?? place.at('none')
+const CLAUDE = place.claude!
+const CODEX = place.codex!
+const API = place.api!
 
-const { api: API } = await usePorts()
-
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { folderId } = await import('../src/mcp-view.ts')
 settings.lanAccess = false
 const TOKEN = 'extras-e2e-test-device-token-0123456789abc'
-addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
-
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
+await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
 
 const SECRET = 'PLANTEDextrasSecret0123456789abcdefABCDEF'
 const call = async (method: string, path: string, body?: unknown) => {

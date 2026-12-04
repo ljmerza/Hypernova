@@ -1,59 +1,27 @@
 // PUT /api/engines/preferences and its undo (agent-settings-edit.ts): what may be set, that nothing else in
 // the file moves by a byte, and that a refusal writes nothing. Every file here is a scratch one.
-import { test, before, after, beforeEach } from 'node:test'
+import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, unusedPort, scratchDir } from './helpers/e2e.ts'
+import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-agent-settings-edit-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.CODEX_HOME = join(scratch, 'codex')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_WSL = '0'
-mkdirSync(process.env.HOME, { recursive: true })
-const CLAUDE = process.env.CLAUDE_CONFIG_DIR
-const CODEX = process.env.CODEX_HOME
-mkdirSync(CLAUDE, { recursive: true })
-mkdirSync(CODEX, { recursive: true })
-const fakeClaude = join(scratch, 'claude-bin')
-writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
-chmodSync(fakeClaude, 0o755)
-process.env.CLAUDE_BIN = fakeClaude
-
-const API = await unusedPort()
-const LOCAL = await unusedPort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(LOCAL)
-process.env.HYPERNOVA_LAN_PORT = '0'
+const place = await throwaway('hn-agent-settings-edit-', { real: false, codex: 'codex', ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home', 'claude', 'codex'] })
+const scratch = place.dir
+const CLAUDE = place.claude!
+const CODEX = place.codex!
+standInClaude(place)
+const API = place.api!
+const LOCAL = place.local!
 
 const edit = await import('../src/agent-settings-edit.ts')
 const { BACKUPS_KEPT, backupDir, changeSetting, EDITABLE, EditRefused, effortModel, jsonEdit, jsonEditPath, loosens, settingsReply, tomlEdit, undoChange } = edit
 const { CLAUDE_SHOWN, CODEX_SHOWN } = await import('../src/agent-settings.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice, ownerToken: adminToken, settings } = await import('../src/store.ts')
+const { ownerToken: adminToken, settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'agent-settings-edit-test-device-token-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
-
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
+await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
 beforeEach(() => {
   rmSync(backupDir(), { recursive: true, force: true })
   rmSync(join(CLAUDE, 'settings.json'), { force: true })

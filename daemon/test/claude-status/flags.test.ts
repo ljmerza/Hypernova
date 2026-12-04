@@ -2,26 +2,17 @@
 // line, so no `apiKeyHelper` (Claude Code 2.1.329 reads even an empty one as a key helper and says Code Mode is off),
 // and the probes' variables less DISABLE_TELEMETRY (else /status lists features the owner's sessions have as missing).
 // The probes that open a project's folder keep their guard. Every folder is a scratch one; no program runs.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { scratchDir } from '../helpers/e2e.ts'
+import { throwaway } from '../helpers/kit.ts'
 
-const scratch = scratchDir('hn-status-flags-')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-mkdirSync(process.env.HOME, { recursive: true })
-mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true })
+const { dir: scratch } = await throwaway('hn-status-flags-', { made: ['home', 'claude'] })
 
 const { STATUS_ENV, STATUS_FLAGS, statusHost } = await import('../../src/claude-status.ts')
 const { PROBE_VARS: PROBE_ENV } = await import('../../src/usage/probe/probe.ts')
 const { guardArgs } = await import('../../src/mcp-probe.ts')
-
-after(() => rmSync(scratch, { recursive: true, force: true }))
 
 test('the status reading names no apiKeyHelper: its command line is hooks off and nothing else', async () => {
   const flags = await statusHost.guardFlags(statusHost.folder)

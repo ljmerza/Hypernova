@@ -4,15 +4,15 @@
 // $FAKE_AGENTS_DIR/typed-<job> and empties the box. Nothing else.
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { onKeys, quitOnHangup, rule as line } from '../helpers/tty-standin.ts'
 
 const job = process.argv[2] ?? 'box'
 const out = join(process.env.FAKE_AGENTS_DIR ?? '.', `typed-${job}`)
-const rule = '─'.repeat(60)
+const rule = line(60)
 let typed = ''
 const box = () => process.stdout.write(`\x1b[2J\x1b[H\x1b]0;Mine\x07\r\n${rule}\r\n❯ ${typed.slice(0, 50)}\r\n${rule}\r\n`)
 box()
-process.stdin.setRawMode?.(true)
-process.stdin.on('data', (d) => {
+onKeys((d) => {
   for (const ch of d.toString('utf8').replace(/\x1b\[20[01]~/g, '')) {
     if (ch === '\r') {
       appendFileSync(out, typed + '\n')
@@ -21,5 +21,4 @@ process.stdin.on('data', (d) => {
   }
   box()
 })
-process.on('SIGHUP', () => process.exit(0))
-process.on('SIGTERM', () => process.exit(0))
+quitOnHangup()

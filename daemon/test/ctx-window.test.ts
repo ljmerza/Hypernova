@@ -1,22 +1,20 @@
 // The context figure (CTX) from the window Claude Code reports: the session strip (/usage) and Home's card (the
 // record's contextPct) show the same steady number for a
 // session, whatever the age of its status line and however long its transcript. Fixtures are written by hand.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { appendFileSync, existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { throwaway } from './helpers/kit.ts'
 
 // Scratch state, never the owner's.
-const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'hypernova-ctx-'))
-process.env.HOME = join(scratch, 'home')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HYPERNOVA_BOOTED_AT = String(Date.now() - 24 * 3600_000)
-mkdirSync(process.env.HOME, { recursive: true })
-after(() => rmSync(scratch, { recursive: true, force: true }))
+const place = await throwaway('hypernova-ctx-', {
+  zdot: false,
+  made: ['home', 'claude/projects/ctx', 'support/statusline'],
+  env: { HYPERNOVA_BOOTED_AT: String(Date.now() - 24 * 3600_000) },
+})
+const scratch = place.dir
 
 const su: Record<string, any> = await import('../src/session-usage.ts')
 const { chatSpend: sessionUsage } = su
@@ -26,10 +24,8 @@ const { ownView, patchIn } = await import('../src/own-names.ts')
 type Turn = import('../src/runner/stream.ts').Turn
 type RunnerHost = import('../src/runner/contract.ts').RunnerHost
 
-const projectDir = join(scratch, 'claude', 'projects', 'ctx')
-mkdirSync(projectDir, { recursive: true })
-const statusDir = join(scratch, 'support', 'statusline')
-mkdirSync(statusDir, { recursive: true })
+const projectDir = place.at('claude', 'projects', 'ctx')
+const statusDir = place.at('support', 'statusline')
 
 const reply = (sid: string, msgId: string, model: string, usage: object) => ({
   type: 'assistant', uuid: randomUUID(), sessionId: sid, isSidechain: false, timestamp: new Date().toISOString(),

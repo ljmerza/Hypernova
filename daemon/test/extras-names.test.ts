@@ -2,29 +2,17 @@
 // row's trouble is `issue` and an option's text is `about`, the words the app reads (AgentExtras.kt).
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { addPhone, callDaemon, scratchDir, usePorts } from './helpers/e2e.ts'
+import { callDaemon } from './helpers/e2e.ts'
+import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-extras-names-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-mkdirSync(process.env.HOME, { recursive: true })
-const fakeClaude = join(scratch, 'claude-bin')
-writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
-chmodSync(fakeClaude, 0o755)
-process.env.CLAUDE_BIN = fakeClaude
-
-const { api: API } = await usePorts()
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const place = await throwaway('hn-extras-names-', { real: false, ports: true, made: ['home'] })
+standInClaude(place)
+const API = place.api!
+const { settings } = await import('../src/store.ts')
 const { useExtrasCli } = await import('../src/agent-extras.ts')
 settings.lanAccess = false
 const TOKEN = 'extras-names-test-device-token-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
+const daemon = await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' }, start: 'later' })
 
 /** What Claude Code's `plugin` commands print, as JSON. */
 const printed: Record<string, unknown> = {
@@ -34,24 +22,16 @@ const printed: Record<string, unknown> = {
   'plugin configure hello@testmp --json': { schema: { apiBase: { title: 'API base', description: 'Where it sends its requests.' } }, configured: [], inputs: {} },
 }
 
-let close: () => Promise<void>
 before(async () => {
   useExtrasCli(async (_agent, args) => {
     const out = printed[args.join(' ')]
     return out === undefined ? { code: 1, stdout: '', stderr: 'unknown' } : { code: 0, stdout: typeof out === 'string' ? out : JSON.stringify(out), stderr: '' }
   })
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await callDaemon(API, null, 'GET', '/api/health')).status === 200) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
+  await daemon.open()
 })
 after(async () => {
   useExtrasCli(null)
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
+  await daemon.close()
 })
 
 test('a plugin row says what went wrong with it as issue', async () => {

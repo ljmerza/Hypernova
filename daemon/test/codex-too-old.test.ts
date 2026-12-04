@@ -1,22 +1,15 @@
 // A Codex older than Hypernova's floor, through the phone's routes: each says so, by name, and nothing but `--version` is run. Which
 // install is picked when there are several. HN_E2E_OLD_CODEX runs the same against a real old Codex (0.39.0, by hand).
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-codex-old-')
-const HOME = join(scratch, 'home')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.CODEX_HOME = join(scratch, 'codex')
-process.env.HOME = HOME
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_WSL = '0'
-process.env.CLAUDE_BIN = join(scratch, 'none')
-for (const d of [HOME, process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME]) mkdirSync(d, { recursive: true })
+const place = await throwaway('hn-codex-old-', { codex: 'codex', ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home', 'claude', 'codex'] })
+const scratch = place.dir
+const HOME = place.home
+process.env.CLAUDE_BIN = place.at('none')
 
 /** A stand-in for Codex at [path] that says [version] and notes anything else it's asked. */
 const ASKED = join(scratch, 'asked.log')
@@ -29,30 +22,14 @@ function fake(path: string, version: string): string {
 const OLD = process.env.HN_E2E_OLD_CODEX ?? fake(join(scratch, 'old/codex'), '0.39.0')
 process.env.HYPERNOVA_CODEX = OLD
 
-const { api: API } = await usePorts()
+const API = place.api!
 
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { CODEX_MIN, locateCodex: findCodex } = await import('../src/codex-link.ts')
 const { codexExecutable: codexBinary } = await import('../src/codex-link.ts')
 settings.lanAccess = false
 const TOKEN = 'codex-too-old-test-device-token-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
-
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
+await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
 
 const call = async (method: string, path: string, body?: unknown) => {
   const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
