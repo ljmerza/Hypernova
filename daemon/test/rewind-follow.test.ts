@@ -3,20 +3,13 @@
 // logs the next line with the entry before the rewound message as its parent: the later turns stay in
 // the file, off the conversation. The fixtures are real transcripts of Claude Code 2.1.322 against the
 // fake provider, cut down to the fields the reader looks at (fixtures/rewind-transcripts).
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-rwfollow-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
-after(() => rmSync(scratch, { recursive: true, force: true }))
+const { dir: scratch } = await throwaway('hn-rwfollow-')
 
 const hub = await import('../src/hub.ts')
 const { wholeTranscript: parseTranscript, freshReadState: newParseState, readOneLine: feedLine } = await import('../src/normalize.ts')

@@ -2,18 +2,14 @@
 // The real hub, account, store and screen readers, on Claude Code's own screens and on a resume.json
 // written before the rewrite. No real terminal is touched: terminals are stand-ins and every
 // continuation goes to a list.
-import { test, after, beforeEach } from 'node:test'
+import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const home = mkdtempSync(join(tmpdir(), 'hn-resume-link-'))
-process.env.HYPERNOVA_SUPPORT = join(home, 'support')
-process.env.HYPERNOVA_LOGS = join(home, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(home, 'claude')
-process.env.HOME = join(home, 'home')
-for (const d of [process.env.HOME, process.env.CLAUDE_CONFIG_DIR, process.env.HYPERNOVA_SUPPORT]) mkdirSync(d, { recursive: true })
+const place = await throwaway('hn-resume-link-', { zdot: false, made: ['home', 'claude', 'support'] })
+const home = place.dir
 
 const started = Date.now()
 const kept = (sid: string, rest: object) => ({
@@ -21,7 +17,7 @@ const kept = (sid: string, rest: object) => ({
   by: 'claude', why: null, rearms: 0, createdAt: started - 60_000, noticed: true, noticeAt: started - 59_000, firedAt: null, liftedAt: null, ...rest,
 })
 // Written as the code before this rewrite wrote them, one of each state a restart can find.
-writeFileSync(join(process.env.HYPERNOVA_SUPPORT, 'resume.json'), JSON.stringify([
+writeFileSync(join(place.support, 'resume.json'), JSON.stringify([
   kept('kept-armed', { providerId: 'kept-provider', kind: 'provider', by: 'hypernova', state: 'armed', at: started + 30_000 }),
   kept('kept-off', { state: 'off', why: 'cancelled' }),
   kept('kept-ready', { state: 'ready', why: 'dropped', at: started - 1000, liftedAt: started - 1000 }),
@@ -35,8 +31,6 @@ const store = await import('../src/store.ts')
 const account = await import('../src/account.ts')
 const resume = await import('../src/resume.ts')
 const { ResumeRefusal } = await import('../src/resume/contract.ts')
-
-after(() => rmSync(home, { recursive: true, force: true }))
 
 let clockAt = started
 resume.swapClock(() => clockAt, () => 0.5)

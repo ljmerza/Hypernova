@@ -5,19 +5,17 @@
 // isn't installed (CI).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep, throwawayEnv, usePorts } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, throwaway, trustFolders, until as waitFor, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
-const scratch = scratchDir('hn-sdkq-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj', 'logs']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realpathSync(realClaude) } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-sdkq-', { clean: true, quiet: true, ports: true, make: ['proj', 'logs'], env: realClaude ? { CLAUDE_BIN: realpathSync(realClaude) } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
 
 const T = '[Hypernova test]'
 const QUESTIONS = [
@@ -46,54 +44,34 @@ const fake = await startFake({
     return null
   },
 })
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
+useProvider(claudeDir, fake.url)
+trustFolders(claudeDir, [proj])
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const { createChat: createSession, deliverPrompt: sendPrompt } = await import('../src/runner.ts')
 const TOKEN = 'test-device-token-sdk-question-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 
-async function until(what: string, check: () => boolean, ms = 60_000): Promise<void> {
-  const t0 = Date.now()
-  while (!check()) {
-    if (Date.now() - t0 > ms) throw new Error(`waited ${ms} ms for ${what}`)
-    await sleep(150)
-  }
-}
-const call = async (method: string, path: string, body?: unknown) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
-  const text = await r.text()
-  return { status: r.status, json: text ? (JSON.parse(text) as any) : null }
-}
+const until = (what: string, check: () => boolean, ms = 60_000) => waitFor(what, check, { ms, every: 150 })
+const call = daemon.call
 const transcript = (id: string) => {
   const p = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 
-let closeServers: (() => Promise<void>) | null = null
 const timers: NodeJS.Timeout[] = []
-before(() => {
+before(async () => {
   if (skip) return
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
-  await closeServers?.()
+  await daemon.close()
   // Only what this test started: the claudes the SDK ran, by the pids their own session files name.
-  const dir = join(claudeDir, 'sessions')
-  for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-    if (!f.endsWith('.json')) continue
-    try {
-      process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-    } catch {}
-  }
+  endRecorded([join(claudeDir, 'sessions')])
   fake.server.closeAllConnections?.()
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 test('an SDK session’s question, answered from the phone, reaches Claude as the answer', { skip, timeout: 180_000 }, async () => {

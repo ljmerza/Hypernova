@@ -3,23 +3,20 @@
 // an action reached that session's own process, not what it answered. Nothing reaches a model. Skipped where Claude Code isn't installed (CI).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude, sleep } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, until as waitFor, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
-const scratch = scratchDir('hn-mcps-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-const work = join(scratch, 'server')
-const logs = join(scratch, 'logs')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj', 'server', 'logs']) mkdirSync(join(scratch, d))
-throwawayEnv(scratch, { HYPERNOVA_LOGS: logs, CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: bin } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-mcps-', { clean: true, quiet: true, ports: true, make: ['proj', 'server', 'logs'], env: realClaude ? { CLAUDE_BIN: bin } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
+const work = place.at('server')
+const logs = place.logs
 
 const SECRET = 'PLANTEDsessionMcpSecret0123456789abcdefABCDEF'
 const MARKS = join(work, 'marks.log')
@@ -56,25 +53,25 @@ const under = (label: string, parent: number) => marks().filter((m) => m.label =
 
 const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake') })
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
+useProvider(claudeDir, fake.url)
 const configFile = join(claudeDir, '.claude.json')
 writeFileSync(configFile, JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true, mcpServers: { tiny: srv('tiny'), broken: srv('broken') } } } }))
 writeFileSync(join(work, 'fail-broken'), '')
 const offList = (): string[] => JSON.parse(readFileSync(configFile, 'utf8')).projects[proj].disabledMcpServers ?? []
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { createAgentsSession, createSharedChat: createSharedSession, menusQuiet, pushKeys: pressKeys, scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const { createChat: createSession, deliverPrompt: sendPrompt } = await import('../src/runner.ts')
 const TOKEN = 'test-device-token-session-mcp-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
+const API = daemon.api
 
-const until = waiter({ ms: 45_000, every: 150 })
+const until = (what: string, check: () => unknown, ms = 45_000) => waitFor(what, check, { ms, every: 150 })
 const call = async (method: string, path: string, body?: unknown) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
-  const text = await r.text()
+  const r = await daemon.call(method, path, body)
+  const text = r.text
   assert.ok(!text.includes(SECRET), `a secret reached the phone from ${path}`)
   assert.ok(!text.includes(SERVER), `a server's command reached the phone from ${path}`)
   return { status: r.status, json: JSON.parse(text) as any }
@@ -99,27 +96,18 @@ const replied = (id: string, n = 1) => (transcript(id).match(new RegExp(CANNED, 
 const claudePid = (id: string) => hub.getChat(id)?.pid ?? 0
 
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
-before(() => {
+before(async () => {
   if (skip) return
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(pollClaudeAgents, 1000), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
-  await closeServers?.()
-  if (realClaude) await new Promise((ok) => execFile(bin, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 20_000 }, () => ok(null)))
+  await daemon.close()
+  if (realClaude) await stopAgentDaemon(bin, proj)
   const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
-  for (const dir of [terms, join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  endRecorded([terms, join(claudeDir, 'sessions')])
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 const clean = () => {

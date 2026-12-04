@@ -1,57 +1,33 @@
 // Opening a list must not run a folder's code: the "/" list, the model list and an MCP status against a real Claude Code, in a
 // throwaway home, with project servers that leave a marker file when they start. No prompt is sent. The one test that needs
 // no Claude Code checks the flags; the rest are skipped where it isn't installed (CI).
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, locateClaude, scratchDir, usePorts } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude } from './helpers/e2e.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 
-const scratch = scratchDir('hn-mcp-guard-')
-const HOME = join(scratch, 'home')
-const CLAUDE = join(scratch, 'claude')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = CLAUDE
-process.env.CODEX_HOME = join(scratch, 'codex')
-process.env.HOME = HOME
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_WSL = '0'
+const place = await throwaway('hn-mcp-guard-', { codex: 'codex', ports: true, made: ['home', 'claude'], env: { HYPERNOVA_WSL: '0' } })
+const scratch = place.dir
+const HOME = place.home
+const CLAUDE = place.claude!
 process.env.CLAUDE_BIN = realClaude ? realpathSync(realClaude) : join(scratch, 'none')
-for (const d of [HOME, CLAUDE]) mkdirSync(d, { recursive: true })
 
-const { api: API } = await usePorts()
-
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { guardArgs } = await import('../src/mcp-probe.ts')
 const { folderId } = await import('../src/mcp-view.ts')
 const { forgetLlmLists: forgetModelLists } = await import('../src/models.ts')
 settings.lanAccess = false
 const TOKEN = 'mcp-guard-e2e-test-device-token-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
-
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
+const daemon = await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
 
 const get = async (path: string) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { headers: { authorization: `Bearer ${TOKEN}`, protocol: '2' } })
-  const body = (await r.json()) as any
+  const r = await daemon.call('GET', path)
+  const body = r.json as any
   assert.equal(r.status, 200, JSON.stringify(body))
   return body
 }

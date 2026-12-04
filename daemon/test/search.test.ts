@@ -2,64 +2,27 @@
 // case, in what the owner typed and Claude's replies only; snippets with their hits marked; the
 // result cap, the time budget, and the route's auth. Every transcript is written by hand in the
 // shapes Claude Code 2.1 records; none is copied from a real one.
-import { test, before, after, beforeEach } from 'node:test'
+import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-search-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-mkdirSync(process.env.HOME, { recursive: true })
+const place = await throwaway('hn-search-', { real: false, ports: true, made: ['home'] })
+const scratch = place.dir
 process.env.CLAUDE_BIN = join(scratch, 'no-claude')
-
-const { api: API } = await usePorts()
 
 const { searchTranscripts, snippetOf, matchDoc, queryWords, clearSearchCache } = await import('../src/search.ts')
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'search-test-device-token-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })
+const daemon = await pairedDaemon({ token: TOKEN })
 
-const projects = join(process.env.CLAUDE_CONFIG_DIR, 'projects', '-tmp-demo')
+const projects = join(place.claude!, 'projects', '-tmp-demo')
 mkdirSync(projects, { recursive: true })
 
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 50; i++) {
-    try {
-      if ((await call('GET', '/v1/health')).status === 200) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
 beforeEach(() => clearSearchCache())
 
-function call(method: string, path: string, token: string | null = TOKEN): Promise<{ status: number; json: any }> {
-  return new Promise((resolve, reject) => {
-    const headers: Record<string, string> = { host: `127.0.0.1:${API}`, protocol: '2' }
-    if (token) headers.authorization = `Bearer ${token}`
-    const req = request({ host: '127.0.0.1', port: API, method, path, headers }, (res) => {
-      let data = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (data += c))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, json: data ? JSON.parse(data) : null }))
-    })
-    req.on('error', reject)
-    req.end()
-  })
-}
+const call = (method: string, path: string, token: string | null = TOKEN) => daemon.callAs(token, method, path)
 
 // ── Fixture helpers ──────────────────────────────────────────────────────
 let n = 0

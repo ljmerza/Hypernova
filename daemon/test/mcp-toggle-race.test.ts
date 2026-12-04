@@ -1,23 +1,17 @@
 // What a toggle answers, with a stand-in for the process (mcp-probe.ts): a server the new process hasn't taken in gets more tries,
 // and a 200 means it's in the file. Every file here is a scratch one.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-mcp-toggle-')))
-process.env.HOME = join(scratch, 'home')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-mkdirSync(process.env.HOME, { recursive: true })
-mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true })
+const place = await throwaway('hn-mcp-toggle-', { zdot: false, made: ['home', 'claude', 'app'] })
+const scratch = place.dir
 const { toggleServer, useProbe, useSaveWait } = await import('../src/mcp-probe.ts')
 
-const folder = join(scratch, 'app')
-mkdirSync(folder, { recursive: true })
-const file = join(process.env.CLAUDE_CONFIG_DIR, '.claude.json')
+const folder = place.at('app')
+const file = join(place.claude!, '.claude.json')
 const entry = () => JSON.parse(readFileSync(file, 'utf8')).projects[folder]
 const write = (o: object) => writeFileSync(file, JSON.stringify({ projects: { [folder]: o } }))
 /** What Claude Code's writer does for one toggle. */
@@ -34,7 +28,6 @@ beforeEach(() => {
 })
 after(() => {
   useProbe(null)
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 const standIn = (failures: number) => {

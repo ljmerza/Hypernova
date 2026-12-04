@@ -7,27 +7,29 @@
 // Claude Code isn't installed (CI). HN_SUGGEST_CAPTURE=<folder> keeps the screens seen (fixtures/suggestion-screens).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { locateClaude, sleep } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const capture = process.env.HN_SUGGEST_CAPTURE ?? null
-const scratch = scratchDir('hn-ps-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, {
-  CLAUDE_CONFIG_DIR: claudeDir,
-  CODEX_HOME: join(scratch, 'codex'),
-  // Suggestions are behind a server-side flag the fake provider can't serve; this turns them on (measured on 2.1.322).
-  CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: '1',
-  ...(realClaude ? { CLAUDE_BIN: realClaude } : {}),
+const place = await throwaway('hn-ps-', {
+  clean: true,
+  quiet: true,
+  ports: true,
+  codex: 'codex',
+  made: ['home', 'zdot', 'tmp', 'claude', 'proj'],
+  env: {
+    // Suggestions are behind a server-side flag the fake provider can't serve; this turns them on (measured on 2.1.322).
+    CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: '1',
+    ...(realClaude ? { CLAUDE_BIN: realClaude } : {}),
+  },
 })
-const { api: API } = await usePorts()
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
 
 const SUGGESTION = 'check if the tests pass now'
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
@@ -44,7 +46,7 @@ const fake = await startFake({
   },
 })
 const env = { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake', CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: '1' }
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
+trustFolders(claudeDir, [proj])
 // A status line of several lines below the box, as the owner's.
 const statusScript = join(scratch, 'status.sh')
 writeFileSync(statusScript, "#!/bin/sh\nprintf 'Session: [\\342\\226\\210\\342\\226\\210      ] 14.0%% | Weekly: [\\342\\226\\210\\342\\226\\210\\342\\226\\210     ] 48.0%% | M: fake\\nContext: [\\342\\226\\210       ] 138k/1.0M (14%%) | \\342\\216\\207main | Thinking: high\\nWeekly Reset: 3d 2hr 32m | 4:32 hr | D4/7: Cool -8%%\\n'\n")
@@ -52,18 +54,17 @@ chmodSync(statusScript, 0o755)
 writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: statusScript } }))
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { createAgentsSession, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
 const { boxLines, newTermId, sessionEnv, spawnHolder } = await import('../src/term-link.ts')
 const { socketPathOf, packJson, FrameReader, FRAME_JSON } = await import('../src/termkeep/wire.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-prompt-suggestion-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 
-const until = waiter({ ms: 45_000, every: 150 })
-const call = phoneCalls(API, TOKEN)
+const until = (what: string, check: () => unknown, ms = 45_000) => waitFor(what, check, { ms, every: 150 })
+const call = daemon.call
 
 /** The holder's screen as its own serialised snapshot: every cell's colours and attributes, dim included. */
 function snapshotOf(tid: string): Promise<string> {
@@ -99,23 +100,14 @@ async function lookAt(tid: string, cols: number, rows: number): Promise<void> {
 }
 
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
+let started = false
 after(async () => {
   for (const t of timers) clearInterval(t)
   for (const s of hub.listChats()) hub.settleChatPermits(s.ref)
-  await closeServers?.()
-  if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
-  for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  await daemon.close()
+  if (realClaude) await stopAgentDaemon(realClaude, proj)
+  endRecorded([join(place.support, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
-  // The test sessions' transcripts go with it.
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 const viewOf = (id: string) => hub.view(hub.getChat(id)!)
@@ -125,11 +117,12 @@ const save = (name: string, text: string) => {
 const screenOf = async (tid: string) => (await termScreen(tid))?.text ?? ''
 
 function setUp(): void {
-  if (closeServers) return
+  if (started) return
+  started = true
   hooks.setupIntegration()
   const withHooks = JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8').trim() || '{}')
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ ...withHooks, env }))
-  closeServers = startServers()
+  void daemon.open()
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 500), setInterval(pollClaudeAgents, 1000))
 }
 

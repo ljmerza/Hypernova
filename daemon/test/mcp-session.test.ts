@@ -1,20 +1,13 @@
 // One session's MCP servers (mcp-session.ts) for each kind of session, with the terminal played from real screens and stand-ins for the rest. Whether each
 // reaches a real session's process is mcp-session-e2e.test.ts's; this is what's said, and when nothing's said.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
 import { playedTerm } from './played-mcp-term.ts'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-mcp-session-')))
-for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_)/.test(k)) delete process.env[k]
-process.env.HOME = join(scratch, 'home')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.CODEX_HOME = join(scratch, 'codex')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-for (const d of [process.env.HOME, process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME]) mkdirSync(d, { recursive: true })
+const place = await throwaway('hn-mcp-session-', { clean: true, zdot: false, codex: 'codex', make: ['app'] })
 
 const hub = await import('../src/hub.ts')
 const { kindFrom, offers, outcomeOf, sessionMcpAct, sessionMcpLive, sessionMcpTools, useMcpTimes, useTermOps } = await import('../src/mcp-session.ts')
@@ -27,10 +20,9 @@ const { McpRefused } = await import('../src/mcp-edit.ts')
 
 useMcpTimes({ poll: 1, open: 200, act: 100, settle: 30, settlePoll: 1 })
 useSaveWait(50)
-const folder = join(scratch, 'app')
-mkdirSync(folder, { recursive: true })
+const folder = place.at('app')
 const SECRET = 'PLANTEDsecret0123456789abcdef'
-const configFile = join(process.env.CLAUDE_CONFIG_DIR!, '.claude.json')
+const configFile = join(place.claude!, '.claude.json')
 const config = (o: object = {}) => writeFileSync(configFile, JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: true, mcpServers: { many: { command: '/usr/bin/many', args: ['--token', SECRET], env: { API_TOKEN: SECRET } } }, ...o } } }))
 const secretFree = (v: unknown) => assert.ok(!JSON.stringify(v).includes(SECRET), `a secret in ${JSON.stringify(v)}`)
 const refusal = async (p: Promise<unknown>, status: number, code: string) => {
@@ -53,7 +45,6 @@ after(() => {
   useProbe(null)
   useCodex(null)
   useThreadRpc(null)
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 test('which kind a session is', () => {

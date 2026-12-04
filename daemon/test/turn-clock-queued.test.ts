@@ -11,26 +11,18 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { scratchDir } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-turn-queued-')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-const registry = join(process.env.CLAUDE_CONFIG_DIR, 'sessions')
-for (const d of [process.env.HOME, process.env.ZDOTDIR, registry]) mkdirSync(d, { recursive: true })
-const cwd = join(scratch, 'proj')
-mkdirSync(cwd, { recursive: true })
+const place = await throwaway('hn-turn-queued-', { made: ['home', 'zdot', 'claude/sessions', 'proj'] })
+const registry = join(place.claude!, 'sessions')
+const cwd = place.at('proj')
 
 // Live processes to stand for Claude Code's, so their registry entries count.
 const procs = [spawn('sleep', ['60'], { stdio: 'ignore' }), spawn('sleep', ['60'], { stdio: 'ignore' }), spawn('sleep', ['60'], { stdio: 'ignore' })]
 after(() => {
   for (const p of procs) p.kill('SIGKILL')
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 const hub = await import('../src/hub.ts')

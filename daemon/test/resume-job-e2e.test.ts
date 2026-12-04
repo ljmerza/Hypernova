@@ -6,41 +6,37 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { locateClaude } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
-const scratch = scratchDir('hn-rj-')
 // A test run from inside a session has that session's own in its environment, its job's folder above all.
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-const other = join(scratch, 'worktree')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj', 'worktree']) mkdirSync(join(scratch, d))
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-rj-', { clean: true, quiet: true, ports: true, make: ['proj', 'worktree'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
+const other = place.at('worktree')
 
 const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake') })
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
-const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true }
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: trusted, [other]: trusted } }))
+useProvider(claudeDir, fake.url)
+trustFolders(claudeDir, [proj, other])
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { createAgentsSession, createSharedChat: createSharedSession, endTtyAndWait: endTermAndWait, scanTtys: scanTerms, ttyOf: termOf } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-resume-job-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 
 const claude = (...args: string[]) => new Promise<string>((ok, no) => execFile(realClaude!, args, { cwd: proj, timeout: 30_000 }, (e, out, err) => (e ? no(new Error(`claude ${args.join(' ')}: ${err || e.message}`)) : ok(out))))
 const listed = async (id: string) => (JSON.parse(await claude('agents', '--json', '--all')) as { kind: string; sessionId: string }[]).find((j) => j.sessionId === id && j.kind === 'background')
 const removedFile = () => JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8'))
-const until = waiter({ ms: 45_000, every: 200 })
-const call = phoneCalls(API, TOKEN)
+const until = (what: string, check: () => unknown, ms = 45_000) => waitFor(what, check, { ms, every: 200 })
+const call = daemon.call
 /** The transcript's messages as [role] wrote them, in order, as text. */
 function said(path: string, role: 'user' | 'assistant'): string[] {
   if (!existsSync(path)) return []
@@ -74,23 +70,14 @@ function holderArgs(id: string): string[][] {
 }
 
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
-  await closeServers?.()
+  await daemon.close()
   // The jobs, then Claude Code's background daemon of this home, then what still holds a terminal.
-  if (realClaude) await claude('daemon', 'stop', '--any').catch(() => {})
+  if (realClaude) await stopAgentDaemon(realClaude, proj)
   const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
-  for (const dir of [terms, join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  endRecorded([terms, join(claudeDir, 'sessions')])
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 /** A session started as the phone starts one with settings.claudeAgents, its first reply in, then taken off Home. */
@@ -110,7 +97,7 @@ async function removedJob(cwd: string, words: string): Promise<string> {
 test('real Claude Code: a job taken off the list and written in comes back on claude agents, in its own transcript, with the words; a plain session and a folder gone don’t', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 240_000 }, async () => {
   settings.claudeAgents = true
   hooks.setupIntegration()
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(pollClaudeAgents, 1000))
 
   // ── A job comes back as a job ──

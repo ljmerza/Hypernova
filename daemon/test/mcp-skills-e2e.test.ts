@@ -15,18 +15,17 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { clearAgentEnv, locateClaude, scratchDir, throwawayEnv } from './helpers/e2e.ts'
+import { locateClaude } from './helpers/e2e.ts'
+import { throwaway, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const skip = realClaude ? false : 'Claude Code isn’t installed here'
-const scratch = scratchDir('hn-mcpskills-e2e-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj', 'work']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
+const place = await throwaway('hn-mcpskills-e2e-', { clean: true, quiet: true, make: ['proj', 'work'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
 
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake'), token: 'sk-fake' })
@@ -71,7 +70,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 })
 `,
 )
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
+useProvider(claudeDir, fake.url)
 writeFileSync(
   join(claudeDir, '.claude.json'),
   JSON.stringify({
@@ -89,7 +88,6 @@ const { loadSdk: claudeSdk } = await import('../src/sdk.ts')
 
 after(async () => {
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 /** The binary's version as [major, minor, patch], asked in the throwaway home. */

@@ -3,23 +3,19 @@
 // from a terminal that drifted, a session not working, or Codex; a word picked once per turn for a session with
 // nothing to read; the owner's spinnerVerbs (fixture settings in a throwaway Claude folder); and the word gone when
 // the turn ends, in the same message.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { scratchDir, sleep } from './helpers/e2e.ts'
+import { sleep } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-spin-link-', false)
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-const plain = join(scratch, 'plain')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = claudeDir
-process.env.HOME = join(scratch, 'home')
-for (const d of [process.env.HOME, claudeDir, join(proj, '.claude'), plain]) mkdirSync(d, { recursive: true })
-after(() => rmSync(scratch, { recursive: true, force: true }))
+const place = await throwaway('hn-spin-link-', { real: false, zdot: false, made: ['home', 'claude', 'proj/.claude', 'plain'] })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
+const plain = place.at('plain')
 
 const hub = await import('../src/hub.ts')
 const link = await import('../src/spinner-link.ts')

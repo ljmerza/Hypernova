@@ -7,20 +7,17 @@
 // where Claude Code isn't installed (CI).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude, sleep } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
-const scratch = scratchDir('hn-startdialog-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'logs', 'shared', 'job']) mkdirSync(join(scratch, d))
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: bin } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-startdialog-', { clean: true, quiet: true, ports: true, make: ['logs', 'shared', 'job'], env: realClaude ? { CLAUDE_BIN: bin } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
 
 // Two folders, each with two stand-in servers that start and then sit there doing nothing.
 const idle = { command: process.execPath, args: ['-e', 'setInterval(()=>{},1e9)'] }
@@ -32,53 +29,39 @@ for (const d of [sharedDir, jobDir]) writeFileSync(join(d, '.mcp.json'), JSON.st
 const heard: string[] = []
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake'), onMessages: (_sid, body) => heard.push(JSON.stringify(body.messages ?? [])) })
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
-const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true }
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [sharedDir]: trusted, [jobDir]: trusted } }))
+useProvider(claudeDir, fake.url)
+trustFolders(claudeDir, [sharedDir, jobDir])
 
 const hub = await import('../src/hub.ts')
 const hooks = await import('../src/hooks.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { scanTtys: scanTerms, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'test-device-token-start-dialog-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 
-const until = waiter({ ms: 45_000, every: 150 })
-const call = async (method: string, path: string, body?: object) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, body: body ? JSON.stringify(body) : undefined })
-  return { status: r.status, json: (await r.json().catch(() => null)) as any }
-}
+const until = (what: string, check: () => unknown, ms = 45_000) => waitFor(what, check, { ms, every: 150 })
+const call = daemon.call
 /** The session as a phone has it: the snapshot's row. */
 const onPhone = async (id: string) => ((await call('GET', '/api/overview')).json?.chats ?? []).find((s: { ref: string }) => s.ref === id) ?? null
 const times = (words: string) => heard.filter((m) => m.includes(words)).length
 const logText = () => readdirSync(join(scratch, 'logs')).map((f) => readFileSync(join(scratch, 'logs', f), 'utf8')).join('')
 
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
-before(() => {
+before(async () => {
   if (skip) return
   // The hooks in this throwaway home only: they reach this test's daemon, never the owner's.
   hooks.setupIntegration()
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 400), setInterval(pollClaudeAgents, 1000))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
-  await closeServers?.()
+  await daemon.close()
   // This home's background daemon, then only what this test started: its holders and claude processes.
-  if (realClaude) await new Promise<void>((ok) => execFile(bin, ['daemon', 'stop', '--any'], { cwd: jobDir, timeout: 30_000 }, () => ok()))
-  for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  if (realClaude) await stopAgentDaemon(bin, jobDir)
+  endRecorded([join(place.support, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 /** New session in [cwd] as the phone starts one; the dialog shows with no message sent; Enable selected; the first prompt goes. */

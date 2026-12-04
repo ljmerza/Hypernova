@@ -1,56 +1,30 @@
 // What the phone may see of an MCP server (mcp-view.ts, mcp-routes.ts): masks, scopes, approval, and no
 // secret in any raw body. Every file here is a scratch one; the status comes from a stand-in process.
-import { test, before, after, beforeEach } from 'node:test'
+import { test, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-mcp-view-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.CODEX_HOME = join(scratch, 'codex')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_WSL = '0'
-const HOME = process.env.HOME
-const CLAUDE = process.env.CLAUDE_CONFIG_DIR
-mkdirSync(HOME, { recursive: true })
-mkdirSync(CLAUDE, { recursive: true })
-const fakeClaude = join(scratch, 'claude-bin')
-writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
-chmodSync(fakeClaude, 0o755)
-process.env.CLAUDE_BIN = fakeClaude
-
-const { api: API } = await usePorts()
+const place = await throwaway('hn-mcp-view-', { real: false, codex: 'codex', ports: true, made: ['home', 'claude'], env: { HYPERNOVA_WSL: '0' } })
+const scratch = place.dir
+const HOME = place.home
+const CLAUDE = place.claude!
+standInClaude(place)
 
 const { approvalOf, claudeServers: claudeList, configHash, folderId, HOME_FOLDER, maskArgs, maskUrl, MASK, restoreArgs, setupOf } = await import('../src/mcp-view.ts')
 const { useProbe, forgetLive } = await import('../src/mcp-probe.ts')
 const { expandVars, talkTo, TalkFailed } = await import('../src/mcp-client.ts')
 const { factsOf } = await import('../src/mcp-tools.ts')
 const { forgetTools } = await import('../src/mcp-routes.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'mcp-view-test-device-token-0123456789abcdef'
-addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
-
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
+const daemon = await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
+const API = daemon.api
 after(async () => {
-  await close?.()
   useProbe(null)
-  rmSync(scratch, { recursive: true, force: true })
 })
 const CONFIG = join(CLAUDE, '.claude.json')
 beforeEach(() => {

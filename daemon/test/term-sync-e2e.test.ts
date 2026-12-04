@@ -9,22 +9,19 @@
 // Skipped where Claude Code isn't installed (CI).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude, sleep } from './helpers/e2e.ts'
+import { endRecorded, stopAgentDaemon, throwaway, trustFolders, until as waitFor, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 const dump = process.env.HN_SYNC_DUMP
-const scratch = scratchDir('hn-sync-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: bin } : {}) })
-await usePorts()
+const place = await throwaway('hn-sync-', { clean: true, quiet: true, ports: true, make: ['proj'], env: realClaude ? { CLAUDE_BIN: bin } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
 
 const T = '[Hypernova test]'
 const SIDE = 'The side answer, from the fake provider.'
@@ -40,8 +37,8 @@ const fake = await startFake({
     return { blocks: [{ text: SIDE }], outputTokens: 10, waitMs: text.includes('slow') ? 20_000 : 3000 }
   },
 })
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ disableAllHooks: true, env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
+useProvider(claudeDir, fake.url, { disableAllHooks: true })
+trustFolders(claudeDir, [proj])
 
 const hub = await import('../src/hub.ts')
 const { settings } = await import('../src/store.ts')
@@ -55,7 +52,7 @@ const pty = await import('node-pty')
 const { Terminal } = (await import('@xterm/headless')).default
 const { UnicodeGraphemesAddon } = (await import('@xterm/addon-unicode-graphemes')).default
 
-const until = waiter({ ms: 60_000, every: 150 })
+const until = (what: string, check: () => unknown, ms = 60_000) => waitFor(what, check, { ms, every: 150 })
 const transcript = (id: string) => {
   const r = hub.getChat(id)
   if (!r) return ''
@@ -77,19 +74,11 @@ after(async () => {
       o.kill('SIGKILL')
     } catch {}
   }
-  if (realClaude) await new Promise((ok) => execFile(bin, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 20_000 }, () => ok(null)))
+  if (realClaude) await stopAgentDaemon(bin, proj)
   // Only what this test started: the holders and their claudes, by the pids their own files name.
-  for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  endRecorded([join(place.support, 'terms'), join(claudeDir, 'sessions')])
   fake.server.closeAllConnections?.()
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 const save = (name: string, text: string) => {

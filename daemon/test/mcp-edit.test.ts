@@ -2,15 +2,9 @@
 // mcp-e2e.test.ts does, where it's installed.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-mcp-edit-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
+await throwaway('hn-mcp-edit-', { zdot: false, made: [] })
 
 const { changesWhatRuns, cliWords, commandLine, formConfig, loginFinish, McpRefused, scopeOf } = await import('../src/mcp-edit.ts')
 const { MASK } = await import('../src/mcp-view.ts')

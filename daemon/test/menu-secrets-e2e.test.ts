@@ -7,24 +7,22 @@
 // Skipped where Claude Code isn't installed (CI).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import WebSocket from 'ws'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude, sleep } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, throwaway, until as waitFor, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 const measure = process.env.HN_MEASURE ?? null
-const scratch = scratchDir('hn-menusecrets-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-const work = join(scratch, 'server')
-const logs = join(scratch, 'logs')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj', 'server', 'logs']) mkdirSync(join(scratch, d))
-throwawayEnv(scratch, { HYPERNOVA_LOGS: logs, CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: bin } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-menusecrets-', { clean: true, quiet: true, ports: true, make: ['proj', 'server', 'logs'], env: realClaude ? { CLAUDE_BIN: bin } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
+const work = place.at('server')
+const logs = place.logs
 
 // Made up for this test: nothing real is ever behind it.
 const SECRET = 'Zk4QmR7tLp2WxN9vBc6HsJ3dFg8YaE5u'
@@ -59,24 +57,23 @@ const fake = await startFake({
     return null
   },
 })
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
+useProvider(claudeDir, fake.url)
 writeFileSync(
   join(claudeDir, '.claude.json'),
   JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true, mcpServers: { tiny: { type: 'stdio', command: process.execPath, args: [SERVER, 'tiny', '--token', SECRET] } } } } }),
 )
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
 const { setDebug, flushDebug, debugFile } = await import('../src/debug-log.ts')
 const { createSharedChat: createSharedSession, pushKeys: pressKeys, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { dialogOf: menuOf } = await import('../src/term-link.ts')
 const { readMcpList, readMcpPage, showsMcpDialog } = await import('../src/mcp-screen.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'test-device-token-menu-secrets-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
+const API = daemon.api
 
 let lastScreen = ''
-const until = waiter({ ms: 45_000, every: 150, detail: () => `the screen was:\n${lastScreen.replaceAll(SECRET, '<the token>')}` })
+const until = (what: string, check: () => unknown, ms = 45_000) => waitFor(what, check, { ms, every: 150, detail: () => `the screen was:\n${lastScreen.replaceAll(SECRET, '<the token>')}` })
 const screen = async (id: string) => {
   const t = termOf(id)
   lastScreen = t ? ((await termScreen(t))?.text ?? '') : '(no terminal)'
@@ -98,11 +95,10 @@ const pathsTo = (v: unknown, at = '$'): string[] => {
 let frames: string[] = []
 let ws: WebSocket | null = null
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
 before(async () => {
   if (skip) return
   setDebug(true, 1, 'test')
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
   ws = new WebSocket(`ws://127.0.0.1:${API}/api/live`, { headers: { authorization: `Bearer ${TOKEN}`, protocol: '2' } })
   ws.on('message', (d) => frames.push(String(d)))
@@ -114,19 +110,11 @@ before(async () => {
 after(async () => {
   for (const t of timers) clearInterval(t)
   ws?.close()
-  await closeServers?.()
+  await daemon.close()
   // Only what this test started: the holders and the claude processes in its own folders.
   const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
-  for (const dir of [terms, join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  endRecorded([terms, join(claudeDir, 'sessions')])
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 /** Where the secret is on the phone's side and in the logs: each place, with the paths in its JSON. */

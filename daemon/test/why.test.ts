@@ -3,34 +3,23 @@
 // suggestions, in the shapes Claude Code 2.1.316 sends them), then Hypernova's own reading of the
 // rules in effect, from rules written here and from fixture settings files in a scratch project,
 // Claude folder and managed folder. No real settings file is read.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RuleFile, RuleSource } from '../src/permission-rules.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-why-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_API_PORT = '0'
-process.env.HYPERNOVA_LOCAL_PORT = '0'
-process.env.HYPERNOVA_LAN_PORT = '0'
-for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
+const { dir: scratch } = await throwaway('hn-why-', { real: false, env: { HYPERNOVA_API_PORT: '0', HYPERNOVA_LOCAL_PORT: '0', HYPERNOVA_LAN_PORT: '0' } })
 
 const why = await import('../src/why.ts')
 const rules = await import('../src/permission-rules.ts')
 const { dialogOf: menuOf } = await import('../src/term-link.ts')
 const hub = await import('../src/hub.ts')
 const { onHookCall: handleHook } = await import('../src/hooks.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
 rules.useManagedDir(join(scratch, 'managed'))
-addDevice({ id: 'phone', name: 'Phone', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, 'why-test-device-token-0123456789abcdef')
+await pairedDaemon({ start: 'later', token: 'why-test-device-token-0123456789abcdef' })
 
-after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const screen = (path: string) => readFileSync(join(fixtures, path), 'utf8').split('\n')

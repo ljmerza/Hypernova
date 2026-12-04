@@ -3,30 +3,24 @@
 // reaches a model or the owner's own Claude Code. Skipped where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { locateClaude } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
-const scratch = scratchDir('hn-mc-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, CODEX_HOME: join(scratch, 'codex'), ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-mc-', { clean: true, quiet: true, ports: true, codex: 'codex', made: ['home', 'zdot', 'tmp', 'claude', 'proj'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
 
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake') })
-const env = { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' }
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env }))
+trustFolders(claudeDir, [proj])
+useProvider(claudeDir, fake.url)
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const terms = await import('../src/terms.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
 const { switchDialogOf } = await import('../src/model-confirm.ts')
 const { swapClaudeProbe: useClaudeProbe, noteClaudeLlms: noteClaudeModels } = await import('../src/models.ts')
@@ -39,30 +33,20 @@ useClaudeProbe(async () =>
   ]),
 )
 const TOKEN = 'test-device-token-model-confirm-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 // No hooks reach the owner's Claude Code or this daemon: the registry and the screen say the rest.
 const QUIET = ['--settings', '{"disableAllHooks":true}']
 
-const until = waiter({ ms: 45_000, every: 100, detail: () => JSON.stringify(hub.listChats().map((s) => [s.condition, s.llm])) })
-const call = phoneCalls(API, TOKEN)
+const until = (what: string, check: () => unknown, ms = 45_000) => waitFor(what, check, { ms, every: 100, detail: () => JSON.stringify(hub.listChats().map((s) => [s.condition, s.llm])) })
+const call = daemon.call
 
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
-  await closeServers?.()
-  if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: proj, timeout: 30_000 }, () => ok()))
-  for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  await daemon.close()
+  if (realClaude) await stopAgentDaemon(realClaude, proj)
+  endRecorded([join(place.support, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
-  // The test sessions' transcripts go with the throwaway home.
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 const screen = async (tid: string) => (await terms.ttyScreen(tid))?.text ?? ''
@@ -104,7 +88,7 @@ async function goThrough(id: string, label: string): Promise<void> {
 }
 
 test('real Claude Code asks "Switch model?" after a reply: refused with its words, then switched once confirmed, on a shared terminal and on a job', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 300_000 }, async () => {
-  closeServers ??= startServers()
+  await daemon.open()
   if (!timers.length) timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(terms.scanTtys, 500), setInterval(terms.watchDialogs, 500), setInterval(pollClaudeAgents, 1000))
 
   settings.claudeAgents = false
@@ -159,7 +143,7 @@ async function goThroughEffort(id: string, label: string): Promise<void> {
 }
 
 test('real Claude Code asks "Change effort level?" after a reply: refused with its words, then changed once confirmed, on a shared terminal and on a job', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 300_000 }, async () => {
-  closeServers ??= startServers()
+  await daemon.open()
   if (!timers.length) timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(terms.scanTtys, 500), setInterval(terms.watchDialogs, 500), setInterval(pollClaudeAgents, 1000))
 
   // Opus 4.6: Claude Code asks only where the effort isn't per turn. Opus, Sonnet and Haiku 5.5 changed at once, unasked;

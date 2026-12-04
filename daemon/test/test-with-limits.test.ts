@@ -1,15 +1,14 @@
 // scripts/test-with-limits.mjs, macos-unit's way of running the tests: a hang fails by name, the files
 // after it still report, and nothing a test leaves behind keeps the run open.
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
 const script = join(import.meta.dirname, '..', '..', 'scripts', 'test-with-limits.mjs')
-const dir = mkdtempSync(join(tmpdir(), 'hn-limits-'))
-after(() => rmSync(dir, { recursive: true, force: true }))
+const { dir } = await throwaway('hn-limits-', { real: false, claude: false, zdot: false, made: ['home'] })
 
 /** Test files [files] (name → source) in a folder of their own; its name. */
 let folders = 0

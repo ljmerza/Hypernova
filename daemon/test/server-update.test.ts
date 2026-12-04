@@ -10,17 +10,12 @@ import { test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-server-update-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-mkdirSync(process.env.HOME, { recursive: true })
+const { dir: scratch } = await throwaway('hn-server-update-', { zdot: false, made: ['home'] })
 
 const { serverUpdater, installKind, semver, newer } = await import('../src/server-update.ts')
 const { releaseChecker, parseNote } = await import('../src/releases.ts')
@@ -89,7 +84,6 @@ before(async () => {
 })
 after(async () => {
   await new Promise((r) => gh.close(r))
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 let n = 0

@@ -5,40 +5,29 @@
 // only code typed is a made-up one, to see the refusal. Skipped where Claude Code isn't installed (CI).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, locateClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude, sleep } from './helpers/e2e.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
-const scratch = scratchDir('hn-signin-')
-for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_E2E)/.test(k)) delete process.env[k]
+const place = await throwaway('hn-signin-', { clean: true, quiet: true, ports: true, make: ['no-browser'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
 for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'SSH_CONNECTION']) delete process.env[k]
-const claudeDir = join(scratch, 'claude')
-const noBrowser = join(scratch, 'no-browser')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'no-browser']) mkdirSync(join(scratch, d), { recursive: true })
+const noBrowser = place.at('no-browser')
 // Nothing may open the sign-in page: every program Claude Code could open it with does nothing.
 for (const opener of ['xdg-open', 'sensible-browser', 'x-www-browser', 'www-browser', 'gnome-open', 'kde-open', 'wslview', 'open', 'gio']) {
   symlinkSync('/bin/true', join(noBrowser, opener))
 }
-throwawayEnv(scratch, {
-  CLAUDE_CONFIG_DIR: claudeDir,
-  PATH: `${noBrowser}:${process.env.PATH}`,
-  BROWSER: join(noBrowser, 'xdg-open'),
-  ...(realClaude ? { CLAUDE_BIN: realClaude } : {}),
-})
-const { api: API } = await usePorts()
+Object.assign(process.env, { PATH: `${noBrowser}:${process.env.PATH}`, BROWSER: join(noBrowser, 'xdg-open') })
 
 const account = await import('../src/account.ts')
 const { countNotAccepted } = await import('../src/account/signin-reading.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
 const { pushKeys: pressKeys, scanTtys: scanTerms, ttyScreen: termScreen } = await import('../src/terms.ts')
 const { TERMS } = await import('../src/term-link.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'test-device-token-signin-e2e-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 
-const call = phoneCalls(API, TOKEN)
+const call = daemon.call
 /** The sign-in holders this test started, by their files: id and pid. */
 function signInTerms(): { id: string; pid: number }[] {
   const dir = TERMS
@@ -51,12 +40,11 @@ function signInTerms(): { id: string; pid: number }[] {
 /** HN_SIGNIN_DUMP=<folder> records the screens, to refresh test/fixtures/login-screens/auth-login-*.txt. */
 const dump = process.env.HN_SIGNIN_DUMP
 
-let closeServers: (() => Promise<void>) | null = null
 const timers: NodeJS.Timeout[] = []
 const skip = realClaude ? false : CLAUDE_MISSING
-before(() => {
+before(async () => {
   if (skip) return
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(scanTerms, 500))
 })
 after(async () => {
@@ -69,8 +57,7 @@ after(async () => {
       process.kill(t.pid, 'SIGKILL')
     } catch {}
   }
-  await closeServers?.()
-  rmSync(scratch, { recursive: true, force: true })
+  await daemon.close()
 })
 
 for (const method of ['subscription', 'console'] as const) {

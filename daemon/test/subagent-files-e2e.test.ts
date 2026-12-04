@@ -6,27 +6,19 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude } from './helpers/e2e.ts'
+import { throwaway, trustFolders, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
-const scratch = scratchDir('hn-subfiles-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const proj = join(scratch, 'proj')
-const other = join(scratch, 'proj-other')
-for (const d of ['home', 'tmp', 'claude', 'proj', 'logs']) mkdirSync(join(scratch, d), { recursive: true })
-Object.assign(process.env, {
-  HYPERNOVA_SUPPORT: join(scratch, 'support'),
-  HYPERNOVA_LOGS: join(scratch, 'logs'),
-  CLAUDE_CONFIG_DIR: claudeDir,
-  HOME: join(scratch, 'home'),
-  TMPDIR: join(scratch, 'tmp'),
-  HYPERNOVA_LAN_PORT: '0',
-})
+const place = await throwaway('hn-subfiles-', { clean: true, quiet: true, zdot: false, made: ['home', 'tmp', 'claude', 'proj', 'logs'], env: { HYPERNOVA_LAN_PORT: '0' } })
+const scratch = place.dir
+const claudeDir = place.claude!
+const proj = place.at('proj')
+const other = place.at('proj-other')
 
 const T = '[Hypernova test]'
 const text = (m: any): string => (typeof m?.content === 'string' ? m.content : (m?.content ?? []).map((b: any) => (b.type === 'text' ? b.text : '')).join('\n'))
@@ -48,8 +40,8 @@ const fake = await startFake({
     return done < steps.length ? { blocks: [steps[done]], outputTokens: 5 } : { blocks: [{ text: 'second reply' }], outputTokens: 5 }
   },
 })
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' }, disableAllHooks: true }))
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [proj]: { hasTrustDialogAccepted: true }, [other]: { hasTrustDialogAccepted: true } } }))
+useProvider(claudeDir, fake.url, { disableAllHooks: true })
+trustFolders(claudeDir, [proj, other], { onboarded: false })
 
 const hub = await import('../src/hub.ts')
 const agents = await import('../src/agents.ts')
@@ -82,7 +74,6 @@ const atLeast = (v: number[], w: number[]) => v[0]! !== w[0]! ? v[0]! > w[0]! : 
 after(async () => {
   fake.server.closeAllConnections?.()
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 test('a session resumed from another folder: its agents and its saved output are next to its transcript, and the daemon finds them', { skip, timeout: 240_000 }, async () => {

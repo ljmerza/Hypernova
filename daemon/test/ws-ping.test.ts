@@ -2,50 +2,24 @@
 // `{"t":"ping"}` every 25 s after its snapshot, the phone's `{"t":"pong"}` is taken without a word,
 // and the socket stays open through both. The phone declares a socket silent for 70 s dead, so the
 // pings are what keep a quiet feed alive. The interval is lowered here (http.ts, wsTiming).
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { WebSocket } from 'ws'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-ping-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-mkdirSync(process.env.HOME, { recursive: true })
-const fakeClaude = join(scratch, 'claude-bin')
-writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
-chmodSync(fakeClaude, 0o755)
-process.env.CLAUDE_BIN = fakeClaude
+const place = await throwaway('hn-ping-', { real: false, ports: true, made: ['home'] })
+standInClaude(place)
 
-const { api: API } = await usePorts()
-
-const { openListeners: startServers, wsTiming } = await import('../src/http.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { wsTiming } = await import('../src/http.ts')
+const { settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'ping-test-device-token-0123456789abcdef'
-addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
+const daemon = await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
+const API = daemon.api
 
 // The real interval, before this file lowers it.
 const DEFAULT_PING_MS = wsTiming.pingMs
 
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${API}/v1/health`)).ok) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
 
 /** A phone's socket, with every message it hears and when, from its open. */
 function phone(): Promise<{ ws: WebSocket; heard: { at: number; m: any }[]; openedAt: number; closed: () => boolean }> {

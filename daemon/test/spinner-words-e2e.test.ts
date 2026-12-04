@@ -6,20 +6,17 @@
 // Nothing reaches a model or the owner's own Claude Code. Skipped where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { locateClaude } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
-const scratch = scratchDir('hn-words-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-const own = join(scratch, 'own')
-const plain = join(scratch, 'plain')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'own/.claude', 'plain']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-words-', { clean: true, quiet: true, ports: true, make: ['own/.claude', 'plain'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const own = place.at('own')
+const plain = place.at('plain')
 
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
@@ -28,42 +25,29 @@ const fake = await startFake({
   script: (_sid, body) => (body.tools?.length && body.stream === true ? { blocks: [{ text: 'Done.' }], outputTokens: 900, waitMs: 8000 } : null),
 })
 const WORD = 'Hypernova-testing the words'
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
+useProvider(claudeDir, fake.url)
 // The fixture settings file: the project's own words only.
 writeFileSync(join(own, '.claude', 'settings.json'), JSON.stringify({ spinnerVerbs: { mode: 'replace', verbs: [WORD] } }))
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({
-  hasCompletedOnboarding: true,
-  projects: Object.fromEntries([own, plain].map((p) => [p, { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true }])),
-}))
+trustFolders(claudeDir, [own, plain])
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const link = await import('../src/spinner-link.ts')
-const learnedFile = join(process.env.HYPERNOVA_SUPPORT!, 'spinner-words.json')
+const learnedFile = join(place.support, 'spinner-words.json')
 const TOKEN = 'test-device-token-spinner-words-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 
-const until = waiter({ ms: 45_000, every: 100 })
-const call = phoneCalls(API, TOKEN)
+const until = (what: string, check: () => unknown, ms = 45_000) => waitFor(what, check, { ms, every: 100 })
+const call = daemon.call
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   for (const t of timers) clearInterval(t)
-  await closeServers?.()
-  if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: plain, timeout: 30_000 }, () => ok()))
-  for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  await daemon.close()
+  if (realClaude) await stopAgentDaemon(realClaude, plain)
+  endRecorded([join(place.support, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 /** The session as the phone's snapshot has it. */
@@ -89,7 +73,7 @@ async function start(cwd: string, prompt: string): Promise<string> {
 test('real Claude Code: the phone gets the word its spinner shows, the owner’s own from spinnerVerbs too', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 180_000 }, async () => {
   hooks.setupIntegration()
   settings.claudeAgents = false
-  closeServers = startServers()
+  await daemon.open()
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 
   // ── The project's spinnerVerbs ──

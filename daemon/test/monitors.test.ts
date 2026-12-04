@@ -2,19 +2,15 @@
 // "Background commands"). The lines are
 // the shapes Claude Code 2.1.317 wrote, in test/fixtures/background-shells; monitors-e2e.test.ts has the
 // real program. A Monitor must never leave a session Working for good.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hypernova-test-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-after(() => rmSync(scratch, { recursive: true, force: true }))
+const { dir: scratch } = await throwaway('hypernova-test-', { zdot: false, made: [] })
 
 const hub = await import('../src/hub.ts')
 const agents = await import('../src/agents.ts')

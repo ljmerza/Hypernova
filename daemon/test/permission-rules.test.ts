@@ -3,29 +3,20 @@
 // folder, Claude folder and project. Highest precedence first; missing, invalid and oversized
 // files said by name; lists and rules cut to size; only the permissions lists ever leave, never
 // `env`, `apiKeyHelper`, hooks or MCP servers (nor a parse error's quote of a broken file).
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
 import { join } from 'node:path'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-perm-rules-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
-
-const { api: API } = await usePorts()
+const place = await throwaway('hn-perm-rules-', { real: false, ports: true })
+const scratch = place.dir
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice, storeManaged: saveManaged } = await import('../src/store.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
+const { storeManaged: saveManaged } = await import('../src/store.ts')
 const rules = await import('../src/permission-rules.ts')
 const TOKEN = 'perm-rules-test-device-token-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })
+const daemon = await pairedDaemon({ token: TOKEN })
 
 const MANAGED = join(scratch, 'managed')
 rules.useManagedDir(MANAGED)
@@ -39,41 +30,9 @@ function project(name: string, sessionId: string): string {
   return cwd
 }
 const put = (path: string, v: unknown) => writeFileSync(path, typeof v === 'string' ? v : JSON.stringify(v))
-const userFile = join(process.env.CLAUDE_CONFIG_DIR, 'settings.json')
+const userFile = join(place.claude!, 'settings.json')
 
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 50; i++) {
-    try {
-      if ((await call('GET', '/api/health')).status === 200) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
-
-function call(method: string, path: string, token: string | null = TOKEN): Promise<{ status: number; json: any; text: string }> {
-  return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, protocol: '2', ...(token ? { authorization: `Bearer ${token}` } : {}) } }, (res) => {
-      let s = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (s += c))
-      res.on('end', () => {
-        let json: any = null
-        try {
-          json = JSON.parse(s)
-        } catch {}
-        resolve({ status: res.statusCode ?? 0, json, text: s })
-      })
-    })
-    req.on('error', reject)
-    req.end()
-  })
-}
+const call = (method: string, path: string, token: string | null = TOKEN) => daemon.callAs(token, method, path)
 
 test('highest precedence first: managed (its file, then drop-ins A to Z), local, project, user', async () => {
   mkdirSync(join(MANAGED, 'managed-settings.d'), { recursive: true })

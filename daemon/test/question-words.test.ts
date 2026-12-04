@@ -3,22 +3,15 @@
 // words, and the session's `inquiryWords` only while it waits on that and nothing else.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-question-words-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-for (const d of [process.env.HOME, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
+const { dir: scratch } = await throwaway('hn-question-words-', { zdot: false, made: ['home', 'claude'] })
 
 const { questionWords, QUESTION_MAX } = await import('../src/question-words.ts')
 const hub = await import('../src/hub.ts')
 after(() => {
   for (const a of hub.pendingPermits()) hub.settleChatPermits(a.chatRef)
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 /** The owner's own case, 2026-11-11, word for word but for the version. */

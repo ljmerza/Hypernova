@@ -1,13 +1,13 @@
 // The real Codex against a tiny real MCP server, through the phone's routes, in a throwaway CODEX_HOME. No model is
 // asked anything. Skipped where a current Codex isn't installed (CI).
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer as httpServer } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
 const nvm = join(homedir(), '.nvm/versions/node')
 const candidates = [process.env.HN_E2E_CODEX, ...(existsSync(nvm) ? readdirSync(nvm).map((v) => join(nvm, v, 'bin/codex')) : [])].filter((p): p is string => !!p && existsSync(p))
@@ -21,42 +21,15 @@ const realCodex = candidates.find((p) => {
 })
 const skip = realCodex ? false : 'a current Codex isn’t installed here'
 
-const scratch = scratchDir('hn-mcp-codex-e2e-')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.CODEX_HOME = join(scratch, 'codex')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_WSL = '0'
+const place = await throwaway('hn-mcp-codex-e2e-', { codex: 'codex', ports: true, made: ['home', 'codex', 'claude'], env: { HYPERNOVA_WSL: '0' } })
+const scratch = place.dir
 process.env.HYPERNOVA_CODEX = realCodex ?? join(scratch, 'none')
-const CODEX = process.env.CODEX_HOME
-mkdirSync(process.env.HOME, { recursive: true })
-mkdirSync(CODEX, { recursive: true })
-mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true })
+const CODEX = place.codex!
 
-const { api: API } = await usePorts()
-
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'mcp-codex-e2e-test-device-token-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
-
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
+const daemon = await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
 
 const SECRET = 'PLANTEDcodexSecret0123456789abcdefABCDEF'
 const SERVER = join(scratch, 'tiny.mjs')
@@ -76,8 +49,8 @@ createInterface({ input: process.stdin }).on('line', (l) => {
 `)
 const toml = () => readFileSync(join(CODEX, 'config.toml'), 'utf8')
 const call = async (method: string, path: string, body?: unknown) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', protocol: '2' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
-  const text = await r.text()
+  const r = await daemon.call(method, path, body)
+  const text = r.text
   assert.ok(!text.includes(SECRET), `a secret reached the phone from ${path}: ${text}`)
   return { status: r.status, body: JSON.parse(text) as any }
 }
