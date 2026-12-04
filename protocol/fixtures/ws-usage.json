@@ -6,6 +6,11 @@
       "percentUsed": 62,
       "refillTime": 1800000000000
     },
+    "pace": {
+      "shortWindow": null,
+      "weeklyWindow": null,
+      "isBusy": true
+    },
     "perLlm": [
       {
         "caption": "Sonnet",
@@ -20,11 +25,6 @@
       "beganTime": null
     },
     "comesFrom": "from_anthropic",
-    "seenTime": 1800000000000,
-    "pace": {
-      "shortWindow": null,
-      "weeklyWindow": null,
-      "isBusy": true
-    }
+    "seenTime": 1800000000000
   }
 }

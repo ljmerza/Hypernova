@@ -14,18 +14,6 @@
     "canSkipAsking": false,
     "madeTime": 1800000000000,
     "recentTime": 1800000000000,
-    "latestWords": null,
-    "busyWith": "Bash: gh run watch 123",
-    "openPermitRefs": [],
-    "pausedAway": false,
-    "contextUsedPercent": null,
-    "dollars": null,
-    "upcoming": [],
-    "waitingCount": 0,
-    "tty": null,
-    "dialog": null,
-    "busyWorkerCount": 0,
-    "heldUp": null,
     "roundLaunchTime": 1800000000000,
     "round": {
       "waitedMs": 0,
@@ -38,10 +26,22 @@
         "inFlight": 2
       }
     },
+    "latestWords": null,
+    "busyWith": "Bash: gh run watch 123",
+    "todo": null,
+    "openPermitRefs": [],
+    "pausedAway": false,
+    "contextUsedPercent": null,
+    "dollars": null,
+    "upcoming": [],
+    "waitingCount": 0,
+    "tty": null,
+    "dialog": null,
+    "busyWorkerCount": 0,
+    "heldUp": null,
     "closedBy": null,
     "canOpenFolder": true,
     "beyondWorkspaces": false,
-    "blockedCalls": 0,
-    "todo": null
+    "blockedCalls": 0
   }
 }

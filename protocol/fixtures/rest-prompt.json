@@ -13,8 +13,10 @@
     "canSkipAsking": false,
     "madeTime": 1800000000000,
     "recentTime": 1800000000000,
+    "roundLaunchTime": null,
     "latestWords": null,
     "busyWith": null,
+    "todo": null,
     "openPermitRefs": [],
     "pausedAway": false,
     "contextUsedPercent": null,
@@ -30,16 +32,14 @@
     "dialog": null,
     "busyWorkerCount": 0,
     "heldUp": null,
-    "roundLaunchTime": null,
-    "inquiry": null,
     "closedBy": null,
     "canOpenFolder": true,
     "beyondWorkspaces": false,
     "runsAsJob": "prm00001",
     "engineBusy": true,
     "blockedCalls": 0,
-    "upcomingEdit": true,
-    "todo": null
+    "inquiry": null,
+    "upcomingEdit": true
   },
   "addedToUpcoming": false
 }

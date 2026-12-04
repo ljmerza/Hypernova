@@ -39,6 +39,11 @@
       "percentUsed": 62,
       "refillTime": 1800000000000
     },
+    "pace": {
+      "shortWindow": null,
+      "weeklyWindow": null,
+      "isBusy": true
+    },
     "perLlm": [
       {
         "caption": "Sonnet",
@@ -53,12 +58,7 @@
       "beganTime": null
     },
     "comesFrom": "from_anthropic",
-    "seenTime": 1800000000000,
-    "pace": {
-      "shortWindow": null,
-      "weeklyWindow": null,
-      "isBusy": true
-    }
+    "seenTime": 1800000000000
   },
   "chats": [
     {
@@ -75,8 +75,20 @@
       "canSkipAsking": false,
       "madeTime": 1800000000000,
       "recentTime": 1800000000000,
+      "roundLaunchTime": 1800000000000,
+      "round": {
+        "waitedMs": 0,
+        "waitingSince": 1800000000000,
+        "units": null,
+        "currentTool": null
+      },
       "latestWords": "I will make the parser trim its input.",
       "busyWith": "Bash: npm test --prefix daemon",
+      "todo": {
+        "ongoing": "Running the tests",
+        "finishedCount": 1,
+        "count": 3
+      },
       "openPermitRefs": [
         "00000000-0000-4000-8000-000000000001"
       ],
@@ -96,18 +108,6 @@
       "dialog": null,
       "busyWorkerCount": 1,
       "heldUp": null,
-      "roundLaunchTime": 1800000000000,
-      "round": {
-        "waitedMs": 0,
-        "waitingSince": 1800000000000,
-        "units": null,
-        "currentTool": null
-      },
-      "todo": {
-        "ongoing": "Running the tests",
-        "finishedCount": 1,
-        "count": 3
-      },
       "closedBy": null,
       "canOpenFolder": true,
       "beyondWorkspaces": false,
@@ -127,8 +127,16 @@
       "canSkipAsking": false,
       "madeTime": 1800000000000,
       "recentTime": 1800000000000,
+      "roundLaunchTime": 1800000000000,
+      "round": {
+        "waitedMs": 0,
+        "waitingSince": 1800000000000,
+        "units": null,
+        "currentTool": null
+      },
       "latestWords": null,
       "busyWith": null,
+      "todo": null,
       "openPermitRefs": [],
       "pausedAway": false,
       "contextUsedPercent": null,
@@ -178,18 +186,10 @@
       },
       "busyWorkerCount": 0,
       "heldUp": null,
-      "roundLaunchTime": 1800000000000,
-      "round": {
-        "waitedMs": 0,
-        "waitingSince": 1800000000000,
-        "units": null,
-        "currentTool": null
-      },
       "closedBy": null,
       "canOpenFolder": true,
       "beyondWorkspaces": false,
-      "blockedCalls": 0,
-      "todo": null
+      "blockedCalls": 0
     },
     {
       "ref": "sess-dialog",
@@ -205,8 +205,16 @@
       "canSkipAsking": false,
       "madeTime": 1800000000000,
       "recentTime": 1800000000000,
+      "roundLaunchTime": 1800000000000,
+      "round": {
+        "waitedMs": 0,
+        "waitingSince": 1800000000000,
+        "units": null,
+        "currentTool": null
+      },
       "latestWords": null,
       "busyWith": null,
+      "todo": null,
       "openPermitRefs": [],
       "pausedAway": false,
       "contextUsedPercent": null,
@@ -256,18 +264,10 @@
       },
       "busyWorkerCount": 0,
       "heldUp": null,
-      "roundLaunchTime": 1800000000000,
-      "round": {
-        "waitedMs": 0,
-        "waitingSince": 1800000000000,
-        "units": null,
-        "currentTool": null
-      },
       "closedBy": null,
       "canOpenFolder": true,
       "beyondWorkspaces": false,
-      "blockedCalls": 0,
-      "todo": null
+      "blockedCalls": 0
     },
     {
       "ref": "sess-died",
@@ -283,8 +283,10 @@
       "canSkipAsking": false,
       "madeTime": 1800000000000,
       "recentTime": 1800000000000,
+      "roundLaunchTime": null,
       "latestWords": null,
       "busyWith": null,
+      "todo": null,
       "openPermitRefs": [],
       "pausedAway": false,
       "contextUsedPercent": null,
@@ -295,8 +297,6 @@
       "dialog": null,
       "busyWorkerCount": 0,
       "heldUp": null,
-      "roundLaunchTime": null,
-      "inquiry": null,
       "closedBy": null,
       "canOpenFolder": true,
       "beyondWorkspaces": false,
@@ -306,8 +306,8 @@
         "cause": "exit 1 — Error: the API refused the request"
       },
       "blockedCalls": 0,
-      "upcomingEdit": true,
-      "todo": null
+      "inquiry": null,
+      "upcomingEdit": true
     },
     {
       "ref": "sess-form",
@@ -323,8 +323,16 @@
       "canSkipAsking": false,
       "madeTime": 1800000000000,
       "recentTime": 1800000000000,
+      "roundLaunchTime": 1800000000000,
+      "round": {
+        "waitedMs": 0,
+        "waitingSince": 1800000000000,
+        "units": null,
+        "currentTool": null
+      },
       "latestWords": null,
       "busyWith": null,
+      "todo": null,
       "openPermitRefs": [],
       "pausedAway": false,
       "contextUsedPercent": null,
@@ -382,18 +390,10 @@
       },
       "busyWorkerCount": 0,
       "heldUp": null,
-      "roundLaunchTime": 1800000000000,
-      "round": {
-        "waitedMs": 0,
-        "waitingSince": 1800000000000,
-        "units": null,
-        "currentTool": null
-      },
       "closedBy": null,
       "canOpenFolder": true,
       "beyondWorkspaces": false,
-      "blockedCalls": 0,
-      "todo": null
+      "blockedCalls": 0
     },
     {
       "ref": "sess-held",
@@ -409,8 +409,16 @@
       "canSkipAsking": false,
       "madeTime": 1800000000000,
       "recentTime": 1800000000000,
+      "roundLaunchTime": 1800000000000,
+      "round": {
+        "waitedMs": 0,
+        "waitingSince": 1800000000000,
+        "units": null,
+        "currentTool": null
+      },
       "latestWords": null,
       "busyWith": "Which version?",
+      "todo": null,
       "openPermitRefs": [
         "00000000-0000-4000-8000-000000000002"
       ],
@@ -423,13 +431,6 @@
       "dialog": null,
       "busyWorkerCount": 0,
       "heldUp": null,
-      "roundLaunchTime": 1800000000000,
-      "round": {
-        "waitedMs": 0,
-        "waitingSince": 1800000000000,
-        "units": null,
-        "currentTool": null
-      },
       "closedBy": null,
       "canOpenFolder": true,
       "beyondWorkspaces": false,
@@ -441,8 +442,7 @@
           "moment": 1800000000000,
           "sendRef": "client-held-1"
         }
-      ],
-      "todo": null
+      ]
     },
     {
       "ref": "sess-job",
@@ -458,8 +458,16 @@
       "canSkipAsking": false,
       "madeTime": 1800000000000,
       "recentTime": 1800000000000,
+      "roundLaunchTime": 1800000000000,
+      "round": {
+        "waitedMs": 0,
+        "waitingSince": null,
+        "units": null,
+        "currentTool": null
+      },
       "latestWords": null,
       "busyWith": null,
+      "todo": null,
       "openPermitRefs": [],
       "pausedAway": false,
       "contextUsedPercent": null,
@@ -470,26 +478,18 @@
       "dialog": null,
       "busyWorkerCount": 0,
       "heldUp": null,
-      "roundLaunchTime": 1800000000000,
-      "round": {
-        "waitedMs": 0,
-        "waitingSince": null,
-        "units": null,
-        "currentTool": null
-      },
-      "inquiry": null,
-      "engineOutdated": {
-        "tally": "2.1.312",
-        "present": "2.1.314"
-      },
       "closedBy": null,
       "canOpenFolder": true,
       "beyondWorkspaces": false,
       "runsAsJob": "old00001",
       "engineBusy": true,
+      "engineOutdated": {
+        "tally": "2.1.312",
+        "present": "2.1.314"
+      },
       "blockedCalls": 0,
-      "upcomingEdit": true,
-      "todo": null
+      "inquiry": null,
+      "upcomingEdit": true
     },
     {
       "ref": "sess-limit",
@@ -505,8 +505,10 @@
       "canSkipAsking": false,
       "madeTime": 1800000000000,
       "recentTime": 1800000000000,
+      "roundLaunchTime": null,
       "latestWords": null,
       "busyWith": null,
+      "todo": null,
       "openPermitRefs": [],
       "pausedAway": false,
       "contextUsedPercent": null,
@@ -523,12 +525,10 @@
         "wakeTime": null,
         "pickUp": null
       },
-      "roundLaunchTime": null,
       "closedBy": null,
       "canOpenFolder": true,
       "beyondWorkspaces": false,
-      "blockedCalls": 0,
-      "todo": null
+      "blockedCalls": 0
     },
     {
       "ref": "sess-plan",
@@ -544,8 +544,16 @@
       "canSkipAsking": false,
       "madeTime": 1800000000000,
       "recentTime": 1800000000000,
+      "roundLaunchTime": 1800000000000,
+      "round": {
+        "waitedMs": 0,
+        "waitingSince": 1800000000000,
+        "units": null,
+        "currentTool": null
+      },
       "latestWords": null,
       "busyWith": "Plan: split the parser",
+      "todo": null,
       "openPermitRefs": [
         "00000000-0000-4000-8000-000000000004"
       ],
@@ -558,18 +566,10 @@
       "dialog": null,
       "busyWorkerCount": 0,
       "heldUp": null,
-      "roundLaunchTime": 1800000000000,
-      "round": {
-        "waitedMs": 0,
-        "waitingSince": 1800000000000,
-        "units": null,
-        "currentTool": null
-      },
       "closedBy": null,
       "canOpenFolder": true,
       "beyondWorkspaces": false,
-      "blockedCalls": 0,
-      "todo": null
+      "blockedCalls": 0
     },
     {
       "ref": "sess-reply",
@@ -585,9 +585,18 @@
       "canSkipAsking": false,
       "madeTime": 1800000000000,
       "recentTime": 1800000000000,
+      "roundLaunchTime": 1800000000000,
+      "round": {
+        "waitedMs": 0,
+        "waitingSince": 1800000000000,
+        "units": null,
+        "currentTool": null
+      },
       "latestWords": null,
       "busyWith": "install it now or hold it?",
+      "todo": null,
       "openPermitRefs": [],
+      "inquiryWords": "Do you want it installed now, or held for the next batch?",
       "pausedAway": false,
       "contextUsedPercent": null,
       "dollars": null,
@@ -597,20 +606,11 @@
       "dialog": null,
       "busyWorkerCount": 0,
       "heldUp": null,
-      "inquiry": "install it now or hold it?",
-      "roundLaunchTime": 1800000000000,
-      "round": {
-        "waitedMs": 0,
-        "waitingSince": 1800000000000,
-        "units": null,
-        "currentTool": null
-      },
       "closedBy": null,
       "canOpenFolder": true,
       "beyondWorkspaces": false,
       "blockedCalls": 0,
-      "todo": null,
-      "inquiryWords": "Do you want it installed now, or held for the next batch?"
+      "inquiry": "install it now or hold it?"
     },
     {
       "ref": "sess-review",
@@ -654,7 +654,11 @@
   "supersededBy": {},
   "permits": [
     {
+      "ref": "00000000-0000-4000-8000-000000000001",
       "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
+      "madeTime": 1800000000000,
+      "lapseTime": 1800000000000,
+      "autoDeny": false,
       "category": "call",
       "function": "Bash",
       "gist": "Bash: npm test --prefix daemon",
@@ -674,24 +678,28 @@
         "policy": "Bash(npm test *)",
         "comesFrom": "this_app"
       },
+      "canForChat": false,
       "inquiries": null,
       "proposal": null,
       "workerRef": null,
-      "workerCaption": null,
-      "canForChat": false,
-      "ref": "00000000-0000-4000-8000-000000000001",
-      "madeTime": 1800000000000,
-      "lapseTime": 1800000000000,
-      "autoDeny": false
+      "workerCaption": null
     },
     {
+      "ref": "00000000-0000-4000-8000-000000000002",
       "chatRef": "sess-held",
+      "madeTime": 1800000000000,
+      "lapseTime": 1800000000000,
+      "autoDeny": true,
       "category": "inquiry",
       "function": "AskUserQuestion",
       "gist": "Which version?",
       "toolArgs": {},
       "cause": null,
       "canRemember": false,
+      "alwaysRules": [],
+      "alwaysScope": null,
+      "because": null,
+      "canForChat": false,
       "inquiries": [
         {
           "inquiry": "Which version comes first?",
@@ -711,36 +719,28 @@
       ],
       "proposal": null,
       "workerRef": null,
-      "workerCaption": null,
-      "alwaysRules": [],
-      "alwaysScope": null,
-      "because": null,
-      "canForChat": false,
-      "ref": "00000000-0000-4000-8000-000000000002",
-      "madeTime": 1800000000000,
-      "lapseTime": 1800000000000,
-      "autoDeny": true
+      "workerCaption": null
     },
     {
+      "ref": "00000000-0000-4000-8000-000000000004",
       "chatRef": "sess-plan",
+      "madeTime": 1800000000000,
+      "lapseTime": null,
+      "autoDeny": false,
       "category": "proposal",
       "function": "ExitPlanMode",
       "gist": "Plan: split the parser",
       "toolArgs": {},
       "cause": null,
       "canRemember": false,
-      "inquiries": null,
-      "proposal": "1. Split the lexer out\n2. Trim the input",
-      "workerRef": null,
-      "workerCaption": null,
       "alwaysRules": [],
       "alwaysScope": null,
       "because": null,
       "canForChat": false,
-      "ref": "00000000-0000-4000-8000-000000000004",
-      "madeTime": 1800000000000,
-      "lapseTime": null,
-      "autoDeny": false
+      "inquiries": null,
+      "proposal": "1. Split the lexer out\n2. Trim the input",
+      "workerRef": null,
+      "workerCaption": null
     }
   ],
   "workspaces": [

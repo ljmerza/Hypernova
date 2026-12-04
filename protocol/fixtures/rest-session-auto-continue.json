@@ -13,8 +13,10 @@
     "canSkipAsking": true,
     "madeTime": 1800000000000,
     "recentTime": 1800000000000,
+    "roundLaunchTime": null,
     "latestWords": null,
     "busyWith": null,
+    "todo": null,
     "openPermitRefs": [],
     "pausedAway": false,
     "contextUsedPercent": null,
@@ -38,12 +40,10 @@
         "because": "called_off"
       }
     },
-    "roundLaunchTime": null,
     "closedBy": null,
     "canOpenFolder": true,
     "beyondWorkspaces": false,
     "blockedCalls": 0,
-    "upcomingEdit": true,
-    "todo": null
+    "upcomingEdit": true
   }
 }

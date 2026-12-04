@@ -1,7 +1,11 @@
 {
   "topic": "permit.opened",
   "permit": {
+    "ref": "00000000-0000-4000-8000-000000000001",
     "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
+    "madeTime": 1800000000000,
+    "lapseTime": 1800000000000,
+    "autoDeny": false,
     "category": "call",
     "function": "Bash",
     "gist": "Bash: npm test --prefix daemon",
@@ -21,14 +25,10 @@
       "policy": "Bash(npm test *)",
       "comesFrom": "this_app"
     },
+    "canForChat": false,
     "inquiries": null,
     "proposal": null,
     "workerRef": null,
-    "workerCaption": null,
-    "canForChat": false,
-    "ref": "00000000-0000-4000-8000-000000000001",
-    "madeTime": 1800000000000,
-    "lapseTime": 1800000000000,
-    "autoDeny": false
+    "workerCaption": null
   }
 }

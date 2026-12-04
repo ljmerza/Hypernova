@@ -13,8 +13,16 @@
     "canSkipAsking": false,
     "madeTime": 1800000000000,
     "recentTime": 1800000000000,
+    "roundLaunchTime": 1800000000000,
+    "round": {
+      "waitedMs": 0,
+      "waitingSince": null,
+      "units": null,
+      "currentTool": null
+    },
     "latestWords": null,
     "busyWith": "Thinking",
+    "todo": null,
     "openPermitRefs": [],
     "pausedAway": false,
     "contextUsedPercent": null,
@@ -32,19 +40,11 @@
     "dialog": null,
     "busyWorkerCount": 0,
     "heldUp": null,
-    "engine": "codex",
-    "roundLaunchTime": 1800000000000,
-    "round": {
-      "waitedMs": 0,
-      "waitingSince": null,
-      "units": null,
-      "currentTool": null
-    },
     "closedBy": null,
     "canOpenFolder": true,
     "beyondWorkspaces": false,
+    "engine": "codex",
     "blockedCalls": 0,
-    "upcomingEdit": true,
-    "todo": null
+    "upcomingEdit": true
   }
 }

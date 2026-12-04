@@ -13,8 +13,16 @@
     "canSkipAsking": false,
     "madeTime": 1800000000000,
     "recentTime": 1800000000000,
+    "roundLaunchTime": 1800000000000,
+    "round": {
+      "waitedMs": 0,
+      "waitingSince": 1800000000000,
+      "units": null,
+      "currentTool": null
+    },
     "latestWords": null,
     "busyWith": "Which version?",
+    "todo": null,
     "openPermitRefs": [
       "00000000-0000-4000-8000-000000000001"
     ],
@@ -27,13 +35,6 @@
     "dialog": null,
     "busyWorkerCount": 0,
     "heldUp": null,
-    "roundLaunchTime": 1800000000000,
-    "round": {
-      "waitedMs": 0,
-      "waitingSince": 1800000000000,
-      "units": null,
-      "currentTool": null
-    },
     "closedBy": null,
     "canOpenFolder": true,
     "beyondWorkspaces": false,
@@ -51,8 +52,7 @@
         "moment": 1800000000000,
         "sendRef": "client-held-2"
       }
-    ],
-    "todo": null
+    ]
   },
   "addedToUpcoming": true,
   "wasParked": true,
