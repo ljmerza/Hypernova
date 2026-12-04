@@ -2,60 +2,22 @@
 // anyway, each answers 501 `unavailable` naming its feature, with the snapshot's sentence, rather
 // than failing: a terminal window on the server's screen (POST …/open, signing in "on the Mac"). On
 // a Mac these open windows, so the file runs on Linux only.
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
 const LINUX = process.platform === 'linux'
-const scratch = scratchDir('hn-maconly-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
 // Plain Linux, not WSL (whose sentences differ: platform/platform.test.ts).
-process.env.HYPERNOVA_WSL = '0'
-mkdirSync(process.env.HOME, { recursive: true })
-const fakeClaude = join(scratch, 'claude-bin')
-writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
-chmodSync(fakeClaude, 0o755)
-process.env.CLAUDE_BIN = fakeClaude
+const place = await throwaway('hn-maconly-', { real: false, ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home'] })
+const scratch = place.dir
+standInClaude(place)
 
-const { api: API } = await usePorts()
-
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const hub = await import('../src/hub.ts')
 const { MISSING_HERE: UNAVAILABLE } = await import('../src/platform.ts')
 settings.lanAccess = false
 const TOKEN = 'maconly-test-device-token-0123456789abcdef'
-addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
-
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
-
-async function call(method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, {
-    method,
-    headers: { authorization: `Bearer ${TOKEN}`, protocol: '2', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  return { status: r.status, json: await r.json() }
-}
+const { call } = await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
 
 const skip = !LINUX && 'a Mac has these features'
 

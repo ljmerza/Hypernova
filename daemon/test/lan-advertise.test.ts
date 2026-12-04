@@ -1,40 +1,24 @@
 // HYPERNOVA_ADVERTISE (lan.ts parseAdvertise; docs/LINUX.md, "The box"): a container's listener published on a port of
 // its host. The phone is told the owner's address and port, in the snapshot, the pairing link and the pairing page,
 // never the container's own; the listener itself stays on its own port. A bad value is ignored.
-import { test, before, after } from 'node:test'
+import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { join } from 'node:path'
-import { addPhone, unusedPort, scratchDir } from './helpers/e2e.ts'
+import { unusedPort } from './helpers/e2e.ts'
+import { pairedDaemon, standInClaude, throwaway, until } from './helpers/kit.ts'
 
-const scratch = scratchDir('hypernova-advertise-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_WSL = '0'
-mkdirSync(process.env.HOME, { recursive: true })
-const fakeClaude = join(scratch, 'claude-bin')
-writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
-chmodSync(fakeClaude, 0o755)
-process.env.CLAUDE_BIN = fakeClaude
-
-const API = await unusedPort()
 const LAN = await unusedPort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await unusedPort())
-process.env.HYPERNOVA_LAN_PORT = String(LAN)
-process.env.HYPERNOVA_ADVERTISE = '192.168.1.76:47333'
+const place = await throwaway('hypernova-advertise-', { real: false, ports: LAN, env: { HYPERNOVA_WSL: '0', HYPERNOVA_ADVERTISE: '192.168.1.76:47333' }, made: ['home'] })
+standInClaude(place)
+const API = place.api!
 
 const { parseAdvertise, localnetInfo: lanInfo } = await import('../src/lan.ts')
-const { openListeners: startServers, startEnrolment: startPairing } = await import('../src/http.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { startEnrolment: startPairing } = await import('../src/http.ts')
+const { settings } = await import('../src/store.ts')
 settings.lanAccess = true
 const TOKEN = 'advertise-test-token-0123456789abcdef'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })
+const daemon = await pairedDaemon({ token: TOKEN, start: 'later' })
 
 function get(port: number, path: string, tls: boolean, headers: Record<string, string> = {}): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
@@ -49,15 +33,10 @@ function get(port: number, path: string, tls: boolean, headers: Record<string, s
   })
 }
 
-let close: () => Promise<void>
 before(async () => {
-  close = startServers()
-  for (let i = 0; i < 200 && !lanInfo(); i++) await new Promise((r) => setTimeout(r, 30))
+  await daemon.open()
+  await until('the local-network listener', () => lanInfo(), { ms: 6000, every: 30 }).catch(() => {})
   assert.ok(lanInfo(), 'the listener started')
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 test('parseAdvertise takes a private address with an optional port, and ignores anything else', () => {

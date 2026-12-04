@@ -1,31 +1,24 @@
 // The legacy door through the real listeners (legacy-door.ts, http/server.ts): every old route an app of
 // protocol 1 knows is answered as the door says, and nothing of the new protocol leaks to it.
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-door-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_NO_DEV_APK = '1'
-mkdirSync(process.env.HOME, { recursive: true })
-process.env.CLAUDE_BIN = join(scratch, 'no-claude')
-const apkDir = join(process.env.HYPERNOVA_SUPPORT, 'android')
-mkdirSync(apkDir, { recursive: true })
+const place = await throwaway('hn-door-', { real: false, ports: true, env: { HYPERNOVA_NO_DEV_APK: '1' }, made: ['home', 'support/android'] })
+process.env.CLAUDE_BIN = place.at('no-claude')
+const apkDir = place.at('support', 'android')
 writeFileSync(join(apkDir, 'hypernova.apk'), 'not really an apk')
 writeFileSync(join(apkDir, 'hypernova.json'), JSON.stringify({ versionCode: 4300, versionName: '0.43.0' }))
 
-const { api: API, local: LOCAL } = await usePorts()
+const API = place.api!
+const LOCAL = place.local!
 const store = await import('../src/store.ts')
-const { openListeners: startServers, wsTiming } = await import('../src/http.ts')
+const { wsTiming } = await import('../src/http.ts')
 const TOKEN = 'door-test-device-token-0123456789abcdef'
-addPhone(store.storePhone, TOKEN, { name: 'Old phone', model: 'Pixel' })
+await pairedDaemon({ token: TOKEN, phone: { name: 'Old phone', model: 'Pixel' } })
 
 type Got = { status: number; text: string; json: any }
 function call(port: number, method: string, path: string, token: string | null = TOKEN, body?: unknown): Promise<Got> {
@@ -49,20 +42,6 @@ function call(port: number, method: string, path: string, token: string | null =
   })
 }
 
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await call(API, 'GET', '/v1/health', null)).status === 200) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
 
 /** Every old route of the apps (the wire plan's route rows, path parameters as x), and one that never was. */
 const OLD_ROUTES: [string, string][] = [

@@ -5,10 +5,11 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import pty from 'node-pty'
+import { sleep } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
 const OLD_COMMIT = '737a32b5'
 const repo = join(import.meta.dirname, '..', '..')
@@ -18,18 +19,11 @@ try {
   hasOld = true
 } catch {}
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-upgrade-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-mkdirSync(process.env.HOME, { recursive: true })
-mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true })
+const { dir: scratch } = await throwaway('hn-upgrade-', { real: false, zdot: false })
 
 const { TERMS } = await import('../src/term-link.ts')
 const { endTty: endTerm, bridgePhone: relayPhone, changeTtyMode: switchTermMode, ttyAlive: termAlive, ttyScreen: termScreen, enterText: typeInto, awaitTty: waitForTerm, ensureTty: ensureTerm } = await import('../src/terms.ts')
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const pids: number[] = []
 after(() => {
   for (const pid of pids) {
@@ -37,7 +31,6 @@ after(() => {
       process.kill(pid, 'SIGKILL')
     } catch {}
   }
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 // Stands in for claude: a box between rules, a mode line under it, what was sent above it.

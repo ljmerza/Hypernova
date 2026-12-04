@@ -3,19 +3,15 @@
 // panel lays itself out, read from its code (the question two columns in, the answer four, the
 // footer's hints), not photographed from a running Claude Code: replace them with real captures
 // when there are some (docs/PROTOCOL.md, "Side questions", says what a live look must confirm).
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-aside-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
+await throwaway('hn-aside-', { real: false, zdot: false, made: [] })
 const { menuWords, panelOf, readAside, reflow, askAside, ASIDE_MAX } = await import('../src/aside.ts')
 const { dialogOf: menuOf } = await import('../src/term-link.ts')
-after(() => rmSync(scratch, { recursive: true, force: true }))
 
 /** A 34-row screen: the conversation above, then [panel] at the bottom. */
 const screen = (panel: string[]) => {

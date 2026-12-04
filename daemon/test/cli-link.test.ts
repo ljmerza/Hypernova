@@ -2,28 +2,22 @@
 // src/cli/core (written from a description in the sealed sandbox; its own tests are test/cli/). Each run gets a
 // throwaway HOME, its own state and log folders, ports nothing answers on, and stand-ins for systemctl, loginctl and
 // claude first on PATH, so nothing here can reach this machine's own service, Claude Code or shell files.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { commandFileText } from '../src/cli/core/index.ts'
+import { unusedPort } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
 const DAEMON = join(import.meta.dirname, '..')
 const ENTRY = join(DAEMON, 'src', 'cli', 'hypernova.ts')
 const VERSION = JSON.parse(readFileSync(join(DAEMON, 'package.json'), 'utf8')).version as string
-const scratch = mkdtempSync(join(tmpdir(), 'hn-cli-link-'))
-after(() => rmSync(scratch, { recursive: true, force: true }))
+const { dir: scratch } = await throwaway('hn-cli-link-', { real: false, claude: false, zdot: false, made: [] })
 
-const deadPort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer().listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
+/** A loopback port nothing answers on. */
+const deadPort = unusedPort
 
 let n = 0
 /** A throwaway home with stand-in programs, and the environment to run the command in. */

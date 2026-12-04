@@ -8,30 +8,25 @@ import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
 import { join } from 'node:path'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-agents-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-// A machine that's been up for a day, whatever this one's real uptime: a real pid with a start time a minute old is only
-// looked at by the code under test if the machine booted before that, and reboot.ts skips it otherwise.
-process.env.HYPERNOVA_BOOTED_AT = String(Date.now() - 24 * 3600_000)
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.FAKE_AGENTS_DIR = join(scratch, 'fake')
-for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.FAKE_AGENTS_DIR]) mkdirSync(d, { recursive: true })
-const registry = join(process.env.CLAUDE_CONFIG_DIR, 'sessions')
-mkdirSync(registry, { recursive: true })
+const place = await throwaway('hn-agents-', {
+  real: false,
+  ports: true,
+  make: ['fake', 'claude/sessions', 'bin'],
+  // A machine that's been up for a day, whatever this one's real uptime: a real pid with a start time a minute old is only
+  // looked at by the code under test if the machine booted before that, and reboot.ts skips it otherwise.
+  env: { HYPERNOVA_BOOTED_AT: String(Date.now() - 24 * 3600_000) },
+})
+const scratch = place.dir
+process.env.FAKE_AGENTS_DIR = place.at('fake')
+const registry = place.at('claude', 'sessions')
 // Laid out as Claude Code's own install is: a file named for its version, `claude` a link to it.
-mkdirSync(join(scratch, 'versions'))
-mkdirSync(join(scratch, 'bin'))
-const fake = join(scratch, 'versions', '2.1.314')
-writeFileSync(
-  fake,
-  `#!/bin/sh
+const fake = standInClaude(place, {
+  name: 'versions/2.1.314',
+  bin: false,
+  script: `#!/bin/sh
 S="$FAKE_AGENTS_DIR"
 case "$1" in
   --bg)
@@ -124,55 +119,32 @@ case "$1" in
   *) exec sleep 30 ;;
 esac
 `,
-)
-chmodSync(fake, 0o755)
+})
 const claudeLink = join(scratch, 'bin', 'claude')
 symlinkSync(fake, claudeLink)
 process.env.CLAUDE_BIN = claudeLink
-// The phone API, for the routes (POST /api/chats/<id>/ask-mode).
-const { api: API } = await usePorts()
+// The phone API, for the routes (POST /api/chats/<id>/ask-mode): ports chosen above.
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 const { pickInDialog: answerMenu, attachAgentsTerm, attachDrifted, attachWaitingJobs, createAgentsSession, createSharedChat: createSharedSession, endTtyAndWait: endTermAndWait, scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { setDeleted } = await import('../src/deleted.ts')
 const { setReplaced } = await import('../src/rewound.ts')
 const { agentJobCommand, parseAgentList, ranAsJob } = await import('../src/claude-agents.ts')
-const { heldReady, promptChat: promptSession, openListeners: startServers } = await import('../src/http.ts')
+const { heldReady, promptChat: promptSession } = await import('../src/http.ts')
 const { askAside } = await import('../src/aside.ts')
 const { heldOf } = await import('../src/held.ts')
 const TOKEN = 'test-device-token-agents-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
-const closeServers = startServers()
+const daemon = await pairedDaemon({ token: TOKEN, phone: { name: 'Phone', model: 'P' }, start: 'now' })
 
-function post(path: string, body: object): Promise<{ status: number; json: any }> {
-  return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port: API, method: 'POST', path, headers: { host: `127.0.0.1:${API}`, protocol: '2', authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' } }, (res) => {
-      let data = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (data += c))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, json: data ? JSON.parse(data) : null }))
-    })
-    req.on('error', reject)
-    req.end(JSON.stringify(body))
-  })
-}
+const post = (path: string, body: object) => daemon.call('POST', path, body)
 
 const procs: ChildProcess[] = []
 after(async () => {
-  await closeServers()
+  await daemon.close()
   for (const p of procs) p.kill('SIGKILL')
   // The holders the tests started, and the jobs the stand-in's --bg left running.
-  const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
-  for (const dir of [terms, registry]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
-  rmSync(scratch, { recursive: true, force: true })
+  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), registry])
 })
 
 /** A `claude agents` job for session [id], registered as Claude Code registers a background one. */
@@ -798,16 +770,7 @@ test('the mode route never presses Shift+Tab in a claude attach holder that drif
 })
 
 function get(path: string): Promise<{ status: number; json: any }> {
-  return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port: API, method: 'GET', path, headers: { host: `127.0.0.1:${API}`, protocol: '2', authorization: `Bearer ${TOKEN}` } }, (res) => {
-      let data = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (data += c))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, json: data ? JSON.parse(data) : null }))
-    })
-    req.on('error', reject)
-    req.end()
-  })
+  return daemon.call('GET', path)
 }
 /** The keys the /btw stand-in got on job [jobId] ('' when none). */
 const btwKeys = (jobId: string): string => {
@@ -1277,16 +1240,7 @@ function jobEnded(job: string, state: string, detail: string): void {
   writeFileSync(join(dir, 'state.json'), JSON.stringify({ state, detail, tempo: 'idle', updatedAt: new Date().toISOString() }))
 }
 function del(path: string): Promise<{ status: number; json: any }> {
-  return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port: API, method: 'DELETE', path, headers: { host: `127.0.0.1:${API}`, protocol: '2', authorization: `Bearer ${TOKEN}` } }, (res) => {
-      let data = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (data += c))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, json: data ? JSON.parse(data) : null }))
-    })
-    req.on('error', reject)
-    req.end()
-  })
+  return daemon.call('DELETE', path)
 }
 /** The `{topic:"job.died"}` messages every phone hears from now on. */
 function deathFeed(): any[] {

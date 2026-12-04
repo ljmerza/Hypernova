@@ -1,16 +1,11 @@
 // A `claude agents` job that died (job-deaths.ts, IDEAS NT4): which list reads say so, once.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-deaths-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
+const { dir: scratch } = await throwaway('hn-deaths-', { real: false, zdot: false, made: [] })
 const { DeathWatch, OWNER_MS, RESPAWN_HOLD_MS, deathReason } = await import('../src/job-deaths.ts')
-after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const seen = (state: string, o: { reason?: string | null; respawning?: boolean; job?: string } = {}) => ({
   job: o.job ?? 'j1',

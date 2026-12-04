@@ -2,30 +2,18 @@
 // kept as untrusted text in <support>/client-logs/<device>/ under the server's own name (folders 0700,
 // files 0600), only for a paired device, plain text only, 6 MB at most, a rate limit, the newest few per
 // device, and 30 days. One way: nothing reads them back. `hypernova client-logs` finds them.
-import { test, before, after, beforeEach } from 'node:test'
+import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { basename, dirname, join } from 'node:path'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-client-logs-', false)
-const SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_SUPPORT = SUPPORT
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-mkdirSync(process.env.HOME, { recursive: true })
-const fakeClaude = join(scratch, 'claude-bin')
-writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
-chmodSync(fakeClaude, 0o755)
-process.env.CLAUDE_BIN = fakeClaude
+const place = await throwaway('hn-client-logs-', { real: false, ports: true, made: ['home'] })
+const SUPPORT = place.support
+standInClaude(place)
+const API = place.api!
 
-const { api: API } = await usePorts()
-
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
 const { CLIENT_LOGS_DIR, KEEP_PER_DEVICE, MAX_CLIENT_LOG, RATE_MAX, reapClientLogs, resetClientLogSlots } = await import('../src/client-logs.ts')
 const { clientLogLines, listClientLogs } = await import('../src/cli/client-logs.ts')
 const { cmdClientLogs, parseCommandLine } = await import('../src/cli/core/index.ts')
@@ -33,17 +21,8 @@ const { cliHost } = await import('../src/cli/host.ts')
 const clientLogs = (m: any, flags: Record<string, string | boolean>) => cmdClientLogs(m, cliHost, flags, [])
 const TOKEN = 'client-logs-test-device-token-0123456789'
 const OTHER = 'client-logs-test-other-token-9876543210'
-addPhone(addDevice, TOKEN, { id: 'phone1', name: 'Pixel‮', model: 'Pixel 9' })
-addPhone(addDevice, OTHER, { id: 'phone2', name: 'Other', model: 'Other' })
-
-let close: () => Promise<void>
-before(() => {
-  close = startServers()
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
+const daemon = await pairedDaemon({ token: TOKEN, phone: { id: 'phone1', name: 'Pixel‮', model: 'Pixel 9' } })
+await daemon.pair(OTHER, { id: 'phone2', name: 'Other', model: 'Other' })
 beforeEach(() => {
   resetClientLogSlots()
   rmSync(CLIENT_LOGS_DIR, { recursive: true, force: true })

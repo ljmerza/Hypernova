@@ -8,11 +8,12 @@
 // Every key it got lands in $FAKE_AGENTS_DIR/btw-keys-<job>.
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { onKeys, quitOnHangup, rule as line } from '../helpers/tty-standin.ts'
 
 const job = process.argv[2] ?? 'btw'
 const keys = join(process.env.FAKE_AGENTS_DIR ?? '.', `btw-keys-${job}`)
 const title = job.startsWith('btwdrft') ? 'Some other session' : 'Mine'
-const rule = '─'.repeat(98)
+const rule = line(98)
 const draw = (lines) => process.stdout.write(`\x1b[2J\x1b[H\x1b]0;${title}\x07` + lines.join('\r\n'))
 const top = ['╭─── Claude Code ───╮', '╰───────────────────╯', '', '> Refactor the parser', '', '● Reading src/parser.ts…', '']
 const box = (text) => draw([...top, '✻ Refactoring… (12s · esc to interrupt)', rule, `❯ ${text}`, rule, '  ⏵⏵ auto mode on (shift+tab to cycle)'])
@@ -31,8 +32,7 @@ if (mode === 'menu') {
   draw([...top, rule, ' Bash command', '', '   npm run build', '   Build the release bundle', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. Yes, and don’t ask again for npm run build commands in /work/app', '   3. No', '', ' Esc to cancel · Tab to amend'])
 } else box('')
 process.stdout.write('\x1b[?2004h') // bracketed paste, as Claude Code asks for
-process.stdin.setRawMode?.(true)
-process.stdin.on('data', (d) => {
+onKeys((d) => {
   const s = d.toString('utf8')
   appendFileSync(keys, s)
   if (mode === 'menu') return
@@ -59,5 +59,4 @@ process.stdin.on('data', (d) => {
   typed += s.replace(/\x1b\[20[01]~/g, '')
   box(typed)
 })
-process.on('SIGHUP', () => process.exit(0))
-process.on('SIGTERM', () => process.exit(0))
+quitOnHangup()

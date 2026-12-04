@@ -2,18 +2,13 @@
 // on the owner goes in once the session is ready, oldest first; one the box doesn't take stays
 // first in line; one Enter didn't send is "returned"; a session that ended drops them after a
 // grace, naming them so the phone takes their text back; and the line survives a restart.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-held-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.HOME = join(scratch, 'home')
-mkdirSync(process.env.HOME, { recursive: true })
-after(() => rmSync(scratch, { recursive: true, force: true }))
+await throwaway('hn-held-', { real: false, claude: false, zdot: false, made: ['home'] })
 
 const held = await import('../src/held.ts')
 const { ENCLOSURE_DIR: ATTACH_DIR } = await import('../src/attachments.ts')

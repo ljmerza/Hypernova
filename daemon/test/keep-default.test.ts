@@ -4,17 +4,11 @@
 // change made in between. The rules first, on a stand-in file; then the real writer on scratch files.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-keep-default-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true })
-test.after(() => rmSync(scratch, { recursive: true, force: true }))
+const { dir: scratch } = await throwaway('hn-keep-default-', { real: false, zdot: false, made: ['claude'] })
 
 const { verdict, pickOf, mayHaveSaved, makeKeeper, fileDeps } = await import('../src/keep-default.ts')
 type Stored = string | null

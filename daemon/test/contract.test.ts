@@ -13,7 +13,8 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdir
 import { createServer as httpServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
 import { fakeCodexExe } from './fake-codex/server.ts'
-import { addPhone, callDaemon, scratchDir, usePorts } from './helpers/e2e.ts'
+import { addPhone, callDaemon } from './helpers/e2e.ts'
+import { endRecorded, standInClaude, throwaway } from './helpers/kit.ts'
 
 // A zone where it's mid-day, for the whole file: the phone's counts below and the transcripts must all
 // land on one day, whatever the hour this runs (the daemon reads the zone as it counts).
@@ -24,7 +25,13 @@ const UPDATE = process.env.UPDATE_FIXTURES === '1'
 
 // Its real path: a Mac's temp folder is under a link (/var is /private/var), and the daemon, like Claude
 // Code, works in a project's real path, so it wouldn't say the folder these tests named.
-const scratch = scratchDir('hn-contract-')
+const place = await throwaway('hn-contract-', {
+  codex: 'codex-home',
+  ports: true,
+  made: ['home', 'zdot', 'fake', 'fake-auth', 'home/Projects', 'claude/sessions', 'bin'],
+  env: { HYPERNOVA_NO_DEV_APK: '1', HYPERNOVA_WSL: '0' },
+})
+const scratch = place.dir
 /**
  * The fixtures are a Linux server's, which is what the phone's parsers are checked against. On a Mac this
  * file still compares everything; the few things a Mac says differently on purpose are checked and then
@@ -35,21 +42,11 @@ const MAC = process.platform === 'darwin'
 const linuxSays = MAC ? JSON.parse(readFileSync(join(FIXTURES, 'snapshot.json'), 'utf8')).computer : null
 /** The daemon's messages call this computer "the Mac" there and "the server" on Linux (platform.ts, machineWord). */
 const asServer = <T>(v: T): T => (MAC ? (JSON.parse(JSON.stringify(v).replaceAll('the Mac', 'the server')) as T) : v)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.CODEX_HOME = join(scratch, 'codex-home')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.FAKE_AGENTS_DIR = join(scratch, 'fake')
+process.env.FAKE_AGENTS_DIR = place.at('fake')
 // `claude auth …` goes to the account tests' stand-in (fixtures/fake-claude.sh), signed out until a sign-in here finishes.
-process.env.FAKE_CLAUDE_STATE = join(scratch, 'fake-auth')
-process.env.HYPERNOVA_NO_DEV_APK = '1'
-process.env.HYPERNOVA_WSL = '0'
-const HOME = process.env.HOME
-for (const d of [HOME, process.env.ZDOTDIR, process.env.FAKE_AGENTS_DIR, process.env.FAKE_CLAUDE_STATE, join(HOME, 'Projects')]) mkdirSync(d, { recursive: true })
-const registry = join(process.env.CLAUDE_CONFIG_DIR, 'sessions')
-mkdirSync(registry, { recursive: true })
+process.env.FAKE_CLAUDE_STATE = place.at('fake-auth')
+const HOME = place.home
+const registry = place.at('claude', 'sessions')
 // Codex installed (a stand-in that only says its version) and off: the snapshot's `codex`.
 process.env.HYPERNOVA_CODEX = fakeCodexExe(join(scratch, 'codex'), '0.163.0')
 
@@ -57,12 +54,10 @@ process.env.HYPERNOVA_CODEX = fakeCodexExe(join(scratch, 'codex'), '0.163.0')
 // stand-in from claude-agents.test.ts cut down to what these routes need: `claude attach <job>`
 // draws an empty input box that takes typed lines (eff*), cycles its mode line with Shift+Tab
 // (mode*), or shows /btw's panel (btw*, fixtures/fake-claude-btw.mjs); `stop|rm|respawn` succeed.
-mkdirSync(join(scratch, 'versions'))
-mkdirSync(join(scratch, 'bin'))
-const fake = join(scratch, 'versions', '2.1.314')
-writeFileSync(
-  fake,
-  `#!/bin/sh
+const fake = standInClaude(place, {
+  name: 'versions/2.1.314',
+  bin: false,
+  script: `#!/bin/sh
 S="$FAKE_AGENTS_DIR"
 case " $* " in *" stream-json "*) exec "${process.execPath}" "${join(import.meta.dirname, 'fixtures', 'fake-claude-sdk.mjs')}" ;; esac
 case "$1" in
@@ -108,15 +103,14 @@ case "$1" in
   *) exec sleep 30 ;;
 esac
 `,
-)
-chmodSync(fake, 0o755)
+})
 symlinkSync(fake, join(scratch, 'bin', 'claude'))
 process.env.CLAUDE_BIN = join(scratch, 'bin', 'claude')
 
-const { api: API } = await usePorts()
+const API = place.api!
 
 // The app the computer hands out (http.ts, findApk): the snapshot's `mac.app`, then `{t:"app"}`.
-const apkDir = join(process.env.HYPERNOVA_SUPPORT, 'android')
+const apkDir = place.at('support', 'android')
 mkdirSync(apkDir, { recursive: true })
 writeFileSync(join(apkDir, 'hypernova.apk'), 'not really an apk')
 writeFileSync(join(apkDir, 'hypernova.json'), JSON.stringify({ versionCode: 4200, versionName: '0.42.0' }))
@@ -175,16 +169,7 @@ after(async () => {
   await closeServers()
   setLanAccess(false)
   for (const p of procs) p.kill('SIGKILL')
-  const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
-  for (const dir of [terms, registry]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
-  rmSync(scratch, { recursive: true, force: true })
+  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), registry])
 })
 
 const call = async (method: string, path: string, body?: unknown, token: string | null = TOKEN) => {
@@ -367,7 +352,7 @@ writeFileSync(join(cwd, 'notes.md'), 'todo\n')
 // The project's own rules (the session's Rules in effect), and the user's.
 mkdirSync(join(cwd, '.claude'))
 writeFileSync(join(cwd, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(npm test *)'], deny: ['Read(./.env)'], defaultMode: 'acceptEdits' } }))
-writeFileSync(join(process.env.CLAUDE_CONFIG_DIR, 'settings.json'), JSON.stringify({ permissions: { ask: ['Bash(git push *)'], additionalDirectories: ['~/shared'] } }))
+writeFileSync(join(place.claude!, 'settings.json'), JSON.stringify({ permissions: { ask: ['Bash(git push *)'], additionalDirectories: ['~/shared'] } }))
 
 // The main session's transcript, as Claude Code writes one: a prompt, a command, thinking and a
 // reply, an Edit with its patch, a Bash run, a to-do list, an agent and a workflow in the background.

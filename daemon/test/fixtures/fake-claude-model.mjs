@@ -5,9 +5,10 @@
 // "effort:<level>"); without it, it's set at once ("set <name>"). Nothing else.
 import { appendFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { onKeys, quitOnHangup, rule as line } from '../helpers/tty-standin.ts'
 
 const dir = process.env.FAKE_MODEL_DIR ?? '.'
-const rule = '─'.repeat(60)
+const rule = line(60)
 const names = { opus: 'Opus 5.5', sonnet: 'Sonnet 5.5', haiku: 'Haiku 5.5' }
 let typed = ''
 let said = []
@@ -43,8 +44,7 @@ const done = (yes) => {
   cursor = 0
 }
 draw()
-process.stdin.setRawMode?.(true)
-process.stdin.on('data', (d) => {
+onKeys((d) => {
   let s = d.toString('utf8').replace(/\x1b\[20[01]~/g, '')
   while (s) {
     if (ask) {
@@ -79,5 +79,4 @@ process.stdin.on('data', (d) => {
   }
   draw()
 })
-process.on('SIGHUP', () => process.exit(0))
-process.on('SIGTERM', () => process.exit(0))
+quitOnHangup()

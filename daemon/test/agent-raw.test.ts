@@ -1,52 +1,24 @@
 // Claude Code's settings files as raw JSON (agent-raw.ts). The rules hold on the server, whatever text comes back. Every file
 // here is a scratch one.
-import { test, before, after, beforeEach } from 'node:test'
+import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-agent-raw-')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.CODEX_HOME = join(scratch, 'codex')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.HYPERNOVA_WSL = '0'
-const CLAUDE = process.env.CLAUDE_CONFIG_DIR
-mkdirSync(process.env.HOME, { recursive: true })
-mkdirSync(CLAUDE, { recursive: true })
-const fakeClaude = join(scratch, 'claude-bin')
-writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
-chmodSync(fakeClaude, 0o755)
-process.env.CLAUDE_BIN = fakeClaude
-
-const { api: API } = await usePorts()
+const place = await throwaway('hn-agent-raw-', { codex: 'codex', ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home', 'claude'] })
+const scratch = place.dir
+const CLAUDE = place.claude!
+standInClaude(place)
+const API = place.api!
 
 const { classify, maskedText, parseError, PLACEHOLDER, PLAIN_KEYS, restored } = await import('../src/agent-raw.ts')
 const { folderId } = await import('../src/mcp-view.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
-const { storePhone: addDevice, settings } = await import('../src/store.ts')
+const { settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'agent-raw-test-device-token-0123456789abcd'
-addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
-
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${API}/api/health`)).ok) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
-  rmSync(scratch, { recursive: true, force: true })
-})
+await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
 const USER = join(CLAUDE, 'settings.json')
 beforeEach(() => {
   rmSync(USER, { force: true })

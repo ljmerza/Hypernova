@@ -6,30 +6,30 @@
 // Skipped where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { CLAUDE_MISSING, addPhone, clearAgentEnv, locateClaude, phoneCalls, scratchDir, throwawayEnv, usePorts } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, useProvider } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-cc-status-')
+const located = locateClaude()
+const place = await throwaway('hn-cc-status-', { clean: true, quiet: true, ports: true })
+const scratch = place.dir
 /** The holder answers the folder-trust question only for a program called claude, as it's always installed: a build named by its version gets a link of that name. */
 const realClaude = ((found) => {
   if (!found || basename(found) === 'claude') return found
   mkdirSync(join(scratch, 'bin'), { recursive: true })
   symlinkSync(found, join(scratch, 'bin', 'claude'))
   return join(scratch, 'bin', 'claude')
-})(locateClaude())
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-for (const d of ['home', 'zdot', 'tmp', 'claude']) mkdirSync(join(scratch, d), { recursive: true })
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
-const { api: API } = await usePorts()
+})(located)
+if (realClaude) process.env.CLAUDE_BIN = realClaude
+const claudeDir = place.claude!
+const API = place.api!
 
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const prompts: string[] = []
 const fake = await startFake({ dir: join(scratch, 'fake'), onMessages: (sid) => void prompts.push(sid) })
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' }, permissions: { allow: [], notASetting: true } }))
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true }))
+useProvider(claudeDir, fake.url, { permissions: { allow: [], notASetting: true } })
+trustFolders(claudeDir, [])
 // What's broken, in Claude Code's own folder: the probe reads in a hidden folder of its own, so a project's isn't seen.
 const put = (rel: string, text: string) => {
   mkdirSync(join(claudeDir, rel, '..'), { recursive: true })
@@ -42,29 +42,20 @@ put('commands/broken-command.md', '---\ndescription: "unterminated\nallowed-tool
 put('output-styles/list-style.md', '---\n- one\n---\n[Hypernova test] a style.\n')
 put('keybindings.json', JSON.stringify({ bindings: [{ context: 'Chat', bindings: { 'ctrl+shift+q': 'nonexistent:action' } }] }))
 
-const { storePhone: addDevice } = await import('../src/store.ts')
 const { openListeners: startServers } = await import('../src/http.ts')
 const { STATUS_PROBE_HOME: STATUS_DIR } = await import('../src/claude-status.ts')
 const hub = await import('../src/hub.ts')
 const terms = await import('../src/terms.ts')
 const TOKEN = 'test-device-token-claude-status-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
-const call = phoneCalls(API, TOKEN)
+// The test opens the listeners itself; the kit only pairs the phone and closes them at the end.
+const { call } = await pairedDaemon({ token: TOKEN, phone: { name: 'Phone', model: 'P' }, start: 'later' })
 
 let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   await closeServers?.()
-  if (realClaude) await new Promise<void>((ok) => execFile(realClaude, ['daemon', 'stop', '--any'], { cwd: scratch, timeout: 30_000 }, () => ok()))
-  for (const dir of [join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  if (realClaude) await stopAgentDaemon(realClaude, scratch)
+  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 /** Every file under [dir], as paths from it. */

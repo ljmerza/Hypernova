@@ -3,25 +3,18 @@
 // "Approvals", "In the log"). Driven through the real hook route and hub, as Claude Code drives them.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { EventEmitter } from 'node:events'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-approval-log-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
+const { dir: scratch } = await throwaway('hn-approval-log-', { real: false })
 const hub = await import('../src/hub.ts')
 after(() => {
   // A failed assertion can leave an ask waiting, and its 10 minutes would hold the run open; so would
   // a Bash row still running (its output is watched until it ends).
   for (const a of hub.pendingPermits()) hub.settleChatPermits(a.chatRef)
   for (const a of asked) if (a.toolUseId) void handleHook({ ...a.base, hook_event_name: 'PostToolUseFailure', tool_use_id: a.toolUseId, error: 'ended' }, {} as never, response() as never)
-  rmSync(scratch, { recursive: true, force: true })
 })
 const store = await import('../src/store.ts')
 const { onHookCall: handleHook } = await import('../src/hooks.ts')

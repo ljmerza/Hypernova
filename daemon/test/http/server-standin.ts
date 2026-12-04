@@ -3,9 +3,9 @@ import { createServer, request } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse, IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { scratchDir } from '../helpers/e2e.ts'
 import { WebSocket } from 'ws'
 import { Refusal, answer } from '../../src/http/kit.ts'
 import type { Exchange, Route } from '../../src/http/kit.ts'
@@ -65,7 +65,7 @@ function tryEcho(list: string, rig: { routeCalls: Rig['routeCalls'] }, prefix: s
 }
 
 export async function makeRig(over: Partial<ServerHost> = {}): Promise<Rig> {
-  const dir = mkdtempSync(join(tmpdir(), 'server-test-'))
+  const dir = scratchDir('server-test-', false)
   writeFileSync(join(dir, 'known.png'), 'PNGDATA')
   const certs = new WeakMap<object, { id: string; certFingerprint: string }>()
   let lanServer: Server | null = null

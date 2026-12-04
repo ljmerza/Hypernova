@@ -5,19 +5,18 @@
 // saved, or what the tool answered, is read back too. Skipped where Claude Code isn't installed (CI).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, CLAUDE_MISSING, clearAgentEnv, locateClaude, scratchDir, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
+import { CLAUDE_MISSING, locateClaude, waiter } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, throwaway, trustFolders, useProvider } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
-const scratch = scratchDir('hn-checklist-')
-clearAgentEnv()
-const claudeDir = join(scratch, 'claude')
-for (const d of ['home', 'zdot', 'tmp', 'claude', 'logs', 'mcp', 'ask']) mkdirSync(join(scratch, d))
-throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: bin } : {}) })
-const { api: API } = await usePorts()
+const place = await throwaway('hn-checklist-', { clean: true, quiet: true, ports: true, make: ['logs', 'mcp', 'ask'], env: realClaude ? { CLAUDE_BIN: bin } : {} })
+const scratch = place.dir
+const claudeDir = place.claude!
+const API = place.api!
 
 // The folder with three project servers nobody approved yet; another with none, for the question.
 const mcpDir = join(scratch, 'mcp')
@@ -45,16 +44,13 @@ const fake = await startFake({
     return JSON.stringify(body.messages ?? []).includes('[Hypernova test] ask') ? { blocks: [{ tool: 'AskUserQuestion', input: QUESTION }] } : null
   },
 })
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
-const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true }
-writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [mcpDir]: trusted, [askDir]: trusted } }))
+useProvider(claudeDir, fake.url)
+trustFolders(claudeDir, [mcpDir, askDir])
 
 const hub = await import('../src/hub.ts')
-const { storePhone: addDevice } = await import('../src/store.ts')
 const { createSharedChat: createSharedSession, scanTtys: scanTerms, ttyOf: termOf, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
-const { openListeners: startServers } = await import('../src/http.ts')
 const TOKEN = 'test-device-token-checklist-0123456789'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
+const daemon = await pairedDaemon({ token: TOKEN, phone: { name: 'Phone', model: 'P' }, start: 'later' })
 
 const until = waiter({ ms: 45_000, every: 150 })
 const pick = async (id: string, body: Record<string, unknown>) => {
@@ -68,27 +64,17 @@ const screen = async (id: string) => (await termScreen(termOf(id)!))?.text ?? ''
 const SETTINGS = ['--settings', '{"disableAllHooks":true}']
 
 const timers: NodeJS.Timeout[] = []
-let closeServers: (() => Promise<void>) | null = null
 before(() => {
   if (skip) return
-  closeServers = startServers()
+  void daemon.open()
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 300))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
-  await closeServers?.()
+  await daemon.close()
   // Only what this test started: the holders and the claude processes in its own folders.
-  const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
-  for (const dir of [terms, join(claudeDir, 'sessions')]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
+  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 test('the MCP servers checklist: a tap ticks or unticks a row, read back off the screen, and Enable selected saves them', { skip, timeout: 180_000 }, async () => {

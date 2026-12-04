@@ -1,17 +1,12 @@
 // The form of every setting (agent-settings-form.ts): each class of key, proven on the server. Every file here is a scratch one.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, chmodSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, chmodSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-settings-form-')))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.HOME = join(scratch, 'home')
-mkdirSync(process.env.HOME, { recursive: true })
-mkdirSync(process.env.HYPERNOVA_LOGS, { recursive: true })
+const { dir: scratch } = await throwaway('hn-settings-form-', { claude: false, zdot: false, made: ['home', 'logs'] })
 
 const { changeFormSetting, readableBlurb: plainDescription, schemaOf, settingsForm, shapeOf, headingOf: titleOf, undoFormChange } = await import('../src/agent-settings-form.ts')
 const { CLAUDE_KEYS, CLAUDE_NESTED, CODEX_KEYS, GROUPS } = await import('../src/agent-settings-classes.ts')

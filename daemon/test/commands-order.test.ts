@@ -1,16 +1,10 @@
 // Which commands wait in Claude Code's queue while Claude works, and which take no words after them
 // (commands.ts; measured on 2.1.318, with the real binary in prompt-order-e2e.test.ts).
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-cmd-order-'))
-after(() => rmSync(scratch, { recursive: true, force: true }))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.HOME = scratch
+await throwaway('hn-cmd-order-', { real: false, home: '', claude: false, zdot: false, made: [] })
 const { splitCommand, waitsInQueue } = await import('../src/commands.ts')
 
 test('what Claude Code queues while Claude works: commands and skills, but not the ones it runs at once, nor words', () => {

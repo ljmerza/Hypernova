@@ -4,7 +4,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
+// The daemon's modules read their folders when loaded: a throwaway world, never the owner's.
+await throwaway('hn-login-screens-', { made: [] })
 const { boxLines, loginScreen, dialogOf: menuOf } = await import('../src/term-link.ts')
 
 const fixtures = join(import.meta.dirname, 'fixtures')

@@ -1,7 +1,7 @@
 /** A stand-in host for the tests: records every call, starts nothing, touches only its own mkdtemp folder. */
-import { mkdtempSync, mkdirSync, rmSync, existsSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, existsSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { scratchDir } from '../helpers/e2e.ts'
 import type { SendHost, SessionRec, Managed, KeysSent, AskTyped, CodexLlm, Provider, LlmChoice } from '../../src/http/send.ts'
 import { Refusal } from '../../src/http/kit.ts'
 
@@ -44,7 +44,7 @@ export type Stand = {
 let counter = 0
 
 export function makeStand(): Stand {
-  const dir = mkdtempSync(join(tmpdir(), 'send-test-'))
+  const dir = scratchDir('send-test-', false)
   const projects = join(dir, 'projects')
   const attachDir = join(dir, 'attach')
   mkdirSync(projects)

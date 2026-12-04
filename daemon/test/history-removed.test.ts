@@ -4,18 +4,13 @@
 // own /resume would offer of a transcript (resume-offer.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-history-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-for (const d of [process.env.HYPERNOVA_SUPPORT, process.env.HOME]) mkdirSync(d, { recursive: true })
-const dir = join(process.env.CLAUDE_CONFIG_DIR, 'projects', 'a-project')
-mkdirSync(dir, { recursive: true })
+const place = await throwaway('hn-history-', { real: false, zdot: false, made: ['support', 'home', 'claude/projects/a-project'] })
+const scratch = place.dir
+const dir = place.at('claude', 'projects', 'a-project')
 
 function seedLog(id: string, daysAgo: number, extra: object = {}, folder = dir): string {
   const p = join(folder, `${id}.jsonl`)
@@ -28,14 +23,14 @@ function seedLog(id: string, daysAgo: number, extra: object = {}, folder = dir):
 // As a server has them from before: one recent, one past where the start's look reaches, and one
 // /resume itself wouldn't offer. Their lines are as the old Delete wrote them.
 const AT = Date.now() - 3600_000
-const FILE = join(process.env.HYPERNOVA_SUPPORT, 'deleted-sessions.json')
+const FILE = join(place.support, 'deleted-sessions.json')
 writeFileSync(FILE, JSON.stringify({ 'gone-recent': { at: AT, pid: 123 }, 'gone-old': { at: AT, pid: null }, 'gone-print': { at: AT, pid: null }, 'gone-no-transcript': { at: AT, pid: null } }))
 seedLog('gone-recent', 1)
 seedLog('gone-old', 90)
 seedLog('gone-print', 90, { entrypoint: 'sdk-cli' })
 seedLog('kept-old', 90)
 seedLog('rewound-old', 90)
-writeFileSync(join(process.env.HYPERNOVA_SUPPORT, 'rewound.json'), JSON.stringify({ 'rewound-old': { to: 'kept-old', at: AT, pid: null } }))
+writeFileSync(join(place.support, 'rewound.json'), JSON.stringify({ 'rewound-old': { to: 'kept-old', at: AT, pid: null } }))
 
 const hub = await import('../src/hub.ts')
 const { deletedOf, undelete } = await import('../src/deleted.ts')

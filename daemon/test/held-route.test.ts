@@ -3,28 +3,20 @@
 // terminal shows a dialog instead of the input box: 200 with `held` and the session's `held`; an
 // app that doesn't ask keeps the 409. Answering the approval sends it, through `claude attach`.
 // PUT and DELETE /v1/sessions/{id}/held/{heldId} edit it and take it back.
-import { test, before, after } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const scratch = scratchDir('hn-held-route-', false)
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-process.env.ZDOTDIR = join(scratch, 'zdot')
-process.env.FAKE_AGENTS_DIR = join(scratch, 'fake')
-for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.FAKE_AGENTS_DIR]) mkdirSync(d, { recursive: true })
-const registry = join(process.env.CLAUDE_CONFIG_DIR, 'sessions')
-mkdirSync(registry, { recursive: true })
-const fake = join(scratch, 'fake-claude')
-writeFileSync(
-  fake,
-  `#!/bin/sh
+const place = await throwaway('hn-held-route-', { real: false, ports: true, made: ['home', 'zdot', 'fake', 'claude/sessions'] })
+const scratch = place.dir
+process.env.FAKE_AGENTS_DIR = place.at('fake')
+const registry = place.at('claude', 'sessions')
+standInClaude(place, {
+  name: 'fake-claude',
+  script: `#!/bin/sh
 case "$1" in
   --version) echo "9.9.9 (Claude Code)" ;;
   attach)
@@ -35,64 +27,20 @@ case "$1" in
   *) exec sleep 30 ;;
 esac
 `,
-)
-chmodSync(fake, 0o755)
-process.env.CLAUDE_BIN = fake
-
-const { api: API } = await usePorts()
+})
 
 const hub = await import('../src/hub.ts')
-const { settings, storePhone: addDevice } = await import('../src/store.ts')
-const { openListeners: startServers, promptOrHold, heldReady } = await import('../src/http.ts')
+const { settings } = await import('../src/store.ts')
+const { promptOrHold, heldReady } = await import('../src/http.ts')
 const { heldOf } = await import('../src/held.ts')
 const TOKEN = 'held-test-device-token-0123456789ab'
-addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })
+const { call } = await pairedDaemon({ token: TOKEN, phone: { name: 'Phone', model: 'Pixel' } })
 
 const procs: ChildProcess[] = []
-let close: () => Promise<void>
-before(async () => {
-  close = startServers()
-  for (let i = 0; i < 50; i++) {
-    try {
-      if ((await call('GET', '/v1/health')).status === 200) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await close?.()
+after(() => {
   for (const p of procs) p.kill('SIGKILL')
-  const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
-  for (const dir of [terms, registry]) {
-    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
-      if (!f.endsWith('.json')) continue
-      try {
-        process.kill(JSON.parse(readFileSync(join(dir, f), 'utf8')).pid, 'SIGKILL')
-      } catch {}
-    }
-  }
-  rmSync(scratch, { recursive: true, force: true })
+  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), registry])
 })
-
-function call(method: string, path: string, body?: object): Promise<{ status: number; json: any }> {
-  return new Promise((resolve, reject) => {
-    const data = body ? JSON.stringify(body) : undefined
-    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, protocol: '2', authorization: `Bearer ${TOKEN}`, ...(data ? { 'content-type': 'application/json' } : {}) } }, (res) => {
-      let s = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (s += c))
-      res.on('end', () => {
-        let json: any = null
-        try {
-          json = JSON.parse(s)
-        } catch {}
-        resolve({ status: res.statusCode ?? 0, json })
-      })
-    })
-    req.on('error', reject)
-    req.end(data)
-  })
-}
 
 /** A `claude agents` job for session [id], registered as Claude Code registers a background one. */
 const listed: { id: string; sessionId: string; cwd: string; state: string }[] = []

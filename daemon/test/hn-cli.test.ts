@@ -5,25 +5,20 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import pty from 'node-pty'
+import { sleep } from './helpers/e2e.ts'
+import { throwaway } from './helpers/kit.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-cli-'))
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-process.env.HOME = join(scratch, 'home')
-mkdirSync(process.env.HOME, { recursive: true })
-const project = join(scratch, 'parser-app')
-mkdirSync(project)
+const place = await throwaway('hn-cli-', { real: false, zdot: false, made: ['home', 'parser-app'] })
+const scratch = place.dir
+const project = place.at('parser-app')
 
 const { spawnHolder } = await import('../src/term-link.ts')
 const { awaitTty: waitForTerm, ttyAlive: termAlive } = await import('../src/terms.ts')
 
 const CLI = join(import.meta.dirname, '..', 'src', 'termkeep', 'hn.ts')
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 /** The environment `hn` runs with: this file's scratch state, never the owner's. */
 const env = (support = process.env.HYPERNOVA_SUPPORT!) => ({
   PATH: process.env.PATH!,
@@ -69,7 +64,6 @@ after(() => {
       process.kill(pid, 'SIGKILL')
     } catch {}
   }
-  rmSync(scratch, { recursive: true, force: true })
 })
 
 /** A shared terminal in [cwd] running a shell loop that says READY, then echoes each line it reads. */

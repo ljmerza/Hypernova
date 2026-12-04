@@ -2,39 +2,19 @@
 // phone uses, over HTTP, with real folders and links in a throwaway home. What the piece decides is
 // proven in test/files/; this proves the daemon hands it the right settings, sessions and attachments,
 // and that its answers reach the wire as docs/PROTOCOL.md, "Files", says.
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, closeSync, existsSync, ftruncateSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, ftruncateSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const box = mkdtempSync(join(tmpdir(), 'hn-files-link-'))
-const home = join(box, 'home')
-process.env.HOME = home
-process.env.HYPERNOVA_SUPPORT = join(home, '.local', 'share', 'hypernova')
-process.env.HYPERNOVA_LOGS = join(box, 'logs')
-process.env.CLAUDE_CONFIG_DIR = join(home, '.claude')
-process.env.ZDOTDIR = join(box, 'zdot')
-const notClaude = join(box, 'not-claude')
-writeFileSync(notClaude, '#!/bin/sh\necho "0.0.1 (Claude Code)"\n')
-chmodSync(notClaude, 0o755)
-process.env.CLAUDE_BIN = notClaude
-for (const d of [home, process.env.HYPERNOVA_SUPPORT, process.env.CLAUDE_CONFIG_DIR, process.env.ZDOTDIR]) mkdirSync(d, { recursive: true })
-
-const port = () =>
-  new Promise<number>((done) => {
-    const s = createServer().listen(0, '127.0.0.1', () => {
-      const p = (s.address() as { port: number }).port
-      s.close(() => done(p))
-    })
-  })
-const API = await port()
-const LOCAL = await port()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(LOCAL)
-process.env.HYPERNOVA_LAN_PORT = '0'
+const place = await throwaway('hn-files-link-', { real: false, support: 'home/.local/share/hypernova', claude: 'home/.claude', ports: true, made: ['home', 'support', 'claude', 'zdot'] })
+const box = place.dir
+const home = place.home
+standInClaude(place, { name: 'not-claude', version: '0.0.1' })
+const API = place.api!
+const LOCAL = place.local!
 
 // What must never leave: in a project's .env, a key in ~/.ssh, Claude Code's own folder and through links.
 const MARKER = 'SECRET-MARKER-7f3a'
@@ -47,23 +27,22 @@ writeFileSync(join(APP, '.env'), `TOKEN=${MARKER}\n`)
 writeFileSync(join(APP, 'server.key'), MARKER)
 mkdirSync(join(home, '.ssh'))
 writeFileSync(join(home, '.ssh', 'id_ed25519'), MARKER)
-writeFileSync(join(process.env.CLAUDE_CONFIG_DIR, '.credentials.json'), MARKER)
+writeFileSync(join(place.claude!, '.credentials.json'), MARKER)
 writeFileSync(join(home, 'diary.txt'), 'plain words')
 symlinkSync(join(home, '.ssh'), join(APP, 'keys'))
 symlinkSync(join(home, '.ssh', 'id_ed25519'), join(APP, 'harmless.txt'))
 symlinkSync('/etc', join(APP, 'system'))
-mkdirSync(join(process.env.CLAUDE_CONFIG_DIR, 'plans'))
-writeFileSync(join(process.env.CLAUDE_CONFIG_DIR, 'plans', 'next.md'), '# Next\n')
+mkdirSync(join(place.claude!, 'plans'))
+writeFileSync(join(place.claude!, 'plans', 'next.md'), '# Next\n')
 
 const store = await import('../src/store.ts')
 store.settings.projectsRoot = CODE
 store.settings.browseOutsideProjects = false
-const { openListeners: startServers } = await import('../src/http.ts')
 const hub = await import('../src/hub.ts')
 const files = await import('../src/files.ts')
 const secretfiles = await import('../src/secretfiles.ts')
 const TOKEN = 'files-link-device-token-0123456789abcdef'
-store.storePhone({ id: 'phone', name: 'Phone', model: 'Test', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+await pairedDaemon({ token: TOKEN, phone: { name: 'Phone', model: 'Test' } })
 
 const bodies: string[] = []
 type Got = { status: number; headers: import('node:http').IncomingHttpHeaders; text: string; json: any }
@@ -94,20 +73,7 @@ const refusal = async (route: string, p: string, extra = '') => {
   return r && { ...r, code: r.cause, setting: r.preference }
 }
 
-let stop: () => Promise<void>
-before(async () => {
-  stop = startServers()
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await call('GET', '/v1/health')).status === 200) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 20))
-  }
-})
-after(async () => {
-  await stop?.()
-  rmSync(box, { recursive: true, force: true })
-})
+
 
 test('a listing over the wire: rows in order, each lock by where it leads, a key file still typed', async () => {
   const r = await call('GET', `/api/listing?location=${q(APP)}`)
