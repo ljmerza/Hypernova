@@ -3,7 +3,7 @@
 import { join } from 'node:path'
 import { dbgProc, exitOf } from './debug-log.ts'
 import { STATE_DIR, locateClaude, log, loadJson, storeJson } from './util.ts'
-import { REMOVED_TEXT, getBackend, runsInSdk, paysByPlan, listBackends, providerEnv, backendRemoved, backendStatusSource, type ProviderStatus } from './store.ts'
+import { REMOVED_TEXT, getBackend, runsInSdk, paysByPlan, listBackends, providerEnv, backendRemoved, backendStatusSource, type ProviderStatus as BackendStanding } from './store.ts'
 import { fanOut, forceAllowance, listChatRecs, reviewHoldUps, announceAllowance, setHoldUp } from './hub.ts'
 import { spawnEnv } from './runner.ts'
 import { endSigninTtys, ensureTty, onTtyExit, openOnComputer, pushKeys, startSigninTty, stopTty, ttyAlive, ttyScreen } from './terms.ts'
@@ -20,7 +20,7 @@ export { parseStatusOutput as readAuthStatus, findSignInPage as readSignIn, page
 export type Signin = LoginView
 export type IdentityNow = AccountView
 export type SigninCheck = StatusResult
-export type { ProviderStatus }
+export type ProviderStatus = BackendStanding
 
 const account = openAccount({
   stateFile: join(STATE_DIR, 'account.json'),
@@ -67,7 +67,6 @@ const account = openAccount({
   endLeftoverSignIns: () => endSigninTtys(),
 })
 
-/** Other providers' trouble shows on their cards. The built-in one's is the account's. */
 backendStatusSource((id) => account.providerStatus(id))
 
 export function getIdentity(): IdentityNow {

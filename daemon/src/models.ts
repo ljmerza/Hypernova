@@ -13,13 +13,11 @@ export { CLAUDE_BUILTIN, joinLists as mergeLists, catalogueChoices as parseCatal
 export type { LlmList as ModelList, LlmChoice as ModelOption, SetDefault } from './providers/contract.ts'
 
 let fetcher: HttpGet = (url, init) => fetch(url, init)
-/** Tests read catalogues from a stand-in instead of the network. */
 export function swapFetch(f: HttpGet): void {
   fetcher = f
 }
 
 let ask: () => Promise<unknown> = () => refreshShortcuts(HOME)
-/** Tests ask a stand-in instead of starting Claude Code. */
 export function swapClaudeProbe(p: () => Promise<unknown>): void {
   ask = p
 }

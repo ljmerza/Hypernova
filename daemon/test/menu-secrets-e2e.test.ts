@@ -117,6 +117,28 @@ after(async () => {
   await fake.close()
 })
 
+/** Every session a frame names: a chat's `ref`, a removed chat's, and any `chatRef` in it. */
+const sessionsNamed = (v: unknown, key = ''): string[] => {
+  if (Array.isArray(v)) return v.flatMap((x) => sessionsNamed(x))
+  if (!v || typeof v !== 'object') return typeof v === 'string' && key === 'chatRef' ? [v] : []
+  const o = v as Record<string, unknown>
+  const own = typeof o.topic === 'string' && o.topic.startsWith('chat.') && typeof o.ref === 'string' ? [o.ref] : []
+  const chat = o.chat && typeof o.chat === 'object' && typeof (o.chat as { ref?: unknown }).ref === 'string' ? [(o.chat as { ref: string }).ref] : []
+  return [...own, ...chat, ...Object.entries(o).flatMap(([k, x]) => sessionsNamed(x, k))]
+}
+
+/**
+ * The websocket frames' paths to the secret, each frame named by its place in [all]. A frame about other sessions
+ * only (a late one from the test before: frames are kept from `frames = []` on, whichever session they're about) is
+ * not this session's; one about this session, or about none, is read whole.
+ */
+const wsHits = (all: string[], id: string): string[] =>
+  all.flatMap((f, i) => {
+    const frame = JSON.parse(f)
+    const named = sessionsNamed(frame)
+    return named.length && !named.includes(id) ? [] : pathsTo(frame, `frame${i}`)
+  })
+
 /** Where the secret is on the phone's side and in the logs: each place, with the paths in its JSON. */
 const where = async (id: string): Promise<Record<string, string[]>> => {
   await flushDebug()
@@ -125,7 +147,7 @@ const where = async (id: string): Promise<Record<string, string[]>> => {
   const out: Record<string, string[]> = {
     'hub session record': pathsTo(JSON.parse(JSON.stringify(hub.getChat(id) ?? null))),
     'REST /api/overview': pathsTo(JSON.parse(snapText)),
-    websocket: frames.flatMap((f, i) => pathsTo(JSON.parse(f), `frame${i}`)),
+    websocket: wsHits(frames, id),
     'daemon.log': readFileSync(join(logs, 'daemon.log'), 'utf8').split('\n').filter((l) => l.includes(SECRET)),
     'debug.log': (existsSync(debugFile()) ? readFileSync(debugFile(), 'utf8') : '').split('\n').filter((l) => l.includes(SECRET)),
   }
@@ -139,6 +161,25 @@ const opened = async (prompt: string) => {
   return id
 }
 const box = async (id: string) => until('the box', async () => /❯/.test(await screen(id)) && !menuOf((await screen(id)).split('\n')), 30_000)
+
+test('the websocket check reads only frames about its own session: a late one from the session before is not this one’s', () => {
+  const dialog = { permission: { invocation: `tiny --token ${SECRET}` } }
+  const late = [
+    JSON.stringify({ topic: 'chat.changed', chat: { ref: 'session-before', dialog } }),
+    JSON.stringify({ topic: 'post.added', chatRef: 'session-before', post: { ref: 'p1', gist: `--token ${SECRET}` } }),
+    JSON.stringify({ topic: 'permit.opened', permit: { chatRef: 'session-before', gist: `--token ${SECRET}` } }),
+  ]
+  assert.deepEqual(wsHits(late, 'session-now'), [])
+  // Its own frames, and frames about no session, are read as before.
+  const own = JSON.stringify({ topic: 'chat.changed', chat: { ref: 'session-now', dialog } })
+  const unowned = JSON.stringify({ topic: 'note', text: SECRET })
+  const ownPost = JSON.stringify({ topic: 'post.added', chatRef: 'session-now', post: { ref: 'p2', gist: SECRET } })
+  assert.deepEqual(wsHits([...late, own, unowned, ownPost], 'session-now'), [
+    'frame3.chat.dialog.permission.invocation',
+    'frame4.text',
+    'frame5.post.gist',
+  ])
+})
 
 test('a person’s own /mcp: the server page’s command line never reaches the phone or a log, and /mcp isn’t offered', { skip, timeout: 240_000 }, async () => {
   const id = await opened('[Hypernova test] menu secrets')

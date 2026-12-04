@@ -4,7 +4,7 @@
 //
 // Order matters to the callers: the daemon's modules read the environment when first imported, so a test
 // calls these before its own `await import('../src/…')` lines.
-import { existsSync, mkdtempSync, realpathSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
 import { request, type IncomingHttpHeaders } from 'node:http'
 import { createServer } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
@@ -15,17 +15,47 @@ export const CLAUDE_MISSING = 'Claude Code isn’t installed here'
 
 export const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
 
-/** A loopback port nothing listens on right now (the OS picks it, then lets it go). */
-export function unusedPort(): Promise<number> {
-  return new Promise((done, fail) => {
-    const probe = createServer()
-    probe.once('error', fail)
-    probe.listen({ port: 0, host: '127.0.0.1' }, () => {
-      const where = probe.address()
-      const port = where && typeof where === 'object' ? where.port : 0
-      probe.close(() => done(port))
+/**
+ * A loopback port nothing listens on right now: opened on 127.0.0.1, then let go. It is picked at random below
+ * the system's range for outgoing connections (so another test's outgoing connection can't take it before the
+ * server listens on it) and from 20000 up, never one of a real daemon's ports; when no such port can be opened,
+ * the OS picks one (port 0), as before.
+ */
+export async function unusedPort(): Promise<number> {
+  const reserved = new Set([47321, 47322, 47323])
+  let outgoingFirst = 32768
+  try {
+    const first = Number(readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf8').trim().split(/\s+/)[0])
+    if (Number.isInteger(first) && first > 0) outgoingFirst = first
+  } catch {
+    // Not Linux (or not readable): keep the usual first port.
+  }
+  const low = 20000
+  const high = Math.min(outgoingFirst, 65536) // one past the highest port tried
+  const tryPort = (port: number): Promise<number | null> =>
+    new Promise((done) => {
+      const probe = createServer()
+      probe.once('error', () => done(null))
+      probe.listen({ port, host: '127.0.0.1' }, () => {
+        const where = probe.address()
+        const got = where && typeof where === 'object' ? where.port : 0
+        probe.close(() => done(got || null))
+      })
     })
-  })
+  if (high > low) {
+    for (let attempt = 0; attempt < 64; attempt++) {
+      const port = low + Math.floor(Math.random() * (high - low))
+      if (reserved.has(port)) continue
+      const got = await tryPort(port)
+      if (got !== null) return got
+    }
+  }
+  // The system's pick, as before, but never a real daemon's port.
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const got = await tryPort(0)
+    if (got !== null && !reserved.has(got)) return got
+  }
+  throw new Error('no free loopback port could be opened on 127.0.0.1')
 }
 
 /**

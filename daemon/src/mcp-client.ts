@@ -52,7 +52,7 @@ function stdioWire(command: string, args: string[], env: Record<string, string>,
   }
   child.on('error', failAll)
   child.on('exit', failAll)
-  child.stdin!.on('error', () => {})
+  child.stdin!.on('error', () => undefined) // a closed pipe ends the talk through exit, not here
   let buf = ''
   child.stdout!.setEncoding('utf8')
   child.stdout!.on('data', (d: string) => {
@@ -78,9 +78,9 @@ function stdioWire(command: string, args: string[], env: Record<string, string>,
       else w.resolve(m.result)
     }
   })
-  const send = (o: unknown) => {
+  const writeLine = (message: unknown) => {
     try {
-      child.stdin!.write(`${JSON.stringify(o)}\n`)
+      child.stdin!.write(JSON.stringify(message) + '\n')
     } catch {}
   }
   void stop.catch(() => {})
@@ -88,13 +88,13 @@ function stdioWire(command: string, args: string[], env: Record<string, string>,
     request: (method, params) =>
       Promise.race([
         stop,
-        new Promise<any>((resolve, reject) => {
+        new Promise<any>((settle, refuse) => {
           const id = nextId++
-          waiting.set(id, { resolve, reject })
-          send({ jsonrpc: '2.0', id, method, params })
+          waiting.set(id, { resolve: settle, reject: refuse })
+          writeLine({ jsonrpc: '2.0', id, method, params })
         }),
       ]),
-    notify: (method, params) => send({ jsonrpc: '2.0', method, params }),
+    notify: (method, params) => writeLine({ jsonrpc: '2.0', method, params }),
     close: () => {
       try {
         child.stdin!.end()
@@ -116,9 +116,9 @@ async function* sseMessages(body: ReadableStream<Uint8Array>): AsyncGenerator<{ 
   const reader = body.getReader()
   try {
     for (;;) {
-      const { done, value } = await reader.read()
-      if (done) return
-      buf += decoder.decode(value, { stream: true })
+      const next = await reader.read()
+      if (next.done) return
+      buf += decoder.decode(next.value, { stream: true })
       if (buf.length > LINE_MAX) throw new TalkFailed('failed')
       for (let at = buf.indexOf('\n'); at >= 0; at = buf.indexOf('\n')) {
         const line = buf.slice(0, at).replace(/\r$/, '')
@@ -132,7 +132,7 @@ async function* sseMessages(body: ReadableStream<Uint8Array>): AsyncGenerator<{ 
       }
     }
   } finally {
-    await reader.cancel().catch(() => {})
+    await reader.cancel().catch(() => undefined)
   }
 }
 
@@ -214,17 +214,17 @@ async function sseWire(url: string, headers: Record<string, string>, signal: Abo
   const post = (o: unknown) => fetch(target, { method: 'POST', redirect: 'error', signal, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(o) })
   return {
     request: (method, params) =>
-      new Promise((resolve, reject) => {
+      new Promise((settle, refuse) => {
         const id = nextId++
-        waiting.set(id, { resolve, reject })
+        waiting.set(id, { resolve: settle, reject: refuse })
         post({ jsonrpc: '2.0', id, method, params })
           .then((r) => {
             if (!r.ok) {
               waiting.delete(id)
-              reject(authTrouble(r.status))
+              refuse(authTrouble(r.status))
             }
           })
-          .catch(reject)
+          .catch(refuse)
       }),
     notify: (method, params) => void post({ jsonrpc: '2.0', method, params }).catch(() => {}),
     close: () => {},
@@ -245,12 +245,12 @@ async function listAll(wire: Wire, method: string, key: string): Promise<unknown
 
 /** A server's own account of itself. [config] is its stored entry, secrets and all: they go to the server and nowhere else. */
 export async function talkTo(config: Record<string, unknown>, cwd: string = HOME, timeoutMs: number = TALK_MS): Promise<RawFacts> {
-  const abort = new AbortController()
+  const deadline = new AbortController()
   const stopped = new Promise<never>((_, reject) => {
-    abort.signal.addEventListener('abort', () => reject(new TalkFailed('too_slow')), { once: true })
+    deadline.signal.addEventListener('abort', () => reject(new TalkFailed('too_slow')), { once: true })
   })
   void stopped.catch(() => {})
-  const timer = setTimeout(() => abort.abort(), timeoutMs)
+  const timer = setTimeout(() => deadline.abort(), timeoutMs)
   timer.unref?.()
   let wire: Wire | undefined
   const strings = (t: unknown) => Object.fromEntries(Object.entries((t && typeof t === 'object' ? t : {}) as Record<string, unknown>).flatMap(([k, v]) => (typeof v === 'string' ? [[k, expandVars(v)]] : [])))
@@ -262,7 +262,7 @@ export async function talkTo(config: Record<string, unknown>, cwd: string = HOME
       wire = stdioWire(expandVars(config.command), args, strings(config.env), cwd, stopped)
     } else if ((type === 'http' || type === 'sse') && typeof config.url === 'string' && !config.headersHelper) {
       const url = expandVars(config.url)
-      wire = type === 'http' ? httpWire(url, strings(config.headers), abort.signal) : await Promise.race([sseWire(url, strings(config.headers), abort.signal), stopped])
+      wire = type === 'http' ? httpWire(url, strings(config.headers), deadline.signal) : await Promise.race([sseWire(url, strings(config.headers), deadline.signal), stopped])
     } else throw new TalkFailed('no_direct')
     const go = async (w: Wire): Promise<RawFacts> => {
       const init = await w.request('initialize', { protocolVersion: MCP_REVISION, capabilities: {}, clientInfo: { name: 'hypernova', version: '1' } })
@@ -276,11 +276,11 @@ export async function talkTo(config: Record<string, unknown>, cwd: string = HOME
     return await Promise.race([go(wire), stopped])
   } catch (e) {
     if (e instanceof TalkFailed) throw e
-    if (abort.signal.aborted) throw new TalkFailed('too_slow')
+    if (deadline.signal.aborted) throw new TalkFailed('too_slow')
     throw new TalkFailed('failed')
   } finally {
     clearTimeout(timer)
     wire?.close()
-    abort.abort()
+    deadline.abort()
   }
 }
