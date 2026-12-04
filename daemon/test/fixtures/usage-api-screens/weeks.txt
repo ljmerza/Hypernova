@@ -1,0 +1,26 @@
+  Claude Code v2.1.330
+  Sonnet 5 · Claude Max
+  ~/scratch/look
+
+❯ /usage
+
+────────────────────────────────────────────────────────────────────────────────
+  Settings:  Status   Config   Usage   Stats
+
+  Current session
+  ████████                                           17% used
+  Resets 4:40pm (Europe/Berlin)
+
+  Current week (all models)
+  ███████████████████                                41% used
+  Resets @WEEK@ 8am (Europe/Berlin)
+
+  Current week (Sonnet only)
+  █▌                                                 3% used
+  Resets @WEEK@ 8am (Europe/Berlin)
+
+  Current week (Opus)
+  ███████████                                        22% used
+  Resets @WEEK@ 8am (Europe/Berlin)
+
+  Esc to cancel
