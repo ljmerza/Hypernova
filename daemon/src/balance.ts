@@ -14,7 +14,6 @@ import type { HttpGet, BackendBalance } from './providers/contract.ts'
 export { readKeyInfo as parseKey } from './providers/keys.ts'
 
 let fetcher: HttpGet = (url, init) => fetch(url, init)
-/** Tests read balances from a stand-in instead of the network. */
 export function swapFetch(f: HttpGet): void {
   fetcher = f
 }

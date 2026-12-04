@@ -50,7 +50,7 @@ export function isClientLogType(contentType: string | undefined): boolean {
 function deviceDir(device: string): string {
   if (!/^[\w-]{1,64}$/.test(device)) throw fail(400, 'phone_unknown', 'That device can’t send logs.')
   for (const dir of [CLIENT_LOGS_DIR, join(CLIENT_LOGS_DIR, device)]) {
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    mkdirSync(dir, { mode: 0o700, recursive: true })
     if (!lstatSync(dir).isDirectory()) throw fail(500, 'bad_folder', 'The folder for client logs isn’t a folder.')
     chmodSync(dir, 0o700)
   }
@@ -79,15 +79,16 @@ export async function saveClientLog(device: string, body: AsyncIterable<Buffer>,
   let size = 0
   try {
     try {
-      for await (const chunk of body) {
-        size += chunk.length
+      for await (const piece of body) {
+        size += piece.length
         if (size > MAX_CLIENT_LOG) throw fail(413, 'oversized', 'That log is too big (6 MB at most).')
-        if (!out.write(chunk)) await once(out, 'drain')
+        if (out.write(piece) === false) await once(out, 'drain')
       }
     } catch (e: any) {
-      throw e?.status ? e : fail(400, 'called_off', 'The upload stopped.')
+      if (e?.status) throw e
+      throw fail(400, 'called_off', 'The upload stopped.')
     }
-    await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())))
+    await new Promise<void>((done, failed) => out.end((err?: Error | null) => (err ? failed(err) : done())))
     if (!size) throw fail(400, 'empty_log', 'That log is empty.')
     chmodSync(part, 0o600)
     renameSync(part, path)
@@ -118,10 +119,10 @@ export function reapClientLogs(now = Date.now()): void {
   for (const d of devices) {
     const dir = join(CLIENT_LOGS_DIR, d)
     try {
-      for (const f of readdirSync(dir)) {
-        const file = join(dir, f)
+      for (const entry of readdirSync(dir)) {
+        const file = join(dir, entry)
         if (now - statSync(file).mtimeMs > RETAIN_MS) {
-          rmSync(file, { force: true })
+          rmSync(file, { force: true, recursive: false })
           n++
         }
       }

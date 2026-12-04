@@ -54,10 +54,10 @@ export function continuedIn(tail: string): string | null {
     const moved = line.includes('"continued-in"')
     if (!moved && !line.includes('"type":"user"') && !line.includes('"type":"assistant"')) continue
     try {
-      const o = JSON.parse(line)
-      if (moved && o?.type === 'continued-in' && typeof o.continuedInSessionId === 'string') return o.continuedInSessionId
-      if (o?.type === 'assistant' && o.isApiErrorMessage !== true && typeof o.message?.stop_reason === 'string') return null
-      if (o?.type === 'user' && o.isMeta !== true && !line.includes('"tool_result"')) return null
+      const entry = JSON.parse(line)
+      if (moved && entry?.type === 'continued-in' && typeof entry.continuedInSessionId === 'string') return entry.continuedInSessionId
+      if (entry?.type === 'assistant' && entry.isApiErrorMessage !== true && typeof entry.message?.stop_reason === 'string') return null
+      if (entry?.type === 'user' && entry.isMeta !== true && !line.includes('"tool_result"')) return null
     } catch {}
   }
   return null
@@ -100,7 +100,7 @@ export function offeredByResume(path: string): boolean {
   let fd: number | null = null
   try {
     fd = openSync(path, 'r')
-    const size = fstatSync(fd).size
+    const { size } = fstatSync(fd)
     if (!size) return false
     const { head, tail } = headAndTail(fd, size)
     if (!offeredFromText(head, tail) || !hasMessage(fd, size, head, tail)) return false
@@ -109,7 +109,7 @@ export function offeredByResume(path: string): boolean {
   } catch {
     return false
   } finally {
-    if (fd != null) closeSync(fd)
+    if (fd !== null) closeSync(fd)
   }
 }
 
@@ -117,13 +117,13 @@ function transcriptHasMessage(path: string): boolean {
   let fd: number | null = null
   try {
     fd = openSync(path, 'r')
-    const size = fstatSync(fd).size
+    const { size } = fstatSync(fd)
     if (!size) return false
     const { head, tail } = headAndTail(fd, size)
     return hasMessage(fd, size, head, tail)
   } catch {
     return false
   } finally {
-    if (fd != null) closeSync(fd)
+    if (fd !== null) closeSync(fd)
   }
 }

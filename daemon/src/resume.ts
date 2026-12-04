@@ -43,7 +43,7 @@ function factsOf(s: Chat): SessionFacts {
   }
 }
 
-let clock = () => Date.now()
+let clock = (): number => Date.now()
 let dice = () => Math.random()
 let courier = makeDelivery({
   terminalOf: (id) => ttyOf(id) ?? null,
@@ -62,8 +62,8 @@ function* timeline(id: string): Iterable<TimelineItem> {
   const r = getChat(id)
   if (!r) return
   const evs = readerFor(r).events
-  for (let i = evs.length - 1; i >= 0; i--) {
-    const ev = evs[i]!
+  for (let k = evs.length; k-- > 0; ) {
+    const ev = evs[k]!
     yield { ts: ev.ts, isUser: ev.kind === 'user', commandName: ev.kind === 'user' ? (ev.command?.name ?? null) : null }
   }
 }
@@ -74,7 +74,7 @@ function terminal(tid: string): TerminalPort {
     press: (d) => void pushKeys(tid, d),
     type: (t) => enterText(tid, t),
     choose: async (menuId, index) => (await pickInDialog(tid, menuId, { choice: index })).ok,
-    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    sleep: (ms) => new Promise<void>((wake) => void setTimeout(wake, ms)),
     agentBusy: () => registryBusy(ttyChildPid(tid)),
   }
 }
@@ -139,14 +139,12 @@ export const drive = (io: TerminalPort, on: boolean, confirmed: () => boolean) =
 export const typeCarryOn = (io: { type(text: string): Promise<Typed>; keys(d: string): void; sleep(ms: number): Promise<void> }, text: string) =>
   typeOverPrefill({ type: io.type, press: io.keys, sleep: io.sleep }, text) as Promise<Typed>
 
-/** Tests set the time and the dice. */
 export function swapClock(now: () => number, random: () => number = Math.random): void {
   clock = now
   dice = random
 }
 
 const OUTCOME = { ok: 'sent', retry: 'later', typing: 'owner_text', no: 'nowhere' } as const
-/** Tests take the continuation themselves instead of typing it anywhere. */
 export function swapDelivery(f: (s: SessionFacts, text: string) => Promise<keyof typeof OUTCOME>): void {
   courier = async (s, text) => OUTCOME[await f(s, text)]
 }
