@@ -12,7 +12,7 @@ import com.prudnikweb.hypernova.ui.usage.UsagePanel
 import com.prudnikweb.hypernova.ui.usage.UsageSection
 import androidx.compose.ui.res.stringResource
 
-// The top bar, the filter chip and the usage pop-up's own state are drawn from HomeScreen.kt: every declaration beyond
+// The top bar, the filter chip and the usage pop-up's own state are drawn from StartScreen.kt: every declaration beyond
 // the contract has to be private, and a private top-level declaration can't be reached from another file (see NOTES.md).
 
 /** The usage pop-up's drawing at a fixed moment (a test draws it directly). */

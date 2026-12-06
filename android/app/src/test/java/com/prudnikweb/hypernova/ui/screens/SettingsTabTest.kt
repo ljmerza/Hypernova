@@ -46,7 +46,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * The whole of Settings (ui/settings/Settings.kt), as App.kt shows it: the app's own [StationViewModel]
+ * The whole of Settings (ui/settings/OptionsTab.kt), as RootScreen.kt shows it: the app's own [StationViewModel]
  * over [Kernel], with real hubs linked to scripted daemons (data/live/FakeDaemon). The tab with one
  * server, All servers and nothing paired, every sub page, jumps; each page's clicks reach its own
  * server. The daemons listen on fixed ports, since the server's card shows its address; About shows a

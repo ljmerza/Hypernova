@@ -66,7 +66,7 @@ internal sealed interface Elapsed {
 
 /**
  * "for 12 min", "for 1 h 5 min", "for 1 d 3 h": how long a Working card's turn has run, as its state line says it
- * ("working for 12 min"; HomeScreen.kt's CardStateLine, which ticks it on the turn's own minute).
+ * ("working for 12 min"; StartScreen.kt's CardStateLine, which ticks it on the turn's own minute).
  */
 @Composable
 internal fun elapsedWords(e: Elapsed): String = when (e) {

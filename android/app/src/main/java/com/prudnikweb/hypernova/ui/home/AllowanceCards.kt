@@ -25,7 +25,7 @@ import java.time.ZoneId
 import java.util.TimeZone
 
 /**
- * Which agents Home's usage pop-up shows (docs/DESIGN.md, "Codex (a second agent)"; data/AgentLead.kt).
+ * Which agents Home's usage pop-up shows (docs/DESIGN.md, "Codex (a second agent)"; data/EngineLead.kt).
  * Pure, unit-tested.
  *
  * - Claude Code alone (Codex not installed, or not in use): Claude's.

@@ -17,7 +17,7 @@
     <string name="notif_unlock_to_answer">Unlock to see what it asks.</string>
     <string name="notif_moved_on">Not sent: this was already answered, or it has changed. Open the session to see it now.</string>
 
-    <!-- A Linux server or PC paired (data/ComputerWords.kt): its own words in place of a Mac's. -->
+    <!-- A Linux server or PC paired (data/HostWords.kt): its own words in place of a Mac's. -->
     <string name="issue_not_live_linux">The Hypernova service has stopped on this server. Running hypernova doctor there shows what went wrong and how to get it back up.</string>
     <string name="issue_tls_linux">The secure connection to your server failed. On it, run hypernova doctor to see what\'s wrong; if it keeps failing, pair again.</string>
     <string name="unenrolled_detail_linux">%1$s has stopped trusting this phone. To pair again, run hypernova pair there and scan the code that appears.</string>
@@ -41,7 +41,7 @@
     <string name="reopen_line">Nothing is sent: it waits, idle, for your next message.</string>
     <string name="reopen_done">%1$s is back on Home.</string>
     <string name="history_partial">Partial results: your Mac ran out of time before it read every conversation.</string>
-    <!-- Home's search (ui/home/HomeScreen.kt, idea HM8): the lens in the top bar, its field and an empty result. -->
+    <!-- Home's search (ui/home/StartScreen.kt, idea HM8): the lens in the top bar, its field and an empty result. -->
     <string name="home_search">Search sessions</string>
     <string name="home_search_close">Close search</string>
     <string name="home_no_match">No sessions match</string>

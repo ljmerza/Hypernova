@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * Settings → About's update row (data/UpdatePolicy.kt [AboutUpdate]): there only while the computer
+ * Settings → About's update row (data/UpgradeSteps.kt [AboutUpdate]): there only while the computer
  * offers a newer app, following the in-app update's steps for that version; and `{t:"app"}`
  * replacing the snapshot's offer (docs/PROTOCOL.md, "The app update").
  */

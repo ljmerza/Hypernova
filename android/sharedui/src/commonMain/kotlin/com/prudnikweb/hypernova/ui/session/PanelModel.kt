@@ -18,7 +18,7 @@ import com.prudnikweb.hypernova.data.TurnNow
 import com.prudnikweb.hypernova.data.PipelineView
 import com.prudnikweb.hypernova.data.spokenHours
 
-// What the chat's working panel says: pure rules and data, no drawing. StatusBar.kt draws it.
+// What the chat's working panel says: pure rules and data, no drawing. ChatTopLine.kt draws it.
 
 /** The panel's tone: at work, needing the owner, stopped on an error. */
 internal enum class WpTone { Working, NeedsYou, Error }

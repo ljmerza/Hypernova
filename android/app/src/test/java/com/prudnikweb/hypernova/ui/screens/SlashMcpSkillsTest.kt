@@ -26,7 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Skills and prompts from MCP servers in the box's "/" list (ui/session/Commands.kt): grouped under their server's
+ * Skills and prompts from MCP servers in the box's "/" list (ui/session/Shortcuts.kt): grouped under their server's
  * name, a prompt by its own name, at the owner's small text; a tap puts `/server:skill`, or a prompt's full name
  * (`/mcp__server__prompt`), in the box as Claude Code expects it.
  */

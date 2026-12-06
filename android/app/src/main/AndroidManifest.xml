@@ -29,7 +29,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!--
-      Self-update from the APK the server offers (data/AppUpdater.kt). Android's
+      Self-update from the APK the server offers (data/AppUpgrader.kt). Android's
       package installer asks the person to confirm each install, and once for the
       right to install apps at all.
     -->
@@ -240,7 +240,7 @@
         <!--
           Replies from the package installer about the app's own update (through the
           app's own pending intent), and the news that the new version has replaced
-          the old one, which a quiet notification then reports (data/AppUpdater.kt).
+          the old one, which a quiet notification then reports (data/AppUpgrader.kt).
         -->
         <receiver
             android:name=".data.UpdateStatusReceiver"

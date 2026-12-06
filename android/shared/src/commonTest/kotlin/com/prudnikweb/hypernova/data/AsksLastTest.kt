@@ -5,7 +5,7 @@ import org.junit.Test
 
 /**
  * Fork: an approval, question or plan still waiting for an answer is the last thing in the
- * transcript (data/Items.kt), under whatever came after it; answered, it's back in its place.
+ * transcript (data/Posts.kt), under whatever came after it; answered, it's back in its place.
  */
 class AsksLastTest {
     private fun ask(id: String, kind: String = "tool", sessionId: String = "s") = PermitRecord(

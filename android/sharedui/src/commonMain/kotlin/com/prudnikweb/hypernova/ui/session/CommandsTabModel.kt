@@ -56,7 +56,7 @@ internal enum class ArgHelper { Field, Effort, Model, Rename, Compact }
  * the effort ([ClaudeEffort.changeable], on the subscription only, as the Overview's Effort part),
  * the model (as the Overview's model picker) and the name (Claude Code's /rename, which the Mac
  * types only where it holds a terminal or attaches to a job). [changeable]: the session's model and
- * mode can be changed from the phone (`canChangeModel`, SessionScreen.kt).
+ * mode can be changed from the phone (`canChangeModel`, ChatScreen.kt).
  */
 internal data class HelperReach(val effort: Boolean, val model: Boolean, val rename: Boolean) {
     companion object {

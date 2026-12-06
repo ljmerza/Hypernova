@@ -13,7 +13,7 @@ import com.prudnikweb.hypernova.data.UsageWindow
 import kotlin.math.roundToInt
 
 /**
- * What the session's top bar (the usage strip on the chat screen, UsageStrip.kt) shows, and in what
+ * What the session's top bar (the usage strip on the chat screen, AllowanceStrip.kt) shows, and in what
  * order: the owner's choice in Settings → Session top bar (owner, 2026-10-31). Pure, unit-tested.
  */
 enum class TopBarItem(val key: String) {

@@ -1831,7 +1831,7 @@ test('GET /v1/health, and {t:"ping"} as a phone socket hears it', async () => {
 })
 
 test('POST /v1/device/cert: the phone’s own key signed by the device CA', async () => {
-  // What the phone sends (data/DeviceCert.kt): an EC P-256 request, CN = its deviceId.
+  // What the phone sends (data/PhoneCredential.kt): an EC P-256 request, CN = its deviceId.
   const dir = join(scratch, 'csr')
   mkdirSync(dir, { recursive: true })
   execFileSync('/usr/bin/openssl', ['ecparam', '-genkey', '-name', 'prime256v1', '-noout', '-out', join(dir, 'key.pem')])

@@ -62,7 +62,7 @@ The six shots are of real screens, in `shot_*` in the script:
 | `shot-statistics` | Hours, tokens, the 30-day chart | `atlas/activity-lifetime.json` |
 
 The chat's status line draws its dividers only while a session works. Waiting on an approval it's one
-solid amber line (`StatusLine` in `StatusBar.kt`), so a shot can't have both Allow and Deny and the
+solid amber line (`StatusLine` in `ChatTopLine.kt`), so a shot can't have both Allow and Deny and the
 dividers. That's why the chat's approval is one the owner has already turned down, the only kind of
 answered tool approval the chat keeps, and Allow and Deny are on Home's shot.
 

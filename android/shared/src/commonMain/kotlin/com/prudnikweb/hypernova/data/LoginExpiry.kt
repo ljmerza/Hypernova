@@ -62,7 +62,7 @@ object LoginExpiry {
     }
 
     /**
-     * What the notice says, for its dismissal (data/Attention.kt): the end, the tone and [today] (the phone's
+     * What the notice says, for its dismissal (data/Callout.kt): the end, the tone and [today] (the phone's
      * own day number), so a swipe keeps it away until the next day, a new date or the amber days.
      */
     fun attention(at: Long, tone: Tone, today: Long): String = "$at:$tone:$today"

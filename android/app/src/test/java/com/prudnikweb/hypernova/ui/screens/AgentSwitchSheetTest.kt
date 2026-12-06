@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Switching agents (ui/session/AgentSwitchSheet.kt): the preview asked for as the sheet opens and
+ * Switching agents (ui/session/EngineMoveSheet.kt): the preview asked for as the sheet opens and
  * again for Entire and None, the Switch with how the other agent starts, a session at work stopped
  * first, and the Mac's refusals; and a Codex session's model picker.
  */

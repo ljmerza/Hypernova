@@ -24,7 +24,7 @@ object OutdatedJobs {
     fun of(sessions: List<Chat>): List<Chat> =
         sessions.filter { it.agentJob != null && it.agentOutdated != null && it.stage != ChatStage.Over }
 
-    /** What the notice says, for its dismissal (data/Attention.kt): another job behind, or a newer install, brings it back. */
+    /** What the notice says, for its dismissal (data/Callout.kt): another job behind, or a newer install, brings it back. */
     fun attention(jobs: List<Chat>): String =
         jobs.map { it.ref }.sorted().joinToString(",") + "@" + jobs.firstNotNullOfOrNull { it.agentOutdated?.installed }.orEmpty()
 

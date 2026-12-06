@@ -11,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The sections in Home's usage pop-up (UsageCards.kt, AllUsage): one computer's, or every computer's with "All servers"; and how a reset is said. */
+/** The sections in Home's usage pop-up (AllowanceCards.kt, AllUsage): one computer's, or every computer's with "All servers"; and how a reset is said. */
 class AllUsageTest {
     /** A computer's agents: what its hub would say. */
     private class FakeHub(val name: String, val claude: ClaudeFacts?, val codex: CodexFacts?)

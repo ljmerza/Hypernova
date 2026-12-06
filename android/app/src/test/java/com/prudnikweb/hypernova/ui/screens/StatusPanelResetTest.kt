@@ -23,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * The opened status bar closes when you leave its session (owner, 2026-11-01), however you come back,
- * and stays open while you haven't left. The screens sit in a state holder as they do in App.kt, which
+ * and stays open while you haven't left. The screens sit in a state holder as they do in RootScreen.kt, which
  * is what used to bring it back open.
  */
 @RunWith(RobolectricTestRunner::class)

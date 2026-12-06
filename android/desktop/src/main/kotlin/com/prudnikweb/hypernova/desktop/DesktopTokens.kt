@@ -183,7 +183,7 @@ class DesktopTokens(private val choice: KeychainChoice, private val log: Log) : 
         order = ordered.map { it.optString("id") }
         publish(plain, held)
         var out = values + (ServerBook.SERVERS to JSONArray(ordered).toString())
-        // The single pairing's keys (data/Pairing.kt) are written beside the list while it has that server: no second copy on the disk.
+        // The single pairing's keys (data/Enrolment.kt) are written beside the list while it has that server: no second copy on the disk.
         if (order.contains(Servers.LEGACY_ID)) out = out - LEGACY_TOKEN
         out = if (toDrop.isEmpty()) out - TO_DROP else out + (TO_DROP to toDrop.joinToString(","))
         return out

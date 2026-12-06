@@ -13,7 +13,7 @@ import com.prudnikweb.hypernova.data.inHistory
  * computer, and opening one going to that computer. Merged by time rather
  * than grouped by computer: History's own structure is the days, and a computer's group would split
  * each day in two. One computer is the same list untagged, so History draws both the same way.
- * Pure, generic in the hub ([H]: a Hub in the app, anything in tests); ui/home/History.kt draws it.
+ * Pure, generic in the hub ([H]: a Hub in the app, anything in tests); ui/home/PastTab.kt draws it.
  */
 
 /**

@@ -14,7 +14,7 @@ import com.prudnikweb.hypernova.data.onHome
  * Home's "All servers": every paired computer's sessions
  * in Home's four groups and sorts, each card with the computer it's on, and everything a card does
  * (Allow and Deny, its menu, its swipes, opening it) going to that computer's hub. Pure, generic in
- * the hub ([H]: a Hub in the app, anything in tests); ui/home/HomeScreen.kt draws it.
+ * the hub ([H]: a Hub in the app, anything in tests); ui/home/StartScreen.kt draws it.
  */
 
 /** One paired computer's part of Home: its id and name, its link, its hub, its sessions and its full-text hits. */

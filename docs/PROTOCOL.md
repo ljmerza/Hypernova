@@ -325,7 +325,7 @@ sooner.
   (`autoVerify`) for any https domain. Phone cameras and Google Lens open https links from a QR
   code, never a custom scheme (seen 2026-10-18, not tried since). The app's scanner and its "Paste
   pairing link" field take the page's link, the app link and the intent hand-over in the same way
-  (`data/Pairing.kt`, `EnrolUrls`). A name is cut to a single line of 60 characters, with control
+  (`data/Enrolment.kt`, `EnrolUrls`). A name is cut to a single line of 60 characters, with control
   and format characters removed.
 - `hypernova pair` draws `link` as the QR code and prints it under the code, for pasting. The code
   also travels inside the link; it isn't printed on a line of its own, as nothing asks for it typed.
@@ -453,7 +453,7 @@ URL `u` (the checklist's key and preview tokens aren't tied to a host).
 ### The route
 
 How a client picks between the two ways to reach a server. This is the shared data layer's behaviour
-(`data/LanRoute.kt`); a client not built on it needs the same idea, if not the same numbers.
+(`data/LocalNetLanes.kt`); a client not built on it needs the same idea, if not the same numbers.
 
 - **Two routes:** `LaneKind.Near` (the server's LAN listener) and `LaneKind.Far` (the paired
   base URL as it is: a public address, or the emulator's `http://10.0.2.2:47321`). Local first,
@@ -493,7 +493,7 @@ How a client picks between the two ways to reach a server. This is the shared da
   route through `OpenLanes`.
 - **The offline card**: when no route answered, the card says what the last round tried ("Your Mac
   doesn't answer on this Wi‑Fi", "Another device answers at your Mac's address"), labels each
-  route with its result (`LOCAL  REFUSED`) and links to the **connection log** (`data/ConnLog.kt`;
+  route with its result (`LOCAL  REFUSED`) and links to the **connection log** (`data/DialLog.kt`;
   Settings → Logs → Connection history). The log records the network seen in each round; each probe
   and its result (OK, refused, no answer, unreachable, no such name, another certificate…); the
   route chosen and why; the socket opening and closing (with its close code); and the waits.
@@ -612,7 +612,7 @@ Session = {
                               // turn's, and the clock counts from then instead. The session sheet's "This turn" and Home's Working card's "for 12 min";
                               // absent: an older daemon
   round?: {                    // what the status bar's opened panel says of the turn under way (the Android app,
-                              // StatusModel.kt, barDetails); only in a turn, absent otherwise and from an older daemon
+                              // PanelModel.kt, barDetails); only in a turn, absent otherwise and from an older daemon
     waitedMs: number,         // the stops for the owner's answer so far in this turn, ended ones. Claude Code's
                               // spinner doesn't count them, roundLaunchTime does. The turn's time as the terminal says
                               // it: now - roundLaunchTime - waitedMs - (now - waitingSince, if a stop goes on)
@@ -6958,8 +6958,8 @@ own conventions are followed.
 
 `Snapshot.computer.latestApk` identifies the APK the server offers (`{build, release}`), and a
 `latest_apk.changed` message repeats it whenever it changes. An update is a `build` above the
-running app's. "Get the update" happens inside the app (`data/AppUpdater.kt`, with its rules in
-`data/UpdatePolicy.kt`), never in a browser, because a browser can't verify the listener's own
+running app's. "Get the update" happens inside the app (`data/AppUpgrader.kt`, with its rules in
+`data/UpgradeSteps.kt`), never in a browser, because a browser can't verify the listener's own
 certificate; only the app pins it. The Android app shows it as a banner once per version, a
 notification when the app is closed, a card in Settings, and Settings → About's
 "Update available · 0.6.0" row with **Update**. Its steps are shown as: downloading (with a
@@ -7470,7 +7470,7 @@ Ordinary prose therefore keeps its words, for instance "the auth flow", "Bearer 
 "password reset page" and "Authorization: Bearer header missing". The masking runs in linear time on
 any line, because each repetition in the rules after a name, a URL, curl or `-u` is bounded.
 
-Agents' reports get the same masking, and so does the Android widget (a single rule; WidgetModel.kt,
+Agents' reports get the same masking, and so does the Android widget (a single rule; WidgetState.kt,
 Secrets). Events hold the text exactly as typed. `latestWords` only ever holds Claude's text.
 
 #### Agent SDK sessions

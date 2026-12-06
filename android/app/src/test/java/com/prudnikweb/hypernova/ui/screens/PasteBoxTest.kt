@@ -29,7 +29,7 @@ import org.robolectric.RuntimeEnvironment
 import java.io.File
 
 /**
- * Pasting from the clipboard into a box with a paperclip (ui/session/Attach.kt, data/Pasted.kt),
+ * Pasting from the clipboard into a box with a paperclip (ui/session/EnclosePickers.kt, data/Pasted.kt),
  * through Compose's own paste: the New session sheet's box, on the receiver the session's box shares.
  * A `file:` Uri stands in for a provider's, which gives no type from the resolver: what a screenshot
  * copied from an app whose provider says nothing looks like.

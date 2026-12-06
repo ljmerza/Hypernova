@@ -4,7 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Fork: a banner put away doesn't come straight back for the same session and kind (data/Notices.kt). */
+/** Fork: a banner put away doesn't come straight back for the same session and kind (data/Alerts.kt). */
 class PutAwayTest {
     private fun n(id: String, kind: Alert.Sort = Alert.Sort.Permit, session: String? = "s1") = Alert(id, kind, session, "title", "text")
 

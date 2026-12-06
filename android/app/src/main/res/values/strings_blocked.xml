@@ -16,7 +16,7 @@
     <string name="blocked_err_load">Couldn’t load the blocked calls.</string>
     <string name="blocked_err_retry">Couldn’t send the approval.</string>
     <string name="blocked_err_dismiss">Couldn’t dismiss it.</string>
-    <!-- The Home card's chip: calls refused without the owner (ui/home/HomeScreen.kt). -->
+    <!-- The Home card's chip: calls refused without the owner (ui/home/StartScreen.kt). -->
     <plurals name="blocked_chip">
         <item quantity="one">%d blocked</item>
         <item quantity="other">%d blocked</item>

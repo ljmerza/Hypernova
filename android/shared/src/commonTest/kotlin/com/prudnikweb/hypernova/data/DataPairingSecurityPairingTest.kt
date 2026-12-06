@@ -21,7 +21,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.util.concurrent.TimeUnit
 
-/** SECURITY rules 1 to 10 (Pairing.kt), against real servers on 127.0.0.1. */
+/** SECURITY rules 1 to 10 (Enrolment.kt), against real servers on 127.0.0.1. */
 class DataPairingSecurityPairingTest {
     private val code = "PAIRCODE-7Q4Z"
     private val token = "hn_tok_0123456789abcdef"

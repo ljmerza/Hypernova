@@ -146,7 +146,7 @@ interface RetryAlarm {
     fun cancel()
 }
 
-/** The device's key for its certificates (data/DeviceCert.kt), made once and never leaving where it's kept. */
+/** The device's key for its certificates (data/PhoneCredential.kt), made once and never leaving where it's kept. */
 interface DeviceKeys {
     /** The key, made if it isn't there. */
     fun ensure(): Pair<PublicKey, PrivateKey>
@@ -171,7 +171,7 @@ interface BackgroundLink {
     fun stop()
 }
 
-/** The system's notifications: approvals, a session's news, the account's and a server's (data/Core.kt). */
+/** The system's notifications: approvals, a session's news, the account's and a server's (data/Kernel.kt). */
 interface Alerter {
     /** The system lets this app post them. */
     fun mayAlert(): Boolean

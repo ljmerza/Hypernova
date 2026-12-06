@@ -52,7 +52,7 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSpeechRecognizer
 
 /**
- * The New session sheet (ui/home/NewSessionSheet.kt): its chips (folder, model, effort, mode), each
+ * The New session sheet (ui/home/NewChatSheet.kt): its chips (folder, model, effort, mode), each
  * opening its picker, and Start sending what they say. Its server picker in "All servers" is Home's
  * (HomeScreenTest.allServersNewSessionAsksWhichComputer).
  */
@@ -231,7 +231,7 @@ class NewSessionSheetTest {
         assertEquals("auto", send(hub).askMode)
     }
 
-    /** With All servers the sheet is for the server picked (App.kt), so two servers open apart; a pick, Bypass above all, stays on its own. */
+    /** With All servers the sheet is for the server picked (RootScreen.kt), so two servers open apart; a pick, Bypass above all, stays on its own. */
     @Test fun twoServersDifferAndAPickStaysWithItsServerAndChangesNothingKept() {
         val z2 = ServerHub("auto", EngineKind.READ_ONLY)
         val shed = ServerHub("acceptEdits", EngineKind.WORKSPACE_WRITE)

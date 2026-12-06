@@ -24,7 +24,7 @@ import java.security.spec.ECParameterSpec
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 
-/** SECURITY rules 11 to 13 (DeviceCert.kt), with real certificates signed here. */
+/** SECURITY rules 11 to 13 (PhoneCredential.kt), with real certificates signed here. */
 class DataPairingSecurityCertTest {
     private val ca = HeldCertificate.Builder().certificateAuthority(0).commonName("device CA").build()
 

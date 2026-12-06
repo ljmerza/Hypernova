@@ -29,7 +29,7 @@ import java.security.Signature
 import java.util.Base64
 
 /**
- * The phone's side of its device certificate (data/DeviceCert.kt): one key in the key store (here
+ * The phone's side of its device certificate (data/PhoneCredential.kt): one key in the key store (here
  * [FakeKeyStore]), a request for it, the certificate a computer's CA signs, kept per computer, and
  * gone with that computer. The TLS that presents it: MutualTlsTest.
  */

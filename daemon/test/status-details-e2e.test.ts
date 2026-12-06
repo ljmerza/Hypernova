@@ -47,7 +47,7 @@ after(async () => {
 
 const bash = (command: string) => ({ tool: 'Bash', input: { command } })
 const viewOf = (id: string) => hub.view(hub.getChat(id)!)
-/** The turn's time as the app works it out (StatusModel.kt, turnClockMs). */
+/** The turn's time as the app works it out (PanelModel.kt, turnClockMs). */
 function clockS(id: string): number {
   const s = viewOf(id)
   const now = Date.now()

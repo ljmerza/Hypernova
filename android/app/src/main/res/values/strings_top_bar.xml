@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The session's top bar on the chat screen (ui/session/UsageStrip.kt, TopBar.kt). -->
+    <!-- The session's top bar on the chat screen (ui/session/AllowanceStrip.kt, TopBar.kt). -->
     <plurals name="top_bar_agents">
         <item quantity="one">%d agent</item>
         <item quantity="other">%d agents</item>

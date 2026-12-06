@@ -104,7 +104,7 @@ class HomeMoreTest {
                     project = null, onClearProject = {},
                     onOpen = { spy.opened += "session:$it" }, onNewSession = {}, settings = {},
                 )
-                // As App.kt does for the chat on screen.
+                // As RootScreen.kt does for the chat on screen.
                 MarkReadOnScreen(hub, onScreen())
             }
         }

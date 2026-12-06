@@ -102,11 +102,11 @@ class HomeMarkTest {
     }
 
     @Test fun aScreenOverHomeAsksTheSameThing() {
-        // Statistics' logo (App.kt): Home comes back with this set.
+        // Statistics' logo (RootScreen.kt): Home comes back with this set.
         val toTop = mutableStateOf(true)
         tab.value = Pane.Past
         home(toTop = toTop)
-        // Only Sessions clears it: nothing has asked to change the tab here, App.kt does that with it.
+        // Only Sessions clears it: nothing has asked to change the tab here, RootScreen.kt does that with it.
         assertTrue(toTop.value)
         rule.runOnIdle { tab.value = Pane.Chats }
         rule.waitForIdle()

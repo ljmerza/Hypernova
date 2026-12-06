@@ -42,7 +42,7 @@ import org.robolectric.shadows.ShadowPackageInstaller
 import java.io.File
 
 /**
- * The in-app update after the download (data/AppUpdater.kt): Android's own reading of the archive
+ * The in-app update after the download (data/AppUpgrader.kt): Android's own reading of the archive
  * (Robolectric's PackageManager, told what the file is), the hand-off to PackageInstaller (a real
  * session for this package, committed with UpdateStatusReceiver as its
  * answer), and each answer PackageInstaller gives: "Update this app?" shown now or once the app is

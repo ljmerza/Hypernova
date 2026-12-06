@@ -1,7 +1,7 @@
 // A terminal's menu answered from the phone, end to end in process (the wire rename, batch T2, 2026-11-25): a shared
 // terminal whose stand-in program draws the menu, the menu watch, the phone's overview and its dialog route. The
 // bodies are word for word what the app's HubCalls.kt sends (answerMenu, answerMenuFrom), and the dialog is read
-// with the names the app's Protocol.kt reads, the footer's second way to pick (`alternate`) included. Before this,
+// with the names the app's WireRecords.kt reads, the footer's second way to pick (`alternate`) included. Before this,
 // every tap was refused as moved: the routes handed the terminals piece a pick in names it no longer read.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'

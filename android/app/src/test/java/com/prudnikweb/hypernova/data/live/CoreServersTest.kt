@@ -48,7 +48,7 @@ class CoreServersTest {
     }
 
     /**
-     * The in-app update (data/AppUpdater.kt) from the active computer: the permission first, then
+     * The in-app update (data/AppUpgrader.kt) from the active computer: the permission first, then
      * the download over its route, and a 404 or a file Android can't read is a failure it can say.
      */
     @Test fun theAppUpdateAsksForThePermissionThenDownloadsAndSaysWhatWentWrong() {

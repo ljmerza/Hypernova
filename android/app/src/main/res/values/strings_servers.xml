@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Several paired computers (data/Servers.kt, ui/home/ServerSwitcher.kt). "Mac" reads "server" on a Linux one (data/ComputerWords.kt). -->
+<!-- Several paired computers (data/Servers.kt, ui/home/ServerSwitcher.kt). "Mac" reads "server" on a Linux one (data/HostWords.kt). -->
 <resources>
     <!-- The switcher: the Home chip's sheet. -->
     <string name="servers_title">Paired computers</string>
@@ -38,7 +38,7 @@
     <string name="servers_new_on">New session on</string>
     <string name="servers_new_on_label">New session on %1$s</string>
 
-    <!-- A notification from one of several computers: its name under the title (data/Core.kt, Notifier). -->
+    <!-- A notification from one of several computers: its name under the title (data/Kernel.kt, Notifier). -->
     <string name="notif_server_from_agent">%1$s, from %2$s</string>
     <string name="notif_server_from_an_agent">%1$s, from an agent</string>
     <!-- The permanent notification's title with others watched under it. -->

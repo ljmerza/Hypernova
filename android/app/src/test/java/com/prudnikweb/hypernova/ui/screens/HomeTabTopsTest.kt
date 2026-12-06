@@ -49,7 +49,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Home with its bar over each tab, as App.kt draws it (the owner's screenshot, 2026-11-25: on Settings the bar covered
+ * Home with its bar over each tab, as RootScreen.kt draws it (the owner's screenshot, 2026-11-25: on Settings the bar covered
  * "Servers" and the top of the first server's card). Every tab's first heading starts below the bar, where Sessions'
  * does; the lists still scroll under the blurred bar. At the owner's width (378dp), his small text size (0.85) and his
  * font (Plus Jakarta Sans).

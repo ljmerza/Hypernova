@@ -41,7 +41,7 @@ import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * The home screen widget kept current (widget/WidgetSync.kt) against a scripted computer, through
+ * The home screen widget kept current (widget/WidgetPush.kt) against a scripted computer, through
  * [Kernel] as the app runs it: what it redraws and when (at most every 1.5 s, a burst drawn once,
  * nothing while the screen is off and what changed drawn as it comes on, never on a timer), its list's
  * rows (WidgetListService), and its taps (WidgetTap, WidgetActions): Allow and Deny to the row's

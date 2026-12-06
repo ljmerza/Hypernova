@@ -11,7 +11,7 @@ import java.util.UUID
  * device certificate and its own offline queue, under [Server.id]. One is active: the screens,
  * the widgets and the glasses show it, as they showed the one pairing before. The others are
  * watched in the background by a LiveHub of their own, only for their notifications and their
- * needs-you counts (data/Core.kt).
+ * needs-you counts (data/Kernel.kt).
  *
  * Plain Kotlin and org.json, so it runs in unit tests.
  */
@@ -40,7 +40,7 @@ class PrefsKeyValue(private val prefs: Prefs) : KeyValue {
     }
 }
 
-/** The one pairing the app kept before it knew several (data/Pairing.kt, [EnrolmentStore]). */
+/** The one pairing the app kept before it knew several (data/Enrolment.kt, [EnrolmentStore]). */
 interface LegacyPairing {
     fun load(): Enrolment?
     fun save(p: Enrolment)

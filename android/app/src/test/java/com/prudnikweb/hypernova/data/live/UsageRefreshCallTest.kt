@@ -23,7 +23,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Refresh usage now (data/UsageRefresh.kt, `POST /v1/usage/refresh`): opening the usage asks the
+ * Refresh usage now (data/AllowanceRefresh.kt, `POST /v1/usage/refresh`): opening the usage asks the
  * computer on screen for a fresh look, at most once in five minutes from this phone, and a computer
  * without the route (404) changes nothing. Through [Kernel], as the screens call it.
  */

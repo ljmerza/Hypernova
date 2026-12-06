@@ -2,7 +2,7 @@
 <!--
   Network rules for release builds: plain HTTP is never allowed. The phone reaches
   its server's own listener over HTTPS and checks the server's certificate against
-  the one recorded at pairing (data/LanRoute.kt).
+  the one recorded at pairing (data/LocalNetLanes.kt).
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />

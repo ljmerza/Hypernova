@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * "AndroidKeyStore" on the JVM, which Robolectric doesn't have: the provider DeviceCertStore asks for
- * (data/DeviceCert.kt), with an EC key pair generator that takes a [KeyGenParameterSpec] and a key
+ * (data/PhoneCredential.kt), with an EC key pair generator that takes a [KeyGenParameterSpec] and a key
  * store of private-key entries, each with a self-signed certificate as the real one makes. The keys
  * are ordinary software keys, so they sign a request and a TLS handshake as the real ones do; what
  * the real store adds (the key never leaving secure hardware) can't be had off a phone.

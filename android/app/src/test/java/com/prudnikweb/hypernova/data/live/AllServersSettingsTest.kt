@@ -26,7 +26,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Settings with "All servers" (ui/settings/SettingsPlan.kt, Settings.kt) against two scripted
+ * Settings with "All servers" (ui/settings/SettingsPlan.kt, OptionsTab.kt) against two scripted
  * daemons: each server's page reads and writes its own server, never the one picked; About offers
  * the newest app any server has and downloads it from that server; Forget on a page forgets that one.
  */

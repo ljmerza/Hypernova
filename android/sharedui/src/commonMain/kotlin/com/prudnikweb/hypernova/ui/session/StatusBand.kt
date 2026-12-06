@@ -52,7 +52,7 @@ internal class BandState(
  * ([onOpen]); the agents at work, the blocked calls and Compact are keys of their own, 48dp to the touch, opening the
  * sheet on Agents ([onAgents]) or Permissions ([onBlocked]), or sending /compact ([onCompact]). Nothing of the usage
  * shows until the server has answered ([usage] null), as before. TalkBack hears the state, then the strip's one
- * sentence (UsageStrip.kt's [rememberStripFacts]) and [more], with the agents as a custom action.
+ * sentence (AllowanceStrip.kt's [rememberStripFacts]) and [more], with the agents as a custom action.
  */
 @Composable
 internal fun ChatStatusBand(

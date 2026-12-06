@@ -20,7 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The home screen widget's "Needs you" list (widget/WidgetModel.kt): every session that needs the
+ * The home screen widget's "Needs you" list (widget/WidgetState.kt): every session that needs the
  * owner on every paired computer, grouped by computer in the switcher's order, computers with
  * nothing waiting left out, the oldest wait first, what each waits on, and which rows get Deny and
  * Allow (a tool's request on a computer that can take the answer; Allow only beside its whole command).

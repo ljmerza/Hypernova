@@ -3,7 +3,7 @@ package com.prudnikweb.hypernova.data
 /**
  * Claude Code's reasoning effort (docs/PROTOCOL.md, "A session's effort"): `--effort` when a session
  * starts (the new-session sheet's Effort chip), `/effort` typed in while it runs (the session sheet's
- * Overview). Codex's efforts are its models' own (data/Codex.kt) and stay apart.
+ * Overview). Codex's efforts are its models' own (data/EngineKind.kt) and stay apart.
  */
 object ClaudeEffort {
     /** Its levels, lowest first (`claude --help` of 2.1.314). */

@@ -13,7 +13,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 
-/** ConnLog.kt: results, the ring, the scrub, the text, the file and the log itself. */
+/** DialLog.kt: results, the ring, the scrub, the text, the file and the log itself. */
 class DataPairingConnLogTest {
     @get:Rule
     val tmp = TemporaryFolder()

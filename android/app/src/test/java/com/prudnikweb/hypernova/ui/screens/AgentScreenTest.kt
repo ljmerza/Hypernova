@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * One agent's own screen (ui/session/AgentScreen.kt): its transcript as the hub has it, asked for
+ * One agent's own screen (ui/session/WorkerScreen.kt): its transcript as the hub has it, asked for
  * again every 1.5 s while it runs (on the compose clock), and once more as it ends; "Starting…"
  * while the Mac has no transcript yet; an error with Try again.
  */

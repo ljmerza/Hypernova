@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Pairing end to end (data/Pairing.kt, [Enroller.enrol]; docs/PROTOCOL.md, "Pairing") against
+ * Pairing end to end (data/Enrolment.kt, [Enroller.enrol]; docs/PROTOCOL.md, "Pairing") against
  * [FakeDaemon]: `POST /api/link-phone` over the computer's own listener first (its certificate pinned from
  * the link's `fp`), then the link's base URL, and what each refusal means. The daemon's answer is
  * the contract fixture itself (protocol/fixtures/rest-pair.json).

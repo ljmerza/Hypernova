@@ -44,7 +44,7 @@ There is no Hypernova account, and no Hypernova server that sessions pass throug
 
 **The phone.** It holds its device token (the daemon has only a hash of it), the Mac's base URL and
 name, and the text of sessions as the app shows them. The token is in the app's private
-preferences, not in the Keystore (**unverified** beyond a reading of `data/Pairing.kt`). The private
+preferences, not in the Keystore (**unverified** beyond a reading of `data/Enrolment.kt`). The private
 key of the device certificate is made on the phone and never leaves the Android Keystore. The app's
 private files are left out of backups and device transfers (`allowBackup=false`). Tailscale node
 keys from an older build (`files/tsnet`) are still there, but nothing has read them since

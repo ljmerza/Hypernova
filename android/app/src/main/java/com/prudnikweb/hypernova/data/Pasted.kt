@@ -40,7 +40,7 @@ class PastedImage(val uri: Uri, val kind: PasteKind)
 /**
  * Images pasted into a box with a paperclip (owner, 2026-10-30; 2026-11-01: not only ones that say
  * they are): from the clipboard, or a keyboard's image (Gboard's or Samsung's screenshot suggestion,
- * a GIF), they become attachments as the paperclip adds them (ui/session/Attach.kt). Anything else
+ * a GIF), they become attachments as the paperclip adds them (ui/session/EnclosePickers.kt). Anything else
  * pasted (text) stays the box's own paste, and what neither can use says so.
  */
 object Pasted {

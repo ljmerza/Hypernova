@@ -53,7 +53,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Home's Sessions tab (ui/home/HomeScreen.kt) with a fake hub: its groups, cards, search, swipes and "All servers". */
+/** Home's Sessions tab (ui/home/StartScreen.kt) with a fake hub: its groups, cards, search, swipes and "All servers". */
 @RunWith(RobolectricTestRunner::class)
 class HomeScreenTest {
     @get:Rule val rule = createComposeRule()

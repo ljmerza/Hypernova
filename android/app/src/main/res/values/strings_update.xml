@@ -20,7 +20,7 @@
     <string name="upgrade_snag_setup">Android’s installer couldn’t install it.</string>
     <string name="upgrade_complete_heading">Hypernova is up to date</string>
     <string name="upgrade_complete_detail">Version %1$s, build %2$d, is installed. Tap to open.</string>
-    <!-- Settings → About's row while an update is offered (ui/update/UpdateUi.kt AboutUpdateRow). -->
+    <!-- Settings → About's row while an update is offered (ui/update/UpgradeScreen.kt AboutUpdateRow). -->
     <string name="about_update_available">Update available · %1$s</string>
     <string name="about_update_build">build %1$d</string>
     <string name="about_update_button">Update</string>

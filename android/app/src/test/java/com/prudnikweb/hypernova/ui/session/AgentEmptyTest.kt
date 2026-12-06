@@ -3,7 +3,7 @@ package com.prudnikweb.hypernova.ui.session
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** What an agent's screen shows with no transcript rows (AgentScreen.kt, docs/PROTOCOL.md: the agent route's `starting`). */
+/** What an agent's screen shows with no transcript rows (WorkerScreen.kt, docs/PROTOCOL.md: the agent route's `starting`). */
 class AgentEmptyTest {
     @Test
     fun anAgentJustStartedIsStartingNotAnError() {

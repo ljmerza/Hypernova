@@ -35,7 +35,7 @@ import kotlin.math.roundToInt
  * What a session card says and offers, as plain Kotlin for the tests; ui/SessionsScreen.kt only draws it.
  */
 
-/** The list's groups, as on the phone's Home (HomeScreen.kt, docs/DESIGN.md, "Group seams"), in Claude Code's order. */
+/** The list's groups, as on the phone's Home (StartScreen.kt, docs/DESIGN.md, "Group seams"), in Claude Code's order. */
 enum class Group { ReadyForReview, NeedsInput, Working, Completed }
 
 fun groupOf(s: Chat): Group = when {
@@ -130,7 +130,7 @@ sealed interface HistoryLine {
 }
 
 /**
- * History as the list draws it, by the phone's rules (ui/home/History.kt): everything /resume would offer, under the
+ * History as the list draws it, by the phone's rules (ui/home/PastTab.kt): everything /resume would offer, under the
  * days they ended on. [endedCount] is all of them, [lines] what the search and the project leave, [narrowed] the
  * project if it's still among [projects].
  */

@@ -76,7 +76,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** A session's chat (ui/session/SessionScreen.kt) with a fake hub: its rows, its asks, the box and the top bar. */
+/** A session's chat (ui/session/ChatScreen.kt) with a fake hub: its rows, its asks, the box and the top bar. */
 @RunWith(RobolectricTestRunner::class)
 class SessionScreenTest {
     @get:Rule val rule = createComposeRule()

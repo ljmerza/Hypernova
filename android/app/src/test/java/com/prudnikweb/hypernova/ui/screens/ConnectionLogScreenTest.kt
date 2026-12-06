@@ -21,8 +21,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Settings → Connection log (ui/settings/ConnectionLog.kt): a probe round as the router logs it
- * (data/ConnLog.kt), drawn newest first, each line said whole to TalkBack, and Copy putting the
+ * Settings → Connection log (ui/settings/DialLogScreen.kt): a probe round as the router logs it
+ * (data/DialLog.kt), drawn newest first, each line said whole to TalkBack, and Copy putting the
  * whole log on the clipboard as text, oldest first, with its header.
  */
 @RunWith(RobolectricTestRunner::class)

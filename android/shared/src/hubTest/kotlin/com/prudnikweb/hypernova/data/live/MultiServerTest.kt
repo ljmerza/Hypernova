@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Two paired computers (data/Servers.kt, data/Core.kt): a hub each, the active one on screen and the
+ * Two paired computers (data/Servers.kt, data/Kernel.kt): a hub each, the active one on screen and the
  * other watched in the background. An answer goes to the computer the approval waits on, as
  * [com.prudnikweb.hypernova.data.Kernel.hubForApproval] picks it with [Servers.approvalTarget].
  */

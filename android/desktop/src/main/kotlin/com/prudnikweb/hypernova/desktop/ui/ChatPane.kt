@@ -115,7 +115,7 @@ import com.prudnikweb.hypernova.ui.theme.Easing
 import kotlinx.coroutines.launch
 
 /*
- * The chat in the pane beside the list. What it draws is the phone's own (sharedui: Transcript.kt and the rest); what's here is
+ * The chat in the pane beside the list. What it draws is the phone's own (sharedui: ThreadView.kt and the rest); what's here is
  * the part that's this window's: the list around them and the box. What the list does is shared too (ChatList.kt).
  */
 
@@ -286,7 +286,7 @@ internal fun MouseSelectable(content: @Composable () -> Unit) {
 internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, modifier: Modifier = Modifier) {
     val sessionId = s.ref
     val draft = ChatDrafts.of(sessionId)
-    // Goes on with the session if a rewind replaces it (data/Attachments.kt, SessionCarry).
+    // Goes on with the session if a rewind replaces it (data/Enclosures.kt, SessionCarry).
     SideEffect { SessionCarry.typing(sessionId, draft) }
     // Text waiting unsent in the session's terminal: the last send stopped for it.
     var busy by remember(sessionId) { mutableStateOf<String?>(null) }

@@ -45,7 +45,7 @@ private class AccountHub(private val base: DemoStation = DemoStation()) : Statio
 }
 
 /**
- * Signing Claude Code in again from the phone (ui/home/HomeScreen.kt, SignInPanel: the account card's
+ * Signing Claude Code in again from the phone (ui/home/StartScreen.kt, SignInPanel: the account card's
  * and the chat's): Sign in here or on the server, then each step of the sign-in as the server says
  * it (starting, its page and the code, finishing, failed, on the server), Cancel throughout.
  */

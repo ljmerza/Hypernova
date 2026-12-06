@@ -330,7 +330,7 @@ async function pairLink(): Promise<URLSearchParams> {
   return new URL(m[1]!.replace('hypernova://pair', 'https://x/pair')).searchParams
 }
 
-/** A phone's key and CSR, CN its device id, as DeviceCert.kt makes them. */
+/** A phone's key and CSR, CN its device id, as PhoneCredential.kt makes them. */
 function phoneKeys(deviceId: string): { key: string; csr: string } {
   const d = mkdtempSync(join(scratch, 'phone-'))
   const key = join(d, 'k.pem')

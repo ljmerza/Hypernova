@@ -244,7 +244,7 @@ private object PhoneDiagrams : UiDiagrams {
     override fun Diagram(source: String) = MermaidBlock(source)
 }
 
-/** Android's dialog window (components/Glass.kt). */
+/** Android's dialog window (components/FrostedPane.kt). */
 private object PhoneOverlays : UiOverlays {
     @Composable
     override fun Window(onDismiss: () -> Unit, pane: String, tint: Color?, content: @Composable (shown: Boolean) -> Unit) = FrostedPane(onDismiss, pane, tint, content)

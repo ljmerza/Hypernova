@@ -523,7 +523,7 @@ KIT_ALLOWED: Dict[str, Dict[str, int]] = {
     # The window under PopupSheet and PopupDialog themselves: the kit's pop-ups stand on it, so it can't be one of them.
     PHONE_UI + "AndroidUiPlatform.kt": {"FrostedPane": 1},
     # The New session prompt: a TextFieldState field for pasted files and voice, which the kit's text boxes don't take.
-    PHONE_UI + "home/NewSessionSheet.kt": {"BasicTextField": 1},
+    PHONE_UI + "home/NewChatSheet.kt": {"BasicTextField": 1},
     # The chat's message box: a TextFieldState field for pasted files, images from the keyboard and voice's Edit.
     PHONE_UI + "session/MessageBox.kt": {"BasicTextField": 1},
     # The raw JSON editor's lines: a bare line of code beside its number, with no box, label or help of a text box.

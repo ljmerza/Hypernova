@@ -201,7 +201,7 @@ class NotificationSettingsTest {
         assertTrue(prefs().master)
     }
 
-    /** The confirm as App.kt shows it. */
+    /** The confirm as RootScreen.kt shows it. */
     @Test fun theConfirmSaysItPlainly() {
         pair("z2")
         linked()

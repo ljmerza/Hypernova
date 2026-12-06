@@ -92,7 +92,7 @@ class ConsoleShotsTest {
         rule.setContent {
             Harness(spy) {
                 Box(Modifier.fillMaxSize()) {
-                    // Behind a screen of text the chart steps back to 45%, as App.kt draws it.
+                    // Behind a screen of text the chart steps back to 45%, as RootScreen.kt draws it.
                     AtlasBackground(0.2f, Modifier.fillMaxSize(), strength = { 0.45f }, chart = AtlasChart(), clock = { FIXED_TIME })
                     ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage })
                 }

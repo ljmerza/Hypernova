@@ -31,7 +31,7 @@ sealed interface KeyPlace {
 }
 
 /**
- * This computer's device key (data/DeviceCert.kt), EC P-256 as on a phone, in the system's keychain ([Keychain]) where
+ * This computer's device key (data/PhoneCredential.kt), EC P-256 as on a phone, in the system's keychain ([Keychain]) where
  * one answers, else in one owner-only file ([file]), which is never left unable to connect.
  *
  * Either way this is weaker than a phone, and plainly so. Android's keystore does the signing itself, often in

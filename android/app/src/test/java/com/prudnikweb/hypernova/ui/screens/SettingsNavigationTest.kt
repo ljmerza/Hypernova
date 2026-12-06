@@ -61,7 +61,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Settings' sub pages through the whole app (ui/App.kt), not a stand-in for it: Home's Settings tab
+ * Settings' sub pages through the whole app (ui/RootScreen.kt), not a stand-in for it: Home's Settings tab
  * opens them, the system's back gesture leaves them, the stack is the ViewModel's (so an Activity
  * recreated keeps them), and "Turn on in Settings" from another screen lands inside a server's page.
  */

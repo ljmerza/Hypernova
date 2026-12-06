@@ -4,7 +4,7 @@
   Nothing outside these four folders can be handed to another app.
 -->
 <paths>
-    <!-- A photo the camera app saves for an attachment (ui/session/Attach.kt). -->
+    <!-- A photo the camera app saves for an attachment (ui/session/EnclosePickers.kt). -->
     <cache-path
         name="camera"
         path="camera/" />

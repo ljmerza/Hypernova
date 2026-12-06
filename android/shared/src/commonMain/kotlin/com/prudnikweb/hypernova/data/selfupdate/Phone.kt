@@ -8,7 +8,7 @@ import com.prudnikweb.hypernova.data.Server
 import java.io.File
 import java.io.OutputStream
 
-// The update's view of the phone: small interfaces that AppUpdater.kt implements with Android and the tests with fakes.
+// The update's view of the phone: small interfaces that AppUpgrader.kt implements with Android and the tests with fakes.
 // Each does one thing and decides nothing.
 
 /** The fixed names the update uses on the phone. */

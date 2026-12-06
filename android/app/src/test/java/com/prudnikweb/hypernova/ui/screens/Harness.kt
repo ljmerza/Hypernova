@@ -67,7 +67,7 @@ class AppSpy {
 }
 
 /**
- * The app's frame for one screen, as App.kt gives it: the blur state, the opener, the app's scope,
+ * The app's frame for one screen, as RootScreen.kt gives it: the blur state, the opener, the app's scope,
  * toasts and confirms, voice typing, over the app's background colour (the cosmos isn't drawn). Not
  * HypernovaTheme itself: Robolectric's PowerManager has no thermal listener. Its motion is the
  * reduced one, so pictures don't depend on where an animation was.
@@ -96,12 +96,12 @@ fun Harness(spy: AppSpy, content: @Composable () -> Unit) {
     }
 }
 
-/** The Settings tab and its sub pages as App.kt shows them, by [StationViewModel.nav]; other screens draw nothing, the stack says they opened. */
+/** The Settings tab and its sub pages as RootScreen.kt shows them, by [StationViewModel.nav]; other screens draw nothing, the stack says they opened. */
 @Composable
 fun SettingsHost(vm: com.prudnikweb.hypernova.data.StationViewModel) {
     when (val r = vm.navigator.current) {
         com.prudnikweb.hypernova.data.Screen.Front -> com.prudnikweb.hypernova.ui.settings.OptionsTab(vm, top = androidx.compose.ui.unit.Dp(0f))
-        // The root shows the tips page itself (App.kt), as here.
+        // The root shows the tips page itself (RootScreen.kt), as here.
         com.prudnikweb.hypernova.data.Screen.Tips -> com.prudnikweb.hypernova.ui.tips.TipsScreen(onBack = { vm.navigator.back() })
         else -> com.prudnikweb.hypernova.ui.settings.SettingsSubPage(r, vm, onBack = { vm.navigator.back() })
     }

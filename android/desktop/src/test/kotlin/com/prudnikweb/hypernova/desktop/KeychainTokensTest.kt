@@ -359,7 +359,7 @@ class KeychainTokensTest {
     }
 
     @Test fun theOnePairingKeptBeforeTheListMovesToo() {
-        // What a phone's first build left, and the list made from it (Pairing.kt, Servers.kt).
+        // What a phone's first build left, and the list made from it (Enrolment.kt, Servers.kt).
         Files.createDirectories(home.resolve("prefs"))
         Files.writeString(home.resolve("prefs/hypernova.json"), JSONObject().put("baseUrl", "https://s").put("token", "hn_single").put("macName", "s").toString())
         val r = Run()

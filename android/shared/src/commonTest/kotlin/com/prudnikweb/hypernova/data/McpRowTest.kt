@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** An MCP call's row (data/Items.kt): its tool, then what it was called with, never its name twice. */
+/** An MCP call's row (data/Posts.kt): its tool, then what it was called with, never its name twice. */
 class McpRowTest {
     private fun row(name: String, summary: String?): Post.Call {
         val e = PostRecord.Call("t", 1_000L, "tu", name, summary, emptyMap(), "done", "ok", null, 5L, null, null)

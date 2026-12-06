@@ -18,7 +18,7 @@ import com.prudnikweb.hypernova.ui.theme.Easing
 
 /**
  * The phone's voice typing for a shared text box (ui.LocalVoiceTyping): the new-session sheet's way, its mic key on its own
- * beside the box's button and the listening panel laid over the box (NewSessionSheet.kt). The words heard go into the box;
+ * beside the box's button and the listening panel laid over the box (NewChatSheet.kt). The words heard go into the box;
  * nothing is sent by voice.
  */
 object PhoneVoiceTyping : VoiceTyping {

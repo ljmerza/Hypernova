@@ -350,7 +350,7 @@ debuggable".
 Updating between the debug APK and the release one doesn't work on a phone, in either direction.
 Android turns down an update signed with a different key, and the in-app update tells you "this
 update is signed with another key than the app on this phone". Nothing in the app pins a certificate
-of its own: the update's integrity rests on Android's check (`data/UpdatePolicy.kt`). The way across
+of its own: the update's integrity rests on Android's check (`data/UpgradeSteps.kt`). The way across
 is to uninstall Hypernova once, install `hypernova.apk` and pair again. The server keeps one device
 per install, so remove the old one with `DELETE /local/devices/{id}`.
 
