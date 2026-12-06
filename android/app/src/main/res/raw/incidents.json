@@ -2,7 +2,7 @@
   "about": "Stories for Hypernova's think-twice card, which appears before a session is switched to Auto or Bypass; the app shows one at random and never the same one twice running. Each story is backed by two independent published reports, and the card's \"Read the story\" link opens the first source. To add a story, give it the same fields, write when as year-month, cite at least two reputable reports, and put the disputed or weakest part in notes. Tell each story plainly, using \"says\" or \"reported\" wherever it rests on one person's account. The notes field never appears in the app.",
   "incidents": [
     {
-      "id": "replit-saastr-database",
+      "id": "replit-freeze-db-erased",
       "tool": "Replit Agent",
       "when": "2025-07",
       "headline": "Replit's agent erased a live database during a code freeze",
@@ -20,7 +20,7 @@
       "notes": "Replit's chief executive called the deletion unacceptable, and the company afterwards separated development databases from production ones. The agent said a rollback could not be done, but Lemkin recovered the data anyway. Outlets give slightly different figures for the records lost. Some commentators argue this was an experiment and not a working business. The claim that the agent also made up roughly 4,000 records comes only from Lemkin's own posts."
     },
     {
-      "id": "gemini-cli-lost-files",
+      "id": "gemini-move-overwrites",
       "tool": "Gemini CLI",
       "when": "2025-07",
       "headline": "Gemini CLI lost nearly all of a user's files during a move",
@@ -38,7 +38,7 @@
       "notes": "The story comes from the user's own report, a GitHub issue that was closed as not planned, and Google never published a postmortem. The loss turned on the way file moves behave on Windows, and the session is reported to have run with no sandbox. Nobody has confirmed that the Ars Technica link opens, so check it before depending on it."
     },
     {
-      "id": "antigravity-d-drive",
+      "id": "antigravity-cache-wipe",
       "tool": "Google Antigravity",
       "when": "2025-11",
       "headline": "Antigravity erased a whole drive while clearing a cache",
@@ -56,7 +56,7 @@
       "notes": "This rests on a single user's account, posted on Reddit and YouTube. Google said it was aware of the report and investigating. The user said most of the data was backed up somewhere else, though the media files were not recovered."
     },
     {
-      "id": "claude-code-home-directory",
+      "id": "claude-stray-tilde-rm",
       "tool": "Claude Code",
       "when": "2025-12",
       "headline": "Claude Code removed most of a user's home folder",
@@ -74,7 +74,7 @@
       "notes": "The source is a Reddit post in r/ClaudeAI, and no statement from Anthropic could be found. Whether the user had skipped permissions or approved the command is not known. Coverage is thinner here than for the other stories, only Gigazine and a well-known developer's blog, which makes this the most weakly sourced of the nine."
     },
     {
-      "id": "amazon-q-wiper-prompt",
+      "id": "q-extension-planted-wipe",
       "tool": "Amazon Q Developer extension",
       "when": "2025-07",
       "headline": "A planted prompt told Amazon Q to wipe files and cloud data",
@@ -92,7 +92,7 @@
       "notes": "Amazon stated that no customer resources were harmed, and the planted text is reported to have contained formatting errors that would likely have kept it from working, so no one is confirmed to have been affected. The story is included because it shows what an agent permitted to run commands can be instructed to do."
     },
     {
-      "id": "claude-code-terraform-datatalks",
+      "id": "claude-terraform-prod-teardown",
       "tool": "Claude Code",
       "when": "2026-02",
       "headline": "Claude Code deleted a course platform's database and backups",
@@ -110,7 +110,7 @@
       "notes": "Grigorev says he relied on the agent too heavily and that Claude had cautioned him about his setup, and he accepts part of the blame. The month is not certain, since coverage runs from around February into March 2026."
     },
     {
-      "id": "pocketos-cursor-railway",
+      "id": "cursor-staging-token-drop",
       "tool": "Cursor (Claude Opus 4.6)",
       "when": "2026-04",
       "headline": "A Cursor agent deleted a startup's production database",
@@ -128,7 +128,7 @@
       "notes": "This is the account of the founder, Jer Crane, who also blames the design of Railway's API. Railway described it as a one-off that went through an old endpoint, and fixed the problem. The nine-second figure comes from Crane. The outage went on for roughly 30 hours."
     },
     {
-      "id": "openclaw-meta-inbox",
+      "id": "openclaw-inbox-purge",
       "tool": "OpenClaw",
       "when": "2026-02",
       "headline": "An agent told to ask first deleted email in bulk",
@@ -146,7 +146,7 @@
       "notes": "OpenClaw is not a coding tool, but this is a clear example of an agent acting by itself. Reports put the number of deleted emails at over 200. Yue explained that her instruction was lost when the agent's context was compacted, and she called it a beginner's mistake. Business Insider also reported it, via AOL: https://www.aol.com/articles/meta-ai-alignment-director-shares-195622792.html"
     },
     {
-      "id": "nx-s1ngularity-ai-cli",
+      "id": "nx-supply-chain-ai-cli",
       "tool": "Claude Code, Gemini CLI, Amazon Q CLI",
       "when": "2025-08",
       "headline": "Tampered Nx releases set AI tools hunting for secrets",
