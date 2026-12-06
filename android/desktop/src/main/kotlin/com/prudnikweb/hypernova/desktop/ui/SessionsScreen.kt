@@ -322,7 +322,7 @@ private fun TopBar(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
         val oneLine = maxWidth >= TOP_BAR_ONE_LINE
         val buttons = @Composable {
             Capsule(
-                Ui.new_session.text(),
+                Ui.fresh_chat.text(),
                 {
                     // Over Statistics and Scheduled it has no pane to go in.
                     if (shell.page == Page.Statistics || shell.page == Page.Scheduled) shell.page = Page.Sessions
@@ -334,9 +334,9 @@ private fun TopBar(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 val on = shell.page == page
                 Capsule(
                     when (page) {
-                        Page.Sessions -> Ui.sessions
-                        Page.History -> Ui.history
-                        Page.Statistics -> Ui.stats_title
+                        Page.Sessions -> Ui.chats
+                        Page.History -> Ui.past
+                        Page.Statistics -> Ui.tally_heading
                         Page.Scheduled -> Ui.scheduled_title
                     }.text(),
                     { shell.page = page },
@@ -431,7 +431,7 @@ private fun ServerLink(hub: Station, modifier: Modifier = Modifier) {
         Prose(words.word.uppercase(), style = Lettering.caption, color = words.color, maxLines = 1)
         if (link.condition == ReachState.Open) {
             Spacer(Modifier.width(8.dp))
-            val route = if (hub.computer.over == Computer.OVER_REMOTE) Ui.connlog_route_base else Ui.connlog_route_local
+            val route = if (hub.computer.over == Computer.OVER_REMOTE) Ui.diallog_lane_base else Ui.diallog_lane_nearby
             Prose(route.text().uppercase(), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
         }
     }
@@ -449,7 +449,7 @@ private fun UnreachableCard(hub: Station, hasSessions: Boolean, modifier: Modifi
     }
     FrostedCard(modifier, edge = Hue.alarm) {
         Column(Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-            Prose(Ui.cant_reach.format(hub.computer.name), style = Lettering.headline)
+            Prose(Ui.unable_contact.format(hub.computer.name), style = Lettering.headline)
             Spacer(Modifier.height(4.dp))
             Prose(reachIssueText(Kernel.platform.strings, link), style = Lettering.fine, color = Hue.textMuted)
             link.attempts?.let { tried ->
@@ -459,7 +459,7 @@ private fun UnreachableCard(hub: Station, hasSessions: Boolean, modifier: Modifi
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         for (t in shown) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Prose((if (t.lane == LaneKind.Near) Ui.connlog_route_local else Ui.connlog_route_base).text().uppercase(), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
+                                Prose((if (t.lane == LaneKind.Near) Ui.diallog_lane_nearby else Ui.diallog_lane_base).text().uppercase(), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
                                 outcomeWord(t.outcome)?.let {
                                     Spacer(Modifier.width(6.dp))
                                     Prose(it.uppercase(), style = Lettering.caption, color = if (t.outcome == DialResult.Passed) Hue.textDim else Hue.alarm, maxLines = 1)
@@ -472,13 +472,13 @@ private fun UnreachableCard(hub: Station, hasSessions: Boolean, modifier: Modifi
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val retry = when {
-                    link.tryingAgain -> Ui.retrying_now.text()
-                    link.nextTryTime != null && (link.nextTryTime ?: 0L) - now >= 1_000 -> Ui.retrying_in.format(cardDuration((link.nextTryTime ?: 0L) - now))
-                    link.nextTryTime != null -> Ui.retrying_now.text()
+                    link.tryingAgain -> Ui.reattempting_now.text()
+                    link.nextTryTime != null && (link.nextTryTime ?: 0L) - now >= 1_000 -> Ui.reattempting_in.format(cardDuration((link.nextTryTime ?: 0L) - now))
+                    link.nextTryTime != null -> Ui.reattempting_now.text()
                     else -> null
                 }
                 Prose(retry.orEmpty(), Modifier.weight(1f), style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
-                Capsule(Ui.retry_now.text(), hub::tryAgain, kind = CapsuleKind.Neutral, height = 36.dp)
+                Capsule(Ui.redo_now.text(), hub::tryAgain, kind = CapsuleKind.Neutral, height = 36.dp)
             }
             if (hasSessions) {
                 Spacer(Modifier.height(8.dp))
@@ -489,18 +489,18 @@ private fun UnreachableCard(hub: Station, hasSessions: Boolean, modifier: Modifi
 }
 
 private fun outcomeWord(r: DialResult): String? = when (r) {
-    DialResult.Fine -> Ui.connlog_result_ok.text()
-    DialResult.Rejected -> Ui.connlog_result_refused.text()
-    DialResult.TooSlow -> Ui.connlog_result_timeout.text()
-    DialResult.NoRoute -> Ui.connlog_result_unreachable.text()
-    DialResult.NoDns -> Ui.connlog_result_no_name.text()
-    DialResult.AnchorWrong -> Ui.connlog_result_pin_wrong.text()
-    DialResult.AnchorStale -> Ui.connlog_result_pin_expired.text()
-    DialResult.BadTls -> Ui.connlog_result_tls.text()
-    DialResult.BadHttp -> Ui.connlog_result_http.text()
-    DialResult.Shut -> Ui.connlog_result_closed.text()
-    DialResult.Broke -> Ui.connlog_result_failed.text()
-    DialResult.Passed -> Ui.connlog_result_skipped.text()
+    DialResult.Fine -> Ui.diallog_outcome_ok.text()
+    DialResult.Rejected -> Ui.diallog_outcome_declined.text()
+    DialResult.TooSlow -> Ui.diallog_outcome_expiry.text()
+    DialResult.NoRoute -> Ui.diallog_outcome_silent.text()
+    DialResult.NoDns -> Ui.diallog_outcome_no_naming.text()
+    DialResult.AnchorWrong -> Ui.diallog_outcome_anchor_wrong.text()
+    DialResult.AnchorStale -> Ui.diallog_outcome_anchor_lapsed.text()
+    DialResult.BadTls -> Ui.diallog_outcome_tls.text()
+    DialResult.BadHttp -> Ui.diallog_outcome_http.text()
+    DialResult.Shut -> Ui.diallog_outcome_shut.text()
+    DialResult.Broke -> Ui.diallog_outcome_broke.text()
+    DialResult.Passed -> Ui.diallog_outcome_skipped.text()
     DialResult.Note -> null
 }
 
@@ -623,23 +623,23 @@ internal fun RowCard(chosen: Boolean, marked: Boolean, onChoose: () -> Unit, mod
 internal fun StateChip(s: Chat, block: HoldUp?) {
     if (block != null) {
         when (block.cause) {
-            HoldUp.CAP, HoldUp.LLM -> ConditionChip(Ui.state_paused.text(), Hue.textMuted)
-            HoldUp.SIGNED_OUT -> ConditionChip(Ui.state_signed_out.text(), Hue.caution)
-            HoldUp.PLAN_ABSENT -> ConditionChip(Ui.state_no_plan.text(), Hue.caution)
-            HoldUp.PAUSED_NOW -> ConditionChip(Ui.state_on_hold.text(), Hue.caution)
-            HoldUp.CREDIT_OUT -> ConditionChip(Ui.state_no_credit.text(), Hue.caution)
-            else -> ConditionChip(Ui.state_paused.text(), if (block.pickUp?.scheduled == true) Hue.textMuted else Hue.caution)
+            HoldUp.CAP, HoldUp.LLM -> ConditionChip(Ui.condition_suspended.text(), Hue.textMuted)
+            HoldUp.SIGNED_OUT -> ConditionChip(Ui.condition_logged_out.text(), Hue.caution)
+            HoldUp.PLAN_ABSENT -> ConditionChip(Ui.condition_no_plan.text(), Hue.caution)
+            HoldUp.PAUSED_NOW -> ConditionChip(Ui.condition_on_freeze.text(), Hue.caution)
+            HoldUp.CREDIT_OUT -> ConditionChip(Ui.condition_no_funds.text(), Hue.caution)
+            else -> ConditionChip(Ui.condition_suspended.text(), if (block.pickUp?.scheduled == true) Hue.textMuted else Hue.caution)
         }
         return
     }
     when (s.stage) {
-        ChatStage.Launching -> ConditionChip(Ui.state_starting.text(), Hue.highlight, live = true)
-        ChatStage.Broke -> ConditionChip(Ui.state_error.text(), Hue.alarm)
-        ChatStage.Over -> if (s.endedByRestart) ConditionChip(Ui.state_mac_restarted.text(), Hue.textMuted) else ConditionChip(Ui.state_ended.text(), Hue.textDim, hollow = true)
+        ChatStage.Launching -> ConditionChip(Ui.condition_booting.text(), Hue.highlight, live = true)
+        ChatStage.Broke -> ConditionChip(Ui.condition_fault.text(), Hue.alarm)
+        ChatStage.Over -> if (s.endedByRestart) ConditionChip(Ui.condition_computer_rebooted.text(), Hue.textMuted) else ConditionChip(Ui.condition_concluded.text(), Hue.textDim, hollow = true)
         else -> when (s.condition) {
-            ChatState.Busy -> ConditionChip(Ui.state_working.text(), Hue.highlight, live = true)
-            ChatState.YourTurn -> ConditionChip(Ui.state_needs_you.text(), Hue.caution, filled = true)
-            ChatState.Resting -> if (s.occupied) ConditionChip(Ui.state_working.text(), Hue.highlight, live = true) else ConditionChip(Ui.state_idle.text(), Hue.textDim)
+            ChatState.Busy -> ConditionChip(Ui.condition_active.text(), Hue.highlight, live = true)
+            ChatState.YourTurn -> ConditionChip(Ui.condition_wants_you.text(), Hue.caution, filled = true)
+            ChatState.Resting -> if (s.occupied) ConditionChip(Ui.condition_active.text(), Hue.highlight, live = true) else ConditionChip(Ui.condition_resting.text(), Hue.textDim)
         }
     }
 }

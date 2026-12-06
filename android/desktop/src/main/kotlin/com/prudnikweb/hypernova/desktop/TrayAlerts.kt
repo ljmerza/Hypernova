@@ -120,12 +120,12 @@ class TrayNotifier(
 
     override fun permit(a: PermitRecord, s: Chat?, failed: Boolean, server: String?) {
         if (!allowed(Alert.Sort.Permit) || !firstTime("approval:$server:${a.ref}")) return
-        val untitled = Ui.untitled_session.text()
+        val untitled = Ui.unnamed_chat.text()
         val who = (s?.name?.takeIf { it.isNotBlank() && it != untitled } ?: s?.workspace)?.takeIf { it.isNotBlank() }
         val title = when (a.category) {
-            "inquiry" -> who?.let { Ui.notif_question.format(it) } ?: Ui.notif_question_plain.text()
-            "proposal" -> who?.let { Ui.notif_plan.format(it) } ?: Ui.notif_plan_plain.text()
-            else -> who?.let { Ui.notif_tool.format(it) } ?: Ui.notif_tool_plain.text()
+            "inquiry" -> who?.let { Ui.shade_inquiry.format(it) } ?: Ui.shade_inquiry_bare.text()
+            "proposal" -> who?.let { Ui.shade_plan.format(it) } ?: Ui.shade_plan_bare.text()
+            else -> who?.let { Ui.shade_action.format(it) } ?: Ui.shade_action_bare.text()
         }
         val agent = a.workerRef != null
         say(title, lookInTheWindow(from(server, a.workerCaption.takeIf { agent }, agent)), server)
@@ -141,8 +141,8 @@ class TrayNotifier(
         if (n.chatId != null && !firstTime("notice:$server:${n.ref}")) return
         when (n.category) {
             Alert.Sort.Identity -> say(n.heading, n.content, server)
-            Alert.Sort.Pending -> say(Ui.notice_title_waiting.format(n.heading), lookInTheWindow(from(server, null, false)), server)
-            else -> say(Ui.notice_title_needs_you.format(n.heading), lookInTheWindow(from(server, null, false)), server)
+            Alert.Sort.Pending -> say(Ui.alert_heading_pending.format(n.heading), lookInTheWindow(from(server, null, false)), server)
+            else -> say(Ui.alert_heading_wants_you.format(n.heading), lookInTheWindow(from(server, null, false)), server)
         }
     }
 
@@ -158,7 +158,7 @@ class TrayNotifier(
     private fun from(server: String?, agent: String?, anAgent: Boolean): String? {
         val name = serverLabel(server)
         return when {
-            name == null -> agent?.let { Ui.notif_from_agent.format(it) } ?: Ui.notif_from_an_agent.text().takeIf { anAgent }
+            name == null -> agent?.let { Ui.shade_from_worker.format(it) } ?: Ui.shade_from_a_worker.text().takeIf { anAgent }
             agent != null -> Ui.notif_server_from_agent.format(name, agent)
             anAgent -> Ui.notif_server_from_an_agent.format(name)
             else -> name

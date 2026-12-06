@@ -122,8 +122,8 @@ class VersionGapScreensTest {
         assertTrue(rule.onAllNodesWithText(str(R.string.gap_server_title), substring = true, useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
         rule.onNodeWithText(str(R.string.gap_server_body, "z2"), substring = true).assertExists()
         rule.onNodeWithText(str(R.string.gap_server_step_auto), substring = true).assertExists()
-        rule.onNodeWithText(str(R.string.link_offline)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.cant_reach, "z2")).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.tether_disconnected)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.unable_contact, "z2")).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.gap_app_get)).assertDoesNotExist()
         rule.snap("home_version_gap_server")
         onlyTheVersionCheck(d)
@@ -134,7 +134,7 @@ class VersionGapScreensTest {
         val (_, hub) = paired(wire = 1, problem = Issue.ServerOutdated)
         home(hub)
         rule.onNodeWithText(str(R.string.gap_server_body, "z2"), substring = true).assertExists()
-        rule.onNodeWithText(str(R.string.empty_title)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.blank_heading)).assertDoesNotExist()
     }
 
     @Test fun aChatOpenWhenItsServerTurnsOutOfStepSaysWhichToUpdate() {
@@ -155,7 +155,7 @@ class VersionGapScreensTest {
         until("the link on ServerOutdated") { hub.reach.condition == ReachState.Cut && hub.reach.issue == Issue.ServerOutdated }
         rule.waitForIdle()
         rule.onAllNodesWithText(str(R.string.gap_server_title), substring = true, ignoreCase = true, useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
-        rule.onNodeWithText(str(R.string.link_offline), substring = true, useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.tether_disconnected), substring = true, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun anOldServerComesBackByItselfOnceItSpeaksThisAppsProtocol() {
@@ -182,7 +182,7 @@ class VersionGapScreensTest {
         assertTrue(rule.onAllNodesWithText(str(R.string.gap_app_title), substring = true, useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
         rule.onNodeWithText(str(R.string.gap_app_body, "z2"), substring = true).assertExists()
         rule.onNodeWithText(str(R.string.gap_app_get)).assertExists()
-        rule.onNodeWithText(str(R.string.link_offline)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.tether_disconnected)).assertDoesNotExist()
         rule.snap("home_version_gap_app")
         // Its version check said newer: nothing else was asked of it.
         assertEquals(0, d.count("GET", "/api/live"))
@@ -208,7 +208,7 @@ class VersionGapScreensTest {
         // Its page: the chip in the bar and the note in place of the offline panel, with no Retry now.
         assertTrue(rule.onAllNodesWithText(str(R.string.gap_server_title), substring = true, useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
         rule.onNodeWithText(str(R.string.gap_server_body, "z2"), substring = true).performScrollTo().assertExists()
-        rule.onNodeWithText(str(R.string.retry_now)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.redo_now)).assertDoesNotExist()
     }
 
     @Test fun anUnreachableServerStillSaysOffline() {
@@ -218,7 +218,7 @@ class VersionGapScreensTest {
         val hub = Kernel.hub(Kernel.activeId!!)!!
         until("down") { hub.reach.condition == ReachState.Cut || hub.reach.condition == ReachState.Reopening }
         home(hub)
-        val word = str(if (hub.reach.condition == ReachState.Cut) R.string.link_offline else R.string.link_reconnecting)
+        val word = str(if (hub.reach.condition == ReachState.Cut) R.string.tether_disconnected else R.string.tether_rejoining)
         rule.onNodeWithText(word, useUnmergedTree = true).assertExists()
         rule.onNodeWithText(str(R.string.gap_server_title)).assertDoesNotExist()
     }

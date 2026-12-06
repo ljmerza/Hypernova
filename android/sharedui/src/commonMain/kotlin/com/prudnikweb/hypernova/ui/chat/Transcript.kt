@@ -136,14 +136,14 @@ private fun trToneColour(tone: Mood, look: ConsoleLook): Color = when (tone) {
 /** A turn's or a command's running time: one decimal of seconds under a minute, else minutes and seconds. */
 private fun trElapsed(res: Strings, ms: Long): String {
     val safe = ms.coerceAtLeast(0)
-    return if (safe < 60_000) res.getString(Str.elapsed_secs, safe / 1000.0)
-    else res.getString(Str.elapsed_min_secs, safe / 60_000, (safe / 1000) % 60)
+    return if (safe < 60_000) res.getString(Str.passed_secs, safe / 1000.0)
+    else res.getString(Str.passed_min_secs, safe / 60_000, (safe / 1000) % 60)
 }
 
 /** A whole-second time: seconds under a minute, else minutes and seconds. */
 private fun trWholeTime(res: Strings, ms: Long): String {
     val s = ms.coerceAtLeast(0) / 1000
-    return if (s < 60) res.getString(Str.clock_secs, s) else res.getString(Str.elapsed_min_secs, s / 60, s % 60)
+    return if (s < 60) res.getString(Str.watch_secs, s) else res.getString(Str.passed_min_secs, s / 60, s % 60)
 }
 
 /** [text]'s lines, a single trailing line break not counting as a line. */
@@ -280,8 +280,8 @@ fun ShortcutOutputRow(key: String, text: String, tone: Mood, modifier: Modifier 
     val folded = foldable && !open
     val laid = remember { arrayOfNulls<TextLayoutResult>(1) }
     val style = look.trSmallCode()
-    val showAll = stringResource(Str.show_all)
-    val collapse = stringResource(Str.collapse)
+    val showAll = stringResource(Str.display_all)
+    val collapse = stringResource(Str.shrink)
     val toggle = if (foldable) Modifier.trTap(if (open) collapse else showAll) { open = !open }
     else Modifier.semantics(mergeDescendants = true) {}
 
@@ -341,7 +341,7 @@ fun PreviewCapsules(ports: List<Int>, onPreview: (Int) -> Unit) {
             ports.forEach { port ->
                 key(port) {
                     Button(
-                        text = stringResource(Str.open_preview_port, port),
+                        text = stringResource(Str.view_peek_port, port),
                         onClick = { onPreview(port) },
                         kind = ButtonKind.Outline,
                         glyph = Mark.World,
@@ -363,10 +363,10 @@ fun PonderRow(item: Post.Musing, modifier: Modifier = Modifier) {
     val look = kitLook()
     val res = wordsNow()
     val words = when {
-        item.stillGoing -> res.getString(Str.thinking)
-        item.spentMs != null -> res.getString(Str.thought_for, trWholeTime(res, item.spentMs))
-        item.letterCount > 0 -> res.getString(Str.thought_chars, String.format(Locale.ROOT, "%,d", item.letterCount))
-        else -> res.getString(Str.thinking)
+        item.stillGoing -> res.getString(Str.musing)
+        item.spentMs != null -> res.getString(Str.mused_for, trWholeTime(res, item.spentMs))
+        item.letterCount > 0 -> res.getString(Str.mused_chars, String.format(Locale.ROOT, "%,d", item.letterCount))
+        else -> res.getString(Str.musing)
     }
     val style = look.body
     Row(modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
@@ -391,16 +391,16 @@ fun OutcomeRow(item: Post.RoundEnd, modifier: Modifier = Modifier) {
     val look = kitLook()
     val res = wordsNow()
     val colour = if (item.success) look.live else look.stop
-    val head = res.getString(if (item.success) Str.result_done else Str.result_failed)
-    val turns = item.rounds?.let { res.getQuantityString(Plural.turns, it, it) }
+    val head = res.getString(if (item.success) Str.outcome_complete else Str.outcome_broke)
+    val turns = item.rounds?.let { res.getQuantityString(Plural.rounds, it, it) }
     val time = item.tookMs?.let { trElapsed(res, it) }
-    val cost = item.dollars?.takeIf { it >= 0.005 }?.let { res.getString(Str.cost, it) }
+    val cost = item.dollars?.takeIf { it >= 0.005 }?.let { res.getString(Str.spend, it) }
     val heard = listOfNotNull(
         turns,
-        time?.let { res.getString(Str.result_took, it) },
-        cost?.let { res.getString(Str.result_cost, it) },
+        time?.let { res.getString(Str.outcome_took, it) },
+        cost?.let { res.getString(Str.outcome_spend, it) },
     )
-    val sentence = if (heard.isEmpty()) head else res.getString(Str.result_said, head, heard.joinToString(", "))
+    val sentence = if (heard.isEmpty()) head else res.getString(Str.outcome_spoken, head, heard.joinToString(", "))
     Column(modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         FlowRow(
             Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = sentence },
@@ -552,8 +552,8 @@ fun MiniTty(item: Post.Shell, modifier: Modifier = Modifier, onPreview: (Int) ->
     val now = trNow(counting, 250)
     val ms = if (counting) (now - item.launchTime).coerceAtLeast(0) else item.tookMs
     val time = trElapsed(res, ms)
-    val showAll = stringResource(Str.show_all)
-    val collapse = stringResource(Str.collapse)
+    val showAll = stringResource(Str.display_all)
+    val collapse = stringResource(Str.shrink)
     val tap = if (foldable) Modifier.trTap(if (open) collapse else showAll) { open = !open } else Modifier
     val wash = if (running) {
         Modifier.background(Brush.verticalGradient(listOf(look.live.copy(alpha = look.live.alpha * 0.07f), Color.Transparent)))
@@ -576,16 +576,16 @@ fun MiniTty(item: Post.Shell, modifier: Modifier = Modifier, onPreview: (Int) ->
                 Orb(if (running) Liveliness.Busy else Liveliness.Idle)
                 Spacer(Modifier.width(8.dp))
                 BasicText(
-                    stringResource(Str.bash),
+                    stringResource(Str.shell_tool),
                     Modifier.weight(1f),
                     style = look.strong.copy(color = if (running) look.live else look.muted),
                     softWrap = true,
                 )
                 Spacer(Modifier.width(8.dp))
                 if (stopped) {
-                    BasicText(stringResource(Str.tool_stopped), style = look.body.copy(color = look.dim))
+                    BasicText(stringResource(Str.action_halted), style = look.body.copy(color = look.dim))
                 } else {
-                    val heard = res.getString(if (running) Str.running_for else Str.ran_for, time)
+                    val heard = res.getString(if (running) Str.live_for else Str.took_span, time)
                     Imprint(Mark.Hourglass, time, Modifier.clearAndSetSemantics { contentDescription = heard }, color = look.dim)
                 }
             }
@@ -633,11 +633,11 @@ fun MiniTty(item: Post.Shell, modifier: Modifier = Modifier, onPreview: (Int) ->
                     val tone = if (ok) look.live else look.stop
                     Emblem(if (ok) Mark.Tick else Mark.Close, size = 12.dp, color = tone)
                     Spacer(Modifier.width(6.dp))
-                    BasicText(res.getString(Str.exit_code, exit), Modifier.weight(1f), style = look.body.copy(color = tone))
+                    BasicText(res.getString(Str.quit_status, exit), Modifier.weight(1f), style = look.body.copy(color = tone))
                     if (longOutput) {
                         Spacer(Modifier.width(8.dp))
                         BasicText(
-                            if (open) collapse else pluralStringResource(Plural.lines, item.textRows.size, item.textRows.size),
+                            if (open) collapse else pluralStringResource(Plural.notes, item.textRows.size, item.textRows.size),
                             style = look.body.copy(color = look.dim),
                         )
                     }
@@ -679,7 +679,7 @@ fun PatchCard(
                 .then(tap),
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
-                BasicText(item.action ?: stringResource(Str.edit), style = look.body.copy(color = look.dim))
+                BasicText(item.action ?: stringResource(Str.amend), style = look.body.copy(color = look.dim))
                 Spacer(Modifier.width(8.dp))
                 BasicText(item.document, Modifier.weight(1f), style = code.copy(color = look.ink), softWrap = true)
                 Spacer(Modifier.width(8.dp))
@@ -690,7 +690,7 @@ fun PatchCard(
             if (shown.isNotEmpty()) PatchLines(shown, side = 12.dp)
             if (more) {
                 val hidden = item.textRows.size - TR_DIFF_FOLD
-                val words = if (open) stringResource(Str.collapse) else pluralStringResource(Plural.more_lines, hidden, hidden)
+                val words = if (open) stringResource(Str.shrink) else pluralStringResource(Plural.extra_notes, hidden, hidden)
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -708,7 +708,7 @@ fun PatchCard(
         if (path != null && onPreviewFile != null && looksLikeWeb(path)) {
             Spacer(Modifier.height(8.dp))
             Button(
-                text = stringResource(Str.open_preview),
+                text = stringResource(Str.view_peek),
                 onClick = { onPreviewFile(path) },
                 kind = ButtonKind.Outline,
                 glyph = Mark.World,
@@ -740,7 +740,7 @@ internal fun PatchLines(lines: List<PatchLine>, side: Dp = 14.dp, wrap: Int = 1)
                 '…' -> {
                     val n = line.content.trim().toIntOrNull() ?: 0
                     BasicText(
-                        pluralStringResource(Plural.more_lines, n, n),
+                        pluralStringResource(Plural.extra_notes, n, n),
                         Modifier.fillMaxWidth().padding(horizontal = side, vertical = 1.dp),
                         style = small.copy(color = look.dim),
                         softWrap = true,

@@ -168,7 +168,7 @@ class BtwTabTest {
         box().performTextInput("why is the build slow")
         rule.waitForIdle()
         // Closed, as to answer an approval in the chat behind it.
-        rule.onNodeWithText(str(R.string.chat_close)).performClick()
+        rule.onNodeWithText(str(R.string.thread_dismiss)).performClick()
         rule.waitForIdle()
         assertEquals(false, open)
         box().assertDoesNotExist()
@@ -202,7 +202,7 @@ class BtwTabTest {
         sheet(hub, s)
         box().performTextInput("where are the flags read?")
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.chat_close)).performClick()
+        rule.onNodeWithText(str(R.string.thread_dismiss)).performClick()
         rule.waitForIdle()
         open = true
         rule.waitForIdle()
@@ -213,7 +213,7 @@ class BtwTabTest {
         assertEquals("", Asides.draft(s.ref))
         rule.onNode(hasSetTextAction() and hasText("where are the flags read?")).assertDoesNotExist()
         // Closed and opened once more: still empty.
-        rule.onNodeWithText(str(R.string.chat_close)).performClick()
+        rule.onNodeWithText(str(R.string.thread_dismiss)).performClick()
         rule.waitForIdle()
         open = true
         rule.waitForIdle()
@@ -235,7 +235,7 @@ class BtwTabTest {
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.aside_not_asked), useUnmergedTree = true).assertExists()
         rule.onNodeWithText(why, useUnmergedTree = true).assertExists()
-        rule.onNodeWithText(str(R.string.open_terminal)).assertExists()
+        rule.onNodeWithText(str(R.string.view_tty)).assertExists()
         // Not asked, so what was typed stays for the next try.
         assertEquals("why is the build slow", Asides.draft(s.ref))
         rule.snap("btw_refused")
@@ -262,7 +262,7 @@ class BtwTabTest {
         sheet(DemoStation(sessions = listOf(s)), s)
         val ask = rule.onNode(hasText(str(R.string.aside_ask)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             .getUnclippedBoundsInRoot()
-        val close = rule.onNodeWithText(str(R.string.chat_close)).getUnclippedBoundsInRoot()
+        val close = rule.onNodeWithText(str(R.string.thread_dismiss)).getUnclippedBoundsInRoot()
         val field = box().getUnclippedBoundsInRoot()
         // One line: the same middle, Ask before Close, both under the box.
         assertEquals(((close.top + close.bottom) / 2).value, ((ask.top + ask.bottom) / 2).value, 1f)
@@ -276,7 +276,7 @@ class BtwTabTest {
         sheet(DemoStation(sessions = listOf(s)), s)
         tab(R.string.session_sheet_tab_overview)
         rule.onAllNodesWithText(str(R.string.aside_ask)).assertCountEquals(0)
-        rule.onNodeWithText(str(R.string.chat_close)).assertExists()
+        rule.onNodeWithText(str(R.string.thread_dismiss)).assertExists()
     }
 
     @Test fun whereNoneCanBeAskedItSaysWhyAndStillListsThem() {

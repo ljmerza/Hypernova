@@ -65,19 +65,19 @@ internal fun phoneShareLook(): ShareLook {
 internal fun phoneShareWords(hub: Station?): ShareWords {
     val res = LocalContext.current.resources
     return ShareWords(
-        title = stringResource(byEngines(hub?.claude, hub?.codex, R.string.share_title, R.string.share_title_codex, R.string.share_title_both)),
-        nothing = stringResource(R.string.share_nothing),
-        notPaired = stringResource(R.string.share_not_paired),
+        title = stringResource(byEngines(hub?.claude, hub?.codex, R.string.handoff_heading, R.string.handoff_heading_codex, R.string.handoff_heading_both)),
+        nothing = stringResource(R.string.handoff_nothing),
+        notPaired = stringResource(R.string.handoff_not_enrolled),
         openApp = stringResource(R.string.app_name),
-        cancel = stringResource(R.string.share_cancel),
-        reading = stringResource(R.string.share_reading),
-        newSession = stringResource(R.string.share_new_session),
-        newSessionDetail = stringResource(R.string.share_new_session_body),
-        recent = stringResource(R.string.share_recent),
-        projects = stringResource(R.string.share_projects),
-        noSessions = stringResource(R.string.share_no_sessions),
-        files = { n -> res.getString(R.string.share_files_label, n) },
-        sessions = { n -> res.getQuantityString(R.plurals.sessions_count, n, n) },
+        cancel = stringResource(R.string.handoff_abort),
+        reading = stringResource(R.string.handoff_looking),
+        newSession = stringResource(R.string.handoff_fresh_chat),
+        newSessionDetail = stringResource(R.string.handoff_fresh_chat_detail),
+        recent = stringResource(R.string.handoff_lately),
+        projects = stringResource(R.string.handoff_workspaces),
+        noSessions = stringResource(R.string.handoff_no_chats),
+        files = { n -> res.getString(R.string.handoff_documents_caption, n) },
+        sessions = { n -> res.getQuantityString(R.plurals.chats_count, n, n) },
     )
 }
 
@@ -143,7 +143,7 @@ object HomeShortcuts {
     fun pin(context: Context, folders: List<ShortcutFolder>) = ShortcutPublisher.publish(
         context, folders,
         intentFor = { f -> MainActivity.command(context).setAction(ShareStart.ACTION_NEW_CHAT).putExtra(ShareStart.EXTRA_WORKSPACE, f.path) },
-        longLabel = { name -> context.getString(R.string.shortcut_project_long, name) },
+        longLabel = { name -> context.getString(R.string.launcher_workspace_lengthy, name) },
         ground = Hue.ground.toArgb(), mark = Hue.highlight.toArgb(),
     )
 }

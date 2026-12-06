@@ -133,7 +133,7 @@ class SessionRoutesTest {
         }
         // An answer without a session is the app's own words.
         daemon.ok("POST", "/api/chats", JSONObject())
-        assertEquals(words(Str.err_start), rig.call { rig.hub.begin(req()) }.exceptionOrNull()?.message)
+        assertEquals(words(Str.fault_begin), rig.call { rig.hub.begin(req()) }.exceptionOrNull()?.message)
         assertEquals(listOf("s1"), rig.hub.chats.map { it.ref })
         assertEquals(ReachState.Open, rig.hub.reach.condition)
     }
@@ -235,7 +235,7 @@ class SessionRoutesTest {
         daemon.on("POST", "/api/uploads") { refusal(413, "oversized", "That file is too big to attach (30 MB at most).") }
         assertEquals("That file is too big to attach (30 MB at most).", rig.call { rig.hub.transfer(Transfer("big.bin", "application/octet-stream", 3) { it.write(byteArrayOf(1, 2, 3)) }) }.exceptionOrNull()?.message)
         daemon.ok("POST", "/api/uploads", JSONObject())
-        assertEquals(words(Str.err_upload), rig.call { rig.hub.transfer(Transfer("a.txt", "text/plain", 1) { it.write(1) }) }.exceptionOrNull()?.message)
+        assertEquals(words(Str.fault_transfer), rig.call { rig.hub.transfer(Transfer("a.txt", "text/plain", 1) { it.write(1) }) }.exceptionOrNull()?.message)
     }
 
     @Test fun aPromptCarriesItsFilesPathsAndAGoneFileIsSaid() {
@@ -270,7 +270,7 @@ class SessionRoutesTest {
         assertFalse(second.has("uploads"))
         assertEquals("with my notes", second.getString("content"))
         assertEquals("the same send, under its name", first.getString("sendRef"), second.getString("sendRef"))
-        assertTrue(rig.toasts.toString(), words(Str.waiting_files_gone) in rig.toasts)
+        assertTrue(rig.toasts.toString(), words(Str.pending_documents_vanished) in rig.toasts)
     }
 
     // ─── Load earlier (GET …/events with a bigger limit) ───
@@ -339,7 +339,7 @@ class SessionRoutesTest {
         daemon.on("GET", "/api/chats/$LIMITED_ID/posts") { refusal(500, "boom", null) }
         rig.hub.fetchOlder(LIMITED_ID)
         rig.until("the toast") { rig.toasts.isNotEmpty() && !rig.hub.fetchingOlder(LIMITED_ID) }
-        assertEquals(words(Str.err_history), rig.toasts.last())
+        assertEquals(words(Str.fault_past), rig.toasts.last())
         assertEquals(shown, rig.hub.posts(LIMITED_ID))
     }
 

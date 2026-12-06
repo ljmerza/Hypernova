@@ -54,7 +54,7 @@ internal fun AgentFormPane(hub: Station, agent: String, onBack: () -> Unit) {
         Column(Modifier.widthIn(max = FORM_MAX).fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Prose(title, Modifier.weight(1f).semantics { heading() }, style = Lettering.banner, color = Hue.text)
-                Capsule(Ui.back.text(), onClick = onBack, kind = CapsuleKind.Faint, height = 32.dp)
+                Capsule(Ui.go_previous.text(), onClick = onBack, kind = CapsuleKind.Faint, height = 32.dp)
             }
             notice?.let { words ->
                 Spacer(Modifier.height(6.dp))

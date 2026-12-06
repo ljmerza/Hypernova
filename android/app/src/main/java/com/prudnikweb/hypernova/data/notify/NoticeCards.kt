@@ -24,10 +24,10 @@ object NoticeCards {
 
     fun title(n: Alert): Say {
         val res = when (n.category) {
-            Alert.Sort.Done -> R.string.notice_title_finished
-            Alert.Sort.Pending -> R.string.notice_title_waiting
-            Alert.Sort.Broke -> R.string.notice_title_error
-            Alert.Sort.Permit, Alert.Sort.Inquiry, Alert.Sort.Proposal, Alert.Sort.Power -> R.string.notice_title_needs_you
+            Alert.Sort.Done -> R.string.alert_heading_wrapped
+            Alert.Sort.Pending -> R.string.alert_heading_pending
+            Alert.Sort.Broke -> R.string.alert_heading_fault
+            Alert.Sort.Permit, Alert.Sort.Inquiry, Alert.Sort.Proposal, Alert.Sort.Power -> R.string.alert_heading_wants_you
             else -> return Say.Text(n.heading)
         }
         return Say.Res(res, listOf(Say.Text(n.heading)))
@@ -43,7 +43,7 @@ object NoticeCards {
         val summary = if (session != null) menu?.let { NeedsYouSummary.of(it, n.heading) } else null
         val title = summary?.let { ApprovalCards.title(it) } ?: title(n)
         val short = summary?.let { Say.Text(it.shortLine) }
-        val failure = Say.Res(R.string.notif_answer_failed)
+        val failure = Say.Res(R.string.shade_verdict_broke)
         val text = if (failed) failure else short ?: Say.Text(n.content)
         val open = ButtonActs.opening(session, server)
         val tap = when {
@@ -57,7 +57,7 @@ object NoticeCards {
         if (summary != null && menu != null && session != null) {
             acts = dialogActs(menu, session, server, subject, open)
             big = Say.Lines(listOfNotNull(failure.takeIf { failed }, short))
-            locked = Locked(Lane.Sessions, Tint.Ask, title, Say.Res(R.string.notif_unlock_to_see))
+            locked = Locked(Lane.Sessions, Tint.Ask, title, Say.Res(R.string.shade_unlock_to_see))
         } else if (menu != null && session != null) {
             val buttons = NotifyButtons.forMenu(menu, Wire.MAX_CHARS, Wire.MAX_LINES)
             acts = ButtonActs.of(buttons, session, null, server, subject, open)
@@ -112,8 +112,8 @@ object NoticeCards {
         val ask = TerminalAsk.of(menu)
             ?: return listOf(Act(Say.Res(R.string.notif_open), Ids.code(Purpose.Button, subject, 0), Fire.Open(open)))
         fun press(choice: Int) = ButtonActs.fire(NotifyButtons.Press.Menu(menu.ref, choice, menu.shownAt), session, null, server, open)
-        val deny = Act(Say.Res(R.string.deny), Ids.code(Purpose.Button, subject, 0), press(ask.deny))
-        val allow = Act(Say.Res(R.string.allow), Ids.code(Purpose.Button, subject, 1), press(ask.allow))
+        val deny = Act(Say.Res(R.string.refuse), Ids.code(Purpose.Button, subject, 0), press(ask.deny))
+        val allow = Act(Say.Res(R.string.let), Ids.code(Purpose.Button, subject, 1), press(ask.allow))
         return listOf(deny, allow)
     }
 

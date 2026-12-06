@@ -91,7 +91,7 @@ class NewSessionTest {
     }
 
     private fun ComposeUiTest.open() {
-        onNodeWithText(Ui.new_session.text()).performClick()
+        onNodeWithText(Ui.fresh_chat.text()).performClick()
         waitForIdle()
         until("the box") { runCatching { box().assertIsFocused() }.isSuccess }
     }
@@ -123,18 +123,18 @@ class NewSessionTest {
         up()
         open()
         inPane("~/invoices").assertExists()
-        inPane(Ui.start.text()).assertIsNotEnabled()
-        inPane(Ui.mode_title_default.text()).assertIsSelected()
+        inPane(Ui.begin.text()).assertIsNotEnabled()
+        inPane(Ui.level_heading_standard.text()).assertIsSelected()
         render("60-new-session")
         write("Fix the export")
-        inPane(Ui.start.text()).assertIsEnabled()
+        inPane(Ui.begin.text()).assertIsEnabled()
     }
 
     @Test fun startSendsTheFolderPromptAndModeAndTheSessionIsChosen() = runDesktopComposeUiTest(1200, 900) {
         up()
         open()
         write("Fix the export")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         val b = sent()
         assertEquals("Fix the export", b.getString("prompt"))
@@ -158,7 +158,7 @@ class NewSessionTest {
         box().performKeyInput { keyDown(Key.ShiftLeft); pressKey(Key.Enter); keyUp(Key.ShiftLeft) }
         waitForIdle()
         write("and the tests")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals("/review-pr check the auth\nand the tests", sent().getString("prompt"))
     }
@@ -186,7 +186,7 @@ class NewSessionTest {
         up()
         open()
         write("Fix the export")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("the refusal") { runCatching { inPane("That folder isn't there.").assertExists() }.isSuccess }
         box().assertExists()
         inPane("Fix the export").assertExists()
@@ -196,7 +196,7 @@ class NewSessionTest {
         up()
         open()
         write("Half a thought")
-        press(Ui.cancel.text())
+        press(Ui.abort.text())
         box().assertDoesNotExist()
         assertEquals("Half a thought", ChatDefaults.typed)
         open()
@@ -229,11 +229,11 @@ class NewSessionTest {
     @Test fun nextTimeItOpensOnTheFolderLastUsed() = runDesktopComposeUiTest(1200, 900) {
         up()
         open()
-        press(Ui.ns_change.text())
+        press(Ui.starter_alter.text())
         inPane("quillpad").performClick()
         waitForIdle()
         write("Contents")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals(other, sent().getString("workspacePath"))
         until("the form gone") { !shell.newSession }
@@ -247,21 +247,21 @@ class NewSessionTest {
     @Test fun bypassAsksToThinkTwiceThenStartsThereOnceAndIsNotKept() = runDesktopComposeUiTest(1200, 900) {
         up()
         open()
-        for (m in listOf(Ui.mode_title_default, Ui.mode_title_accept, Ui.mode_title_plan, Ui.mode_title_auto)) inPane(m.text()).assertExists()
-        press(Ui.mode_title_bypass.text())
-        onNodeWithText(Ui.think_kicker_bypass.text().uppercase()).assertIsDisplayed()
-        onNodeWithText(Ui.think_keep.text()).assertIsFocused()
+        for (m in listOf(Ui.level_heading_standard, Ui.level_heading_take, Ui.level_heading_plan, Ui.level_heading_auto)) inPane(m.text()).assertExists()
+        press(Ui.level_heading_bypass.text())
+        onNodeWithText(Ui.caution_kicker_bypass.text().uppercase()).assertIsDisplayed()
+        onNodeWithText(Ui.caution_retain.text()).assertIsFocused()
         // Keep asking: it stays as it was.
-        onNodeWithText(Ui.think_keep.text()).performClick()
+        onNodeWithText(Ui.caution_retain.text()).performClick()
         waitForIdle()
-        inPane(Ui.mode_title_default.text()).assertIsSelected()
-        press(Ui.mode_title_bypass.text())
-        onNodeWithText(Ui.think_use_bypass.text()).performClick()
+        inPane(Ui.level_heading_standard.text()).assertIsSelected()
+        press(Ui.level_heading_bypass.text())
+        onNodeWithText(Ui.caution_employ_bypass.text()).performClick()
         waitForIdle()
-        inPane(Ui.mode_title_bypass.text()).assertIsSelected()
-        inPane(Ui.mode_bypass_desc.text()).assertIsDisplayed()
+        inPane(Ui.level_heading_bypass.text()).assertIsSelected()
+        inPane(Ui.level_bypass_blurb.text()).assertIsDisplayed()
         write("Go")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals("bypassPermissions", sent().getString("askMode"))
     }
@@ -269,14 +269,14 @@ class NewSessionTest {
     @Test fun bypassIsNotKeptOnceTheFormIsPutAway() = runDesktopComposeUiTest(1200, 900) {
         up()
         open()
-        press(Ui.mode_title_bypass.text())
-        onNodeWithText(Ui.think_use_bypass.text()).performClick()
+        press(Ui.level_heading_bypass.text())
+        onNodeWithText(Ui.caution_employ_bypass.text()).performClick()
         waitForIdle()
-        inPane(Ui.mode_title_bypass.text()).assertIsSelected()
-        press(Ui.cancel.text())
+        inPane(Ui.level_heading_bypass.text()).assertIsSelected()
+        press(Ui.abort.text())
         waitForIdle()
         open()
-        inPane(Ui.mode_title_default.text()).assertIsSelected()
+        inPane(Ui.level_heading_standard.text()).assertIsSelected()
     }
 
     @Test fun aMemoryOfBypassNeverStartsThere() = runDesktopComposeUiTest(1200, 900) {
@@ -284,7 +284,7 @@ class NewSessionTest {
         up()
         open()
         write("Go")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals("default", sent().getString("askMode"))
     }
@@ -302,15 +302,15 @@ class NewSessionTest {
         keeps("plan", EngineKind.WORKSPACE_WRITE)
         up()
         open()
-        inPane(Ui.mode_title_plan.text()).assertIsSelected()
-        press(Ui.cx_agent_codex.text())
-        inPane(Ui.cx_mode_can_edit.text()).assertIsSelected()
-        press(Ui.claude.text())
-        inPane(Ui.mode_title_plan.text()).assertIsSelected()
+        inPane(Ui.level_heading_plan.text()).assertIsSelected()
+        press(Ui.engine_worker_codex.text())
+        inPane(Ui.engine_level_can_amend.text()).assertIsSelected()
+        press(Ui.anthropic_agent.text())
+        inPane(Ui.level_heading_plan.text()).assertIsSelected()
         // Changed here, it's this session's only: sent as picked, and nothing goes to the server's setting.
-        press(Ui.mode_title_accept.text())
+        press(Ui.level_heading_take.text())
         write("Go")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals("acceptEdits", sent().getString("askMode"))
         assertEquals(0, d.count("POST", "/api/claude-engine"))
@@ -320,11 +320,11 @@ class NewSessionTest {
         keeps("bypassPermissions", "danger-full-access")
         up()
         open()
-        inPane(Ui.mode_title_default.text()).assertIsSelected()
-        press(Ui.cx_agent_codex.text())
-        inPane(Ui.cx_mode_read_only.text()).assertIsSelected()
+        inPane(Ui.level_heading_standard.text()).assertIsSelected()
+        press(Ui.engine_worker_codex.text())
+        inPane(Ui.engine_level_look_only.text()).assertIsSelected()
         write("Go")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals(EngineKind.READ_ONLY, sent().getString("askMode"))
     }
@@ -334,13 +334,13 @@ class NewSessionTest {
         keeps("plan", EngineKind.READ_ONLY)
         up()
         open()
-        inPane(Ui.mode_title_plan.text()).assertIsSelected()
+        inPane(Ui.level_heading_plan.text()).assertIsSelected()
         d.push(FakeDaemon.msg("claude.changed") { put("claude", JSONObject().put("present", true).put("startMode", "acceptEdits")) })
         waitUntil(timeoutMillis = 5_000) { Kernel.running?.claude?.startMode == "acceptEdits" }
         waitForIdle()
-        inPane(Ui.mode_title_accept.text()).assertIsSelected()
+        inPane(Ui.level_heading_take.text()).assertIsSelected()
         write("Go")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals("acceptEdits", sent().getString("askMode"))
     }
@@ -349,27 +349,27 @@ class NewSessionTest {
         keeps(null, null)
         up()
         open()
-        inPane(Ui.mode_title_default.text()).assertIsSelected()
-        press(Ui.cx_agent_codex.text())
-        inPane(Ui.cx_mode_read_only.text()).assertIsSelected()
+        inPane(Ui.level_heading_standard.text()).assertIsSelected()
+        press(Ui.engine_worker_codex.text())
+        inPane(Ui.engine_level_look_only.text()).assertIsSelected()
     }
 
     @Test fun autoAsksToThinkTwiceFirstAndKeepAskingKeepsIt() = runDesktopComposeUiTest(1200, 900) {
         up()
         open()
-        press(Ui.mode_title_auto.text())
-        onNodeWithText(Ui.think_ai_mistakes.text()).assertIsDisplayed()
-        onNodeWithText(Ui.think_keep.text()).assertIsFocused()
+        press(Ui.level_heading_auto.text())
+        onNodeWithText(Ui.caution_ai_mistakes.text()).assertIsDisplayed()
+        onNodeWithText(Ui.caution_retain.text()).assertIsFocused()
         pictureOfTheCard("61-think-twice")
-        onNodeWithText(Ui.think_keep.text()).performClick()
+        onNodeWithText(Ui.caution_retain.text()).performClick()
         waitForIdle()
-        inPane(Ui.mode_title_default.text()).assertIsSelected()
-        press(Ui.mode_title_auto.text())
-        onNodeWithText(Ui.think_use_auto.text()).performClick()
+        inPane(Ui.level_heading_standard.text()).assertIsSelected()
+        press(Ui.level_heading_auto.text())
+        onNodeWithText(Ui.caution_employ_auto.text()).performClick()
         waitForIdle()
-        inPane(Ui.mode_title_auto.text()).assertIsSelected()
+        inPane(Ui.level_heading_auto.text()).assertIsSelected()
         write("Go")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals("auto", sent().getString("askMode"))
     }
@@ -377,10 +377,10 @@ class NewSessionTest {
     @Test fun planNeedsNoSecondThought() = runDesktopComposeUiTest(1200, 900) {
         up()
         open()
-        press(Ui.mode_title_plan.text())
-        inPane(Ui.mode_title_plan.text()).assertIsSelected()
+        press(Ui.level_heading_plan.text())
+        inPane(Ui.level_heading_plan.text()).assertIsSelected()
         write("Go")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals("plan", sent().getString("askMode"))
     }
@@ -390,22 +390,22 @@ class NewSessionTest {
     @Test fun whereOnlyClaudeCodeIsThereThereIsNoChoiceOfAgent() = runDesktopComposeUiTest(1200, 900) {
         up()
         open()
-        inPane(Ui.cx_agent_codex.text()).assertDoesNotExist()
+        inPane(Ui.engine_worker_codex.text()).assertDoesNotExist()
     }
 
     @Test fun codexHasOnlyItsTwoModesAndIsNamed() = runDesktopComposeUiTest(1200, 900) {
         d.snapshot = world { put("codex", both()) }
         up()
         open()
-        press(Ui.cx_agent_codex.text())
-        inPane(Ui.cx_mode_read_only.text()).assertIsSelected()
-        inPane(Ui.cx_mode_can_edit.text()).assertExists()
-        inPane(Ui.mode_title_auto.text()).assertDoesNotExist()
-        inPane(Ui.mode_title_bypass.text()).assertDoesNotExist()
-        press(Ui.cx_mode_can_edit.text())
+        press(Ui.engine_worker_codex.text())
+        inPane(Ui.engine_level_look_only.text()).assertIsSelected()
+        inPane(Ui.engine_level_can_amend.text()).assertExists()
+        inPane(Ui.level_heading_auto.text()).assertDoesNotExist()
+        inPane(Ui.level_heading_bypass.text()).assertDoesNotExist()
+        press(Ui.engine_level_can_amend.text())
         render("62-new-session-codex")
         write("Go")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         val b = sent()
         assertEquals("codex", b.getString("engine"))
@@ -422,11 +422,11 @@ class NewSessionTest {
         d.snapshot = world { put("codex", signedOutCodex()) }
         up()
         open()
-        inPane(Ui.cx_agent_codex.text()).assertIsNotEnabled()
-        inPane(Ui.claude.text()).assertIsSelected()
-        inPane(DesktopStrings.getString(com.prudnikweb.hypernova.data.Str.notif_codex_signed_out, "z2")).assertExists()
+        inPane(Ui.engine_worker_codex.text()).assertIsNotEnabled()
+        inPane(Ui.anthropic_agent.text()).assertIsSelected()
+        inPane(DesktopStrings.getString(com.prudnikweb.hypernova.data.Str.shade_codex_logged_out, "z2")).assertExists()
         write("Go")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertFalse("a remembered Codex fell back to Claude Code", sent().optString("engine") == "codex")
     }
@@ -435,10 +435,10 @@ class NewSessionTest {
         d.snapshot = world { put("codex", both().put("linked", true)).put("identity", JSONObject().put("condition", "signed_out")) }
         up()
         open()
-        inPane(Ui.claude.text()).assertIsNotEnabled()
-        inPane(Ui.cx_agent_codex.text()).assertIsSelected()
+        inPane(Ui.anthropic_agent.text()).assertIsNotEnabled()
+        inPane(Ui.engine_worker_codex.text()).assertIsSelected()
         write("Go")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals("codex", sent().getString("engine"))
     }
@@ -449,7 +449,7 @@ class NewSessionTest {
         open()
         inPane(Ui.ns_no_agent_ready.format("z2")).assertExists()
         write("Go")
-        inPane(Ui.start.text()).assertIsNotEnabled()
+        inPane(Ui.begin.text()).assertIsNotEnabled()
         assertEquals(0, d.count("POST", "/api/chats"))
     }
 
@@ -457,9 +457,9 @@ class NewSessionTest {
         d.snapshot = world { put("codex", both()).put("claude", JSONObject().put("present", false)) }
         up()
         open()
-        inPane(Ui.claude.text()).assertDoesNotExist()
+        inPane(Ui.anthropic_agent.text()).assertDoesNotExist()
         write("Go")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals("codex", sent().getString("engine"))
         assertTrue(sent().getString("askMode") in listOf("read-only", "workspace-write"))
@@ -470,21 +470,21 @@ class NewSessionTest {
     @Test fun aNewProjectGoesByItsName() = runDesktopComposeUiTest(1200, 900) {
         up()
         open()
-        press(Ui.ns_change.text())
-        inPane(Ui.new_project.text()).performClick()
+        press(Ui.starter_alter.text())
+        inPane(Ui.fresh_workspace.text()).performClick()
         waitForIdle()
         val field = box()
         field.performTextInput("bad name!")
         waitForIdle()
-        inPane(Ui.new_project_invalid.text()).assertIsDisplayed()
-        inPane(Ui.ns_use_name.text()).assertIsNotEnabled()
+        inPane(Ui.fresh_workspace_malformed.text()).assertIsDisplayed()
+        inPane(Ui.starter_employ_naming.text()).assertIsNotEnabled()
         field.performTextClearance()
         field.performTextInput("ledger")
         waitForIdle()
-        press(Ui.ns_use_name.text())
-        inPane(Ui.new_project_creates.format("~/ledger").substringBefore("~"), substring = true).assertExists()
+        press(Ui.starter_employ_naming.text())
+        inPane(Ui.fresh_workspace_creates.format("~/ledger").substringBefore("~"), substring = true).assertExists()
         write("Set it up")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         val b = sent()
         assertEquals("ledger", b.getJSONObject("createWorkspace").getString("handle"))
@@ -502,7 +502,7 @@ class NewSessionTest {
         }
         up()
         open()
-        press(Ui.ns_change.text())
+        press(Ui.starter_alter.text())
         inPane(Ui.ns_browse.text()).performClick()
         waitForIdle()
         until("the folders") { runCatching { inPane("deep").assertExists() }.isSuccess }
@@ -511,7 +511,7 @@ class NewSessionTest {
         until("inside it") { runCatching { inPane(Ui.ns_use_folder.format("deep")).assertExists() }.isSuccess }
         press(Ui.ns_use_folder.format("deep"))
         write("Go")
-        press(Ui.start.text())
+        press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals("/home/dev/deep", sent().getString("workspacePath"))
     }
@@ -519,7 +519,7 @@ class NewSessionTest {
     @Test fun theProjectsAreFoundByAFewLetters() = runDesktopComposeUiTest(1200, 900) {
         up()
         open()
-        press(Ui.ns_change.text())
+        press(Ui.starter_alter.text())
         render("64-project-picker")
         box().performTextInput("quil")
         waitForIdle()
@@ -537,15 +537,15 @@ class NewSessionTest {
         d.closeSocket()
         until("away", timeoutMs = 90_000) { Kernel.running?.reach?.condition != com.prudnikweb.hypernova.data.ReachState.Open }
         waitForIdle()
-        inPane(Ui.start_mac_away.text()).assertExists()
-        inPane(Ui.start.text()).assertIsNotEnabled()
+        inPane(Ui.begin_computer_absent.text()).assertExists()
+        inPane(Ui.begin.text()).assertIsNotEnabled()
     }
 
     @Test fun aSubscriptionAtRestSaysWhyAndNothingStartsElsewhereUnsaid() = runDesktopComposeUiTest(1200, 900) {
         d.snapshot = world { put("identity", JSONObject().put("condition", "signed_out")) }
         up()
         open()
-        inPane(Ui.new_session_add_provider.format(Ui.why_signed_out.format("z2"))).assertExists()
+        inPane(Ui.fresh_chat_put_backend.format(Ui.reason_logged_out.format("z2"))).assertExists()
     }
 
     // ─── Sizes ───
@@ -555,7 +555,7 @@ class NewSessionTest {
         open()
         row("An old one").assertDoesNotExist()
         render("65-new-session-narrow")
-        press(Ui.back.text())
+        press(Ui.go_previous.text())
         row("An old one").assertExists()
     }
 

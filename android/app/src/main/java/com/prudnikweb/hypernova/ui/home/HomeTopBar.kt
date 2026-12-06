@@ -18,7 +18,7 @@ import androidx.compose.ui.res.stringResource
 /** The usage pop-up's drawing at a fixed moment (a test draws it directly). */
 @Composable
 internal fun UsageSheetBody(sections: List<UsageSection>, now: Long, clock: UsageClock, onDismiss: () -> Unit) {
-    PopupSheet(stringResource(R.string.usage), onDismiss, scroll = false) {
+    PopupSheet(stringResource(R.string.allowance), onDismiss, scroll = false) {
         UsagePanel(
             sections, now, clock, atlasUsageLook(),
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

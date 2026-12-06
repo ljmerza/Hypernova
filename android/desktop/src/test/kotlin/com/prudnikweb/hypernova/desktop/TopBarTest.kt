@@ -73,7 +73,7 @@ class TopBarTest {
         usage(42)
         up()
         // The strip is one sentence to a screen reader, and to a test.
-        val said = DesktopStrings.getString(Str.chat_context_said, 42)
+        val said = DesktopStrings.getString(Str.thread_window_spoken, 42)
         until("the context's share") { runCatching { onNode(hasContentDescription(said, substring = true)).assertIsDisplayed() }.isSuccess }
     }
 
@@ -88,9 +88,9 @@ class TopBarTest {
         usage(90)
         d.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1", state = "busy")))
         up()
-        until("Compact") { runCatching { inPane(word(Str.chat_compact)).assertIsDisplayed() }.isSuccess }
+        until("Compact") { runCatching { inPane(word(Str.thread_condense)).assertIsDisplayed() }.isSuccess }
         // Both in one go: on a loaded machine two calls can land further apart than a double click.
-        inPane(word(Str.chat_compact)).performMouseInput {
+        inPane(word(Str.thread_condense)).performMouseInput {
             click()
             click()
         }

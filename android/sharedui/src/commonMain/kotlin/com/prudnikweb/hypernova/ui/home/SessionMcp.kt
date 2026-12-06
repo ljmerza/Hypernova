@@ -60,21 +60,21 @@ internal fun SessionMcpSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         val r = reply
         when {
-            r == null -> BusyLine(stringResource(Str.loading), Modifier.padding(vertical = 8.dp))
+            r == null -> BusyLine(stringResource(Str.pulling), Modifier.padding(vertical = 8.dp))
             r.isFailure -> {
                 val e = r.exceptionOrNull()
                 Prose(e?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.sm_err), style = Lettering.fine, color = Hue.caution)
                 // Trying again can't make an older server newer.
                 if (e !is SessionMcpTooOld) {
                     Spacer(Modifier.height(10.dp))
-                    Button(stringResource(Str.try_again), { attempt++ })
+                    Button(stringResource(Str.redo_attempt), { attempt++ })
                 }
             }
             else -> McpList(r.getOrThrow())
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Button(stringResource(Str.chat_close), onDismiss, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.thread_dismiss), onDismiss, kind = ButtonKind.Quiet)
         }
     }
 }

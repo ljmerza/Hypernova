@@ -86,7 +86,7 @@ class McpTabTest {
         word("broken"); word(str(R.string.mcp_s_failed))
         word("off"); word(str(R.string.mcp_s_disabled)); word(str(R.string.mcp_enable))
         word("auth"); word(str(R.string.mcp_s_needs_auth)); word(str(R.string.mcp_sign_in))
-        seen(str(R.string.open_terminal)); seen(str(R.string.smt_settings))
+        seen(str(R.string.view_tty)); seen(str(R.string.smt_settings))
         assertEquals("the tab opens /mcp there once", 1, asked(GET).size)
         assertEquals("opening it changes nothing", 0, asked(POST).size)
         seen(str(R.string.smt_note_terminal))
@@ -167,7 +167,7 @@ class McpTabTest {
         tap(str(R.string.mcp_reconnect))
         seen(words)
         // The button itself, whole: the server's words may say the same thing inside a sentence.
-        rule.onNodeWithText(str(R.string.open_terminal), useUnmergedTree = true).performScrollTo().assertExists()
+        rule.onNodeWithText(str(R.string.view_tty), useUnmergedTree = true).performScrollTo().assertExists()
     }
 
     @Test fun aTerminalThatCantBeReadSaysWhyWithNoRowsAndTheTerminalLink() {
@@ -176,7 +176,7 @@ class McpTabTest {
         open()
         seen(words)
         gone(str(R.string.smt_empty))
-        tap(str(R.string.open_terminal))
+        tap(str(R.string.view_tty))
         assertEquals("terminal:${Samples.ZETA}", spy.opened.last())
     }
 
@@ -185,7 +185,7 @@ class McpTabTest {
         open()
         seen(str(R.string.smt_note_terminal))
         seen(str(R.string.mcp_reconnect))
-        seen(str(R.string.open_terminal))
+        seen(str(R.string.view_tty))
     }
 
     @Test fun inATurnItsThatTurnsConnections() {
@@ -322,7 +322,7 @@ class McpTabTest {
         hub.fails(GET, AgentSettingsTooOld(str(R.string.as_edit_too_old)))
         open()
         seen(str(R.string.as_edit_too_old))
-        gone(str(R.string.try_again))
+        gone(str(R.string.redo_attempt))
         gone(str(R.string.smt_settings))
     }
 
@@ -331,7 +331,7 @@ class McpTabTest {
         open()
         seen("That session no longer exists.")
         hub.on(GET, reply("tty", CONNECTED))
-        tap(str(R.string.try_again))
+        tap(str(R.string.redo_attempt))
         word("many")
     }
 

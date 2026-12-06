@@ -360,7 +360,7 @@ fun McpServersScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (n
                 }
                 val got = listResult
                 when {
-                    got == null -> item(key = "loading") { MzItem { BusyLine(stringResource(R.string.loading)) } }
+                    got == null -> item(key = "loading") { MzItem { BusyLine(stringResource(R.string.pulling)) } }
                     got.isFailure -> item(key = "failure") { MzItem { McpFailure(got.exceptionOrNull(), R.string.mcp_err) { attempt++ } } }
                     else -> {
                         val list = got.getOrThrow()
@@ -654,7 +654,7 @@ fun McpServerScreen(hub: Station, agent: String, name: String, scope: String, fo
             LazyColumn(Modifier.fillMaxSize().then(source), contentPadding = screenPadding(top = top, bottom = screenBottom() + MzTail)) {
                 val got = serverResult
                 when {
-                    got == null -> item(key = "loading") { MzItem { BusyLine(stringResource(R.string.loading)) } }
+                    got == null -> item(key = "loading") { MzItem { BusyLine(stringResource(R.string.pulling)) } }
                     got.isFailure -> item(key = "failure") { MzItem { McpFailure(got.exceptionOrNull(), R.string.mcp_err) { attempt++ } } }
                     else -> {
                         val s = got.getOrThrow()

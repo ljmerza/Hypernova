@@ -70,7 +70,7 @@ class CodexActionsTest {
         assertTrue(away is StationException)
         assertTrue(away.message!!.isNotBlank())
         daemon.down = false
-        assertTrue(res.getString(Str.cx_err_turn_on).isNotBlank())
+        assertTrue(res.getString(Str.engine_fault_enable).isNotBlank())
     }
 
     @Test fun theModelsAreAskedOnceAWhileAndAgainWhenCodexTurnsOn() {

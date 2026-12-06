@@ -46,14 +46,14 @@ class AgentSwitchSheetTest {
         rule.waitForIdle()
     }
 
-    private fun switchPill() = rule.onAllNodesWithText(str(R.string.cx_switch)).onFirst()
+    private fun switchPill() = rule.onAllNodesWithText(str(R.string.engine_move)).onFirst()
 
     @Test fun theRecentPartIsReadAsItOpensAndSwitchSendsItWithCodexsDefaults() {
         val hub = FeatureHub()
         sheet(hub)
         assertEquals(listOf("switchPreview(${Samples.MID}, codex, latest)"), hub.calls)
         rule.onNode(hasText("User: fix the parser\nClaude: Trimmed its input.")).assertExists()
-        rule.onNodeWithText(context.resources.getQuantityString(R.plurals.cx_messages, 2, 2)).assertExists()
+        rule.onNodeWithText(context.resources.getQuantityString(R.plurals.engine_messages, 2, 2)).assertExists()
         rule.snap("switch_to_codex")
         switchPill().performClick()
         rule.waitForIdle()
@@ -64,9 +64,9 @@ class AgentSwitchSheetTest {
     @Test fun entireAndNoneAreAskedForAgain() {
         val hub = FeatureHub()
         sheet(hub)
-        rule.onNodeWithText(str(R.string.cx_carry_all)).performClick()
+        rule.onNodeWithText(str(R.string.engine_bring_all)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.cx_carry_none)).performClick()
+        rule.onNodeWithText(str(R.string.engine_bring_none)).performClick()
         rule.waitForIdle()
         assertEquals(
             listOf("switchPreview(${Samples.MID}, codex, latest)", "switchPreview(${Samples.MID}, codex, whole)", "switchPreview(${Samples.MID}, codex, nothing)"),
@@ -78,7 +78,7 @@ class AgentSwitchSheetTest {
         val hub = FeatureHub()
         hub.previews = { Result.success(MoveDryRun("x".repeat(2_048), 40, 2_048, 1_024)) }
         sheet(hub)
-        rule.onNodeWithText(str(R.string.cx_too_long, "1.0 KB")).assertExists()
+        rule.onNodeWithText(str(R.string.engine_too_lengthy, "1.0 KB")).assertExists()
         switchPill().assertIsNotEnabled()
     }
 
@@ -88,7 +88,7 @@ class AgentSwitchSheetTest {
         sheet(hub)
         switchPill().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.cx_too_long, "96 KB")).assertExists()
+        rule.onNodeWithText(str(R.string.engine_too_lengthy, "96 KB")).assertExists()
         assertTrue(switched.isEmpty())
 
         hub.switchAnswer = Result.failure(MoveRefused("It went on already.", "moved_on", toward = "s-there"))
@@ -100,8 +100,8 @@ class AgentSwitchSheetTest {
     @Test fun aSessionAtWorkIsStoppedFirstThenSwitched() {
         val hub = FeatureHub()
         sheet(hub, sessionId = Samples.PARSER)
-        rule.onNodeWithText(str(R.string.cx_stop_first, str(R.string.claude)), substring = true).assertExists()
-        rule.onAllNodesWithText(str(R.string.cx_stop_and_switch)).onFirst().performClick()
+        rule.onNodeWithText(str(R.string.engine_halt_first, str(R.string.anthropic_agent)), substring = true).assertExists()
+        rule.onAllNodesWithText(str(R.string.engine_halt_and_move)).onFirst().performClick()
         rule.waitForIdle()
         assertEquals("interrupt(${Samples.PARSER})", hub.calls.last())
         assertTrue("not before it has stopped", hub.calls.none { it.startsWith("switchAgent") })
@@ -126,11 +126,11 @@ class AgentSwitchSheetTest {
         val hub = FeatureHub()
         hub.base.sessionList = hub.base.sessionList.map { if (it.ref == Samples.MID) it.copy(engine = EngineKind.CODEX, permissionLevel = EngineKind.READ_ONLY, llm = "gpt-test") else it }
         sheet(hub, to = EngineKind.CLAUDE)
-        rule.onNode(androidx.compose.ui.test.hasContentDescription(str(R.string.ns_mode_said, str(R.string.mode_label_default)), substring = true)).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription(str(R.string.starter_level_spoken, str(R.string.level_caption_standard)), substring = true)).performClick()
         rule.waitForIdle()
-        rule.onNode(androidx.compose.ui.test.hasContentDescription(str(R.string.mode_title_bypass) + ".", substring = true)).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription(str(R.string.level_heading_bypass) + ".", substring = true)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.think_use_bypass)).performClick()
+        rule.onNodeWithText(str(R.string.caution_employ_bypass)).performClick()
         rule.waitForIdle()
         switchPill().performClick()
         rule.waitForIdle()
@@ -152,9 +152,9 @@ class AgentSwitchSheetTest {
         hub.base.sessionList = hub.base.sessionList.map { if (it.ref == Samples.MID) it.copy(engine = EngineKind.CODEX, permissionLevel = EngineKind.READ_ONLY, llm = "gpt-test") else it }
         rule.setContent { Harness(spy) { CodexLlmPicker(hub, hub.chat(Samples.MID)!!, onDismiss = { dismissed++ }) } }
         rule.waitForIdle()
-        rule.onNode(saidStartsWith(str(R.string.ns_row_said, "GPT-Other"))).performClick()
+        rule.onNode(saidStartsWith(str(R.string.starter_line_spoken, "GPT-Other"))).performClick()
         rule.waitForIdle()
-        rule.onAllNodesWithText(str(R.string.cx_done)).onFirst().performClick()
+        rule.onAllNodesWithText(str(R.string.engine_complete)).onFirst().performClick()
         rule.waitForIdle()
         // Its one effort, so none is chosen: the model's own.
         assertEquals("setCodexModel(${Samples.MID}, gpt-other, null)", hub.calls.last())

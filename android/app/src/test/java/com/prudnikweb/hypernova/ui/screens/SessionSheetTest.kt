@@ -91,14 +91,14 @@ class SessionSheetTest {
 
     @Test fun pullingASheetDownPutsItAway() {
         sheet(DemoStation(), Samples.ZETA)
-        rule.onNodeWithText(str(R.string.chat_close)).performTouchInput { swipe(center, center.copy(y = center.y + 400f), 200L) }
+        rule.onNodeWithText(str(R.string.thread_dismiss)).performTouchInput { swipe(center, center.copy(y = center.y + 400f), 200L) }
         rule.waitForIdle()
         assertEquals(1, dismissed)
     }
 
     @Test fun aSmallPullLeavesASheetWhereItIs() {
         sheet(DemoStation(), Samples.ZETA)
-        rule.onNodeWithText(str(R.string.chat_close)).performTouchInput { swipe(center, center.copy(y = center.y + 30f), 600L) }
+        rule.onNodeWithText(str(R.string.thread_dismiss)).performTouchInput { swipe(center, center.copy(y = center.y + 30f), 600L) }
         rule.waitForIdle()
         assertEquals(0, dismissed)
     }
@@ -210,7 +210,7 @@ class SessionSheetTest {
 
     @Test fun closeDismisses() {
         sheet(DemoStation(), Samples.ZETA)
-        rule.onNodeWithText(str(R.string.chat_close)).performClick()
+        rule.onNodeWithText(str(R.string.thread_dismiss)).performClick()
         assertEquals(1, dismissed)
     }
 
@@ -267,7 +267,7 @@ class SessionSheetTest {
         }
         sheet(hub, Samples.ZETA)
         tab(R.string.session_sheet_permissions)
-        rule.onNodeWithText(str(R.string.mode_plan), useUnmergedTree = true).performClick()
+        rule.onNodeWithText(str(R.string.level_plan), useUnmergedTree = true).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(words).assertExists()
     }
@@ -276,7 +276,7 @@ class SessionSheetTest {
         val hub = DemoStation()
         sheet(hub, Samples.ZETA)
         tab(R.string.session_sheet_permissions)
-        rule.onNodeWithText(str(R.string.mode_plan), useUnmergedTree = true).performClick()
+        rule.onNodeWithText(str(R.string.level_plan), useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(listOf("setMode(${Samples.ZETA}, plan)"), hub.calls)
     }

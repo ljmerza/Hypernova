@@ -153,7 +153,7 @@ internal fun LlmPicker(
     top: (@Composable () -> Unit)? = null,
     forNewSession: Boolean = false,
 ) {
-    val title = stringResource(Str.model)
+    val title = stringResource(Str.llm)
     val offers = remember(providers, lists, forNewSession) {
         providers.map { if (forNewSession) LlmCatalog.forNewSession(it, lists) else LlmCatalog.forBackend(it, lists) }
     }
@@ -195,7 +195,7 @@ internal fun LlmPicker(
             FindBox(
                 value = query,
                 onChange = { query = it },
-                placeholder = stringResource(Str.ns_search_models),
+                placeholder = stringResource(Str.starter_find_llms),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
             )
         }
@@ -206,9 +206,9 @@ internal fun LlmPicker(
                     is PickerEntry.ProviderHead -> ProviderHeading(e.provider, providerTrail)
                     is PickerEntry.GroupHead -> GroupLabel(e.part, e.count)
                     is PickerEntry.OptionEntry -> PickLine(e, weeks, now, words, onPick)
-                    is PickerEntry.LoadingEntry -> BusyLine(stringResource(Str.ns_loading_models), Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                    is PickerEntry.LoadingEntry -> BusyLine(stringResource(Str.starter_pulling_llms), Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                     is PickerEntry.PartialEntry -> Prose(
-                        stringResource(Str.ns_models_partial),
+                        stringResource(Str.starter_llms_partial),
                         Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                         style = Lettering.fine,
                         color = Hue.textDim,
@@ -233,9 +233,9 @@ private fun ProviderHeading(p: BackendInfo, providerTrail: @Composable (BackendI
 @Composable
 private fun GroupLabel(part: LlmCatalog.Shelf, count: Int) {
     val label = when (part) {
-        LlmCatalog.Shelf.Earlier -> stringResource(Str.ns_earlier)
-        LlmCatalog.Shelf.Mine -> stringResource(Str.ns_own_models)
-        else -> stringResource(Str.ns_all_models)
+        LlmCatalog.Shelf.Earlier -> stringResource(Str.starter_older)
+        LlmCatalog.Shelf.Mine -> stringResource(Str.starter_own_llms)
+        else -> stringResource(Str.starter_all_llms)
     }
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp).semantics(mergeDescendants = true) { heading() },
@@ -244,7 +244,7 @@ private fun GroupLabel(part: LlmCatalog.Shelf, count: Int) {
     ) {
         Prose(consoleCase(label), Modifier.weight(1f, fill = false), style = Lettering.caption, color = Hue.textDim)
         if (part == LlmCatalog.Shelf.Everyone) {
-            Prose(pluralStringResource(Plural.ns_models_count, count, count), style = Lettering.caption, color = Hue.textFaint)
+            Prose(pluralStringResource(Plural.starter_llms_count, count, count), style = Lettering.caption, color = Hue.textFaint)
         }
     }
 }
@@ -266,7 +266,7 @@ private fun rowFacts(e: PickerEntry.OptionEntry, weeks: List<LlmWeek>): OfferFac
     val tag = if (o.setTo == null) runs else o.seat?.uppercase()
     val under = o.about ?: o.llm?.takeIf { it != o.name }
     val price = o.cost?.let {
-        if (LlmCatalog.noCost(it)) stringResource(Str.ns_free) else "${LlmCatalog.priceText(it.promptRate)} / ${LlmCatalog.priceText(it.replyRate)}"
+        if (LlmCatalog.noCost(it)) stringResource(Str.starter_gratis) else "${LlmCatalog.priceText(it.promptRate)} / ${LlmCatalog.priceText(it.replyRate)}"
     }
     return OfferFacts(
         tag = tag,
@@ -282,15 +282,15 @@ private fun rowFacts(e: PickerEntry.OptionEntry, weeks: List<LlmWeek>): OfferFac
 private fun rowSaid(e: PickerEntry.OptionEntry, f: OfferFacts, words: Strings): String {
     val o = e.option
     val parts = ArrayList<String>()
-    parts += words.getString(Str.ns_row_said, o.name)
-    if (o.setTo == null && f.tag != null) parts += words.getString(Str.ns_runs_said, f.tag)
+    parts += words.getString(Str.starter_line_spoken, o.name)
+    if (o.setTo == null && f.tag != null) parts += words.getString(Str.starter_runs_spoken, f.tag)
     o.about?.trim()?.takeIf { it.isNotEmpty() }?.let { parts += if (it.endsWith(".")) it else "$it." }
-    f.context?.let { parts += words.getString(Str.ns_context_said, it) }
+    f.context?.let { parts += words.getString(Str.starter_window_spoken, it) }
     o.cost?.let {
-        parts += if (LlmCatalog.noCost(it)) words.getString(Str.ns_free_said)
-        else words.getString(Str.ns_price_said, LlmCatalog.priceText(it.promptRate), LlmCatalog.priceText(it.replyRate))
+        parts += if (LlmCatalog.noCost(it)) words.getString(Str.starter_gratis_spoken)
+        else words.getString(Str.starter_cost_spoken, LlmCatalog.priceText(it.promptRate), LlmCatalog.priceText(it.replyRate))
     }
-    f.week?.let { parts += words.getString(Str.ns_week_said, (it.percentUsed * 100).roundToInt().coerceIn(0, 100)) }
+    f.week?.let { parts += words.getString(Str.starter_sevenday_spoken, (it.percentUsed * 100).roundToInt().coerceIn(0, 100)) }
     return parts.joinToString(" ")
 }
 
@@ -322,7 +322,7 @@ private fun PickLine(e: PickerEntry.OptionEntry, weeks: List<LlmWeek>, now: Long
             if (week != null) {
                 val reset = if (LlmWeeks.tail(week, now) == LlmWeeks.Tail.Blank) 0L else week.refillTime ?: 0L
                 UsageMeterCompact(
-                    label = stringResource(Str.seven_days),
+                    label = stringResource(Str.week_span),
                     p = UsageWindow.of(week.percentUsed, reset, now, limited = week.whole),
                     modifier = Modifier.padding(top = 4.dp),
                     barWidth = 28.dp,

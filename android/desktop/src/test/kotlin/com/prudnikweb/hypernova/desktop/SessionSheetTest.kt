@@ -68,7 +68,7 @@ class SessionSheetTest {
     }
 
     private fun ComposeUiTest.openSheet() {
-        val said = DesktopStrings.getString(Str.chat_context_said, 42)
+        val said = DesktopStrings.getString(Str.thread_window_spoken, 42)
         until("the strip") { runCatching { onNode(hasContentDescription(said, substring = true)).assertIsDisplayed() }.isSuccess }
         onNode(hasContentDescription(said, substring = true)).performClick()
         waitForIdle()
@@ -88,7 +88,7 @@ class SessionSheetTest {
         tab(Str.session_sheet_title)
         inSheet(word(Str.session_sheet_id)).performScrollTo().assertIsDisplayed()
         // Both can be read: the chat's still here.
-        onNodeWithText(word(Str.prompt_hint), substring = true).assertExists()
+        onNodeWithText(word(Str.request_cue), substring = true).assertExists()
     }
 
     @Test fun aNarrowWindowHasItOverTheChatWithTheSameContent() = runDesktopComposeUiTest(900, 800) {
@@ -96,7 +96,7 @@ class SessionSheetTest {
         openSheet()
         onNode(hasTestTag(SHEET_TAG)).assertDoesNotExist()
         onNodeWithText(word(Str.session_sheet_tab_overview)).assertIsDisplayed()
-        onNodeWithText(word(Str.chat_close)).performClick()
+        onNodeWithText(word(Str.thread_dismiss)).performClick()
         waitForIdle()
         onNodeWithText(word(Str.session_sheet_tab_overview)).assertDoesNotExist()
     }
@@ -118,7 +118,7 @@ class SessionSheetTest {
     @Test fun closeAndEscapePutItAway() = runDesktopComposeUiTest(1700, 1100) {
         up()
         openSheet()
-        inSheet(word(Str.chat_close)).performClick()
+        inSheet(word(Str.thread_dismiss)).performClick()
         waitForIdle()
         onNodeWithText(word(Str.session_sheet_tab_overview)).assertDoesNotExist()
         openSheet()
@@ -134,7 +134,7 @@ class SessionSheetTest {
         up()
         openSheet()
         tab(Str.session_sheet_permissions)
-        inSheet(word(Str.mode_bypass)).assertIsDisplayed()
+        inSheet(word(Str.level_bypass)).assertIsDisplayed()
     }
 
     @Test fun aRefusedModeChangeSaysWhyInTheSheet() = runDesktopComposeUiTest(1700, 1100) {
@@ -143,7 +143,7 @@ class SessionSheetTest {
         up()
         openSheet()
         tab(Str.session_sheet_permissions)
-        inSheet(word(Str.mode_plan)).performClick()
+        inSheet(word(Str.level_plan)).performClick()
         until("it says why") { runCatching { inSheet(words).assertIsDisplayed() }.isSuccess }
     }
 
@@ -152,7 +152,7 @@ class SessionSheetTest {
         up()
         openSheet()
         tab(Str.session_sheet_permissions)
-        inSheet(word(Str.mode_plan)).performClick()
+        inSheet(word(Str.level_plan)).performClick()
         until("the mode") { d.count("POST", "/api/chats/s1/ask-mode") == 1 }
     }
 

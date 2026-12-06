@@ -94,8 +94,8 @@ class ConnectionServiceTest {
     private fun counts(working: Int, needs: Int): String {
         val r = app.resources
         return Sayings.joined(
-            listOf(r.getQuantityString(R.plurals.notif_working, working, working), r.getQuantityString(R.plurals.notif_needs_you, needs, needs)),
-            app.getString(R.string.list_and),
+            listOf(r.getQuantityString(R.plurals.shade_active, working, working), r.getQuantityString(R.plurals.shade_wants_you, needs, needs)),
+            app.getString(R.string.join_word),
         )
     }
 
@@ -108,15 +108,15 @@ class ConnectionServiceTest {
         assertEquals("z2", title())
         val n = nm.getNotification(AndroidNotifier.CONNECTION_ID)!!
         assertTrue("ongoing", n.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
-        assertEquals(app.getString(R.string.notif_disconnect), n.actions.single().title.toString())
+        assertEquals(app.getString(R.string.shade_disconnect), n.actions.single().title.toString())
 
         // The approval answered elsewhere and one turn over: it follows.
         z2.push(FakeDaemon.msg("permit.settled") { put("ref", "a1").put("chatRef", "s3").put("verdict", "grant").put("actor", "handset") })
         z2.push(FakeDaemon.msg("chat.changed") { put("chat", session("s1", state = "resting")) })
-        until("one working") { text() == app.resources.getQuantityString(R.plurals.notif_working, 1, 1) }
+        until("one working") { text() == app.resources.getQuantityString(R.plurals.shade_active, 1, 1) }
 
         z2.push(FakeDaemon.msg("chat.changed") { put("chat", session("s2", state = "resting")) })
-        until("quiet") { text() == app.getString(R.string.notif_quiet) }
+        until("quiet") { text() == app.getString(R.string.shade_calm) }
         c.destroy()
         assertFalse(ConnectionService.alive)
     }

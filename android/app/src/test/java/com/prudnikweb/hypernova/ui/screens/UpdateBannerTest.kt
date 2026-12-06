@@ -66,8 +66,8 @@ class UpdateBannerTest {
         AppUpgrader.begin(app, offer)
         assertEquals(UpgradeState.AwaitingLeave(offer.build), AppUpgrader.step)
         banner()
-        rule.onNodeWithText(str(R.string.update_permission)).assertExists()
-        rule.onNodeWithText(str(R.string.update_allow)).assertExists()
+        rule.onNodeWithText(str(R.string.upgrade_permission)).assertExists()
+        rule.onNodeWithText(str(R.string.upgrade_let)).assertExists()
         rule.onNodeWithText("9.9.9").assertExists()
         rule.snap("update_banner_permission")
     }
@@ -78,9 +78,9 @@ class UpdateBannerTest {
         until("the download fails") { AppUpgrader.step is UpgradeState.Broke }
         assertEquals(UpgradeTrouble.Offline, (AppUpgrader.step as UpgradeState.Broke).trouble)
         banner()
-        rule.onNodeWithText(str(R.string.update_failed)).assertExists()
-        rule.onNodeWithText(str(R.string.update_fail_network)).assertExists()
-        rule.onNodeWithText(str(R.string.try_again)).assertExists()
+        rule.onNodeWithText(str(R.string.upgrade_broke)).assertExists()
+        rule.onNodeWithText(str(R.string.upgrade_snag_signal)).assertExists()
+        rule.onNodeWithText(str(R.string.redo_attempt)).assertExists()
         rule.snap("update_banner_failed")
     }
 
@@ -88,6 +88,6 @@ class UpdateBannerTest {
         shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
         AppUpgrader.begin(app, offer)
         banner(covered = true)
-        rule.onNodeWithText(str(R.string.update_permission)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.upgrade_permission)).assertDoesNotExist()
     }
 }

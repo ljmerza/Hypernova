@@ -84,7 +84,7 @@ class PickedTest {
             Chosen.load(context, uri("big"))
             fail("read a file over 30 MB")
         } catch (e: StationException) {
-            assertEquals(context.getString(R.string.attach_too_big), e.message)
+            assertEquals(context.getString(R.string.enclose_too_big), e.message)
         }
         // Exactly 30 MB is fine.
         pick("most", "Most.zip", Chosen.BYTE_CAP, ByteArray(1), "application/zip")
@@ -97,7 +97,7 @@ class PickedTest {
             Chosen.load(context, uri("drive"))
             fail("read a document that can't be opened")
         } catch (e: StationException) {
-            assertEquals(context.getString(R.string.attach_unreadable), e.message)
+            assertEquals(context.getString(R.string.enclose_unreadable), e.message)
         }
     }
 }

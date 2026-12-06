@@ -189,7 +189,7 @@ private fun AtnSwipeable(
     val scope = rememberCoroutineScope()
     val offset = remember { Animatable(0f) }
     var width by remember { mutableIntStateOf(0) }
-    val dismissLabel = stringResource(R.string.attention_dismiss)
+    val dismissLabel = stringResource(R.string.callout_putaway)
 
     val goOut: suspend () -> Unit = {
         val end = width.toFloat().coerceAtLeast(offset.value)
@@ -384,10 +384,10 @@ private fun AtnUndoRow(id: String, title: String, modifier: Modifier) {
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Prose(stringResource(R.string.attention_hidden), style = look.tag, color = look.dim)
+        Prose(stringResource(R.string.callout_hidden), style = look.tag, color = look.dim)
         Spacer(Modifier.width(AtnGap))
         Prose(title, Modifier.weight(1f).padding(vertical = 8.dp), style = look.body, color = look.muted)
         Spacer(Modifier.width(AtnGap))
-        Button(stringResource(R.string.attention_undo), { CalloutStore.restore(id) }, kind = ButtonKind.Quiet)
+        Button(stringResource(R.string.callout_revert), { CalloutStore.restore(id) }, kind = ButtonKind.Quiet)
     }
 }

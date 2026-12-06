@@ -18,7 +18,7 @@
             <TextView
                 style="@style/widget_label_quiet"
                 android:lineSpacingExtra="3sp"
-                android:text="@string/state_needs_you"
+                android:text="@string/condition_wants_you"
                 android:textAllCaps="true" />
 
             <TextView

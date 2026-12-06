@@ -70,7 +70,7 @@ class HomeMarkTest {
 
     @Test fun fromEveryTabItGoesToSessions() {
         home()
-        for ((label, on) in listOf(R.string.settings to Pane.Options, R.string.history to Pane.Past)) {
+        for ((label, on) in listOf(R.string.prefs_page to Pane.Options, R.string.past to Pane.Past)) {
             tap(label)
             assertEquals(on, tab.value)
             mark()
@@ -95,7 +95,7 @@ class HomeMarkTest {
         val top = atTheTop
         rule.onNode(hasScrollAction()).performScrollToIndex(6)
         rule.waitForIdle()
-        tap(R.string.settings)
+        tap(R.string.prefs_page)
         mark()
         assertEquals(Pane.Chats, tab.value)
         assertEquals(top, atTheTop, 0.5f)

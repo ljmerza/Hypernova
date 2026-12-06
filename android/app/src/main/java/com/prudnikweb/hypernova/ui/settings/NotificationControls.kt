@@ -87,7 +87,7 @@ internal fun NotificationDefaults() {
     val change = rememberNotifyChange()
     var open by rememberSaveable { mutableStateOf(false) }
     SwitchRow(
-        stringResource(R.string.notifications),
+        stringResource(R.string.shade_prefs),
         prefs.master,
         { on -> change(prefs.copy(master = on), res.getString(R.string.nc_ask_master)) },
         detail = stringResource(if (prefs.master) R.string.nc_master_desc else R.string.nc_master_off_desc),

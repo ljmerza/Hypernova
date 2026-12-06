@@ -196,9 +196,9 @@ class SessionScreenTest {
     @Test fun approvalCardAllowAnswersIt() {
         val hub = DemoStation()
         chat(hub, Samples.BUILD)
-        rule.onNodeWithText(str(R.string.deny)).assertExists()
-        rule.onNodeWithText(str(R.string.always)).assertExists()
-        rule.onNodeWithText(str(R.string.allow)).performClick()
+        rule.onNodeWithText(str(R.string.refuse)).assertExists()
+        rule.onNodeWithText(str(R.string.forever)).assertExists()
+        rule.onNodeWithText(str(R.string.let)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answer(${Samples.BUILD}, ap-test, Grant)"), hub.calls)
         rule.snap("chat_approval")
@@ -207,7 +207,7 @@ class SessionScreenTest {
     @Test fun approvalCardDenyAnswersIt() {
         val hub = DemoStation()
         chat(hub, Samples.BUILD)
-        rule.onNodeWithText(str(R.string.deny)).performClick()
+        rule.onNodeWithText(str(R.string.refuse)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answer(${Samples.BUILD}, ap-test, Refuse)"), hub.calls)
     }
@@ -215,7 +215,7 @@ class SessionScreenTest {
     @Test fun alwaysOpensTheAlwaysSheetWithTheSuggestedRule() {
         val hub = DemoStation()
         chat(hub, Samples.BUILD)
-        rule.onNodeWithText(str(R.string.always)).performClick()
+        rule.onNodeWithText(str(R.string.forever)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.always_save)).assertExists()
         rule.onNodeWithText("Bash(npm test *)", substring = true, useUnmergedTree = true).assertExists()
@@ -232,7 +232,7 @@ class SessionScreenTest {
         rule.onNodeWithText("kubectl get pods -n prod", substring = true, useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Yes, and don't ask again for kubectl get", substring = true, useUnmergedTree = true).assertExists()
         rule.snap("chat_terminal_ask")
-        rule.onNodeWithText(str(R.string.allow)).performClick()
+        rule.onNodeWithText(str(R.string.let)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answerMenu(${Samples.DEPLOY}, m-deploy, 0, false)"), hub.calls)
     }
@@ -276,7 +276,7 @@ class SessionScreenTest {
 
     @Test fun terminalAskCardOpensTheTerminal() {
         chat(DemoStation(), Samples.DEPLOY)
-        rule.onNodeWithText(str(R.string.menu_open_terminal)).performClick()
+        rule.onNodeWithText(str(R.string.picker_view_tty)).performClick()
         assertEquals(listOf("terminal:${Samples.DEPLOY}"), spy.opened)
     }
 
@@ -326,13 +326,13 @@ class SessionScreenTest {
         // A finger, as only a drag or a scroll that went backward stops following.
         repeat(2) { rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Reply number", substring = true))).performTouchInput { swipeDown() } }
         settle()
-        rule.onNodeWithText(str(R.string.jump_latest)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.leap_newest)).assertIsDisplayed()
         val first = rule.onAllNodes(hasText("Reply number", substring = true)).onFirst()
         val words = first.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("") { it.text }
         val top = first.getUnclippedBoundsInRoot().top
         sendAndArrive(hub, items)
         assertEquals(top, rule.onNodeWithText(words).getUnclippedBoundsInRoot().top)
-        rule.onNodeWithText(str(R.string.jump_latest)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.leap_newest)).assertIsDisplayed()
     }
 
     @Test fun sendingAtTheEndKeepsFollowing() {
@@ -361,7 +361,7 @@ class SessionScreenTest {
     @Test fun anEndedSessionSaysItIsntRunningAndWritingInItResumesIt() {
         val hub = endedHub()
         chat(hub, Samples.MID)
-        rule.onNodeWithText(str(R.string.state_ended), substring = true, ignoreCase = true, useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(str(R.string.condition_concluded), substring = true, ignoreCase = true, useUnmergedTree = true).assertExists()
         rule.onNodeWithText(str(R.string.prompt_hint_ended), useUnmergedTree = true).assertExists()
         rule.snap("chat_ended_reading")
         assertTrue("opening it starts nothing", hub.calls.none { it.startsWith("send(") })
@@ -384,16 +384,16 @@ class SessionScreenTest {
 
     // ─── The top bar, as Settings → Session top bar has it ───
 
-    private fun strip() = rule.onNode(hasContentDescription(str(R.string.usage_name_seven), substring = true))
+    private fun strip() = rule.onNode(hasContentDescription(str(R.string.allowance_naming_sevenday), substring = true))
 
     private fun stripSaid(): String = strip().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString(" ")
 
     @Test fun topBarShowsTheDefaultItems() {
         chat(DemoStation(), Samples.ZETA)
         val said = stripSaid()
-        assertTrue(said, said.contains(str(R.string.usage_name_five)))
-        assertTrue(said, said.contains(str(R.string.usage_name_seven)))
-        assertFalse(said, said.contains(str(R.string.meta_model_said, "Opus 5.5")))
+        assertTrue(said, said.contains(str(R.string.allowance_naming_fivehr)))
+        assertTrue(said, said.contains(str(R.string.allowance_naming_sevenday)))
+        assertFalse(said, said.contains(str(R.string.facts_llm_spoken, "Opus 5.5")))
         rule.snap("chat_top_bar_default")
     }
 
@@ -416,17 +416,17 @@ class SessionScreenTest {
     @Config(qualifiers = "w378dp-h840dp")
     @Test fun theAttachmentChoicesOpenOverTheBox() {
         chat(DemoStation(), Samples.ZETA)
-        rule.onNode(hasContentDescription(str(R.string.attach))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.enclose))).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.attach_photos)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.enclose_images)).assertIsDisplayed()
         rule.snap("chat_attach_tray")
     }
 
     @Test fun topBarHidesFiveHoursWhenNotReported() {
         chat(DemoStation(usage = Samples.usage(fiveHourReported = false)), Samples.ZETA)
         val said = stripSaid()
-        assertFalse(said, said.contains(str(R.string.usage_name_five)))
-        assertTrue(said, said.contains(str(R.string.usage_name_seven)))
+        assertFalse(said, said.contains(str(R.string.allowance_naming_fivehr)))
+        assertTrue(said, said.contains(str(R.string.allowance_naming_sevenday)))
         rule.snap("chat_top_bar_no_five")
     }
 
@@ -439,8 +439,8 @@ class SessionScreenTest {
         chat(DemoStation(), Samples.ZETA)
         // The Console status band (2026-11-10) says the state first ("IDLE."), then the parts in their order.
         val said = stripSaid().substringAfter(". ")
-        assertTrue(said, said.startsWith(str(R.string.meta_model_said, "Opus 5.5")))
-        assertFalse(said, said.contains(str(R.string.usage_name_five)))
+        assertTrue(said, said.startsWith(str(R.string.facts_llm_spoken, "Opus 5.5")))
+        assertFalse(said, said.contains(str(R.string.allowance_naming_fivehr)))
         rule.snap("chat_top_bar_model_first")
     }
 
@@ -558,14 +558,14 @@ class SessionScreenTest {
         val said = threeSaid()
         assertTrue(said, said.contains("Day 4 of 7, 39 points under an even week."))
         assertTrue(said, said.contains(str(R.string.session_sheet_branch_said, "main")))
-        assertTrue(said, said.contains(str(R.string.usage_name_model, "Fable") + " 41% used, resets in"))
+        assertTrue(said, said.contains(str(R.string.allowance_naming_llm, "Fable") + " 41% used, resets in"))
         rule.snap("chat_top_bar_three_items")
     }
 
     @Test fun topBarModelWeekSaysItsResetsDayWhenItsFarOff() {
         chat(threeItems(3 * 24 * 3_600_000L), Samples.ZETA)
         val said = threeSaid()
-        assertTrue(said, said.contains(str(R.string.usage_name_model, "Fable") + " 41% used, resets on "))
+        assertTrue(said, said.contains(str(R.string.allowance_naming_llm, "Fable") + " 41% used, resets on "))
     }
 
     @Test fun topBarModelWeekHidesForAModelWithoutOne() {
@@ -594,7 +594,7 @@ class SessionScreenTest {
 
     @Test fun backLeaves() {
         chat(DemoStation(), Samples.ZETA)
-        rule.onNode(hasContentDescription(str(R.string.back))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.go_previous))).performClick()
         assertEquals(1, backs)
     }
 
@@ -650,7 +650,7 @@ class SessionScreenTest {
         repeat(2) { rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Answer number", substring = true))).performTouchInput { swipeDown() } }
         settle()
         snapPanel("chat_jump_above_panel")
-        val jump = rule.onNodeWithText(str(R.string.jump_latest)).assertIsDisplayed().getBoundsInRoot()
+        val jump = rule.onNodeWithText(str(R.string.leap_newest)).assertIsDisplayed().getBoundsInRoot()
         val panel = rule.onNode(hasClickLabel(str(R.string.status_expand_main))).getBoundsInRoot()
         assertTrue("Jump to latest ($jump) above the panel ($panel)", jump.bottom <= panel.top)
     }

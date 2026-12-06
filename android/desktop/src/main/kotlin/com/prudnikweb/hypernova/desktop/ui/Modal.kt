@@ -91,7 +91,7 @@ internal fun Modal(onDismiss: () -> Unit, content: @Composable ColumnScope.() ->
 
 /** Asks first: the phone's AffirmDialog. The focus starts on the way out, so a stray Enter does nothing. [cancel] null: only [confirm], for what's only said. */
 @Composable
-internal fun ConfirmModal(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, danger: Boolean = false, cancel: String? = Ui.cancel.text()) {
+internal fun ConfirmModal(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, danger: Boolean = false, cancel: String? = Ui.abort.text()) {
     val focus = remember { FocusRequester() }
     Modal(onDismiss) {
         // In here: the popup's own content, not yet there when this composes.

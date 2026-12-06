@@ -236,6 +236,6 @@ class VoiceEditTest {
         assertTrue("nothing starts: ${hub.calls}", hub.calls.isEmpty())
         assertTrue(started.isEmpty())
         // Start is still the way to go.
-        assertTrue(rule.onAllNodesWithText(str(R.string.start)).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText(str(R.string.begin)).fetchSemanticsNodes().isNotEmpty())
     }
 }

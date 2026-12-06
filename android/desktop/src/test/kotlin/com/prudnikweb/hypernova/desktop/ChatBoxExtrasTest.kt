@@ -107,7 +107,7 @@ class ChatBoxExtrasTest {
     }
 
     private fun ComposeUiTest.box() = onNode(hasTestTag(BOX_TAG))
-    private fun ComposeUiTest.clip() = onNode(hasContentDescription(word(Str.attach)) and hasClickAction())
+    private fun ComposeUiTest.clip() = onNode(hasContentDescription(word(Str.enclose)) and hasClickAction())
 
     private fun uploads(answer: String = "/srv/attachments/one.txt") = d.ok(
         "POST", upload, JSONObject().put("upload", JSONObject().put("location", answer).put("handle", "one.txt").put("mediaType", "text/plain").put("byteCount", 3)),
@@ -187,7 +187,7 @@ class ChatBoxExtrasTest {
         val issues = DesktopStrings.getString(Str.commands_connector, "issue tracker")
         val docs = DesktopStrings.getString(Str.commands_connector, "docs.v2")
         // A server's prompt is in its group, after its skill by full name, and reads as its own name.
-        val order = listOf(word(Str.commands_yours), "/release-notes", docs, "/docs_v2:search", issues, "/issue_tracker:triage", "digest")
+        val order = listOf(word(Str.shortcuts_yours), "/release-notes", docs, "/docs_v2:search", issues, "/issue_tracker:triage", "digest")
         val tops = order.map { inPane(it).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(tops.sorted(), tops)
         val dir = File(System.getProperty("hypernova.renders") ?: "build/renders").apply { mkdirs() }

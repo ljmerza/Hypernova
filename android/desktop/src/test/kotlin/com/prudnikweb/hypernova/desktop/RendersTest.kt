@@ -200,7 +200,7 @@ class RendersTest {
         pairedWith(d)
         waitForIdle()
         choose("Add idempotency keys to the payments webhook")
-        onNodeWithText(Ui.allow.text()).performClick()
+        onNodeWithText(Ui.let.text()).performClick()
         until("the refusal") { shell.toast != null }
         ok(render("07-refused"))
     }
@@ -226,9 +226,9 @@ class RendersTest {
         choose("Add idempotency keys to the payments webhook")
         // Deny, then Always, then Allow, as the row reads. Enter on Always only opens its confirm.
         onRoot().performKeyInput { repeat(9) { pressKey(Key.Tab) } }
-        onNodeWithText(Ui.always.text()).assertIsFocused()
+        onNodeWithText(Ui.forever.text()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Tab) }
-        onNodeWithText(Ui.allow.text()).assertIsFocused()
+        onNodeWithText(Ui.let.text()).assertIsFocused()
         ok(render("10-focus"))
     }
 
@@ -251,7 +251,7 @@ class RendersTest {
 
     @Test fun alwaysItsConfirm() = runDesktopComposeUiTest(960, 720) {
         panesWith("Add idempotency keys to the payments webhook", "38-panes-always")
-        onNodeWithText(Ui.always.text()).performClick()
+        onNodeWithText(Ui.forever.text()).performClick()
         waitForIdle()
         // The card's its own root, over the window: as NewSessionTest's pictureOfTheCard.
         val dir = java.io.File(System.getProperty("hypernova.renders") ?: "build/renders").apply { mkdirs() }

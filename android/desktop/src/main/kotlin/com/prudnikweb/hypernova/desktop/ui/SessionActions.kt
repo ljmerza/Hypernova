@@ -130,7 +130,7 @@ internal fun SessionActions(hub: Station, s: Chat, shell: Shell, modifier: Modif
             ConfirmModal(
                 title = Ui.session_delete_cant_q.format(s.name),
                 body = Ui.session_delete_cant_body.text(),
-                confirm = Ui.fl_ok.text(),
+                confirm = Ui.documents_ok.text(),
                 onConfirm = { asking = false },
                 onDismiss = { asking = false },
                 cancel = null,
@@ -261,8 +261,8 @@ private fun NameForm(hub: Station, s: Chat, onClose: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            Capsule(Ui.cancel.text(), onClick = onClose, kind = CapsuleKind.Faint, height = 36.dp)
-            Capsule(Ui.save.text(), onClick = { save() }, kind = CapsuleKind.Main, height = 36.dp, enabled = draft.canSave)
+            Capsule(Ui.abort.text(), onClick = onClose, kind = CapsuleKind.Faint, height = 36.dp)
+            Capsule(Ui.store.text(), onClick = { save() }, kind = CapsuleKind.Main, height = 36.dp, enabled = draft.canSave)
         }
     }
 }

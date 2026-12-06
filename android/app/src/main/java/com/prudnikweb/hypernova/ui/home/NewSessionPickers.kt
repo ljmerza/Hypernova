@@ -104,7 +104,7 @@ private fun nspLook(): ConsoleLook = LocalConsole.current ?: popupConsoleLook()
 internal fun ChooseTag(said: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color? = null, content: @Composable RowScope.() -> Unit) {
     val look = nspLook()
     val view = LocalView.current
-    val change = stringResource(R.string.ns_change)
+    val change = stringResource(R.string.starter_alter)
     val source = remember { MutableInteractionSource() }
     val held by source.collectIsPressedAsState()
     val tap = {
@@ -250,15 +250,15 @@ internal fun WorkspacePicker(
     var browseAt by rememberSaveable { mutableStateOf<String?>(null) }
     var flipped by rememberSaveable(stateSaver = nspSetSaver) { mutableStateOf(emptySet<String>()) }
 
-    ChatDrawer(title = stringResource(R.string.project), onDismiss = onDismiss, height = 560.dp, scroll = false) {
+    ChatDrawer(title = stringResource(R.string.workspace), onDismiss = onDismiss, height = 560.dp, scroll = false) {
         val at = browseAt
         if (at != null) {
             NspBrowser(start = at, selected = selected, onUse = onPick, onBack = { browseAt = null }, folders = folders)
             return@ChatDrawer
         }
-        Prose(stringResource(R.string.project), Modifier.padding(bottom = 10.dp), style = Lettering.banner, color = Hue.text)
+        Prose(stringResource(R.string.workspace), Modifier.padding(bottom = 10.dp), style = Lettering.banner, color = Hue.text)
         if (!formOpen) {
-            FindBox(query, { query = it }, stringResource(R.string.ns_search_projects))
+            FindBox(query, { query = it }, stringResource(R.string.starter_find_workspaces))
             Spacer(Modifier.height(8.dp))
         }
 
@@ -296,7 +296,7 @@ internal fun WorkspacePicker(
         }
 
         val offer = w.isNotEmpty() && WorkspacePick.nameAllowed(w) && projects.none { it.name.equals(w, ignoreCase = true) }
-        val newSecond = if (offer) rootWords.trimEnd('/') + SLASH + w else stringResource(R.string.ns_new_project_in, rootWords)
+        val newSecond = if (offer) rootWords.trimEnd('/') + SLASH + w else stringResource(R.string.starter_fresh_workspace_in, rootWords)
         val browseSecond = if (isPath) trimmed else stringResource(R.string.ns_browse_sub)
         val onNewRow = { if (offer) onNew(w) else formOpen = true }
         val onBrowseRow = {
@@ -306,9 +306,9 @@ internal fun WorkspacePicker(
                 else -> TILDE + SLASH
             }
         }
-        val newTitle = stringResource(R.string.new_project)
+        val newTitle = stringResource(R.string.fresh_workspace)
         val browseTitle = stringResource(R.string.ns_browse)
-        val noMatch = stringResource(R.string.ns_no_match, trimmed)
+        val noMatch = stringResource(R.string.starter_no_match, trimmed)
 
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = listFoot(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (formOpen) {
@@ -378,8 +378,8 @@ private val nspSetSaver = listSaver<Set<String>, String>(
 private fun NspGroupHeading(g: WorkspacePick.Band, open: Boolean, onFlip: () -> Unit) {
     val view = LocalView.current
     val label = when (g.category) {
-        WorkspacePick.Sort.Latest -> stringResource(R.string.ns_recent)
-        WorkspacePick.Sort.Checkouts -> stringResource(R.string.ns_worktrees, g.caption ?: "")
+        WorkspacePick.Sort.Latest -> stringResource(R.string.starter_lately)
+        WorkspacePick.Sort.Checkouts -> stringResource(R.string.starter_worktrees, g.caption ?: "")
         else -> g.caption ?: ""
     }
     val mono = g.category == WorkspacePick.Sort.Top || g.category == WorkspacePick.Sort.Directory
@@ -490,25 +490,25 @@ private fun NspNameForm(start: String, root: String?, onUse: (String) -> Unit, o
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val valid = WorkspacePick.nameAllowed(name)
-    val hint = stringResource(R.string.new_project_hint)
+    val hint = stringResource(R.string.fresh_workspace_cue)
     val use = { if (WorkspacePick.nameAllowed(name)) onUse(name.trim()) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Prose(stringResource(R.string.ns_name_it), style = Lettering.fine, color = Hue.textMuted)
+        Prose(stringResource(R.string.starter_naming_it), style = Lettering.fine, color = Hue.textMuted)
         TextInput(
             value = name,
             onValueChange = { name = it.replace(' ', '-') },
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
             placeholder = hint,
-            help = stringResource(R.string.new_project_creates, (root ?: TILDE).trimEnd('/') + SLASH + name.trim().ifEmpty { hint }),
-            error = if (name.isNotEmpty() && !valid) stringResource(R.string.new_project_invalid) else null,
+            help = stringResource(R.string.fresh_workspace_creates, (root ?: TILDE).trimEnd('/') + SLASH + name.trim().ifEmpty { hint }),
+            error = if (name.isNotEmpty() && !valid) stringResource(R.string.fresh_workspace_malformed) else null,
             code = true,
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
             onDone = use,
-            said = stringResource(R.string.new_project),
+            said = stringResource(R.string.fresh_workspace),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(stringResource(R.string.ns_use_name), use, Modifier.weight(2f), kind = ButtonKind.Main, enabled = valid)
-            Button(stringResource(R.string.cancel), onCancel, Modifier.weight(1f), kind = ButtonKind.Quiet)
+            Button(stringResource(R.string.starter_employ_naming), use, Modifier.weight(2f), kind = ButtonKind.Main, enabled = valid)
+            Button(stringResource(R.string.abort), onCancel, Modifier.weight(1f), kind = ButtonKind.Quiet)
         }
     }
 }
@@ -566,7 +566,7 @@ private fun ColumnScope.NspBrowser(
 
     // 1. Back, the title, the hidden switch.
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        MarkButton(Mark.Return, stringResource(R.string.back), onBack)
+        MarkButton(Mark.Return, stringResource(R.string.go_previous), onBack)
         Prose(stringResource(R.string.ns_folder_title), Modifier.weight(1f).padding(horizontal = 8.dp), style = Lettering.banner, color = Hue.text)
         NspHiddenSwitch(hidden) {
             atOnce[0] = true
@@ -596,10 +596,10 @@ private fun ColumnScope.NspBrowser(
     if (k != null) NspCrumbs(FolderPick.crumbs(k.listing.path, k.listing.home)) { go(it) }
     Spacer(Modifier.height(4.dp))
     // 5. The list.
-    val upWords = stringResource(R.string.up_one)
-    val emptyWords = if (typed.isEmpty()) stringResource(R.string.ns_folder_empty) else stringResource(R.string.ns_no_match, typed)
+    val upWords = stringResource(R.string.parent_folder)
+    val emptyWords = if (typed.isEmpty()) stringResource(R.string.ns_folder_empty) else stringResource(R.string.starter_no_match, typed)
     val truncatedWords = current?.let { stringResource(R.string.ns_folder_truncated, it.folders.size, it.total) }
-    val loadingWords = stringResource(R.string.loading)
+    val loadingWords = stringResource(R.string.pulling)
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = listFoot(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (current == null) {
             if (error == null) item(key = KEY_LOADING) { BusyLine(loadingWords, Modifier.padding(vertical = 10.dp)) }
@@ -691,7 +691,7 @@ private fun NspCrumbs(crumbs: List<Pair<String, String>>, onGo: (String) -> Unit
 /** A folder line: its glyph, its name, its second line; a folder ends in a chevron. */
 @Composable
 private fun NspFolderLine(glyph: Mark, name: String, second: String?, chosen: Boolean, folder: Boolean, onClick: () -> Unit) {
-    val said = if (folder) stringResource(R.string.fl_row_folder, name) else listOfNotNull(name, second).joinToString(COMMA)
+    val said = if (folder) stringResource(R.string.documents_line_folder, name) else listOfNotNull(name, second).joinToString(COMMA)
     SelectRow(onClick = onClick, chosen = chosen, radio = false, said = said) {
         Spacer(Modifier.width(12.dp))
         Emblem(glyph, size = 16.dp, color = if (folder) Hue.highlight else Hue.textMuted)
@@ -730,7 +730,7 @@ internal fun ModeDrawer(mode: String, onPick: (String) -> Unit, onDismiss: () ->
     val context = LocalContext.current
     var askId by rememberSaveable { mutableStateOf<String?>(null) }
     var askMode by rememberSaveable { mutableStateOf<String?>(null) }
-    val title = stringResource(R.string.mode)
+    val title = stringResource(R.string.level)
     ChatDrawer(title = title, onDismiss = onDismiss) {
         val asked = askMode
         val case = askId?.let { Faults.lookup(context, it) }

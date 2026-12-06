@@ -270,14 +270,14 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (onBack != null) Capsule(Ui.back.text(), onBack, kind = CapsuleKind.Faint, height = 32.dp)
+                if (onBack != null) Capsule(Ui.go_previous.text(), onBack, kind = CapsuleKind.Faint, height = 32.dp)
                 FrostedCard(Modifier.widthIn(max = PANE_MAX).fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Ribbon(Ui.new_session.text(), Modifier.semantics { heading() })
+                        Ribbon(Ui.fresh_chat.text(), Modifier.semantics { heading() })
                         AskArea(
                             value = box,
                             onChange = { box = it },
-                            placeholder = (if (codex) Ui.cx_prompt_new_hint else Ui.prompt_new_hint).text(),
+                            placeholder = (if (codex) Ui.engine_request_fresh_cue else Ui.request_fresh_cue).text(),
                             focus = boxFocus,
                             onEnter = { shift ->
                                 when (EnterKeys.decide(EnterKey.DEFAULT, shift, canStart())) {
@@ -295,11 +295,11 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                         if (ready.choice) {
                             Titled(Ui.session_sheet_agent.text()) {
                                 Flow {
-                                    WordPill(Ui.claude.text(), chosen = !codex, enabled = ready.claudeReady) {
+                                    WordPill(Ui.anthropic_agent.text(), chosen = !codex, enabled = ready.claudeReady) {
                                         agent = EngineKind.CLAUDE
                                         error = null
                                     }
-                                    WordPill(Ui.cx_agent_codex.text(), chosen = codex, enabled = ready.codexReady) {
+                                    WordPill(Ui.engine_worker_codex.text(), chosen = codex, enabled = ready.codexReady) {
                                         agent = EngineKind.CODEX
                                         error = null
                                     }
@@ -312,26 +312,26 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                         if (!ready.any) {
                             Prose(Ui.ns_no_agent_ready.format(hub.computer.name), style = Lettering.fine, color = Hue.caution)
                         }
-                        Titled(Ui.project.text()) {
+                        Titled(Ui.workspace.text()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 val shown = when {
                                     project != NEW -> WorkspacePick.homeShort(project)
                                     newName.isNotBlank() -> newName
-                                    else -> Ui.ns_no_project.text()
+                                    else -> Ui.starter_no_workspace.text()
                                 }
                                 Prose(shown, Modifier.weight(1f), style = Lettering.codeSmall, color = Hue.text, maxLines = 2)
                                 Spacer(Modifier.width(8.dp))
-                                Capsule(Ui.ns_change.text(), { pageOpen = true }, kind = CapsuleKind.Faint, height = 30.dp)
+                                Capsule(Ui.starter_alter.text(), { pageOpen = true }, kind = CapsuleKind.Faint, height = 30.dp)
                             }
                             if (project == NEW && newName.isNotBlank()) {
                                 Spacer(Modifier.height(4.dp))
                                 Prose(
-                                    Ui.new_project_creates.format(rootShort(hub.workspacesRoot) + "/" + newName.trim()),
+                                    Ui.fresh_workspace_creates.format(rootShort(hub.workspacesRoot) + "/" + newName.trim()),
                                     style = Lettering.codeSmall, color = Hue.textDim, maxLines = 2,
                                 )
                             }
                         }
-                        Titled(Ui.mode.text()) {
+                        Titled(Ui.level.text()) {
                             val modes = if (codex) EngineKind.CODEX_SANDBOXES else ChatDefaults.START_MODES + BYPASS
                             Flow {
                                 for (m in modes) WordPill(paneModeTitle(m), chosen = m == mode, enabled = true) { pickMode(m) }
@@ -353,20 +353,20 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                             val healthy = hub.backends.sparePick(account, null, opened)
                             val onSubscription = inUse == null || inUse.shipped
                             val words = when {
-                                healthy == null -> Ui.new_session_add_provider.format(why)
-                                !onSubscription -> Ui.new_session_runs_on.format(why, inUse?.name ?: healthy.name)
-                                else -> Ui.new_session_why.format(why)
+                                healthy == null -> Ui.fresh_chat_put_backend.format(why)
+                                !onSubscription -> Ui.fresh_chat_runs_on.format(why, inUse?.name ?: healthy.name)
+                                else -> Ui.fresh_chat_reason.format(why)
                             }
                             Prose(words, style = Lettering.fine, color = if (onSubscription) Hue.caution else Hue.textMuted)
                         }
-                        if (away()) Prose(Ui.start_mac_away.text(), style = Lettering.fine, color = Hue.textMuted)
+                        if (away()) Prose(Ui.begin_computer_absent.text(), style = Lettering.fine, color = Hue.textMuted)
                         error?.takeIf { it.isNotEmpty() }?.let {
                             Prose(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, style = Lettering.fine, color = Hue.alarm)
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                            Capsule(Ui.cancel.text(), { shell.newSession = false }, kind = CapsuleKind.Faint)
+                            Capsule(Ui.abort.text(), { shell.newSession = false }, kind = CapsuleKind.Faint)
                             Capsule(
-                                (if (busy) Ui.starting else Ui.start).text(),
+                                (if (busy) Ui.booting else Ui.begin).text(),
                                 { start() },
                                 modifier = if (can) SharedUi.platform.input.messageMenu(Modifier, LaterWords.startLater(), {}, { laterWords = box.text })
                                 else Modifier,
@@ -447,7 +447,7 @@ private fun WordPill(word: String, chosen: Boolean, enabled: Boolean, onClick: (
 private fun AskArea(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, placeholder: String, focus: FocusRequester, onEnter: (Boolean) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
-    val description = Ui.prompt.text()
+    val description = Ui.request.text()
     BasicTextField(
         value = value,
         onValueChange = onChange,
@@ -483,7 +483,7 @@ private fun ThinkTwice(a: DeskIncidents.Asked, onUse: () -> Unit, onKeep: () -> 
     val bypass = a.mode == BYPASS
     Modal(onKeep) {
         Prose(
-            (if (bypass) Ui.think_kicker_bypass else Ui.think_kicker_auto).text().uppercase(),
+            (if (bypass) Ui.caution_kicker_bypass else Ui.caution_kicker_auto).text().uppercase(),
             style = Lettering.caption, color = if (bypass) Hue.alarm else Hue.caution,
         )
         Spacer(Modifier.height(8.dp))
@@ -491,11 +491,11 @@ private fun ThinkTwice(a: DeskIncidents.Asked, onUse: () -> Unit, onKeep: () -> 
         Spacer(Modifier.height(8.dp))
         Prose(a.incident.happened, style = Lettering.fine, color = Hue.textMuted)
         Spacer(Modifier.height(8.dp))
-        Prose(Ui.think_ai_mistakes.text(), style = Lettering.fine, color = Hue.text)
+        Prose(Ui.caution_ai_mistakes.text(), style = Lettering.fine, color = Hue.text)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            Capsule((if (bypass) Ui.think_use_bypass else Ui.think_use_auto).text(), onUse, kind = CapsuleKind.Faint)
-            Capsule(Ui.think_keep.text(), onKeep, Modifier.focusRequester(keep), kind = CapsuleKind.Main)
+            Capsule((if (bypass) Ui.caution_employ_bypass else Ui.caution_employ_auto).text(), onUse, kind = CapsuleKind.Faint)
+            Capsule(Ui.caution_retain.text(), onKeep, Modifier.focusRequester(keep), kind = CapsuleKind.Main)
         }
     }
     LaunchedEffect(a) { runCatching { keep.requestFocus() } }
@@ -525,7 +525,7 @@ private fun FolderPage(hub: Station, project: String, newName: String, onPick: (
 @Composable
 private fun PageTop(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Capsule(Ui.back.text(), onBack, kind = CapsuleKind.Faint, height = 32.dp)
+        Capsule(Ui.go_previous.text(), onBack, kind = CapsuleKind.Faint, height = 32.dp)
         Spacer(Modifier.width(10.dp))
         Prose(title, Modifier.semantics { heading() }, style = Lettering.banner, maxLines = 1)
     }
@@ -557,7 +557,7 @@ private fun leadingRows(query: String, hits: List<Workspace>, projects: List<Wor
         val free = asFolder.isNotEmpty() && WorkspacePick.nameAllowed(asFolder) &&
             projects.none { it.name.equals(asFolder, ignoreCase = true) }
         out += if (free) Leading.Fresh("$shownRoot/$asFolder", asFolder)
-        else Leading.Fresh(Ui.ns_new_project_in.format(shownRoot), null)
+        else Leading.Fresh(Ui.starter_fresh_workspace_in.format(shownRoot), null)
     }
     if (nothingAsked || pathLike) {
         out += when {
@@ -575,8 +575,8 @@ private fun ColumnScope.ProjectList(
     onNaming: () -> Unit, onBrowse: (String) -> Unit, onBack: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    PageTop(Ui.project.text(), onBack)
-    SearchBox(query, { query = it }, Ui.ns_search_projects.text(), { false })
+    PageTop(Ui.workspace.text(), onBack)
+    SearchBox(query, { query = it }, Ui.starter_find_workspaces.text(), { false })
     Spacer(Modifier.height(6.dp))
 
     val projects = hub.workspaces
@@ -588,7 +588,7 @@ private fun ColumnScope.ProjectList(
         for (row in leading) {
             item(key = row.key) {
                 when (row) {
-                    is Leading.Fresh -> ListEntry(Ui.new_project.text(), row.under, chosen = false) {
+                    is Leading.Fresh -> ListEntry(Ui.fresh_workspace.text(), row.under, chosen = false) {
                         val name = row.name
                         if (name != null) onName(name) else onNaming()
                     }
@@ -600,8 +600,8 @@ private fun ColumnScope.ProjectList(
             WorkspacePick.bands(projects, hub.workspacesRoot).forEachIndexed { gi, g ->
                 item(key = "g:$gi:${g.category}:${g.caption}") {
                     val label = when (g.category) {
-                        WorkspacePick.Sort.Latest -> Ui.ns_recent.text()
-                        WorkspacePick.Sort.Checkouts -> Ui.ns_worktrees.format(g.caption ?: "")
+                        WorkspacePick.Sort.Latest -> Ui.starter_lately.text()
+                        WorkspacePick.Sort.Checkouts -> Ui.starter_worktrees.format(g.caption ?: "")
                         else -> g.caption ?: ""
                     }
                     Prose(
@@ -620,7 +620,7 @@ private fun ColumnScope.ProjectList(
             if (hits.isEmpty()) {
                 item(key = "nomatch") {
                     Prose(
-                        Ui.ns_no_match.format(query.trim()),
+                        Ui.starter_no_match.format(query.trim()),
                         Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
                         style = Lettering.fine, color = Hue.textDim,
                     )
@@ -713,23 +713,23 @@ private fun NewWorkspaceForm(root: String?, earlierName: String, onName: (String
     val focus = remember { FocusRequester() }
     val valid = WorkspacePick.nameAllowed(name)
     val inError = name.isNotEmpty() && !valid
-    PageTop(Ui.new_project.text(), onBack)
-    Prose(Ui.ns_name_it.text(), style = Lettering.fine, color = Hue.textMuted)
+    PageTop(Ui.fresh_workspace.text(), onBack)
+    Prose(Ui.starter_naming_it.text(), style = Lettering.fine, color = Hue.textMuted)
     Spacer(Modifier.height(8.dp))
     ShortBox(
-        name, { name = it.replace(' ', '-') }, Ui.new_project_hint.text(), inError,
+        name, { name = it.replace(' ', '-') }, Ui.fresh_workspace_cue.text(), inError,
         onEnter = { if (WorkspacePick.nameAllowed(name)) onName(name.trim()) },
         modifier = Modifier.focusRequester(focus),
     )
     Spacer(Modifier.height(8.dp))
     if (inError) {
-        Prose(Ui.new_project_invalid.text(), style = Lettering.codeSmall, color = Hue.alarm)
+        Prose(Ui.fresh_workspace_malformed.text(), style = Lettering.codeSmall, color = Hue.alarm)
     } else {
-        val shown = name.trim().ifEmpty { Ui.new_project_hint.text() }
-        Prose(Ui.new_project_creates.format(rootShort(root) + "/" + shown), style = Lettering.codeSmall, color = Hue.textDim)
+        val shown = name.trim().ifEmpty { Ui.fresh_workspace_cue.text() }
+        Prose(Ui.fresh_workspace_creates.format(rootShort(root) + "/" + shown), style = Lettering.codeSmall, color = Hue.textDim)
     }
     Spacer(Modifier.height(14.dp))
-    Capsule(Ui.ns_use_name.text(), { if (WorkspacePick.nameAllowed(name)) onName(name.trim()) }, kind = CapsuleKind.Main, enabled = valid)
+    Capsule(Ui.starter_employ_naming.text(), { if (WorkspacePick.nameAllowed(name)) onName(name.trim()) }, kind = CapsuleKind.Main, enabled = valid)
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
@@ -798,17 +798,17 @@ private fun ColumnScope.FolderBrowser(hub: Station, openedAt: String, project: S
     Spacer(Modifier.height(6.dp))
     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
         if (current == null) {
-            if (failure == null) item(key = "loading") { DimNote(Ui.loading.text()) }
+            if (failure == null) item(key = "loading") { DimNote(Ui.pulling.text()) }
         } else {
             val parent = current.parent
             if (parent != null && nameStart.isEmpty()) {
-                item(key = "up") { ListEntry(Ui.up_one.text(), FolderPick.tilde(parent, userDir), chosen = false) { goInto(parent) } }
+                item(key = "up") { ListEntry(Ui.parent_folder.text(), FolderPick.tilde(parent, userDir), chosen = false) { goInto(parent) } }
             }
             for (f in shown) {
                 item(key = "d:${f.path}") { ListEntry(f.name, null, chosen = f.path == project) { goInto(f.path) } }
             }
             if (shown.isEmpty()) {
-                item(key = "empty") { DimNote(if (nameStart.isEmpty()) Ui.ns_folder_empty.text() else Ui.ns_no_match.format(nameStart)) }
+                item(key = "empty") { DimNote(if (nameStart.isEmpty()) Ui.ns_folder_empty.text() else Ui.starter_no_match.format(nameStart)) }
             }
             if (current.truncated) {
                 item(key = "truncated") { DimNote(Ui.ns_folder_truncated.format(current.folders.size, current.total)) }

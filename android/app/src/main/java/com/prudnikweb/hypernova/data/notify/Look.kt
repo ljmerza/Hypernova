@@ -18,9 +18,9 @@ enum class Loudness { Low, Default, High }
 
 /** A notification's channel: its fixed id, its words, its importance and whether it shows a badge. */
 enum class Lane(val id: String, val label: Int, val description: Int, val loudness: Loudness, val badge: Boolean = true) {
-    Approvals("approvals", R.string.notif_channel, R.string.notif_channel_desc, Loudness.High),
-    Sessions("sessions", R.string.notif_sessions_channel, R.string.notif_sessions_channel_desc, Loudness.Default),
-    Connection("connection", R.string.notif_connection_channel, R.string.notif_connection_channel_desc, Loudness.Low, badge = false),
+    Approvals("approvals", R.string.shade_feed, R.string.shade_feed_blurb, Loudness.High),
+    Sessions("sessions", R.string.shade_chats_feed, R.string.shade_chats_feed_blurb, Loudness.Default),
+    Connection("connection", R.string.shade_tie_feed, R.string.shade_tie_feed_blurb, Loudness.Low, badge = false),
     Notes("notes", R.string.later_channel, R.string.later_channel_desc, Loudness.Default);
 
     companion object {

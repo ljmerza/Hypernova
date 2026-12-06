@@ -82,7 +82,7 @@ internal fun rememberTakeRewound(hub: Station): (WentBack) -> Unit {
             val hubNow = currentHub
             val openerNow = opener
             val toastNow = toast
-            val rewound = strings.getString(Str.chat_rewound)
+            val rewound = strings.getString(Str.thread_backtracked)
             scope.launch {
                 // The new session usually comes over the live link first; a screen opened before it would close.
                 withTimeoutOrNull(ARRIVAL_WAIT_MS) {

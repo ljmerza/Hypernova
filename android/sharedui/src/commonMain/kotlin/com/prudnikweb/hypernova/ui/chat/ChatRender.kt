@@ -94,7 +94,7 @@ fun rememberChatCalls(): ChatCalls {
     val links = LocalUriHandler.current
     val copier = rememberCopier()
     val haptics = rememberHaptics()
-    val copied = wordsNow().getString(Str.chat_copied)
+    val copied = wordsNow().getString(Str.thread_clipped)
     return remember(links, copier, haptics, copied) {
         ChatCalls(
             openLink = { url -> links.openUri(url) },
@@ -133,20 +133,20 @@ private fun shapeOf(words: Strings, text: String, run: ShortcutCall?): OwnerShap
     return when (run.variety) {
         ShortcutKind.Native -> OwnerShape(
             args, ">", slash, command = true, links = false, gap = false,
-            heard = words.getString(Str.command_desc, "$slash $args".trim()), tail = false,
+            heard = words.getString(Str.shortcut_blurb, "$slash $args".trim()), tail = false,
         )
         ShortcutKind.ShellCommand -> OwnerShape(
             run.arguments, "!", null, command = true, links = false, gap = false,
-            heard = words.getString(Str.shell_desc, run.arguments), tail = true,
+            heard = words.getString(Str.shell_blurb, run.arguments), tail = true,
         )
         ShortcutKind.Ability -> OwnerShape(
             args, ">", slash, command = false, links = true, gap = true,
-            heard = if (args.isEmpty()) words.getString(Str.skill_desc, run.plainName) else words.getString(Str.skill_desc_args, run.plainName, args),
+            heard = if (args.isEmpty()) words.getString(Str.ability_blurb, run.plainName) else words.getString(Str.ability_blurb_args, run.plainName, args),
             tail = false,
         )
         ShortcutKind.WordsSent -> OwnerShape(
             args, ">", slash, command = false, links = true, gap = true,
-            heard = if (args.isEmpty()) words.getString(Str.command_desc, run.plainName) else words.getString(Str.command_desc_args, run.plainName, args),
+            heard = if (args.isEmpty()) words.getString(Str.shortcut_blurb, run.plainName) else words.getString(Str.shortcut_blurb_args, run.plainName, args),
             tail = false,
         )
     }
@@ -157,11 +157,11 @@ private fun waitWords(item: Post.Mine, codex: Boolean): Pair<Str?, Str?> = when 
     item.editing -> Str.waiting_editing_label to Str.waiting_editing_hint
     else -> when (item.delivery) {
         null -> null to null
-        Delivery.Delivering -> Str.sending to null
-        Delivery.UpcomingStep -> Str.queued_label to (if (codex) Str.queued_hint_reply else Str.queued_hint_step)
-        Delivery.UpcomingReply -> Str.queued_label to Str.queued_hint_reply
-        Delivery.AwaitingComputer -> Str.waiting_mac_label to Str.waiting_mac_hint
-        Delivery.ChatGone -> Str.waiting_gone_label to Str.waiting_gone_hint
+        Delivery.Delivering -> Str.delivering to null
+        Delivery.UpcomingStep -> Str.upcoming_caption to (if (codex) Str.upcoming_cue_respond else Str.upcoming_cue_stage)
+        Delivery.UpcomingReply -> Str.upcoming_caption to Str.upcoming_cue_respond
+        Delivery.AwaitingComputer -> Str.pending_computer_caption to Str.pending_computer_cue
+        Delivery.ChatGone -> Str.pending_vanished_caption to Str.pending_vanished_cue
         Delivery.Held -> Str.held_label to Str.held_hint
     }
 }
@@ -191,7 +191,7 @@ fun MineBubble(
         {
             if (startNew != null) {
                 Spacer(Modifier.height(8.dp))
-                Button(words.getString(Str.waiting_start_new), onClick = startNew, glyph = Mark.Add)
+                Button(words.getString(Str.pending_begin_fresh), onClick = startNew, glyph = Mark.Add)
             }
             if (printed) Emitted(item.printout, shape.tail)
         }
@@ -200,7 +200,7 @@ fun MineBubble(
         text = shape.text,
         look = look,
         calls = calls,
-        who = words.getString(Str.you),
+        who = words.getString(Str.user_self),
         modifier = if (shape.gap) Modifier.padding(top = OWNER_GAP).then(modifier) else modifier,
         mark = shape.mark,
         lead = shape.lead,
@@ -226,7 +226,7 @@ fun ReplyBubble(item: Post.Reply, modifier: Modifier = Modifier, onPreview: (Int
         text = item.content,
         look = chatLook(),
         calls = rememberChatCalls(),
-        who = wordsNow().getString(if (codex) Str.cx_agent_codex else Str.claude),
+        who = wordsNow().getString(if (codex) Str.engine_worker_codex else Str.anthropic_agent),
         modifier = modifier,
         streaming = item.stillComing,
         selectable = LocalCopyableText.current,
@@ -244,8 +244,8 @@ fun CallRow(item: Post.Call, modifier: Modifier = Modifier, onOpen: ((String) ->
     }
     val words = wordsNow()
     val stateWords = when (state) {
-        ToolState.Running -> words.getString(Str.state_working)
-        ToolState.Failed -> words.getString(Str.agent_failed_short)
+        ToolState.Running -> words.getString(Str.condition_active)
+        ToolState.Failed -> words.getString(Str.worker_broke_brief)
         ToolState.Done -> null
     }
     val path = item.location

@@ -111,7 +111,7 @@ class HomeScreenTest {
 
     @Test fun switchingServersKeepsThePage() {
         val server = homeOverServers()
-        openTab(R.string.settings)
+        openTab(R.string.prefs_page)
         rule.onNodeWithText("Settings page").assertExists()
         server.value = "k1"
         rule.waitForIdle()
@@ -121,7 +121,7 @@ class HomeScreenTest {
     @Config(qualifiers = "+h1900dp")
     @Test fun groupsInOrderEachSorted() {
         home(DemoStation())
-        fun seam(label: Int, n: Int) = rule.topOfSaid(str(R.string.group_said, str(label), context.resources.getQuantityString(R.plurals.sessions_count, n, n)))
+        fun seam(label: Int, n: Int) = rule.topOfSaid(str(R.string.group_said, str(label), context.resources.getQuantityString(R.plurals.chats_count, n, n)))
         val needs = seam(R.string.group_needs, 2)
         val working = seam(R.string.group_working, 2)
         val done = seam(R.string.group_done, 3)
@@ -149,7 +149,7 @@ class HomeScreenTest {
     private fun shellsSaid(n: Int) = context.resources.getQuantityString(R.plurals.session_sheet_shells_said, n, n)
     // The card's last row is one sentence to TalkBack (2026-11-10): the shells' words are in it.
     private fun marks(n: Int) = rule.onAllNodesWithContentDescription(shellsSaid(n), substring = true, useUnmergedTree = true)
-    private fun seamOf(group: Int) = str(R.string.group_said, str(group), context.resources.getQuantityString(R.plurals.sessions_count, 1, 1))
+    private fun seamOf(group: Int) = str(R.string.group_said, str(group), context.resources.getQuantityString(R.plurals.chats_count, 1, 1))
 
     @Test fun aPlainShellStaysInCompletedWithAQuietMark() {
         home(DemoStation(sessions = only(Samples.MID).map { it.copy(shellsRunning = 2) }))
@@ -206,18 +206,18 @@ class HomeScreenTest {
         val hub = DemoStation(sessions = only(Samples.BUILD))
         home(hub)
         rule.onNodeWithText("npm test", substring = true).assertExists()
-        rule.onNodeWithText(str(R.string.deny)).assertExists()
-        rule.onNodeWithText(str(R.string.allow)).performClick()
+        rule.onNodeWithText(str(R.string.refuse)).assertExists()
+        rule.onNodeWithText(str(R.string.let)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answerApproval(ap-test, Grant)"), hub.calls)
-        rule.onNodeWithText(str(R.string.widget_allowing)).assertExists()
+        rule.onNodeWithText(str(R.string.tile_letting)).assertExists()
         rule.snap("home_card_allowing")
     }
 
     @Test fun needsYouCardDenyAnswersItsApproval() {
         val hub = DemoStation(sessions = only(Samples.BUILD))
         home(hub)
-        rule.onNodeWithText(str(R.string.deny)).performClick()
+        rule.onNodeWithText(str(R.string.refuse)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answerApproval(ap-test, Refuse)"), hub.calls)
     }
@@ -225,16 +225,16 @@ class HomeScreenTest {
     @Test fun anAnswerThatDidNotGetThroughBringsThePillsBack() {
         val hub = DemoStation(sessions = only(Samples.BUILD)).apply { answerOk = false }
         home(hub)
-        rule.onNodeWithText(str(R.string.allow)).performClick()
+        rule.onNodeWithText(str(R.string.let)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.allow)).assertExists()
+        rule.onNodeWithText(str(R.string.let)).assertExists()
     }
 
     @Test fun terminalDialogCardDeniesThroughTheMenu() {
         val hub = DemoStation(sessions = only(Samples.DEPLOY))
         home(hub)
         rule.onNodeWithText("kubectl get pods -n prod", substring = true).assertExists()
-        rule.onNodeWithText(str(R.string.deny)).performClick()
+        rule.onNodeWithText(str(R.string.refuse)).performClick()
         rule.waitForIdle()
         // "No, and tell Claude…" is the menu's third option.
         assertEquals(listOf("answerMenu(${Samples.DEPLOY}, m-deploy, 2, false)"), hub.calls)
@@ -248,7 +248,7 @@ class HomeScreenTest {
         rule.onAllNodesWithText("Fix the build", useUnmergedTree = true).onFirst().performClick()
         rule.waitForIdle()
         assertEquals(listOf("session:${Samples.BUILD}"), spy.opened)
-        rule.onAllNodesWithText(str(R.string.allow)).assertCountEquals(1)
+        rule.onAllNodesWithText(str(R.string.let)).assertCountEquals(1)
     }
 
     /**
@@ -261,7 +261,7 @@ class HomeScreenTest {
             activity = "Bash: " + (1..13).joinToString(" && ") { "echo step $it" }).copy(effort = "high", blockedCalls = 2)
         home(DemoStation(sessions = Samples.sessions() + long))
         // Only the cards with nothing to answer: a tool's ask carries its Deny and Allow and is taller (owner, 2026-11-10).
-        val cards = rule.onAllNodes(hasClickLabel(str(R.string.open_session)) and !androidx.compose.ui.test.hasAnyDescendant(hasText(str(R.string.allow)))).fetchSemanticsNodes()
+        val cards = rule.onAllNodes(hasClickLabel(str(R.string.view_chat)) and !androidx.compose.ui.test.hasAnyDescendant(hasText(str(R.string.let)))).fetchSemanticsNodes()
         assertTrue("several cards: ${cards.size}", cards.size >= 5)
         val heights = cards.map { it.boundsInRoot.height }.distinct()
         assertEquals("one height: $heights", 1, heights.map { kotlin.math.round(it) }.distinct().size)
@@ -345,10 +345,10 @@ class HomeScreenTest {
         rule.onNodeWithText("Opus 5.5 / high", useUnmergedTree = true).assertExists()
         // The age on this line, then the mode as its glyph alone (owner, 2026-11-10): its words aren't drawn, only heard.
         rule.onNodeWithText("3m", useUnmergedTree = true).assertExists()
-        rule.onAllNodesWithText(str(R.string.mode_label_default), useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText(str(R.string.level_caption_standard), useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithText(str(R.string.console_model), useUnmergedTree = true).assertCountEquals(0)
-        val facts = said(rule.onNode(hasContentDescription(str(R.string.meta_model_said, "Opus 5.5"), substring = true), useUnmergedTree = true))
-        assertTrue(facts, facts.contains(str(R.string.console_effort_said, "high")) && facts.contains(str(R.string.meta_mode_said, str(R.string.mode_label_default))))
+        val facts = said(rule.onNode(hasContentDescription(str(R.string.facts_llm_spoken, "Opus 5.5"), substring = true), useUnmergedTree = true))
+        assertTrue(facts, facts.contains(str(R.string.console_effort_said, "high")) && facts.contains(str(R.string.facts_level_spoken, str(R.string.level_caption_standard))))
     }
 
     /**
@@ -356,7 +356,7 @@ class HomeScreenTest {
      * (the New session sheet's Default), else `default`, never the word as an id. Failed before the fix: the card said `default-model`.
      */
     @Test fun aCardOnTheDefaultModelNamesWhatTheServerSays() {
-        val word = context.getString(R.string.model_default)
+        val word = context.getString(R.string.llm_standard)
         val s = Samples.session("s-def", "On the default", ChatState.Resting, 3).copy(llm = word, modelDefault = true)
         val hub = DemoStation(sessions = listOf(s))
         hub.offeredLlms = listOf(com.prudnikweb.hypernova.data.LlmList("anthropic", "claude", com.prudnikweb.hypernova.data.LlmCatalog.STOCK, setDefault = com.prudnikweb.hypernova.data.SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5")))
@@ -366,7 +366,7 @@ class HomeScreenTest {
     }
 
     @Test fun aCardOnTheDefaultModelSaysDefaultWhenTheServerHasntSaid() {
-        val word = context.getString(R.string.model_default)
+        val word = context.getString(R.string.llm_standard)
         val s = Samples.session("s-def", "Runs its default", ChatState.Resting, 3).copy(llm = word, modelDefault = true)
         home(DemoStation(sessions = listOf(s)))
         // The model and the effort, both Claude Code's own: `default / default`.
@@ -397,7 +397,7 @@ class HomeScreenTest {
 
     // ─── Folding a group (owner, 2026-11-10) ───
 
-    private fun heading(label: Int, n: Int) = hasContentDescription(str(R.string.group_said, str(label), context.resources.getQuantityString(R.plurals.sessions_count, n, n)))
+    private fun heading(label: Int, n: Int) = hasContentDescription(str(R.string.group_said, str(label), context.resources.getQuantityString(R.plurals.chats_count, n, n)))
 
     @Test fun aTapOnAGroupsHeadingFoldsItAndItStaysFolded() {
         val hub = DemoStation(sessions = only(Samples.BUILD, Samples.PARSER, Samples.MID))
@@ -467,7 +467,7 @@ class HomeScreenTest {
 
     @Test fun smartSwipeOpensANeedsInputCard() {
         home(DemoStation(sessions = only(Samples.BUILD)))
-        rule.onNode(hasText("Fix the build")).performCustomAccessibilityActionWithLabel(str(R.string.open_session))
+        rule.onNode(hasText("Fix the build")).performCustomAccessibilityActionWithLabel(str(R.string.view_chat))
         assertEquals(listOf("session:${Samples.BUILD}"), spy.opened)
     }
 
@@ -581,7 +581,7 @@ class HomeScreenTest {
     @Test fun settingsHasNoServerPicker() {
         val (z2, e) = everywhere()
         home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
-        rule.onAllNodes(hasText(str(R.string.settings), ignoreCase = true), useUnmergedTree = true).onFirst().performClick()
+        rule.onAllNodes(hasText(str(R.string.prefs_page), ignoreCase = true), useUnmergedTree = true).onFirst().performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.servers_all_chip), useUnmergedTree = true).assertDoesNotExist()
     }

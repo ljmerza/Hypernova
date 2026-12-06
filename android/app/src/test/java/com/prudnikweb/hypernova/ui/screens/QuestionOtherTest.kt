@@ -95,7 +95,7 @@ class QuestionOtherTest {
 
     /** The box under Other (the chat's own message box is another). */
     private fun otherBox(): SemanticsNodeInteraction =
-        rule.onNode(hasSetTextAction() and hasAnyDescendant(hasText(str(R.string.other_hint))), useUnmergedTree = true)
+        rule.onNode(hasSetTextAction() and hasAnyDescendant(hasText(str(R.string.misc_cue))), useUnmergedTree = true)
 
     private fun typedBox(words: String): SemanticsNodeInteraction =
         rule.onNode(hasSetTextAction() and hasText(words), useUnmergedTree = true)
@@ -105,7 +105,7 @@ class QuestionOtherTest {
         rule.onNodeWithText("Semver").performClick()
         rule.onNodeWithText(str(R.string.ask_next)).performClick()
         rule.onNodeWithText("What's the first version?").assertExists()
-        rule.onNodeWithText(str(R.string.other)).performClick()
+        rule.onNodeWithText(str(R.string.misc)).performClick()
         rule.waitForIdle()
     }
 
@@ -120,10 +120,10 @@ class QuestionOtherTest {
         // Away and back: what was typed stays.
         rule.onNodeWithText(str(R.string.ask_next)).performClick()
         rule.onNodeWithText("Changelog").performClick()
-        rule.onNodeWithText(str(R.string.back)).performClick()
+        rule.onNodeWithText(str(R.string.go_previous)).performClick()
         typedBox("2.0.0-rc1").assertExists()
         rule.onNodeWithText(str(R.string.ask_next)).performClick()
-        rule.onNodeWithText(str(R.string.send_answers)).performClick()
+        rule.onNodeWithText(str(R.string.deliver_replies)).performClick()
         rule.waitForIdle()
         val answers = Ruling.Replies(mapOf("Which versioning scheme?" to "Semver", "What's the first version?" to "2.0.0-rc1", "Which extras?" to "Changelog"))
         assertEquals(listOf("answer(${Samples.ZETA}, ap-q, $answers)"), hub.calls)
@@ -270,7 +270,7 @@ class QuestionOtherTest {
         val typed = mutableMapOf<String, String>()
         for ((step, q) in realAsk.inquiries.withIndex()) {
             // A finger scrolls the step's options to Other and taps it.
-            rule.onNodeWithText(str(R.string.other)).performScrollTo().performClick()
+            rule.onNodeWithText(str(R.string.misc)).performScrollTo().performClick()
             rule.waitForIdle()
             val node = otherBox().fetchSemanticsNode()
             val whole = node.layoutInfo.coordinates.let { c -> with(rootView.resources.displayMetrics) { c.size.height / density } }
@@ -300,7 +300,7 @@ class QuestionOtherTest {
             typed[q.inquiry] = words
             keyboard(0.dp)
             rule.waitForIdle()
-            rule.onNodeWithText(str(if (step < 2) R.string.ask_next else R.string.send_answers)).performScrollTo().performClick()
+            rule.onNodeWithText(str(if (step < 2) R.string.ask_next else R.string.deliver_replies)).performScrollTo().performClick()
             rule.waitForIdle()
         }
         assertEquals(listOf("answer(${Samples.ZETA}, ap-r, ${Ruling.Replies(typed)})"), hub.calls)

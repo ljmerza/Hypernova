@@ -154,8 +154,8 @@ fun isPlaced() = androidx.compose.ui.test.SemanticsMatcher("is placed") { it.lay
  * Home's New session in the top bar, whichever way it shows (its words, "New", or its plus alone:
  * the bar gives way short of room), the one placed.
  */
-fun newSessionButton() = (androidx.compose.ui.test.hasText(str(com.prudnikweb.hypernova.R.string.new_session)) or
-    androidx.compose.ui.test.hasContentDescription(str(com.prudnikweb.hypernova.R.string.new_session))) and isPlaced()
+fun newSessionButton() = (androidx.compose.ui.test.hasText(str(com.prudnikweb.hypernova.R.string.fresh_chat)) or
+    androidx.compose.ui.test.hasContentDescription(str(com.prudnikweb.hypernova.R.string.fresh_chat))) and isPlaced()
 
 /** A node whose TalkBack sentence starts with [prefix] (a picker's row: "High. Thinks things through."). */
 fun saidStartsWith(prefix: String) = androidx.compose.ui.test.SemanticsMatcher("said starts with '$prefix'") { n ->

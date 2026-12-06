@@ -23,7 +23,7 @@ class CallsApprovalsTest {
         Triple(Ruling.ForChat, """{"verdict":"chat"}""", Settlement.GrantedForChat),
         Triple(Ruling.Refuse, """{"verdict":"refuse"}""", Settlement.Refused),
         Triple(Ruling.GoAhead, """{"verdict":"grant"}""", Settlement.WentAhead),
-        Triple(Ruling.KeepDrafting, """{"verdict":"refuse","sentence":"plan_keep_message"}""", Settlement.KeptDrafting),
+        Triple(Ruling.KeepDrafting, """{"verdict":"refuse","sentence":"plan_retain_message"}""", Settlement.KeptDrafting),
         Triple(
             Ruling.Replies(mapOf("Which?" to "This one", "Why?" to "Because")),
             """{"verdict":"grant","responses":{"Which?":"This one","Why?":"Because"}}""",
@@ -61,7 +61,7 @@ class CallsApprovalsTest {
         assertNull(rig.state.answered["a1"])
         assertFalse("a1" in rig.state.approvals)
         assertEquals("elsewhere", rig.state.resolved["a1"]?.verdict)
-        assertEquals(listOf("err_already_answered"), rig.toasts)
+        assertEquals(listOf("fault_already_replied"), rig.toasts)
         assertEquals(0, rig.unpaired)
     }
 
@@ -74,7 +74,7 @@ class CallsApprovalsTest {
         assertEquals(listOf("It broke"), rig.toasts)
         rig.refuse(500, "boom", null)
         assertEquals(NotifySent.Failed, rig.calls.answerSent("a1", Ruling.Grant).await())
-        assertEquals("err_answer", rig.toasts.last())
+        assertEquals("fault_verdict", rig.toasts.last())
     }
 
     @Test
@@ -82,7 +82,7 @@ class CallsApprovalsTest {
         rig.refuse(401, null, null)
         assertEquals(NotifySent.Failed, rig.calls.answerSent("a1", Ruling.Grant).await())
         assertEquals(1, rig.unpaired)
-        assertEquals(listOf("problem_unpaired"), rig.toasts)
+        assertEquals(listOf("issue_unenrolled"), rig.toasts)
     }
 
     @Test
@@ -148,7 +148,7 @@ class CallsApprovalsTest {
     @Test
     fun allowSeveralFailingUnmarks() = callsTest { rig ->
         rig.refuse(500, "boom", null)
-        assertEquals("err_answer", callsFailure(rig.calls.allowSeveral("s1", listOf("a1", "a2"))).message)
+        assertEquals("fault_verdict", callsFailure(rig.calls.allowSeveral("s1", listOf("a1", "a2"))).message)
         assertTrue(rig.state.answered.isEmpty())
         assertTrue("a1" in rig.state.approvals)
     }

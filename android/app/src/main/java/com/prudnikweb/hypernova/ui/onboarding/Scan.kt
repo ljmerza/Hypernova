@@ -158,8 +158,8 @@ fun ScanScreen(camera: ScanCamera, onCode: (String) -> Unit, onPaste: () -> Unit
             if (!failed) Prose(stringResource(R.string.scan_hint), style = Lettering.main, color = Hue.textMuted)
             Spacer(Modifier.weight(1f))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(stringResource(R.string.onb_paste), onPaste, Modifier.fillMaxWidth(), kind = if (failed) ButtonKind.Main else ButtonKind.Outline)
-                Button(stringResource(R.string.cancel), onClose, Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
+                Button(stringResource(R.string.welcome_insert), onPaste, Modifier.fillMaxWidth(), kind = if (failed) ButtonKind.Main else ButtonKind.Outline)
+                Button(stringResource(R.string.abort), onClose, Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
             }
         }
     } }

@@ -103,8 +103,8 @@ internal fun AskStack(asks: List<Post.Permit>, modifier: Modifier = Modifier, ca
                 val a = behind[depth - 1]
                 val what = when (a.category) {
                     PermitKind.Call -> a.function.substringAfterLast("__")
-                    PermitKind.Inquiry -> stringResource(Str.question)
-                    PermitKind.Proposal -> stringResource(Str.plan)
+                    PermitKind.Inquiry -> stringResource(Str.inquiry)
+                    PermitKind.Proposal -> stringResource(Str.blueprint)
                 }
                 val behindSaid = stringResource(Str.asks_behind_said, what, a.subline.lineSequence().firstOrNull().orEmpty().take(80), asks.indexOf(a) + 1, asks.size)
                 Box(

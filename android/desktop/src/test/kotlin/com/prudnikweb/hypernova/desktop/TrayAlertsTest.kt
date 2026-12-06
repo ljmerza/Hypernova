@@ -78,7 +78,7 @@ class TrayAlertsTest {
         looking(false)
         d.push(msg("permit.opened") { put("permit", ask("a1")) })
         until("the alert") { alerts.shown.size == 1 }
-        assertEquals(Ui.notif_tool.format("Migrate the payments table"), lastSaid().first)
+        assertEquals(Ui.shade_action.format("Migrate the payments table"), lastSaid().first)
         assertEquals(Ui.desk_alert_body.text(), lastSaid().second)
         assertFalse("the command never leaves the window", (lastSaid().first + lastSaid().second).contains("hunter2"))
         assertFalse("nor does its summary", (lastSaid().first + lastSaid().second).contains("curl"))
@@ -122,10 +122,10 @@ class TrayAlertsTest {
         looking(false)
         d.push(msg("permit.opened") { put("permit", ask("q1", kind = "inquiry")) })
         until("the question") { alerts.shown.size == 1 }
-        assertEquals(Ui.notif_question.format("Migrate the payments table"), lastSaid().first)
+        assertEquals(Ui.shade_inquiry.format("Migrate the payments table"), lastSaid().first)
         d.push(msg("permit.opened") { put("permit", ask("p1", kind = "proposal")) })
         until("the plan") { alerts.shown.size == 2 }
-        assertEquals(Ui.notif_plan.format("Migrate the payments table"), lastSaid().first)
+        assertEquals(Ui.shade_plan.format("Migrate the payments table"), lastSaid().first)
 
         val opened = CopyOnWriteArrayList<String?>()
         platform.alerts.opened = { opened += it }
@@ -182,7 +182,7 @@ class TrayAlertsTest {
         }
         assertEquals(emptyList<Pair<String, String>>(), tray.shown.toList())
         n.alert(notice(Alert.Sort.Pending, text = "what it's asking, maybe a secret"))
-        assertEquals(Ui.notice_title_waiting.format("cosmos renderer") to Ui.desk_alert_body.text(), tray.shown.last())
+        assertEquals(Ui.alert_heading_pending.format("cosmos renderer") to Ui.desk_alert_body.text(), tray.shown.last())
         n.alert(notice(Alert.Sort.Pending))
         assertEquals("one wait, once", 1, tray.shown.size)
         // The account's words are the app's own, and it has one id for each of its episodes, which the hub keeps apart.
@@ -200,7 +200,7 @@ class TrayAlertsTest {
             toolArgs = mapOf("command" to "ls"), cause = null, canRemember = false, inquiries = emptyList(), proposal = null,
         )
         n.permit(a, null, server = "here")
-        assertEquals(Ui.notif_tool_plain.text() to Ui.desk_alert_body.text(), tray.shown.last())
+        assertEquals(Ui.shade_action_bare.text() to Ui.desk_alert_body.text(), tray.shown.last())
         n.permit(a, null, server = "other")
         assertEquals("the same id on another server is another request", 2, tray.shown.size)
         assertEquals("juniper\n" + Ui.desk_alert_body.text(), tray.shown.last().second)

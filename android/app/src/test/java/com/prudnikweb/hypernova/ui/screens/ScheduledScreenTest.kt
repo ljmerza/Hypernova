@@ -153,7 +153,7 @@ class ScheduledScreenTest {
         list(item("a", "Do it", atLater, files = listOf("notes.pdf")))
         page()
         open("Do it")
-        rule.onNodeWithContentDescription(str(R.string.attach_remove, "notes.pdf")).performClick()
+        rule.onNodeWithContentDescription(str(R.string.enclose_drop, "notes.pdf")).performClick()
         rule.waitForIdle()
         assertEquals(listOf("editDeferred(a, null, null, [])"), hub.calls.filter { it.startsWith("editDeferred") })
     }
@@ -195,7 +195,7 @@ class ScheduledScreenTest {
     private fun holdStart(prompt: String = "Run the report") {
         rule.onNode(hasSetTextAction()).performTextInput(prompt)
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.start)).performTouchInput { longClick() }
+        rule.onNodeWithText(str(R.string.begin)).performTouchInput { longClick() }
         rule.waitForIdle()
     }
 
@@ -215,7 +215,7 @@ class ScheduledScreenTest {
 
     @Test fun aHoldWithNothingWrittenOpensNothing() {
         sheet()
-        rule.onNodeWithText(str(R.string.start)).performTouchInput { longClick() }
+        rule.onNodeWithText(str(R.string.begin)).performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNodeWithText("Start later").assertDoesNotExist()
     }
@@ -233,11 +233,11 @@ class ScheduledScreenTest {
 
     @Test fun bypassHereComesWithTheThinkTwiceCardsConfirmation() {
         sheet()
-        rule.onNode(hasContentDescription(str(R.string.ns_mode_said, str(R.string.mode_label_default)), substring = true) and isPlaced()).performClick()
+        rule.onNode(hasContentDescription(str(R.string.starter_level_spoken, str(R.string.level_caption_standard)), substring = true) and isPlaced()).performClick()
         rule.waitForIdle()
-        rule.onNode(hasContentDescription(str(R.string.mode_title_bypass) + ".", substring = true) and isPlaced()).performClick()
+        rule.onNode(hasContentDescription(str(R.string.level_heading_bypass) + ".", substring = true) and isPlaced()).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.think_use_bypass)).performClick()
+        rule.onNodeWithText(str(R.string.caution_employ_bypass)).performClick()
         rule.waitForIdle()
         holdStart()
         rule.onNodeWithText("When my limit resets").performClick()

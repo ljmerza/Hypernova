@@ -83,11 +83,11 @@ class ConversationTest {
     @Test fun thePopUpOffersCompactRewindAndClear() {
         sheet()
         rule.onNodeWithText(str(R.string.conv_seam), useUnmergedTree = true).performScrollTo().assertExists()
-        rule.onNodeWithText(str(R.string.chat_compact)).assertExists()
+        rule.onNodeWithText(str(R.string.thread_condense)).assertExists()
         rule.onNodeWithText(str(R.string.conv_rewind)).assertExists()
         rule.onNodeWithText(str(R.string.conv_clear)).assertExists()
         // Compact moved into the section: it's there once.
-        assertEquals(1, rule.onAllNodes(hasText(str(R.string.chat_compact))).fetchSemanticsNodes().size)
+        assertEquals(1, rule.onAllNodes(hasText(str(R.string.thread_condense))).fetchSemanticsNodes().size)
         rule.onNodeWithText(str(R.string.conv_clear)).performScrollTo()
         rule.snap("conversation_section")
     }
@@ -135,12 +135,12 @@ class ConversationTest {
         sheet()
         tap(str(R.string.conv_rewind))
         tap("And document it")
-        rule.onNodeWithText(str(R.string.chat_rewind_title)).assertExists()
+        rule.onNodeWithText(str(R.string.thread_backtrack_heading)).assertExists()
         rule.onNodeWithText(str(R.string.conv_rewind_line)).assertExists()
         // Its terminal closes: the existing rewind's words.
         rule.onNodeWithText(str(R.string.chat_rewind_closes)).assertExists()
         rule.snap("conversation_rewind_confirm")
-        tap(str(R.string.chat_rewind_go))
+        tap(str(R.string.thread_backtrack_go))
         rule.waitUntil(5_000) { spy.opened.isNotEmpty() }
         assertEquals(listOf("$ID/u3"), rewinds)
         assertEquals(listOf("switch:$NEW"), spy.opened)
@@ -154,10 +154,10 @@ class ConversationTest {
         sheet()
         tap(str(R.string.conv_rewind))
         tap("And document it")
-        tap(str(R.string.chat_rewind_go))
+        tap(str(R.string.thread_backtrack_go))
         rule.onNodeWithText("Claude Code couldn’t go back to that point in this conversation.").assertExists()
         // Still open, to try again or cancel.
-        rule.onNodeWithText(str(R.string.chat_rewind_go)).assertExists()
+        rule.onNodeWithText(str(R.string.thread_backtrack_go)).assertExists()
         assertTrue(spy.opened.isEmpty())
         assertTrue(spy.toasts.isEmpty())
     }

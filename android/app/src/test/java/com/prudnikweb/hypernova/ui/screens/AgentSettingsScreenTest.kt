@@ -219,7 +219,7 @@ class AgentSettingsScreenTest {
         seen(str(R.string.as_intro_claude, hub.computer.name))
         seen(str(R.string.as_k_effort))
         seen(str(R.string.as_v_xhigh))
-        seen(str(R.string.mode_title_accept))
+        seen(str(R.string.level_heading_take))
         seen(str(R.string.as_k_input))
         // Not set and unrecognised are each said.
         rule.onAllNodes(androidx.compose.ui.test.hasText(str(R.string.as_not_set), substring = true)).fetchSemanticsNodes().let { assertEquals(3, it.size) }
@@ -354,7 +354,7 @@ class AgentSettingsScreenTest {
         hub.answer = Result.failure(AgentSettingsTooOld(str(R.string.as_too_old)))
         open(AgentSettingsReply.CLAUDE)
         seen(str(R.string.as_too_old))
-        rule.onNodeWithText(str(R.string.try_again)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.redo_attempt)).assertDoesNotExist()
     }
 
     @Config(qualifiers = "+h1800dp")
@@ -363,7 +363,7 @@ class AgentSettingsScreenTest {
         open(AgentSettingsReply.CLAUDE)
         seen("No network.")
         hub.answer = Result.success(AgentSettingsReply(claude, codex))
-        rule.onNodeWithText(str(R.string.try_again)).performClick()
+        rule.onNodeWithText(str(R.string.redo_attempt)).performClick()
         rule.waitForIdle()
         assertEquals(2, hub.asked)
         seen(str(R.string.as_k_effort))
@@ -409,7 +409,7 @@ class AgentSettingsScreenTest {
     @Test fun everyShownKeyHasItsWords() {
         for (k in claude.values.map { it.key } + codex.values.map { it.key }) assertNotNull(k, settingWords(k))
         assertNull(settingWords("env"))
-        assertEquals(R.string.mode_title_default, valueWord("permissions.defaultMode", "manual"))
+        assertEquals(R.string.level_heading_standard, valueWord("permissions.defaultMode", "manual"))
         assertNull(valueWord("model", "gpt-6.1-sol"))
     }
 
@@ -427,19 +427,19 @@ class AgentSettingsScreenTest {
     @Test fun anEditableRowOpensItsPickerWithTheCurrentValueTickedAndWhyEachIsThere() {
         claudeOpen()
         row(R.string.as_k_mode)
-        choice(R.string.mode_title_accept).assertIsSelected()
-        choice(R.string.mode_title_plan).assertIsNotSelected()
+        choice(R.string.level_heading_take).assertIsSelected()
+        choice(R.string.level_heading_plan).assertIsNotSelected()
         // A line on what each does, and when it applies.
         rule.onNodeWithText(str(R.string.as_l_auto), substring = true).assertExists()
         rule.onAllNodes(hasText(str(R.string.as_when_new_sessions))).fetchSemanticsNodes().let { assert(it.isNotEmpty()) }
         // What the server didn't offer isn't there.
-        rule.onNode(hasText(str(R.string.mode_title_bypass))).assertDoesNotExist()
+        rule.onNode(hasText(str(R.string.level_heading_bypass))).assertDoesNotExist()
         rule.onAllNodes(isRoot()).onLast().snap("agent_settings_picker")
         // Tapping the one it already is only closes it.
-        choice(R.string.mode_title_accept).performClick()
+        choice(R.string.level_heading_take).performClick()
         rule.waitForIdle()
         assertEquals(emptyList<String>(), hub.changes)
-        choice(R.string.mode_title_plan).assertDoesNotExist()
+        choice(R.string.level_heading_plan).assertDoesNotExist()
     }
 
     @Config(qualifiers = "+h1500dp")
@@ -456,7 +456,7 @@ class AgentSettingsScreenTest {
         claudeOpen()
         assertEquals(1, hub.asked)
         row(R.string.as_k_mode)
-        choice(R.string.mode_title_plan).performClick()
+        choice(R.string.level_heading_plan).performClick()
         rule.waitForIdle()
         assertEquals(listOf("claude permissions.defaultMode plan hash-claude"), hub.changes)
         assertEquals(0, spy.confirms.size)
@@ -477,13 +477,13 @@ class AgentSettingsScreenTest {
     @Test fun looseningAsksSayingWhatItAllowsAndOnlyThenSaves() {
         claudeOpen()
         row(R.string.as_k_mode)
-        choice(R.string.mode_title_auto).performClick()
+        choice(R.string.level_heading_auto).performClick()
         rule.waitForIdle()
         // Nothing yet: the confirm says what it allows.
         assertEquals(emptyList<String>(), hub.changes)
         val ask = spy.confirms.single()
         assertEquals(str(R.string.as_loosen_title, hub.computer.name), ask.heading)
-        assertEquals(str(R.string.as_loosen_body, str(R.string.mode_title_auto), str(R.string.as_l_auto)), ask.mainText)
+        assertEquals(str(R.string.as_loosen_body, str(R.string.level_heading_auto), str(R.string.as_l_auto)), ask.mainText)
         ask.onYes()
         rule.waitForIdle()
         assertEquals(listOf("claude permissions.defaultMode auto hash-claude"), hub.changes)
@@ -493,7 +493,7 @@ class AgentSettingsScreenTest {
     @Test fun aConfirmNotPressedSavesNothing() {
         claudeOpen()
         row(R.string.as_k_mode)
-        choice(R.string.mode_title_auto).performClick()
+        choice(R.string.level_heading_auto).performClick()
         rule.waitForIdle()
         spy.confirms.single()
         assertEquals(emptyList<String>(), hub.changes)
@@ -508,11 +508,11 @@ class AgentSettingsScreenTest {
         )
         hub.answer = Result.success(AgentSettingsReply(bypass, file(AgentSettingsFile.MISSING)))
         open(AgentSettingsReply.CLAUDE)
-        seen(str(R.string.mode_title_bypass))
+        seen(str(R.string.level_heading_bypass))
         row(R.string.as_k_mode)
-        rule.onNodeWithText(str(R.string.as_now_off_list, str(R.string.mode_title_bypass))).assertExists()
+        rule.onNodeWithText(str(R.string.as_now_off_list, str(R.string.level_heading_bypass))).assertExists()
         // Moving off it is tightening, so nothing asks.
-        choice(R.string.mode_title_auto).performClick()
+        choice(R.string.level_heading_auto).performClick()
         rule.waitForIdle()
         assertEquals(0, spy.confirms.size)
         assertEquals(listOf("claude permissions.defaultMode auto hash-claude"), hub.changes)
@@ -524,7 +524,7 @@ class AgentSettingsScreenTest {
         hub.changing = Result.failure(AgentSettingRefused(AgentSettingRefused.FILE_CHANGED, words))
         claudeOpen()
         row(R.string.as_k_mode)
-        choice(R.string.mode_title_plan).performClick()
+        choice(R.string.level_heading_plan).performClick()
         rule.waitForIdle()
         seen(words)
         assertEquals(2, hub.asked)
@@ -536,7 +536,7 @@ class AgentSettingsScreenTest {
         hub.changing = Result.failure(AgentSettingsTooOld(str(R.string.as_edit_too_old)))
         claudeOpen()
         row(R.string.as_k_mode)
-        choice(R.string.mode_title_plan).performClick()
+        choice(R.string.level_heading_plan).performClick()
         rule.waitForIdle()
         seen(str(R.string.as_edit_too_old))
         seen(str(R.string.as_intro_claude_view, hub.computer.name))
@@ -569,7 +569,7 @@ class AgentSettingsScreenTest {
         val after = claude.copy(undo = SettingUndo("permissions.defaultMode", "plan", null, false))
         hub.answer = Result.success(AgentSettingsReply(after, file(AgentSettingsFile.MISSING)))
         open(AgentSettingsReply.CLAUDE)
-        seen(str(R.string.as_undo_to, str(R.string.as_k_mode), str(R.string.mode_title_plan)))
+        seen(str(R.string.as_undo_to, str(R.string.as_k_mode), str(R.string.level_heading_plan)))
         rule.onNodeWithText(str(R.string.as_undo_row)).performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(listOf("claude hash-claude"), hub.undos)

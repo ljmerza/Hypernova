@@ -110,11 +110,11 @@ private fun finishedStamp(res: Resources, f: Finished): String = when (f) {
 /** The same for a screen reader: "Finished 5 minutes ago." */
 private fun finishedSaid(res: Resources, f: Finished): String {
     val time = when (f) {
-        Finished.Now -> res.getString(R.string.meta_ago_now)
-        is Finished.Minutes -> res.getQuantityString(R.plurals.meta_ago_minutes, f.n, f.n)
-        is Finished.Hours -> res.getQuantityString(R.plurals.meta_ago_hours, f.n, f.n)
+        Finished.Now -> res.getString(R.string.facts_since_now)
+        is Finished.Minutes -> res.getQuantityString(R.plurals.facts_since_minutes, f.n, f.n)
+        is Finished.Hours -> res.getQuantityString(R.plurals.facts_since_hours, f.n, f.n)
         Finished.Yesterday -> res.getString(R.string.done_ago_yesterday)
-        is Finished.Days -> res.getQuantityString(R.plurals.meta_ago_days, f.n, f.n)
+        is Finished.Days -> res.getQuantityString(R.plurals.facts_since_days, f.n, f.n)
     }
     return res.getString(R.string.meta_finished_said, time)
 }
@@ -220,7 +220,7 @@ fun ChatCard(
         modifier.fillMaxWidth(),
         edge = if (s.condition == ChatState.YourTurn) L.ask else null,
         onClick = onClick,
-        onClickLabel = res.getString(R.string.open_session),
+        onClickLabel = res.getString(R.string.view_chat),
         onLongClick = if (menu != null) {
             { haptics.longPress(); menuOpen = true }
         } else null,
@@ -390,7 +390,7 @@ private fun TwoLines(L: ConsoleLook, s: Chat, block: HoldUp?, ask: CardAsk?, ans
                 val t = ask.ask
                 ConsoleLine(
                     t.command ?: t.lines.lastOrNull() ?: "", consoleCodeLook(L), tone = L.ask,
-                    mark = if (t.isBash) "$" else t.tool ?: res.getString(R.string.menu_in_terminal),
+                    mark = if (t.isBash) "$" else t.tool ?: res.getString(R.string.picker_in_tty),
                     markTone = L.ask, maxLines = 2,
                 )
             }
@@ -439,7 +439,7 @@ private fun Answers(
         val allow = now == Ruling.Grant
         Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) {
             Prose(
-                res.getString(if (allow) R.string.widget_allowing else R.string.widget_denying),
+                res.getString(if (allow) R.string.tile_letting else R.string.tile_refusing),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 style = L.strong,
                 color = if (allow) L.live else L.muted,
@@ -448,16 +448,16 @@ private fun Answers(
     } else if (!ask.allow) {
         DenyAndOpen(
             L,
-            deny = res.getString(R.string.deny),
+            deny = res.getString(R.string.refuse),
             open = res.getString(R.string.notif_open),
-            allow = res.getString(R.string.allow),
+            allow = res.getString(R.string.let),
             onDeny = { send(Ruling.Refuse) },
             onOpen = onOpen,
         )
     } else {
         ConsoleAnswers(
-            deny = res.getString(R.string.deny),
-            allow = res.getString(R.string.allow),
+            deny = res.getString(R.string.refuse),
+            allow = res.getString(R.string.let),
             onDeny = { send(Ruling.Refuse) },
             onAllow = {
                 view.performHapticFeedback(
@@ -547,7 +547,7 @@ private fun LastLine(
     val pairs = mutableListOf<ConsolePair>()
     val said = mutableListOf<String>()
     pairs += ConsolePair("", if (model != null) "$model / $effort" else "/ $effort")
-    if (model != null) said += res.getString(R.string.meta_model_said, model)
+    if (model != null) said += res.getString(R.string.facts_llm_spoken, model)
     said += res.getString(R.string.console_effort_said, effort)
     if (s.reviewPrs > 0) {
         pairs += ConsolePair("", res.getQuantityString(R.plurals.review_prs, s.reviewPrs, s.reviewPrs))
@@ -563,15 +563,15 @@ private fun LastLine(
     }
     if (waiting > 0) {
         pairs += ConsolePair(res.getString(R.string.console_waiting), waiting.toString())
-        said += res.getString(R.string.waiting_a11y, waiting)
+        said += res.getString(R.string.pending_reader, waiting)
     }
     if (held > 0) keyed(res.getString(R.string.console_held), held.toString())
-    if (codex) keyed(res.getString(R.string.console_agent), res.getString(R.string.cx_agent_codex))
+    if (codex) keyed(res.getString(R.string.console_agent), res.getString(R.string.engine_worker_codex))
     if (s.plainShells > 0 && ask == null) {
         pairs += ConsolePair(res.getString(R.string.console_shells), s.plainShells.toString())
         said += res.getQuantityString(R.plurals.session_sheet_shells_said, s.plainShells, s.plainShells)
     }
-    said += res.getString(R.string.meta_mode_said, modeWording(s.permissionLevel))
+    said += res.getString(R.string.facts_level_spoken, modeWording(s.permissionLevel))
     val age: String
     val ageSaid: String
     if (completed) {
@@ -621,7 +621,7 @@ internal fun GroupHeading(group: HomeGroup, count: Int, modifier: Modifier = Mod
         look = L,
         modifier = modifier,
         tone = if (group == HomeGroup.NeedsInput) L.ask else L.ink,
-        said = stringResource(R.string.group_said, name, pluralStringResource(R.plurals.sessions_count, count, count)),
+        said = stringResource(R.string.group_said, name, pluralStringResource(R.plurals.chats_count, count, count)),
         folded = folded,
         onToggle = onToggle,
         foldedWords = stringResource(R.string.group_folded),
@@ -636,29 +636,29 @@ internal fun GroupHeading(group: HomeGroup, count: Int, modifier: Modifier = Mod
 fun StageChip(s: Chat, block: HoldUp? = null) {
     if (block != null) {
         when (block.cause) {
-            HoldUp.CAP, HoldUp.LLM -> ConditionChip(stringResource(R.string.state_paused), Hue.textDim)
-            HoldUp.SIGNED_OUT -> ConditionChip(stringResource(R.string.state_signed_out), Hue.caution)
-            HoldUp.PLAN_ABSENT -> ConditionChip(stringResource(R.string.state_no_plan), Hue.caution)
-            HoldUp.PAUSED_NOW -> ConditionChip(stringResource(R.string.state_on_hold), Hue.caution)
-            HoldUp.CREDIT_OUT -> ConditionChip(stringResource(R.string.state_no_credit), Hue.caution)
+            HoldUp.CAP, HoldUp.LLM -> ConditionChip(stringResource(R.string.condition_suspended), Hue.textDim)
+            HoldUp.SIGNED_OUT -> ConditionChip(stringResource(R.string.condition_logged_out), Hue.caution)
+            HoldUp.PLAN_ABSENT -> ConditionChip(stringResource(R.string.condition_no_plan), Hue.caution)
+            HoldUp.PAUSED_NOW -> ConditionChip(stringResource(R.string.condition_on_freeze), Hue.caution)
+            HoldUp.CREDIT_OUT -> ConditionChip(stringResource(R.string.condition_no_funds), Hue.caution)
             else -> ConditionChip(
-                stringResource(R.string.state_paused),
+                stringResource(R.string.condition_suspended),
                 if (block.pickUp?.let { it.scheduled || it.due } == true) Hue.textDim else Hue.caution,
             )
         }
         return
     }
     when {
-        s.stage == ChatStage.Launching -> ConditionChip(stringResource(R.string.state_starting), Hue.highlight, live = true)
-        s.stage == ChatStage.Broke -> ConditionChip(stringResource(R.string.state_error), Hue.alarm)
-        s.stage == ChatStage.Over && s.endedByRestart -> ConditionChip(stringResource(R.string.state_mac_restarted), Hue.textMuted, glyph = Mark.Refresh)
-        s.stage == ChatStage.Over -> ConditionChip(stringResource(R.string.state_ended), Hue.textDim, hollow = true)
+        s.stage == ChatStage.Launching -> ConditionChip(stringResource(R.string.condition_booting), Hue.highlight, live = true)
+        s.stage == ChatStage.Broke -> ConditionChip(stringResource(R.string.condition_fault), Hue.alarm)
+        s.stage == ChatStage.Over && s.endedByRestart -> ConditionChip(stringResource(R.string.condition_computer_rebooted), Hue.textMuted, glyph = Mark.Refresh)
+        s.stage == ChatStage.Over -> ConditionChip(stringResource(R.string.condition_concluded), Hue.textDim, hollow = true)
         else -> when (s.condition) {
-            ChatState.Busy -> ConditionChip(stringResource(R.string.state_working), Hue.highlight, live = true)
-            ChatState.YourTurn -> ConditionChip(stringResource(R.string.state_needs_you), Hue.caution, filled = true)
+            ChatState.Busy -> ConditionChip(stringResource(R.string.condition_active), Hue.highlight, live = true)
+            ChatState.YourTurn -> ConditionChip(stringResource(R.string.condition_wants_you), Hue.caution, filled = true)
             ChatState.Resting ->
-                if (s.occupied) ConditionChip(stringResource(R.string.state_working), Hue.highlight, live = true)
-                else ConditionChip(stringResource(R.string.state_idle), Hue.textDim)
+                if (s.occupied) ConditionChip(stringResource(R.string.condition_active), Hue.highlight, live = true)
+                else ConditionChip(stringResource(R.string.condition_resting), Hue.textDim)
         }
     }
 }

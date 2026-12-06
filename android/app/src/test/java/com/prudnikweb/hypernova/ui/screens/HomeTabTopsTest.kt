@@ -130,7 +130,7 @@ class HomeTabTopsTest {
 
     /** The bar's lowest edge: its mark and every key it shows on this tab. */
     private fun barBottom(): Float {
-        val labels = listOf(R.string.home_mark_label, R.string.servers_chip_label, R.string.new_session, R.string.usage).map { str(it) }
+        val labels = listOf(R.string.home_mark_label, R.string.servers_chip_label, R.string.fresh_chat, R.string.allowance).map { str(it) }
         val bottoms = labels.flatMap { l ->
             rule.onAllNodes(hasContentDescription(l, substring = true)).fetchSemanticsNodes().map { it.boundsInRoot.bottom }
         }
@@ -169,7 +169,7 @@ class HomeTabTopsTest {
             if (top < bar) wrong += "$t's heading (top $top) is above the bar's bottom ($bar)"
             if (abs(top - sessionsTop) > 1f) wrong += "$t's heading starts at $top, Sessions' at $sessionsTop"
         }
-        check(Pane.Past, str(R.string.history))
+        check(Pane.Past, str(R.string.past))
         check(Pane.Options, settingsHeading)
         if (wrong.isNotEmpty()) fail(wrong.joinToString("; "))
     }
@@ -179,7 +179,7 @@ class HomeTabTopsTest {
         linked()
         val vm = StationViewModel(AndroidCore.app)
         home(DemoStation(sessions = sessions()), vm)
-        checkTabs(ui!!.getString(R.string.mac))
+        checkTabs(ui!!.getString(R.string.computer))
         rule.snap("home_tab_top_settings_one_server")
         show(Pane.Past)
         rule.snap("home_tab_top_history")

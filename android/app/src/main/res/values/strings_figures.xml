@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Figures and durations in words, used by the chat, the status bar and the Statistics entry. -->
 <resources>
-    <string name="stats_title">Usage over time</string>
+    <string name="tally_heading">Usage over time</string>
     <string name="scheduled_title">Scheduled</string>
-    <string name="stats_k">%1$sk</string>
-    <string name="stats_mn">%1$sM</string>
-    <string name="stats_bn">%1$sB</string>
-    <string name="stats_day_tokens">%1$s tokens</string>
-    <plurals name="stats_said_hours">
+    <string name="tally_k">%1$sk</string>
+    <string name="tally_mn">%1$sM</string>
+    <string name="tally_bn">%1$sB</string>
+    <string name="tally_day_tokens">%1$s tokens</string>
+    <plurals name="tally_spoken_hours">
         <item quantity="one">%d hour</item>
         <item quantity="other">%d hours</item>
     </plurals>
-    <plurals name="stats_said_minutes">
+    <plurals name="tally_spoken_minutes">
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>
     </plurals>
-    <string name="stats_said_hm">%1$s %2$s</string>
+    <string name="tally_spoken_hm">%1$s %2$s</string>
     <!-- Send later: a server that hasn't got the routes yet. -->
     <string name="deferred_too_old">%1$s needs updating before it can send later.</string>
 </resources>

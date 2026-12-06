@@ -77,16 +77,16 @@ private val TIGHT = 4.dp
 // ─── CarryOnLine ────────────────────────────────────────────────────────────
 
 private fun sayWhy(because: String?): Int? = when (because) {
-    "way_off" -> R.string.resume_why_far
-    "again_said" -> R.string.resume_why_repeated
-    "preference" -> R.string.resume_why_setting
-    "quit" -> R.string.resume_why_exited
+    "way_off" -> R.string.pickup_reason_far
+    "again_said" -> R.string.pickup_reason_repeated
+    "preference" -> R.string.pickup_reason_setting
+    "quit" -> R.string.pickup_reason_exited
     else -> null
 }
 
 @Composable
 private fun TimeLine(text: String, terminal: Boolean, tone: Color) {
-    val shown = if (terminal) stringResource(R.string.resume_in_terminal, text) else text
+    val shown = if (terminal) stringResource(R.string.pickup_in_tty, text) else text
     Prose(shown, Modifier.fillMaxWidth(), style = Lettering.codeSmall, color = tone)
 }
 
@@ -99,7 +99,7 @@ internal fun CarryOnLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, reset
     val moved by rememberUpdatedState(onMoved)
     val switching = remember(s.ref, r.condition) { Chore() }
     val resuming = remember(s.ref, r.condition) { Chore() }
-    val failedWord = stringResource(R.string.resume_failed)
+    val failedWord = stringResource(R.string.pickup_broke)
     val complain: (Throwable) -> Unit = { e -> flash(e.message?.takeIf { it.isNotBlank() } ?: failedWord) }
     val now = System.currentTimeMillis()
     val watching = r.claudeDoesIt && !r.canAbort && !r.canSchedule
@@ -110,23 +110,23 @@ internal fun CarryOnLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, reset
         if (r.scheduled) {
             val at = r.moment?.takeIf { it > now }
             val line = if (at != null) {
-                stringResource(R.string.resume_carries_on, IdentityText.atTimeText(strings, at, now))
+                stringResource(R.string.pickup_brings_on, IdentityText.atTimeText(strings, at, now))
             } else {
-                stringResource(R.string.resume_carries_on_soon)
+                stringResource(R.string.pickup_brings_on_soon)
             }
             TimeLine(line, watching, tone)
             if (!watching) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP)) {
                     if (r.canAbort) {
                         Button(
-                            text = stringResource(if (switching.inFlight) R.string.resume_turning_off else R.string.resume_dont),
+                            text = stringResource(if (switching.inFlight) R.string.pickup_turning_off else R.string.pickup_dont),
                             onClick = { switching.launchOnce(scope, { hub.keepGoing(ref, false) }, {}, complain) },
                             modifier = Modifier.weight(1f, fill = false),
                             kind = ButtonKind.Quiet,
                         )
                     }
                     Button(
-                        text = stringResource(if (resuming.inFlight) R.string.resume_continuing else R.string.resume_continue_now),
+                        text = stringResource(if (resuming.inFlight) R.string.pickup_proceeding else R.string.pickup_proceed_now),
                         onClick = { resuming.launchOnce(scope, { hub.goOnAfterCap(ref) }, { id -> moved(id) }, complain) },
                         modifier = Modifier.weight(1f, fill = false),
                         glyph = Mark.Run,
@@ -137,13 +137,13 @@ internal fun CarryOnLine(hub: Station, s: Chat, r: PickUp, amber: Boolean, reset
             // A moment from the server wins even once it has passed; resetsAt only stands in for a missing one.
             val back = (r.moment ?: resetsAt)?.takeIf { it > now }
             val backText = back?.let { IdentityText.atTimeText(strings, it, now) }
-            if (backText != null) TimeLine(stringResource(R.string.resume_back, backText), watching, tone)
+            if (backText != null) TimeLine(stringResource(R.string.pickup_return, backText), watching, tone)
             sayWhy(r.because)?.let { Prose(stringResource(it), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textDim) }
             if (r.canSchedule) {
                 val label = when {
-                    switching.inFlight -> stringResource(R.string.resume_turning_on)
-                    backText != null -> stringResource(R.string.resume_arm, backText)
-                    else -> stringResource(R.string.resume_arm_plain)
+                    switching.inFlight -> stringResource(R.string.pickup_turning_on)
+                    backText != null -> stringResource(R.string.pickup_arm, backText)
+                    else -> stringResource(R.string.pickup_arm_bare)
                 }
                 Button(
                     text = label,
@@ -191,15 +191,15 @@ private fun capFactsOf(hub: Station, s: Chat, b: HoldUp, other: BackendInfo?, st
 
     val ways = buildList {
         when {
-            ready -> add(Way(Onward.GoOn, ButtonKind.Main, Mark.Run, R.string.resume_continue))
+            ready -> add(Way(Onward.GoOn, ButtonKind.Main, Mark.Run, R.string.pickup_proceed))
             state?.condition == BackendStatus.CREDIT_OUT -> {
-                if (provider?.category == "openrouter") add(Way(Onward.TopUp, ButtonKind.Outline, Mark.World, R.string.provider_add_credits))
-                add(Way(Onward.GoOn, ButtonKind.Quiet, null, R.string.try_again))
+                if (provider?.category == "openrouter") add(Way(Onward.TopUp, ButtonKind.Outline, Mark.World, R.string.backend_put_funds))
+                add(Way(Onward.GoOn, ButtonKind.Quiet, null, R.string.redo_attempt))
             }
-            state?.condition == BackendStatus.KEY_REFUSED -> add(Way(Onward.Keys, ButtonKind.Outline, null, R.string.provider_fix_key))
+            state?.condition == BackendStatus.KEY_REFUSED -> add(Way(Onward.Keys, ButtonKind.Outline, null, R.string.backend_repair_secret))
             (state?.condition == BackendStatus.UNREACHABLE_NOW || state?.condition == BackendStatus.CAPPED) &&
                 (pick == null || pick.because == "no_refill") ->
-                add(Way(Onward.GoOn, ButtonKind.Outline, Mark.Refresh, R.string.try_again))
+                add(Way(Onward.GoOn, ButtonKind.Outline, Mark.Refresh, R.string.redo_attempt))
         }
         if (!ready && other != null) add(Way(Onward.Shift, if (needsYou) ButtonKind.Main else ButtonKind.Outline, null, 0))
     }
@@ -210,12 +210,12 @@ private fun capFactsOf(hub: Station, s: Chat, b: HoldUp, other: BackendInfo?, st
 private fun capTitle(f: CapFacts, b: HoldUp, strings: Strings): String {
     val because = b.pickUp?.because
     return when {
-        f.ready && b.cause == HoldUp.BACKEND && f.creditBack -> stringResource(R.string.provider_credit_back_title, f.name)
-        f.ready && b.cause == HoldUp.BACKEND -> stringResource(R.string.provider_back_title, f.name)
+        f.ready && b.cause == HoldUp.BACKEND && f.creditBack -> stringResource(R.string.backend_funds_return_heading, f.name)
+        f.ready && b.cause == HoldUp.BACKEND -> stringResource(R.string.backend_return_heading, f.name)
         f.ready && b.cause == HoldUp.SIGNED_IN && because != "discarded" -> stringResource(R.string.resume_ready_login)
-        f.ready && because == "suspended" -> stringResource(R.string.resume_ready_slept)
-        f.ready && because == "discarded" -> stringResource(R.string.resume_ready_dropped)
-        f.ready -> stringResource(R.string.resume_ready_limit)
+        f.ready && because == "suspended" -> stringResource(R.string.pickup_primed_slept)
+        f.ready && because == "discarded" -> stringResource(R.string.pickup_primed_lost)
+        f.ready -> stringResource(R.string.pickup_primed_cap)
         else -> BackendText.heading(strings, f.name, f.state)
     }
 }
@@ -225,14 +225,14 @@ private fun capLine(f: CapFacts, b: HoldUp, strings: Strings): String? {
     if (f.ready) {
         if (b.cause == HoldUp.BACKEND && f.balance != null) return f.balance
         val since = b.pickUp?.moment ?: return null
-        return stringResource(R.string.resume_ready_line, IdentityText.timeText(strings, since))
+        return stringResource(R.string.pickup_primed_note, IdentityText.timeText(strings, since))
     }
     if (f.carryOn) return null
     return when (f.state?.condition) {
         BackendStatus.CREDIT_OUT -> f.balance ?: f.state.content.takeIf { it.isNotBlank() }
-        BackendStatus.KEY_REFUSED -> stringResource(R.string.provider_key_line)
-        BackendStatus.UNREACHABLE_NOW -> stringResource(R.string.provider_down_line)
-        BackendStatus.CAPPED -> stringResource(R.string.provider_no_reset)
+        BackendStatus.KEY_REFUSED -> stringResource(R.string.backend_secret_note)
+        BackendStatus.UNREACHABLE_NOW -> stringResource(R.string.backend_unresponsive_note)
+        BackendStatus.CAPPED -> stringResource(R.string.backend_no_reset)
         else -> b.content.takeIf { it.isNotBlank() }
     }
 }

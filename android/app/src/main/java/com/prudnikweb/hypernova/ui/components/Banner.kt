@@ -78,15 +78,15 @@ fun alertColor(kind: Alert.Sort): Color = when (kind) {
 @Composable
 fun alertLabel(kind: Alert.Sort): String = stringResource(
     when (kind) {
-        Alert.Sort.Permit, Alert.Sort.Power -> R.string.notice_kind_needs_you
-        Alert.Sort.Inquiry -> R.string.notice_kind_question
-        Alert.Sort.Proposal -> R.string.notice_kind_plan
-        Alert.Sort.Pending -> R.string.notice_kind_waiting
-        Alert.Sort.Done -> R.string.notice_kind_finished
-        Alert.Sort.Broke -> R.string.notice_kind_error
-        Alert.Sort.Upgrade -> R.string.update_title
-        Alert.Sort.Cap -> R.string.notice_kind_limit
-        Alert.Sort.Identity -> R.string.notice_kind_account
+        Alert.Sort.Permit, Alert.Sort.Power -> R.string.alert_sort_wants_you
+        Alert.Sort.Inquiry -> R.string.alert_sort_inquiry
+        Alert.Sort.Proposal -> R.string.alert_sort_plan
+        Alert.Sort.Pending -> R.string.alert_sort_pending
+        Alert.Sort.Done -> R.string.alert_sort_wrapped
+        Alert.Sort.Broke -> R.string.alert_sort_fault
+        Alert.Sort.Upgrade -> R.string.upgrade_heading
+        Alert.Sort.Cap -> R.string.alert_sort_cap
+        Alert.Sort.Identity -> R.string.alert_sort_identity
         Alert.Sort.Later -> R.string.later_notice_label
         Alert.Sort.ServerUpdateFailed -> R.string.su_notice_label
     },
@@ -260,7 +260,7 @@ private fun NbAskWords(ask: NoticeAsk, tone: Color, look: ConsoleLook) {
     // The banner says ask.said; these add nothing of their own.
     Column(Modifier.clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            Tag(stringResource(R.string.notice_kind_needs_you), tone = tone, filled = true)
+            Tag(stringResource(R.string.alert_sort_wants_you), tone = tone, filled = true)
             if (ask.head.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
                 Prose(ask.head, Modifier.weight(1f), style = look.body, color = look.dim)
@@ -285,8 +285,8 @@ private fun NbAskButtons(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
             contentAlignment = Alignment.CenterEnd,
         ) {
-            if (answering == NbAnswering.Allowing) Prose(stringResource(R.string.widget_allowing), style = look.strong, color = look.live)
-            else Prose(stringResource(R.string.widget_denying), style = look.strong, color = look.dim)
+            if (answering == NbAnswering.Allowing) Prose(stringResource(R.string.tile_letting), style = look.strong, color = look.live)
+            else Prose(stringResource(R.string.tile_refusing), style = look.strong, color = look.dim)
         }
         return
     }
@@ -296,14 +296,14 @@ private fun NbAskButtons(
     val row = Modifier.fillMaxWidth()
     when {
         allow != null && deny != null -> ConsoleAnswers(
-            stringResource(R.string.deny), stringResource(R.string.allow),
+            stringResource(R.string.refuse), stringResource(R.string.let),
             onDeny = { answer(false, deny) }, onAllow = { answer(true, allow) }, look = look, modifier = row,
         )
         allow != null -> ConsoleButton(
-            stringResource(R.string.allow), { answer(true, allow) }, look.live, look, row.heightIn(min = 48.dp), filled = true,
+            stringResource(R.string.let), { answer(true, allow) }, look.live, look, row.heightIn(min = 48.dp), filled = true,
         )
         deny != null -> Row(row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ConsoleButton(stringResource(R.string.deny), { answer(false, deny) }, look.stop, look, Modifier.weight(1f).heightIn(min = 48.dp))
+            ConsoleButton(stringResource(R.string.refuse), { answer(false, deny) }, look.stop, look, Modifier.weight(1f).heightIn(min = 48.dp))
             ConsoleButton(stringResource(R.string.notif_open), open, look.ink, look, Modifier.weight(1.6f).heightIn(min = 48.dp))
         }
         else -> ConsoleButton(stringResource(R.string.notif_open), open, look.ink, look, row.heightIn(min = 48.dp))

@@ -19,7 +19,7 @@ import com.prudnikweb.hypernova.data.reply.LinkRules
 @Composable
 fun LinkConfirmHost(links: LinkHandler, toast: (String) -> Unit) {
     val context = LocalContext.current
-    val copied = stringResource(R.string.chat_copied)
+    val copied = stringResource(R.string.thread_clipped)
     LinkAsk(
         links, toast,
         browse = { url, done -> done(openInBrowser(context, url)) },

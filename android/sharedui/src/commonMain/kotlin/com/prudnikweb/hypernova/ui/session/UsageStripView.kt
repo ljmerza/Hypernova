@@ -180,13 +180,13 @@ private fun StripPart(
             ContextHalo(facts.pct, size = StripRingSize)
             Spacer(Modifier.width(StripInnerGap))
             val pct = facts.pct
-            val share = if (pct == null) "—" else (if (usage.windowExact) "" else "≈") + stringResource(Str.percent, pct)
+            val share = if (pct == null) "—" else (if (usage.windowExact) "" else "≈") + stringResource(Str.pct_value, pct)
             StripWord(share, figures, haloColor(pct))
         }
         TopBarItem.MODE -> Box(StripSilent) { ModeBadge(session.permissionLevel, facts.mode, color = look.muted) }
         TopBarItem.EFFORT -> facts.effort?.let { StripRow { StripWord(it.lowercase(), words, look.muted) } }
         TopBarItem.FIVE_HOUR -> Box(StripSilent) {
-            UsageMeterCompact(stringResource(Str.usage_five_short), facts.five, barWidth = StripMeterBar)
+            UsageMeterCompact(stringResource(Str.allowance_fivehr_brief), facts.five, barWidth = StripMeterBar)
         }
         TopBarItem.SEVEN_DAY -> Box(StripSilent) {
             UsageMeterCompact(stringResource(Str.usage_seven_short), facts.seven, barWidth = StripMeterBar)
@@ -297,7 +297,7 @@ private fun StripCompactKey(look: ConsoleLook, onCompact: () -> Unit) {
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            BasicText(AnnotatedString(stringResource(Str.chat_compact)), style = look.strong.copy(color = look.ask), softWrap = false)
+            BasicText(AnnotatedString(stringResource(Str.thread_condense)), style = look.strong.copy(color = look.ask), softWrap = false)
         }
     }
 }
@@ -385,14 +385,14 @@ internal fun UsageDetails(hub: Station) {
     Column(Modifier.fillMaxWidth()) {
         if (usage.fiveHourReported) {
             val five = UsageWindow.fiveHour(usage, now)
-            UsageMeter(stringResource(Str.five_hours), five, usageSaid(stringResource(Str.usage_name_five), five))
+            UsageMeter(stringResource(Str.short_span), five, usageSaid(stringResource(Str.allowance_naming_fivehr), five))
             Spacer(Modifier.height(DetailsGap))
         }
         val seven = UsageWindow.sevenDay(usage, now)
-        UsageMeter(stringResource(Str.seven_days), seven, usageSaid(stringResource(Str.usage_name_seven), seven))
+        UsageMeter(stringResource(Str.week_span), seven, usageSaid(stringResource(Str.allowance_naming_sevenday), seven))
         if (usage.perLlm.isNotEmpty()) Spacer(Modifier.height(DetailsGap))
         LlmWeekMeters(usage.perLlm, now, gap = DetailsGap)
         Spacer(Modifier.height(DetailsNoteGap))
-        BasicText(AnnotatedString(stringResource(Str.chat_plan_note)), style = look.body.copy(color = look.dim), softWrap = true)
+        BasicText(AnnotatedString(stringResource(Str.thread_plan_remark)), style = look.body.copy(color = look.dim), softWrap = true)
     }
 }

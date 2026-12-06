@@ -198,7 +198,7 @@ fun OptionsTab(vm: StationViewModel, top: Dp) {
                     when (part) {
                         is SettingsPlan.Servers -> SxServersPart(vm, listed, all)
                         SettingsPlan.Statistics -> ListRow(
-                            title = stringResource(R.string.stats_title),
+                            title = stringResource(R.string.tally_heading),
                             detail = if (all) stringResource(R.string.st_stats_desc_all)
                             else stringResource(R.string.st_stats_desc, listed.firstOrNull()?.name.orEmpty()),
                             onClick = { vm.navigator.open(Screen.Statistics) },
@@ -237,9 +237,9 @@ private fun SxTabJump(vm: StationViewModel) {
 private fun SxServersPart(vm: StationViewModel, listed: List<ServerStatus>, all: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(SxRowGap)) {
         // The tab's first heading: the kit's heading with nothing added above it.
-        Heading(stringResource(if (all) R.string.st_servers else R.string.mac))
+        Heading(stringResource(if (all) R.string.st_servers else R.string.computer))
         if (listed.isEmpty()) {
-            EmptyState(stringResource(R.string.not_paired), glyph = Mark.Notebook)
+            EmptyState(stringResource(R.string.not_enrolled), glyph = Mark.Notebook)
         } else {
             val rowDetail = stringResource(R.string.st_server_row_desc)
             for (s in listed) {
@@ -257,7 +257,7 @@ private fun SxServersPart(vm: StationViewModel, listed: List<ServerStatus>, all:
 private class SxPhoneRow(val title: Int, val detail: Int, val route: Screen)
 
 private fun sxPhoneRow(page: SettingsPlan.PhonePage): SxPhoneRow = when (page) {
-    SettingsPlan.PhonePage.Notifications -> SxPhoneRow(R.string.notifications, R.string.st_page_notifications_desc, Screen.NotificationSettings)
+    SettingsPlan.PhonePage.Notifications -> SxPhoneRow(R.string.shade_prefs, R.string.st_page_notifications_desc, Screen.NotificationSettings)
     SettingsPlan.PhonePage.TopBar -> SxPhoneRow(R.string.st_top_bar, R.string.st_page_top_bar_desc, Screen.TopBarSettings)
     SettingsPlan.PhonePage.CardSwipes -> SxPhoneRow(R.string.st_card_swipes, R.string.st_page_card_swipes_desc, Screen.CardSwipeSettings)
     SettingsPlan.PhonePage.TypingAndVoice -> SxPhoneRow(R.string.st_typing_voice, R.string.st_page_typing_voice_desc, Screen.TypingVoiceSettings)
@@ -287,17 +287,17 @@ private fun SxAbout(offer: AppOffer?, testing: Boolean, onUnlock: () -> Unit) {
     val context = LocalContext.current
     val toast = LocalFlash.current
     val copier = rememberCopier()
-    val build = stringResource(R.string.about_app_build, AboutBuild.name, AboutBuild.code)
-    val unlockedWords = stringResource(R.string.st_checklist_unlocked)
-    val copiedWords = stringResource(R.string.chat_copied)
+    val build = stringResource(R.string.info_app_compile, AboutBuild.name, AboutBuild.code)
+    val unlockedWords = stringResource(R.string.prefs_qa_unlocked)
+    val copiedWords = stringResource(R.string.thread_clipped)
     val noBrowserWords = stringResource(R.string.about_github_no_browser)
     var taps by remember { mutableIntStateOf(0) }
     val row = AboutUpdate.of(offer, AppUpgrader.step, AppUpgrader.offer)
 
-    Section(stringResource(R.string.about)) {
+    Section(stringResource(R.string.info)) {
         Panel {
             FactRow(
-                key = stringResource(R.string.about_app),
+                key = stringResource(R.string.info_app),
                 value = build,
                 code = true,
                 // Counts only while the testing tools are off; once they're on, a tap does nothing.
@@ -313,7 +313,7 @@ private fun SxAbout(offer: AppOffer?, testing: Boolean, onUnlock: () -> Unit) {
                     copier.copy(build, build)
                     if (!copier.saysCopied) toast(copiedWords)
                 },
-                onLongClickLabel = stringResource(R.string.chat_copy),
+                onLongClickLabel = stringResource(R.string.thread_clip),
             )
             if (row != null) AboutUpdateRow(row)
         }
@@ -399,7 +399,7 @@ internal fun TypingSection() {
 internal fun SettingsSubPage(r: Screen, vm: StationViewModel, onBack: () -> Unit) {
     when (r) {
         is Screen.ServerSettings -> SxServerPage(r.server, vm, onBack)
-        Screen.NotificationSettings -> SxPhonePage(r, stringResource(R.string.notifications), onBack) { SxNotifications(vm) }
+        Screen.NotificationSettings -> SxPhonePage(r, stringResource(R.string.shade_prefs), onBack) { SxNotifications(vm) }
         Screen.TopBarSettings -> SxPhonePage(r, stringResource(R.string.st_top_bar), onBack) { TopBarSection() }
         Screen.CardSwipeSettings -> SxPhonePage(r, stringResource(R.string.st_card_swipes), onBack) { CardSwipeSection() }
         Screen.TypingVoiceSettings -> SxPhonePage(r, stringResource(R.string.st_typing_voice), onBack) {
@@ -408,8 +408,8 @@ internal fun SettingsSubPage(r: Screen, vm: StationViewModel, onBack: () -> Unit
         }
         Screen.LogSettings -> SxPhonePage(r, stringResource(R.string.st_logs), onBack) {
             ListRow(
-                title = stringResource(R.string.connlog_title),
-                detail = stringResource(R.string.connlog_desc),
+                title = stringResource(R.string.diallog_heading),
+                detail = stringResource(R.string.diallog_blurb),
                 onClick = { vm.navigator.open(Screen.DialLog) },
             )
             DebugLogSection()
@@ -461,19 +461,19 @@ private fun SxNotifications(vm: StationViewModel) {
 
     NotificationDefaults()
     SwitchRow(
-        title = stringResource(R.string.bg_title),
+        title = stringResource(R.string.bg_heading),
         checked = vm.behind,
         onChange = { vm.holdReach(it) },
-        detail = stringResource(R.string.bg_desc),
+        detail = stringResource(R.string.bg_blurb),
     )
     if (!canPost) {
-        Banner(BannerKind.Warning, stringResource(R.string.notif_off), action = stringResource(R.string.notif_allow), onAction = ask)
+        Banner(BannerKind.Warning, stringResource(R.string.shade_off), action = stringResource(R.string.shade_let), onAction = ask)
     }
     if (vm.behind && !exempt) {
         Banner(
             BannerKind.Warning,
-            stringResource(R.string.st_battery_line),
-            action = stringResource(R.string.st_battery_allow),
+            stringResource(R.string.prefs_power_note),
+            action = stringResource(R.string.prefs_power_let),
             onAction = {
                 try {
                     context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -575,20 +575,20 @@ private fun SxServerBox(vm: StationViewModel, s: ServerStatus, h: NetStation, wa
     val toast = LocalFlash.current
     val confirm = LocalAffirm.current
     val connected = h.reach.condition == ReachState.Open
-    val unknown = stringResource(R.string.unknown)
+    val unknown = stringResource(R.string.unclear)
 
     Column(verticalArrangement = Arrangement.spacedBy(SxRowGap)) {
         // The Connection box.
         Panel {
-            if (connected && laneWord(h.computer.over) != null) LaneRow(stringResource(R.string.mac_route), h.computer.over)
+            if (connected && laneWord(h.computer.over) != null) LaneRow(stringResource(R.string.computer_lane), h.computer.over)
             val address = h.computer.link ?: h.enrolment.address
-            val addressKey = stringResource(R.string.mac_address)
-            val daemonKey = stringResource(R.string.about_daemon)
-            val claudeKey = stringResource(R.string.about_claude)
-            val claudeValue = if (!EngineLead.hasClaude(h.claude)) stringResource(R.string.ag_about_not_installed)
+            val addressKey = stringResource(R.string.computer_address)
+            val daemonKey = stringResource(R.string.info_server_app)
+            val claudeKey = stringResource(R.string.info_claude)
+            val claudeValue = if (!EngineLead.hasClaude(h.claude)) stringResource(R.string.engines_info_not_set_up)
             else h.claude?.release ?: h.computer.claudeRelease ?: unknown
             val codex = h.codex
-            val codexKey = stringResource(R.string.ag_about_codex)
+            val codexKey = stringResource(R.string.engines_info_codex)
             val waitingWords = stringResource(R.string.st_all_waiting)
             FactRows(code = true) {
                 fact(addressKey, address)
@@ -614,7 +614,7 @@ private fun SxServerBox(vm: StationViewModel, s: ServerStatus, h: NetStation, wa
                 null -> Panel {
                     Prose(reachIssueText(context.resources.strings, link), style = Lettering.fine, color = Hue.textMuted)
                     link.attempts?.let { LaneTriedRow(it, showBase = h.computer.over == Computer.OVER_REMOTE) }
-                    Button(stringResource(R.string.retry_now), onClick = { h.tryAgain() })
+                    Button(stringResource(R.string.redo_now), onClick = { h.tryAgain() })
                 }
                 VersionGap.ServerBehind -> VersionGapNote(gap, s.name)
                 VersionGap.AppBehind -> {
@@ -623,13 +623,13 @@ private fun SxServerBox(vm: StationViewModel, s: ServerStatus, h: NetStation, wa
                 }
             }
         }
-        val question = stringResource(R.string.forget_q, s.name)
-        val questionBody = stringResource(R.string.forget_body)
-        val forgetWord = stringResource(R.string.forget)
-        val offlineWords = stringResource(R.string.forgot_offline)
+        val question = stringResource(R.string.unlist_q, s.name)
+        val questionBody = stringResource(R.string.unlist_detail)
+        val forgetWord = stringResource(R.string.unlist)
+        val offlineWords = stringResource(R.string.unlisted_disconnected)
         val id = h.serverId
         Button(
-            stringResource(R.string.forget_mac),
+            stringResource(R.string.unlist_computer),
             kind = ButtonKind.Danger,
             onClick = {
                 confirm(
@@ -647,14 +647,14 @@ private fun SxServerBox(vm: StationViewModel, s: ServerStatus, h: NetStation, wa
 private fun sxBatteryWords(b: Power): String {
     val minutes = b.runtimeLeft
     return when {
-        b.plugged -> stringResource(R.string.mac_battery_charging)
-        b.onMains -> stringResource(R.string.mac_battery_on_power)
+        b.plugged -> stringResource(R.string.computer_power_topping)
+        b.onMains -> stringResource(R.string.computer_power_on_mains)
         minutes != null -> {
-            val time = if (minutes < 60) stringResource(R.string.dur_m, minutes)
-            else stringResource(R.string.dur_hm, minutes / 60, minutes % 60)
-            stringResource(R.string.mac_battery_left, time)
+            val time = if (minutes < 60) stringResource(R.string.span_m, minutes)
+            else stringResource(R.string.span_hm, minutes / 60, minutes % 60)
+            stringResource(R.string.computer_power_left, time)
         }
-        else -> stringResource(R.string.mac_battery_draining)
+        else -> stringResource(R.string.computer_power_discharging)
     }
 }
 
@@ -666,12 +666,12 @@ private fun SxBatteryRow(b: Power) {
         b.weak -> Hue.caution
         else -> Hue.textMuted
     }
-    val said = stringResource(R.string.mac_battery_said, b.charge, words)
+    val said = stringResource(R.string.computer_power_spoken, b.charge, words)
     Row(
         modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Prose(stringResource(R.string.mac_battery), style = Lettering.fine, color = Hue.textDim)
+        Prose(stringResource(R.string.computer_power), style = Lettering.fine, color = Hue.textDim)
         Spacer(Modifier.weight(1f))
         when {
             b.plugged -> Spark(Hue.highlight.copy(alpha = 0.7f))
@@ -693,8 +693,8 @@ private fun SxBatteryRow(b: Power) {
 private fun SxProvidersRow(vm: StationViewModel, h: NetStation, server: String, all: Boolean) {
     val n = h.backends.size
     ListRow(
-        title = stringResource(R.string.providers),
-        detail = if (h.codex != null) pluralStringResource(R.plurals.ag_settings_desc, n, n) else stringResource(R.string.providers_desc, n),
+        title = stringResource(R.string.backends),
+        detail = if (h.codex != null) pluralStringResource(R.plurals.engines_settings_blurb, n, n) else stringResource(R.string.backends_blurb, n),
         onClick = {
             if (all) vm.visit(server)
             vm.navigator.open(Screen.Backends)
@@ -706,10 +706,10 @@ private fun SxProvidersRow(vm: StationViewModel, h: NetStation, server: String, 
 private fun SxChecklistRow(h: NetStation, work: SxPageWork) {
     val opener = LocalLauncher.current
     val toast = LocalFlash.current
-    val title = stringResource(R.string.testing_checklist)
+    val title = stringResource(R.string.testing_qa)
     ListRow(
         title = title,
-        detail = stringResource(R.string.checklist_desc),
+        detail = stringResource(R.string.qa_blurb),
         onClick = {
             if (!work.checklistBusy.value) {
                 work.checklistBusy.value = true
@@ -734,8 +734,8 @@ private fun SxFiles(h: NetStation, work: SxPageWork) {
     val confirm = LocalAffirm.current
     val on = h.computer.browseOutsideWorkspaces == true
     var open by rememberSaveable { mutableStateOf(false) }
-    val checkTitle = stringResource(R.string.st_browse_check_title)
-    val checkSub = stringResource(R.string.st_browse_check_sub)
+    val checkTitle = stringResource(R.string.prefs_explore_verify_heading)
+    val checkSub = stringResource(R.string.prefs_explore_verify_under)
     val checkAction = stringResource(R.string.st_browse_check_action)
 
     fun set(value: Boolean) {
@@ -749,20 +749,20 @@ private fun SxFiles(h: NetStation, work: SxPageWork) {
         }
     }
 
-    Section(stringResource(R.string.st_files)) {
+    Section(stringResource(R.string.prefs_documents)) {
         SwitchRow(
-            title = stringResource(R.string.st_browse_title),
+            title = stringResource(R.string.prefs_explore_heading),
             checked = on,
             onChange = { want ->
                 if (!work.browseBusy.value) {
                     if (want) confirm(AreYouSure(checkTitle, checkSub, checkAction, risky = true) { set(true) }) else set(false)
                 }
             },
-            detail = stringResource(R.string.st_browse_desc),
+            detail = stringResource(R.string.prefs_explore_blurb),
         )
-        ExtraToggle(stringResource(R.string.why_it_matters), open) { open = !open }
+        ExtraToggle(stringResource(R.string.reason_it_counts), open) { open = !open }
         AnimatedVisibility(open) {
-            Prose(stringResource(R.string.st_browse_why), style = Lettering.fine, color = Hue.textMuted)
+            Prose(stringResource(R.string.prefs_explore_reason), style = Lettering.fine, color = Hue.textMuted)
         }
     }
 }

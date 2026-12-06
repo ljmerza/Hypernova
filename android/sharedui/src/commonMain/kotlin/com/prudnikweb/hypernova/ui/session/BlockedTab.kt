@@ -185,7 +185,7 @@ private fun BlockedOfOne(
             failed != null && calls.isEmpty() -> Column {
                 Prose(failed, style = Lettering.main, color = Hue.alarm)
                 Spacer(Modifier.height(8.dp))
-                Button(stringResource(Str.try_again), onClick = { asks++ })
+                Button(stringResource(Str.redo_attempt), onClick = { asks++ })
             }
             calls.isEmpty() -> Prose(
                 stringResource(Str.blocked_empty),

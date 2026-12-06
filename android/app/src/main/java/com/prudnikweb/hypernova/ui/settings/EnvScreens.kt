@@ -146,7 +146,7 @@ fun AgentEnvScreen(hub: Station, agent: String, onBack: () -> Unit) {
             item(key = "when") { Prose(stringResource(if (codex) R.string.env_when_codex else R.string.env_when_claude), style = Lettering.fine, color = Hue.textMuted, modifier = Modifier.padding(vertical = 4.dp)) }
             val r = reply
             when {
-                r == null -> item(key = "loading") { BusyLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp)) }
+                r == null -> item(key = "loading") { BusyLine(stringResource(R.string.pulling), Modifier.padding(vertical = 8.dp)) }
                 r.isFailure -> item(key = "failure") { McpFailure(r.exceptionOrNull(), R.string.env_err) { attempt++ } }
                 else -> {
                     val data = r.getOrThrow()

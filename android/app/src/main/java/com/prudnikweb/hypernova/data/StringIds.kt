@@ -10,9 +10,9 @@ val Str.id: Int
         Str.as_undone -> R.string.as_undone
         Str.as_undo_row -> R.string.as_undo_row
         Str.as_saving -> R.string.as_saving
-        Str.try_again -> R.string.try_again
-        Str.loading -> R.string.loading
-        Str.cancel -> R.string.cancel
+        Str.redo_attempt -> R.string.redo_attempt
+        Str.pulling -> R.string.pulling
+        Str.abort -> R.string.abort
         Str.as_why_link -> R.string.as_why_link
         Str.as_why_read_only -> R.string.as_why_read_only
         Str.as_why_no_folder -> R.string.as_why_no_folder
@@ -102,56 +102,56 @@ val Str.id: Int
         Str.pr_codex -> R.string.pr_codex
         Str.pr_row_codex -> R.string.pr_row_codex
         Str.servers_all -> R.string.servers_all
-        Str.stats_bn -> R.string.stats_bn
-        Str.stats_k -> R.string.stats_k
-        Str.stats_mn -> R.string.stats_mn
-        Str.stats_said_hm -> R.string.stats_said_hm
+        Str.tally_bn -> R.string.tally_bn
+        Str.tally_k -> R.string.tally_k
+        Str.tally_mn -> R.string.tally_mn
+        Str.tally_spoken_hm -> R.string.tally_spoken_hm
         Str.about_github_no_browser -> R.string.about_github_no_browser
-        Str.activity_ended -> R.string.activity_ended
-        Str.activity_error -> R.string.activity_error
-        Str.activity_limit -> R.string.activity_limit
-        Str.activity_limit_auto -> R.string.activity_limit_auto
-        Str.activity_limit_paused -> R.string.activity_limit_paused
-        Str.activity_limit_ready -> R.string.activity_limit_ready
-        Str.activity_model_unavailable -> R.string.activity_model_unavailable
-        Str.activity_needs_you -> R.string.activity_needs_you
-        Str.activity_no_credit -> R.string.activity_no_credit
-        Str.activity_no_plan -> R.string.activity_no_plan
-        Str.activity_on_hold -> R.string.activity_on_hold
-        Str.activity_paused_away -> R.string.activity_paused_away
-        Str.activity_provider -> R.string.activity_provider
-        Str.activity_provider_auto -> R.string.activity_provider_auto
-        Str.activity_provider_ready -> R.string.activity_provider_ready
+        Str.doing_concluded -> R.string.doing_concluded
+        Str.doing_fault -> R.string.doing_fault
+        Str.doing_cap -> R.string.doing_cap
+        Str.doing_cap_auto -> R.string.doing_cap_auto
+        Str.doing_cap_suspended -> R.string.doing_cap_suspended
+        Str.doing_cap_primed -> R.string.doing_cap_primed
+        Str.doing_llm_unusable -> R.string.doing_llm_unusable
+        Str.doing_wants_you -> R.string.doing_wants_you
+        Str.doing_no_funds -> R.string.doing_no_funds
+        Str.doing_no_plan -> R.string.doing_no_plan
+        Str.doing_on_freeze -> R.string.doing_on_freeze
+        Str.doing_suspended_absent -> R.string.doing_suspended_absent
+        Str.doing_backend -> R.string.doing_backend
+        Str.doing_backend_auto -> R.string.doing_backend_auto
+        Str.doing_backend_primed -> R.string.doing_backend_primed
         Str.activity_signed_in -> R.string.activity_signed_in
-        Str.activity_signed_out -> R.string.activity_signed_out
-        Str.activity_starting -> R.string.activity_starting
-        Str.activity_waiting -> R.string.activity_waiting
-        Str.activity_working -> R.string.activity_working
+        Str.doing_logged_out -> R.string.doing_logged_out
+        Str.doing_booting -> R.string.doing_booting
+        Str.doing_pending -> R.string.doing_pending
+        Str.doing_active -> R.string.doing_active
         Str.ag_claude_agents_err -> R.string.ag_claude_agents_err
-        Str.agent_asking -> R.string.agent_asking
-        Str.agent_done -> R.string.agent_done
-        Str.agent_failed -> R.string.agent_failed
-        Str.agent_failed_short -> R.string.agent_failed_short
-        Str.agent_kind -> R.string.agent_kind
-        Str.agent_label -> R.string.agent_label
-        Str.agent_open -> R.string.agent_open
-        Str.agent_running_doing -> R.string.agent_running_doing
-        Str.agent_starting -> R.string.agent_starting
-        Str.agent_stopped -> R.string.agent_stopped
-        Str.agents_running -> R.string.agents_running
-        Str.ago_days -> R.string.ago_days
-        Str.ago_hours -> R.string.ago_hours
-        Str.ago_minutes -> R.string.ago_minutes
-        Str.ago_now -> R.string.ago_now
-        Str.allow -> R.string.allow
-        Str.allow_session -> R.string.allow_session
-        Str.allowed -> R.string.allowed
-        Str.always -> R.string.always
-        Str.always_allowed -> R.string.always_allowed
-        Str.always_allowed_short -> R.string.always_allowed_short
+        Str.worker_querying -> R.string.worker_querying
+        Str.worker_complete -> R.string.worker_complete
+        Str.worker_broke -> R.string.worker_broke
+        Str.worker_broke_brief -> R.string.worker_broke_brief
+        Str.worker_sort -> R.string.worker_sort
+        Str.worker_caption -> R.string.worker_caption
+        Str.worker_view -> R.string.worker_view
+        Str.worker_live_doing -> R.string.worker_live_doing
+        Str.worker_booting -> R.string.worker_booting
+        Str.worker_halted -> R.string.worker_halted
+        Str.workers_live -> R.string.workers_live
+        Str.since_days -> R.string.since_days
+        Str.since_hours -> R.string.since_hours
+        Str.since_minutes -> R.string.since_minutes
+        Str.since_now -> R.string.since_now
+        Str.let -> R.string.let
+        Str.let_chat -> R.string.let_chat
+        Str.permitted -> R.string.permitted
+        Str.forever -> R.string.forever
+        Str.forever_permitted -> R.string.forever_permitted
+        Str.forever_permitted_brief -> R.string.forever_permitted_brief
         Str.always_bad_rule -> R.string.always_bad_rule
         Str.always_confirm_title -> R.string.always_confirm_title
-        Str.always_means -> R.string.always_means
+        Str.forever_means -> R.string.forever_means
         Str.always_rule -> R.string.always_rule
         Str.always_rules -> R.string.always_rules
         Str.always_save -> R.string.always_save
@@ -164,13 +164,13 @@ val Str.id: Int
         Str.always_suggested -> R.string.always_suggested
         Str.always_where -> R.string.always_where
         Str.always_whole_tool -> R.string.always_whole_tool
-        Str.answered -> R.string.answered
-        Str.answered_elsewhere -> R.string.answered_elsewhere
-        Str.answered_on_mac -> R.string.answered_on_mac
+        Str.replied -> R.string.replied
+        Str.replied_elsewhere -> R.string.replied_elsewhere
+        Str.replied_on_computer -> R.string.replied_on_computer
         Str.app_name -> R.string.app_name
-        Str.approval_closed -> R.string.approval_closed
-        Str.approval_loading -> R.string.approval_loading
-        Str.approve_plan -> R.string.approve_plan
+        Str.permit_shut -> R.string.permit_shut
+        Str.permit_pulling -> R.string.permit_pulling
+        Str.grant_plan -> R.string.grant_plan
         Str.as_edit_err -> R.string.as_edit_err
         Str.as_edit_too_old -> R.string.as_edit_too_old
         Str.as_err -> R.string.as_err
@@ -196,7 +196,7 @@ val Str.id: Int
         Str.aside_unseen -> R.string.aside_unseen
         Str.ask_answered -> R.string.ask_answered
         Str.ask_next -> R.string.ask_next
-        Str.ask_show_less -> R.string.ask_show_less
+        Str.query_display_less -> R.string.query_display_less
         Str.ask_step -> R.string.ask_step
         Str.ask_step_n -> R.string.ask_step_n
         Str.ask_step_said -> R.string.ask_step_said
@@ -205,26 +205,26 @@ val Str.id: Int
         Str.asks_behind_said -> R.string.asks_behind_said
         Str.asks_bring_forward -> R.string.asks_bring_forward
         Str.asks_front_said -> R.string.asks_front_said
-        Str.at_clock -> R.string.at_clock
-        Str.attach -> R.string.attach
-        Str.attach_close -> R.string.attach_close
-        Str.attach_failed_named -> R.string.attach_failed_named
-        Str.attach_fix_first -> R.string.attach_fix_first
-        Str.attach_limit -> R.string.attach_limit
-        Str.attach_mac_away -> R.string.attach_mac_away
-        Str.attach_open -> R.string.attach_open
-        Str.attach_remove -> R.string.attach_remove
-        Str.attach_retry -> R.string.attach_retry
-        Str.attach_too_big -> R.string.attach_too_big
-        Str.attach_too_big_named -> R.string.attach_too_big_named
-        Str.attach_unreadable -> R.string.attach_unreadable
+        Str.at_watch -> R.string.at_watch
+        Str.enclose -> R.string.enclose
+        Str.enclose_dismiss -> R.string.enclose_dismiss
+        Str.enclose_broke_titled -> R.string.enclose_broke_titled
+        Str.enclose_repair_first -> R.string.enclose_repair_first
+        Str.enclose_cap -> R.string.enclose_cap
+        Str.enclose_computer_absent -> R.string.enclose_computer_absent
+        Str.enclose_view -> R.string.enclose_view
+        Str.enclose_drop -> R.string.enclose_drop
+        Str.enclose_redo -> R.string.enclose_redo
+        Str.enclose_too_big -> R.string.enclose_too_big
+        Str.enclose_too_big_titled -> R.string.enclose_too_big_titled
+        Str.enclose_unreadable -> R.string.enclose_unreadable
         Str.session_info_day_time -> R.string.session_info_day_time
-        Str.auto_deny_in -> R.string.auto_deny_in
-        Str.back -> R.string.back
-        Str.balance_free -> R.string.balance_free
-        Str.balance_left -> R.string.balance_left
-        Str.balance_today -> R.string.balance_today
-        Str.bash -> R.string.bash
+        Str.auto_refuse_in -> R.string.auto_refuse_in
+        Str.go_previous -> R.string.go_previous
+        Str.wallet_gratis -> R.string.wallet_gratis
+        Str.wallet_left -> R.string.wallet_left
+        Str.wallet_today -> R.string.wallet_today
+        Str.shell_tool -> R.string.shell_tool
         Str.blocked_dismiss -> R.string.blocked_dismiss
         Str.blocked_empty -> R.string.blocked_empty
         Str.blocked_err_dismiss -> R.string.blocked_err_dismiss
@@ -233,73 +233,73 @@ val Str.id: Int
         Str.blocked_intro -> R.string.blocked_intro
         Str.blocked_loading -> R.string.blocked_loading
         Str.blocked_mark_open -> R.string.blocked_mark_open
-        Str.blocked_provider -> R.string.blocked_provider
+        Str.stalled_backend -> R.string.stalled_backend
         Str.blocked_reason_auto -> R.string.blocked_reason_auto
         Str.blocked_reason_auto_why -> R.string.blocked_reason_auto_why
         Str.blocked_reason_away -> R.string.blocked_reason_away
         Str.blocked_retried -> R.string.blocked_retried
         Str.blocked_retry -> R.string.blocked_retry
-        Str.busy_body -> R.string.busy_body
-        Str.busy_dismiss -> R.string.busy_dismiss
-        Str.busy_replace -> R.string.busy_replace
-        Str.busy_title -> R.string.busy_title
-        Str.by_mac -> R.string.by_mac
-        Str.by_terminal -> R.string.by_terminal
-        Str.changes_entry -> R.string.changes_entry
-        Str.chat_close -> R.string.chat_close
-        Str.chat_compact -> R.string.chat_compact
-        Str.chat_context_about_said -> R.string.chat_context_about_said
-        Str.chat_context_said -> R.string.chat_context_said
-        Str.chat_context_unknown_said -> R.string.chat_context_unknown_said
-        Str.chat_copied -> R.string.chat_copied
-        Str.chat_copy -> R.string.chat_copy
-        Str.chat_err_mac -> R.string.chat_err_mac
-        Str.chat_err_old_mac -> R.string.chat_err_old_mac
-        Str.chat_menu_title -> R.string.chat_menu_title
-        Str.chat_message_actions -> R.string.chat_message_actions
-        Str.chat_plan_note -> R.string.chat_plan_note
+        Str.occupied_detail -> R.string.occupied_detail
+        Str.occupied_putaway -> R.string.occupied_putaway
+        Str.occupied_replace -> R.string.occupied_replace
+        Str.occupied_heading -> R.string.occupied_heading
+        Str.by_computer -> R.string.by_computer
+        Str.by_tty -> R.string.by_tty
+        Str.edits_entry -> R.string.edits_entry
+        Str.thread_dismiss -> R.string.thread_dismiss
+        Str.thread_condense -> R.string.thread_condense
+        Str.thread_window_info_spoken -> R.string.thread_window_info_spoken
+        Str.thread_window_spoken -> R.string.thread_window_spoken
+        Str.thread_window_unclear_spoken -> R.string.thread_window_unclear_spoken
+        Str.thread_clipped -> R.string.thread_clipped
+        Str.thread_clip -> R.string.thread_clip
+        Str.thread_fault_computer -> R.string.thread_fault_computer
+        Str.thread_fault_old_computer -> R.string.thread_fault_old_computer
+        Str.thread_picker_heading -> R.string.thread_picker_heading
+        Str.thread_message_actions -> R.string.thread_message_actions
+        Str.thread_plan_remark -> R.string.thread_plan_remark
         Str.chat_quiet_on -> R.string.chat_quiet_on
         Str.chat_quiet_yesterday -> R.string.chat_quiet_yesterday
-        Str.chat_quote -> R.string.chat_quote
-        Str.chat_rewind -> R.string.chat_rewind
-        Str.chat_rewind_body -> R.string.chat_rewind_body
-        Str.chat_rewind_both -> R.string.chat_rewind_both
+        Str.thread_cite -> R.string.thread_cite
+        Str.thread_backtrack -> R.string.thread_backtrack
+        Str.thread_backtrack_detail -> R.string.thread_backtrack_detail
+        Str.thread_backtrack_both -> R.string.thread_backtrack_both
         Str.chat_rewind_closes -> R.string.chat_rewind_closes
-        Str.chat_rewind_files -> R.string.chat_rewind_files
-        Str.chat_rewind_go -> R.string.chat_rewind_go
+        Str.thread_backtrack_documents -> R.string.thread_backtrack_documents
+        Str.thread_backtrack_go -> R.string.thread_backtrack_go
         Str.chat_rewind_stays -> R.string.chat_rewind_stays
-        Str.chat_rewind_title -> R.string.chat_rewind_title
+        Str.thread_backtrack_heading -> R.string.thread_backtrack_heading
         Str.chat_rewind_waiting -> R.string.chat_rewind_waiting
         Str.chat_rewind_working -> R.string.chat_rewind_working
-        Str.chat_rewinding -> R.string.chat_rewinding
-        Str.chat_rewound -> R.string.chat_rewound
+        Str.thread_backtracking -> R.string.thread_backtracking
+        Str.thread_backtracked -> R.string.thread_backtracked
         Str.chat_rewound_older -> R.string.chat_rewound_older
-        Str.chat_select -> R.string.chat_select
-        Str.chat_select_hint -> R.string.chat_select_hint
+        Str.thread_mark -> R.string.thread_mark
+        Str.thread_mark_cue -> R.string.thread_mark_cue
         Str.chat_time_at -> R.string.chat_time_at
         Str.chat_time_said -> R.string.chat_time_said
         Str.chat_time_today -> R.string.chat_time_today
         Str.chat_time_yesterday -> R.string.chat_time_yesterday
-        Str.chat_todo_done -> R.string.chat_todo_done
-        Str.chat_todo_now -> R.string.chat_todo_now
-        Str.chat_tokens_said -> R.string.chat_tokens_said
-        Str.check_always_title -> R.string.check_always_title
-        Str.claude -> R.string.claude
-        Str.clock_hours -> R.string.clock_hours
-        Str.clock_secs -> R.string.clock_secs
-        Str.close -> R.string.close
-        Str.collapse -> R.string.collapse
-        Str.command_desc -> R.string.command_desc
-        Str.command_desc_args -> R.string.command_desc_args
-        Str.commands_builtin -> R.string.commands_builtin
+        Str.thread_task_complete -> R.string.thread_task_complete
+        Str.thread_task_now -> R.string.thread_task_now
+        Str.thread_tokens_spoken -> R.string.thread_tokens_spoken
+        Str.verify_forever_heading -> R.string.verify_forever_heading
+        Str.anthropic_agent -> R.string.anthropic_agent
+        Str.watch_hours -> R.string.watch_hours
+        Str.watch_secs -> R.string.watch_secs
+        Str.dismiss -> R.string.dismiss
+        Str.shrink -> R.string.shrink
+        Str.shortcut_blurb -> R.string.shortcut_blurb
+        Str.shortcut_blurb_args -> R.string.shortcut_blurb_args
+        Str.shortcuts_builtin -> R.string.shortcuts_builtin
         Str.commands_compact_intro -> R.string.commands_compact_intro
         Str.commands_compact_keep -> R.string.commands_compact_keep
         Str.commands_connector -> R.string.commands_connector
         Str.commands_effort_set -> R.string.commands_effort_set
         Str.commands_hint -> R.string.commands_hint
-        Str.commands_loading -> R.string.commands_loading
+        Str.shortcuts_pulling -> R.string.shortcuts_pulling
         Str.commands_no_terminal -> R.string.commands_no_terminal
-        Str.commands_none -> R.string.commands_none
+        Str.shortcuts_none -> R.string.shortcuts_none
         Str.commands_pin -> R.string.commands_pin
         Str.commands_pinned -> R.string.commands_pinned
         Str.commands_pinned_toast -> R.string.commands_pinned_toast
@@ -312,55 +312,55 @@ val Str.id: Int
         Str.commands_unpin -> R.string.commands_unpin
         Str.commands_unpinned_toast -> R.string.commands_unpinned_toast
         Str.commands_unreachable -> R.string.commands_unreachable
-        Str.commands_yours -> R.string.commands_yours
+        Str.shortcuts_yours -> R.string.shortcuts_yours
         Str.copy_code -> R.string.copy_code
-        Str.cost -> R.string.cost
-        Str.cx_agent -> R.string.cx_agent
-        Str.cx_agent_claude -> R.string.cx_agent_claude
-        Str.cx_agent_codex -> R.string.cx_agent_codex
-        Str.cx_done -> R.string.cx_done
-        Str.cx_effort -> R.string.cx_effort
-        Str.cx_effort_high -> R.string.cx_effort_high
-        Str.cx_effort_low -> R.string.cx_effort_low
-        Str.cx_effort_medium -> R.string.cx_effort_medium
-        Str.cx_effort_minimal -> R.string.cx_effort_minimal
-        Str.cx_effort_none -> R.string.cx_effort_none
-        Str.cx_effort_xhigh -> R.string.cx_effort_xhigh
-        Str.cx_err_models -> R.string.cx_err_models
-        Str.cx_err_preview -> R.string.cx_err_preview
-        Str.cx_err_switch -> R.string.cx_err_switch
-        Str.cx_err_turn_off -> R.string.cx_err_turn_off
-        Str.cx_err_turn_on -> R.string.cx_err_turn_on
-        Str.cx_hint_went_on -> R.string.cx_hint_went_on
-        Str.cx_loading_models -> R.string.cx_loading_models
-        Str.cx_mode_can_edit -> R.string.cx_mode_can_edit
-        Str.cx_mode_can_edit_desc -> R.string.cx_mode_can_edit_desc
-        Str.cx_mode_label_can_edit -> R.string.cx_mode_label_can_edit
-        Str.cx_mode_label_read_only -> R.string.cx_mode_label_read_only
-        Str.cx_mode_next_turn -> R.string.cx_mode_next_turn
-        Str.cx_mode_read_only -> R.string.cx_mode_read_only
-        Str.cx_mode_read_only_desc -> R.string.cx_mode_read_only_desc
-        Str.cx_models_line -> R.string.cx_models_line
-        Str.cx_switch_to_claude -> R.string.cx_switch_to_claude
-        Str.cx_switch_to_codex -> R.string.cx_switch_to_codex
-        Str.cx_went_on -> R.string.cx_went_on
+        Str.spend -> R.string.spend
+        Str.engine_worker -> R.string.engine_worker
+        Str.engine_worker_claude -> R.string.engine_worker_claude
+        Str.engine_worker_codex -> R.string.engine_worker_codex
+        Str.engine_complete -> R.string.engine_complete
+        Str.engine_reasoning -> R.string.engine_reasoning
+        Str.engine_reasoning_high -> R.string.engine_reasoning_high
+        Str.engine_reasoning_low -> R.string.engine_reasoning_low
+        Str.engine_reasoning_medium -> R.string.engine_reasoning_medium
+        Str.engine_reasoning_minimal -> R.string.engine_reasoning_minimal
+        Str.engine_reasoning_none -> R.string.engine_reasoning_none
+        Str.engine_reasoning_xhigh -> R.string.engine_reasoning_xhigh
+        Str.engine_fault_llms -> R.string.engine_fault_llms
+        Str.engine_fault_peek -> R.string.engine_fault_peek
+        Str.engine_fault_move -> R.string.engine_fault_move
+        Str.engine_fault_disable -> R.string.engine_fault_disable
+        Str.engine_fault_enable -> R.string.engine_fault_enable
+        Str.engine_cue_went_on -> R.string.engine_cue_went_on
+        Str.engine_pulling_llms -> R.string.engine_pulling_llms
+        Str.engine_level_can_amend -> R.string.engine_level_can_amend
+        Str.engine_level_can_amend_blurb -> R.string.engine_level_can_amend_blurb
+        Str.engine_level_caption_can_amend -> R.string.engine_level_caption_can_amend
+        Str.engine_level_caption_look_only -> R.string.engine_level_caption_look_only
+        Str.engine_level_following_round -> R.string.engine_level_following_round
+        Str.engine_level_look_only -> R.string.engine_level_look_only
+        Str.engine_level_look_only_blurb -> R.string.engine_level_look_only_blurb
+        Str.engine_llms_note -> R.string.engine_llms_note
+        Str.engine_move_to_claude -> R.string.engine_move_to_claude
+        Str.engine_move_to_codex -> R.string.engine_move_to_codex
+        Str.engine_went_on -> R.string.engine_went_on
         Str.debuglog_send_failed -> R.string.debuglog_send_failed
         Str.deferred_too_old -> R.string.deferred_too_old
-        Str.denied -> R.string.denied
-        Str.denied_timeout -> R.string.denied_timeout
-        Str.deny -> R.string.deny
+        Str.refused -> R.string.refused
+        Str.refused_expiry -> R.string.refused_expiry
+        Str.refuse -> R.string.refuse
         Str.done_ago_days -> R.string.done_ago_days
         Str.done_ago_hours -> R.string.done_ago_hours
         Str.done_ago_minutes -> R.string.done_ago_minutes
         Str.done_ago_now -> R.string.done_ago_now
         Str.done_ago_yesterday -> R.string.done_ago_yesterday
-        Str.dur_dh -> R.string.dur_dh
-        Str.dur_hm -> R.string.dur_hm
-        Str.dur_m -> R.string.dur_m
-        Str.dur_s -> R.string.dur_s
-        Str.earlier_loading -> R.string.earlier_loading
-        Str.earlier_show -> R.string.earlier_show
-        Str.edit -> R.string.edit
+        Str.span_dh -> R.string.span_dh
+        Str.span_hm -> R.string.span_hm
+        Str.span_m -> R.string.span_m
+        Str.span_s -> R.string.span_s
+        Str.older_pulling -> R.string.older_pulling
+        Str.older_display -> R.string.older_display
+        Str.amend -> R.string.amend
         Str.effort -> R.string.effort
         Str.effort_default -> R.string.effort_default
         Str.effort_default_desc -> R.string.effort_default_desc
@@ -370,98 +370,98 @@ val Str.id: Int
         Str.effort_medium_desc -> R.string.effort_medium_desc
         Str.effort_next_turn -> R.string.effort_next_turn
         Str.effort_xhigh_desc -> R.string.effort_xhigh_desc
-        Str.elapsed_min_secs -> R.string.elapsed_min_secs
-        Str.elapsed_secs -> R.string.elapsed_secs
-        Str.empty_conversation -> R.string.empty_conversation
-        Str.err_agent -> R.string.err_agent
-        Str.err_already_answered -> R.string.err_already_answered
-        Str.err_answer -> R.string.err_answer
+        Str.passed_min_secs -> R.string.passed_min_secs
+        Str.passed_secs -> R.string.passed_secs
+        Str.blank_dialogue -> R.string.blank_dialogue
+        Str.fault_worker -> R.string.fault_worker
+        Str.fault_already_replied -> R.string.fault_already_replied
+        Str.fault_verdict -> R.string.fault_verdict
         Str.err_auto_update -> R.string.err_auto_update
-        Str.err_browse_setting -> R.string.err_browse_setting
-        Str.err_check_account -> R.string.err_check_account
-        Str.err_checklist -> R.string.err_checklist
-        Str.err_commands -> R.string.err_commands
-        Str.err_continue -> R.string.err_continue
+        Str.fault_explore_setting -> R.string.fault_explore_setting
+        Str.fault_verify_identity -> R.string.fault_verify_identity
+        Str.fault_qa -> R.string.fault_qa
+        Str.fault_shortcuts -> R.string.fault_shortcuts
+        Str.fault_proceed -> R.string.fault_proceed
         Str.err_delete_older -> R.string.err_delete_older
         Str.err_delete_session -> R.string.err_delete_session
-        Str.err_download -> R.string.err_download
+        Str.fault_fetch -> R.string.fault_fetch
         Str.err_effort -> R.string.err_effort
-        Str.err_file -> R.string.err_file
-        Str.err_files -> R.string.err_files
-        Str.err_generic -> R.string.err_generic
-        Str.err_history -> R.string.err_history
-        Str.err_interrupt -> R.string.err_interrupt
-        Str.err_model -> R.string.err_model
-        Str.err_models -> R.string.err_models
-        Str.err_open_on_mac -> R.string.err_open_on_mac
-        Str.err_preview -> R.string.err_preview
-        Str.err_provider_check -> R.string.err_provider_check
-        Str.err_provider_delete -> R.string.err_provider_delete
-        Str.err_provider_save -> R.string.err_provider_save
+        Str.fault_document -> R.string.fault_document
+        Str.fault_documents -> R.string.fault_documents
+        Str.fault_general -> R.string.fault_general
+        Str.fault_past -> R.string.fault_past
+        Str.fault_cut -> R.string.fault_cut
+        Str.fault_llm -> R.string.fault_llm
+        Str.fault_llms -> R.string.fault_llms
+        Str.fault_view_on_computer -> R.string.fault_view_on_computer
+        Str.fault_peek -> R.string.fault_peek
+        Str.fault_backend_verify -> R.string.fault_backend_verify
+        Str.fault_backend_erase -> R.string.fault_backend_erase
+        Str.fault_backend_store -> R.string.fault_backend_store
         Str.err_rename -> R.string.err_rename
         Str.err_reopen -> R.string.err_reopen
         Str.err_restart_jobs -> R.string.err_restart_jobs
         Str.err_restart_older -> R.string.err_restart_older
         Str.err_restart_session -> R.string.err_restart_session
-        Str.err_send -> R.string.err_send
+        Str.fault_deliver -> R.string.fault_deliver
         Str.err_server_debug -> R.string.err_server_debug
-        Str.err_sign_in -> R.string.err_sign_in
-        Str.err_sign_in_code -> R.string.err_sign_in_code
-        Str.err_start -> R.string.err_start
+        Str.fault_log_in -> R.string.fault_log_in
+        Str.fault_log_in_passcode -> R.string.fault_log_in_passcode
+        Str.fault_begin -> R.string.fault_begin
         Str.err_stop_session -> R.string.err_stop_session
-        Str.err_switch_provider -> R.string.err_switch_provider
-        Str.err_terminal -> R.string.err_terminal
-        Str.err_upload -> R.string.err_upload
-        Str.exit_code -> R.string.exit_code
+        Str.fault_move_backend -> R.string.fault_move_backend
+        Str.fault_tty -> R.string.fault_tty
+        Str.fault_transfer -> R.string.fault_transfer
+        Str.quit_status -> R.string.quit_status
         Str.home_mark_label -> R.string.home_mark_label
-        Str.files -> R.string.files
-        Str.five_hours -> R.string.five_hours
-        Str.fl_ok -> R.string.fl_ok
-        Str.headline_limit -> R.string.headline_limit
-        Str.headline_limit_claude -> R.string.headline_limit_claude
-        Str.headline_no_credit -> R.string.headline_no_credit
-        Str.headline_no_credit_claude -> R.string.headline_no_credit_claude
-        Str.headline_no_plan -> R.string.headline_no_plan
-        Str.headline_on_hold -> R.string.headline_on_hold
-        Str.headline_on_hold_claude -> R.string.headline_on_hold_claude
-        Str.headline_signed_out -> R.string.headline_signed_out
-        Str.headline_signed_out_claude -> R.string.headline_signed_out_claude
+        Str.documents -> R.string.documents
+        Str.short_span -> R.string.short_span
+        Str.documents_ok -> R.string.documents_ok
+        Str.banner_cap -> R.string.banner_cap
+        Str.banner_cap_claude -> R.string.banner_cap_claude
+        Str.banner_no_funds -> R.string.banner_no_funds
+        Str.banner_no_funds_claude -> R.string.banner_no_funds_claude
+        Str.banner_no_plan -> R.string.banner_no_plan
+        Str.banner_on_freeze -> R.string.banner_on_freeze
+        Str.banner_on_freeze_claude -> R.string.banner_on_freeze_claude
+        Str.banner_logged_out -> R.string.banner_logged_out
+        Str.banner_logged_out_claude -> R.string.banner_logged_out_claude
         Str.held_err_edit -> R.string.held_err_edit
         Str.held_err_remove -> R.string.held_err_remove
         Str.held_hint -> R.string.held_hint
         Str.held_label -> R.string.held_label
-        Str.hint_blocked_credits -> R.string.hint_blocked_credits
-        Str.hint_blocked_hold -> R.string.hint_blocked_hold
-        Str.hint_blocked_limit -> R.string.hint_blocked_limit
-        Str.hint_blocked_model -> R.string.hint_blocked_model
-        Str.hint_blocked_model_any -> R.string.hint_blocked_model_any
-        Str.hint_blocked_plan -> R.string.hint_blocked_plan
-        Str.hint_blocked_provider -> R.string.hint_blocked_provider
-        Str.hint_blocked_sign_in -> R.string.hint_blocked_sign_in
-        Str.hint_blocked_until -> R.string.hint_blocked_until
-        Str.hint_mac_away_queue -> R.string.hint_mac_away_queue
-        Str.keep_planning -> R.string.keep_planning
-        Str.kept_planning -> R.string.kept_planning
-        Str.limit_credits -> R.string.limit_credits
-        Str.limit_model -> R.string.limit_model
-        Str.limit_session -> R.string.limit_session
-        Str.limit_weekly -> R.string.limit_weekly
-        Str.link_battery -> R.string.link_battery
-        Str.link_connected -> R.string.link_connected
-        Str.link_connected_to -> R.string.link_connected_to
-        Str.link_connecting -> R.string.link_connecting
+        Str.cue_stalled_funds -> R.string.cue_stalled_funds
+        Str.cue_stalled_freeze -> R.string.cue_stalled_freeze
+        Str.cue_stalled_cap -> R.string.cue_stalled_cap
+        Str.cue_stalled_llm -> R.string.cue_stalled_llm
+        Str.cue_stalled_llm_any -> R.string.cue_stalled_llm_any
+        Str.cue_stalled_plan -> R.string.cue_stalled_plan
+        Str.cue_stalled_backend -> R.string.cue_stalled_backend
+        Str.cue_stalled_log_in -> R.string.cue_stalled_log_in
+        Str.cue_stalled_until -> R.string.cue_stalled_until
+        Str.cue_computer_absent_upcoming -> R.string.cue_computer_absent_upcoming
+        Str.retain_drafting -> R.string.retain_drafting
+        Str.retained_drafting -> R.string.retained_drafting
+        Str.cap_funds -> R.string.cap_funds
+        Str.cap_llm -> R.string.cap_llm
+        Str.cap_chat -> R.string.cap_chat
+        Str.cap_sevenday -> R.string.cap_sevenday
+        Str.tether_power -> R.string.tether_power
+        Str.tether_joined -> R.string.tether_joined
+        Str.tether_joined_to -> R.string.tether_joined_to
+        Str.tether_dialing -> R.string.tether_dialing
         Str.link_copy -> R.string.link_copy
         Str.link_no_browser -> R.string.link_no_browser
-        Str.link_offline -> R.string.link_offline
+        Str.tether_disconnected -> R.string.tether_disconnected
         Str.link_open -> R.string.link_open
         Str.link_open_title -> R.string.link_open_title
-        Str.link_reconnecting -> R.string.link_reconnecting
-        Str.link_said_battery -> R.string.link_said_battery
-        Str.link_said_charging -> R.string.link_said_charging
+        Str.tether_rejoining -> R.string.tether_rejoining
+        Str.tether_spoken_power -> R.string.tether_spoken_power
+        Str.tether_spoken_topping -> R.string.tether_spoken_topping
         Str.link_said_named -> R.string.link_said_named
-        Str.link_said_via -> R.string.link_said_via
-        Str.link_unpaired -> R.string.link_unpaired
-        Str.loading_conversation -> R.string.loading_conversation
+        Str.tether_spoken_via -> R.string.tether_spoken_via
+        Str.tether_unenrolled -> R.string.tether_unenrolled
+        Str.pulling_dialogue -> R.string.pulling_dialogue
         Str.logout_confirm_line -> R.string.logout_confirm_line
         Str.logout_confirm_title -> R.string.logout_confirm_title
         Str.logout_confirm_yes -> R.string.logout_confirm_yes
@@ -499,146 +499,146 @@ val Str.id: Int
         Str.mcp_scope_user -> R.string.mcp_scope_user
         Str.mcp_sign_in -> R.string.mcp_sign_in
         Str.mcp_tool_says -> R.string.mcp_tool_says
-        Str.meta_mode_said -> R.string.meta_mode_said
-        Str.meta_model_said -> R.string.meta_model_said
-        Str.mode -> R.string.mode
-        Str.mode_accept -> R.string.mode_accept
-        Str.mode_accept_desc -> R.string.mode_accept_desc
-        Str.mode_auto -> R.string.mode_auto
-        Str.mode_auto_desc -> R.string.mode_auto_desc
-        Str.mode_bypass -> R.string.mode_bypass
-        Str.mode_bypass_desc -> R.string.mode_bypass_desc
-        Str.mode_bypass_next_turn -> R.string.mode_bypass_next_turn
-        Str.mode_bypass_unavailable -> R.string.mode_bypass_unavailable
-        Str.mode_change -> R.string.mode_change
-        Str.mode_default -> R.string.mode_default
-        Str.mode_default_desc -> R.string.mode_default_desc
-        Str.mode_label_accept -> R.string.mode_label_accept
-        Str.mode_label_auto -> R.string.mode_label_auto
-        Str.mode_label_bypass -> R.string.mode_label_bypass
-        Str.mode_label_default -> R.string.mode_label_default
-        Str.mode_label_dont_ask -> R.string.mode_label_dont_ask
-        Str.mode_label_plan -> R.string.mode_label_plan
-        Str.mode_plan -> R.string.mode_plan
-        Str.mode_plan_desc -> R.string.mode_plan_desc
-        Str.mode_title_accept -> R.string.mode_title_accept
-        Str.mode_title_auto -> R.string.mode_title_auto
-        Str.mode_title_bypass -> R.string.mode_title_bypass
-        Str.mode_title_default -> R.string.mode_title_default
-        Str.mode_title_plan -> R.string.mode_title_plan
-        Str.model -> R.string.model
-        Str.model_change -> R.string.model_change
-        Str.model_default -> R.string.model_default
-        Str.model_label_default -> R.string.model_label_default
-        Str.model_next_turn -> R.string.model_next_turn
-        Str.model_paid_body -> R.string.model_paid_body
-        Str.model_paid_ok -> R.string.model_paid_ok
-        Str.model_paid_q -> R.string.model_paid_q
+        Str.facts_level_spoken -> R.string.facts_level_spoken
+        Str.facts_llm_spoken -> R.string.facts_llm_spoken
+        Str.level -> R.string.level
+        Str.level_take -> R.string.level_take
+        Str.level_take_blurb -> R.string.level_take_blurb
+        Str.level_auto -> R.string.level_auto
+        Str.level_auto_blurb -> R.string.level_auto_blurb
+        Str.level_bypass -> R.string.level_bypass
+        Str.level_bypass_blurb -> R.string.level_bypass_blurb
+        Str.level_bypass_following_round -> R.string.level_bypass_following_round
+        Str.level_bypass_unusable -> R.string.level_bypass_unusable
+        Str.level_alter -> R.string.level_alter
+        Str.level_standard -> R.string.level_standard
+        Str.level_standard_blurb -> R.string.level_standard_blurb
+        Str.level_caption_take -> R.string.level_caption_take
+        Str.level_caption_auto -> R.string.level_caption_auto
+        Str.level_caption_bypass -> R.string.level_caption_bypass
+        Str.level_caption_standard -> R.string.level_caption_standard
+        Str.level_caption_dont_query -> R.string.level_caption_dont_query
+        Str.level_caption_plan -> R.string.level_caption_plan
+        Str.level_plan -> R.string.level_plan
+        Str.level_plan_blurb -> R.string.level_plan_blurb
+        Str.level_heading_take -> R.string.level_heading_take
+        Str.level_heading_auto -> R.string.level_heading_auto
+        Str.level_heading_bypass -> R.string.level_heading_bypass
+        Str.level_heading_standard -> R.string.level_heading_standard
+        Str.level_heading_plan -> R.string.level_heading_plan
+        Str.llm -> R.string.llm
+        Str.llm_alter -> R.string.llm_alter
+        Str.llm_standard -> R.string.llm_standard
+        Str.llm_caption_standard -> R.string.llm_caption_standard
+        Str.llm_following_round -> R.string.llm_following_round
+        Str.llm_billed_detail -> R.string.llm_billed_detail
+        Str.llm_billed_ok -> R.string.llm_billed_ok
+        Str.llm_billed_q -> R.string.llm_billed_q
         Str.model_switch_keep -> R.string.model_switch_keep
         Str.model_switch_ok -> R.string.model_switch_ok
         Str.model_switching -> R.string.model_switching
-        Str.more -> R.string.more
-        Str.notice_agent_asks -> R.string.notice_agent_asks
-        Str.notice_finished -> R.string.notice_finished
+        Str.extra -> R.string.extra
+        Str.alert_worker_queries -> R.string.alert_worker_queries
+        Str.alert_wrapped -> R.string.alert_wrapped
         Str.notice_job_died -> R.string.notice_job_died
-        Str.notice_limit -> R.string.notice_limit
-        Str.notice_limit_auto -> R.string.notice_limit_auto
-        Str.notice_mac_battery -> R.string.notice_mac_battery
-        Str.notice_model -> R.string.notice_model
-        Str.notice_no_credit -> R.string.notice_no_credit
-        Str.notice_no_credit_both -> R.string.notice_no_credit_both
-        Str.notice_no_plan -> R.string.notice_no_plan
-        Str.notice_on_hold -> R.string.notice_on_hold
-        Str.notice_on_hold_both -> R.string.notice_on_hold_both
-        Str.notice_provider_answering_title -> R.string.notice_provider_answering_title
-        Str.notice_provider_back -> R.string.notice_provider_back
-        Str.notice_provider_back_title -> R.string.notice_provider_back_title
-        Str.notice_provider_bad_key -> R.string.notice_provider_bad_key
-        Str.notice_provider_bad_key_title -> R.string.notice_provider_bad_key_title
-        Str.notice_provider_budget_title -> R.string.notice_provider_budget_title
-        Str.notice_provider_limited -> R.string.notice_provider_limited
-        Str.notice_provider_limited_title -> R.string.notice_provider_limited_title
-        Str.notice_provider_limited_unknown -> R.string.notice_provider_limited_unknown
-        Str.notice_provider_no_credit_none -> R.string.notice_provider_no_credit_none
-        Str.notice_provider_no_credit_title -> R.string.notice_provider_no_credit_title
-        Str.notice_signed_out -> R.string.notice_signed_out
-        Str.notice_signed_out_both -> R.string.notice_signed_out_both
-        Str.notice_waiting -> R.string.notice_waiting
-        Str.ns_all_models -> R.string.ns_all_models
-        Str.ns_change -> R.string.ns_change
-        Str.ns_context_said -> R.string.ns_context_said
-        Str.ns_earlier -> R.string.ns_earlier
+        Str.alert_cap -> R.string.alert_cap
+        Str.alert_cap_auto -> R.string.alert_cap_auto
+        Str.alert_computer_power -> R.string.alert_computer_power
+        Str.alert_llm -> R.string.alert_llm
+        Str.alert_no_funds -> R.string.alert_no_funds
+        Str.alert_no_funds_both -> R.string.alert_no_funds_both
+        Str.alert_no_plan -> R.string.alert_no_plan
+        Str.alert_on_freeze -> R.string.alert_on_freeze
+        Str.alert_on_freeze_both -> R.string.alert_on_freeze_both
+        Str.alert_backend_replying_heading -> R.string.alert_backend_replying_heading
+        Str.alert_backend_return -> R.string.alert_backend_return
+        Str.alert_backend_return_heading -> R.string.alert_backend_return_heading
+        Str.alert_backend_invalid_secret -> R.string.alert_backend_invalid_secret
+        Str.alert_backend_invalid_secret_heading -> R.string.alert_backend_invalid_secret_heading
+        Str.alert_backend_allotment_heading -> R.string.alert_backend_allotment_heading
+        Str.alert_backend_capped -> R.string.alert_backend_capped
+        Str.alert_backend_capped_heading -> R.string.alert_backend_capped_heading
+        Str.alert_backend_capped_unclear -> R.string.alert_backend_capped_unclear
+        Str.alert_backend_no_funds_none -> R.string.alert_backend_no_funds_none
+        Str.alert_backend_no_funds_heading -> R.string.alert_backend_no_funds_heading
+        Str.alert_logged_out -> R.string.alert_logged_out
+        Str.alert_logged_out_both -> R.string.alert_logged_out_both
+        Str.alert_pending -> R.string.alert_pending
+        Str.starter_all_llms -> R.string.starter_all_llms
+        Str.starter_alter -> R.string.starter_alter
+        Str.starter_window_spoken -> R.string.starter_window_spoken
+        Str.starter_older -> R.string.starter_older
         Str.ns_effort_said -> R.string.ns_effort_said
-        Str.ns_free -> R.string.ns_free
-        Str.ns_free_said -> R.string.ns_free_said
-        Str.ns_loading_models -> R.string.ns_loading_models
-        Str.ns_models_partial -> R.string.ns_models_partial
-        Str.ns_own_models -> R.string.ns_own_models
-        Str.ns_price_said -> R.string.ns_price_said
-        Str.ns_row_said -> R.string.ns_row_said
-        Str.ns_runs_said -> R.string.ns_runs_said
-        Str.ns_search_models -> R.string.ns_search_models
-        Str.ns_week_said -> R.string.ns_week_said
-        Str.open_preview -> R.string.open_preview
-        Str.open_preview_port -> R.string.open_preview_port
-        Str.open_terminal -> R.string.open_terminal
-        Str.other -> R.string.other
-        Str.other_hint -> R.string.other_hint
+        Str.starter_gratis -> R.string.starter_gratis
+        Str.starter_gratis_spoken -> R.string.starter_gratis_spoken
+        Str.starter_pulling_llms -> R.string.starter_pulling_llms
+        Str.starter_llms_partial -> R.string.starter_llms_partial
+        Str.starter_own_llms -> R.string.starter_own_llms
+        Str.starter_cost_spoken -> R.string.starter_cost_spoken
+        Str.starter_line_spoken -> R.string.starter_line_spoken
+        Str.starter_runs_spoken -> R.string.starter_runs_spoken
+        Str.starter_find_llms -> R.string.starter_find_llms
+        Str.starter_sevenday_spoken -> R.string.starter_sevenday_spoken
+        Str.view_peek -> R.string.view_peek
+        Str.view_peek_port -> R.string.view_peek_port
+        Str.view_tty -> R.string.view_tty
+        Str.misc -> R.string.misc
+        Str.misc_cue -> R.string.misc_cue
         Str.paste_unusable -> R.string.paste_unusable
-        Str.percent -> R.string.percent
-        Str.pick_many -> R.string.pick_many
-        Str.pick_one -> R.string.pick_one
-        Str.plan -> R.string.plan
-        Str.plan_approved -> R.string.plan_approved
-        Str.plan_keep_message -> R.string.plan_keep_message
+        Str.pct_value -> R.string.pct_value
+        Str.choose_several -> R.string.choose_several
+        Str.choose_single -> R.string.choose_single
+        Str.blueprint -> R.string.blueprint
+        Str.plan_granted -> R.string.plan_granted
+        Str.plan_retain_message -> R.string.plan_retain_message
         Str.problem_app_outdated -> R.string.problem_app_outdated
-        Str.problem_cleartext -> R.string.problem_cleartext
-        Str.problem_code_expired -> R.string.problem_code_expired
-        Str.problem_code_expired_linux -> R.string.problem_code_expired_linux
+        Str.issue_cleartext -> R.string.issue_cleartext
+        Str.issue_passcode_lapsed -> R.string.issue_passcode_lapsed
+        Str.issue_passcode_lapsed_linux -> R.string.issue_passcode_lapsed_linux
         Str.problem_no_name -> R.string.problem_no_name
-        Str.problem_no_network -> R.string.problem_no_network
-        Str.problem_not_running -> R.string.problem_not_running
-        Str.problem_not_running_linux -> R.string.problem_not_running_linux
-        Str.problem_route_local -> R.string.problem_route_local
-        Str.problem_route_wrong_mac -> R.string.problem_route_wrong_mac
-        Str.problem_server -> R.string.problem_server
+        Str.issue_no_signal -> R.string.issue_no_signal
+        Str.issue_not_live -> R.string.issue_not_live
+        Str.issue_not_live_linux -> R.string.issue_not_live_linux
+        Str.issue_lane_nearby -> R.string.issue_lane_nearby
+        Str.issue_lane_wrong_computer -> R.string.issue_lane_wrong_computer
+        Str.issue_server -> R.string.issue_server
         Str.problem_server_outdated -> R.string.problem_server_outdated
-        Str.problem_tls -> R.string.problem_tls
-        Str.problem_tls_linux -> R.string.problem_tls_linux
-        Str.problem_unpaired -> R.string.problem_unpaired
-        Str.problem_unpaired_linux -> R.string.problem_unpaired_linux
-        Str.problem_unreachable -> R.string.problem_unreachable
-        Str.prompt_hint -> R.string.prompt_hint
+        Str.issue_tls -> R.string.issue_tls
+        Str.issue_tls_linux -> R.string.issue_tls_linux
+        Str.issue_unenrolled -> R.string.issue_unenrolled
+        Str.issue_unenrolled_linux -> R.string.issue_unenrolled_linux
+        Str.issue_silent -> R.string.issue_silent
+        Str.request_cue -> R.string.request_cue
         Str.prompt_hint_ended -> R.string.prompt_hint_ended
-        Str.provider_card_budget -> R.string.provider_card_budget
-        Str.provider_card_down -> R.string.provider_card_down
-        Str.provider_card_limited -> R.string.provider_card_limited
-        Str.provider_card_no_credit -> R.string.provider_card_no_credit
-        Str.provider_card_other -> R.string.provider_card_other
-        Str.provider_is_bad_key -> R.string.provider_is_bad_key
-        Str.provider_limited_back -> R.string.provider_limited_back
-        Str.provider_state_bad_key -> R.string.provider_state_bad_key
-        Str.provider_state_budget -> R.string.provider_state_budget
-        Str.provider_state_down -> R.string.provider_state_down
-        Str.provider_state_limited -> R.string.provider_state_limited
-        Str.provider_state_no_credit -> R.string.provider_state_no_credit
-        Str.provider_state_other -> R.string.provider_state_other
-        Str.question -> R.string.question
-        Str.queued -> R.string.queued
-        Str.queued_dropped -> R.string.queued_dropped
-        Str.queued_hint_reply -> R.string.queued_hint_reply
-        Str.queued_hint_step -> R.string.queued_hint_step
-        Str.queued_label -> R.string.queued_label
-        Str.queued_returned -> R.string.queued_returned
-        Str.ran_for -> R.string.ran_for
-        Str.result_cost -> R.string.result_cost
-        Str.result_done -> R.string.result_done
-        Str.result_failed -> R.string.result_failed
-        Str.result_said -> R.string.result_said
-        Str.result_took -> R.string.result_took
-        Str.resume_failed -> R.string.resume_failed
-        Str.route_local -> R.string.route_local
-        Str.route_remote -> R.string.route_remote
+        Str.backend_panel_allotment -> R.string.backend_panel_allotment
+        Str.backend_panel_unresponsive -> R.string.backend_panel_unresponsive
+        Str.backend_panel_capped -> R.string.backend_panel_capped
+        Str.backend_panel_no_funds -> R.string.backend_panel_no_funds
+        Str.backend_panel_misc -> R.string.backend_panel_misc
+        Str.backend_is_invalid_secret -> R.string.backend_is_invalid_secret
+        Str.backend_capped_return -> R.string.backend_capped_return
+        Str.backend_condition_invalid_secret -> R.string.backend_condition_invalid_secret
+        Str.backend_condition_allotment -> R.string.backend_condition_allotment
+        Str.backend_condition_unresponsive -> R.string.backend_condition_unresponsive
+        Str.backend_condition_capped -> R.string.backend_condition_capped
+        Str.backend_condition_no_funds -> R.string.backend_condition_no_funds
+        Str.backend_condition_misc -> R.string.backend_condition_misc
+        Str.inquiry -> R.string.inquiry
+        Str.upcoming -> R.string.upcoming
+        Str.upcoming_lost -> R.string.upcoming_lost
+        Str.upcoming_cue_respond -> R.string.upcoming_cue_respond
+        Str.upcoming_cue_stage -> R.string.upcoming_cue_stage
+        Str.upcoming_caption -> R.string.upcoming_caption
+        Str.upcoming_returned -> R.string.upcoming_returned
+        Str.took_span -> R.string.took_span
+        Str.outcome_spend -> R.string.outcome_spend
+        Str.outcome_complete -> R.string.outcome_complete
+        Str.outcome_broke -> R.string.outcome_broke
+        Str.outcome_spoken -> R.string.outcome_spoken
+        Str.outcome_took -> R.string.outcome_took
+        Str.pickup_broke -> R.string.pickup_broke
+        Str.lane_nearby -> R.string.lane_nearby
+        Str.lane_distant -> R.string.lane_distant
         Str.rules_clipped -> R.string.rules_clipped
         Str.rules_close -> R.string.rules_close
         Str.rules_default_mode -> R.string.rules_default_mode
@@ -667,22 +667,22 @@ val Str.id: Int
         Str.rules_state_missing -> R.string.rules_state_missing
         Str.rules_state_too_big -> R.string.rules_state_too_big
         Str.rules_state_unreadable -> R.string.rules_state_unreadable
-        Str.running_for -> R.string.running_for
-        Str.save -> R.string.save
-        Str.send -> R.string.send
-        Str.send_answer -> R.string.send_answer
-        Str.send_answers -> R.string.send_answers
-        Str.sending -> R.string.sending
-        Str.session_allowed -> R.string.session_allowed
+        Str.live_for -> R.string.live_for
+        Str.store -> R.string.store
+        Str.deliver -> R.string.deliver
+        Str.deliver_verdict -> R.string.deliver_verdict
+        Str.deliver_replies -> R.string.deliver_replies
+        Str.delivering -> R.string.delivering
+        Str.chat_permitted -> R.string.chat_permitted
         Str.session_delete_body -> R.string.session_delete_body
         Str.session_delete_body_codex -> R.string.session_delete_body_codex
         Str.session_delete_body_plain -> R.string.session_delete_body_plain
         Str.session_delete_body_running -> R.string.session_delete_body_running
         Str.session_delete_body_terminal -> R.string.session_delete_body_terminal
         Str.session_delete_body_leave_open -> R.string.session_delete_body_leave_open
-        Str.why_signed_out -> R.string.why_signed_out
-        Str.why_no_plan -> R.string.why_no_plan
-        Str.notif_codex_signed_out -> R.string.notif_codex_signed_out
+        Str.reason_logged_out -> R.string.reason_logged_out
+        Str.reason_no_plan -> R.string.reason_no_plan
+        Str.shade_codex_logged_out -> R.string.shade_codex_logged_out
         Str.ns_claude_missing -> R.string.ns_claude_missing
         Str.ns_codex_missing -> R.string.ns_codex_missing
         Str.ns_codex_not_ready -> R.string.ns_codex_not_ready
@@ -764,22 +764,22 @@ val Str.id: Int
         Str.session_sheet_workflow_said -> R.string.session_sheet_workflow_said
         Str.session_sheet_worktree -> R.string.session_sheet_worktree
         Str.session_stop -> R.string.session_stop
-        Str.session_tool_fetch -> R.string.session_tool_fetch
-        Str.session_tool_read -> R.string.session_tool_read
-        Str.session_tool_search -> R.string.session_tool_search
-        Str.seven_days -> R.string.seven_days
+        Str.chat_action_fetch -> R.string.chat_action_fetch
+        Str.chat_action_look -> R.string.chat_action_look
+        Str.chat_action_find -> R.string.chat_action_find
+        Str.week_span -> R.string.week_span
         Str.several_body -> R.string.several_body
         Str.several_more -> R.string.several_more
         Str.several_seam -> R.string.several_seam
-        Str.shell_desc -> R.string.shell_desc
-        Str.show_all -> R.string.show_all
-        Str.size_b -> R.string.size_b
-        Str.size_gb -> R.string.size_gb
-        Str.size_kb -> R.string.size_kb
-        Str.size_mb -> R.string.size_mb
-        Str.skill_desc -> R.string.skill_desc
-        Str.skill_desc_args -> R.string.skill_desc_args
-        Str.skip -> R.string.skip
+        Str.shell_blurb -> R.string.shell_blurb
+        Str.display_all -> R.string.display_all
+        Str.bulk_b -> R.string.bulk_b
+        Str.bulk_gb -> R.string.bulk_gb
+        Str.bulk_kb -> R.string.bulk_kb
+        Str.bulk_mb -> R.string.bulk_mb
+        Str.ability_blurb -> R.string.ability_blurb
+        Str.ability_blurb_args -> R.string.ability_blurb_args
+        Str.pass -> R.string.pass
         Str.sm_empty -> R.string.sm_empty
         Str.sm_err -> R.string.sm_err
         Str.sm_from -> R.string.sm_from
@@ -863,99 +863,99 @@ val Str.id: Int
         Str.st_top_bar_up -> R.string.st_top_bar_up
         Str.st_top_bar_week_pace -> R.string.st_top_bar_week_pace
         Str.st_top_bar_week_pace_desc -> R.string.st_top_bar_week_pace_desc
-        Str.state_ended -> R.string.state_ended
-        Str.state_error -> R.string.state_error
-        Str.state_idle -> R.string.state_idle
-        Str.state_key_refused -> R.string.state_key_refused
-        Str.state_needs_you -> R.string.state_needs_you
-        Str.state_no_credit -> R.string.state_no_credit
-        Str.state_no_plan -> R.string.state_no_plan
-        Str.state_not_answering -> R.string.state_not_answering
-        Str.state_on_hold -> R.string.state_on_hold
-        Str.state_out_of_credits -> R.string.state_out_of_credits
-        Str.state_paused -> R.string.state_paused
-        Str.state_rate_limited -> R.string.state_rate_limited
-        Str.state_signed_out -> R.string.state_signed_out
-        Str.state_starting -> R.string.state_starting
-        Str.state_unavailable -> R.string.state_unavailable
-        Str.state_working -> R.string.state_working
-        Str.stats_day_tokens -> R.string.stats_day_tokens
+        Str.condition_concluded -> R.string.condition_concluded
+        Str.condition_fault -> R.string.condition_fault
+        Str.condition_resting -> R.string.condition_resting
+        Str.condition_secret_declined -> R.string.condition_secret_declined
+        Str.condition_wants_you -> R.string.condition_wants_you
+        Str.condition_no_funds -> R.string.condition_no_funds
+        Str.condition_no_plan -> R.string.condition_no_plan
+        Str.condition_not_replying -> R.string.condition_not_replying
+        Str.condition_on_freeze -> R.string.condition_on_freeze
+        Str.condition_out_of_funds -> R.string.condition_out_of_funds
+        Str.condition_suspended -> R.string.condition_suspended
+        Str.condition_pace_capped -> R.string.condition_pace_capped
+        Str.condition_logged_out -> R.string.condition_logged_out
+        Str.condition_booting -> R.string.condition_booting
+        Str.condition_unusable -> R.string.condition_unusable
+        Str.condition_active -> R.string.condition_active
+        Str.tally_day_tokens -> R.string.tally_day_tokens
         Str.status_agent_done -> R.string.status_agent_done
         Str.status_agent_running -> R.string.status_agent_running
         Str.status_agent_said -> R.string.status_agent_said
         Str.status_agent_said_doing -> R.string.status_agent_said_doing
-        Str.status_creating -> R.string.status_creating
-        Str.status_desc_plain -> R.string.status_desc_plain
-        Str.status_desc_todos -> R.string.status_desc_todos
+        Str.progress_making -> R.string.progress_making
+        Str.progress_blurb_bare -> R.string.progress_blurb_bare
+        Str.progress_blurb_tasks -> R.string.progress_blurb_tasks
         Str.status_desc_workflow -> R.string.status_desc_workflow
         Str.status_desc_workflow_only -> R.string.status_desc_workflow_only
         Str.status_detail_at_once -> R.string.status_detail_at_once
         Str.status_detail_step -> R.string.status_detail_step
         Str.status_detail_tokens -> R.string.status_detail_tokens
         Str.status_detail_turn -> R.string.status_detail_turn
-        Str.status_editing -> R.string.status_editing
-        Str.status_expand -> R.string.status_expand
+        Str.progress_amending -> R.string.progress_amending
+        Str.progress_grow -> R.string.progress_grow
         Str.status_expand_agents -> R.string.status_expand_agents
         Str.status_expand_details -> R.string.status_expand_details
         Str.status_expand_main -> R.string.status_expand_main
-        Str.status_failed -> R.string.status_failed
-        Str.status_fetching -> R.string.status_fetching
-        Str.status_fold -> R.string.status_fold
+        Str.progress_broke -> R.string.progress_broke
+        Str.progress_loading -> R.string.progress_loading
+        Str.progress_tuck -> R.string.progress_tuck
         Str.status_fold_agents -> R.string.status_fold_agents
         Str.status_fold_details -> R.string.status_fold_details
         Str.status_fold_main -> R.string.status_fold_main
-        Str.status_folded -> R.string.status_folded
+        Str.progress_tucked -> R.string.progress_tucked
         Str.status_main -> R.string.status_main
         Str.status_main_waiting -> R.string.status_main_waiting
-        Str.status_open -> R.string.status_open
-        Str.status_planning -> R.string.status_planning
-        Str.status_reading -> R.string.status_reading
-        Str.status_reading_many -> R.string.status_reading_many
-        Str.status_retrying -> R.string.status_retrying
+        Str.progress_view -> R.string.progress_view
+        Str.progress_drafting -> R.string.progress_drafting
+        Str.progress_looking -> R.string.progress_looking
+        Str.progress_looking_several -> R.string.progress_looking_several
+        Str.progress_reattempting -> R.string.progress_reattempting
         Str.status_run_said -> R.string.status_run_said
-        Str.status_running -> R.string.status_running
-        Str.status_searching -> R.string.status_searching
-        Str.status_searching_web -> R.string.status_searching_web
-        Str.status_sending -> R.string.status_sending
-        Str.status_starting -> R.string.status_starting
-        Str.status_stop -> R.string.status_stop
-        Str.status_stop_desc -> R.string.status_stop_desc
-        Str.status_stopping -> R.string.status_stopping
-        Str.status_thinking -> R.string.status_thinking
+        Str.progress_live -> R.string.progress_live
+        Str.progress_finding -> R.string.progress_finding
+        Str.progress_finding_web -> R.string.progress_finding_web
+        Str.progress_delivering -> R.string.progress_delivering
+        Str.progress_booting -> R.string.progress_booting
+        Str.progress_halt -> R.string.progress_halt
+        Str.progress_halt_blurb -> R.string.progress_halt_blurb
+        Str.progress_halting -> R.string.progress_halting
+        Str.progress_musing -> R.string.progress_musing
         Str.status_todo_heading_said -> R.string.status_todo_heading_said
         Str.status_todo_label -> R.string.status_todo_label
         Str.status_tokens_figure -> R.string.status_tokens_figure
         Str.status_tokens_said_millions -> R.string.status_tokens_said_millions
         Str.status_tokens_said_thousands -> R.string.status_tokens_said_thousands
         Str.status_tokens_short -> R.string.status_tokens_short
-        Str.status_tool -> R.string.status_tool
-        Str.status_wait_answer -> R.string.status_wait_answer
-        Str.status_wait_approve -> R.string.status_wait_approve
-        Str.status_wait_plan -> R.string.status_wait_plan
-        Str.status_wait_you -> R.string.status_wait_you
+        Str.progress_action -> R.string.progress_action
+        Str.progress_stay_verdict -> R.string.progress_stay_verdict
+        Str.progress_stay_grant -> R.string.progress_stay_grant
+        Str.progress_stay_plan -> R.string.progress_stay_plan
+        Str.progress_stay_you -> R.string.progress_stay_you
         Str.status_wait_reply -> R.string.status_wait_reply
         Str.status_wait_reply_said -> R.string.status_wait_reply_said
         Str.status_expand_question -> R.string.status_expand_question
         Str.status_fold_question -> R.string.status_fold_question
         Str.status_workflow -> R.string.status_workflow
-        Str.status_working -> R.string.status_working
-        Str.status_writing -> R.string.status_writing
+        Str.progress_active -> R.string.progress_active
+        Str.progress_composing -> R.string.progress_composing
         Str.su_failed -> R.string.su_failed
         Str.su_failed_again -> R.string.su_failed_again
         Str.su_failed_final -> R.string.su_failed_final
         Str.su_failed_why -> R.string.su_failed_why
-        Str.think_ai_mistakes -> R.string.think_ai_mistakes
-        Str.think_keep -> R.string.think_keep
-        Str.think_kicker_auto -> R.string.think_kicker_auto
-        Str.think_kicker_bypass -> R.string.think_kicker_bypass
-        Str.think_story -> R.string.think_story
-        Str.think_story_desc -> R.string.think_story_desc
-        Str.think_use_auto -> R.string.think_use_auto
-        Str.think_use_bypass -> R.string.think_use_bypass
-        Str.thinking -> R.string.thinking
-        Str.thought_chars -> R.string.thought_chars
-        Str.thought_for -> R.string.thought_for
-        Str.tool_stopped -> R.string.tool_stopped
+        Str.caution_ai_mistakes -> R.string.caution_ai_mistakes
+        Str.caution_retain -> R.string.caution_retain
+        Str.caution_kicker_auto -> R.string.caution_kicker_auto
+        Str.caution_kicker_bypass -> R.string.caution_kicker_bypass
+        Str.caution_story -> R.string.caution_story
+        Str.caution_story_blurb -> R.string.caution_story_blurb
+        Str.caution_employ_auto -> R.string.caution_employ_auto
+        Str.caution_employ_bypass -> R.string.caution_employ_bypass
+        Str.musing -> R.string.musing
+        Str.mused_chars -> R.string.mused_chars
+        Str.mused_for -> R.string.mused_for
+        Str.action_halted -> R.string.action_halted
         Str.top_bar_agents_open -> R.string.top_bar_agents_open
         Str.top_bar_cost_about_said -> R.string.top_bar_cost_about_said
         Str.top_bar_cost_said -> R.string.top_bar_cost_said
@@ -967,42 +967,42 @@ val Str.id: Int
         Str.turn_stopped_by_claude -> R.string.turn_stopped_by_claude
         Str.turn_stopped_by_session -> R.string.turn_stopped_by_session
         Str.turn_stopped_by_you -> R.string.turn_stopped_by_you
-        Str.unpaired_body -> R.string.unpaired_body
-        Str.unpaired_body_linux -> R.string.unpaired_body_linux
-        Str.untitled_session -> R.string.untitled_session
-        Str.update_body -> R.string.update_body
-        Str.update_title -> R.string.update_title
+        Str.unenrolled_detail -> R.string.unenrolled_detail
+        Str.unenrolled_detail_linux -> R.string.unenrolled_detail_linux
+        Str.unnamed_chat -> R.string.unnamed_chat
+        Str.upgrade_detail -> R.string.upgrade_detail
+        Str.upgrade_heading -> R.string.upgrade_heading
         Str.waiting_editing_hint -> R.string.waiting_editing_hint
         Str.waiting_editing_label -> R.string.waiting_editing_label
-        Str.usage_five_short -> R.string.usage_five_short
-        Str.usage_name_five -> R.string.usage_name_five
-        Str.usage_name_model -> R.string.usage_name_model
-        Str.usage_name_seven -> R.string.usage_name_seven
-        Str.usage_reset_day_at -> R.string.usage_reset_day_at
-        Str.usage_said_full -> R.string.usage_said_full
-        Str.usage_said_full_at -> R.string.usage_said_full_at
-        Str.usage_said_full_plain -> R.string.usage_said_full_plain
-        Str.usage_said_plain -> R.string.usage_said_plain
+        Str.allowance_fivehr_brief -> R.string.allowance_fivehr_brief
+        Str.allowance_naming_fivehr -> R.string.allowance_naming_fivehr
+        Str.allowance_naming_llm -> R.string.allowance_naming_llm
+        Str.allowance_naming_sevenday -> R.string.allowance_naming_sevenday
+        Str.allowance_reset_day_at -> R.string.allowance_reset_day_at
+        Str.allowance_spoken_maxed -> R.string.allowance_spoken_maxed
+        Str.allowance_spoken_maxed_at -> R.string.allowance_spoken_maxed_at
+        Str.allowance_spoken_maxed_bare -> R.string.allowance_spoken_maxed_bare
+        Str.allowance_spoken_bare -> R.string.allowance_spoken_bare
         Str.usage_said_reset -> R.string.usage_said_reset
         Str.usage_said_reset_at -> R.string.usage_said_reset_at
         Str.usage_seven_short -> R.string.usage_seven_short
-        Str.waiting_edit -> R.string.waiting_edit
-        Str.waiting_files_gone -> R.string.waiting_files_gone
-        Str.waiting_gone_hint -> R.string.waiting_gone_hint
-        Str.waiting_gone_label -> R.string.waiting_gone_label
-        Str.waiting_mac_hint -> R.string.waiting_mac_hint
-        Str.waiting_mac_label -> R.string.waiting_mac_label
-        Str.waiting_no_folder -> R.string.waiting_no_folder
-        Str.waiting_remove -> R.string.waiting_remove
-        Str.waiting_save -> R.string.waiting_save
-        Str.waiting_start_new -> R.string.waiting_start_new
+        Str.pending_amend -> R.string.pending_amend
+        Str.pending_documents_vanished -> R.string.pending_documents_vanished
+        Str.pending_vanished_cue -> R.string.pending_vanished_cue
+        Str.pending_vanished_caption -> R.string.pending_vanished_caption
+        Str.pending_computer_cue -> R.string.pending_computer_cue
+        Str.pending_computer_caption -> R.string.pending_computer_caption
+        Str.pending_no_folder -> R.string.pending_no_folder
+        Str.pending_drop -> R.string.pending_drop
+        Str.pending_store -> R.string.pending_store
+        Str.pending_begin_fresh -> R.string.pending_begin_fresh
         Str.waiting_too_late -> R.string.waiting_too_late
         Str.why_hypernova -> R.string.why_hypernova
-        Str.why_it_matters -> R.string.why_it_matters
+        Str.reason_it_counts -> R.string.reason_it_counts
         Str.why_label -> R.string.why_label
         Str.why_seam -> R.string.why_seam
-        Str.workflow_label -> R.string.workflow_label
-        Str.workflow_running_of -> R.string.workflow_running_of
+        Str.pipeline_caption -> R.string.pipeline_caption
+        Str.pipeline_live_of -> R.string.pipeline_live_of
         Str.as_k_effort -> R.string.as_k_effort
         Str.as_k_effort_body -> R.string.as_k_effort_body
         Str.as_k_mode -> R.string.as_k_mode
@@ -1132,7 +1132,7 @@ val Str.id: Int
         Str.sf_err -> R.string.sf_err
         Str.sf_state_malformed -> R.string.sf_state_malformed
         Str.sf_state_unreadable -> R.string.sf_state_unreadable
-        Str.you -> R.string.you
+        Str.user_self -> R.string.user_self
         Str.console_tag_ask -> R.string.console_tag_ask
         Str.console_tag_run -> R.string.console_tag_run
         Str.console_tag_idle -> R.string.console_tag_idle
@@ -1193,29 +1193,29 @@ val Plural.id: Int
         Plural.ccs_problem_count -> R.plurals.ccs_problem_count
         Plural.ccs_more -> R.plurals.ccs_more
         Plural.chart_left_out -> R.plurals.chart_left_out
-        Plural.stats_said_hours -> R.plurals.stats_said_hours
-        Plural.stats_said_minutes -> R.plurals.stats_said_minutes
+        Plural.tally_spoken_hours -> R.plurals.tally_spoken_hours
+        Plural.tally_spoken_minutes -> R.plurals.tally_spoken_minutes
         Plural.raw_keys -> R.plurals.raw_keys
         Plural.raw_items -> R.plurals.raw_items
-        Plural.agent_tool_calls -> R.plurals.agent_tool_calls
-        Plural.agents_count -> R.plurals.agents_count
+        Plural.worker_action_calls -> R.plurals.worker_action_calls
+        Plural.workers_count -> R.plurals.workers_count
         Plural.as_hidden -> R.plurals.as_hidden
         Plural.as_mcp_not_read -> R.plurals.as_mcp_not_read
-        Plural.ask_show_all -> R.plurals.ask_show_all
+        Plural.query_display_all -> R.plurals.query_display_all
         Plural.asks_waiting -> R.plurals.asks_waiting
         Plural.blocked_chip -> R.plurals.blocked_chip
         Plural.blocked_mark_said -> R.plurals.blocked_mark_said
-        Plural.changes_files -> R.plurals.changes_files
+        Plural.edits_documents -> R.plurals.edits_documents
         Plural.chat_quiet_days -> R.plurals.chat_quiet_days
         Plural.chat_quiet_hours -> R.plurals.chat_quiet_hours
-        Plural.chat_rewind_replies -> R.plurals.chat_rewind_replies
-        Plural.chat_rewind_yours -> R.plurals.chat_rewind_yours
+        Plural.thread_backtrack_responses -> R.plurals.thread_backtrack_responses
+        Plural.thread_backtrack_yours -> R.plurals.thread_backtrack_yours
         Plural.conv_replies_after -> R.plurals.conv_replies_after
-        Plural.lines -> R.plurals.lines
-        Plural.more_lines -> R.plurals.more_lines
-        Plural.notice_provider_no_credit -> R.plurals.notice_provider_no_credit
-        Plural.ns_models_count -> R.plurals.ns_models_count
-        Plural.phase_done -> R.plurals.phase_done
+        Plural.notes -> R.plurals.notes
+        Plural.extra_notes -> R.plurals.extra_notes
+        Plural.alert_backend_no_funds -> R.plurals.alert_backend_no_funds
+        Plural.starter_llms_count -> R.plurals.starter_llms_count
+        Plural.stage_complete -> R.plurals.stage_complete
         Plural.run_calls_done -> R.plurals.run_calls_done
         Plural.run_calls_now -> R.plurals.run_calls_now
         Plural.servers_elsewhere -> R.plurals.servers_elsewhere
@@ -1227,7 +1227,7 @@ val Plural.id: Int
         Plural.several_allow -> R.plurals.several_allow
         Plural.several_q -> R.plurals.several_q
         Plural.sm_for_all -> R.plurals.sm_for_all
-        Plural.status_agents -> R.plurals.status_agents
+        Plural.progress_workers -> R.plurals.progress_workers
         Plural.status_detail_commands -> R.plurals.status_detail_commands
         Plural.status_main_agents -> R.plurals.status_main_agents
         Plural.status_main_agents_said -> R.plurals.status_main_agents_said
@@ -1238,5 +1238,5 @@ val Plural.id: Int
         Plural.top_bar_shells -> R.plurals.top_bar_shells
         Plural.top_bar_week_pace_over_said -> R.plurals.top_bar_week_pace_over_said
         Plural.top_bar_week_pace_under_said -> R.plurals.top_bar_week_pace_under_said
-        Plural.turns -> R.plurals.turns
+        Plural.rounds -> R.plurals.rounds
     }

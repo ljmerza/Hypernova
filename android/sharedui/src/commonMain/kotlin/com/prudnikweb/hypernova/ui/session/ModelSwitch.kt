@@ -53,12 +53,12 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 @Composable
 internal fun LlmLine(model: String, onClick: () -> Unit) {
     val chip = LlmNames.short(model)
-    val said = stringResource(Str.meta_model_said, chip)
+    val said = stringResource(Str.facts_llm_spoken, chip)
     ListRow(
-        title = consoleCase(stringResource(Str.model)),
+        title = consoleCase(stringResource(Str.llm)),
         modifier = Modifier.semantics { contentDescription = said },
         onClick = onClick,
-        onClickLabel = stringResource(Str.model_change),
+        onClickLabel = stringResource(Str.llm_alter),
         trailing = { LlmChip(chip) },
     )
 }
@@ -200,7 +200,7 @@ private object SwitchLedger {
         val failure = answer.exceptionOrNull()
         when {
             failure == null -> {
-                if (answer.getOrNull()?.fromNextRound == true) toast(words.getString(Str.model_next_turn, aim.name))
+                if (answer.getOrNull()?.fromNextRound == true) toast(words.getString(Str.llm_following_round, aim.name))
                 val open = pickerOpen(id)
                 change(id) { it.copy(going = null, closeAsked = open, sent = false) }
             }
@@ -254,11 +254,11 @@ internal fun ModelPickerHost(hub: Station, s: Chat, open: Boolean, onDismiss: ()
         val providerName = hub.backends.firstOrNull { it.ref == s.backendRef }?.name ?: s.backendRef ?: ""
         PopupDialog(
             onDismiss = { SwitchLedger.cancelPay(s.ref) },
-            title = stringResource(Str.model_paid_q),
-            primary = SheetButton(stringResource(Str.model_paid_ok), { SwitchLedger.agreeToPay(s.ref) }, CapsuleKind.Main),
+            title = stringResource(Str.llm_billed_q),
+            primary = SheetButton(stringResource(Str.llm_billed_ok), { SwitchLedger.agreeToPay(s.ref) }, CapsuleKind.Main),
             eyebrow = aim.name,
-            line = stringResource(Str.model_paid_body, providerName),
-            secondary = SheetButton(stringResource(Str.cancel), { SwitchLedger.cancelPay(s.ref) }),
+            line = stringResource(Str.llm_billed_detail, providerName),
+            secondary = SheetButton(stringResource(Str.abort), { SwitchLedger.cancelPay(s.ref) }),
             tint = Hue.caution,
         )
     }

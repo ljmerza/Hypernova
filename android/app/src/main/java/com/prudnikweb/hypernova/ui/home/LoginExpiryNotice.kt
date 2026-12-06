@@ -67,7 +67,7 @@ internal fun LoginExpiryNotice(hub: Station, now: Long, onSignIn: () -> Unit, mo
         glyph = Mark.Figure,
         title = loginExpiryTitle(context, hub.computer.name, LoginExpiry.ends(at, now)),
         line = context.getString(R.string.login_expiry_body),
-        action = CalloutAction(context.getString(R.string.account_sign_in_again), onSignIn),
+        action = CalloutAction(context.getString(R.string.identity_log_in_again), onSignIn),
         modifier = modifier,
     )
 }

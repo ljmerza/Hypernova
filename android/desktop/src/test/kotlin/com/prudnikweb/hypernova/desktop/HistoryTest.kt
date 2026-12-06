@@ -89,7 +89,7 @@ class HistoryTest {
     }
 
     private fun ComposeUiTest.toHistory() {
-        onNodeWithText(Ui.history.text()).performClick()
+        onNodeWithText(Ui.past.text()).performClick()
         waitForIdle()
     }
 
@@ -112,8 +112,8 @@ class HistoryTest {
         row(notes).assertIsDisplayed()
         row(live).assertDoesNotExist()
         row(cut).assertDoesNotExist()
-        onNode(hasText(Ui.history_trail.format(3))).assertIsDisplayed()
-        onNode(hasText(Ui.history_today.text().uppercase())).assertIsDisplayed()
+        onNode(hasText(Ui.past_trail.format(3))).assertIsDisplayed()
+        onNode(hasText(Ui.past_today.text().uppercase())).assertIsDisplayed()
         val top = { t: String -> row(t).getBoundsInRoot().top }
         assertTrue("most recent first", top(fixed) < top(copy) && top(copy) < top(notes))
         render("40-history-none-chosen")
@@ -128,10 +128,10 @@ class HistoryTest {
         inPane(fixed).assertIsDisplayed()
         inPane("/home/dev/hypernova").assertIsDisplayed()
         inPane(Ui.session_sheet_ran_for.text()).assertIsDisplayed()
-        inPane(Ui.state_ended.text().uppercase()).assertIsDisplayed()
+        inPane(Ui.condition_concluded.text().uppercase()).assertIsDisplayed()
         inPane(Ui.desk_pane_in_history.text()).assertIsDisplayed()
         inPane(Ui.desk_pane_phone_only.text()).assertDoesNotExist()
-        onNodeWithText(Ui.allow.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertDoesNotExist()
         render("41-history-chosen")
         // Starts nothing: the owner's rule is that only writing in it resumes it.
         assertEquals(0, d.count("POST", "/api/chats/e1/pick-up"))
@@ -159,7 +159,7 @@ class HistoryTest {
         d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = live)))
         up()
         toHistory()
-        onNode(hasText(Ui.history_empty.text())).assertIsDisplayed()
+        onNode(hasText(Ui.past_blank.text())).assertIsDisplayed()
         onNode(hasSetTextAction() and !hasTestTag(BOX_TAG)).assertDoesNotExist()
         onNode(hasTestTag(PANE_TAG)).assertDoesNotExist()
     }
@@ -171,14 +171,14 @@ class HistoryTest {
         inPane(live).assertDoesNotExist()
         inPane(Ui.desk_pane_none.text()).assertIsDisplayed()
         choose(copy)
-        onNodeWithText(Ui.sessions.text()).performClick()
+        onNodeWithText(Ui.chats.text()).performClick()
         waitForIdle()
         inPane(live).assertIsDisplayed()
         toHistory()
         inPane(copy).assertIsDisplayed()
         onNodeWithText(Ui.desk_settings.text()).performClick()
         waitForIdle()
-        onNodeWithText(Ui.back.text()).performClick()
+        onNodeWithText(Ui.go_previous.text()).performClick()
         waitForIdle()
         inPane(copy).assertIsDisplayed()
     }
@@ -191,8 +191,8 @@ class HistoryTest {
         row(fixed).assertDoesNotExist()
         onNode(hasSetTextAction() and !hasTestTag(BOX_TAG)).performClickToEmpty()
         type("zzzq")
-        until("the server's answer") { runCatching { onNode(hasText(Ui.history_no_match.format("zzzq"))).assertExists() }.isSuccess }
-        onNode(hasText(Ui.history_no_match.format("zzzq"))).assertIsDisplayed()
+        until("the server's answer") { runCatching { onNode(hasText(Ui.past_no_match.format("zzzq"))).assertExists() }.isSuccess }
+        onNode(hasText(Ui.past_no_match.format("zzzq"))).assertIsDisplayed()
     }
 
     @Test fun fromThreeLettersTheServerLooksInsideAndWhatItFoundShows() = runDesktopComposeUiTest(1200, 800) {
@@ -279,7 +279,7 @@ class HistoryTest {
         inPane(Ui.desk_pane_in_history.text()).performScrollTo().assertIsDisplayed()
         row(fixed).assertDoesNotExist()
         render("43-history-narrow")
-        inPane(Ui.back.text()).performClick()
+        inPane(Ui.go_previous.text()).performClick()
         waitForIdle()
         row(fixed).assertIsDisplayed()
         render("44-history-narrow-list")

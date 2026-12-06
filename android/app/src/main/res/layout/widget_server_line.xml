@@ -30,6 +30,6 @@
         android:id="@+id/s_state"
         style="@style/widget_label_quiet"
         android:layout_marginStart="8dp"
-        android:text="@string/widget_offline"
+        android:text="@string/tile_disconnected"
         android:visibility="gone" />
 </LinearLayout>

@@ -87,18 +87,18 @@ class MessageMenuTest {
     @Test fun theOtherButtonOpensItWithCopyQuoteAndNoSelect() = runDesktopComposeUiTest(1200, 900) {
         up()
         menuOn("The first answer")
-        onNodeWithText(word(Str.chat_copy)).assertIsDisplayed()
-        onNodeWithText(word(Str.chat_quote)).assertIsDisplayed()
+        onNodeWithText(word(Str.thread_clip)).assertIsDisplayed()
+        onNodeWithText(word(Str.thread_cite)).assertIsDisplayed()
         // Not here: a page to select in, as a mouse selects the words where they are.
-        onNodeWithText(word(Str.chat_select)).assertDoesNotExist()
+        onNodeWithText(word(Str.thread_mark)).assertDoesNotExist()
         // A reply has no rewind of its own.
-        onNodeWithText(word(Str.chat_rewind)).assertDoesNotExist()
+        onNodeWithText(word(Str.thread_backtrack)).assertDoesNotExist()
     }
 
     @Test fun quoteGoesToTheHeadOfTheBox() = runDesktopComposeUiTest(1200, 900) {
         up()
         menuOn("The first answer")
-        onNodeWithText(word(Str.chat_quote)).performClick()
+        onNodeWithText(word(Str.thread_cite)).performClick()
         waitForIdle()
         assertEquals("> The first answer\n\n", ChatDrafts.of("s1"))
         onNode(hasTestTag(BOX_TAG) and hasSetTextAction()).assertTextContains("The first answer", substring = true)
@@ -107,10 +107,10 @@ class MessageMenuTest {
     @Test fun aLaterMessageOffersRewindAndItAsksFirst() = runDesktopComposeUiTest(1200, 900) {
         up()
         menuOn("The second question")
-        onNodeWithText(word(Str.chat_rewind)).performClick()
+        onNodeWithText(word(Str.thread_backtrack)).performClick()
         waitForIdle()
-        onNodeWithText(word(Str.chat_rewind_files)).assertIsDisplayed()
-        onNodeWithText(word(Str.cancel)).performClick()
+        onNodeWithText(word(Str.thread_backtrack_documents)).assertIsDisplayed()
+        onNodeWithText(word(Str.abort)).performClick()
         waitForIdle()
         assertEquals("nothing rewound", 0, d.count("POST", "/api/chats/s1/go-back"))
     }
@@ -118,15 +118,15 @@ class MessageMenuTest {
     @Test fun theFirstMessageHasNoRewind() = runDesktopComposeUiTest(1200, 900) {
         up()
         menuOn("The first question")
-        onNodeWithText(word(Str.chat_copy)).assertIsDisplayed()
-        onNodeWithText(word(Str.chat_rewind)).assertDoesNotExist()
+        onNodeWithText(word(Str.thread_clip)).assertIsDisplayed()
+        onNodeWithText(word(Str.thread_backtrack)).assertDoesNotExist()
     }
 
     @Test fun copyGoesToTheClipboardAndSaysSo() = runDesktopComposeUiTest(1200, 900) {
         up()
         menuOn("The first answer")
-        onNodeWithText(word(Str.chat_copy)).performClick()
+        onNodeWithText(word(Str.thread_clip)).performClick()
         waitForIdle()
-        until("it says so") { shell.toast == word(Str.chat_copied) }
+        until("it says so") { shell.toast == word(Str.thread_clipped) }
     }
 }

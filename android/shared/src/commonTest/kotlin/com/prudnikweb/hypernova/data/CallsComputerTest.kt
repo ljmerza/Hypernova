@@ -90,9 +90,9 @@ class CallsComputerTest {
     @Test
     fun codexTurningOffFailsWithItsOwnWords() = callsTest { rig ->
         rig.refuse(500, "x", null)
-        assertEquals("cx_err_turn_off", callsFailure(rig.calls.setCodexEnabled(false)).message)
+        assertEquals("engine_fault_disable", callsFailure(rig.calls.setCodexEnabled(false)).message)
         rig.refuse(500, "x", null)
-        assertEquals("cx_err_turn_on", callsFailure(rig.calls.setCodexEnabled(true)).message)
+        assertEquals("engine_fault_enable", callsFailure(rig.calls.setCodexEnabled(true)).message)
     }
 
     @Test
@@ -135,7 +135,7 @@ class CallsComputerTest {
         rig.answer("{}")
         val e = callsFailure(rig.calls.switchAgent("s1", "codex", "go", null, null, null))
         assertFalse(e is MoveRefused)
-        assertEquals("cx_err_switch", e.message)
+        assertEquals("engine_fault_move", e.message)
     }
 
     @Test
@@ -150,7 +150,7 @@ class CallsComputerTest {
         assertEquals(98304, e.byteCap)
         rig.refuse(409, "moved_on", null)
         val e2 = callsFailure(rig.calls.switchAgent("s1", "codex", "go", null, null, null)) as MoveRefused
-        assertEquals("cx_err_switch", e2.message)
+        assertEquals("engine_fault_move", e2.message)
         assertNull(e2.toward)
         assertNull(e2.byteCap)
     }
@@ -305,7 +305,7 @@ class CallsComputerTest {
         val e = callsFailure(rig.calls.undoAgentSetting("claude", "h"))
         assertFalse(e is AgentSettingRefused)
         assertTrue(e is StationException)
-        assertTrue(e.message, e.message in setOf("problem_not_running", "problem_unreachable"))
+        assertTrue(e.message, e.message in setOf("issue_not_live", "issue_silent"))
     }
 
     @Test
@@ -313,7 +313,7 @@ class CallsComputerTest {
         rig.refuse(401, null, null)
         val e = callsFailure(rig.calls.agentExt("PUT", "/api/engines/x"))
         assertFalse(e is AgentSettingRefused)
-        assertEquals("problem_unpaired", e.message)
+        assertEquals("issue_unenrolled", e.message)
         assertEquals(1, rig.unpaired)
     }
 
@@ -344,7 +344,7 @@ class CallsComputerTest {
     @Test
     fun checklistWithoutAUrlFails() = callsTest { rig ->
         rig.answer("{}")
-        assertEquals("err_checklist", callsFailure(rig.calls.checklist()).message)
+        assertEquals("fault_qa", callsFailure(rig.calls.checklist()).message)
     }
 
     @Test

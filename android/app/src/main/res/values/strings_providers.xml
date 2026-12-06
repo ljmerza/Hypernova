@@ -1,71 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="provider_state_no_credit">Out of credit</string>
-    <string name="provider_state_budget">Over budget</string>
-    <string name="provider_state_bad_key">Key rejected</string>
-    <string name="provider_state_limited">Rate limit hit</string>
-    <string name="provider_state_down">Not responding</string>
-    <string name="provider_state_other">Can\'t answer</string>
-    <string name="state_out_of_credits">Out of credit</string>
-    <string name="state_key_refused">Key rejected</string>
-    <string name="state_rate_limited">Rate limiting</string>
-    <string name="state_not_answering">No response</string>
+    <string name="backend_condition_no_funds">Out of credit</string>
+    <string name="backend_condition_allotment">Over budget</string>
+    <string name="backend_condition_invalid_secret">Key rejected</string>
+    <string name="backend_condition_capped">Rate limit hit</string>
+    <string name="backend_condition_unresponsive">Not responding</string>
+    <string name="backend_condition_misc">Can\'t answer</string>
+    <string name="condition_out_of_funds">Out of credit</string>
+    <string name="condition_secret_declined">Key rejected</string>
+    <string name="condition_pace_capped">Rate limiting</string>
+    <string name="condition_not_replying">No response</string>
 
     <!-- A provider's trouble as a sentence (ProviderWords.sentence): its card's title, a session's line.
          The others are Home's card headings (strings_sky.xml). -->
-    <string name="provider_is_bad_key">%1$s refused the key</string>
-    <string name="provider_back_title">%1$s works again</string>
-    <string name="provider_credit_back_title">%1$s credit restored</string>
+    <string name="backend_is_invalid_secret">%1$s refused the key</string>
+    <string name="backend_return_heading">%1$s works again</string>
+    <string name="backend_funds_return_heading">%1$s credit restored</string>
 
-    <string name="balance_left">%1$s remaining</string>
-    <string name="balance_today">%1$s spent today</string>
-    <string name="balance_free">Free today: %1$d of %2$d</string>
-    <string name="provider_limited_back">Rate limit lifts at %1$s</string>
+    <string name="wallet_left">%1$s remaining</string>
+    <string name="wallet_today">%1$s spent today</string>
+    <string name="wallet_gratis">Free today: %1$d of %2$d</string>
+    <string name="backend_capped_return">Rate limit lifts at %1$s</string>
 
-    <string name="provider_no_reset">No word on how long the limit lasts.</string>
-    <string name="provider_down_line">The provider has stopped answering. Retry shortly.</string>
-    <string name="provider_key_line">Key refused. Replace it in Settings, or change provider.</string>
-    <string name="provider_fix_key">Replace the key</string>
+    <string name="backend_no_reset">No word on how long the limit lasts.</string>
+    <string name="backend_unresponsive_note">The provider has stopped answering. Retry shortly.</string>
+    <string name="backend_secret_note">Key refused. Replace it in Settings, or change provider.</string>
+    <string name="backend_repair_secret">Replace the key</string>
 
-    <string name="resume_carries_on">Picks up again %1$s</string>
-    <string name="resume_carries_on_soon">Continues by itself any moment now</string>
-    <string name="resume_dont">Skip it</string>
-    <string name="resume_turning_off">Switching off…</string>
-    <string name="resume_turning_on">Switching on…</string>
-    <string name="resume_arm">Continue by itself %1$s</string>
-    <string name="resume_arm_plain">Continue when it resets</string>
-    <string name="resume_back">Resumes %1$s</string>
-    <string name="resume_in_terminal">%1$s, in its terminal</string>
-    <string name="resume_continue">Carry on</string>
-    <string name="resume_failed">Couldn\'t resume on its own. The terminal will show why.</string>
-    <string name="resume_ready_limit">Your usage limit has reset</string>
+    <string name="pickup_brings_on">Picks up again %1$s</string>
+    <string name="pickup_brings_on_soon">Continues by itself any moment now</string>
+    <string name="pickup_dont">Skip it</string>
+    <string name="pickup_turning_off">Switching off…</string>
+    <string name="pickup_turning_on">Switching on…</string>
+    <string name="pickup_arm">Continue by itself %1$s</string>
+    <string name="pickup_arm_bare">Continue when it resets</string>
+    <string name="pickup_return">Resumes %1$s</string>
+    <string name="pickup_in_tty">%1$s, in its terminal</string>
+    <string name="pickup_proceed">Carry on</string>
+    <string name="pickup_broke">Couldn\'t resume on its own. The terminal will show why.</string>
+    <string name="pickup_primed_cap">Your usage limit has reset</string>
     <string name="resume_ready_login">You’re signed in again</string>
-    <string name="resume_ready_slept">The server was asleep when your limit reset</string>
-    <string name="resume_ready_dropped">It should have continued but didn’t</string>
-    <string name="resume_ready_line">Your turn since %1$s</string>
-    <string name="resume_why_far">Over a day until it resets, so continue it yourself.</string>
-    <string name="resume_why_repeated">It hit the usage limit too often. Continue it yourself.</string>
-    <string name="resume_why_setting">Auto-continue is turned off in Claude Code’s settings.</string>
-    <string name="resume_why_exited">Claude Code quit while it was waiting.</string>
+    <string name="pickup_primed_slept">The server was asleep when your limit reset</string>
+    <string name="pickup_primed_lost">It should have continued but didn’t</string>
+    <string name="pickup_primed_note">Your turn since %1$s</string>
+    <string name="pickup_reason_far">Over a day until it resets, so continue it yourself.</string>
+    <string name="pickup_reason_repeated">It hit the usage limit too often. Continue it yourself.</string>
+    <string name="pickup_reason_setting">Auto-continue is turned off in Claude Code’s settings.</string>
+    <string name="pickup_reason_exited">Claude Code quit while it was waiting.</string>
 
-    <string name="activity_provider_auto">paused on %1$s, resumes at %2$s</string>
-    <string name="activity_provider_ready">%1$s is back, ready to resume</string>
-    <string name="activity_limit_ready">%1$s has reset: ready to resume</string>
+    <string name="doing_backend_auto">paused on %1$s, resumes at %2$s</string>
+    <string name="doing_backend_primed">%1$s is back, ready to resume</string>
+    <string name="doing_cap_primed">%1$s has reset: ready to resume</string>
 
-    <string name="notice_provider_no_credit_title">No credit left on %1$s</string>
-    <plurals name="notice_provider_no_credit">
+    <string name="alert_backend_no_funds_heading">No credit left on %1$s</string>
+    <plurals name="alert_backend_no_funds">
         <item quantity="one">%1$d session is paused. Top up your credit, or move it to another provider.</item>
         <item quantity="other">%1$d sessions are paused. Top up your credit, or move them to another provider.</item>
     </plurals>
-    <string name="notice_provider_no_credit_none">Top up credit or use another provider.</string>
-    <string name="notice_provider_budget_title">%1$s budget used up</string>
-    <string name="notice_provider_bad_key_title">New key needed for %1$s</string>
-    <string name="notice_provider_bad_key">Replace it in Settings → Providers.</string>
-    <string name="notice_provider_limited_title">%1$s at rate limit</string>
-    <string name="notice_provider_limited">Sessions resume on their own %1$s.</string>
-    <string name="notice_provider_limited_unknown">No word on how long the limit lasts.</string>
-    <string name="notice_provider_back_title">Credit is back on %1$s</string>
-    <string name="notice_provider_answering_title">%1$s replies again</string>
-    <string name="notice_provider_back">Paused sessions can resume now.</string>
+    <string name="alert_backend_no_funds_none">Top up credit or use another provider.</string>
+    <string name="alert_backend_allotment_heading">%1$s budget used up</string>
+    <string name="alert_backend_invalid_secret_heading">New key needed for %1$s</string>
+    <string name="alert_backend_invalid_secret">Replace it in Settings → Providers.</string>
+    <string name="alert_backend_capped_heading">%1$s at rate limit</string>
+    <string name="alert_backend_capped">Sessions resume on their own %1$s.</string>
+    <string name="alert_backend_capped_unclear">No word on how long the limit lasts.</string>
+    <string name="alert_backend_return_heading">Credit is back on %1$s</string>
+    <string name="alert_backend_replying_heading">%1$s replies again</string>
+    <string name="alert_backend_return">Paused sessions can resume now.</string>
 
 </resources>

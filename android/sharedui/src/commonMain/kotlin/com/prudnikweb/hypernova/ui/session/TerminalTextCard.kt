@@ -33,14 +33,14 @@ internal fun TtyTextCard(pending: String, onReplace: () -> Unit, onOpen: (() -> 
     KitScreen {
         Panel(Modifier.fillMaxWidth(), edge = kitLook().ask) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Prose(stringResource(Str.busy_title), style = Lettering.headline, color = Hue.text, modifier = Modifier.weight(1f))
-                IconKey(Mark.Close, stringResource(Str.busy_dismiss), onDismiss)
+                Prose(stringResource(Str.occupied_heading), style = Lettering.headline, color = Hue.text, modifier = Modifier.weight(1f))
+                IconKey(Mark.Close, stringResource(Str.occupied_putaway), onDismiss)
             }
             Prose(pending, style = Lettering.codeSmall, color = Hue.textMuted)
-            Prose(stringResource(Str.busy_body), style = Lettering.fine, color = Hue.textDim)
+            Prose(stringResource(Str.occupied_detail), style = Lettering.fine, color = Hue.textDim)
             Row(Modifier.height(IntrinsicSize.Min).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(stringResource(Str.busy_replace), onReplace, Modifier.weight(1f).fillMaxHeight(), kind = ButtonKind.Main)
-                if (onOpen != null) Button(stringResource(Str.open_terminal), onOpen, Modifier.weight(1f).fillMaxHeight(), glyph = Mark.Tty)
+                Button(stringResource(Str.occupied_replace), onReplace, Modifier.weight(1f).fillMaxHeight(), kind = ButtonKind.Main)
+                if (onOpen != null) Button(stringResource(Str.view_tty), onOpen, Modifier.weight(1f).fillMaxHeight(), glyph = Mark.Tty)
             }
         }
     }

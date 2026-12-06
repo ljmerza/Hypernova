@@ -214,7 +214,7 @@ internal fun rememberStripFacts(hub: Station, session: Chat, usage: ChatSpend, a
     val u = hub.allowance
     val choice = TopBarPref.state().value
     val pct = usage.windowPercent
-    val model = stripLlm(usage, session.llm, stringResource(Str.model_default))
+    val model = stripLlm(usage, session.llm, stringResource(Str.llm_standard))
     val plan = planShown(hub, session)
     val week = if (plan && TopBarItem.MODEL_WEEK in choice.items) modelWeekOf(u.perLlm, model) else null
     val now = rememberTimeLeftNow(u.shortRefillTime, u.weeklyRefillTime, week?.refillTime)
@@ -266,7 +266,7 @@ internal fun rememberStripFacts(hub: Station, session: Chat, usage: ChatSpend, a
         if (trail is LlmWeeks.Tail.At) {
             weekAt = LlmWeeks.dayAndTime(trail.moment, is24)
             val (day, time) = LlmWeeks.dayAndTimeSpoken(trail.moment, is24)
-            resetSaid = res.getString(Str.usage_reset_day_at, day, time)
+            resetSaid = res.getString(Str.allowance_reset_day_at, day, time)
         }
     }
 
@@ -310,16 +310,16 @@ private fun phrase(
     resetSaid: String?,
 ): String = when (part) {
     TopBarItem.CONTEXT -> when {
-        pct == null -> res.getString(Str.chat_context_unknown_said, engineName(res, session.codex))
-        usage.windowExact -> res.getString(Str.chat_context_said, pct)
-        else -> res.getString(Str.chat_context_about_said, pct)
+        pct == null -> res.getString(Str.thread_window_unclear_spoken, engineName(res, session.codex))
+        usage.windowExact -> res.getString(Str.thread_window_spoken, pct)
+        else -> res.getString(Str.thread_window_info_spoken, pct)
     }
-    TopBarItem.MODE -> res.getString(Str.meta_mode_said, mode)
+    TopBarItem.MODE -> res.getString(Str.facts_level_spoken, mode)
     TopBarItem.EFFORT -> if (effort != null) res.getString(Str.ns_effort_said, effort) else ""
-    TopBarItem.FIVE_HOUR -> usageSaid(res, res.getString(Str.usage_name_five), five)
-    TopBarItem.SEVEN_DAY -> usageSaid(res, res.getString(Str.usage_name_seven), seven)
-    TopBarItem.MODEL -> res.getString(Str.meta_model_said, model)
-    TopBarItem.TOKENS -> res.getString(Str.chat_tokens_said, groupedCount(usage.units))
+    TopBarItem.FIVE_HOUR -> usageSaid(res, res.getString(Str.allowance_naming_fivehr), five)
+    TopBarItem.SEVEN_DAY -> usageSaid(res, res.getString(Str.allowance_naming_sevenday), seven)
+    TopBarItem.MODEL -> res.getString(Str.facts_llm_spoken, model)
+    TopBarItem.TOKENS -> res.getString(Str.thread_tokens_spoken, groupedCount(usage.units))
     TopBarItem.COST -> res.getString(
         if (usage.preciseCost) Str.top_bar_cost_said else Str.top_bar_cost_about_said,
         costWords(usage).removePrefix(ABOUT),
@@ -344,6 +344,6 @@ private fun phrase(
         if (git.linesChanged) res.getQuantityString(Plural.top_bar_git_lines_said, git.add, git.add, git.del) else null,
     ).joinToString(" ")
     TopBarItem.MODEL_WEEK -> if (week != null && weekWindow != null) {
-        usageSaid(res, res.getString(Str.usage_name_model, week.caption), weekWindow, resetSaid)
+        usageSaid(res, res.getString(Str.allowance_naming_llm, week.caption), weekWindow, resetSaid)
     } else ""
 }

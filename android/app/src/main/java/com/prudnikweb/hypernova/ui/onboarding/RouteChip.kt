@@ -52,8 +52,8 @@ private const val NET_ARC_START = -90f - NET_ARC_SWEEP / 2f
 fun LaneChip(via: String, modifier: Modifier = Modifier) {
     val look = kitLook()
     val local = via == Computer.OVER_LOCAL
-    val word = stringResource(if (local) R.string.route_chip_local else R.string.route_chip_remote)
-    val said = stringResource(if (local) R.string.route_said_local else R.string.route_said_remote)
+    val word = stringResource(if (local) R.string.lane_chip_nearby else R.string.lane_chip_distant)
+    val said = stringResource(if (local) R.string.lane_spoken_nearby else R.string.lane_spoken_distant)
     val ink = if (local) Hue.highlight else look.dim
     val outline = if (local) Hue.highlight else look.line
 

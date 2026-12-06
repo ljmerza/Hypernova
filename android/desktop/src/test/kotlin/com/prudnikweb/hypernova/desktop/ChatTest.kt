@@ -140,8 +140,8 @@ class ConversationTest {
         up()
         inChat("Stream the CSV instead of building it").assertIsDisplayed()
         // The marks before them say whose they are: `>` the owner's, `●` Claude's.
-        onNode(hasContentDescription(DesktopStrings.text(com.prudnikweb.hypernova.data.Str.you)) and hasAnyAncestor(hasTestTag(CHAT_TAG)), useUnmergedTree = true).assertIsDisplayed()
-        onNode(hasContentDescription(Ui.claude.text()) and hasAnyAncestor(hasTestTag(CHAT_TAG)), useUnmergedTree = true).assertIsDisplayed()
+        onNode(hasContentDescription(DesktopStrings.text(com.prudnikweb.hypernova.data.Str.user_self)) and hasAnyAncestor(hasTestTag(CHAT_TAG)), useUnmergedTree = true).assertIsDisplayed()
+        onNode(hasContentDescription(Ui.anthropic_agent.text()) and hasAnyAncestor(hasTestTag(CHAT_TAG)), useUnmergedTree = true).assertIsDisplayed()
         // Markdown, as blocks: the code in its block, the cells in their table.
         inChat("const rows = all()").assertIsDisplayed()
         onNode(hasContentDescription("50000", substring = true) and hasAnyAncestor(hasTestTag(CHAT_TAG))).assertIsDisplayed()
@@ -186,12 +186,12 @@ class ConversationTest {
         up()
         until("the error") { Kernel.running?.postsTrouble("s1") != null }
         waitForIdle()
-        inChat(Ui.try_again.text()).assertIsDisplayed()
+        inChat(Ui.redo_attempt.text()).assertIsDisplayed()
         history()
-        inChat(Ui.try_again.text()).performClick()
+        inChat(Ui.redo_attempt.text()).performClick()
         until("loaded") { Kernel.running?.postsTrouble("s1") == null && Kernel.running?.fetchingPosts("s1") == false }
         waitForIdle()
-        inChat(Ui.empty_conversation.text()).assertIsDisplayed()
+        inChat(Ui.blank_dialogue.text()).assertIsDisplayed()
     }
 
     // ─── Replying ───
@@ -219,14 +219,14 @@ class ConversationTest {
         }
         up()
         type("One more thing")
-        inPane(Ui.send.text()).performClick()
+        inPane(Ui.deliver.text()).performClick()
         until("on its way") { Kernel.running?.delivering("s1") == true }
         waitForIdle()
-        inChat(DesktopStrings.text(com.prudnikweb.hypernova.data.Str.sending), substring = true).assertIsDisplayed()
+        inChat(DesktopStrings.text(com.prudnikweb.hypernova.data.Str.delivering), substring = true).assertIsDisplayed()
         hold.countDown()
         until("queued") { Kernel.running?.posts("s1")?.any { it is Post.Mine && it.linedUp } == true }
         waitForIdle()
-        inChat(Ui.queued_label.text(), substring = true).assertIsDisplayed()
+        inChat(Ui.upcoming_caption.text(), substring = true).assertIsDisplayed()
         render("chat-queued")
     }
 
@@ -242,15 +242,15 @@ class ConversationTest {
         d.ok("POST", "/api/chats/s1/upcoming/q:1/reopen", JSONObject().put("chat", session("s1", state = "busy", title = name) { put("parked", heldNow); put("upcomingEdit", true) }).put("parkedRef", "h1").put("content", "And the docs"))
         inChat("And the docs").performMouseInput { rightClick() }
         waitForIdle()
-        onNode(hasText(Ui.waiting_remove.text())).assertIsDisplayed()
-        onNode(hasText(Ui.waiting_edit.text())).performMouseInput { click() }
+        onNode(hasText(Ui.pending_drop.text())).assertIsDisplayed()
+        onNode(hasText(Ui.pending_amend.text())).performMouseInput { click() }
         waitForIdle()
         until("taken out") { d.count("POST", "/api/chats/s1/upcoming/q:1/reopen") == 1 }
         until("it says it's being edited") { Kernel.running?.posts("s1")?.any { it is Post.Mine && it.editing } == true }
         waitForIdle()
         inChat(Ui.waiting_editing_label.text(), substring = true).assertIsDisplayed()
         d.ok("PUT", "/api/chats/s1/parked/h1", JSONObject().put("chat", session("s1", state = "busy", title = name) { put("upcomingEdit", true) }))
-        onNode(hasText(Ui.waiting_save.text())).performClick()
+        onNode(hasText(Ui.pending_store.text())).performClick()
         until("saved") { d.count("PUT", "/api/chats/s1/parked/h1") == 1 }
         assertEquals("And the docs", d.calls("PUT", "/api/chats/s1/parked/h1").last().json.getString("content"))
     }
@@ -267,7 +267,7 @@ class ConversationTest {
         waitForIdle()
         press(Key.Enter)
         assertEquals(0, d.count("POST", prompt))
-        inPane(Ui.send.text()).performClick()
+        inPane(Ui.deliver.text()).performClick()
         until("sent by the button") { d.count("POST", prompt) == 1 }
     }
 
@@ -297,10 +297,10 @@ class ConversationTest {
         up()
         type("Replace it")
         press(Key.Enter)
-        until("the card") { runCatching { inPane(Ui.busy_replace.text()).assertExists() }.isSuccess }
+        until("the card") { runCatching { inPane(Ui.occupied_replace.text()).assertExists() }.isSuccess }
         inPane("half a command").assertIsDisplayed()
         d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
-        inPane(Ui.busy_replace.text()).performClick()
+        inPane(Ui.occupied_replace.text()).performClick()
         until("sent again") { d.count("POST", prompt) == 2 }
         assertTrue(d.calls("POST", prompt).last().json.optBoolean("overwrite"))
     }
@@ -340,10 +340,10 @@ class ConversationTest {
         up()
         inPane("$ $command").assertIsDisplayed()
         // One Allow in the whole pane, the card's: the chat's own approval card, with its cut command, isn't drawn here.
-        assertEquals(1, onAllNodes(hasText(Ui.allow.text()) and hasAnyAncestor(hasTestTag(PANE_TAG))).fetchSemanticsNodes().size)
-        onNode(hasText(Ui.allow.text()) and hasAnyAncestor(hasTestTag(CHAT_TAG))).assertDoesNotExist()
+        assertEquals(1, onAllNodes(hasText(Ui.let.text()) and hasAnyAncestor(hasTestTag(PANE_TAG))).fetchSemanticsNodes().size)
+        onNode(hasText(Ui.let.text()) and hasAnyAncestor(hasTestTag(CHAT_TAG))).assertDoesNotExist()
         onNode(hasText("Always", substring = true) and hasAnyAncestor(hasTestTag(PANE_TAG))).assertDoesNotExist()
-        inPane(Ui.allow.text()).performClick()
+        inPane(Ui.let.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         assertEquals("grant", d.calls("POST", "/api/permits/a1").last().json.getString("verdict"))
     }
@@ -367,7 +367,7 @@ class ConversationTest {
         inChat("Parquet").performMouseInput { click() }
         waitForIdle()
         render("chat-question")
-        inChat(DesktopStrings.text(Str.send_answer)).performClick()
+        inChat(DesktopStrings.text(Str.deliver_verdict)).performClick()
         until("the answer") { d.count("POST", "/api/permits/q1") == 1 }
         val body = d.calls("POST", "/api/permits/q1").last().json
         assertEquals("grant", body.getString("verdict"))
@@ -383,7 +383,7 @@ class ConversationTest {
         up()
         inPane(Ui.desk_ask_plan.text()).assertIsDisplayed()
         inChat("Stream it").assertIsDisplayed()
-        inChat(DesktopStrings.text(Str.approve_plan)).performClick()
+        inChat(DesktopStrings.text(Str.grant_plan)).performClick()
         until("the answer") { d.count("POST", "/api/permits/p1") == 1 }
         assertEquals("grant", d.calls("POST", "/api/permits/p1").last().json.getString("verdict"))
     }
@@ -401,14 +401,14 @@ class ConversationTest {
         inChat("Reply number 120", substring = true).assertIsDisplayed()
         d.push(msg("permit.opened") { put("permit", question("q9")) })
         until("it arrived") { Kernel.running?.posts("s1")?.any { it is Post.Permit && it.permitId == "q9" } == true }
-        waitUntil("at its buttons", 10_000) { runCatching { inChat(DesktopStrings.text(Str.send_answer)).assertIsDisplayed() }.isSuccess }
+        waitUntil("at its buttons", 10_000) { runCatching { inChat(DesktopStrings.text(Str.deliver_verdict)).assertIsDisplayed() }.isSuccess }
         inChat("Prompt number 1").assertDoesNotExist()
-        inChat(Ui.jump_latest.text()).assertDoesNotExist()
+        inChat(Ui.leap_newest.text()).assertDoesNotExist()
         d.push(msg("permit.settled") { put("ref", "q9").put("chatRef", "s1").put("verdict", "grant").put("actor", "handset") })
         d.push(msg("post.added") { put("chatRef", "s1").put("post", reply("r121", "The newest words")) })
         until("it arrived") { Kernel.running?.posts("s1")?.any { it.rowId == "r121" } == true }
         waitUntil("followed", 10_000) { runCatching { inChat("The newest words").assertIsDisplayed() }.isSuccess }
-        inChat(Ui.jump_latest.text()).assertDoesNotExist()
+        inChat(Ui.leap_newest.text()).assertDoesNotExist()
     }
 
     @Test fun aQuestionInWordsIsRepliedToInTheBox() = runDesktopComposeUiTest(1200, 900) {
@@ -457,7 +457,7 @@ class ConversationTest {
         pairedWith(d)
         until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 2 }
         waitForIdle()
-        onNode(hasText(Ui.history.text())).performClick()
+        onNode(hasText(Ui.past.text())).performClick()
         waitForIdle()
         choose(name)
         until("its history") { Kernel.running?.fetchingPosts("s1") == false && d.count("GET", "/api/chats/s1/posts") > 0 }
@@ -538,7 +538,7 @@ class ConversationTest {
         shell.desk = desk
         try {
             clickLink("See https://example.com/doc")
-            onNodeWithText(Ui.cancel.text()).performClick()
+            onNodeWithText(Ui.abort.text()).performClick()
             waitForIdle()
             onNodeWithText(Ui.link_open_title.text()).assertDoesNotExist()
             clickLink("See https://example.com/doc")
@@ -589,8 +589,8 @@ class ConversationTest {
         until("it arrived") { Kernel.running?.posts("s1")?.any { it.rowId == "r121" } == true }
         waitForIdle()
         inChat("The newest words").assertDoesNotExist()
-        inChat(Ui.jump_latest.text()).assertIsDisplayed()
-        inChat(Ui.jump_latest.text()).performClick()
+        inChat(Ui.leap_newest.text()).assertIsDisplayed()
+        inChat(Ui.leap_newest.text()).performClick()
         waitUntil("back at the end", 10_000) { runCatching { inChat("The newest words").assertIsDisplayed() }.isSuccess }
     }
 
@@ -608,7 +608,7 @@ class ConversationTest {
         up()
         onNode(hasTestTag(CHAT_TAG)).performMouseInput { moveTo(center); scroll(-30f) }
         waitForIdle()
-        inChat(Ui.jump_latest.text()).assertIsDisplayed()
+        inChat(Ui.leap_newest.text()).assertIsDisplayed()
         val (words, top) = firstInView()
         box().performTextInput("carry on")
         press(Key.Enter)
@@ -616,7 +616,7 @@ class ConversationTest {
         until("it's in the chat") { Kernel.running?.posts("s1")?.any { it is Post.Mine && it.content == "carry on" } == true }
         waitForIdle()
         assertEquals(top, inChat(words).getUnclippedBoundsInRoot().top)
-        inChat(Ui.jump_latest.text()).assertIsDisplayed()
+        inChat(Ui.leap_newest.text()).assertIsDisplayed()
     }
 
     @Test fun sendingAtTheEndKeepsFollowing() = runDesktopComposeUiTest(1200, 800) {
@@ -635,7 +635,7 @@ class ConversationTest {
         onRoot().performKeyInput { pressKey(Key.PageUp); pressKey(Key.PageUp); pressKey(Key.PageUp) }
         waitForIdle()
         inChat("Reply number 120", substring = true).assertDoesNotExist()
-        inChat(Ui.jump_latest.text()).assertIsDisplayed()
+        inChat(Ui.leap_newest.text()).assertIsDisplayed()
     }
 
     @Test fun whileScrollingTheTimeShowsOverTheChat() = runDesktopComposeUiTest(1200, 800) {
@@ -656,7 +656,7 @@ class ConversationTest {
         d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         up()
         inChat("Narrow").assertExists()
-        inPane(Ui.back.text()).assertIsDisplayed()
+        inPane(Ui.go_previous.text()).assertIsDisplayed()
         box().assertIsDisplayed()
         type("From a small window")
         press(Key.Enter)
@@ -668,7 +668,7 @@ class ConversationTest {
         d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(bash("a1", long)))
         history(user("u1", "Echo"))
         up()
-        inPane(Ui.allow.text()).assertIsDisplayed()
+        inPane(Ui.let.text()).assertIsDisplayed()
         box().assertIsDisplayed()
         render("chat-smallest")
     }
@@ -698,7 +698,7 @@ class ConversationTest {
             onRoot().performKeyInput { pressKey(Key.Tab) }
             waitForIdle()
         }
-        inPane(Ui.allow.text()).assertIsFocused()
+        inPane(Ui.let.text()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Tab) }
         waitForIdle()
         box().assertIsFocused()
@@ -743,9 +743,9 @@ class ConversationTest {
             onNode(hasTestTag(CHAT_TAG)).performMouseInput { moveTo(center); scroll(-30f) }
             waitForIdle()
         }
-        inChat(DesktopStrings.text(Str.earlier_show)).assertIsDisplayed()
+        inChat(DesktopStrings.text(Str.older_display)).assertIsDisplayed()
         inChat("Prompt number 401", substring = true).assertExists()
-        inChat(DesktopStrings.text(Str.earlier_show)).performClick()
+        inChat(DesktopStrings.text(Str.older_display)).performClick()
         until("the earlier ones") { (Kernel.running?.posts("s1")?.size ?: 0) > 200 }
         waitForIdle()
         inChat("Prompt number 401", substring = true).assertExists()

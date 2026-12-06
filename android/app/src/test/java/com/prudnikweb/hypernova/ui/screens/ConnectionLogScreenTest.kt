@@ -61,8 +61,8 @@ class ConnectionLogScreenTest {
         rule.onNode(hasContentDescription("Local, in 42 ms, 192.168.1.20:47323", substring = true)).assertExists()
 
         rule.snap("connection_log")
-        rule.onNodeWithText(str(R.string.connlog_copy)).performClick()
-        assertEquals(listOf(str(R.string.connlog_copied)), spy.toasts)
+        rule.onNodeWithText(str(R.string.diallog_clip)).performClick()
+        assertEquals(listOf(str(R.string.diallog_clipped)), spy.toasts)
         val text = context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
         val lines = text.lines()
         assertTrue(lines.first(), lines.first().contains(com.prudnikweb.hypernova.BuildConfig.VERSION_NAME))
@@ -75,7 +75,7 @@ class ConnectionLogScreenTest {
 
     @Test fun backLeaves() {
         screen()
-        rule.onNode(hasContentDescription(str(R.string.back))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.go_previous))).performClick()
         assertEquals(1, backs)
     }
 }

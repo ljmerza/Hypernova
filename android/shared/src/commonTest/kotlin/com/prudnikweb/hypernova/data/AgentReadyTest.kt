@@ -103,8 +103,8 @@ class AgentReadyTest {
     @Test fun eachLineInTheAppsOrTheServersWords() {
         val words = object : Strings {
             override fun text(key: Str) = when (key) {
-                Str.why_signed_out -> "Claude Code is signed out on %1\$s"
-                Str.notif_codex_signed_out -> "Codex is signed out on %1\$s"
+                Str.reason_logged_out -> "Claude Code is signed out on %1\$s"
+                Str.shade_codex_logged_out -> "Codex is signed out on %1\$s"
                 Str.ns_codex_not_ready -> "Codex can't be used on %1\$s yet"
                 else -> key.name
             }

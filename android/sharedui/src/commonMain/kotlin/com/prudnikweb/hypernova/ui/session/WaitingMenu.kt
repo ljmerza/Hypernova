@@ -55,14 +55,14 @@ internal fun PendingMenu(hub: Station, item: Post.Mine, onDismiss: () -> Unit, s
     val edited by rememberUpdatedState(onEdit)
     val session = sessionId ?: ""
 
-    ChatDrawer(title = stringResource(Str.chat_menu_title), onDismiss = onDismiss) {
-        Prose(consoleCase(stringResource(Str.you)), style = Lettering.caption, color = Hue.textDim)
+    ChatDrawer(title = stringResource(Str.thread_picker_heading), onDismiss = onDismiss) {
+        Prose(consoleCase(stringResource(Str.user_self)), style = Lettering.caption, color = Hue.textDim)
         Prose(item.content, style = Lettering.fine, color = Hue.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(12.dp))
 
         val waitingId = item.pendingId
         if (item.delivery == Delivery.ChatGone && waitingId != null) {
-            DrawerAction(ChatMark.NewChat, stringResource(Str.waiting_start_new), onClick = {
+            DrawerAction(ChatMark.NewChat, stringResource(Str.pending_begin_fresh), onClick = {
                 onDismiss()
                 scope.launch {
                     answerOf { hub.startFromPending(waitingId) }.fold(
@@ -72,7 +72,7 @@ internal fun PendingMenu(hub: Station, item: Post.Mine, onDismiss: () -> Unit, s
                 }
             })
         }
-        DrawerAction(ChatMark.Amend, stringResource(Str.waiting_edit), onClick = {
+        DrawerAction(ChatMark.Amend, stringResource(Str.pending_amend), onClick = {
             onDismiss()
             scope.launch {
                 answerOf { hub.openWaitingEdit(session, item) }.fold(
@@ -81,12 +81,12 @@ internal fun PendingMenu(hub: Station, item: Post.Mine, onDismiss: () -> Unit, s
                 )
             }
         })
-        DrawerAction(ChatMark.Duplicate, stringResource(Str.chat_copy), onClick = {
-            copier.copy(strings.getString(Str.chat_copy), item.content)
-            if (!copier.saysCopied) toast(strings.getString(Str.chat_copied))
+        DrawerAction(ChatMark.Duplicate, stringResource(Str.thread_clip), onClick = {
+            copier.copy(strings.getString(Str.thread_clip), item.content)
+            if (!copier.saysCopied) toast(strings.getString(Str.thread_clipped))
             onDismiss()
         })
-        DrawerAction(ChatMark.Delete, stringResource(Str.waiting_remove), color = Hue.alarm, onClick = {
+        DrawerAction(ChatMark.Delete, stringResource(Str.pending_drop), color = Hue.alarm, onClick = {
             onDismiss()
             scope.launch {
                 answerOf { hub.removeWaitingMessage(session, item) }.onFailure { toastUnlessTooLate(toast, it) }
@@ -136,7 +136,7 @@ internal fun WaitingEditSheet(hub: Station, edit: WaitingEdit, onClose: () -> Un
             }
         }
 
-        ChatDrawer(title = stringResource(Str.waiting_edit), onDismiss = cancel) {
+        ChatDrawer(title = stringResource(Str.pending_amend), onDismiss = cancel) {
             WaitingEditBody(edit, onSave = save, onCancel = cancel)
         }
     }

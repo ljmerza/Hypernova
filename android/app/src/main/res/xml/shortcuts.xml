@@ -9,8 +9,8 @@
         android:shortcutId="new_session"
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_new"
-        android:shortcutShortLabel="@string/shortcut_new_short"
-        android:shortcutLongLabel="@string/shortcut_new_long">
+        android:shortcutShortLabel="@string/launcher_fresh_brief"
+        android:shortcutLongLabel="@string/launcher_fresh_lengthy">
         <!-- Sent to AppCommands, the app's own door for commands. -->
         <intent
             android:action="com.prudnikweb.hypernova.NEW_SESSION"

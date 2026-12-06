@@ -181,7 +181,7 @@ class ChatWatchingTest {
         assertTrue(d.picture)
         assertEquals(file, d.upload)
         assertEquals("thumb:/up/pic.png", d.preview)
-        assertEquals(listOf("queued_returned"), rig.toasts)
+        assertEquals(listOf("upcoming_returned"), rig.toasts)
     }
 
     @Test fun anUnsentNoticeWithoutNamesTakesTheFirstQueuedCopyWithTheText() {
@@ -193,7 +193,7 @@ class ChatWatchingTest {
         rig.live("un2", ChatUnsent("n1", ChatT0 + 5_000, false, "same text" to null))
         assertEquals(listOf("a0", "local-1", "n1", "local-3"), keys("un2"))
         assertEquals("same text", EncloseDrafts.handedBack("un2"))
-        assertEquals(listOf("queued_dropped"), rig.toasts)
+        assertEquals(listOf("upcoming_lost"), rig.toasts)
     }
 
     @Test fun anUnsentNoticeAboutOtherPromptsSaysNothing() {

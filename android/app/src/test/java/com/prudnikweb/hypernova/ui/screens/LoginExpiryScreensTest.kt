@@ -161,7 +161,7 @@ class LoginExpiryScreensTest {
     @Test fun pastTheEndItsTheSignedOutCardNotThis() {
         home(ending(NOW + 6 * DAY, state = Identity.SIGNED_OUT))
         rule.onNodeWithText(str(R.string.login_expiry_body)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.account_signed_out_title, "z2")).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.identity_logged_out_heading, "z2")).assertIsDisplayed()
     }
 
     @Test fun swipedAwayItStaysAwayUntilTheNextDay() {
@@ -186,7 +186,7 @@ class LoginExpiryScreensTest {
 
     @Test fun signInAgainOpensTheSignInForThatServer() {
         home(ending(NOW + 6 * DAY))
-        rule.onNodeWithText(str(R.string.account_sign_in_again)).performClick()
+        rule.onNodeWithText(str(R.string.identity_log_in_again)).performClick()
         rule.waitForIdle()
         // The sign-in sheet: subscription or API first, as everywhere (SignInPanel).
         rule.onNodeWithText(str(R.string.signin_subscription)).assertExists()
@@ -225,7 +225,7 @@ class LoginExpiryScreensTest {
     private fun type(text: String) {
         rule.onNode(hasSetTextAction()).performTextInput(text)
         rule.waitForIdle()
-        rule.onNode(hasContentDescription(str(R.string.send))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.deliver))).performClick()
         rule.waitForIdle()
     }
 
@@ -239,7 +239,7 @@ class LoginExpiryScreensTest {
         rule.onNodeWithText(str(R.string.logout_confirm_line, "z2")).assertIsDisplayed()
         assertEquals("nothing sent before the confirm", emptyList<String>(), sent(hub))
         rule.snap("logout_confirm")
-        rule.onNodeWithText(str(R.string.cancel)).performClick()
+        rule.onNodeWithText(str(R.string.abort)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(confirmTitle).assertDoesNotExist()
         assertEquals("nothing sent on Cancel", emptyList<String>(), sent(hub))

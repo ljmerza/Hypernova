@@ -21,11 +21,11 @@ object HostWords {
 
     /** Strings replaced whole on Linux: each key to its replacement. */
     val SWAPS: Map<Str, Str> = mapOf(
-        Str.problem_not_running to Str.problem_not_running_linux,
-        Str.problem_tls to Str.problem_tls_linux,
-        Str.unpaired_body to Str.unpaired_body_linux,
-        Str.problem_unpaired to Str.problem_unpaired_linux,
-        Str.problem_code_expired to Str.problem_code_expired_linux,
+        Str.issue_not_live to Str.issue_not_live_linux,
+        Str.issue_tls to Str.issue_tls_linux,
+        Str.unenrolled_detail to Str.unenrolled_detail_linux,
+        Str.issue_unenrolled to Str.issue_unenrolled_linux,
+        Str.issue_passcode_lapsed to Str.issue_passcode_lapsed_linux,
     )
 
     /** [os] becomes the kept value as it is, or [Computer.DARWIN] when nothing (or no text) is kept. */

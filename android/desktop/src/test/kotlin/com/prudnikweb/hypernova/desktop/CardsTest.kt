@@ -233,12 +233,12 @@ class CardsTest {
         )
         val f = factsOf(s, now, zone)
         assertEquals("/home/me/proj", fact(f, Ui.session_sheet_folder))
-        assertEquals("Opus 5.5", fact(f, Ui.model))
-        assertEquals(Ui.mode_label_accept.text(), fact(f, Ui.mode))
+        assertEquals("Opus 5.5", fact(f, Ui.llm))
+        assertEquals(Ui.level_caption_take.text(), fact(f, Ui.level))
         assertEquals(Ui.session_sheet_runs_mac.text(), fact(f, Ui.session_sheet_runs_in))
-        assertEquals(Ui.claude.text(), fact(f, Ui.session_sheet_agent))
-        assertEquals(Ui.agents_running.format(2), fact(f, Ui.session_sheet_agents))
-        assertEquals(Ui.queued.format(1), fact(f, Ui.queued_label))
+        assertEquals(Ui.anthropic_agent.text(), fact(f, Ui.session_sheet_agent))
+        assertEquals(Ui.workers_live.format(2), fact(f, Ui.session_sheet_agents))
+        assertEquals(Ui.upcoming.format(1), fact(f, Ui.upcoming_caption))
         assertEquals("44%", fact(f, Ui.st_top_bar_context))
         assertEquals("2h 5m", fact(f, Ui.session_sheet_running_for))
         assertEquals("5:00", fact(f, Ui.session_sheet_this_turn))
@@ -247,7 +247,7 @@ class CardsTest {
 
     @Test fun whatIsntKnownIsLeftOut() {
         val f = factsOf(session(ChatState.Resting).copy(touchedTime = 0L), 1_000L, zone)
-        for (u in listOf(Ui.session_sheet_folder, Ui.session_sheet_started, Ui.session_sheet_running_for, Ui.session_sheet_this_turn, Ui.session_sheet_last_activity, Ui.session_sheet_agents, Ui.queued_label, Ui.st_top_bar_context)) {
+        for (u in listOf(Ui.session_sheet_folder, Ui.session_sheet_started, Ui.session_sheet_running_for, Ui.session_sheet_this_turn, Ui.session_sheet_last_activity, Ui.session_sheet_agents, Ui.upcoming_caption, Ui.st_top_bar_context)) {
             assertNull(u.name, fact(f, u))
         }
     }
@@ -263,14 +263,14 @@ class CardsTest {
     }
 
     @Test fun aModeIsInPlainWordsAndAnUnknownOneAsItIs() {
-        assertEquals(Ui.mode_label_default.text(), modeWord("default"))
-        assertEquals(Ui.mode_label_bypass.text(), modeWord("bypassPermissions"))
-        assertEquals(Ui.cx_mode_label_read_only.text(), modeWord("read-only"))
+        assertEquals(Ui.level_caption_standard.text(), modeWord("default"))
+        assertEquals(Ui.level_caption_bypass.text(), modeWord("bypassPermissions"))
+        assertEquals(Ui.engine_level_caption_look_only.text(), modeWord("read-only"))
         assertEquals("newOne", modeWord("newOne"))
     }
 
     @Test fun agoAndClockWords() {
-        assertEquals(Ui.meta_ago_now.text(), agoWords(59_000))
+        assertEquals(Ui.facts_since_now.text(), agoWords(59_000))
         assertEquals("1 minute ago", agoWords(60_000))
         assertEquals("3 hours ago", agoWords(3 * 3_600_000L))
         assertEquals("1 day ago", agoWords(24 * 3_600_000L))

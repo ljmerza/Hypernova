@@ -131,19 +131,19 @@ class ChatMoreTest {
         val hub = DemoStation(transcripts = mapOf(Samples.ZETA to conversation))
         chat(hub, Samples.ZETA)
         longPress("Sketch the lexer")
-        for (a in listOf(R.string.chat_copy, R.string.chat_quote, R.string.chat_select)) rule.onNodeWithText(str(a)).assertExists()
+        for (a in listOf(R.string.thread_clip, R.string.thread_cite, R.string.thread_mark)) rule.onNodeWithText(str(a)).assertExists()
         // No Save as quick prompt: nothing on the chat shows quick prompts any more.
-        rule.onNodeWithText(str(R.string.chat_save_prompt)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.thread_store_request)).assertDoesNotExist()
         // The first message has nothing before it to go back to.
-        rule.onNodeWithText(str(R.string.chat_rewind)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.thread_backtrack)).assertDoesNotExist()
         rule.snap("chat_message_menu")
-        rule.onNodeWithText(str(R.string.chat_copy)).performClick()
+        rule.onNodeWithText(str(R.string.thread_clip)).performClick()
         rule.waitForIdle()
         assertEquals("Sketch the lexer", context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString())
 
         // Claude's reply: Quote puts it in the box as a quote; no Rewind for it.
         longPress("Here is a")
-        rule.onNodeWithText(str(R.string.chat_quote)).performClick()
+        rule.onNodeWithText(str(R.string.thread_cite)).performClick()
         rule.waitForIdle()
         rule.onNode(hasSetTextAction()).assertTextContains("> Here is a **sketch**.", substring = true)
         assertTrue("nothing sent", hub.calls.none { it.startsWith("send") })
@@ -154,21 +154,21 @@ class ChatMoreTest {
     @Test fun rewindAsksFirstSayingWhatGoesAndSaysWhenItCant() {
         chat(DemoStation(transcripts = mapOf(Samples.ZETA to conversation)), Samples.ZETA)
         longPress("Now make it faster")
-        rule.onNodeWithText(str(R.string.chat_rewind)).performClick()
+        rule.onNodeWithText(str(R.string.thread_backtrack)).performClick()
         rule.waitForIdle()
-        val yours = context.resources.getQuantityString(R.plurals.chat_rewind_yours, 1, 1)
-        val lost = str(R.string.chat_rewind_both, yours, context.resources.getQuantityString(R.plurals.chat_rewind_replies, 1, 1))
-        rule.onNodeWithText(str(R.string.chat_rewind_body, lost)).assertExists()
-        rule.onNodeWithText(str(R.string.chat_rewind_files)).assertExists()
+        val yours = context.resources.getQuantityString(R.plurals.thread_backtrack_yours, 1, 1)
+        val lost = str(R.string.thread_backtrack_both, yours, context.resources.getQuantityString(R.plurals.thread_backtrack_responses, 1, 1))
+        rule.onNodeWithText(str(R.string.thread_backtrack_detail, lost)).assertExists()
+        rule.onNodeWithText(str(R.string.thread_backtrack_documents)).assertExists()
         // A claude agents job: its terminal closes. At rest, nothing warns of stopping.
         rule.onNodeWithText(str(R.string.chat_rewind_closes)).assertExists()
         rule.onNodeWithText(str(R.string.chat_rewind_working)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.chat_rewind_waiting)).assertDoesNotExist()
         rule.snap("chat_rewind_confirm")
         // No computer to ask here: it says so, and nothing moved.
-        rule.onNodeWithText(str(R.string.chat_rewind_go)).performClick()
+        rule.onNodeWithText(str(R.string.thread_backtrack_go)).performClick()
         rule.waitUntil(5_000) { spy.toasts.isNotEmpty() }
-        assertEquals(listOf(str(R.string.chat_err_mac)), spy.toasts)
+        assertEquals(listOf(str(R.string.thread_fault_computer)), spy.toasts)
         assertTrue(spy.opened.isEmpty())
     }
 
@@ -178,14 +178,14 @@ class ChatMoreTest {
         val base = DemoStation(transcripts = mapOf(Samples.ZETA to conversation))
         val hub = ChatHub(base, earlier = true)
         chat(hub, Samples.ZETA)
-        rule.onNodeWithText(str(R.string.earlier_show)).performClick()
+        rule.onNodeWithText(str(R.string.older_display)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("loadEarlier(${Samples.ZETA})"), base.calls.filter { it.startsWith("loadEarlier") })
     }
 
     @Test fun aSessionThatHasItAllOffersNothingEarlier() {
         chat(DemoStation(transcripts = mapOf(Samples.ZETA to conversation)), Samples.ZETA)
-        rule.onNodeWithText(str(R.string.earlier_show)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.older_display)).assertDoesNotExist()
     }
 
     // ─── C7: Compact at 85% ───
@@ -194,11 +194,11 @@ class ChatMoreTest {
         val hub = DemoStation(transcripts = mapOf(Samples.ZETA to conversation))
         val full = ChatSpend("claude-opus-5-5", "Opus 5.5", 180_000, 200_000, 90, true, 100_000, 5_000, 70_000, 5_000, 0, null, false)
         chat(hub, Samples.ZETA, usage = full)
-        rule.onNodeWithText(str(R.string.chat_compact)).performClick()
+        rule.onNodeWithText(str(R.string.thread_condense)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("send(${Samples.ZETA}, /compact)"), hub.calls.filter { it.startsWith("send") })
         // A second tap at once is the same tap.
-        rule.onNodeWithText(str(R.string.chat_compact)).performClick()
+        rule.onNodeWithText(str(R.string.thread_condense)).performClick()
         rule.waitForIdle()
         assertEquals(1, hub.calls.count { it.startsWith("send") })
     }
@@ -206,7 +206,7 @@ class ChatMoreTest {
     @Test fun aContextWithRoomHasNoCompact() {
         val roomy = ChatSpend("claude-opus-5-5", "Opus 5.5", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
         chat(DemoStation(transcripts = mapOf(Samples.ZETA to conversation)), Samples.ZETA, usage = roomy)
-        rule.onNodeWithText(str(R.string.chat_compact)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.thread_condense)).assertDoesNotExist()
     }
 
     // ─── C8: the to-do list ───
@@ -234,11 +234,11 @@ class ChatMoreTest {
         val armed = PickUp(PickUp.SCHEDULED, moment = null, claudeDoesIt = false, canAbort = true, canSchedule = false, because = null)
         val moved = mutableListOf<String>()
         rule.setContent { Harness(spy) { CarryOnLine(hub, s, armed, amber = false, resetsAt = null, onMoved = { moved += it }) } }
-        rule.onNodeWithText(str(R.string.resume_carries_on_soon)).assertExists()
+        rule.onNodeWithText(str(R.string.pickup_brings_on_soon)).assertExists()
         rule.snap("chat_resume_armed")
-        rule.onNodeWithText(str(R.string.resume_dont)).performClick()
+        rule.onNodeWithText(str(R.string.pickup_dont)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.resume_continue_now)).performClick()
+        rule.onNodeWithText(str(R.string.pickup_proceed_now)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("autoContinue(${Samples.MID}, false)", "continueAfterLimit(${Samples.MID})"), base.calls)
         assertEquals(listOf(Samples.MID), moved)
@@ -250,7 +250,7 @@ class ChatMoreTest {
         val s = Samples.sessions().first { it.ref == Samples.MID }
         val off = PickUp(PickUp.INACTIVE, moment = null, claudeDoesIt = false, canAbort = false, canSchedule = true, because = null)
         rule.setContent { Harness(spy) { CarryOnLine(hub, s, off, amber = false, resetsAt = null) } }
-        rule.onNodeWithText(str(R.string.resume_arm_plain)).performClick()
+        rule.onNodeWithText(str(R.string.pickup_arm_bare)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("autoContinue(${Samples.MID}, true)"), base.calls)
     }
@@ -261,8 +261,8 @@ class ChatMoreTest {
             transcripts = mapOf(Samples.ZETA to conversation),
         )
         chat(hub, Samples.ZETA)
-        rule.onNodeWithText(str(R.string.paused_title)).assertExists()
-        rule.onNodeWithText(str(R.string.continue_session)).performClick()
+        rule.onNodeWithText(str(R.string.suspended_heading)).assertExists()
+        rule.onNodeWithText(str(R.string.proceed_chat)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("resume(${Samples.ZETA})"), hub.calls.filter { it.startsWith("resume") })
     }
@@ -383,14 +383,14 @@ class ChatMoreTest {
         val hub = planChat()
         rule.onNodeWithText("Split the lexer out", substring = true).assertExists()
         rule.snap("chat_plan_card")
-        rule.onNodeWithText(str(R.string.approve_plan)).performClick()
+        rule.onNodeWithText(str(R.string.grant_plan)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answer(${Samples.ZETA}, ap-plan, ${Ruling.GoAhead})"), hub.calls)
     }
 
     @Test fun aPlanCanBeKeptPlanning() {
         val hub = planChat()
-        rule.onNodeWithText(str(R.string.keep_planning)).performClick()
+        rule.onNodeWithText(str(R.string.retain_drafting)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answer(${Samples.ZETA}, ap-plan, ${Ruling.KeepDrafting})"), hub.calls)
     }
@@ -408,7 +408,7 @@ class ChatMoreTest {
         rule.onNodeWithText("Which version comes first?", substring = true).assertExists()
         rule.onNodeWithText("2.0").performClick()
         rule.snap("chat_question_card")
-        rule.onNodeWithText(str(R.string.send_answer)).performClick()
+        rule.onNodeWithText(str(R.string.deliver_verdict)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answer(${Samples.ZETA}, ap-q, ${Ruling.Replies(mapOf("Which version comes first?" to "2.0"))})"), hub.calls)
     }
@@ -434,7 +434,7 @@ class ChatMoreTest {
         rule.onNodeWithText(first).performSemanticsAction(SemanticsActions.OnLongClick)
         rule.waitForIdle()
         rule.onNode(hasSetTextAction()).performTextReplacement("Run the linter")
-        rule.onNodeWithText(str(R.string.save)).performClick()
+        rule.onNodeWithText(str(R.string.store)).performClick()
         rule.waitForIdle()
         assertEquals("Run the linter", Canned.entries(context).first())
         rule.onNodeWithText("Run the linter").assertExists()
@@ -458,18 +458,18 @@ class ChatMoreTest {
                 editing?.let { com.prudnikweb.hypernova.ui.session.WaitingEditSheet(hub, it, onClose = { editing = null }) }
             }
         }
-        rule.onNodeWithText(str(R.string.waiting_edit)).assertExists()
+        rule.onNodeWithText(str(R.string.pending_amend)).assertExists()
         rule.snap("chat_waiting_menu")
-        rule.onNodeWithText(str(R.string.waiting_remove)).performClick()
+        rule.onNodeWithText(str(R.string.pending_drop)).performClick()
         rule.waitUntil(5000) { base.calls.isNotEmpty() }
         assertEquals(listOf("removeWaiting(w1)"), base.calls)
         open = true
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.waiting_edit)).performClick()
+        rule.onNodeWithText(str(R.string.pending_amend)).performClick()
         rule.waitUntil(5000) { editing != null }
         rule.waitForIdle()
         rule.onNode(hasSetTextAction()).performTextReplacement("when you are back, run the tests")
-        rule.onNodeWithText(str(R.string.waiting_save)).performClick()
+        rule.onNodeWithText(str(R.string.pending_store)).performClick()
         rule.waitUntil(5000) { base.calls.size == 2 }
         assertEquals("editWaiting(w1, when you are back, run the tests)", base.calls.last())
     }
@@ -479,13 +479,13 @@ class ChatMoreTest {
         val can = Post.Mine("queued:q:2", "Check the lexer as well", delivery = Delivery.UpcomingStep, queueId = "q:2")
         var item by androidx.compose.runtime.mutableStateOf(can)
         rule.setContent { Harness(spy) { com.prudnikweb.hypernova.ui.session.PostMenu(hub, item, null, onQuote = {}, onRewound = {}, onDismiss = {}, sessionId = Samples.ZETA) } }
-        rule.onNodeWithText(str(R.string.waiting_edit)).assertExists()
-        rule.onNodeWithText(str(R.string.waiting_remove)).assertExists()
+        rule.onNodeWithText(str(R.string.pending_amend)).assertExists()
+        rule.onNodeWithText(str(R.string.pending_drop)).assertExists()
         // An older server: the menu it always had, with nothing that couldn't be done.
         item = can.copy(queueId = null)
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.waiting_edit)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.chat_quote)).assertExists()
+        rule.onNodeWithText(str(R.string.pending_amend)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.thread_cite)).assertExists()
     }
 
     @Test fun aMessageBeingEditedSaysSoInsteadOfWhenItSends() {
@@ -502,8 +502,8 @@ class ChatMoreTest {
         val queued = Post.Mine("queued:q:2", "Check the lexer as well", delivery = Delivery.UpcomingStep)
         chat(DemoStation(transcripts = mapOf(Samples.MID to conversation + queued)), Samples.MID)
         rule.onNodeWithText("Check the lexer as well", substring = true).assertExists()
-        rule.onNodeWithText(str(R.string.queued_label), substring = true, ignoreCase = true, useUnmergedTree = true).assertExists()
-        rule.onNodeWithText(str(R.string.queued_hint_step), substring = true, useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(str(R.string.upcoming_caption), substring = true, ignoreCase = true, useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(str(R.string.upcoming_cue_stage), substring = true, useUnmergedTree = true).assertExists()
         rule.snap("chat_queued_prompt")
     }
 }

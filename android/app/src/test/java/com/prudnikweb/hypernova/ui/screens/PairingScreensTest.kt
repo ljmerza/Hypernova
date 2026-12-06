@@ -121,17 +121,17 @@ class PairingScreensTest {
     @Config(qualifiers = "+h1300dp")
     @Test fun theStepsAsAFreshInstallShowsThem() {
         onboarding()
-        rule.onNodeWithText(str(R.string.onb_title)).assertExists()
-        for (s in listOf(R.string.onb_step1_title, R.string.onb_step2_title, R.string.onb_step3_title)) rule.onNodeWithText(str(s)).assertExists()
+        rule.onNodeWithText(str(R.string.welcome_heading)).assertExists()
+        for (s in listOf(R.string.welcome_step1_heading, R.string.welcome_step2_heading, R.string.welcome_step3_heading)) rule.onNodeWithText(str(s)).assertExists()
         // No Cancel: there is nothing to go back to.
-        rule.onNodeWithText(str(R.string.cancel)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.abort)).assertDoesNotExist()
         rule.snap("onboarding")
     }
 
     @Test fun pasteTakesALinkOffTheClipboard() {
         clipboard("from the server: $link thanks")
         onboarding()
-        rule.onNodeWithText(str(R.string.onb_paste)).performScrollTo().performClick()
+        rule.onNodeWithText(str(R.string.welcome_insert)).performScrollTo().performClick()
         assertEquals(listOf("from the server: $link thanks"), pasted)
         assertEquals("c0de-1234", EnrolUrls.read(pasted.single())!!.passcode)
     }
@@ -139,14 +139,14 @@ class PairingScreensTest {
     @Test fun withoutALinkOnTheClipboardAFieldTakesOne() {
         clipboard("not a link")
         onboarding()
-        rule.onNodeWithText(str(R.string.onb_paste)).performScrollTo().performClick()
+        rule.onNodeWithText(str(R.string.welcome_insert)).performScrollTo().performClick()
         rule.waitForIdle()
         assertTrue(pasted.isEmpty())
-        rule.onNodeWithText(str(R.string.onb_paste_help)).assertExists()
+        rule.onNodeWithText(str(R.string.welcome_insert_help)).assertExists()
         // Pair waits for words.
-        rule.onNodeWithText(str(R.string.onb_pair)).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText(str(R.string.welcome_enrol)).performScrollTo().assertIsNotEnabled()
         rule.onNode(hasSetTextAction()).performTextInput(link)
-        rule.onNodeWithText(str(R.string.onb_pair)).performScrollTo().performClick()
+        rule.onNodeWithText(str(R.string.welcome_enrol)).performScrollTo().performClick()
         assertEquals(listOf(link), pasted)
     }
 
@@ -156,7 +156,7 @@ class PairingScreensTest {
         onboarding(onClose = { closed++ })
         rule.onNodeWithText(str(R.string.onb_title_add)).assertExists()
         rule.onNodeWithText(str(R.string.onb_intro_add)).assertExists()
-        rule.onNodeWithText(str(R.string.cancel)).performClick()
+        rule.onNodeWithText(str(R.string.abort)).performClick()
         assertEquals(1, closed)
         rule.snap("onboarding_add")
     }
@@ -203,7 +203,7 @@ class PairingScreensTest {
         allowCamera(true)
         onboarding()
         tapScan()
-        rule.onNodeWithText(str(R.string.cancel)).performClick()
+        rule.onNodeWithText(str(R.string.abort)).performClick()
         rule.waitForIdle()
         assertEquals(1, cameraStops)
         tapScan()
@@ -242,7 +242,7 @@ class PairingScreensTest {
         // Scan stays, for when it's allowed in Android's settings: another tap, another ask.
         tapScan()
         assertEquals(2, asked.size)
-        rule.onNodeWithText(str(R.string.onb_paste)).performClick()
+        rule.onNodeWithText(str(R.string.welcome_insert)).performClick()
         assertEquals(listOf(link), pasted)
     }
 
@@ -255,7 +255,7 @@ class PairingScreensTest {
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.scan_failed)).assertExists()
         assertEquals(1, cameraStops)
-        rule.onNodeWithText(str(R.string.onb_paste)).performClick()
+        rule.onNodeWithText(str(R.string.welcome_insert)).performClick()
         rule.waitForIdle()
         assertEquals(listOf(link), pasted)
         rule.onNodeWithText(str(R.string.scan_title)).assertDoesNotExist()
@@ -266,7 +266,7 @@ class PairingScreensTest {
         onboarding(cam = camera(present = false))
         rule.onNodeWithText(str(R.string.onb_scan)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.onb_step3_title_paste)).assertExists()
-        rule.onNodeWithText(str(R.string.onb_paste)).assertExists()
+        rule.onNodeWithText(str(R.string.welcome_insert)).assertExists()
     }
 
     // ─── "Add this server?": a link from outside the app ───
@@ -314,7 +314,7 @@ class PairingScreensTest {
 
     @Test fun cancelAndBackAddNothing() {
         offer()
-        rule.onNodeWithText(str(R.string.cancel)).performClick()
+        rule.onNodeWithText(str(R.string.abort)).performClick()
         assertEquals(1, closes)
         systemBack()
         assertEquals(2, closes)
@@ -336,51 +336,51 @@ class PairingScreensTest {
 
     @Test fun pairingSaysWhichComputerAndCanBeCancelled() {
         pairScreen(EnrolSteps.Busy(pairLink))
-        rule.onNodeWithText(str(R.string.pair_working, "z2")).assertExists()
-        rule.onNodeWithText(str(R.string.cancel)).performClick()
+        rule.onNodeWithText(str(R.string.enrol_active, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.abort)).performClick()
         assertEquals(1, closes)
     }
 
     @Test fun pairedSaysSoAndOpensTheApp() {
         AndroidCore.init(context as android.app.Application)
         pairScreen(EnrolSteps.Finished("z2"))
-        rule.onNodeWithText(str(R.string.pair_done, "z2")).assertExists()
-        rule.onNodeWithText(str(R.string.pair_open)).performClick()
+        rule.onNodeWithText(str(R.string.enrol_complete, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.enrol_view)).performClick()
         assertEquals(1, dones)
     }
 
     @Test fun anExpiredCodeOffersNoTryAgain() {
         pairScreen(EnrolSteps.Broke(pairLink, Issue.CodeSpent, null))
-        rule.onNodeWithText(str(R.string.pair_expired)).assertExists()
-        rule.onNodeWithText(str(R.string.try_again)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.pair_back)).performClick()
+        rule.onNodeWithText(str(R.string.enrol_lapsed)).assertExists()
+        rule.onNodeWithText(str(R.string.redo_attempt)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.enrol_return)).performClick()
         assertEquals(1, closes)
     }
 
     @Test fun noCodeShownAndTooManyTriesSayWhatToDo() {
         pairScreen(EnrolSteps.Broke(pairLink, Issue.CodeSpent, null, cause = "linking_off"))
-        rule.onNodeWithText(str(R.string.pair_closed)).assertExists()
-        rule.onNodeWithText(str(R.string.pair_closed_body)).assertExists()
+        rule.onNodeWithText(str(R.string.enrol_shut)).assertExists()
+        rule.onNodeWithText(str(R.string.enrol_shut_detail)).assertExists()
     }
 
     @Test fun tooManyWrongCodesSaysHowLongToWait() {
         pairScreen(EnrolSteps.Broke(pairLink, Issue.CodeSpent, null, cause = "attempts_used_up", waitSeconds = 420))
-        rule.onNodeWithText(str(R.string.pair_too_many)).assertExists()
+        rule.onNodeWithText(str(R.string.enrol_too_several)).assertExists()
         // 420 s: 7 minutes.
-        rule.onNodeWithText(context.resources.getQuantityString(R.plurals.pair_too_many_body, 7, 7)).assertExists()
+        rule.onNodeWithText(context.resources.getQuantityString(R.plurals.enrol_too_several_detail, 7, 7)).assertExists()
     }
 
     @Test fun anUnreadableLinkSaysItIsntOne() {
         pairScreen(EnrolSteps.Broke(null, null, null))
-        rule.onNodeWithText(str(R.string.pair_bad_link)).assertExists()
-        rule.onNodeWithText(str(R.string.pair_bad_link_body)).assertExists()
-        rule.onNodeWithText(str(R.string.try_again)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.enrol_invalid_tether)).assertExists()
+        rule.onNodeWithText(str(R.string.enrol_invalid_tether_detail)).assertExists()
+        rule.onNodeWithText(str(R.string.redo_attempt)).assertDoesNotExist()
     }
 
     @Test fun nobodyAnsweringOffersTryAgainWithTheSameLink() {
         pairScreen(EnrolSteps.Broke(pairLink, Issue.NoRoute, null))
-        rule.onNodeWithText(str(R.string.pair_failed, "z2")).assertExists()
-        rule.onNodeWithText(str(R.string.try_again)).performClick()
+        rule.onNodeWithText(str(R.string.enrol_broke, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.redo_attempt)).performClick()
         assertEquals(listOf(pairLink), retried)
         rule.snap("pair_failed")
     }

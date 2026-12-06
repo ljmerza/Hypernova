@@ -74,8 +74,8 @@ fun upgradeAlert(res: Strings, u: AppOffer): Alert = Alert(
     ref = "update:${u.build}",
     category = Alert.Sort.Upgrade,
     chatId = null,
-    heading = res.getString(Str.update_title),
-    content = res.getString(Str.update_body, u.release),
+    heading = res.getString(Str.upgrade_heading),
+    content = res.getString(Str.upgrade_detail, u.release),
 )
 
 const val SERVER_UPDATE_NOTICE: String = "server-update-failed"
@@ -149,7 +149,7 @@ object IdentityText {
 
     fun atTimeText(res: Strings, at: Long, now: Long = System.currentTimeMillis()): String {
         val time = timeText(res, at, now)
-        return if (near(at, now)) res.getString(Str.at_clock, time) else time
+        return if (near(at, now)) res.getString(Str.at_watch, time) else time
     }
 
     /** A limit's name: Claude Code's own label when it gave one, else a name by its window. */
@@ -158,10 +158,10 @@ object IdentityText {
         if (own.isNotEmpty()) return capitalized(own)
         return res.getString(
             when (limit?.bucket) {
-                WINDOW_SEVEN_DAY -> Str.limit_weekly
-                WINDOW_MODEL -> Str.limit_model
-                WINDOW_CREDITS -> Str.limit_credits
-                else -> Str.limit_session
+                WINDOW_SEVEN_DAY -> Str.cap_sevenday
+                WINDOW_MODEL -> Str.cap_llm
+                WINDOW_CREDITS -> Str.cap_funds
+                else -> Str.cap_chat
             }
         )
     }
@@ -177,7 +177,7 @@ object IdentityText {
             val words = (if (dot >= 0) rest.substring(0, dot) else rest).trim()
             if (words.isNotEmpty()) return capitalized(words)
         }
-        return res.getString(if (b.cause == HoldUp.LLM) Str.limit_model else Str.limit_session)
+        return res.getString(if (b.cause == HoldUp.LLM) Str.cap_llm else Str.cap_chat)
     }
 
     /** Which model a per-model limit stops ("haiku limit" → "Haiku"), or null. */
@@ -218,21 +218,21 @@ object IdentityText {
             val auto = b.wakeTime
             val resets = b.refillTime
             when {
-                b.pickUp?.due == true -> res.getString(Str.activity_limit_ready, l)
-                auto != null && auto > now -> res.getString(Str.activity_limit_auto, l, timeText(res, auto, now))
-                resets != null && resets > now -> res.getString(Str.activity_limit, l, timeText(res, resets, now))
-                b.cause == HoldUp.LLM && resets == null -> res.getString(Str.activity_model_unavailable)
-                else -> res.getString(Str.activity_limit_paused, l)
+                b.pickUp?.due == true -> res.getString(Str.doing_cap_primed, l)
+                auto != null && auto > now -> res.getString(Str.doing_cap_auto, l, timeText(res, auto, now))
+                resets != null && resets > now -> res.getString(Str.doing_cap, l, timeText(res, resets, now))
+                b.cause == HoldUp.LLM && resets == null -> res.getString(Str.doing_llm_unusable)
+                else -> res.getString(Str.doing_cap_suspended, l)
             }
         }
-        HoldUp.SIGNED_OUT -> res.getString(Str.activity_signed_out)
+        HoldUp.SIGNED_OUT -> res.getString(Str.doing_logged_out)
         HoldUp.SIGNED_IN -> res.getString(Str.activity_signed_in)
-        HoldUp.PLAN_ABSENT -> res.getString(Str.activity_no_plan)
-        HoldUp.PAUSED_NOW -> res.getString(Str.activity_on_hold)
-        HoldUp.CREDIT_OUT -> res.getString(Str.activity_no_credit)
+        HoldUp.PLAN_ABSENT -> res.getString(Str.doing_no_plan)
+        HoldUp.PAUSED_NOW -> res.getString(Str.doing_on_freeze)
+        HoldUp.CREDIT_OUT -> res.getString(Str.doing_no_funds)
         else -> when {
             p != null -> BackendText.busyWith(res, b, p, now)
-            provider != null -> res.getString(Str.activity_provider, provider)
+            provider != null -> res.getString(Str.doing_backend, provider)
             else -> b.content
         }
     }
@@ -247,14 +247,14 @@ object IdentityText {
         both: Boolean = false,
     ): String? {
         fun until(name: String, reset: Long): String =
-            res.getString(if (both) Str.headline_limit_claude else Str.headline_limit, name, timeText(res, reset, now))
+            res.getString(if (both) Str.banner_cap_claude else Str.banner_cap, name, timeText(res, reset, now))
 
         when (account.condition) {
             Identity.SIGNED_OUT ->
-                return res.getString(if (both) Str.headline_signed_out_claude else Str.headline_signed_out, macName)
-            Identity.PLAN_ABSENT -> return res.getString(Str.headline_no_plan)
-            Identity.PAUSED_NOW -> return res.getString(if (both) Str.headline_on_hold_claude else Str.headline_on_hold)
-            Identity.CREDIT_OUT -> return res.getString(if (both) Str.headline_no_credit_claude else Str.headline_no_credit)
+                return res.getString(if (both) Str.banner_logged_out_claude else Str.banner_logged_out, macName)
+            Identity.PLAN_ABSENT -> return res.getString(Str.banner_no_plan)
+            Identity.PAUSED_NOW -> return res.getString(if (both) Str.banner_on_freeze_claude else Str.banner_on_freeze)
+            Identity.CREDIT_OUT -> return res.getString(if (both) Str.banner_no_funds_claude else Str.banner_no_funds)
             Identity.CAPPED -> if (account.cap?.onCredits == true) return null
         }
         val resting = account.capNow(now)
@@ -263,13 +263,13 @@ object IdentityText {
             return until(caption(res, resting), restingReset)
         }
         if (usage.weekCapped && usage.weeklyRefillTime > now) {
-            return until(res.getString(Str.limit_weekly), usage.weeklyRefillTime)
+            return until(res.getString(Str.cap_sevenday), usage.weeklyRefillTime)
         }
         if (resting != null && restingReset != null && resting.bucket == WINDOW_FIVE_HOUR) {
             return until(caption(res, resting), restingReset)
         }
         if (usage.capped && usage.shortRefillTime > now) {
-            return until(res.getString(Str.limit_session), usage.shortRefillTime)
+            return until(res.getString(Str.cap_chat), usage.shortRefillTime)
         }
         if (resting != null && restingReset != null) {
             return until(caption(res, resting), restingReset)
@@ -290,12 +290,12 @@ object IdentityText {
 
         return when (account.condition) {
             Identity.SIGNED_OUT ->
-                make(Alert.Sort.Identity, res.getString(if (both) Str.notice_signed_out_both else Str.notice_signed_out))
-            Identity.PLAN_ABSENT -> make(Alert.Sort.Identity, res.getString(Str.notice_no_plan))
+                make(Alert.Sort.Identity, res.getString(if (both) Str.alert_logged_out_both else Str.alert_logged_out))
+            Identity.PLAN_ABSENT -> make(Alert.Sort.Identity, res.getString(Str.alert_no_plan))
             Identity.PAUSED_NOW ->
-                make(Alert.Sort.Identity, res.getString(if (both) Str.notice_on_hold_both else Str.notice_on_hold))
+                make(Alert.Sort.Identity, res.getString(if (both) Str.alert_on_freeze_both else Str.alert_on_freeze))
             Identity.CREDIT_OUT ->
-                make(Alert.Sort.Identity, res.getString(if (both) Str.notice_no_credit_both else Str.notice_no_credit))
+                make(Alert.Sort.Identity, res.getString(if (both) Str.alert_no_funds_both else Str.alert_no_funds))
             Identity.CAPPED -> {
                 val limit = account.capNow(now)
                 if (limit == null || limit.onCredits) return null
@@ -305,9 +305,9 @@ object IdentityText {
                 val time = if (autoAhead) auto else limit.refillTime
                 val text = when {
                     time == null -> name
-                    limit.bucket == WINDOW_MODEL -> res.getString(Str.notice_model, name, atTimeText(res, time, now))
-                    autoAhead -> res.getString(Str.notice_limit_auto, name, atTimeText(res, time, now))
-                    else -> res.getString(Str.notice_limit, name, atTimeText(res, time, now))
+                    limit.bucket == WINDOW_MODEL -> res.getString(Str.alert_llm, name, atTimeText(res, time, now))
+                    autoAhead -> res.getString(Str.alert_cap_auto, name, atTimeText(res, time, now))
+                    else -> res.getString(Str.alert_cap, name, atTimeText(res, time, now))
                 }
                 make(Alert.Sort.Cap, text)
             }

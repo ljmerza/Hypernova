@@ -209,28 +209,28 @@ private class WpWords(val text: String, val kind: WpWordsKind)
 
 /** The words for an activity [a] (trimmed), from "$ " on (not the sending and starting rules). */
 private fun wpActivityWords(res: Strings, a: String, reads: Int, agents: Int): WpWords {
-    if (a.startsWith("$ ")) return WpWords(res.getString(Str.status_running, a.substring(2).trim()), WpWordsKind.Plain)
-    if (a.equals("Thinking", ignoreCase = true)) return WpWords(res.getString(Str.status_thinking), WpWordsKind.Plain)
-    if (a == "Writing") return WpWords(res.getString(Str.status_writing), WpWordsKind.Plain)
-    if (a.startsWith("Retrying", ignoreCase = true)) return WpWords(res.getString(Str.status_retrying, a), WpWordsKind.Plain)
-    val tool = wpToolOf(a) ?: return WpWords(res.getString(Str.status_working), WpWordsKind.NoTool)
+    if (a.startsWith("$ ")) return WpWords(res.getString(Str.progress_live, a.substring(2).trim()), WpWordsKind.Plain)
+    if (a.equals("Thinking", ignoreCase = true)) return WpWords(res.getString(Str.progress_musing), WpWordsKind.Plain)
+    if (a == "Writing") return WpWords(res.getString(Str.progress_composing), WpWordsKind.Plain)
+    if (a.startsWith("Retrying", ignoreCase = true)) return WpWords(res.getString(Str.progress_reattempting, a), WpWordsKind.Plain)
+    val tool = wpToolOf(a) ?: return WpWords(res.getString(Str.progress_active), WpWordsKind.NoTool)
     val rest = a.substring(tool.length + 1).trim()
     val text = when (tool) {
-        "Read" -> if (reads >= 2) res.getString(Str.status_reading_many, reads) else res.getString(Str.status_reading, wpBaseName(rest))
-        in wpSearchTools -> res.getString(Str.status_searching, rest)
-        in wpEditTools -> res.getString(Str.status_editing, wpBaseName(rest))
-        "Write" -> res.getString(Str.status_creating, wpBaseName(rest))
-        in wpShellTools -> res.getString(Str.status_running, rest)
-        "WebFetch" -> res.getString(Str.status_fetching, rest)
-        "WebSearch" -> res.getString(Str.status_searching_web, rest)
+        "Read" -> if (reads >= 2) res.getString(Str.progress_looking_several, reads) else res.getString(Str.progress_looking, wpBaseName(rest))
+        in wpSearchTools -> res.getString(Str.progress_finding, rest)
+        in wpEditTools -> res.getString(Str.progress_amending, wpBaseName(rest))
+        "Write" -> res.getString(Str.progress_making, wpBaseName(rest))
+        in wpShellTools -> res.getString(Str.progress_live, rest)
+        "WebFetch" -> res.getString(Str.progress_loading, rest)
+        "WebSearch" -> res.getString(Str.progress_finding_web, rest)
         in wpAgentTools -> {
             val n = agents.coerceAtLeast(1)
-            return WpWords(res.getQuantityString(Plural.status_agents, n, n), WpWordsKind.Agents)
+            return WpWords(res.getQuantityString(Plural.progress_workers, n, n), WpWordsKind.Agents)
         }
-        in wpPlanTools -> res.getString(Str.status_planning)
+        in wpPlanTools -> res.getString(Str.progress_drafting)
         else -> {
             val name = tool.substringAfterLast("__").replace('_', ' ')
-            res.getString(Str.status_tool, if (name.isBlank()) tool else name)
+            res.getString(Str.progress_action, if (name.isBlank()) tool else name)
         }
     }
     return WpWords(text, WpWordsKind.Plain)
@@ -238,8 +238,8 @@ private fun wpActivityWords(res: Strings, a: String, reads: Int, agents: Int): W
 
 private fun wpWorkingWordsOf(res: Strings, activity: String, phase: ChatStage, sending: Boolean, reads: Int, agents: Int,
                              verb: String? = null): WpWords {
-    if (sending && phase != ChatStage.Busy) return WpWords(res.getString(Str.status_sending), WpWordsKind.Plain)
-    if (phase == ChatStage.Launching) return WpWords(res.getString(Str.status_starting), WpWordsKind.Plain)
+    if (sending && phase != ChatStage.Busy) return WpWords(res.getString(Str.progress_delivering), WpWordsKind.Plain)
+    if (phase == ChatStage.Launching) return WpWords(res.getString(Str.progress_booting), WpWordsKind.Plain)
     val a = activity.trim()
     val words = wpActivityWords(res, a, reads, agents)
     // CHANGE-4: the agent's own word stands in for "Thinking" and for the no-tool "Working", and only there.
@@ -272,8 +272,8 @@ internal fun wpAgentDoing(res: Strings, activity: String): String {
 internal fun wpWaitingWords(res: Strings, ask: Post.Permit?, activity: String): String {
     if (ask != null) {
         return when (ask.category) {
-            PermitKind.Inquiry -> res.getString(Str.status_wait_answer)
-            PermitKind.Proposal -> res.getString(Str.status_wait_plan)
+            PermitKind.Inquiry -> res.getString(Str.progress_stay_verdict)
+            PermitKind.Proposal -> res.getString(Str.progress_stay_plan)
             PermitKind.Call -> {
                 val line = ask.subline.lineSequence().firstOrNull().orEmpty().trim()
                 val target = when {
@@ -281,16 +281,16 @@ internal fun wpWaitingWords(res: Strings, ask: Post.Permit?, activity: String): 
                     ask.function == "Bash" -> line
                     else -> ask.function + " " + wpBaseName(line)
                 }
-                res.getString(Str.status_wait_approve, target)
+                res.getString(Str.progress_stay_grant, target)
             }
         }
     }
     val a = activity.trim()
     if (a.startsWith("wants to ")) {
         val rest = a.removePrefix("wants to ").trim()
-        if (rest.isNotEmpty()) return res.getString(Str.status_wait_approve, rest)
+        if (rest.isNotEmpty()) return res.getString(Str.progress_stay_grant, rest)
     }
-    return res.getString(Str.status_wait_you)
+    return res.getString(Str.progress_stay_you)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -327,7 +327,7 @@ internal fun wpStatusOf(res: Strings, input: WpInput): WpStatus {
 
     return when {
         input.phase == ChatStage.Over -> make(false, WpTone.Working, "")
-        input.phase == ChatStage.Broke -> make(true, WpTone.Error, res.getString(Str.status_failed))
+        input.phase == ChatStage.Broke -> make(true, WpTone.Error, res.getString(Str.progress_broke))
         input.ask == null && input.reply != null && needsOwner -> {
             val q = input.reply.trim()
             make(true, WpTone.NeedsYou, res.getString(Str.status_wait_reply), said = res.getString(Str.status_wait_reply_said, q), question = q)
@@ -514,7 +514,7 @@ internal fun wpClickLabel(res: Strings, kind: WpOpen, open: Boolean): String? = 
     WpOpen.Main -> res.getString(if (open) Str.status_fold_main else Str.status_expand_main)
     WpOpen.Question -> res.getString(if (open) Str.status_fold_question else Str.status_expand_question)
     WpOpen.Details -> res.getString(if (open) Str.status_fold_details else Str.status_expand_details)
-    WpOpen.Todos -> res.getString(if (open) Str.status_fold else Str.status_expand)
+    WpOpen.Todos -> res.getString(if (open) Str.progress_tuck else Str.progress_grow)
     WpOpen.None -> null
 }
 
@@ -529,8 +529,8 @@ internal fun wpSentence(res: Strings, input: WpInput, status: WpStatus, timeHear
         wf != null && status.workflowOnly && away == null ->
             res.getString(Str.status_desc_workflow_only, wf.name, status.done, status.total, timeHeard)
         wf != null -> res.getString(Str.status_desc_workflow, said, wf.name, status.done, status.total, timeHeard)
-        wpTodoTally(input) -> res.getString(Str.status_desc_todos, said, status.done, status.total, timeHeard)
-        else -> res.getString(Str.status_desc_plain, said, timeHeard)
+        wpTodoTally(input) -> res.getString(Str.progress_blurb_tasks, said, status.done, status.total, timeHeard)
+        else -> res.getString(Str.progress_blurb_bare, said, timeHeard)
     }
 }
 

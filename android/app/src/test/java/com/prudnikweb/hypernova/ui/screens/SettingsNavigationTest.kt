@@ -104,7 +104,7 @@ class SettingsNavigationTest {
     }
 
     private fun settingsTab() {
-        rule.onNodeWithText(str(R.string.settings)).performClick()
+        rule.onNodeWithText(str(R.string.prefs_page)).performClick()
         rule.waitForIdle()
     }
 
@@ -120,7 +120,7 @@ class SettingsNavigationTest {
         rule.onNodeWithText("z2").assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
-        rule.onNodeWithText(str(R.string.mac_address)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.computer_address)).assertIsDisplayed()
         systemBack()
         assertEquals(Screen.Front, vm.navigator.current)
         // Back on the Settings tab it came from, not on the sessions.
@@ -137,12 +137,12 @@ class SettingsNavigationTest {
     @Test fun theSystemBackClosesTheNewSessionSheetBeforeAnythingElse() {
         pair("z2")
         show()
-        val said = str(R.string.new_session)
+        val said = str(R.string.fresh_chat)
         rule.onAllNodes(hasClickAction() and (hasText(said) or hasContentDescription(said, substring = true))).onFirst().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.start)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.begin)).assertIsDisplayed()
         systemBack()
-        rule.onNodeWithText(str(R.string.start)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.begin)).assertDoesNotExist()
         // Not the first of the two presses that leave the app.
         rule.onNodeWithText(str(R.string.home_back_again)).assertDoesNotExist()
     }
@@ -153,10 +153,10 @@ class SettingsNavigationTest {
         val vm = show()
         settingsTab()
         rule.onNodeWithText(str(R.string.st_stats_desc, "z2")).assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.stats_title)).assertIsDisplayed().performClick()
+        rule.onNodeWithText(str(R.string.tally_heading)).assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(Screen.Statistics, vm.navigator.current)
-        rule.onNodeWithText(str(R.string.sessions)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.chats)).assertIsDisplayed()
         systemBack()
         assertEquals(Screen.Front, vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
@@ -176,7 +176,7 @@ class SettingsNavigationTest {
         pair("z2", sessions = listOf(session("s1", state = "busy", title = "On z2")))
         val vm = show()
         settingsTab()
-        rule.onNodeWithText(str(R.string.stats_title)).performClick()
+        rule.onNodeWithText(str(R.string.tally_heading)).performClick()
         rule.waitForIdle()
         assertEquals(Screen.Statistics, vm.navigator.current)
         rule.onNode(hasContentDescription(str(R.string.home_mark_label))).performClick()
@@ -210,7 +210,7 @@ class SettingsNavigationTest {
         recreated.emulateSavedInstanceStateRestore()
         rule.waitForIdle()
         assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
-        rule.onNodeWithText(str(R.string.mac_address)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.computer_address)).assertIsDisplayed()
         // Back is still the Settings tab.
         systemBack()
         assertEquals(Screen.Front, vm.navigator.current)
@@ -227,7 +227,7 @@ class SettingsNavigationTest {
         SettingsLink.request(SettingsLink.DOCUMENTS, Kernel.activeId)
         rule.waitForIdle()
         assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
-        rule.onNodeWithText(str(R.string.st_browse_title)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertIsDisplayed()
         assertEquals(null, SettingsLink.prompted)
         // The system's back: the Settings tab, not the sessions.
         systemBack()
@@ -247,8 +247,8 @@ class SettingsNavigationTest {
     }
 
     private fun tabsOn() {
-        tab(R.string.settings).assertIsDisplayed().assertIsSelected()
-        tab(R.string.sessions).assertIsDisplayed().assertIsNotSelected()
+        tab(R.string.prefs_page).assertIsDisplayed().assertIsSelected()
+        tab(R.string.chats).assertIsDisplayed().assertIsNotSelected()
     }
 
     private fun push(vm: StationViewModel, r: Screen) {
@@ -271,8 +271,8 @@ class SettingsNavigationTest {
         rule.onNodeWithText("z2").assertIsNotDisplayed()
         rule.onNodeWithText(str(R.string.st_logs)).assertIsDisplayed().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.connlog_title)).assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.connlog_title)).performClick()
+        rule.onNodeWithText(str(R.string.diallog_heading)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.diallog_heading)).performClick()
         rule.waitForIdle()
         assertEquals(listOf(Screen.Front, Screen.LogSettings, Screen.DialLog), vm.navigator.screens.toList())
     }
@@ -301,10 +301,10 @@ class SettingsNavigationTest {
         val vm = show()
         push(vm, Screen.Chat("s1"))
         assertEquals(Screen.Chat("s1"), vm.navigator.current)
-        tab(R.string.settings).assertDoesNotExist()
+        tab(R.string.prefs_page).assertDoesNotExist()
         push(vm, Screen.Backends)
         assertEquals(Screen.Backends, vm.navigator.current)
-        tab(R.string.settings).assertDoesNotExist()
+        tab(R.string.prefs_page).assertDoesNotExist()
     }
 
     @Config(qualifiers = "+h480dp")
@@ -313,7 +313,7 @@ class SettingsNavigationTest {
         val vm = show()
         intoTheConnectionLogByTheRows(vm)
         tabsOn()
-        tap(R.string.settings)
+        tap(R.string.prefs_page)
         mainPageAtItsTop(vm)
     }
 
@@ -322,10 +322,10 @@ class SettingsNavigationTest {
         pair("z2")
         val vm = show()
         intoTheConnectionLogByTheRows(vm)
-        tap(R.string.history)
+        tap(R.string.past)
         assertEquals(listOf<Screen>(Screen.Front), vm.navigator.screens.toList())
-        tab(R.string.history).assertIsSelected()
-        tap(R.string.settings)
+        tab(R.string.past).assertIsSelected()
+        tap(R.string.prefs_page)
         mainPageAtItsTop(vm)
     }
 
@@ -342,9 +342,9 @@ class SettingsNavigationTest {
         // Where it was: down the main page, the row it opened still in view.
         rule.onNodeWithText(str(R.string.st_logs)).assertIsDisplayed()
         rule.onNodeWithText("z2").assertIsNotDisplayed()
-        tab(R.string.settings).assertIsSelected()
+        tab(R.string.prefs_page).assertIsSelected()
         systemBack()
-        tab(R.string.sessions).assertIsSelected()
+        tab(R.string.chats).assertIsSelected()
     }
 
     @Test fun jumpsLandInsideTheServersPageWithTheTabs() {
@@ -355,7 +355,7 @@ class SettingsNavigationTest {
         SettingsLink.request(SettingsLink.DOCUMENTS, Kernel.activeId)
         rule.waitForIdle()
         assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
-        rule.onNodeWithText(str(R.string.st_browse_title)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertIsDisplayed()
         tabsOn()
         // A failed server update's banner: from one page of Settings to the server's own card.
         push(vm, Screen.Backends)
@@ -363,7 +363,7 @@ class SettingsNavigationTest {
         SettingsLink.request(SettingsLink.SERVER, Kernel.activeId)
         rule.waitForIdle()
         assertEquals(listOf(Screen.Front, Screen.ServerSettings(Kernel.activeId!!)), vm.navigator.screens.toList())
-        rule.onNodeWithText(str(R.string.mac_address)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.computer_address)).assertIsDisplayed()
         tabsOn()
     }
 
@@ -379,7 +379,7 @@ class SettingsNavigationTest {
         rule.waitForIdle()
         assertEquals(Screen.DialLog, vm.navigator.current)
         tabsOn()
-        tap(R.string.settings)
+        tap(R.string.prefs_page)
         mainPageAtItsTop(vm)
     }
 
@@ -400,28 +400,28 @@ class SettingsNavigationTest {
         push(vm, Screen.AgentRaw("claude"))
         waitForRawLines()
         // Nothing typed: straight there.
-        tap(R.string.settings)
+        tap(R.string.prefs_page)
         assertEquals(listOf<Screen>(Screen.Front), vm.navigator.screens.toList())
 
         push(vm, Screen.AgentRaw("claude"))
         waitForRawLines()
         rule.onNode(hasContentDescription("line 1")).performTextReplacement("{ \"typed\": 1,")
         rule.waitForIdle()
-        for (other in listOf(R.string.settings, R.string.history)) {
+        for (other in listOf(R.string.prefs_page, R.string.past)) {
             tap(other)
             assertEquals(Screen.AgentRaw("claude"), vm.navigator.current)
             rule.onNodeWithText(str(R.string.raw_discard_title)).assertIsDisplayed()
-            rule.onNodeWithText(str(R.string.cancel)).performClick()
+            rule.onNodeWithText(str(R.string.abort)).performClick()
             rule.waitForIdle()
             // Staying keeps what's typed.
             assertEquals(Screen.AgentRaw("claude"), vm.navigator.current)
             rule.onNodeWithText("typed", substring = true).assertExists()
         }
-        tap(R.string.history)
+        tap(R.string.past)
         rule.onNodeWithText(str(R.string.raw_discard_action)).performClick()
         rule.waitForIdle()
         assertEquals(listOf<Screen>(Screen.Front), vm.navigator.screens.toList())
-        tab(R.string.history).assertIsSelected()
+        tab(R.string.past).assertIsSelected()
     }
 
     @Test fun aProvidersFormHoldsWhatsTypedThroughATabAsThroughBack() {
@@ -435,7 +435,7 @@ class SettingsNavigationTest {
         systemBack()
         push(vm, form)
         rule.onNodeWithText("typed name").assertExists()
-        tap(R.string.settings)
+        tap(R.string.prefs_page)
         push(vm, form)
         rule.onNodeWithText("typed name").assertExists()
     }
@@ -449,7 +449,7 @@ class SettingsNavigationTest {
         rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
         rule.waitForIdle()
         val last = rule.onNodeWithText(str(R.string.st_top_bar_model_week)).assertIsDisplayed().getBoundsInRoot()
-        val bar = tab(R.string.settings).getBoundsInRoot()
+        val bar = tab(R.string.prefs_page).getBoundsInRoot()
         val gap = bar.top - last.bottom
         assertTrue("the last row ends over the tabs, by ${-gap}", gap >= 0.dp)
         assertTrue("$gap between the last row and the tabs: the room counted twice", gap < 90.dp)
@@ -472,7 +472,7 @@ class SettingsNavigationTest {
         systemBack()
         assertEquals(Screen.AgentRaw("claude"), vm.navigator.current)
         rule.onNodeWithText(str(R.string.raw_discard_title)).assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.cancel)).performClick()
+        rule.onNodeWithText(str(R.string.abort)).performClick()
         rule.waitForIdle()
         // Staying keeps what's typed.
         assertEquals(Screen.AgentRaw("claude"), vm.navigator.current)
@@ -505,7 +505,7 @@ class SettingsNavigationTest {
         push(vm, Screen.BackendEdit(null, "self_hosted"))
         val up = 280.dp
         val page = rule.onRoot().getBoundsInRoot().bottom
-        val bar = tab(R.string.settings).getBoundsInRoot()
+        val bar = tab(R.string.prefs_page).getBoundsInRoot()
         // The lowest field on screen above the tabs: the keyboard will be over it.
         val fields = rule.onAllNodes(hasSetTextAction())
         val low = fields.fetchSemanticsNodes().withIndex()
@@ -517,6 +517,6 @@ class SettingsNavigationTest {
         keyboard(up)
         assertTrue("${fields[low].getBoundsInRoot().bottom} is under the keyboard, from ${page - up}", fields[low].getBoundsInRoot().bottom <= page - up)
         assertTrue("and under the top bar's blur only if it has to", fields[low].getBoundsInRoot().top > 0.dp)
-        assertEquals(bar, tab(R.string.settings).getBoundsInRoot())
+        assertEquals(bar, tab(R.string.prefs_page).getBoundsInRoot())
     }
 }

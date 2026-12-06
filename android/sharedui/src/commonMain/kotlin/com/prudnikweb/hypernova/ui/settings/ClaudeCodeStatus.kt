@@ -124,8 +124,8 @@ private fun StatusProblems(status: ClaudeStatus) {
     val look = kitLook()
     val copier = rememberCopier()
     val toast = LocalFlash.current
-    val copyWords = stringResource(Str.chat_copy)
-    val copiedWords = stringResource(Str.chat_copied)
+    val copyWords = stringResource(Str.thread_clip)
+    val copiedWords = stringResource(Str.thread_clipped)
     when {
         status.hasProblems -> Panel(edge = look.ask) {
             StateLine(

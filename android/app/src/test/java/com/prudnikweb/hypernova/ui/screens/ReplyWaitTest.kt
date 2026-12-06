@@ -84,7 +84,7 @@ class ReplyWaitTest {
     @Test fun thePanelSaysWaitingForYourReplyWithTheQuestionTwoLinesFoldedAndWholeOpened() {
         chat(DemoStation(sessions = listOf(waiting()), transcripts = mapOf(ID to listOf(Post.Mine("u1", "Move the count to the right"), Post.Reply("a1", LAST)))))
         rule.onNodeWithText(str(R.string.status_wait_reply)).assertExists()
-        rule.onAllNodesWithText(str(R.string.status_wait_you)).assertCountEquals(0)
+        rule.onAllNodesWithText(str(R.string.progress_stay_you)).assertCountEquals(0)
         // TalkBack hears the state and the question as one.
         rule.onNode(hasContentDescription(said, substring = true)).assertExists()
         // Folded: the question, cut at two lines (it's longer).

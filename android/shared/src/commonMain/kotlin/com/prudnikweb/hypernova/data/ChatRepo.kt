@@ -42,7 +42,7 @@ object ChatCalls {
 
     suspend fun spend(sessionId: String): Result<ChatSpend> = call { api ->
         val o = api.get("/api/chats/$sessionId/spend")
-        readSpend(o.child("spend") ?: throw StationException(words(Str.chat_err_mac)))
+        readSpend(o.child("spend") ?: throw StationException(words(Str.thread_fault_computer)))
     }
 
     suspend fun tasks(sessionId: String): Result<List<Task>> = call { api ->
@@ -102,7 +102,7 @@ object ChatCalls {
 
     private fun parseRewound(o: JSONObject): WentBack {
         val id = o.child("chat")?.text("ref")
-        if (id.isNullOrBlank()) throw StationException(words(Str.chat_err_mac))
+        if (id.isNullOrBlank()) throw StationException(words(Str.thread_fault_computer))
         val list = o.list("documents")
         val files = ArrayList<Enclosure>()
         if (list != null) {
@@ -117,7 +117,7 @@ object ChatCalls {
 
     /** Runs [block] against the server paired at this moment; every failure but cancellation becomes a [StationException]. */
     private suspend fun <T> call(block: suspend (Caller) -> T): Result<T> {
-        val pairing = Kernel.enrolment ?: return Result.failure(StationException(words(Str.chat_err_mac)))
+        val pairing = Kernel.enrolment ?: return Result.failure(StationException(words(Str.thread_fault_computer)))
         return try {
             Result.success(block(Caller(pairing.address, pairing.secret)))
         } catch (e: CancellationException) {
@@ -130,8 +130,8 @@ object ChatCalls {
     private fun personal(e: Exception): StationException = when {
         e is StationException -> e
         e is CallerException && !e.sentence.isNullOrBlank() -> StationException(e.sentence.orEmpty()).also { it.initCause(e) }
-        e is CallerException && e.httpCode == 404 -> StationException(words(Str.chat_err_old_mac)).also { it.initCause(e) }
-        else -> StationException(words(Str.chat_err_mac)).also { it.initCause(e) }
+        e is CallerException && e.httpCode == 404 -> StationException(words(Str.thread_fault_old_computer)).also { it.initCause(e) }
+        else -> StationException(words(Str.thread_fault_computer)).also { it.initCause(e) }
     }
 
     private fun words(key: Str): String = Kernel.platform.strings.getString(key)

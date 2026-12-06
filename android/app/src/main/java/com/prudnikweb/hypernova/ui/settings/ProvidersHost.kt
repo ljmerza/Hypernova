@@ -194,7 +194,7 @@ fun BackendsScreen(hub: Station, onBack: () -> Unit, onEdit: (id: String?, kind:
     )
     val confirm = LocalAffirm.current
     val scope = rememberCoroutineScope()
-    val names = mapOf(AgentId.Claude to stringResource(R.string.cx_agent_claude), AgentId.Codex to stringResource(R.string.cx_agent_codex))
+    val names = mapOf(AgentId.Claude to stringResource(R.string.engine_worker_claude), AgentId.Codex to stringResource(R.string.engine_worker_codex))
     // The same confirm and update as the agent's Settings › Version: its
     // view is read fresh first, which runs only `--version` on the server, so the confirm says what that section would.
     val updateAgent: (AgentId) -> Unit = { id ->
@@ -229,7 +229,7 @@ fun BackendsScreen(hub: Station, onBack: () -> Unit, onEdit: (id: String?, kind:
         clockWords = { IdentityText.timeText(context.strings, it, nowMs) },
         updateAgent = updateAgent,
     )
-    ScreenFrame(sourceKey = "providers", title = stringResource(R.string.providers), onBack = onBack) { top, source ->
+    ScreenFrame(sourceKey = "providers", title = stringResource(R.string.backends), onBack = onBack) { top, source ->
         AgentsAndBackendsPage(facts, look, host, nowMs, Modifier.then(source), PaddingValues(top = top, bottom = bottom + 32.dp))
     }
 }

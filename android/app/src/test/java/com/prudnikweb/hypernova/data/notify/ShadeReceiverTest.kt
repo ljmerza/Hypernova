@@ -278,7 +278,7 @@ class ShadeReceiverTest {
     @Test fun replyWithoutHub() = runTest {
         val r = Rig(null)
         r.errands.run(Errand.Reply("s1", "b7", "go"))
-        assertEquals(listOf("replyFailed(s1,app_name,notif_reply_failed,b7)"), r.calls.log)
+        assertEquals(listOf("replyFailed(s1,app_name,shade_respond_broke,b7)"), r.calls.log)
     }
 
     @Test fun replySent() = runTest {
@@ -298,10 +298,10 @@ class ShadeReceiverTest {
     @Test fun replyRefusedWithoutAMessage() = runTest {
         val blank = Rig(Hub(reply = Result.failure(IllegalStateException("  "))))
         blank.errands.run(Errand.Reply("s1", "b7", "go"))
-        assertEquals(listOf("replyFailed(s1,app_name,notif_reply_failed,b7)"), blank.calls.log)
+        assertEquals(listOf("replyFailed(s1,app_name,shade_respond_broke,b7)"), blank.calls.log)
         val none = Rig(Hub(reply = Result.failure(IllegalStateException())))
         none.errands.run(Errand.Reply("s1", "b7", "go"))
-        assertEquals(listOf("replyFailed(s1,app_name,notif_reply_failed,b7)"), none.calls.log)
+        assertEquals(listOf("replyFailed(s1,app_name,shade_respond_broke,b7)"), none.calls.log)
         val thrown = Rig(Hub(boom = true))
         thrown.errands.run(Errand.Reply("s1", "b7", "go"))
         assertEquals(listOf("replyFailed(s1,app_name,down,b7)"), thrown.calls.log)
@@ -310,7 +310,7 @@ class ShadeReceiverTest {
     @Test fun replyTimedOut() = runTest {
         val r = Rig(Hub(wait = 9_500L, sessions = mapOf("s1" to aSession(name = "Fixer"))))
         r.errands.run(Errand.Reply("s1", "b7", "go"))
-        assertEquals(listOf("replyFailed(s1,Fixer,notif_reply_failed,b7)"), r.calls.log)
+        assertEquals(listOf("replyFailed(s1,Fixer,shade_respond_broke,b7)"), r.calls.log)
     }
 
     // ---- the sample ----
@@ -331,7 +331,7 @@ class ShadeReceiverTest {
         val ask = r.calls.asks.single()
         assertEquals("call", ask.category)
         val c = Desking().also { it.desk.approval(ask, null, false, null) }.tray.posted.single()
-        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+        assertEquals(listOf("refuse", "let"), c.acts.map { it.words.read() })
         assertEquals("ls -la", c.text.read())
     }
 }

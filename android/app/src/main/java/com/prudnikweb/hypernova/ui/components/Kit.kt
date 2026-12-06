@@ -101,7 +101,7 @@ fun ScreenFrame(
                         Modifier.fillMaxWidth().barSides(startInset = TargetInset, endInset = endInset),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        MarkButton(Mark.Return, stringResource(R.string.back), onBack)
+                        MarkButton(Mark.Return, stringResource(R.string.go_previous), onBack)
                         if (lead != null) {
                             Spacer(Modifier.width(4.dp))
                             lead()

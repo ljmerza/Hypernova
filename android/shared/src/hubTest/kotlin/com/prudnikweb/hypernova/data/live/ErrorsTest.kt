@@ -50,11 +50,11 @@ class ErrorsTest {
         daemon.snapshot = snapshot(sessions = listOf(session("s1")), platform = "linux")
         rig.connect()
         // The app's words follow the server now (ComputerWords.set from the snapshot)...
-        assertTrue(words(Str.problem_unpaired).contains("server"))
+        assertTrue(words(Str.issue_unenrolled).contains("server"))
         // ...and so should the hub's.
         daemon.on("POST", "/api/chats/s1/retitle") { refusal(401, "not_signed", null) }
         val r = rig.call { rig.hub.renameSession("s1", "x") }
-        assertEquals(words(Str.problem_unpaired), r.exceptionOrNull()?.message)
+        assertEquals(words(Str.issue_unenrolled), r.exceptionOrNull()?.message)
     }
 
     // ─── 401: the server forgot this phone ───
@@ -116,7 +116,7 @@ class ErrorsTest {
         val r = rig.call { rig.hub.renameSession("s1", "x") }
         assertTrue(r.isFailure)
         assertEquals(ReachState.Unenrolled, rig.hub.reach.condition)
-        assertEquals(words(Str.problem_unpaired), r.exceptionOrNull()?.message)
+        assertEquals(words(Str.issue_unenrolled), r.exceptionOrNull()?.message)
     }
 
     @Test fun a401WhileOpeningASessionUnpairs() {
@@ -137,7 +137,7 @@ class ErrorsTest {
         daemon.on("POST", "/api/permits/a1") { refusal(409, "already_resolved", "Already resolved") }
         assertTrue("the widget's Allow is done", rig.call { rig.hub.answerApproval("a1", Ruling.Grant) })
         assertTrue(rig.hub.pendingApprovals.isEmpty())
-        assertEquals(listOf(words(Str.err_already_answered)), rig.toasts)
+        assertEquals(listOf(words(Str.fault_already_replied)), rig.toasts)
         val card = rig.hub.posts("s1").filterIsInstance<Post.Permit>().single()
         assertEquals("a neutral line until the server's own word", "elsewhere", card.actor ?: card.settled?.let { "elsewhere" })
     }
@@ -270,7 +270,7 @@ class ErrorsTest {
         connect(session("s1"))
         daemon.down = true
         val r = rig.call { rig.hub.renameSession("s1", "x") }
-        assertEquals(words(Str.problem_unreachable), r.exceptionOrNull()?.message)
+        assertEquals(words(Str.issue_silent), r.exceptionOrNull()?.message)
         assertTrue("a request that failed doesn't unpair", rig.hub.reach.condition != ReachState.Unenrolled)
     }
 

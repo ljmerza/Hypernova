@@ -442,7 +442,7 @@ fun StartScreen(
                     if (project != null && !typed && browsePath != null) item(key = "browse") {
                         Row(Modifier.animateItem().screenSides().padding(bottom = 4.dp)) {
                             Button(
-                                stringResource(R.string.browse_files),
+                                stringResource(R.string.explore_documents),
                                 onClick = { opener.documents(browsePath, project) },
                                 glyph = Mark.Directory,
                             )
@@ -659,7 +659,7 @@ private fun FilterChip(words: String, homeFilter: Boolean, elsewhere: Int, onCle
         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         onClear()
     }
-    val said = if (homeFilter) words else stringResource(R.string.a11y_filter_showing, words)
+    val said = if (homeFilter) words else stringResource(R.string.reader_narrow_displaying, words)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Button(
             words, onClick = clearTap, glyph = Mark.Close,
@@ -670,7 +670,7 @@ private fun FilterChip(words: String, homeFilter: Boolean, elsewhere: Int, onCle
             val label = Lettering.caption
             Prose(
                 pluralStringResource(
-                    if (homeFilter) R.plurals.filter_waiting_hidden else R.plurals.filter_waiting_elsewhere,
+                    if (homeFilter) R.plurals.filter_waiting_hidden else R.plurals.narrow_pending_elsewhere,
                     elsewhere, elsewhere,
                 ),
                 Modifier
@@ -678,7 +678,7 @@ private fun FilterChip(words: String, homeFilter: Boolean, elsewhere: Int, onCle
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         role = Role.Button,
-                        onClickLabel = stringResource(R.string.a11y_filter_clear),
+                        onClickLabel = stringResource(R.string.reader_narrow_clear),
                         onClick = onClear,
                     )
                     .padding(vertical = 14.dp),
@@ -728,7 +728,7 @@ private fun HomeBar(
 ) {
     val keys = mutableListOf<@Composable () -> Unit>()
     if (tab == Pane.Chats) {
-        keys += { SquareKey(stringResource(R.string.usage), Mark.Usage, look, onUsage) }
+        keys += { SquareKey(stringResource(R.string.allowance), Mark.Usage, look, onUsage) }
         keys += {
             SquareKey(
                 stringResource(if (filterOn) R.string.filter_button_on else R.string.filter_title), Mark.Filter, look, onFilter,
@@ -748,7 +748,7 @@ private fun HomeBar(
                 lit = searchOpen,
             )
         }
-        keys += { SquareKey(stringResource(R.string.new_session), Mark.Add, look, onNewSession, tint = look.live) }
+        keys += { SquareKey(stringResource(R.string.fresh_chat), Mark.Add, look, onNewSession, tint = look.live) }
     }
     if (tab != Pane.Options) keys += { ServerKey(look, hub, servers, everywhere, onSwitcher) }
     ConsoleBar(look = look, lead = { HomeMark(onMark) }, keys = keys, oneLine = oneLine, modifier = modifier)

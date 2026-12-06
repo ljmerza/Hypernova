@@ -104,7 +104,7 @@ private val CardSwipe.word: Int
     }
 
 private val CardSwipe.spoken: Int
-    get() = if (this == CardSwipe.Open) R.string.open_session else word
+    get() = if (this == CardSwipe.Open) R.string.view_chat else word
 
 private val CardSwipe.hue: Color
     get() = when (this) {

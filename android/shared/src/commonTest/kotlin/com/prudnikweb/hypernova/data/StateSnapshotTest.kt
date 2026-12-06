@@ -67,11 +67,11 @@ class StateSnapshotTest {
 
     @Test fun wordsFollowTheSnapshotsPlatformAndActiveSetsComputerWords() {
         val h = StateHarness(active = true)
-        assertEquals(h.words(Computer.DARWIN).getString(Str.problem_unpaired), h.state.words.getString(Str.problem_unpaired))
+        assertEquals(h.words(Computer.DARWIN).getString(Str.issue_unenrolled), h.state.words.getString(Str.issue_unenrolled))
         h.snap(snapshot(mac = mac("os" to "linux")))
         assertEquals(Computer.LINUX, HostWords.os)
         // The host's words for a Linux computer.
-        assertEquals(h.words(Computer.LINUX).getString(Str.err_open_on_mac), h.state.words.getString(Str.err_open_on_mac))
+        assertEquals(h.words(Computer.LINUX).getString(Str.fault_view_on_computer), h.state.words.getString(Str.fault_view_on_computer))
     }
 
     @Test fun inactiveStateLeavesComputerWordsAloneAndDefaultsToDarwin() {
@@ -79,13 +79,13 @@ class StateSnapshotTest {
         HostWords.set(platform.storage, Computer.LINUX)
         val h = StateHarness(active = false, platform = platform, resetGlobals = false)
         HostWords.set(h.platform.storage, Computer.LINUX)
-        assertEquals(h.words(Computer.DARWIN).getString(Str.err_open_on_mac), h.state.words.getString(Str.err_open_on_mac))
+        assertEquals(h.words(Computer.DARWIN).getString(Str.fault_view_on_computer), h.state.words.getString(Str.fault_view_on_computer))
         h.active = true
-        assertEquals(h.words(Computer.LINUX).getString(Str.err_open_on_mac), h.state.words.getString(Str.err_open_on_mac))
+        assertEquals(h.words(Computer.LINUX).getString(Str.fault_view_on_computer), h.state.words.getString(Str.fault_view_on_computer))
         h.active = false
         h.snap(snapshot(mac = mac("os" to "darwin")))
         assertEquals(Computer.LINUX, HostWords.os)
-        assertEquals(h.words(Computer.DARWIN).getString(Str.err_open_on_mac), h.state.words.getString(Str.err_open_on_mac))
+        assertEquals(h.words(Computer.DARWIN).getString(Str.fault_view_on_computer), h.state.words.getString(Str.fault_view_on_computer))
         HostWords.set(h.platform.storage, Computer.DARWIN)
     }
 

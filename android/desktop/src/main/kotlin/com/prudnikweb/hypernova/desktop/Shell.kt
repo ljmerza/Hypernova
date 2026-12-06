@@ -148,7 +148,7 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
         val parsed = if (text.length > MAX_LINK) null else EnrolUrls.read(text)
         if (parsed == null) {
             val body = if (text.length > MAX_LINK) Ui.desk_pair_too_long.text() else Ui.desk_bad_link_body.text()
-            pair = PairState.Failed(Ui.pair_bad_link.text(), body, null)
+            pair = PairState.Failed(Ui.enrol_invalid_tether.text(), body, null)
             return
         }
         pairWith(parsed)
@@ -199,9 +199,9 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
         // A server's words whatever is paired so far: this screen is before anything has said what it is.
         val res = HostWords.wordedFor(platform.strings, Computer.LINUX)
         return when {
-            e.causeWord == "linking_off" -> PairState.Failed(Ui.pair_closed.text(), Ui.desk_closed_body.text(), null)
-            e.causeWord == "attempts_used_up" -> PairState.Failed(Ui.pair_too_many.text(), Ui.desk_too_many_body.text(), null)
-            problem == Issue.CodeSpent -> PairState.Failed(Ui.pair_expired.text(), Ui.desk_expired_body.text(), null)
+            e.causeWord == "linking_off" -> PairState.Failed(Ui.enrol_shut.text(), Ui.desk_closed_body.text(), null)
+            e.causeWord == "attempts_used_up" -> PairState.Failed(Ui.enrol_too_several.text(), Ui.desk_too_many_body.text(), null)
+            problem == Issue.CodeSpent -> PairState.Failed(Ui.enrol_lapsed.text(), Ui.desk_expired_body.text(), null)
             // A server too old (or too new) for this app: nothing is paired, and the page says which to update (door-spec.md 2.2).
             problem == Issue.ServerOutdated -> PairState.Failed(
                 DesktopStrings.text(Str.gap_server_title),
@@ -213,8 +213,8 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
                 String.format(DesktopStrings.locale, DesktopStrings.text(Str.gap_app_body), parsed.computerName) + "\n" + Ui.desk_gap_app_step.text(),
                 parsed,
             )
-            problem == Issue.HostFault && !e.sentence.isNullOrBlank() -> PairState.Failed(Ui.pair_failed.format(parsed.computerName), e.sentence.orEmpty(), parsed)
-            else -> PairState.Failed(Ui.pair_failed.format(parsed.computerName), issueText(res, problem), parsed)
+            problem == Issue.HostFault && !e.sentence.isNullOrBlank() -> PairState.Failed(Ui.enrol_broke.format(parsed.computerName), e.sentence.orEmpty(), parsed)
+            else -> PairState.Failed(Ui.enrol_broke.format(parsed.computerName), issueText(res, problem), parsed)
         }
     }
 

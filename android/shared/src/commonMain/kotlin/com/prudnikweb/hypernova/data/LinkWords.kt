@@ -8,26 +8,26 @@ fun reachIssueText(res: Strings, link: Reach): String {
         else -> Unit
     }
     when (LaneText.issue(link.attempts)) {
-        LaneIssue.NearOnly -> return res.getString(Str.problem_route_local)
-        LaneIssue.WrongComputer -> return res.getString(Str.problem_route_wrong_mac)
+        LaneIssue.NearOnly -> return res.getString(Str.issue_lane_nearby)
+        LaneIssue.WrongComputer -> return res.getString(Str.issue_lane_wrong_computer)
         null -> Unit
     }
-    if (link.fellBackTo == LaneKind.Near) return res.getString(Str.problem_route_local)
+    if (link.fellBackTo == LaneKind.Near) return res.getString(Str.issue_lane_nearby)
     return issueText(res, link.issue)
 }
 
 /** One sentence per problem, with what to do about it; no problem reads as unreachable. */
 fun issueText(res: Strings, p: Issue?): String = res.getString(
     when (p) {
-        Issue.Offline -> Str.problem_no_network
+        Issue.Offline -> Str.issue_no_signal
         Issue.NoName -> Str.problem_no_name
-        Issue.NoRoute, null -> Str.problem_unreachable
-        Issue.Stopped -> Str.problem_not_running
-        Issue.BadTls -> Str.problem_tls
-        Issue.Unencrypted -> Str.problem_cleartext
-        Issue.Unenrolled -> Str.problem_unpaired
-        Issue.CodeSpent -> Str.problem_code_expired
-        Issue.HostFault -> Str.problem_server
+        Issue.NoRoute, null -> Str.issue_silent
+        Issue.Stopped -> Str.issue_not_live
+        Issue.BadTls -> Str.issue_tls
+        Issue.Unencrypted -> Str.issue_cleartext
+        Issue.Unenrolled -> Str.issue_unenrolled
+        Issue.CodeSpent -> Str.issue_passcode_lapsed
+        Issue.HostFault -> Str.issue_server
         Issue.AppOutdated -> Str.problem_app_outdated
         Issue.ServerOutdated -> Str.problem_server_outdated
     },

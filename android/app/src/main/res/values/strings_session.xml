@@ -1,24 +1,24 @@
 <resources>
 
-    <string name="model_change">Choose a model</string>
-    <string name="err_model">The model stayed the same. Try again.</string>
-    <string name="model_next_turn">Next turn uses %1$s</string>
-    <string name="model_paid_q">Use a paid model?</string>
-    <string name="model_paid_body">%1$s charges you for this session itself. Your Claude subscription won’t cover it.</string>
-    <string name="model_paid_ok">Continue anyway</string>
+    <string name="llm_alter">Choose a model</string>
+    <string name="fault_llm">The model stayed the same. Try again.</string>
+    <string name="llm_following_round">Next turn uses %1$s</string>
+    <string name="llm_billed_q">Use a paid model?</string>
+    <string name="llm_billed_detail">%1$s charges you for this session itself. Your Claude subscription won’t cover it.</string>
+    <string name="llm_billed_ok">Continue anyway</string>
     <!-- Claude Code asked "Switch model?" first: its own words in the picker, and these two. -->
     <string name="model_switch_ok">Switch</string>
     <string name="model_switch_keep">Keep</string>
     <string name="model_switching">Switching to %1$s…</string>
 
-    <string name="ask_show_less">Fold away</string>
-    <plurals name="ask_show_all">
+    <string name="query_display_less">Fold away</string>
+    <plurals name="query_display_all">
         <item quantity="one">Show all %d line</item>
         <item quantity="other">Show all %d lines</item>
     </plurals>
-    <string name="always_means">Always is Claude Code’s “Yes, and don’t ask again”: approves, then stops asking.</string>
-    <string name="answered_elsewhere">Handled elsewhere</string>
-    <string name="check_always_title">Always allow calls like this?</string>
+    <string name="forever_means">Always is Claude Code’s “Yes, and don’t ask again”: approves, then stops asking.</string>
+    <string name="replied_elsewhere">Handled elsewhere</string>
+    <string name="verify_forever_heading">Always allow calls like this?</string>
     <string name="always_confirm_title">Allow this from now on?</string>
 
     <!-- The Always sheet, from the approval card's Always (IDEAS PA2, PA3). -->
@@ -55,37 +55,37 @@
     <!-- After a reason that is the daemon's own reading of the rules, not Claude Code's words. -->
     <string name="why_hypernova">Hypernova’s reading</string>
 
-    <string name="waiting_mac_title">Waiting for the server</string>
-    <string name="waiting_mac_body">Connecting to the server…</string>
-    <string name="waiting_mac_retry">Retry now</string>
+    <string name="pending_computer_heading">Waiting for the server</string>
+    <string name="pending_computer_detail">Connecting to the server…</string>
+    <string name="pending_computer_redo">Retry now</string>
 
-    <string name="status_stopping">Halting…</string>
+    <string name="progress_halting">Halting…</string>
 
-    <string name="earlier_show">Earlier messages</string>
-    <string name="earlier_loading">Getting earlier messages…</string>
+    <string name="older_display">Earlier messages</string>
+    <string name="older_pulling">Getting earlier messages…</string>
 
-    <string name="attach_too_big_named">%1$s is over the 30 MB limit</string>
-    <string name="attach_failed_named">Couldn’t upload %1$s. %2$s</string>
-    <string name="attach_retry">Retry %1$s</string>
-    <string name="attach_fix_first">%1$s couldn’t get to the server. Tap to send it again, or take it off.</string>
+    <string name="enclose_too_big_titled">%1$s is over the 30 MB limit</string>
+    <string name="enclose_broke_titled">Couldn’t upload %1$s. %2$s</string>
+    <string name="enclose_redo">Retry %1$s</string>
+    <string name="enclose_repair_first">%1$s couldn’t get to the server. Tap to send it again, or take it off.</string>
 
-    <string name="busy_dismiss">Put away</string>
+    <string name="occupied_putaway">Put away</string>
 
-    <string name="menu_current">In use</string>
+    <string name="picker_current">In use</string>
 
-    <string name="hint_mac_away_queue">Prompts wait until the server is back</string>
-    <string name="waiting_mac_label">Waits for the server</string>
-    <string name="waiting_mac_hint">Will send once the server returns</string>
-    <string name="waiting_gone_label">Session ended</string>
-    <string name="waiting_gone_hint">The server has dropped this session, but what you wrote is safe.</string>
-    <string name="waiting_start_new">Send it to a fresh session</string>
-    <string name="waiting_edit">Change</string>
-    <string name="waiting_remove">Discard</string>
-    <string name="waiting_save">Save changes</string>
-    <string name="waiting_a11y">Prompts waiting for the server: %d.</string>
-    <string name="waiting_orphan_title">Message kept from an ended session</string>
-    <string name="waiting_files_gone">An attached file is gone from the server, so it was sent without it.</string>
-    <string name="attach_mac_away">Can’t reach the server, so files can’t be added now. Your text is kept.</string>
-    <string name="start_mac_away">Your server isn’t answering. Start holds until it’s back; your text stays.</string>
-    <string name="waiting_no_folder">The server doesn’t know this session’s folder. Copy your message, then open a session there yourself.</string>
+    <string name="cue_computer_absent_upcoming">Prompts wait until the server is back</string>
+    <string name="pending_computer_caption">Waits for the server</string>
+    <string name="pending_computer_cue">Will send once the server returns</string>
+    <string name="pending_vanished_caption">Session ended</string>
+    <string name="pending_vanished_cue">The server has dropped this session, but what you wrote is safe.</string>
+    <string name="pending_begin_fresh">Send it to a fresh session</string>
+    <string name="pending_amend">Change</string>
+    <string name="pending_drop">Discard</string>
+    <string name="pending_store">Save changes</string>
+    <string name="pending_reader">Prompts waiting for the server: %d.</string>
+    <string name="pending_stray_heading">Message kept from an ended session</string>
+    <string name="pending_documents_vanished">An attached file is gone from the server, so it was sent without it.</string>
+    <string name="enclose_computer_absent">Can’t reach the server, so files can’t be added now. Your text is kept.</string>
+    <string name="begin_computer_absent">Your server isn’t answering. Start holds until it’s back; your text stays.</string>
+    <string name="pending_no_folder">The server doesn’t know this session’s folder. Copy your message, then open a session there yourself.</string>
 </resources>

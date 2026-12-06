@@ -52,30 +52,30 @@ class StateSessionListTest {
     @Test fun activityRows() {
         // It has an ask: the ask's summary, or needs-you when blank.
         assertEquals(line("Bash: npm test 1"), one(session("s", "busy", "busyWith" to "busy"), listOf(approval("1", "s"))).busyWith)
-        assertEquals(line(kit.word(Str.activity_needs_you)), one(session("s", "busy"), listOf(approval("1", "s", "gist" to " "))).busyWith)
+        assertEquals(line(kit.word(Str.doing_wants_you)), one(session("s", "busy"), listOf(approval("1", "s", "gist" to " "))).busyWith)
         // NeedsYou, no menu, a questionText.
         assertEquals(line("Which file?"), one(session("s", "your_turn", "inquiryWords" to "Which file?", "busyWith" to "act")).busyWith)
         // NeedsYou with a menu: the activity, else needs-you.
         assertEquals(line("act"), one(session("s", "your_turn", "inquiryWords" to "Which file?", "dialog" to menu, "busyWith" to "act")).busyWith)
-        assertEquals(line(kit.word(Str.activity_needs_you)), one(session("s", "your_turn", "dialog" to menu)).busyWith)
+        assertEquals(line(kit.word(Str.doing_wants_you)), one(session("s", "your_turn", "dialog" to menu)).busyWith)
         // stoppedForAway.
-        assertEquals(line(kit.word(Str.activity_paused_away)), one(session("s", "resting", "pausedAway" to true, "latestWords" to "x")).busyWith)
+        assertEquals(line(kit.word(Str.doing_suspended_absent)), one(session("s", "resting", "pausedAway" to true, "latestWords" to "x")).busyWith)
         // Starting / Working.
         assertEquals(line("booting"), one(session("s", "launching", "busyWith" to "booting")).busyWith)
-        assertEquals(line(kit.word(Str.activity_starting)), one(session("s", "launching")).busyWith)
+        assertEquals(line(kit.word(Str.doing_booting)), one(session("s", "launching")).busyWith)
         assertEquals(line("Bash: gh run watch 123"), one(session("s", "busy", "busyWith" to "Bash: gh run watch 123")).busyWith)
-        assertEquals(line(kit.word(Str.activity_working)), one(session("s", "busy")).busyWith)
+        assertEquals(line(kit.word(Str.doing_active)), one(session("s", "busy")).busyWith)
         // Error / Ended.
         assertEquals(line("boom"), one(session("s", "broke", "latestWords" to "boom")).busyWith)
-        assertEquals(line(kit.word(Str.activity_error)), one(session("s", "broke")).busyWith)
+        assertEquals(line(kit.word(Str.doing_fault)), one(session("s", "broke")).busyWith)
         assertEquals(line("**done** it"), one(session("s", "over", "latestWords" to "**done** it")).busyWith)
-        assertEquals(line(kit.word(Str.activity_ended)), one(session("s", "over")).busyWith)
+        assertEquals(line(kit.word(Str.doing_concluded)), one(session("s", "over")).busyWith)
         // Idle with monitors and no agents.
         assertEquals(line(kit.plural(Plural.status_waiting_monitors, 2, 2)), one(session("s", "resting", "monitorsRunning" to 2, "latestWords" to "x")).busyWith)
         assertEquals(line("last"), one(session("s", "resting", "monitorsRunning" to 2, "busyWorkerCount" to 1, "latestWords" to "last")).busyWith)
         // Otherwise.
         assertEquals(line("\n# first line\nsecond"), one(session("s", "resting", "latestWords" to "\n# first line\nsecond")).busyWith)
-        assertEquals(line(kit.word(Str.activity_waiting)), one(session("s", "resting")).busyWith)
+        assertEquals(line(kit.word(Str.doing_pending)), one(session("s", "resting")).busyWith)
         // A line the host finds nothing readable in: empty.
         assertEquals(line("**"), one(session("s", "resting", "latestWords" to "**")).busyWith)
     }
@@ -101,8 +101,8 @@ class StateSessionListTest {
         val limit = obj("cause" to "cap_hit", "content" to "limit hit", "refillTime" to BASE + 3600_000)
         assertBlocked(session("s", "resting", "heldUp" to limit, "latestWords" to "x"))
         // Not when it isn't idle, or it's ended.
-        assertEquals(line(kit.word(Str.activity_working)), one(session("s", "busy", "heldUp" to limit)).busyWith)
-        assertEquals(line(kit.word(Str.activity_ended)), one(session("s", "over", "heldUp" to limit)).busyWith)
+        assertEquals(line(kit.word(Str.doing_active)), one(session("s", "busy", "heldUp" to limit)).busyWith)
+        assertEquals(line(kit.word(Str.doing_concluded)), one(session("s", "over", "heldUp" to limit)).busyWith)
         // A provider block with no reset holds; so does a model block with none.
         assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "backend", "content" to "t")))
         assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "llm_capped", "content" to "t")))
@@ -146,13 +146,13 @@ class StateSessionListTest {
         assertEquals("deepseek-v4", viaProvider.llm)
         assertFalse(viaProvider.modelDefault)
         val anth = one(session("s", "resting"), extra = arrayOf("backends" to providers))
-        assertEquals(kit.word(Str.model_default), anth.llm)
+        assertEquals(kit.word(Str.llm_standard), anth.llm)
         assertTrue(anth.modelDefault)
         val bare = one(session("s", "resting", "backendRef" to "bare"), extra = arrayOf("backends" to providers))
-        assertEquals(kit.word(Str.model_default), bare.llm)
+        assertEquals(kit.word(Str.llm_standard), bare.llm)
         assertTrue(bare.modelDefault)
         val unknown = one(session("s", "resting", "backendRef" to "gone"), extra = arrayOf("backends" to providers))
-        assertEquals(kit.word(Str.model_default), unknown.llm)
+        assertEquals(kit.word(Str.llm_standard), unknown.llm)
     }
 
     @Test fun hexAndName() {
@@ -161,7 +161,7 @@ class StateSessionListTest {
         assertEquals("··", one(session("---")).tag)
         assertEquals("Title C0ffee00-1", one(session("C0ffee00-1")).name)
         assertEquals("Fix it", one(session("s", "resting", "heading" to "\n   \n  Fix it  \nmore")).name)
-        assertEquals(kit.word(Str.untitled_session), one(session("s", "resting", "heading" to "  \n ")).name)
+        assertEquals(kit.word(Str.unnamed_chat), one(session("s", "resting", "heading" to "  \n ")).name)
     }
 
     @Test fun everyFieldIsCarried() {

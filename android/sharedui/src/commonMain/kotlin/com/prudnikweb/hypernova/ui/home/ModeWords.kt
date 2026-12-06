@@ -33,11 +33,11 @@ internal fun modeColour(mode: String): Color? = when (mode) {
 
 /** A mode's name key and description key. */
 private fun modeWords(mode: String): Pair<Str, Str> = when (mode) {
-    "acceptEdits" -> Str.mode_title_accept to Str.mode_accept_desc
-    "plan" -> Str.mode_title_plan to Str.mode_plan_desc
-    "auto" -> Str.mode_title_auto to Str.mode_auto_desc
-    "bypassPermissions" -> Str.mode_title_bypass to Str.mode_bypass_desc
-    EngineKind.READ_ONLY -> Str.cx_mode_read_only to Str.cx_mode_read_only_desc
-    EngineKind.WORKSPACE_WRITE -> Str.cx_mode_can_edit to Str.cx_mode_can_edit_desc
-    else -> Str.mode_title_default to Str.mode_default_desc
+    "acceptEdits" -> Str.level_heading_take to Str.level_take_blurb
+    "plan" -> Str.level_heading_plan to Str.level_plan_blurb
+    "auto" -> Str.level_heading_auto to Str.level_auto_blurb
+    "bypassPermissions" -> Str.level_heading_bypass to Str.level_bypass_blurb
+    EngineKind.READ_ONLY -> Str.engine_level_look_only to Str.engine_level_look_only_blurb
+    EngineKind.WORKSPACE_WRITE -> Str.engine_level_can_amend to Str.engine_level_can_amend_blurb
+    else -> Str.level_heading_standard to Str.level_standard_blurb
 }

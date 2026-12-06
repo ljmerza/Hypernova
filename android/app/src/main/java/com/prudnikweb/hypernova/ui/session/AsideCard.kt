@@ -185,7 +185,7 @@ private fun AsideCard(a: Aside, terminal: Boolean, onTerminal: () -> Unit, onDis
                 val more = a.state == Aside.UNSEEN || (a.state == Aside.ANSWERED && a.clipped)
                 if (more && terminal) {
                     Spacer(Modifier.height(10.dp))
-                    Button(stringResource(R.string.open_terminal), onTerminal, kind = ButtonKind.Quiet, glyph = Mark.Tty)
+                    Button(stringResource(R.string.view_tty), onTerminal, kind = ButtonKind.Quiet, glyph = Mark.Tty)
                 }
             }
         }

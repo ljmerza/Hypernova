@@ -212,7 +212,7 @@ private fun AgentPage(hub: Station, chat: Chat, sessionId: String, agentId: Stri
 
     ScreenFrame(
         sourceKey = "agent:$sessionId:$agentId",
-        title = record?.caption ?: stringResource(R.string.agent_label),
+        title = record?.caption ?: stringResource(R.string.worker_caption),
         onBack = onBack,
         subtitleContent = { KindLine(record, chat.name) },
         below = { AgentStrip(record, asking) },
@@ -224,8 +224,8 @@ private fun AgentPage(hub: Station, chat: Chat, sessionId: String, agentId: Stri
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun KindLine(record: WorkerRecord?, sessionName: String) {
-    val kind = stringResource(R.string.agent_kind, kindName(record?.variety ?: "agent"))
-    val said = stringResource(R.string.agent_subtitle_said, kind, sessionName)
+    val kind = stringResource(R.string.worker_sort, kindName(record?.variety ?: "agent"))
+    val said = stringResource(R.string.worker_byline_spoken, kind, sessionName)
     FlowRow(
         modifier = Modifier.clearAndSetSemantics { contentDescription = said },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -241,14 +241,14 @@ private fun KindLine(record: WorkerRecord?, sessionName: String) {
 private class StripLook(val label: Int, val activity: Liveliness, val color: Color)
 
 private fun stripLook(record: WorkerRecord?, asking: Boolean): StripLook = when {
-    record == null -> StripLook(R.string.agent_label, Liveliness.Idle, Hue.textMuted)
-    record.inFlight && asking -> StripLook(R.string.state_needs_you, Liveliness.Urgent, Hue.caution)
-    record.inFlight -> StripLook(R.string.state_working, Liveliness.Busy, Hue.highlightDim)
+    record == null -> StripLook(R.string.worker_caption, Liveliness.Idle, Hue.textMuted)
+    record.inFlight && asking -> StripLook(R.string.condition_wants_you, Liveliness.Urgent, Hue.caution)
+    record.inFlight -> StripLook(R.string.condition_active, Liveliness.Busy, Hue.highlightDim)
     else -> when (workerState(record.progress)) {
-        WorkerState.Finished -> StripLook(R.string.agent_state_done, Liveliness.Idle, Hue.textMuted)
-        WorkerState.Broke -> StripLook(R.string.agent_state_failed, Liveliness.Idle, Hue.alarm)
+        WorkerState.Finished -> StripLook(R.string.worker_condition_complete, Liveliness.Idle, Hue.textMuted)
+        WorkerState.Broke -> StripLook(R.string.worker_condition_broke, Liveliness.Idle, Hue.alarm)
         // InFlight can't be reached here: running is exactly the in-flight state.
-        WorkerState.Halted, WorkerState.InFlight -> StripLook(R.string.agent_state_stopped, Liveliness.Idle, Hue.textMuted)
+        WorkerState.Halted, WorkerState.InFlight -> StripLook(R.string.worker_condition_halted, Liveliness.Idle, Hue.textMuted)
     }
 }
 
@@ -290,8 +290,8 @@ private fun runTimeText(record: WorkerRecord): String {
 private fun AgentFigures(units: Long, calls: Int) {
     val tally = tokenTally(units)
     val heard = listOfNotNull(
-        if (units > 0) stringResource(R.string.stats_day_tokens, tally) else null,
-        if (calls > 0) pluralStringResource(R.plurals.agent_tool_calls, calls, calls) else null,
+        if (units > 0) stringResource(R.string.tally_day_tokens, tally) else null,
+        if (calls > 0) pluralStringResource(R.plurals.worker_action_calls, calls, calls) else null,
     ).joinToString(", ")
     val tokens = if (units > 0) shrinkVariants({ Imprint(Mark.Coin, tally) }) else EmptyParts
     val tools = if (calls > 0) shrinkVariants({ Imprint(Mark.Wrench, calls.toString()) }) else EmptyParts
@@ -376,12 +376,12 @@ private fun FollowTheEnd(listState: LazyListState, following: MutableState<Boole
 @Composable
 private fun EmptyItem(feed: WorkerFeed, modifier: Modifier) {
     when (agentEmpty(feed.events != null, feed.error, feed.starting)) {
-        AgentEmpty.Loading -> BusyLine(stringResource(R.string.loading_conversation), modifier)
-        AgentEmpty.Starting -> BusyLine(stringResource(R.string.agent_starting), modifier)
+        AgentEmpty.Loading -> BusyLine(stringResource(R.string.pulling_dialogue), modifier)
+        AgentEmpty.Starting -> BusyLine(stringResource(R.string.worker_booting), modifier)
         AgentEmpty.Error -> Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Prose(feed.error.orEmpty(), style = Lettering.main, color = Hue.alarm)
             Button(
-                text = stringResource(R.string.try_again),
+                text = stringResource(R.string.redo_attempt),
                 onClick = {
                     feed.error = null
                     feed.round++
@@ -389,7 +389,7 @@ private fun EmptyItem(feed: WorkerFeed, modifier: Modifier) {
             )
         }
         AgentEmpty.Nothing -> Prose(
-            stringResource(R.string.agent_empty),
+            stringResource(R.string.worker_blank),
             modifier.padding(vertical = 16.dp),
             style = Lettering.fine,
             color = Hue.textDim,
@@ -404,7 +404,7 @@ private fun TaskCard(row: Post.Mine, modifier: Modifier) {
     val text = row.content
     val long = isLongTask(text)
     var folded by rememberSaveable(row.rowId) { mutableStateOf(true) }
-    val hint = stringResource(if (folded) R.string.show_all else R.string.collapse)
+    val hint = stringResource(if (folded) R.string.display_all else R.string.shrink)
     val subdued = LocalMovement.current.subdued
     KitScreen {
         Card(
@@ -414,7 +414,7 @@ private fun TaskCard(row: Post.Mine, modifier: Modifier) {
             onClick = if (long) ({ folded = !folded }) else null,
             onClickLabel = if (long) hint else null,
         ) {
-            Prose(stringResource(R.string.agent_task), style = Lettering.caption, color = Hue.textDim)
+            Prose(stringResource(R.string.worker_task), style = Lettering.caption, color = Hue.textDim)
             Spacer(Modifier.height(4.dp))
             Prose(
                 text,

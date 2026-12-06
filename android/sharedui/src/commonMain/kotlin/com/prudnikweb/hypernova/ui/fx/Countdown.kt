@@ -113,9 +113,9 @@ internal fun rememberCountdownNowWith(clock: () -> Long, at: List<Long?>): Long 
 fun durationWords(res: Strings, ms: Long): String {
     val s = TimeLeft.remaining(ms, 0L)
     return when {
-        s < SECONDS_BAND_S -> res.getString(Str.dur_s, s / MINUTE_S, s % MINUTE_S)
-        s < HOUR_S -> res.getString(Str.dur_m, s / MINUTE_S)
-        s < DAY_S -> res.getString(Str.dur_hm, s / HOUR_S, s % HOUR_S / MINUTE_S)
-        else -> res.getString(Str.dur_dh, s / DAY_S, s % DAY_S / HOUR_S)
+        s < SECONDS_BAND_S -> res.getString(Str.span_s, s / MINUTE_S, s % MINUTE_S)
+        s < HOUR_S -> res.getString(Str.span_m, s / MINUTE_S)
+        s < DAY_S -> res.getString(Str.span_hm, s / HOUR_S, s % HOUR_S / MINUTE_S)
+        else -> res.getString(Str.span_dh, s / DAY_S, s % DAY_S / HOUR_S)
     }
 }

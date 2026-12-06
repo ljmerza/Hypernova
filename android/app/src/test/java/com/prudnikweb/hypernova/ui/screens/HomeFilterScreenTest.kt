@@ -269,11 +269,11 @@ class HomeFilterScreenTest {
      */
     private fun assertBarInOrder(chip: String): List<androidx.compose.ui.geometry.Rect> {
         val keys = listOf(
-            placed(hasClickLabel(str(R.string.usage))),
+            placed(hasClickLabel(str(R.string.allowance))),
             placed(hasClickLabel(str(R.string.filter_title))),
             placed(hasClickLabel(str(R.string.sort_title))),
             placed(hasClickLabel(str(R.string.home_search))),
-            placed(hasClickLabel(str(R.string.new_session))),
+            placed(hasClickLabel(str(R.string.fresh_chat))),
             placed(hasClickLabel(str(R.string.servers_chip_label))),
         )
         val px = rule.density.density

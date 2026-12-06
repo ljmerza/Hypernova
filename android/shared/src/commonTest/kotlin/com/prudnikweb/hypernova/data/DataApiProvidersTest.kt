@@ -107,12 +107,12 @@ class DataApiProvidersTest {
     }
 
     @Test fun stateWords() {
-        assertEquals("provider_state_budget", BackendText.healthText(res, st("credit_out", budget = true)))
-        assertEquals("provider_state_no_credit", BackendText.healthText(res, st("credit_out")))
-        assertEquals("provider_state_bad_key", BackendText.healthText(res, st("key_refused")))
-        assertEquals("provider_state_limited", BackendText.healthText(res, st("capped")))
-        assertEquals("provider_state_down", BackendText.healthText(res, st("unreachable_now")))
-        assertEquals("provider_state_other", BackendText.healthText(res, st("weird")))
+        assertEquals("backend_condition_allotment", BackendText.healthText(res, st("credit_out", budget = true)))
+        assertEquals("backend_condition_no_funds", BackendText.healthText(res, st("credit_out")))
+        assertEquals("backend_condition_invalid_secret", BackendText.healthText(res, st("key_refused")))
+        assertEquals("backend_condition_capped", BackendText.healthText(res, st("capped")))
+        assertEquals("backend_condition_unresponsive", BackendText.healthText(res, st("unreachable_now")))
+        assertEquals("backend_condition_misc", BackendText.healthText(res, st("weird")))
     }
 
     @Test fun needsYou() {
@@ -134,36 +134,36 @@ class DataApiProvidersTest {
 
     @Test fun balanceWords() {
         assertNull(BackendText.creditText(res, null))
-        assertEquals("balance_left($4.20)", BackendText.creditText(res, bal(4.2, 1.0, 1, 2)))
-        assertEquals("balance_today($1.10)", BackendText.creditText(res, bal(null, 1.1, 37, 50)))
-        assertEquals("balance_today($1.10)", BackendText.creditText(res, bal(4.2, 1.1), st("credit_out")))
-        assertEquals("balance_free(37,50)", BackendText.creditText(res, bal(null, 0.0, 37, 50)))
-        assertEquals("balance_today($0.00)", BackendText.creditText(res, bal(null, 0.0, 37, 0)))
-        assertEquals("balance_today($0.00)", BackendText.creditText(res, bal(null, 0.0, null, 50)))
+        assertEquals("wallet_left($4.20)", BackendText.creditText(res, bal(4.2, 1.0, 1, 2)))
+        assertEquals("wallet_today($1.10)", BackendText.creditText(res, bal(null, 1.1, 37, 50)))
+        assertEquals("wallet_today($1.10)", BackendText.creditText(res, bal(4.2, 1.1), st("credit_out")))
+        assertEquals("wallet_gratis(37,50)", BackendText.creditText(res, bal(null, 0.0, 37, 50)))
+        assertEquals("wallet_today($0.00)", BackendText.creditText(res, bal(null, 0.0, 37, 0)))
+        assertEquals("wallet_today($0.00)", BackendText.creditText(res, bal(null, 0.0, null, 50)))
         assertNull(BackendText.creditText(res, bal(null, null, 37, null)))
         assertNull(BackendText.creditText(res, bal()))
     }
 
     @Test fun trailWords() {
         val later = now + 60_000
-        assertEquals("provider_limited_back(${IdentityText.timeText(res, later, now)})" to true, BackendText.tail(res, provider(st("capped", resetsAt = later)), now))
-        assertEquals("provider_state_limited" to true, BackendText.tail(res, provider(st("capped", resetsAt = now)), now))
-        assertEquals("provider_state_limited" to true, BackendText.tail(res, provider(st("capped")), now))
-        assertEquals("provider_state_no_credit" to true, BackendText.tail(res, provider(st("credit_out"), bal(4.0)), now))
-        assertEquals("balance_left($4.00)" to false, BackendText.tail(res, provider(null, bal(4.0)), now))
+        assertEquals("backend_capped_return(${IdentityText.timeText(res, later, now)})" to true, BackendText.tail(res, provider(st("capped", resetsAt = later)), now))
+        assertEquals("backend_condition_capped" to true, BackendText.tail(res, provider(st("capped", resetsAt = now)), now))
+        assertEquals("backend_condition_capped" to true, BackendText.tail(res, provider(st("capped")), now))
+        assertEquals("backend_condition_no_funds" to true, BackendText.tail(res, provider(st("credit_out"), bal(4.0)), now))
+        assertEquals("wallet_left($4.00)" to false, BackendText.tail(res, provider(null, bal(4.0)), now))
         assertNull(BackendText.tail(res, provider(null, null), now))
         assertNull(BackendText.tail(res, provider(null, bal()), now))
     }
 
     @Test fun sentenceAndTitle() {
-        assertEquals("provider_card_budget(OR)", BackendText.line(res, "OR", st("credit_out", budget = true)))
-        assertEquals("provider_card_no_credit(OR)", BackendText.line(res, "OR", st("credit_out")))
-        assertEquals("provider_is_bad_key(OR)", BackendText.line(res, "OR", st("key_refused")))
-        assertEquals("provider_card_limited(OR)", BackendText.line(res, "OR", st("capped")))
-        assertEquals("provider_card_down(OR)", BackendText.line(res, "OR", st("unreachable_now")))
-        assertEquals("provider_card_other(OR)", BackendText.line(res, "OR", st("x")))
-        assertEquals("blocked_provider(OR)", BackendText.heading(res, "OR", null))
-        assertEquals("provider_card_down(OR)", BackendText.heading(res, "OR", st("unreachable_now")))
+        assertEquals("backend_panel_allotment(OR)", BackendText.line(res, "OR", st("credit_out", budget = true)))
+        assertEquals("backend_panel_no_funds(OR)", BackendText.line(res, "OR", st("credit_out")))
+        assertEquals("backend_is_invalid_secret(OR)", BackendText.line(res, "OR", st("key_refused")))
+        assertEquals("backend_panel_capped(OR)", BackendText.line(res, "OR", st("capped")))
+        assertEquals("backend_panel_unresponsive(OR)", BackendText.line(res, "OR", st("unreachable_now")))
+        assertEquals("backend_panel_misc(OR)", BackendText.line(res, "OR", st("x")))
+        assertEquals("stalled_backend(OR)", BackendText.heading(res, "OR", null))
+        assertEquals("backend_panel_unresponsive(OR)", BackendText.heading(res, "OR", st("unreachable_now")))
     }
 
     @Test fun activityWords() {
@@ -172,15 +172,15 @@ class DataApiProvidersTest {
         assertEquals("Provider stopped", BackendText.busyWith(res, plain, null, now))
         val armed = plain.copy(pickUp = PickUp("scheduled", at, false, true, true, null))
         assertEquals("Provider stopped", BackendText.busyWith(res, armed, null, now))
-        assertEquals("activity_provider_auto(OpenRouter,${IdentityText.timeText(res, at, now)})", BackendText.busyWith(res, armed, provider(st("capped")), now))
+        assertEquals("doing_backend_auto(OpenRouter,${IdentityText.timeText(res, at, now)})", BackendText.busyWith(res, armed, provider(st("capped")), now))
         val armedNoAt = plain.copy(pickUp = PickUp("scheduled", null, false, true, true, null))
-        assertEquals("provider_card_limited(OpenRouter)", BackendText.busyWith(res, armedNoAt, provider(st("capped")), now))
+        assertEquals("backend_panel_capped(OpenRouter)", BackendText.busyWith(res, armedNoAt, provider(st("capped")), now))
         val ready = plain.copy(pickUp = PickUp("due", null, false, false, false, null))
-        assertEquals("activity_provider_ready(OpenRouter)", BackendText.busyWith(res, ready, provider(st("capped")), now))
-        assertEquals("provider_card_no_credit(OpenRouter)", BackendText.busyWith(res, plain, provider(st("credit_out")), now))
-        assertEquals("activity_provider(OpenRouter)", BackendText.busyWith(res, plain, provider(null), now))
+        assertEquals("doing_backend_primed(OpenRouter)", BackendText.busyWith(res, ready, provider(st("capped")), now))
+        assertEquals("backend_panel_no_funds(OpenRouter)", BackendText.busyWith(res, plain, provider(st("credit_out")), now))
+        assertEquals("doing_backend(OpenRouter)", BackendText.busyWith(res, plain, provider(null), now))
         val off = plain.copy(pickUp = PickUp("inactive", at, false, false, true, null))
-        assertEquals("activity_provider(OpenRouter)", BackendText.busyWith(res, off, provider(null), now))
+        assertEquals("doing_backend(OpenRouter)", BackendText.busyWith(res, off, provider(null), now))
     }
 
     @Test fun worthNotice() {
@@ -207,28 +207,28 @@ class DataApiProvidersTest {
     @Test fun noCreditNotice() {
         val m = DataApiFakes.Mem()
         val n = BackendText.alert(res, m, provider(null), provider(st("credit_out")), 2, now)
-        assertEquals(Alert("provider:or", Alert.Sort.Identity, null, "notice_provider_no_credit_title(OpenRouter)", "notice_provider_no_credit[2](2)"), n)
+        assertEquals(Alert("provider:or", Alert.Sort.Identity, null, "alert_backend_no_funds_heading(OpenRouter)", "alert_backend_no_funds[2](2)"), n)
         assertEquals("or:no_credit:$now", said(m))
         // Said once.
         assertNull(BackendText.alert(res, m, null, provider(st("credit_out")), 2, now))
         // None paused; a budget.
         val b = BackendText.alert(res, m, null, provider(st("credit_out", since = now - 1, budget = true)), 0, now)
-        assertEquals(Alert("provider:or", Alert.Sort.Identity, null, "notice_provider_budget_title(OpenRouter)", "notice_provider_no_credit_none"), b)
+        assertEquals(Alert("provider:or", Alert.Sort.Identity, null, "alert_backend_allotment_heading(OpenRouter)", "alert_backend_no_funds_none"), b)
     }
 
     @Test fun badKeyNotice() {
         val m = DataApiFakes.Mem()
         val n = BackendText.alert(res, m, null, provider(st("key_refused")), 1, now)
-        assertEquals(Alert("provider:or", Alert.Sort.Identity, null, "notice_provider_bad_key_title(OpenRouter)", "notice_provider_bad_key"), n)
+        assertEquals(Alert("provider:or", Alert.Sort.Identity, null, "alert_backend_invalid_secret_heading(OpenRouter)", "alert_backend_invalid_secret"), n)
     }
 
     @Test fun limitedNotice() {
         val m = DataApiFakes.Mem()
         val back = now + 3_600_000
         val n = BackendText.alert(res, m, null, provider(st("capped", resetsAt = back)), 1, now)
-        assertEquals(Alert("provider:or", Alert.Sort.Cap, null, "notice_provider_limited_title(OpenRouter)", "notice_provider_limited(${IdentityText.atTimeText(res, back, now)})"), n)
+        assertEquals(Alert("provider:or", Alert.Sort.Cap, null, "alert_backend_capped_heading(OpenRouter)", "alert_backend_capped(${IdentityText.atTimeText(res, back, now)})"), n)
         val u = BackendText.alert(res, m, null, provider(st("capped", since = null)), 1, now)
-        assertEquals(Alert("provider:or", Alert.Sort.Cap, null, "notice_provider_limited_title(OpenRouter)", "notice_provider_limited_unknown"), u)
+        assertEquals(Alert("provider:or", Alert.Sort.Cap, null, "alert_backend_capped_heading(OpenRouter)", "alert_backend_capped_unclear"), u)
         assertEquals("or:limited:$now\nor:limited:null", said(m))
     }
 
@@ -272,11 +272,11 @@ class DataApiProvidersTest {
         assertNull(BackendText.alert(res, m, provider(null), provider(null), 3, now))
         assertNull(said(m))
         val n = BackendText.alert(res, m, before, provider(null), 3, now)
-        assertEquals(Alert("provider:or", Alert.Sort.Cap, null, "notice_provider_answering_title(OpenRouter)", "notice_provider_back"), n)
+        assertEquals(Alert("provider:or", Alert.Sort.Cap, null, "alert_backend_replying_heading(OpenRouter)", "alert_backend_return"), n)
         assertEquals("or:back:42", said(m))
         assertNull(BackendText.alert(res, m, before, provider(null), 3, now))
         val budget = BackendText.alert(res, m, provider(st("credit_out", since = null, budget = true)), provider(null), 1, now)
-        assertEquals(Alert("provider:or", Alert.Sort.Cap, null, "notice_provider_back_title(OpenRouter)", "notice_provider_back"), budget)
+        assertEquals(Alert("provider:or", Alert.Sort.Cap, null, "alert_backend_return_heading(OpenRouter)", "alert_backend_return"), budget)
         assertEquals("or:back:42\nor:back:null", said(m))
     }
 

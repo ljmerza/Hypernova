@@ -160,7 +160,7 @@ internal fun ColumnScope.SessionSheetBody(
     val atWork = agentsAtWork(session, agents)
     run {
         // No name, folder or id first: the chat's top bar has them, right behind the sheet (the owner, 2026-11-07). The mode, model and agents come first.
-        val unknown = stringResource(Str.model_default)
+        val unknown = stringResource(Str.llm_standard)
         SummaryLine(sheetSummary(session, atWork, if (usage == null) session.llm else stripLlm(usage, session.llm, unknown)))
         Spacer(Modifier.height(14.dp))
         SheetTabs(tab, onTab = { tab = it })
@@ -173,7 +173,7 @@ internal fun ColumnScope.SessionSheetBody(
             Column(Modifier.weight(1f).heightIn(min = TAB_MIN_HEIGHT).fillMaxWidth().then(if (ownScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))) {
                 when (tab) {
                     SheetTab.Overview -> {
-                        SheetSeam(stringResource(Str.model))
+                        SheetSeam(stringResource(Str.llm))
                         ModelPart(hub, session, usage, change, canChangeModel(session), onModel, onSwitchAgent)
                         // Claude Code's effort (EffortPart.kt), on the subscription only; Codex's goes with its model.
                         if (ClaudeEffort.shown(session)) {
@@ -200,13 +200,13 @@ internal fun ColumnScope.SessionSheetBody(
                         if (!session.codex) RulesPart(hub, session)
                     }
                     SheetTab.Agents -> {
-                        SheetSeam(stringResource(Str.session_sheet_agents), trail = if (atWork > 0) consoleCase(stringResource(Str.agents_running, atWork)) else null)
+                        SheetSeam(stringResource(Str.session_sheet_agents), trail = if (atWork > 0) consoleCase(stringResource(Str.workers_live, atWork)) else null)
                         AgentsPart(agents, atWork, onOpen = { id -> onDismiss(); opener.agent(session.ref, id) })
                         // Its background commands (ShellsPart.kt): no seam when it has none, or the Mac doesn't say.
                         val shells = sheetShells(hub.workers(session.ref))
                         if (shells.isNotEmpty()) {
                             val going = shellsAtWork(session, shells)
-                            SheetSeam(stringResource(Str.session_sheet_shells), trail = if (going > 0) consoleCase(stringResource(Str.agents_running, going)) else null)
+                            SheetSeam(stringResource(Str.session_sheet_shells), trail = if (going > 0) consoleCase(stringResource(Str.workers_live, going)) else null)
                             ShellsPart(shells)
                         }
                     }
@@ -240,7 +240,7 @@ internal fun ColumnScope.SessionSheetBody(
                 BtwActions(session, btw)
                 Spacer(Modifier.width(8.dp))
             }
-            Button(stringResource(Str.chat_close), onDismiss, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.thread_dismiss), onDismiss, kind = ButtonKind.Quiet)
         }
     }
 }
@@ -273,12 +273,12 @@ private fun SummaryLine(sum: SheetSummary) {
     val res = wordsNow()
     val words = modeWords(sum.mode)
     val ran = sum.ranMs?.let { durationWords(res, it) }
-    val agentsText = pluralStringResource(Plural.agents_count, sum.atWork, sum.atWork)
+    val agentsText = pluralStringResource(Plural.workers_count, sum.atWork, sum.atWork)
     val blockedText = pluralStringResource(Plural.blocked_chip, sum.blocked, sum.blocked)
     val said = buildString {
-        append(res.getString(Str.meta_mode_said, words))
-        sum.model?.let { append(' ').append(res.getString(Str.meta_model_said, it)) }
-        ran?.let { append(' ').append(res.getString(Str.ran_for, it)).append('.') }
+        append(res.getString(Str.facts_level_spoken, words))
+        sum.model?.let { append(' ').append(res.getString(Str.facts_llm_spoken, it)) }
+        ran?.let { append(' ').append(res.getString(Str.took_span, it)).append('.') }
         if (sum.showsAgents) append(' ').append(res.getQuantityString(Plural.session_sheet_agents_said, sum.atWork, sum.atWork))
         if (sum.showsBlocked) append(' ').append(res.getQuantityString(Plural.blocked_mark_said, sum.blocked, sum.blocked))
     }
@@ -321,11 +321,11 @@ private fun SheetTabs(tab: SheetTab, onTab: (SheetTab) -> Unit) {
 @Composable
 private fun ModelPart(hub: Station, s: Chat, usage: ChatSpend?, change: Boolean, changeModel: Boolean, onModel: () -> Unit, onSwitchAgent: (String) -> Unit) {
     val res = wordsNow()
-    val id = modelId(usage, s.llm, res.getString(Str.model_default))
+    val id = modelId(usage, s.llm, res.getString(Str.llm_standard))
     if (changeModel) LlmLine(s.llm, onClick = onModel)
     else {
         val name = LlmNames.short(s.llm)
-        Row(Modifier.clearAndSetSemantics { contentDescription = res.getString(Str.meta_model_said, name) }) { LlmChip(name) }
+        Row(Modifier.clearAndSetSemantics { contentDescription = res.getString(Str.facts_llm_spoken, name) }) { LlmChip(name) }
     }
     if (id != null) {
         Spacer(Modifier.height(6.dp))
@@ -469,7 +469,7 @@ private fun WherePart(hub: Station, s: Chat, onDismiss: () -> Unit) {
     if (cwd != null) DetailRow(stringResource(Str.session_sheet_folder), cwd)
     // As the header's Folder button: quieter where only Browse outside projects would open it.
     if (cwd != null && (s.canOpenFolder || s.beyondWorkspaces)) {
-        SheetLink(stringResource(Str.files), null, { onDismiss(); opener.documents(cwd, s.workspace) }, dim = !s.canOpenFolder)
+        SheetLink(stringResource(Str.documents), null, { onDismiss(); opener.documents(cwd, s.workspace) }, dim = !s.canOpenFolder)
         Spacer(Modifier.height(4.dp))
     }
     DetailRow(
@@ -484,7 +484,7 @@ private fun WherePart(hub: Station, s: Chat, onDismiss: () -> Unit) {
     )
     // A Codex session gets a terminal when it's asked for, as from the header.
     if (s.tty != null || s.codex) {
-        SheetLink(stringResource(Str.open_terminal), null, { onDismiss(); opener.tty(s.ref) })
+        SheetLink(stringResource(Str.view_tty), null, { onDismiss(); opener.tty(s.ref) })
         Spacer(Modifier.height(4.dp))
     }
     DetailRow(stringResource(Str.session_sheet_agent), engineName(s.codex))

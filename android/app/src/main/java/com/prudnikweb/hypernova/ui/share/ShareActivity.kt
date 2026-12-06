@@ -175,7 +175,7 @@ private class PhoneShareHost(private val context: Context, private val screen: S
 
     override fun warn(tooBig: Boolean) {
         val sink = Kernel.flashSink ?: return
-        sink(context.getString(if (tooBig) R.string.attach_too_big else R.string.share_unreadable))
+        sink(context.getString(if (tooBig) R.string.enclose_too_big else R.string.handoff_unreadable))
     }
 
     override fun giveBack(sessionId: String, text: String) {

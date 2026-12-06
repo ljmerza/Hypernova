@@ -111,7 +111,7 @@ class TipsScreensTest {
 
     @Test fun backLeavesThePage() {
         show { TipsScreen(onBack = { backs++ }) }
-        rule.onNode(hasContentDescription(str(R.string.back))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.go_previous))).performClick()
         assertEquals(1, backs)
     }
 

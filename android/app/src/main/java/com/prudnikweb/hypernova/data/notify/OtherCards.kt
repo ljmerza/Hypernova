@@ -8,7 +8,7 @@ object AnswerCards {
     /** Nothing was sent: what it answered had moved on. Posted whatever the switches say; no buttons. */
     fun moved(canPost: Boolean, session: String, approval: String?, server: String?, sessionName: String?, label: String?): Move {
         if (!canPost) return Move.Skip
-        val title = sessionName?.takeIf { it.isNotBlank() }?.let { Say.Res(R.string.notice_title_needs_you, listOf(Say.Text(it))) }
+        val title = sessionName?.takeIf { it.isNotBlank() }?.let { Say.Res(R.string.alert_heading_wants_you, listOf(Say.Text(it))) }
             ?: Say.Res(R.string.app_name)
         val lane = if (approval != null) Lane.Approvals else Lane.Sessions
         val subject = if (approval != null) Ids.askSubject(server, approval) else Ids.noticeSubject(server, session)
@@ -65,7 +65,7 @@ object ConnectionCard {
         text = Say.Text(text),
         tap = Opening(Door.App, null, null),
         tapCode = Ids.CONNECTION_TAP,
-        acts = listOf(Act(Say.Res(R.string.notif_disconnect), 0, Fire.Given, unlock = false)),
+        acts = listOf(Act(Say.Res(R.string.shade_disconnect), 0, Fire.Given, unlock = false)),
         sort = Sort.Service,
         urgency = Urgency.Low,
         alertOnce = true,

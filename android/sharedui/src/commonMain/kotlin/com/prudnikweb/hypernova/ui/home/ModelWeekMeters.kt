@@ -38,11 +38,11 @@ private fun WeekMeter(week: LlmWeek, now: Long, is24: Boolean, modifier: Modifie
     val resetText = at?.let { LlmWeeks.dayAndTime(it, is24) }
     val resetAt = at?.let {
         val (day, time) = LlmWeeks.dayAndTimeSpoken(it, is24)
-        stringResource(Str.usage_reset_day_at, day, time)
+        stringResource(Str.allowance_reset_day_at, day, time)
     }
-    val name = stringResource(Str.usage_name_model, week.caption)
+    val name = stringResource(Str.allowance_naming_llm, week.caption)
     UsageMeter(
-        label = stringResource(Str.seven_days),
+        label = stringResource(Str.week_span),
         p = p,
         spoken = usageSaid(wordsNow(), name, p, resetAt),
         modifier = modifier,

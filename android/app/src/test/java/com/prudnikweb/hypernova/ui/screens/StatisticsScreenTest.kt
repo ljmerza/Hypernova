@@ -104,7 +104,7 @@ class StatisticsScreenTest {
 
     @Test fun backLeavesThePage() {
         page(hub { Fetched.Report(report()) })
-        rule.onNode(hasContentDescription(str(R.string.back))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.go_previous))).performClick()
         assertEquals(1, backs)
         assertTrue(spy.toasts.isEmpty())
     }

@@ -221,7 +221,7 @@ class DebugLogSectionTest {
         val z2 = LogHub({ error("not asked") })
         show("z2" to z2, "shed" to LogHub({ error("not asked") }))
         rule.onNodeWithText(str(R.string.debuglog_send)).performClick()
-        rule.onNodeWithText(str(R.string.cancel)).performClick()
+        rule.onNodeWithText(str(R.string.abort)).performClick()
         rule.waitForIdle()
         assertTrue(gone(str(R.string.debuglog_send_to)))
         assertNull(z2.got)

@@ -418,7 +418,7 @@ private fun WpHeadLine(
     val label = wpClickLabel(res, kind, open)
     val code = consoleCodeLook(look)
     val opens = kind != WpOpen.None
-    val stateWords = if (open) res.getString(Str.status_open) else res.getString(Str.status_folded)
+    val stateWords = if (open) res.getString(Str.progress_view) else res.getString(Str.progress_tucked)
     // CHANGE-6: the head line is drawn thin; its touch target still reaches the platform's minimum (48dp), past the drawn edges.
     val tap = if (target) {
         Modifier
@@ -469,9 +469,9 @@ private fun WpHeadLine(
         }
         if (canStop) {
             Spacer(Modifier.width(8.dp))
-            val words = if (stopping) res.getString(Str.status_stopping) else res.getString(Str.status_stop)
-            val heard = if (stopping) res.getString(Str.status_stopping)
-            else res.getString(Str.status_stop_desc, engineName(res, session.codex))
+            val words = if (stopping) res.getString(Str.progress_halting) else res.getString(Str.progress_halt)
+            val heard = if (stopping) res.getString(Str.progress_halting)
+            else res.getString(Str.progress_halt_blurb, engineName(res, session.codex))
             WpStop(look, words, heard, enabled = !stopping, onClick = onStop)
         }
     }
@@ -735,8 +735,8 @@ private fun WpWorkflowAgentRow(look: ConsoleLook, res: Strings, a: WorkerView, a
     val stateWords = when (a.condition) {
         WorkerState.InFlight -> doing ?: res.getString(Str.status_agent_running)
         WorkerState.Finished -> res.getString(Str.status_agent_done)
-        WorkerState.Broke -> res.getString(Str.agent_failed_short)
-        WorkerState.Halted -> res.getString(Str.tool_stopped)
+        WorkerState.Broke -> res.getString(Str.worker_broke_brief)
+        WorkerState.Halted -> res.getString(Str.action_halted)
     }
     val stateColour = when {
         asks -> look.ask
@@ -805,7 +805,7 @@ private fun WpMainRow(look: ConsoleLook, res: Strings, status: WpStatus, turnMs:
 private fun WpAgentRow(look: ConsoleLook, res: Strings, session: Chat, a: WpAgent, now: Long) {
     val opener = LocalLauncher.current
     val ms = (now - a.startedAt).coerceAtLeast(0L)
-    val waitYou = res.getString(Str.status_wait_you)
+    val waitYou = res.getString(Str.progress_stay_you)
     val under = a.doing ?: (if (a.asks) waitYou else a.kind)
     val figures = wpTerseDuration(ms) + (a.tokens?.let { " · " + res.getString(Str.status_tokens_figure, wpTerseTokens(it)) } ?: "")
     val heard = listOfNotNull(

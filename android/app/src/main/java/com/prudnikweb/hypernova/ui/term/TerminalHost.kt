@@ -304,18 +304,18 @@ fun TtyScreen(hub: Station, sessionId: String, onBack: () -> Unit) {
     val info = state.info
     ScreenFrame(
         sourceKey = "terminal:$sessionId",
-        title = session?.name ?: context.getString(R.string.terminal),
+        title = session?.name ?: context.getString(R.string.tty),
         subtitle = terminalSubtitle(
             TermWords.default, info?.cols, info?.rows, info?.windows ?: term?.computerCols ?: 0, session?.workspace,
         ),
         onBack = onBack,
         actions = {
             if (term != null && hub.computer.offers(Computer.FEATURE_RAISE_WINDOW)) {
-                MarkButton(Mark.Notebook, context.getString(R.string.open_on_mac), onClick = {
+                MarkButton(Mark.Notebook, context.getString(R.string.view_on_computer), onClick = {
                     scope.launch {
                         hub.openOnComputer(sessionId).fold(
                             onSuccess = { (app, already) ->
-                                toast(context.getString(if (already) R.string.already_on_mac else R.string.opened_on_mac, app))
+                                toast(context.getString(if (already) R.string.already_on_computer else R.string.opened_on_computer, app))
                             },
                             onFailure = { toast(it.message.orEmpty()) },
                         )

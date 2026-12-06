@@ -164,7 +164,7 @@ fun shortHome(path: String): String = WorkspacePick.homeShort(path)
 /** The dim behind the sheet: a tap anywhere closes it. */
 @Composable
 fun DrawerShade(onDismiss: () -> Unit) {
-    val close = stringResource(R.string.close)
+    val close = stringResource(R.string.dismiss)
     Box(
         Modifier
             .fillMaxSize()
@@ -303,7 +303,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
     LaunchedEffect(hub, codexInstalled, codexOn) {
         when {
             !codexInstalled -> { codexModels = null; codexNote = null }
-            !codexOn -> { codexModels = null; codexNote = context.getString(R.string.cx_models_when_on) }
+            !codexOn -> { codexModels = null; codexNote = context.getString(R.string.engine_llms_when_on) }
             else -> hub.codexLlms(fresh = true).fold(
                 onSuccess = { list ->
                     codexModels = list
@@ -454,7 +454,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                         }
                     }
                     .pointerInput(Unit) { detectTapGestures { } }
-                    .semantics { paneTitle = context.getString(R.string.new_session); this[NsxVoiceKey] = voiceBox }
+                    .semantics { paneTitle = context.getString(R.string.fresh_chat); this[NsxVoiceKey] = voiceBox }
                     .navigationBarsPadding(),
             ) {
                 Box(
@@ -464,7 +464,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                         .background(Hue.rule)
                         .align(Alignment.CenterHorizontally),
                 )
-                Ribbon(stringResource(R.string.new_session), Modifier.screenSides())
+                Ribbon(stringResource(R.string.fresh_chat), Modifier.screenSides())
                 Spacer(Modifier.height(6.dp))
 
                 // The prompt part.
@@ -532,7 +532,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
 
                     if (project == NEW_WORKSPACE && newName.isNotBlank()) {
                         Prose(
-                            stringResource(R.string.new_project_creates, (root?.let(::shortHome) ?: TILDE).trimEnd('/') + SLASH + newName.trim()),
+                            stringResource(R.string.fresh_workspace_creates, (root?.let(::shortHome) ?: TILDE).trimEnd('/') + SLASH + newName.trim()),
                             style = Lettering.codeSmall.copy(fontFamily = look.mono), color = Hue.textDim,
                         )
                     }
@@ -540,17 +540,17 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                         val other = providers.sparePick(account, null, opened)
                         val onSubscription = provider == null || provider.shipped
                         val line = when {
-                            other == null -> stringResource(R.string.new_session_add_provider, why)
-                            provider == null -> stringResource(R.string.new_session_runs_on, why, other.name)
-                            !provider.shipped -> stringResource(R.string.new_session_runs_on, why, provider.name)
-                            else -> stringResource(R.string.new_session_why, why)
+                            other == null -> stringResource(R.string.fresh_chat_put_backend, why)
+                            provider == null -> stringResource(R.string.fresh_chat_runs_on, why, other.name)
+                            !provider.shipped -> stringResource(R.string.fresh_chat_runs_on, why, provider.name)
+                            else -> stringResource(R.string.fresh_chat_reason, why)
                         }
                         Prose(line, style = Lettering.fine, color = if (onSubscription) Hue.caution else Hue.textMuted)
                         if (other == null) {
-                            Button(stringResource(R.string.account_add_provider), { opener.providers() }, glyph = Mark.Add)
+                            Button(stringResource(R.string.identity_put_backend), { opener.providers() }, glyph = Mark.Add)
                         }
                     }
-                    if (away) Prose(stringResource(R.string.start_mac_away), style = Lettering.fine, color = Hue.textMuted)
+                    if (away) Prose(stringResource(R.string.begin_computer_absent), style = Lettering.fine, color = Hue.textMuted)
                     error?.let { Prose(it, style = Lettering.fine, color = Hue.alarm) }
                 }
 
@@ -559,9 +559,9 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                     Modifier.fillMaxWidth().barSides(startInset = TargetInset).padding(top = 8.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MarkButton(Mark.Picture, stringResource(R.string.attach_photos), attachPickers.gallery, color = Hue.textMuted)
-                    MarkButton(Mark.Photo, stringResource(R.string.attach_camera), attachPickers.photo, color = Hue.textMuted)
-                    MarkButton(Mark.Document, stringResource(R.string.attach_files), attachPickers.documents, color = Hue.textMuted)
+                    MarkButton(Mark.Picture, stringResource(R.string.enclose_images), attachPickers.gallery, color = Hue.textMuted)
+                    MarkButton(Mark.Photo, stringResource(R.string.enclose_lens), attachPickers.photo, color = Hue.textMuted)
+                    MarkButton(Mark.Document, stringResource(R.string.enclose_documents), attachPickers.documents, color = Hue.textMuted)
                     Spacer(Modifier.weight(1f))
                     if (voice.speechAvailable || voice.micOpen) {
                         VoiceKey(voiceBox, send = false, canSend = false, square = true)
@@ -569,7 +569,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                     }
                     val laterLabel = LaterWords.startLater()
                     Button(
-                        text = stringResource(if (busy) R.string.starting else R.string.start),
+                        text = stringResource(if (busy) R.string.booting else R.string.begin),
                         onClick = start,
                         modifier = if (canLater) Modifier.semantics { onLongClick(laterLabel) { later(); true } } else Modifier,
                         kind = ButtonKind.Main,
@@ -666,17 +666,17 @@ private data class NsxStart(
 
 /** Why the subscription can't start a session now, in words. */
 private fun nsxWhy(context: Context, account: Identity, server: String, now: Long): String = when (account.condition) {
-    Identity.SIGNED_OUT -> context.getString(R.string.why_signed_out, server)
-    Identity.PLAN_ABSENT -> context.getString(R.string.why_no_plan)
-    Identity.PAUSED_NOW -> context.getString(R.string.why_on_hold)
-    Identity.CREDIT_OUT -> context.getString(R.string.why_credits)
+    Identity.SIGNED_OUT -> context.getString(R.string.reason_logged_out, server)
+    Identity.PLAN_ABSENT -> context.getString(R.string.reason_no_plan)
+    Identity.PAUSED_NOW -> context.getString(R.string.reason_on_freeze)
+    Identity.CREDIT_OUT -> context.getString(R.string.reason_funds)
     else -> {
         val limit = account.capNow(now) ?: account.cap
         val at = limit?.refillTime
         when {
             at == null -> IdentityText.caption(context.strings, limit)
-            limit.bucket == WEEK -> context.getString(R.string.why_week, IdentityText.timeText(context.strings, at, now))
-            else -> context.getString(R.string.why_limit, IdentityText.timeText(context.strings, at, now))
+            limit.bucket == WEEK -> context.getString(R.string.reason_sevenday, IdentityText.timeText(context.strings, at, now))
+            else -> context.getString(R.string.reason_cap, IdentityText.timeText(context.strings, at, now))
         }
     }
 }
@@ -735,8 +735,8 @@ private fun NsxPromptBox(
     val latestStart by rememberUpdatedState(start)
     val sendNow = { if (latestCan()) latestStart() }
     val guard = remember(send) { if (send) EnterGuard(shift) { sendNow() } else null }
-    val placeholder = stringResource(if (onCodex) R.string.cx_prompt_new_hint else R.string.prompt_new_hint)
-    val said = stringResource(R.string.prompt)
+    val placeholder = stringResource(if (onCodex) R.string.engine_request_fresh_cue else R.string.request_fresh_cue)
+    val said = stringResource(R.string.request)
     val style = look.restyle(Lettering.main).copy(color = Hue.text)
     BasicTextField(
         state = field,
@@ -798,15 +798,15 @@ private fun NsxChips(
     val projectName = when {
         proj != null -> proj.name
         named -> newName.trim()
-        isNew -> stringResource(R.string.new_project)
+        isNew -> stringResource(R.string.fresh_workspace)
         isBrowsed -> FolderPick.name(project)
-        else -> stringResource(R.string.ns_no_project)
+        else -> stringResource(R.string.starter_no_workspace)
     }
     val projectSaid = when {
-        proj != null -> stringResource(R.string.ns_project_said, proj.name, WorkspacePick.above(proj.location))
-        isBrowsed -> stringResource(R.string.ns_project_said, projectName, WorkspacePick.above(project).ifEmpty { SLASH })
-        named -> stringResource(R.string.ns_new_project_said, projectName, root?.let(::shortHome) ?: TILDE)
-        else -> stringResource(R.string.ns_new_project_unnamed_said)
+        proj != null -> stringResource(R.string.starter_workspace_spoken, proj.name, WorkspacePick.above(proj.location))
+        isBrowsed -> stringResource(R.string.starter_workspace_spoken, projectName, WorkspacePick.above(project).ifEmpty { SLASH })
+        named -> stringResource(R.string.starter_fresh_workspace_spoken, projectName, root?.let(::shortHome) ?: TILDE)
+        else -> stringResource(R.string.starter_fresh_workspace_nameless_spoken)
     }
     val projectChip: @Composable () -> Unit = {
         ChooseTag(projectSaid, { open(PICK_PROJECT) }) {
@@ -817,15 +817,15 @@ private fun NsxChips(
 
     // The model.
     val other = !onCodex && provider != null && !provider.shipped
-    val defaultWords = stringResource(R.string.model_label_default)
+    val defaultWords = stringResource(R.string.llm_caption_standard)
     val codexEffortShown = if (onCodex) codexEffort ?: codexModels?.byValue(codexModel)?.usualEffort else null
     val effortWords = codexEffortShown?.let { effortName(it) }
     val modelName = if (onCodex) codexLlmName(codexModels, codexModel, defaultWords)
     else choice?.let { LlmCatalog.caption(it, options) } ?: defaultWords
     val modelSaid = when {
-        effortWords != null -> stringResource(R.string.cx_model_effort_said, modelName, effortWords)
-        other -> stringResource(R.string.ns_model_on_said, modelName, provider.name)
-        else -> stringResource(R.string.ns_model_said, modelName)
+        effortWords != null -> stringResource(R.string.engine_llm_reasoning_spoken, modelName, effortWords)
+        other -> stringResource(R.string.starter_llm_on_spoken, modelName, provider.name)
+        else -> stringResource(R.string.starter_llm_spoken, modelName)
     }
     val effortLabel = effortWords?.let { consoleCase(it) }
     val modelChip: @Composable (Boolean) -> Unit = { extras ->
@@ -855,7 +855,7 @@ private fun NsxChips(
 
     // The mode.
     val tone: Color? = modeColour(mode)
-    val modeSaid = stringResource(R.string.ns_mode_said, modeWording(mode))
+    val modeSaid = stringResource(R.string.starter_level_spoken, modeWording(mode))
     val modeWords = modeName(mode)
     val modeChip: @Composable (Boolean) -> Unit = { withWords ->
         ChooseTag(modeSaid, { open(PICK_MODE) }, tint = tone) {

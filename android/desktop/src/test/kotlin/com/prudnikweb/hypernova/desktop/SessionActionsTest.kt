@@ -124,7 +124,7 @@ class SessionActionsTest {
     /** Rename types /rename into the session (daemon/src/http.ts), which would resume it: History's pane starts nothing. */
     @Test fun inHistoryItHasNoneOfThem() = runDesktopComposeUiTest(1200, 900) {
         up()
-        press(Ui.history.text())
+        press(Ui.past.text())
         choose(ended)
         inPane(ended).assertIsDisplayed()
         inPane(Ui.session_rename.text()).assertDoesNotExist()
@@ -139,7 +139,7 @@ class SessionActionsTest {
     @Test fun inHistoryResumeStartsItIdleWithNothingSent() = runDesktopComposeUiTest(1200, 900) {
         d.ok("POST", "/api/chats/s6/pick-up", JSONObject().put("chat", session("s6", state = "resting", title = ended)).put("branchedOff", false))
         up()
-        press(Ui.history.text())
+        press(Ui.past.text())
         choose(ended)
         inActions(resume).assertIsDisplayed()
         inActions(DesktopStrings.text(Str.reopen_line)).assertIsDisplayed()
@@ -158,7 +158,7 @@ class SessionActionsTest {
     @Test fun aRefusedResumeSaysTheServersWordsInThePane() = runDesktopComposeUiTest(1200, 900) {
         d.on("POST", "/api/chats/s6/pick-up") { FakeDaemon.refusal(409, "folder_gone", "The folder it ran in is gone from the server.") }
         up()
-        press(Ui.history.text())
+        press(Ui.past.text())
         choose(ended)
         inActions(resume).performClick()
         until("the resume") { d.count("POST", "/api/chats/s6/pick-up") == 1 }
@@ -188,9 +188,9 @@ class SessionActionsTest {
         onNode(hasText(Ui.session_delete_q.format(resting))).assertIsDisplayed()
         onNode(hasText(Ui.session_delete_body_plain.text())).assertIsDisplayed()
         // The way out has the focus, so a stray Enter removes nothing.
-        onNodeWithText(Ui.cancel.text()).assertIsFocused()
+        onNodeWithText(Ui.abort.text()).assertIsFocused()
         pictureOfTheCard("51-remove-asks")
-        press(Ui.cancel.text())
+        press(Ui.abort.text())
         assertEquals(0, d.count("DELETE", "/api/chats/s1"))
         row(resting).assertExists()
     }
@@ -199,7 +199,7 @@ class SessionActionsTest {
         up()
         choose(resting)
         press(Ui.session_remove.text())
-        onNodeWithText(Ui.cancel.text()).performKeyInput { pressKey(Key.Escape) }
+        onNodeWithText(Ui.abort.text()).performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
         onNode(hasText(Ui.session_delete_q.format(resting))).assertDoesNotExist()
         assertEquals(0, d.count("DELETE", "/api/chats/s1"))
@@ -217,7 +217,7 @@ class SessionActionsTest {
         row(resting).assertDoesNotExist()
         inPane(resting).assertIsDisplayed()
         inPane(Ui.desk_pane_in_history.text()).assertIsDisplayed()
-        press(Ui.history.text())
+        press(Ui.past.text())
         row(resting).assertExists()
     }
 
@@ -242,7 +242,7 @@ class SessionActionsTest {
         onNode(hasText(Ui.session_delete_cant_q.format(elsewhere))).assertIsDisplayed()
         onNode(hasText(Ui.session_delete_cant_body.text())).assertIsDisplayed()
         onNodeWithText(Ui.session_remove_short.text()).assertDoesNotExist()
-        press(Ui.fl_ok.text())
+        press(Ui.documents_ok.text())
         assertEquals(0, d.count("DELETE", "/api/chats/s5"))
     }
 
@@ -286,13 +286,13 @@ class SessionActionsTest {
         up()
         choose(resting)
         press(Ui.session_rename.text())
-        onNodeWithText(Ui.save.text()).assertIsNotEnabled()
+        onNodeWithText(Ui.store.text()).assertIsNotEnabled()
         render("52-rename")
         val field = onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text()))
         field.performTextClearance()
         field.performTextInput("  Contents ")
         waitForIdle()
-        onNodeWithText(Ui.save.text()).assertIsEnabled().performClick()
+        onNodeWithText(Ui.store.text()).assertIsEnabled().performClick()
         until("the rename") { d.count("POST", "/api/chats/s1/retitle") == 1 }
         assertEquals("Contents", d.calls("POST", "/api/chats/s1/retitle").last().json.getString("handle"))
         until("the new name") { Kernel.running?.chat("s1")?.name == "Contents" }
@@ -308,7 +308,7 @@ class SessionActionsTest {
         press(Ui.session_rename.text())
         onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text())).performTextInput("x")
         waitForIdle()
-        press(Ui.save.text())
+        press(Ui.store.text())
         until("the refusal") { runCatching { inPane("There's text in its box.").assertExists() }.isSuccess }
         onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text())).assertExists()
     }
@@ -338,8 +338,8 @@ class SessionActionsTest {
         )
         up()
         choose("An edit")
-        inPane(Ui.deny.text()).assertIsDisplayed()
-        onNodeWithText(Ui.allow.text()).assertDoesNotExist()
+        inPane(Ui.refuse.text()).assertIsDisplayed()
+        onNodeWithText(Ui.let.text()).assertDoesNotExist()
         inPane(Ui.session_rename.text()).assertIsDisplayed()
     }
 
@@ -348,7 +348,7 @@ class SessionActionsTest {
         choose(resting)
         press(Ui.session_remove.text())
         pictureOfTheCard("53-remove-asks-4k")
-        press(Ui.cancel.text())
+        press(Ui.abort.text())
         assertTrue(d.count("DELETE", "/api/chats/s1") == 0)
     }
 

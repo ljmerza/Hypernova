@@ -2,10 +2,10 @@
     <!-- Claude Code's background sessions switch, when the Mac couldn't change it. -->
     <string name="ag_claude_agents_err">Couldn’t change that setting.</string>
 
-    <plurals name="ag_settings_desc">
+    <plurals name="engines_settings_blurb">
         <item quantity="one">Codex and Claude Code on the server. Claude Code has %d provider set up.</item>
         <item quantity="other">Codex and Claude Code on the server. Claude Code has %d providers set up.</item>
     </plurals>
-    <string name="ag_about_codex">Codex</string>
-    <string name="ag_about_not_installed">not on the server</string>
+    <string name="engines_info_codex">Codex</string>
+    <string name="engines_info_not_set_up">not on the server</string>
 </resources>

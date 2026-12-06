@@ -2,8 +2,8 @@
 <!-- Words for Codex beside Claude Code on Home's usage cards (data/AgentLead.kt).
      They only appear on a server where Codex is set up too. -->
 <resources>
-    <string name="notif_codex_signed_out">Codex isn’t signed in on %1$s</string>
-    <string name="notif_codex_limited">Codex is paused: usage limit reached</string>
+    <string name="shade_codex_logged_out">Codex isn’t signed in on %1$s</string>
+    <string name="shade_codex_capped">Codex is paused: usage limit reached</string>
 
-    <string name="cx_usage_off">Codex is off. Start a Codex session to turn it on and see its limits here.</string>
+    <string name="engine_allowance_off">Codex is off. Start a Codex session to turn it on and see its limits here.</string>
 </resources>

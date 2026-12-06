@@ -1,17 +1,17 @@
 <resources>
-    <string name="chat_err_mac">Can’t reach the server for usage. Is it online?</string>
-    <string name="chat_err_old_mac">The server has an older Hypernova than this phone. Update Hypernova on the server.</string>
-    <string name="chat_close">Hide this</string>
+    <string name="thread_fault_computer">Can’t reach the server for usage. Is it online?</string>
+    <string name="thread_fault_old_computer">The server has an older Hypernova than this phone. Update Hypernova on the server.</string>
+    <string name="thread_dismiss">Hide this</string>
 
-    <string name="chat_compact">Compact</string>
-    <string name="chat_context_said">Context %1$d%% full</string>
-    <string name="chat_context_about_said">Context about %1$d%% full</string>
-    <string name="chat_context_unknown_said">Context is unknown until %1$s replies again.</string>
-    <string name="chat_tokens_said">%1$s tokens.</string>
-    <string name="chat_plan_note">All your sessions share these windows from your plan.</string>
+    <string name="thread_condense">Compact</string>
+    <string name="thread_window_spoken">Context %1$d%% full</string>
+    <string name="thread_window_info_spoken">Context about %1$d%% full</string>
+    <string name="thread_window_unclear_spoken">Context is unknown until %1$s replies again.</string>
+    <string name="thread_tokens_spoken">%1$s tokens.</string>
+    <string name="thread_plan_remark">All your sessions share these windows from your plan.</string>
 
-    <string name="chat_todo_done">Finished</string>
-    <string name="chat_todo_now">In progress</string>
+    <string name="thread_task_complete">Finished</string>
+    <string name="thread_task_now">In progress</string>
 
     <!-- The time over the chat, and on a message's menu (session/ChatTimeLabel.kt). -->
     <string name="chat_time_today">Today</string>
@@ -32,10 +32,10 @@
     <!-- Over a month back, the day itself: "Last message Sep 14". -->
     <string name="chat_quiet_on">Last message %1$s</string>
 
-    <string name="chat_message_actions">Message menu</string>
-    <string name="chat_menu_title">This message</string>
-    <string name="chat_copy">Copy text</string>
-    <string name="chat_copied">On the clipboard</string>
+    <string name="thread_message_actions">Message menu</string>
+    <string name="thread_picker_heading">This message</string>
+    <string name="thread_clip">Copy text</string>
+    <string name="thread_clipped">On the clipboard</string>
     <!-- A code block in the chat: long-press (or TalkBack's action) copies it whole. -->
     <string name="copy_code">Copy code</string>
     <!-- A link in the chat (data/Links.kt): a tap asks first, showing the whole address. -->
@@ -49,36 +49,36 @@
     <!-- Pasting into the prompt box: an image becomes an attachment, as the paperclip adds one. -->
     <string name="paste_failed">Couldn\'t read that image. Attach it with the paperclip instead.</string>
     <string name="paste_unusable">That can\'t be pasted here. If it\'s a file, attach it with the paperclip.</string>
-    <string name="chat_quote">Quote it</string>
-    <string name="chat_select">Highlight text</string>
-    <string name="chat_select_hint">Press and hold the text to pick what to copy</string>
-    <string name="chat_save_prompt">Make it a quick prompt</string>
-    <string name="chat_rewind">Rewind the chat here</string>
-    <string name="chat_rewind_title">Rewind to this message?</string>
-    <string name="chat_rewind_body">The conversation goes back to here, and later messages are gone from the app: %1$s. This message comes back to the prompt box, to change and send again.</string>
+    <string name="thread_cite">Quote it</string>
+    <string name="thread_mark">Highlight text</string>
+    <string name="thread_mark_cue">Press and hold the text to pick what to copy</string>
+    <string name="thread_store_request">Make it a quick prompt</string>
+    <string name="thread_backtrack">Rewind the chat here</string>
+    <string name="thread_backtrack_heading">Rewind to this message?</string>
+    <string name="thread_backtrack_detail">The conversation goes back to here, and later messages are gone from the app: %1$s. This message comes back to the prompt box, to change and send again.</string>
     <string name="chat_rewind_working">This session is still working. Rewinding stops it.</string>
     <string name="chat_rewind_waiting">This session is waiting for your answer. Rewinding stops it.</string>
-    <string name="chat_rewind_both">%1$s and %2$s</string>
-    <plurals name="chat_rewind_yours">
+    <string name="thread_backtrack_both">%1$s and %2$s</string>
+    <plurals name="thread_backtrack_yours">
         <item quantity="one">%d message of yours</item>
         <item quantity="other">%d messages of yours</item>
     </plurals>
-    <plurals name="chat_rewind_replies">
+    <plurals name="thread_backtrack_responses">
         <item quantity="one">%d reply</item>
         <item quantity="other">%d replies</item>
     </plurals>
-    <string name="chat_rewind_files">Claude’s edits to files won’t be undone.</string>
+    <string name="thread_backtrack_documents">Claude’s edits to files won’t be undone.</string>
     <string name="chat_rewind_closes">Its terminal closes.</string>
     <string name="chat_rewind_stays">It’s open in a terminal Hypernova can’t close, so it stays on Home beside the rewound one.</string>
-    <string name="chat_rewind_go">Rewind</string>
-    <string name="chat_rewinding">Rewinding…</string>
-    <string name="chat_rewound">Rewind done. The prompt box has your earlier message.</string>
+    <string name="thread_backtrack_go">Rewind</string>
+    <string name="thread_backtracking">Rewinding…</string>
+    <string name="thread_backtracked">Rewind done. The prompt box has your earlier message.</string>
     <string name="chat_rewound_older">Rewound. This server is older, so the earlier session stays on Home too. Your message is back in the box.</string>
 
-    <string name="chat_qp_continue">Keep going</string>
-    <string name="chat_qp_tests">Run all tests</string>
-    <string name="chat_qp_explain">Explain the latest change</string>
-    <string name="chat_qp_commit">Commit the work</string>
-    <string name="chat_qp_edit">Edit prompt</string>
-    <string name="chat_qp_edit_body">Tap the chip to send this text. With no text, the chip is removed.</string>
+    <string name="thread_preset_proceed">Keep going</string>
+    <string name="thread_preset_checks">Run all tests</string>
+    <string name="thread_preset_clarify">Explain the latest change</string>
+    <string name="thread_preset_record">Commit the work</string>
+    <string name="thread_preset_amend">Edit prompt</string>
+    <string name="thread_preset_amend_detail">Tap the chip to send this text. With no text, the chip is removed.</string>
 </resources>

@@ -24,7 +24,7 @@ fun LogoutConfirm(server: String, onSignOut: () -> Unit, onCancel: () -> Unit) {
         title = stringResource(Str.logout_confirm_title, server),
         line = stringResource(Str.logout_confirm_line, server),
         primary = SheetButton(stringResource(Str.logout_confirm_yes), onSignOut, CapsuleKind.Risky),
-        secondary = SheetButton(stringResource(Str.cancel), onCancel),
+        secondary = SheetButton(stringResource(Str.abort), onCancel),
         tint = Hue.alarm,
     )
 }

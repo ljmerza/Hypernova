@@ -66,15 +66,15 @@ class MacOnlyScreensTest {
 
     @Test fun aMacsTerminalOpensInAWindowThere() {
         val hub = terminal(Computer.DARWIN, emptyMap())
-        rule.onNode(hasContentDescription(str(R.string.open_on_mac))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.view_on_computer))).performClick()
         rule.waitForIdle()
         assertEquals(listOf("openOnMac(${Samples.DEPLOY})"), hub.calls)
-        assertTrue(spy.toasts.toString(), str(R.string.opened_on_mac, "iTerm") in spy.toasts)
+        assertTrue(spy.toasts.toString(), str(R.string.opened_on_computer, "iTerm") in spy.toasts)
     }
 
     @Test fun aLinuxServerHasNoWindowToOpen() {
         terminal(Computer.LINUX, mapOf(Computer.FEATURE_RAISE_WINDOW to "This server has no screen to open a window on."))
-        rule.onNode(hasContentDescription(str(R.string.open_on_mac))).assertDoesNotExist()
+        rule.onNode(hasContentDescription(str(R.string.view_on_computer))).assertDoesNotExist()
     }
 
     // ─── Update this server automatically ───

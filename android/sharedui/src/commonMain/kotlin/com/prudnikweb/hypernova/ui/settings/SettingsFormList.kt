@@ -75,7 +75,7 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
             TextInput(form.query, { form.query = it }, placeholder = stringResource(Str.sf_search), said = stringResource(Str.sf_search))
         }
         when {
-            r == null -> item(key = "loading") { BusyLine(stringResource(Str.loading), Modifier.padding(vertical = 8.dp)) }
+            r == null -> item(key = "loading") { BusyLine(stringResource(Str.pulling), Modifier.padding(vertical = 8.dp)) }
             r.isFailure -> item(key = "failure") {
                 val e = r.exceptionOrNull()
                 Column(Modifier.padding(vertical = 8.dp)) {
@@ -83,7 +83,7 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
                     // Trying again can't make an older server newer.
                     if (e !is AgentSettingsTooOld) {
                         Spacer(Modifier.height(10.dp))
-                        Button(stringResource(Str.try_again), { form.again() })
+                        Button(stringResource(Str.redo_attempt), { form.again() })
                     }
                 }
             }

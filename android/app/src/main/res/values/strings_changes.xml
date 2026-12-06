@@ -1,24 +1,24 @@
 <resources>
-    <string name="changes_entry">What changed</string>
-    <plurals name="changes_files">
+    <string name="edits_entry">What changed</string>
+    <plurals name="edits_documents">
         <item quantity="one">%d file</item>
         <item quantity="other">%d files</item>
     </plurals>
 
-    <string name="share_title">Share with Claude</string>
-    <string name="share_new_session">New session</string>
-    <string name="share_new_session_body">Start new work with what you shared</string>
-    <string name="share_recent">Latest</string>
-    <string name="share_projects">All projects</string>
-    <string name="share_not_paired">Hypernova isn’t paired yet. Pair with a server in the app, then repeat the share.</string>
-    <string name="share_nothing">There’s nothing here that can be sent.</string>
-    <string name="share_no_sessions">There aren’t any sessions yet. Begin one.</string>
-    <string name="share_reading">Reading the files…</string>
-    <string name="share_files_label">%d files</string>
-    <string name="share_cancel">Cancel</string>
-    <string name="share_unreadable">Couldn’t open one of the files.</string>
+    <string name="handoff_heading">Share with Claude</string>
+    <string name="handoff_fresh_chat">New session</string>
+    <string name="handoff_fresh_chat_detail">Start new work with what you shared</string>
+    <string name="handoff_lately">Latest</string>
+    <string name="handoff_workspaces">All projects</string>
+    <string name="handoff_not_enrolled">Hypernova isn’t paired yet. Pair with a server in the app, then repeat the share.</string>
+    <string name="handoff_nothing">There’s nothing here that can be sent.</string>
+    <string name="handoff_no_chats">There aren’t any sessions yet. Begin one.</string>
+    <string name="handoff_looking">Reading the files…</string>
+    <string name="handoff_documents_caption">%d files</string>
+    <string name="handoff_abort">Cancel</string>
+    <string name="handoff_unreadable">Couldn’t open one of the files.</string>
 
-    <string name="shortcut_new_short">New session</string>
-    <string name="shortcut_new_long">Begin a fresh session</string>
-    <string name="shortcut_project_long">Begin a session in %1$s</string>
+    <string name="launcher_fresh_brief">New session</string>
+    <string name="launcher_fresh_lengthy">Begin a fresh session</string>
+    <string name="launcher_workspace_lengthy">Begin a session in %1$s</string>
 </resources>

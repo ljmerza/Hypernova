@@ -101,7 +101,7 @@ class SheetMoreTest {
         var compacted = 0
         var dismissed = 0
         compactSheet(Samples.session("c", "c", ChatState.Resting, 1), { compacted++ }, { dismissed++ })
-        rule.onNodeWithText(str(R.string.chat_compact)).performScrollTo().performClick()
+        rule.onNodeWithText(str(R.string.thread_condense)).performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(1, compacted)
         assertEquals(1, dismissed)
@@ -109,7 +109,7 @@ class SheetMoreTest {
 
     @Test fun aCodexSessionHasNoCompactInTheSheet() {
         compactSheet(Samples.session("c", "c", ChatState.Resting, 1).copy(engine = "codex"), {})
-        rule.onNodeWithText(str(R.string.chat_compact)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.thread_condense)).assertDoesNotExist()
     }
 
     private fun mode(label: Int) {
@@ -122,15 +122,15 @@ class SheetMoreTest {
     @Test fun autoAsksToThinkTwiceFirst() {
         val hub = DemoStation()
         sheet(hub, Samples.ZETA)
-        mode(R.string.mode_auto)
-        rule.onNodeWithText(str(R.string.think_use_auto)).assertExists()
+        mode(R.string.level_auto)
+        rule.onNodeWithText(str(R.string.caution_employ_auto)).assertExists()
         // No picture: the card tells a story picked at random (Incidents.next).
         // Keep asking: nothing changes.
-        rule.onNodeWithText(str(R.string.think_keep)).performClick()
+        rule.onNodeWithText(str(R.string.caution_retain)).performClick()
         rule.waitForIdle()
         assertTrue(hub.calls.isEmpty())
-        mode(R.string.mode_auto)
-        rule.onNodeWithText(str(R.string.think_use_auto)).performClick()
+        mode(R.string.level_auto)
+        rule.onNodeWithText(str(R.string.caution_employ_auto)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("setMode(${Samples.ZETA}, auto)"), hub.calls)
     }
@@ -138,13 +138,13 @@ class SheetMoreTest {
     @Test fun bypassAsksToThinkTwiceAndOnlyThenGoes() {
         val hub = DemoStation()
         sheet(hub, Samples.ZETA)
-        mode(R.string.mode_bypass)
+        mode(R.string.level_bypass)
         // Keep asking: nothing changes.
-        rule.onNodeWithText(str(R.string.think_keep)).performClick()
+        rule.onNodeWithText(str(R.string.caution_retain)).performClick()
         rule.waitForIdle()
         assertTrue(hub.calls.isEmpty())
-        mode(R.string.mode_bypass)
-        rule.onNodeWithText(str(R.string.think_use_bypass)).performClick()
+        mode(R.string.level_bypass)
+        rule.onNodeWithText(str(R.string.caution_employ_bypass)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("setMode(${Samples.ZETA}, bypassPermissions)"), hub.calls)
     }
@@ -153,17 +153,17 @@ class SheetMoreTest {
         incidents(emptyList())
         val hub = DemoStation()
         sheet(hub, Samples.ZETA)
-        mode(R.string.mode_bypass)
+        mode(R.string.level_bypass)
         assertTrue("Bypass never goes without its card", hub.calls.isEmpty())
-        mode(R.string.mode_auto)
+        mode(R.string.level_auto)
         assertEquals(listOf("setMode(${Samples.ZETA}, auto)"), hub.calls)
     }
 
     @Test fun planNeedsNoSecondThought() {
         val hub = DemoStation()
         sheet(hub, Samples.ZETA)
-        mode(R.string.mode_accept)
-        rule.onNodeWithText(str(R.string.think_keep)).assertDoesNotExist()
+        mode(R.string.level_take)
+        rule.onNodeWithText(str(R.string.caution_retain)).assertDoesNotExist()
         assertEquals(listOf("setMode(${Samples.ZETA}, acceptEdits)"), hub.calls)
     }
 
@@ -173,13 +173,13 @@ class SheetMoreTest {
         val hub = DemoStation()
         rule.setContent { Harness(spy) { ChatScreen(hub, Samples.BUILD, onBack = {}, usageOf = { _, _ -> null }) } }
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.always)).performClick()
+        rule.onNodeWithText(str(R.string.forever)).performClick()
         rule.waitForIdle()
         assertTrue("nothing until it's pressed", hub.calls.isEmpty())
-        rule.onNodeWithText(str(R.string.cancel)).performClick()
+        rule.onNodeWithText(str(R.string.abort)).performClick()
         rule.waitForIdle()
         assertTrue("cancelled: not answered", hub.calls.isEmpty())
-        rule.onNodeWithText(str(R.string.always)).performClick()
+        rule.onNodeWithText(str(R.string.forever)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.always_save)).performClick()
         rule.waitForIdle()
@@ -196,13 +196,13 @@ class SheetMoreTest {
         }
         rule.setContent { Harness(spy) { ChatScreen(hub, Samples.BUILD, onBack = {}, usageOf = { _, _ -> null }) } }
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.always)).performClick()
+        rule.onNodeWithText(str(R.string.forever)).performClick()
         rule.waitForIdle()
         val ask = spy.confirms.single()
         assertEquals(str(R.string.always_confirm_title), ask.heading)
         assertTrue(ask.risky)
         assertTrue(ask.mainText, ask.mainText.contains("npm test -- --watch=false\nnpm run lint"))
-        assertTrue(ask.mainText, ask.mainText.contains(str(R.string.always_means)))
+        assertTrue(ask.mainText, ask.mainText.contains(str(R.string.forever_means)))
         assertTrue("nothing until it's pressed", hub.answers.isEmpty())
         ask.onYes()
         rule.waitForIdle()
@@ -218,9 +218,9 @@ class SheetMoreTest {
         val usage = com.prudnikweb.hypernova.data.ChatSpend("claude-opus-5-5", "Opus 5.5", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
         rule.setContent { Harness(spy) { ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
         rule.waitForIdle()
-        rule.onNode(hasContentDescription(str(R.string.usage_name_seven), substring = true)).performClick()
+        rule.onNode(hasContentDescription(str(R.string.allowance_naming_sevenday), substring = true)).performClick()
         rule.waitForIdle()
-        rule.onNode(hasClickLabel(str(R.string.model_change))).performClick()
+        rule.onNode(hasClickLabel(str(R.string.llm_alter))).performClick()
         rule.waitForIdle()
         rule.onAllNodes(hasText("Sonnet", substring = true) or hasContentDescription("Sonnet", substring = true)).onFirst().performClick()
         rule.waitForIdle()
@@ -234,9 +234,9 @@ class SheetMoreTest {
         val usage = com.prudnikweb.hypernova.data.ChatSpend("claude-opus-5-5", "Opus 5.5", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
         rule.setContent { Harness(spy) { ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
         rule.waitForIdle()
-        rule.onNode(hasContentDescription(str(R.string.usage_name_seven), substring = true)).performClick()
+        rule.onNode(hasContentDescription(str(R.string.allowance_naming_sevenday), substring = true)).performClick()
         rule.waitForIdle()
-        rule.onNode(hasClickLabel(str(R.string.model_change))).performClick()
+        rule.onNode(hasClickLabel(str(R.string.llm_alter))).performClick()
         rule.waitForIdle()
         rule.onAllNodes(hasText("Sonnet", substring = true) or hasContentDescription("Sonnet", substring = true)).onFirst().performClick()
         rule.waitForIdle()
@@ -276,9 +276,9 @@ class SheetMoreTest {
         val usage = com.prudnikweb.hypernova.data.ChatSpend("claude-opus-4-6", "Opus 4.6", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
         rule.setContent { Harness(spy) { ChatScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
         rule.waitForIdle()
-        rule.onNode(hasContentDescription(str(R.string.usage_name_seven), substring = true)).performClick()
+        rule.onNode(hasContentDescription(str(R.string.allowance_naming_sevenday), substring = true)).performClick()
         rule.waitForIdle()
-        rule.onNode(hasContentDescription("Effort:", substring = true) and hasClickLabel(str(R.string.ns_change))).performScrollTo().performClick()
+        rule.onNode(hasContentDescription("Effort:", substring = true) and hasClickLabel(str(R.string.starter_alter))).performScrollTo().performClick()
         rule.waitForIdle()
         rule.onAllNodes(hasContentDescription("Low. ", substring = true)).onFirst().performClick()
         rule.waitForIdle()

@@ -64,7 +64,7 @@ class SlashMcpSkillsTest {
         rule.waitForIdle()
         // The owner's own, then each server's skills and prompts under its heading (servers by name, then by full
         // name); a prompt reads as its own name.
-        val order = listOf(str(R.string.commands_yours), "/review", heading("docs.v2"), "/docs_v2:search", heading("issue tracker"), "/issue_tracker:triage", "digest")
+        val order = listOf(str(R.string.shortcuts_yours), "/review", heading("docs.v2"), "/docs_v2:search", heading("issue tracker"), "/issue_tracker:triage", "digest")
         for (words in order) rule.onNodeWithText(words).assertExists()
         val tops = order.map { rule.topOf(it) }
         assertEquals(tops.sorted(), tops)

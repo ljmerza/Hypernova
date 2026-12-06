@@ -154,7 +154,7 @@ fun historyModel(sessions: List<Chat>, query: String, project: String?, hits: Te
             val day = PastSearch.dateOf(e.chat.touchedTime, zone)
             if (day != lastDay) {
                 lastDay = day
-                add(HistoryLine.Day("day:$day", PastSearch.dayCaption(day, today, Ui.history_today.text(), Ui.history_yesterday.text(), DesktopStrings.locale)))
+                add(HistoryLine.Day("day:$day", PastSearch.dayCaption(day, today, Ui.past_today.text(), Ui.past_yesterday.text(), DesktopStrings.locale)))
             }
             add(HistoryLine.Row(e, hits?.of(e.chat.ref)))
         }
@@ -180,39 +180,39 @@ fun removeBody(kind: DeleteKind): String = when (kind) {
 
 /** A permission mode's name where it's chosen ("Ask first"), and Codex's. */
 fun paneModeTitle(mode: String): String = when (mode) {
-    "acceptEdits" -> Ui.mode_title_accept
-    "plan" -> Ui.mode_title_plan
-    "auto" -> Ui.mode_title_auto
-    "bypassPermissions" -> Ui.mode_title_bypass
-    EngineKind.READ_ONLY -> Ui.cx_mode_read_only
-    EngineKind.WORKSPACE_WRITE -> Ui.cx_mode_can_edit
-    else -> Ui.mode_title_default
+    "acceptEdits" -> Ui.level_heading_take
+    "plan" -> Ui.level_heading_plan
+    "auto" -> Ui.level_heading_auto
+    "bypassPermissions" -> Ui.level_heading_bypass
+    EngineKind.READ_ONLY -> Ui.engine_level_look_only
+    EngineKind.WORKSPACE_WRITE -> Ui.engine_level_can_amend
+    else -> Ui.level_heading_standard
 }.text()
 
 /** What a mode does, in one line. No line for Bypass: it isn't offered here. */
 fun paneModeLine(mode: String): String = when (mode) {
-    "acceptEdits" -> Ui.mode_accept_desc
-    "plan" -> Ui.mode_plan_desc
-    "auto" -> Ui.mode_auto_desc
-    "bypassPermissions" -> Ui.mode_bypass_desc
-    EngineKind.READ_ONLY -> Ui.cx_mode_read_only_desc
-    EngineKind.WORKSPACE_WRITE -> Ui.cx_mode_can_edit_desc
-    else -> Ui.mode_default_desc
+    "acceptEdits" -> Ui.level_take_blurb
+    "plan" -> Ui.level_plan_blurb
+    "auto" -> Ui.level_auto_blurb
+    "bypassPermissions" -> Ui.level_bypass_blurb
+    EngineKind.READ_ONLY -> Ui.engine_level_look_only_blurb
+    EngineKind.WORKSPACE_WRITE -> Ui.engine_level_can_amend_blurb
+    else -> Ui.level_standard_blurb
 }.text()
 
 /** Why the subscription can't take a session now, as the phone's sheet says it ("Your subscription rests until 2:00"). */
 fun whyWords(a: Identity, server: String, now: Long): String = when (a.condition) {
-    Identity.SIGNED_OUT -> Ui.why_signed_out.format(server)
-    Identity.PLAN_ABSENT -> Ui.why_no_plan.text()
-    Identity.PAUSED_NOW -> Ui.why_on_hold.text()
-    Identity.CREDIT_OUT -> Ui.why_credits.text()
+    Identity.SIGNED_OUT -> Ui.reason_logged_out.format(server)
+    Identity.PLAN_ABSENT -> Ui.reason_no_plan.text()
+    Identity.PAUSED_NOW -> Ui.reason_on_freeze.text()
+    Identity.CREDIT_OUT -> Ui.reason_funds.text()
     else -> {
         val l = a.capNow(now)
         val at = l?.refillTime
         when {
             at == null -> IdentityText.caption(DesktopStrings, l)
-            l.bucket == "weekly_window" -> Ui.why_week.format(IdentityText.timeText(DesktopStrings, at, now))
-            else -> Ui.why_limit.format(IdentityText.timeText(DesktopStrings, at, now))
+            l.bucket == "weekly_window" -> Ui.reason_sevenday.format(IdentityText.timeText(DesktopStrings, at, now))
+            else -> Ui.reason_cap.format(IdentityText.timeText(DesktopStrings, at, now))
         }
     }
 }
@@ -226,17 +226,17 @@ data class Fact(val label: String, val value: String)
  */
 fun factsOf(s: Chat, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Fact> = buildList {
     s.workFolder?.let { add(Fact(Ui.session_sheet_folder.text(), it)) }
-    add(Fact(Ui.model.text(), LlmNames.short(s.llm)))
-    add(Fact(Ui.mode.text(), modeWord(s.permissionLevel)))
+    add(Fact(Ui.llm.text(), LlmNames.short(s.llm)))
+    add(Fact(Ui.level.text(), modeWord(s.permissionLevel)))
     val runs = when {
         s.tty != null -> Ui.session_sheet_runs_terminal
         s.startedIn == "this_app" -> Ui.session_sheet_runs_mac
         else -> Ui.session_sheet_runs_watched
     }
     add(Fact(Ui.session_sheet_runs_in.text(), runs.text()))
-    add(Fact(Ui.session_sheet_agent.text(), if (s.codex) Ui.cx_agent_codex.text() else Ui.claude.text()))
-    if (s.busyWorkerCount > 0 && s.stage != ChatStage.Over) add(Fact(Ui.session_sheet_agents.text(), Ui.agents_running.format(s.busyWorkerCount)))
-    if (s.waitingCount > 0) add(Fact(Ui.queued_label.text(), Ui.queued.format(s.waitingCount)))
+    add(Fact(Ui.session_sheet_agent.text(), if (s.codex) Ui.engine_worker_codex.text() else Ui.anthropic_agent.text()))
+    if (s.busyWorkerCount > 0 && s.stage != ChatStage.Over) add(Fact(Ui.session_sheet_agents.text(), Ui.workers_live.format(s.busyWorkerCount)))
+    if (s.waitingCount > 0) add(Fact(Ui.upcoming_caption.text(), Ui.upcoming.format(s.waitingCount)))
     s.contextUsedPercent?.let { add(Fact(Ui.st_top_bar_context.text(), "${it.roundToInt()}%")) }
     val ended = s.stage == ChatStage.Over
     if (s.madeTime > 0L) {
@@ -251,14 +251,14 @@ fun factsOf(s: Chat, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Fac
 
 /** A permission mode in plain words, as the phone's Home says it ("ask first", "accept edits"). */
 fun modeWord(mode: String): String = when (mode) {
-    "default" -> Ui.mode_label_default.text()
-    "acceptEdits" -> Ui.mode_label_accept.text()
-    "plan" -> Ui.mode_label_plan.text()
-    "auto" -> Ui.mode_label_auto.text()
-    "bypassPermissions" -> Ui.mode_label_bypass.text()
-    "dontAsk" -> Ui.mode_label_dont_ask.text()
-    "read-only" -> Ui.cx_mode_label_read_only.text()
-    "workspace-write" -> Ui.cx_mode_label_can_edit.text()
+    "default" -> Ui.level_caption_standard.text()
+    "acceptEdits" -> Ui.level_caption_take.text()
+    "plan" -> Ui.level_caption_plan.text()
+    "auto" -> Ui.level_caption_auto.text()
+    "bypassPermissions" -> Ui.level_caption_bypass.text()
+    "dontAsk" -> Ui.level_caption_dont_query.text()
+    "read-only" -> Ui.engine_level_caption_look_only.text()
+    "workspace-write" -> Ui.engine_level_caption_can_amend.text()
     else -> mode
 }
 
@@ -283,10 +283,10 @@ fun agoWords(ms: Long): String {
     val minutes = ms / 60_000
     fun said(name: String, n: Long) = DesktopStrings.quantityNamed(name, n.toInt()).format(n)
     return when {
-        minutes < 1 -> Ui.meta_ago_now.text()
-        minutes < 60 -> said("meta_ago_minutes", minutes)
-        minutes < 1440 -> said("meta_ago_hours", minutes / 60)
-        else -> said("meta_ago_days", minutes / 1440)
+        minutes < 1 -> Ui.facts_since_now.text()
+        minutes < 60 -> said("facts_since_minutes", minutes)
+        minutes < 1440 -> said("facts_since_hours", minutes / 60)
+        else -> said("facts_since_days", minutes / 1440)
     }
 }
 
@@ -342,7 +342,7 @@ data class AlwaysOffer(val rules: List<String>, val scope: AlwaysScope) {
 
 /** Always's confirm: the rule and where it goes, or what Always means with no rule, then the whole command. */
 fun alwaysWords(offer: CardOffer.Whole, always: AlwaysOffer): String {
-    val saying = if (always.rules.isEmpty()) Ui.always_means.text() else {
+    val saying = if (always.rules.isEmpty()) Ui.forever_means.text() else {
         val rules = always.rules.joinToString(", ")
         when (always.scope) {
             AlwaysScope.Session -> Ui.desk_always_session.format(rules) + "\n\n" + Ui.always_scope_session_body.text()

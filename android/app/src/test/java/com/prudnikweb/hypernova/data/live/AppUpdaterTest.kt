@@ -214,7 +214,7 @@ class AppUpdaterTest {
         app.sendBroadcast(Intent(Intent.ACTION_MY_PACKAGE_REPLACED).setPackage(app.packageName))
         shadowOf(Looper.getMainLooper()).idle()
         val n = nm.getNotification(4733)
-        assertEquals(app.getString(R.string.update_done_title), n?.extras?.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
+        assertEquals(app.getString(R.string.upgrade_complete_heading), n?.extras?.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
         assertFalse("said once", prefs.contains("selfUpdateFrom"))
     }
 }

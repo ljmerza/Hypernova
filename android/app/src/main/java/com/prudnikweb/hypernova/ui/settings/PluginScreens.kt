@@ -410,7 +410,7 @@ private fun PlgBuiltinSheet(hub: Station, agent: String, p: PluginRow, folder: S
             PlgOnOff(p.enabled)
             Prose(stringResource(R.string.pl_builtin_note), style = Lettering.fine, color = Hue.textMuted)
             when (val read = detail) {
-                null -> BusyLine(stringResource(R.string.loading))
+                null -> BusyLine(stringResource(R.string.pulling))
                 else -> read.fold(
                     onFailure = { e -> McpFailure(e, R.string.pl_err) { attempt++ } },
                     onSuccess = { d ->
@@ -801,7 +801,7 @@ private fun PlgSmallDim(words: String) {
 }
 
 private fun LazyListScope.plgLoading() {
-    item(key = "loading") { BusyLine(stringResource(R.string.loading)) }
+    item(key = "loading") { BusyLine(stringResource(R.string.pulling)) }
 }
 
 private fun LazyListScope.plgFailure(e: Throwable, retry: () -> Unit) {

@@ -29,9 +29,9 @@ internal fun ToolRunRow(run: ChatRow.Run, open: Boolean, live: Boolean, onToggle
         chatLook(), modifier,
         state = if (live) ToolState.Running else ToolState.Done,
         call = false,
-        stateWords = if (live) stringResource(Str.state_working) else null,
+        stateWords = if (live) stringResource(Str.condition_active) else null,
         onClick = onToggle,
-        clickLabel = stringResource(if (open) Str.collapse else Str.show_all),
+        clickLabel = stringResource(if (open) Str.shrink else Str.display_all),
         note = run.hint?.takeIf { live && !open },
         noteTone = NoteTone.Quiet,
         children = if (!open) null else {

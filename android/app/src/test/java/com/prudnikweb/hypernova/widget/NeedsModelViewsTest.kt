@@ -36,7 +36,7 @@ class NeedsModelViewsTest : NeedsModelBaseTest() {
         assertEquals(Say.Plain("alpha"), first.look.name)
         assertEquals("1", first.look.count)
         val row = items[1] as ListItem.SessionRow
-        assertEquals(Say.Res(R.string.widget_denying), row.look.note)
+        assertEquals(Say.Res(R.string.tile_refusing), row.look.note)
         assertFalse(row.look.allow)
         assertTrue(row.look.boxAnswerable)
         val second = items[2] as ListItem.ServerLine
@@ -102,7 +102,7 @@ class NeedsModelViewsTest : NeedsModelBaseTest() {
         assertTrue(l.allow)
         assertFalse(l.open)
         assertEquals(2, l.command!!.maxLines)
-        assertEquals(Say.Res(R.string.widget_a11y_allow, listOf(r.detail)), l.allowSpeech)
+        assertEquals(Say.Res(R.string.tile_reader_let, listOf(r.detail)), l.allowSpeech)
         val fill = r.answerFill(allow = true)
         assertEquals("ap-secret", fill[IntentKeys.APPROVAL])
         assertEquals(IntentKeys.DO_ALLOW_VALUE, fill[IntentKeys.DO])

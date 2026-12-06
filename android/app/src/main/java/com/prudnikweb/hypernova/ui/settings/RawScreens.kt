@@ -214,7 +214,7 @@ fun AgentRawScreen(hub: Station, agent: String, onBack: () -> Unit) {
             val data = r?.getOrNull()
             if (where != Mcp.USER) FolderCard(data?.folders?.firstOrNull { it.id == folder }?.let { mcpFolderName(it) } ?: stringResource(R.string.mcp_home)) { leaving { picking = true } }
             when {
-                r == null -> BusyLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp))
+                r == null -> BusyLine(stringResource(R.string.pulling), Modifier.padding(vertical = 8.dp))
                 r.isFailure -> McpFailure(r.exceptionOrNull(), R.string.raw_err) { attempt++ }
                 data?.text == null -> Prose(rawStateWords(data), style = Lettering.fine, color = Hue.caution)
                 else -> {

@@ -38,7 +38,7 @@ data class HeaderLook(
 object HeaderRule {
     fun look(count: Int, paired: Boolean, live: Boolean, updatedAt: Long, now: Long, zone: TimeZone): HeaderLook {
         val note = if (paired && !live && updatedAt > 0) {
-            Say.Res(R.string.widget_last_updated, listOf(Say.Clock(updatedAt, TimeReading.read(updatedAt, now, zone).form)))
+            Say.Res(R.string.tile_latest_refreshed, listOf(Say.Clock(updatedAt, TimeReading.read(updatedAt, now, zone).form)))
         } else {
             null
         }
@@ -57,12 +57,12 @@ data class EmptyLook(val first: Say, val second: Say?)
 
 object EmptyRule {
     fun look(paired: Boolean, live: Boolean, known: Boolean, offline: List<String>): EmptyLook {
-        if (!paired) return EmptyLook(Say.Res(R.string.widget_no_computer), Say.Res(R.string.widget_pair))
-        if (!known) return EmptyLook(Say.Res(if (live) R.string.widget_connecting else R.string.widget_app_only), null)
+        if (!paired) return EmptyLook(Say.Res(R.string.widget_no_computer), Say.Res(R.string.tile_enrol))
+        if (!known) return EmptyLook(Say.Res(if (live) R.string.tile_dialing else R.string.tile_app_only), null)
         val names = offline.filter { it.isNotBlank() }
         val second = when {
             names.isNotEmpty() -> Say.Res(R.string.widget_cant_reach, listOf(names.joinToString(", ")))
-            !live -> Say.Res(R.string.widget_app_only)
+            !live -> Say.Res(R.string.tile_app_only)
             else -> null
         }
         return EmptyLook(Say.Res(R.string.widget_nothing), second)
@@ -79,7 +79,7 @@ object ServerRule {
         val speech = Say.Join(
             listOfNotNull(
                 Say.Plural(R.plurals.widget_a11y_server, count, listOf(count, said)),
-                if (offline) Say.Res(R.string.widget_offline) else null,
+                if (offline) Say.Res(R.string.tile_disconnected) else null,
             ),
         )
         return ServerLook(said, count.toString(), offline, speech)
@@ -150,13 +150,13 @@ object RowRule {
         val title = when {
             f.title.isNotBlank() -> Say.Plain(f.title)
             f.project.isNotBlank() -> Say.Plain(f.project)
-            else -> Say.Res(R.string.untitled_session)
+            else -> Say.Res(R.string.unnamed_chat)
         }
         val waitsOn = when (f.kind) {
             AskKind.Tool -> if (f.tool.isNotBlank()) Say.Plain(f.tool) else Say.Res(R.string.widget_kind_tool)
             AskKind.Terminal -> if (f.tool.isNotBlank()) Say.Plain(f.tool) else Say.Res(R.string.widget_kind_terminal)
-            AskKind.Question -> Say.Res(R.string.widget_question)
-            AskKind.Plan -> Say.Res(R.string.widget_plan)
+            AskKind.Question -> Say.Res(R.string.tile_inquiry)
+            AskKind.Plan -> Say.Res(R.string.tile_plan)
             AskKind.Waiting -> Say.Res(R.string.widget_kind_waiting)
         }
         val askTone = if (f.dimmed) Tone.Quiet else Tone.Amber
@@ -173,16 +173,16 @@ object RowRule {
             null
         }
         val (note, noteTone) = when (f.note) {
-            AnswerNote.Granting -> Say.Res(R.string.widget_allowing) to Tone.Accent
-            AnswerNote.Refusing -> Say.Res(R.string.widget_denying) to Tone.Muted
-            AnswerNote.Broke -> Say.Res(R.string.widget_failed) to Tone.Danger
+            AnswerNote.Granting -> Say.Res(R.string.tile_letting) to Tone.Accent
+            AnswerNote.Refusing -> Say.Res(R.string.tile_refusing) to Tone.Muted
+            AnswerNote.Broke -> Say.Res(R.string.tile_broke) to Tone.Danger
             null -> null to Tone.Muted
         }
         val onItsWay = f.note == AnswerNote.Granting || f.note == AnswerNote.Refusing
         return RowLook(
             title = title,
             titleTone = if (f.dimmed) Tone.Quiet else Tone.Ink,
-            more = if (f.more > 0) Say.Plural(R.plurals.widget_more, f.more, listOf(f.more)) else null,
+            more = if (f.more > 0) Say.Plural(R.plurals.tile_extra, f.more, listOf(f.more)) else null,
             tag = Say.Res(if (f.kind == AskKind.Waiting) R.string.console_tag_wait else R.string.console_tag_ask),
             tagFill = if (f.dimmed || f.kind == AskKind.Waiting) Tone.Quiet else Tone.Amber,
             waitsOn = waitsOn,
@@ -196,13 +196,13 @@ object RowRule {
             allow = f.allow && !onItsWay,
             open = !f.allow && !onItsWay,
             boxAnswerable = !f.dimmed,
-            denySpeech = Say.Res(R.string.widget_a11y_deny, listOf(f.detail)),
-            allowSpeech = Say.Res(R.string.widget_a11y_allow, listOf(f.detail)),
-            openSpeech = Say.Res(R.string.widget_a11y_open, listOf(title)),
+            denySpeech = Say.Res(R.string.tile_reader_refuse, listOf(f.detail)),
+            allowSpeech = Say.Res(R.string.tile_reader_let, listOf(f.detail)),
+            openSpeech = Say.Res(R.string.tile_reader_view, listOf(title)),
             rowSpeech = if (hasDetail) {
-                Say.Res(R.string.widget_a11y_row, listOf(title, waitsOn, f.detail))
+                Say.Res(R.string.tile_reader_line, listOf(title, waitsOn, f.detail))
             } else {
-                Say.Res(R.string.widget_a11y_row_plain, listOf(title, waitsOn))
+                Say.Res(R.string.tile_reader_line_bare, listOf(title, waitsOn))
             },
         )
     }

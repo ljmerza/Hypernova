@@ -114,8 +114,8 @@ private fun TodoLine(todo: Task, current: Boolean) {
     val done = todo.standing == TaskStatus.Finished
     val words = if (!done && current) todo.ongoing ?: todo.content else todo.content
     val description = when {
-        done -> stringResource(Str.chat_todo_done) + ": " + todo.content
-        current -> stringResource(Str.chat_todo_now) + ": " + words
+        done -> stringResource(Str.thread_task_complete) + ": " + todo.content
+        current -> stringResource(Str.thread_task_now) + ": " + words
         else -> todo.content
     }
     val lineHeight = with(LocalDensity.current) { Lettering.fine.lineHeight.toDp() }

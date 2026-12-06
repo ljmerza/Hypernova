@@ -221,7 +221,7 @@ fun VoiceKey(
         box.voice,
         showsSend = send,
         sendAllowed = canSend,
-        sendLabel = stringResource(R.string.send),
+        sendLabel = stringResource(R.string.deliver),
         look = phoneTalkLook(),
         parts = if (square) squareParts else roundParts,
         modifier = modifier,

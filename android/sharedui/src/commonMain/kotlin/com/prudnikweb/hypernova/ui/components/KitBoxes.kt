@@ -122,7 +122,7 @@ fun Banner(
     }
     ConsoleNote(
         word, tone, title, look, modifier, body = body, action = action, onAction = onAction,
-        onDismiss = onDismiss, dismissLabel = dismissLabel ?: stringResource(Str.close),
+        onDismiss = onDismiss, dismissLabel = dismissLabel ?: stringResource(Str.dismiss),
         dismissMark = { tint -> Emblem(Mark.Close, size = 12.dp, color = tint) },
     )
 }

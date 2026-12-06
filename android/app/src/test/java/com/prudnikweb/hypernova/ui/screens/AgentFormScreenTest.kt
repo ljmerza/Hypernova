@@ -87,7 +87,7 @@ class AgentFormScreenTest {
         seen(str(R.string.as_k_mode))
         seen("permissions.defaultMode")
         // The whole label: the row's own words say "Bypass" too.
-        rule.onNodeWithText(str(R.string.mode_title_bypass)).assertExists()
+        rule.onNodeWithText(str(R.string.level_heading_bypass)).assertExists()
         scrollTo("showThinkingSummaries")
     }
 
@@ -138,9 +138,9 @@ class AgentFormScreenTest {
         open()
         tap(str(R.string.as_k_mode))
         seen(str(R.string.as_l_plan))
-        seen(str(R.string.mode_title_bypass))
+        seen(str(R.string.level_heading_bypass))
         seen(str(R.string.as_when_new_sessions))
-        rule.onNodeWithText(str(R.string.mode_title_plan)).performClick()
+        rule.onNodeWithText(str(R.string.level_heading_plan)).performClick()
         rule.waitUntil { puts().isNotEmpty() }
         assertEquals("permissions.defaultMode", lastPut().getString("field"))
         assertEquals("plan", lastPut().getString("setTo"))
@@ -336,7 +336,7 @@ class AgentFormScreenTest {
         rule.setContent { Harness(spy) { AgentFormScreen(hub, "claude", onBack = {}, onScreen = {}) } }
         rule.waitForIdle()
         seen("older than this")
-        assertEquals(0, rule.onAllNodesWithText(str(R.string.try_again)).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText(str(R.string.redo_attempt)).fetchSemanticsNodes().size)
     }
 
     /** All 142 of a real catalog's size: only what's on screen is composed, and a search reaches the last one. */
@@ -365,5 +365,5 @@ class AgentFormScreenTest {
         assertEquals(1, backs)
     }
 
-    private fun hasClickLabelOrBack() = hasContentDescription(str(R.string.back))
+    private fun hasClickLabelOrBack() = hasContentDescription(str(R.string.go_previous))
 }

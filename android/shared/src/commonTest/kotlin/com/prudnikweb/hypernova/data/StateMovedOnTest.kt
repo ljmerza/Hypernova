@@ -25,7 +25,7 @@ class StateMovedOnTest {
         h.advance(1_499)
         assertTrue(h.events.notices.isEmpty())
         h.advance(1)
-        val text = plainLine("**All** tests pass\nmore") ?: h.word(Str.notice_finished)
+        val text = plainLine("**All** tests pass\nmore") ?: h.word(Str.alert_wrapped)
         assertEquals(listOf(Alert("Finished:s:500", Alert.Sort.Done, "s", "Title s", text)), h.events.notices)
     }
 
@@ -33,7 +33,7 @@ class StateMovedOnTest {
         val h = with(session("s", "busy"), visible = true)
         h.send(session("s", "resting", "recentTime" to 500))
         h.advance(1_500)
-        assertEquals(listOf(Alert("Finished:s:500", Alert.Sort.Done, "s", "Title s", h.word(Str.notice_finished))), h.banners())
+        assertEquals(listOf(Alert("Finished:s:500", Alert.Sort.Done, "s", "Title s", h.word(Str.alert_wrapped))), h.banners())
         assertTrue(h.events.notices.isEmpty())
     }
 
@@ -43,7 +43,7 @@ class StateMovedOnTest {
         h.advance(1_000)
         h.state.patch("s") { it.copy(recentTime = 600, latestWords = "later") }
         h.advance(500)
-        assertEquals(Alert("Finished:s:600", Alert.Sort.Done, "s", "Title s", plainLine("later") ?: h.word(Str.notice_finished)), h.events.notices.single())
+        assertEquals(Alert("Finished:s:600", Alert.Sort.Done, "s", "Title s", plainLine("later") ?: h.word(Str.alert_wrapped)), h.events.notices.single())
     }
 
     @Test fun whatCancelsFinished() {
@@ -122,7 +122,7 @@ class StateMovedOnTest {
         h = with(session("s", "resting"))
         h.send(session("s", "your_turn"))
         h.advance(1_500)
-        assertEquals(h.word(Str.notice_waiting), h.events.notices.single().content)
+        assertEquals(h.word(Str.alert_pending), h.events.notices.single().content)
     }
 
     @Test fun whatCancelsWaiting() {
@@ -159,7 +159,7 @@ class StateMovedOnTest {
         assertEquals(listOf(Alert("error:s:4", Alert.Sort.Broke, "s", "Title s", "crashed")), h.events.notices)
         h.send(session("s", "busy", "recentTime" to 4))
         h.send(session("s", "broke", "recentTime" to 4))
-        assertEquals(Alert("error:s:4", Alert.Sort.Broke, "s", "Title s", h.word(Str.activity_error)), h.events.notices.last())
+        assertEquals(Alert("error:s:4", Alert.Sort.Broke, "s", "Title s", h.word(Str.doing_fault)), h.events.notices.last())
         assertEquals(2, h.events.notices.size)
     }
 

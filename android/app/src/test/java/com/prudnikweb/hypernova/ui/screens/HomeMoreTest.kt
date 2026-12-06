@@ -175,7 +175,7 @@ class HomeMoreTest {
         rule.waitForIdle()
         rule.onNode(hasSetTextAction()).performTextReplacement("Flags gone")
         rule.snap("home_menu_rename")
-        rule.onNodeWithText(str(R.string.save)).performClick()
+        rule.onNodeWithText(str(R.string.store)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("renameSession(${Samples.ZETA}, Flags gone)"), hub.calls)
     }
@@ -261,7 +261,7 @@ class HomeMoreTest {
         pressDelete()
         rule.onNodeWithText(str(R.string.session_delete_cant_q, "Mid sprint notes")).assertExists()
         rule.onNodeWithText(str(R.string.session_delete_cant_body)).assertExists()
-        rule.onNodeWithText(str(R.string.fl_ok)).performClick()
+        rule.onNodeWithText(str(R.string.documents_ok)).performClick()
         rule.waitForIdle()
         assertTrue("nothing went to the server", hub.calls.isEmpty())
     }
@@ -346,7 +346,7 @@ class HomeMoreTest {
         rule.onNodeWithText(str(R.string.session_restart_full)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.session_restart_cant_body)).assertExists()
-        rule.onNodeWithText(str(R.string.fl_ok)).performClick()
+        rule.onNodeWithText(str(R.string.documents_ok)).performClick()
         rule.waitForIdle()
         assertTrue(hub.calls.isEmpty())
     }
@@ -403,11 +403,11 @@ class HomeMoreTest {
         home(hub)
         rule.onNodeWithText("Check the deploy again").assertExists()
         rule.snap("home_gone_prompts")
-        rule.onAllNodesWithText(str(R.string.waiting_start_new)).onFirstNode().performClick()
+        rule.onAllNodesWithText(str(R.string.pending_begin_fresh)).onFirstNode().performClick()
         rule.waitForIdle()
         assertEquals(listOf("startFromWaiting(w1)"), base.calls)
         assertEquals(listOf("session:new-session"), spy.opened)
-        rule.onNodeWithText(str(R.string.waiting_remove)).performClick()
+        rule.onNodeWithText(str(R.string.pending_drop)).performClick()
         rule.waitForIdle()
         assertEquals("removeWaiting(w2)", base.calls.last())
         rule.onNodeWithText("And the logs").assertDoesNotExist()
@@ -417,12 +417,12 @@ class HomeMoreTest {
         val bad = BackendInfo("or-1", "OpenRouter", "openrouter", "https://openrouter.ai/api", secretStored = true, llms = BackendLlms(), shipped = false, standing = BackendStatus(BackendStatus.KEY_REFUSED, "Key refused", Samples.NOW))
         val hub = DemoStation(sessions = only(Samples.MID), backends = Samples.providers() + bad)
         home(hub)
-        val title = str(R.string.provider_card_bad_key, "OpenRouter")
+        val title = str(R.string.backend_panel_invalid_secret, "OpenRouter")
         rule.onNodeWithText(title).assertExists()
         rule.snap("home_provider_card")
-        rule.onNode(hasText(title), useUnmergedTree = false).performCustomAccessibilityActionWithLabel(str(R.string.attention_dismiss))
+        rule.onNode(hasText(title), useUnmergedTree = false).performCustomAccessibilityActionWithLabel(str(R.string.callout_putaway))
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.attention_undo)).performClick()
+        rule.onNodeWithText(str(R.string.callout_revert)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(title).assertExists()
     }
@@ -430,7 +430,7 @@ class HomeMoreTest {
     // ─── H11: usage cards ───
 
     private fun openUsage() {
-        rule.onNode(hasClickLabel(str(R.string.usage))).performClick()
+        rule.onNode(hasClickLabel(str(R.string.allowance))).performClick()
         rule.waitForIdle()
     }
 
@@ -445,9 +445,9 @@ class HomeMoreTest {
         }
         home(codexHub)
         openUsage()
-        rule.onAllNodes(hasText(str(R.string.five_hours), substring = true, ignoreCase = true) or androidx.compose.ui.test.hasContentDescription(str(R.string.five_hours), substring = true), useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue("Codex's five hours", it.isNotEmpty()) }
-        rule.onAllNodes(hasText(str(R.string.seven_days), substring = true, ignoreCase = true) or androidx.compose.ui.test.hasContentDescription(str(R.string.seven_days), substring = true), useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue("Codex's week", it.isNotEmpty()) }
-        rule.onNodeWithText(str(R.string.cx_usage_none)).assertDoesNotExist()
+        rule.onAllNodes(hasText(str(R.string.short_span), substring = true, ignoreCase = true) or androidx.compose.ui.test.hasContentDescription(str(R.string.short_span), substring = true), useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue("Codex's five hours", it.isNotEmpty()) }
+        rule.onAllNodes(hasText(str(R.string.week_span), substring = true, ignoreCase = true) or androidx.compose.ui.test.hasContentDescription(str(R.string.week_span), substring = true), useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue("Codex's week", it.isNotEmpty()) }
+        rule.onNodeWithText(str(R.string.engine_allowance_none)).assertDoesNotExist()
     }
 
     @Test fun theUsageCardSaysItsAgentAndPlan() {

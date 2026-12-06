@@ -23,9 +23,9 @@ import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 import androidx.compose.ui.res.stringResource
 
 private fun Pane.label(): Int = when (this) {
-    Pane.Chats -> R.string.sessions
-    Pane.Past -> R.string.history
-    Pane.Options -> R.string.settings
+    Pane.Chats -> R.string.chats
+    Pane.Past -> R.string.past
+    Pane.Options -> R.string.prefs_page
 }
 
 @Composable

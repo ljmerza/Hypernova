@@ -3,25 +3,25 @@
 <resources>
 
     <!-- The filter above the list: the project it shows. -->
-    <plurals name="filter_waiting_elsewhere">
+    <plurals name="narrow_pending_elsewhere">
         <item quantity="one">%d waiting on another server</item>
         <item quantity="other">%d waiting on other servers</item>
     </plurals>
-    <string name="a11y_filter_clear">Show every session</string>
-    <string name="a11y_filter_showing">Filtered to %1$s</string>
+    <string name="reader_narrow_clear">Show every session</string>
+    <string name="reader_narrow_displaying">Filtered to %1$s</string>
 
-    <string name="provider_card_bad_key">Bad key for %1$s</string>
-    <string name="provider_card_bad_key_body">Its sessions wait here until a fresh key is pasted in.</string>
-    <string name="provider_card_no_credit">%1$s is out of credit</string>
-    <string name="provider_card_budget">%1$s hit your budget</string>
-    <string name="provider_card_no_credit_body">Sessions using it are stuck until there\'s credit again.</string>
-    <string name="provider_card_limited">%1$s rate-limited</string>
-    <string name="provider_card_limited_body">Sessions using it resume by themselves %1$s.</string>
-    <string name="provider_card_down">%1$s stopped responding</string>
-    <string name="provider_card_other">%1$s isn\'t working</string>
-    <plurals name="provider_card_paused">
+    <string name="backend_panel_invalid_secret">Bad key for %1$s</string>
+    <string name="backend_panel_invalid_secret_detail">Its sessions wait here until a fresh key is pasted in.</string>
+    <string name="backend_panel_no_funds">%1$s is out of credit</string>
+    <string name="backend_panel_allotment">%1$s hit your budget</string>
+    <string name="backend_panel_no_funds_detail">Sessions using it are stuck until there\'s credit again.</string>
+    <string name="backend_panel_capped">%1$s rate-limited</string>
+    <string name="backend_panel_capped_detail">Sessions using it resume by themselves %1$s.</string>
+    <string name="backend_panel_unresponsive">%1$s stopped responding</string>
+    <string name="backend_panel_misc">%1$s isn\'t working</string>
+    <plurals name="backend_panel_suspended">
         <item quantity="one">%d paused session</item>
         <item quantity="other">%d paused sessions</item>
     </plurals>
-    <string name="provider_fix">Sort it out</string>
+    <string name="backend_repair">Sort it out</string>
 </resources>

@@ -59,9 +59,9 @@ class PairingTest {
         d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = "Tune the encoder")))
         setContent { RootScreen(shell, reduced = true) }
 
-        onNodeWithText(Ui.onb_pair.text()).assertIsNotEnabled()
+        onNodeWithText(Ui.welcome_enrol.text()).assertIsNotEnabled()
         onNodeWithContentDescription(Ui.desk_pair_field.text()).performTextInput(linkOf(d))
-        onNodeWithText(Ui.onb_pair.text()).assertIsEnabled().performClick()
+        onNodeWithText(Ui.welcome_enrol.text()).assertIsEnabled().performClick()
 
         until("the session on screen") { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running?.chats?.isNotEmpty() == true }
         until("the certificate presented on the socket") {
@@ -114,7 +114,7 @@ class PairingTest {
         waitForIdle()
         assertTrue("no code went to it", d.calls("POST", "/api/link-phone").isEmpty())
         assertNull("nothing paired", Kernel.enrolment)
-        onNodeWithText(Ui.pair_failed.format("z2")).assertExists()
+        onNodeWithText(Ui.enrol_broke.format("z2")).assertExists()
     }
 
     @Test fun plainHttpIsRefusedAsAPhonesConfigRefusesItAndNothingIsSent() = runDesktopComposeUiTest(900, 700) {
@@ -126,7 +126,7 @@ class PairingTest {
         waitForIdle()
         assertTrue("the code never left in the clear", d.requests.isEmpty())
         assertNull(Kernel.enrolment)
-        onNodeWithText(platform.strings.text(com.prudnikweb.hypernova.data.Str.problem_cleartext)).assertExists()
+        onNodeWithText(platform.strings.text(com.prudnikweb.hypernova.data.Str.issue_cleartext)).assertExists()
     }
 
     @Test fun aPlainHttpBaseBehindASilentListenerIsNotTheWayIn() = runDesktopComposeUiTest(900, 700) {
@@ -151,10 +151,10 @@ class PairingTest {
         main { shell.link = linkOf(d); shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
         waitForIdle()
-        onNodeWithText(Ui.pair_expired.text()).assertExists()
+        onNodeWithText(Ui.enrol_lapsed.text()).assertExists()
         onNodeWithText(Ui.desk_expired_body.text()).assertExists()
         // Back: the field again, the words still there to fix.
-        onNodeWithText(Ui.pair_back.text()).performClick()
+        onNodeWithText(Ui.enrol_return.text()).performClick()
         waitForIdle()
         onNodeWithContentDescription(Ui.desk_pair_field.text()).assertExists()
     }
@@ -166,14 +166,14 @@ class PairingTest {
         main { shell.link = linkOf(d); shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
         waitForIdle()
-        onNodeWithText(Ui.pair_closed.text()).assertExists()
+        onNodeWithText(Ui.enrol_shut.text()).assertExists()
     }
 
     @Test fun wordsThatArentALinkAreSaidToBeThat() = runDesktopComposeUiTest(900, 700) {
         setContent { RootScreen(shell, reduced = true) }
         main { shell.link = "good morning"; shell.submit() }
         waitForIdle()
-        onNodeWithText(Ui.pair_bad_link.text()).assertExists()
+        onNodeWithText(Ui.enrol_invalid_tether.text()).assertExists()
         onNodeWithText(Ui.desk_bad_link_body.text()).assertExists()
         assertFalse(Kernel.servers.isNotEmpty())
     }

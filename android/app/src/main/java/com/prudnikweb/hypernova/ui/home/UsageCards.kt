@@ -111,12 +111,12 @@ private fun claudeSection(hub: Station, id: String, place: String?, now: Long, r
     val u = hub.allowance
     val title = res.getString(R.string.usage_agent_claude)
     if (u.old) return UsageSection(id, title, place, plan = null, note = res.getString(ageNote(hub.identity)), rows = emptyList())
-    val seven = res.getString(R.string.seven_days)
+    val seven = res.getString(R.string.week_span)
     val rows = buildList {
         // The 5-hour window only while Claude Code reports one (owner, 2026-10-31: Max has none).
         // A reset is only a reset once the numbers are real: until then fiveHourResetAt and sevenDayResetAt are stand-ins.
         if (u.fiveHourReported) add(
-            UsageWindowRow(WindowKind.Short, res.getString(R.string.five_hours), UsageWindow.fiveHour(u, now).used, u.shortRefillTime.takeIf { it > 0 && u.heard }, u.capped),
+            UsageWindowRow(WindowKind.Short, res.getString(R.string.short_span), UsageWindow.fiveHour(u, now).used, u.shortRefillTime.takeIf { it > 0 && u.heard }, u.capped),
         )
         add(UsageWindowRow(WindowKind.Week, seven, UsageWindow.sevenDay(u, now).used, u.weeklyRefillTime.takeIf { it > 0 && u.weekReported }, u.weekCapped))
         // Each model's own week (Fable's and the like).
@@ -124,7 +124,7 @@ private fun claudeSection(hub: Station, id: String, place: String?, now: Long, r
             add(UsageWindowRow(WindowKind.ModelWeek, res.getString(R.string.usage_model_week, w.caption, seven), UsageWindow.of(w.percentUsed, w.refillTime ?: 0L, now, w.whole).used, w.refillTime, w.whole))
         }
     }
-    val note = if (!u.heard) res.getString(R.string.usage_unknown_note) else null
+    val note = if (!u.heard) res.getString(R.string.allowance_unclear_remark) else null
     return UsageSection(id, title, place, BackendWords.planName(hub.identity.tier), note, rows)
 }
 
@@ -133,10 +133,10 @@ private fun codexSection(c: CodexFacts, id: String, place: String?, offline: Boo
     val title = res.getString(R.string.usage_agent_codex)
     val plan = BackendWords.planName(c.identity?.tier)
     val line = when {
-        c.identity?.loggedIn == false -> res.getString(R.string.cx_usage_signed_out)
+        c.identity?.loggedIn == false -> res.getString(R.string.engine_allowance_logged_out)
         // Where Codex leads, its section shows before it's turned on: its first session does that.
-        !c.isOn && c.present -> res.getString(R.string.cx_usage_off)
-        u == null || (u.shortWindow == null && u.weeklyWindow == null) -> c.issue ?: res.getString(R.string.cx_usage_none)
+        !c.isOn && c.present -> res.getString(R.string.engine_allowance_off)
+        u == null || (u.shortWindow == null && u.weeklyWindow == null) -> c.issue ?: res.getString(R.string.engine_allowance_none)
         else -> null
     }
     if (line != null || u == null) return UsageSection(id, title, place, plan, note = line, rows = emptyList())
@@ -144,10 +144,10 @@ private fun codexSection(c: CodexFacts, id: String, place: String?, offline: Boo
         val limited = w.percentUsed >= 100.0
         return UsageWindowRow(kind, res.getString(name), UsageWindow.of((w.percentUsed / 100.0).toFloat(), w.refillTime, now, limited = limited).used, w.refillTime.takeIf { it > 0 }, limited)
     }
-    val rows = listOfNotNull(u.shortWindow?.let { row(WindowKind.Short, R.string.five_hours, it) }, u.weeklyWindow?.let { row(WindowKind.Week, R.string.seven_days, it) })
+    val rows = listOfNotNull(u.shortWindow?.let { row(WindowKind.Short, R.string.short_span, it) }, u.weeklyWindow?.let { row(WindowKind.Week, R.string.week_span, it) })
     val note = when {
         // Limited, with no one window used up to show it.
-        u.capped && rows.none { it.limited } -> res.getString(R.string.cx_usage_limited)
+        u.capped && rows.none { it.limited } -> res.getString(R.string.engine_allowance_capped)
         offline && u.seenTime != null -> res.getString(R.string.usage_numbers_from, clock.resetWords(u.seenTime, now))
         else -> null
     }
@@ -155,10 +155,10 @@ private fun codexSection(c: CodexFacts, id: String, place: String?, offline: Boo
 }
 
 private fun ageNote(a: Identity): Int = when (a.condition) {
-    Identity.SIGNED_OUT -> R.string.usage_stale_signed_out
-    Identity.PLAN_ABSENT -> R.string.usage_stale_no_plan
-    Identity.PAUSED_NOW -> R.string.usage_stale_on_hold
-    else -> R.string.usage_stale
+    Identity.SIGNED_OUT -> R.string.allowance_dated_logged_out
+    Identity.PLAN_ABSENT -> R.string.allowance_dated_no_plan
+    Identity.PAUSED_NOW -> R.string.allowance_dated_on_freeze
+    else -> R.string.allowance_dated
 }
 
 /** A reset as the cards said it, honouring the phone's 12 or 24 hours: a time today, else weekday and time. */

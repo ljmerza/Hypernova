@@ -96,36 +96,36 @@ private const val AgeSample = "000d"
 
 private val DialKind.wordId: Int
     get() = when (this) {
-        DialKind.Net -> R.string.connlog_kind_network
-        DialKind.Ping -> R.string.connlog_kind_probe
-        DialKind.Lane -> R.string.connlog_kind_route
-        DialKind.Reach -> R.string.connlog_kind_link
-        DialKind.Live -> R.string.connlog_kind_socket
-        DialKind.Pause -> R.string.connlog_kind_wait
-        DialKind.Computer -> R.string.connlog_kind_mac
+        DialKind.Net -> R.string.diallog_sort_signal
+        DialKind.Ping -> R.string.diallog_sort_probe
+        DialKind.Lane -> R.string.diallog_sort_lane
+        DialKind.Reach -> R.string.diallog_sort_tether
+        DialKind.Live -> R.string.diallog_sort_socket
+        DialKind.Pause -> R.string.diallog_sort_stay
+        DialKind.Computer -> R.string.diallog_sort_computer
     }
 
 private val LaneKind.wordId: Int
     get() = when (this) {
-        LaneKind.Near -> R.string.connlog_route_local
-        LaneKind.Far -> R.string.connlog_route_base
+        LaneKind.Near -> R.string.diallog_lane_nearby
+        LaneKind.Far -> R.string.diallog_lane_base
     }
 
 /** Null for [DialResult.Note], which carries no verdict. */
 private val DialResult.wordId: Int?
     get() = when (this) {
-        DialResult.Fine -> R.string.connlog_result_ok
-        DialResult.Rejected -> R.string.connlog_result_refused
-        DialResult.TooSlow -> R.string.connlog_result_timeout
-        DialResult.NoRoute -> R.string.connlog_result_unreachable
-        DialResult.NoDns -> R.string.connlog_result_no_name
-        DialResult.AnchorWrong -> R.string.connlog_result_pin_wrong
-        DialResult.AnchorStale -> R.string.connlog_result_pin_expired
-        DialResult.BadTls -> R.string.connlog_result_tls
-        DialResult.BadHttp -> R.string.connlog_result_http
-        DialResult.Shut -> R.string.connlog_result_closed
-        DialResult.Broke -> R.string.connlog_result_failed
-        DialResult.Passed -> R.string.connlog_result_skipped
+        DialResult.Fine -> R.string.diallog_outcome_ok
+        DialResult.Rejected -> R.string.diallog_outcome_declined
+        DialResult.TooSlow -> R.string.diallog_outcome_expiry
+        DialResult.NoRoute -> R.string.diallog_outcome_silent
+        DialResult.NoDns -> R.string.diallog_outcome_no_naming
+        DialResult.AnchorWrong -> R.string.diallog_outcome_anchor_wrong
+        DialResult.AnchorStale -> R.string.diallog_outcome_anchor_lapsed
+        DialResult.BadTls -> R.string.diallog_outcome_tls
+        DialResult.BadHttp -> R.string.diallog_outcome_http
+        DialResult.Shut -> R.string.diallog_outcome_shut
+        DialResult.Broke -> R.string.diallog_outcome_broke
+        DialResult.Passed -> R.string.diallog_outcome_skipped
         DialResult.Note -> null
     }
 
@@ -191,10 +191,10 @@ fun DialLogScreen(onBack: () -> Unit) {
 
     val context = LocalContext.current
     val flash = LocalFlash.current
-    val copied = stringResource(R.string.connlog_copied)
+    val copied = stringResource(R.string.diallog_clipped)
     val copyLog = {
         val stamp = DateFormat.getDateTimeInstance().format(Date())
-        val header = context.getString(R.string.connlog_header, BuildConfig.VERSION_NAME, stamp)
+        val header = context.getString(R.string.diallog_header, BuildConfig.VERSION_NAME, stamp)
         val text = DialText.clipboard(DialLog.entries(), header)
         context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(ClipLabel, text))
         flash(copied)
@@ -203,10 +203,10 @@ fun DialLogScreen(onBack: () -> Unit) {
     KitScreen {
         ScreenFrame(
             sourceKey = "connlog",
-            title = stringResource(R.string.connlog_title),
+            title = stringResource(R.string.diallog_heading),
             onBack = onBack,
-            subtitle = stringResource(R.string.connlog_subtitle, entries.size),
-            actions = { Button(text = stringResource(R.string.connlog_copy), onClick = copyLog) },
+            subtitle = stringResource(R.string.diallog_byline, entries.size),
+            actions = { Button(text = stringResource(R.string.diallog_clip), onClick = copyLog) },
             endInset = 0.dp,
         ) { top, source ->
             LazyColumn(
@@ -215,7 +215,7 @@ fun DialLogScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(RoundGap),
             ) {
                 if (rounds.isEmpty()) {
-                    item(key = "empty") { EmptyState(title = stringResource(R.string.connlog_empty)) }
+                    item(key = "empty") { EmptyState(title = stringResource(R.string.diallog_blank)) }
                 } else {
                     items(rounds) { round -> RoundCard(round, now) }
                 }
@@ -245,7 +245,7 @@ private fun LogLine(entry: DialEntry, now: Long) {
     val aim = entry.aim.orNullIfBlank()
     val elapsed = entry.elapsed
     val parts = listOfNotNull(kindWord, routeWord, answer, content, aim, elapsed?.let(::heardDuration)).joinToString(", ")
-    val said = stringResource(R.string.connlog_row_said, age, parts)
+    val said = stringResource(R.string.diallog_line_spoken, age, parts)
 
     val measurer = rememberTextMeasurer()
     val ageWidth = with(LocalDensity.current) {
@@ -326,7 +326,7 @@ fun LaneTriedRow(report: LaneReport, showBase: Boolean, modifier: Modifier = Mod
     val sentence = shown.joinToString(", ") { (_, route, answer) ->
         if (answer == null) route else "$route ${answer.toLowerCase(Locale.current)}"
     }
-    val said = stringResource(R.string.route_tried_said, sentence)
+    val said = stringResource(R.string.lane_tried_spoken, sentence)
 
     FlowRow(
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = said },

@@ -120,9 +120,9 @@ internal val PostFadeIn: FiniteAnimationSpec<Float> = tween(durationMillis = Eas
 internal fun RevealOlder(loading: Boolean, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
         if (loading) {
-            BusyLine(stringResource(Str.earlier_loading))
+            BusyLine(stringResource(Str.older_pulling))
         } else {
-            Button(stringResource(Str.earlier_show), onClick, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.older_display), onClick, kind = ButtonKind.Quiet)
         }
     }
 }

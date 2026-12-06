@@ -39,7 +39,7 @@ class WordsTest {
 
     /** By name, as they aren't in [Plural]: a rename of the phone's fails here rather than in a pane. */
     @Test fun thePanesPluralsAreThere() {
-        for (n in listOf("meta_ago_minutes", "meta_ago_hours", "meta_ago_days")) assertTrue(n, DesktopStrings.hasPlural(n))
+        for (n in listOf("facts_since_minutes", "facts_since_hours", "facts_since_days")) assertTrue(n, DesktopStrings.hasPlural(n))
     }
 
     @Test fun thisAppsOwnWordsDontSayTheNameItIsAboutToLose() {
@@ -71,7 +71,7 @@ class WordsTest {
     }
 
     @Test fun formattingAndClockAreThePlatformsOwn() {
-        assertEquals("Can’t reach z2", Ui.cant_reach.format("z2"))
+        assertEquals("Can’t reach z2", Ui.unable_contact.format("z2"))
         assertTrue(DesktopStrings.timePattern(false).isNotBlank())
         assertTrue(DesktopStrings.timePattern(true).startsWith("EEE "))
         assertEquals(Locale.getDefault(), DesktopStrings.locale)

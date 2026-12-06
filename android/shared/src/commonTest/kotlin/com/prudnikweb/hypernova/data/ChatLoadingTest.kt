@@ -84,7 +84,7 @@ class ChatLoadingTest {
         rig.refuse("GET", "/api/chats/s1/posts", 500, null, null)
         chat.opened("s1")
         rig.pump { !chat.loadingTranscript("s1") }
-        assertEquals("err_history", chat.transcriptError("s1"))
+        assertEquals("fault_past", chat.transcriptError("s1"))
     }
 
     @Test fun aFailedReloadToastsWhenSomethingIsShownAndReloadClearsTheError() {

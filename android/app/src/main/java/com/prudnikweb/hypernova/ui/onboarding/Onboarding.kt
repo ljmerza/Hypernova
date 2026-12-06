@@ -191,28 +191,28 @@ fun Welcome(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera: Sc
                     OnbBrandLine()
                     Spacer(Modifier.height(OnbGapHuge))
                     Prose(
-                        stringResource(if (adding) R.string.onb_title_add else R.string.onb_title),
+                        stringResource(if (adding) R.string.onb_title_add else R.string.welcome_heading),
                         style = Lettering.hero,
                         color = Hue.text,
                     )
                     Spacer(Modifier.height(OnbGap))
                     Prose(
-                        stringResource(if (adding) R.string.onb_intro_add else R.string.onb_intro),
+                        stringResource(if (adding) R.string.onb_intro_add else R.string.welcome_intro),
                         style = Lettering.main,
                         color = Hue.textMuted,
                     )
                     Spacer(Modifier.height(OnbGapLarge))
                     Column(verticalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
-                        OnbStepCard(1, stringResource(R.string.onb_step1_title), stringResource(R.string.onb_step1_body)) {
+                        OnbStepCard(1, stringResource(R.string.welcome_step1_heading), stringResource(R.string.welcome_step1_detail)) {
                             Button(
                                 stringResource(R.string.onb_step1_link),
                                 onClick = { openReleasesOnb(context) },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        OnbStepCard(2, stringResource(R.string.onb_step2_title), stringResource(R.string.onb_step2_body))
+                        OnbStepCard(2, stringResource(R.string.welcome_step2_heading), stringResource(R.string.welcome_step2_detail))
                         if (hasCamera) {
-                            OnbStepCard(3, stringResource(R.string.onb_step3_title), stringResource(R.string.onb_step3_body))
+                            OnbStepCard(3, stringResource(R.string.welcome_step3_heading), stringResource(R.string.welcome_step3_detail))
                         } else {
                             OnbStepCard(3, stringResource(R.string.onb_step3_title_paste), stringResource(R.string.onb_step3_body_paste))
                         }
@@ -220,10 +220,10 @@ fun Welcome(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera: Sc
                     if (!refused) {
                         Spacer(Modifier.height(OnbGap))
                         if (hasCamera) {
-                            Ribbon(stringResource(R.string.onb_or))
+                            Ribbon(stringResource(R.string.welcome_or))
                             Spacer(Modifier.height(OnbGapSmall))
                         }
-                        Button(stringResource(R.string.onb_paste), onClick = paste, modifier = Modifier.fillMaxWidth())
+                        Button(stringResource(R.string.welcome_insert), onClick = paste, modifier = Modifier.fillMaxWidth())
                     }
                     OnbPasteField(
                         open = fieldOpen,
@@ -284,7 +284,7 @@ private fun OnbBrandLine() {
 private fun OnbStepCard(number: Int, title: String, body: String, extra: (@Composable () -> Unit)? = null) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
-            Ribbon(stringResource(R.string.onb_step, number))
+            Ribbon(stringResource(R.string.welcome_stage, number))
             Prose(title, style = Lettering.headline, color = Hue.text)
             Prose(body, style = Lettering.fine, color = Hue.textMuted)
             if (extra != null) {
@@ -303,17 +303,17 @@ private fun ColumnScope.OnbPasteField(open: Boolean, words: String, onWords: (St
         enter = fadeIn(tween(Easing.POPUP)) + expandVertically(tween(Easing.UNVEIL, easing = Easing.Swift)),
         exit = fadeOut(tween(Easing.POPUP)),
     ) {
-        val said = stringResource(R.string.onb_paste)
+        val said = stringResource(R.string.welcome_insert)
         Column(
             Modifier.fillMaxWidth().padding(top = OnbGap),
             verticalArrangement = Arrangement.spacedBy(OnbGapSmall),
         ) {
-            Prose(stringResource(R.string.onb_paste_help), style = Lettering.fine, color = Hue.textMuted)
+            Prose(stringResource(R.string.welcome_insert_help), style = Lettering.fine, color = Hue.textMuted)
             MultiLineInput(
                 value = words,
                 onValueChange = onWords,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = stringResource(R.string.onb_paste_hint),
+                placeholder = stringResource(R.string.welcome_insert_cue),
                 minLines = 1,
                 maxLines = 4,
                 code = true,
@@ -326,7 +326,7 @@ private fun ColumnScope.OnbPasteField(open: Boolean, words: String, onWords: (St
                 onDone = onSubmit,
             )
             Button(
-                stringResource(R.string.onb_pair),
+                stringResource(R.string.welcome_enrol),
                 onClick = onSubmit,
                 modifier = Modifier.fillMaxWidth(),
                 kind = ButtonKind.Main,
@@ -353,7 +353,7 @@ private fun OnbFoot(hasCamera: Boolean, refused: Boolean, onScan: () -> Unit, on
         if (showScan) {
             if (refused) {
                 Prose(stringResource(R.string.onb_scan_refused), style = Lettering.fine, color = Hue.textMuted)
-                Button(stringResource(R.string.onb_paste), onClick = onPaste, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main)
+                Button(stringResource(R.string.welcome_insert), onClick = onPaste, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main)
             }
             Button(
                 stringResource(R.string.onb_scan),
@@ -363,7 +363,7 @@ private fun OnbFoot(hasCamera: Boolean, refused: Boolean, onScan: () -> Unit, on
             )
         }
         if (onClose != null) {
-            Button(stringResource(R.string.cancel), onClick = onClose, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
+            Button(stringResource(R.string.abort), onClick = onClose, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
         }
     }
 }
@@ -397,27 +397,27 @@ fun EnrolScreen(flow: EnrolSteps, onRetry: (EnrolUrl) -> Unit, onClose: () -> Un
         is EnrolSteps.Busy -> OnbStatePage(
             markColor = Hue.highlight,
             glyph = null,
-            label = stringResource(R.string.pair_label),
+            label = stringResource(R.string.enrol_caption),
             live = true,
-            title = stringResource(R.string.pair_working, flow.url.computerName),
-            body = stringResource(R.string.pair_working_body),
+            title = stringResource(R.string.enrol_active, flow.url.computerName),
+            body = stringResource(R.string.enrol_active_detail),
         ) {
-            Button(stringResource(R.string.cancel), onClick = onClose, kind = ButtonKind.Quiet)
+            Button(stringResource(R.string.abort), onClick = onClose, kind = ButtonKind.Quiet)
         }
 
         is EnrolSteps.Finished -> {
-            val body = stringResource(R.string.pair_done_body)
+            val body = stringResource(R.string.enrol_complete_detail)
             val canPost = Kernel.alerts.mayAlert()
-            val notif = stringResource(R.string.pair_done_notif)
+            val notif = stringResource(R.string.enrol_complete_shade)
             OnbStatePage(
                 markColor = Hue.highlight,
                 glyph = Mark.Tick,
-                label = stringResource(R.string.pair_label),
+                label = stringResource(R.string.enrol_caption),
                 live = false,
-                title = stringResource(R.string.pair_done, flow.computerName),
+                title = stringResource(R.string.enrol_complete, flow.computerName),
                 body = if (canPost) body else body + "\n\n" + notif,
             ) {
-                Button(stringResource(R.string.pair_open), onClick = onDone, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main)
+                Button(stringResource(R.string.enrol_view), onClick = onDone, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main)
             }
         }
 
@@ -427,7 +427,7 @@ fun EnrolScreen(flow: EnrolSteps, onRetry: (EnrolUrl) -> Unit, onClose: () -> Un
             OnbStatePage(
                 markColor = Hue.alarm,
                 glyph = Mark.Close,
-                label = stringResource(R.string.pair_label),
+                label = stringResource(R.string.enrol_caption),
                 live = false,
                 title = title,
                 body = body,
@@ -435,13 +435,13 @@ fun EnrolScreen(flow: EnrolSteps, onRetry: (EnrolUrl) -> Unit, onClose: () -> Un
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
                     if (link != null && flow.issue !in OnbNoRetry) {
                         Button(
-                            stringResource(R.string.try_again),
+                            stringResource(R.string.redo_attempt),
                             onClick = { onRetry(link) },
                             modifier = Modifier.fillMaxWidth(),
                             kind = ButtonKind.Main,
                         )
                     }
-                    Button(stringResource(R.string.pair_back), onClick = onClose, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
+                    Button(stringResource(R.string.enrol_return), onClick = onClose, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
                 }
             }
         }
@@ -454,20 +454,20 @@ private fun failureWordsOnb(flow: EnrolSteps.Broke): Pair<String, String> {
     val shared = LocalContext.current.resources.strings
     val link = flow.url
     return when {
-        link == null -> stringResource(R.string.pair_bad_link) to stringResource(R.string.pair_bad_link_body)
+        link == null -> stringResource(R.string.enrol_invalid_tether) to stringResource(R.string.enrol_invalid_tether_detail)
         flow.issue == Issue.ServerOutdated ->
             stringResource(R.string.gap_server_title) to stringResource(R.string.gap_server_body, link.computerName)
         flow.issue == Issue.AppOutdated ->
             stringResource(R.string.gap_app_title) to stringResource(R.string.gap_app_body, link.computerName)
-        flow.cause == OnbCodeClosed -> stringResource(R.string.pair_closed) to stringResource(R.string.pair_closed_body)
+        flow.cause == OnbCodeClosed -> stringResource(R.string.enrol_shut) to stringResource(R.string.enrol_shut_detail)
         flow.cause == OnbCodeTooMany -> {
             val minutes = waitMinutesOnb(flow.waitSeconds)
-            stringResource(R.string.pair_too_many) to pluralStringResource(R.plurals.pair_too_many_body, minutes, minutes)
+            stringResource(R.string.enrol_too_several) to pluralStringResource(R.plurals.enrol_too_several_detail, minutes, minutes)
         }
-        flow.issue == Issue.CodeSpent -> stringResource(R.string.pair_expired) to issueText(shared, Issue.CodeSpent)
+        flow.issue == Issue.CodeSpent -> stringResource(R.string.enrol_lapsed) to issueText(shared, Issue.CodeSpent)
         flow.issue == Issue.HostFault && !flow.sentence.isNullOrBlank() ->
-            stringResource(R.string.pair_failed, link.computerName) to flow.sentence.orEmpty()
-        else -> stringResource(R.string.pair_failed, link.computerName) to issueText(shared, flow.issue)
+            stringResource(R.string.enrol_broke, link.computerName) to flow.sentence.orEmpty()
+        else -> stringResource(R.string.enrol_broke, link.computerName) to issueText(shared, flow.issue)
     }
 }
 
@@ -493,7 +493,7 @@ fun OfferScreen(link: EnrolUrl, onAdd: () -> Unit, onCancel: () -> Unit) {
     OnbStatePage(
         markColor = Hue.highlight,
         glyph = null,
-        label = stringResource(R.string.pair_label),
+        label = stringResource(R.string.enrol_caption),
         live = false,
         title = stringResource(R.string.pair_offer_title),
         body = stringResource(R.string.pair_offer_body),
@@ -525,7 +525,7 @@ fun OfferScreen(link: EnrolUrl, onAdd: () -> Unit, onCancel: () -> Unit) {
                 kind = ButtonKind.Main,
                 enabled = armed,
             )
-            Button(stringResource(R.string.cancel), onClick = onCancel, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
+            Button(stringResource(R.string.abort), onClick = onCancel, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
         }
     }
 }
@@ -536,13 +536,13 @@ fun UnenrolledScreen(macName: String, onPairAgain: () -> Unit) {
     OnbStatePage(
         markColor = Hue.alarm,
         glyph = Mark.Close,
-        label = stringResource(R.string.link_unpaired),
+        label = stringResource(R.string.tether_unenrolled),
         live = false,
-        title = stringResource(R.string.unpaired_title),
-        body = stringResource(R.string.unpaired_body, macName),
+        title = stringResource(R.string.unenrolled_heading),
+        body = stringResource(R.string.unenrolled_detail, macName),
     ) {
         Column(Modifier.fillMaxWidth()) {
-            Button(stringResource(R.string.unpaired_pair), onClick = onPairAgain, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main)
+            Button(stringResource(R.string.unenrolled_enrol), onClick = onPairAgain, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main)
         }
     }
 }

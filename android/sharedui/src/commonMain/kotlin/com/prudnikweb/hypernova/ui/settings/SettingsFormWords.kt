@@ -44,12 +44,12 @@ fun formValueWord(key: String, value: String): Str? = when (key) {
         else -> null
     }
     "permissions.defaultMode" -> when (value) {
-        "default", "manual" -> Str.mode_title_default
-        "acceptEdits" -> Str.mode_title_accept
-        "plan" -> Str.mode_title_plan
-        "auto" -> Str.mode_title_auto
+        "default", "manual" -> Str.level_heading_standard
+        "acceptEdits" -> Str.level_heading_take
+        "plan" -> Str.level_heading_plan
+        "auto" -> Str.level_heading_auto
         "dontAsk" -> Str.as_v_dont_ask
-        "bypassPermissions" -> Str.mode_title_bypass
+        "bypassPermissions" -> Str.level_heading_bypass
         else -> null
     }
     "autoUpdatesChannel" -> when (value) {

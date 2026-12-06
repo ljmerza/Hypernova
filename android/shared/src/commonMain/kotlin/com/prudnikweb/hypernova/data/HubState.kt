@@ -233,7 +233,7 @@ class HubState(
                 val died = m.died
                 val name = session(died.sessionId)?.name
                     ?: stored[died.sessionId]?.heading?.takeIf { it.isNotBlank() }
-                    ?: words.getString(Str.untitled_session)
+                    ?: words.getString(Str.unnamed_chat)
                 val n = died.notice(name, words.getString(Str.notice_job_died))
                 if (said.add(n.ref)) say(n)
             }
@@ -461,17 +461,17 @@ class HubState(
         }
         fun or(text: String?, fallback: Str): String = text?.takeIf { it.isNotBlank() } ?: words.getString(fallback)
         val line = when {
-            ask != null -> or(ask.gist, Str.activity_needs_you)
+            ask != null -> or(ask.gist, Str.doing_wants_you)
             phase == ChatStage.YourTurn && w.dialog == null && !w.questionText.isNullOrBlank() -> w.questionText!!
-            phase == ChatStage.YourTurn -> or(w.busyWith, Str.activity_needs_you)
-            w.pausedAway -> words.getString(Str.activity_paused_away)
-            phase == ChatStage.Launching -> or(w.busyWith, Str.activity_starting)
-            phase == ChatStage.Busy -> or(w.busyWith, Str.activity_working)
-            phase == ChatStage.Broke -> or(w.latestWords, Str.activity_error)
-            phase == ChatStage.Over -> or(w.latestWords, Str.activity_ended)
+            phase == ChatStage.YourTurn -> or(w.busyWith, Str.doing_wants_you)
+            w.pausedAway -> words.getString(Str.doing_suspended_absent)
+            phase == ChatStage.Launching -> or(w.busyWith, Str.doing_booting)
+            phase == ChatStage.Busy -> or(w.busyWith, Str.doing_active)
+            phase == ChatStage.Broke -> or(w.latestWords, Str.doing_fault)
+            phase == ChatStage.Over -> or(w.latestWords, Str.doing_concluded)
             phase == ChatStage.Resting && w.monitorsRunning > 0 && w.busyWorkerCount == 0 ->
                 words.getQuantityString(Plural.status_waiting_monitors, w.monitorsRunning, w.monitorsRunning)
-            else -> or(w.latestWords, Str.activity_waiting)
+            else -> or(w.latestWords, Str.doing_pending)
         }
         val provider = providerOf(w)
         val blocked = w.heldUp
@@ -486,10 +486,10 @@ class HubState(
         return Chat(
             tag = w.ref.filter { it.isLetterOrDigit() }.take(2).lowercase().ifEmpty { "··" },
             ref = w.ref,
-            name = w.heading.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: words.getString(Str.untitled_session),
+            name = w.heading.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: words.getString(Str.unnamed_chat),
             workspace = w.workspaceName,
             condition = state,
-            llm = named ?: words.getString(Str.model_default),
+            llm = named ?: words.getString(Str.llm_standard),
             permissionLevel = w.askMode,
             busyWith = activity,
             touchedTime = w.recentTime,
@@ -711,7 +711,7 @@ class HubState(
                 else -> Alert.Sort.Permit
             }
             val title = session(a.chatRef)?.name ?: a.gist
-            val text = a.workerCaption?.let { words.getString(Str.notice_agent_asks, it, a.gist) } ?: a.gist
+            val text = a.workerCaption?.let { words.getString(Str.alert_worker_queries, it, a.gist) } ?: a.gist
             noticeFlow.tryEmit(Alert("a:${a.ref}", kind, a.chatRef, title, text))
         } else {
             events.approval(a, session(a.chatRef))
@@ -727,7 +727,7 @@ class HubState(
             new.condition == "resting" && old.condition == "busy" -> later(id) {
                 val cur = stored[id] ?: return@later
                 if (cur.condition != "resting" || cur.busyWorkerCount > 0 || cur.monitorsRunning > 0 || cur.heldUp != null) return@later
-                val text = cur.latestWords?.let(::plainLine) ?: words.getString(Str.notice_finished)
+                val text = cur.latestWords?.let(::plainLine) ?: words.getString(Str.alert_wrapped)
                 val n = Alert("Finished:$id:${cur.recentTime}", Alert.Sort.Done, id, nameOf(id, cur.heading), text)
                 if (said.add(n.ref)) say(n)
             }
@@ -737,7 +737,7 @@ class HubState(
                 sayWaiting(cur)
             }
             new.condition == "broke" -> if (new.heldUp == null) {
-                val text = new.latestWords?.takeIf { it.isNotBlank() } ?: words.getString(Str.activity_error)
+                val text = new.latestWords?.takeIf { it.isNotBlank() } ?: words.getString(Str.doing_fault)
                 say(Alert("error:$id:${new.recentTime}", Alert.Sort.Broke, id, nameOf(id, new.heading), text))
             }
         }
@@ -754,7 +754,7 @@ class HubState(
 
     /** The `Pending`-kind notice for [w], once per id. */
     private fun sayWaiting(w: ChatRecord) {
-        val text = w.question?.takeIf { it.isNotBlank() } ?: w.dialog?.heading?.takeIf { it.isNotBlank() } ?: words.getString(Str.notice_waiting)
+        val text = w.question?.takeIf { it.isNotBlank() } ?: w.dialog?.heading?.takeIf { it.isNotBlank() } ?: words.getString(Str.alert_pending)
         val menu = if (w.tty != null && w.engine != EngineKind.CODEX) w.dialog else null
         val n = Alert("Waiting:${w.ref}:${w.recentTime}", Alert.Sort.Pending, w.ref, nameOf(w.ref, w.heading), text, menu)
         if (said.add(n.ref)) say(n)
@@ -778,7 +778,7 @@ class HubState(
             if (warned) prefs.edit().remove(key).apply()
         } else if (b.charge <= 20 && !warned) {
             prefs.edit().putBoolean(key, true).apply()
-            say(Alert("battery", Alert.Sort.Power, null, macName(), words.getString(Str.notice_mac_battery, b.charge)))
+            say(Alert("battery", Alert.Sort.Power, null, macName(), words.getString(Str.alert_computer_power, b.charge)))
         }
     }
 

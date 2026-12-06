@@ -95,20 +95,20 @@ internal fun StalledCard(hub: Station, s: Chat, b: HoldUp, onMoved: (String) -> 
     val act = rememberBlockAct(onMoved)
 
     val title = when {
-        b.unavailable() -> stringResource(R.string.blocked_model_unavailable)
-        b.cause == HoldUp.CAP || b.cause == HoldUp.LLM -> stringResource(R.string.blocked_limit, IdentityText.caption(res, b, hub.identity))
-        b.cause == HoldUp.SIGNED_OUT -> stringResource(R.string.blocked_signed_out)
-        b.cause == HoldUp.PLAN_ABSENT -> stringResource(R.string.blocked_no_plan)
-        b.cause == HoldUp.PAUSED_NOW -> stringResource(R.string.blocked_on_hold)
-        b.cause == HoldUp.CREDIT_OUT -> stringResource(R.string.blocked_no_credit)
-        else -> stringResource(R.string.blocked_provider, name)
+        b.unavailable() -> stringResource(R.string.stalled_llm_unusable)
+        b.cause == HoldUp.CAP || b.cause == HoldUp.LLM -> stringResource(R.string.stalled_cap, IdentityText.caption(res, b, hub.identity))
+        b.cause == HoldUp.SIGNED_OUT -> stringResource(R.string.stalled_logged_out)
+        b.cause == HoldUp.PLAN_ABSENT -> stringResource(R.string.stalled_no_plan)
+        b.cause == HoldUp.PAUSED_NOW -> stringResource(R.string.stalled_on_freeze)
+        b.cause == HoldUp.CREDIT_OUT -> stringResource(R.string.stalled_no_funds)
+        else -> stringResource(R.string.stalled_backend, name)
     }
 
     val autoResumeAt = b.wakeTime
     val resetsAt = b.refillTime
     val line: String? = when {
-        autoResumeAt != null && autoResumeAt > now -> stringResource(R.string.blocked_carries_on, IdentityText.atTimeText(res, autoResumeAt, now))
-        resetsAt != null && resetsAt > now -> stringResource(R.string.blocked_back, IdentityText.atTimeText(res, resetsAt, now))
+        autoResumeAt != null && autoResumeAt > now -> stringResource(R.string.stalled_brings_on, IdentityText.atTimeText(res, autoResumeAt, now))
+        resetsAt != null && resetsAt > now -> stringResource(R.string.stalled_return, IdentityText.atTimeText(res, resetsAt, now))
         b.cause == HoldUp.BACKEND -> provider?.standing?.content?.takeIf { it.isNotBlank() } ?: b.content.takeIf { it.isNotBlank() }
         b.unavailable() -> stringResource(blockedLineId(b.content))
         else -> null
@@ -129,7 +129,7 @@ internal fun StalledCard(hub: Station, s: Chat, b: HoldUp, onMoved: (String) -> 
                         if (other != null) {
                             Button(proceedLabel(other), onClick = { act.go { hub.moveBackend(s.ref, other.ref) } })
                         } else {
-                            Button(stringResource(R.string.account_add_provider), onClick = { opener.providers() }, glyph = Mark.Add)
+                            Button(stringResource(R.string.identity_put_backend), onClick = { opener.providers() }, glyph = Mark.Add)
                         }
                     })
                 } else {
@@ -145,7 +145,7 @@ internal fun StalledCard(hub: Station, s: Chat, b: HoldUp, onMoved: (String) -> 
                                     val model = otherLlm(hub, b)
                                     val locale = res.locale
                                     Button(
-                                        stringResource(R.string.account_switch_model, model.replaceFirstChar { it.uppercase(locale) }),
+                                        stringResource(R.string.identity_move_llm, model.replaceFirstChar { it.uppercase(locale) }),
                                         onClick = { act.go { hub.changeLlm(s.ref, model).map { s.ref } } },
                                         kind = ButtonKind.Main,
                                     )
@@ -155,7 +155,7 @@ internal fun StalledCard(hub: Station, s: Chat, b: HoldUp, onMoved: (String) -> 
                                     onClick = { act.go { hub.moveBackend(s.ref, other.ref) } },
                                     kind = if (way == BlockWay.OtherMain) ButtonKind.Main else ButtonKind.Outline,
                                 )
-                                BlockWay.AddProvider -> Button(stringResource(R.string.account_add_provider), onClick = { opener.providers() }, glyph = Mark.Add)
+                                BlockWay.AddProvider -> Button(stringResource(R.string.identity_put_backend), onClick = { opener.providers() }, glyph = Mark.Add)
                             }
                         }
                     }
@@ -170,10 +170,10 @@ internal fun HaltedCard(busy: Boolean, codex: Boolean, onContinue: () -> Unit) {
     KitScreen {
         Card(Modifier.fillMaxWidth(), edge = Hue.caution) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Prose(stringResource(R.string.paused_title), Modifier.fillMaxWidth(), style = Lettering.headline, color = Hue.text)
-                Prose(stringResource(R.string.paused_body, engineName(codex)), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textMuted)
+                Prose(stringResource(R.string.suspended_heading), Modifier.fillMaxWidth(), style = Lettering.headline, color = Hue.text)
+                Prose(stringResource(R.string.suspended_detail, engineName(codex)), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textMuted)
                 Button(
-                    stringResource(R.string.continue_session), onContinue, Modifier.fillMaxWidth(),
+                    stringResource(R.string.proceed_chat), onContinue, Modifier.fillMaxWidth(),
                     kind = ButtonKind.Main, enabled = !busy, glyph = Mark.Run,
                 )
             }
@@ -217,7 +217,7 @@ internal fun ChoicesCard(menu: Dialog, onPick: (Int?, Boolean) -> Unit, onOpen: 
     KitScreen {
         Card(Modifier.fillMaxWidth(), edge = Hue.caution) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Ribbon(stringResource(R.string.menu_in_terminal), activity = Liveliness.Urgent, line = false)
+                Ribbon(stringResource(R.string.picker_in_tty), activity = Liveliness.Urgent, line = false)
 
                 menu.steps?.let { steps -> MenuStepsRow(steps, free, ::stepTo) }
 
@@ -255,7 +255,7 @@ internal fun ChoicesCard(menu: Dialog, onPick: (Int?, Boolean) -> Unit, onOpen: 
                     )
                 }
 
-                if (menu.beyondShown) Prose(stringResource(R.string.menu_more), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textDim)
+                if (menu.beyondShown) Prose(stringResource(R.string.picker_extra), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textDim)
 
                 menu.alternate?.let { a ->
                     SwitchRow(a.caption.replaceFirstChar { it.uppercase(LocalContext.current.strings.locale) }, checked = alt, onChange = { alt = it })
@@ -264,14 +264,14 @@ internal fun ChoicesCard(menu: Dialog, onPick: (Int?, Boolean) -> Unit, onOpen: 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (menu.backOut) {
                         Button(
-                            stringResource(R.string.cancel),
+                            stringResource(R.string.abort),
                             onClick = { if (sent == null) { sent = CANCEL_SENT; pick(null, false) } },
                             Modifier.weight(1f),
                             kind = ButtonKind.Quiet,
                         )
                     }
                     Button(
-                        stringResource(if (menu.backOut) R.string.menu_open_terminal else R.string.open_terminal),
+                        stringResource(if (menu.backOut) R.string.picker_view_tty else R.string.view_tty),
                         onClick = onOpen,
                         Modifier.weight(1f),
                         glyph = Mark.Tty,
@@ -287,9 +287,9 @@ internal fun PendingCard(codex: Boolean, onOpen: () -> Unit) {
     KitScreen {
         Card(Modifier.fillMaxWidth(), edge = Hue.caution) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Prose(stringResource(R.string.waiting_terminal_title, engineName(codex)), Modifier.fillMaxWidth(), style = Lettering.headline, color = Hue.text)
-                Prose(stringResource(R.string.waiting_terminal_body), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textMuted)
-                Button(stringResource(R.string.open_terminal), onOpen, Modifier.fillMaxWidth(), kind = ButtonKind.Main, glyph = Mark.Tty)
+                Prose(stringResource(R.string.pending_tty_heading, engineName(codex)), Modifier.fillMaxWidth(), style = Lettering.headline, color = Hue.text)
+                Prose(stringResource(R.string.pending_tty_detail), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textMuted)
+                Button(stringResource(R.string.view_tty), onOpen, Modifier.fillMaxWidth(), kind = ButtonKind.Main, glyph = Mark.Tty)
             }
         }
     }
@@ -299,10 +299,10 @@ internal fun PendingCard(codex: Boolean, onOpen: () -> Unit) {
 
 /** The line for a model that isn't available, by the agent's [text]. */
 private fun blockedLineId(text: String): Int = when {
-    text.contains("not available", ignoreCase = true) -> R.string.blocked_model_not_on_plan
-    text.contains("credit", ignoreCase = true) -> R.string.blocked_model_needs_credits
-    text.contains("limit", ignoreCase = true) -> R.string.blocked_model_at_limit
-    else -> R.string.blocked_model_not_on_plan
+    text.contains("not available", ignoreCase = true) -> R.string.stalled_llm_not_on_plan
+    text.contains("credit", ignoreCase = true) -> R.string.stalled_llm_wants_funds
+    text.contains("limit", ignoreCase = true) -> R.string.stalled_llm_at_cap
+    else -> R.string.stalled_llm_not_on_plan
 }
 
 /** The blocked card's buttons (not signed out), each naming its button and kind. */
@@ -400,7 +400,7 @@ private fun MenuBodyText(text: String, expanded: Boolean, onToggle: () -> Unit) 
 
 @Composable
 private fun MenuNumberedRow(option: Dialog.Choice, number: Int, onItsWay: Boolean, enabled: Boolean, onPress: () -> Unit) {
-    val currentWord = stringResource(R.string.menu_current)
+    val currentWord = stringResource(R.string.picker_current)
     ListRow(
         title = option.caption,
         modifier = if (option.selected) Modifier.semantics { selected = true; stateDescription = currentWord } else Modifier,
@@ -418,7 +418,7 @@ private fun MenuNumberedRow(option: Dialog.Choice, number: Int, onItsWay: Boolea
 @Composable
 private fun MenuStepsRow(steps: Dialog.Steps, free: Boolean, onStep: (move: Int?, to: Int?) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Button(stringResource(R.string.back), onClick = { onStep(-1, null) }, kind = ButtonKind.Quiet, enabled = free)
+        Button(stringResource(R.string.go_previous), onClick = { onStep(-1, null) }, kind = ButtonKind.Quiet, enabled = free)
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,

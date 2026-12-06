@@ -156,10 +156,10 @@ class ShareTest {
                 Destinations(Samples.sessions(), Samples.projects(), onSession = { sessions += it }, onProject = { projects += it }, bottom = 0.dp)
             }
         }
-        rule.onNodeWithText(str(R.string.share_new_session)).performClick()
+        rule.onNodeWithText(str(R.string.handoff_fresh_chat)).performClick()
         rule.onNodeWithText("Fix the build").performClick()
         // The project's row (a session's row names its project too).
-        rule.onNode(hasText("infra") and hasText(context.resources.getQuantityString(R.plurals.sessions_count, 1, 1))).performClick()
+        rule.onNode(hasText("infra") and hasText(context.resources.getQuantityString(R.plurals.chats_count, 1, 1))).performClick()
         assertEquals(listOf(Samples.BUILD), sessions)
         assertEquals(listOf(null, "/home/owner/projects/infra"), projects)
         rule.snap("share_destinations")
@@ -167,8 +167,8 @@ class ShareTest {
 
     @Test fun withNothingYetTheShareScreenSaysSo() {
         rule.setContent { Harness(spy) { Destinations(emptyList(), emptyList(), onSession = {}, onProject = {}, bottom = 0.dp) } }
-        rule.onNodeWithText(str(R.string.share_no_sessions)).assertExists()
-        rule.onNodeWithText(str(R.string.share_new_session)).assertExists()
+        rule.onNodeWithText(str(R.string.handoff_no_chats)).assertExists()
+        rule.onNodeWithText(str(R.string.handoff_fresh_chat)).assertExists()
     }
 
     // ─── The hand-over to the new-session sheet ───
@@ -220,7 +220,7 @@ class ShareTest {
         assertEquals(listOf("project:/p/notes", "project:/p/infra", "project:/p/web"), dynamic.sortedBy { it.rank }.map { it.id })
         val first = dynamic.first { it.id == "project:/p/notes" }
         assertEquals("notes", first.shortLabel)
-        assertEquals(context.getString(R.string.shortcut_project_long, "notes"), first.longLabel)
+        assertEquals(context.getString(R.string.launcher_workspace_lengthy, "notes"), first.longLabel)
         val intent = first.intent
         assertEquals(ShareStart.ACTION_NEW_CHAT, intent.action)
         assertEquals("/p/notes", intent.getStringExtra(ShareStart.EXTRA_WORKSPACE))

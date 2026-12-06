@@ -61,7 +61,7 @@ class SignInRoutesTest {
     private fun send(text: String) {
         rule.onNode(hasSetTextAction()).performTextInput(text)
         rule.waitForIdle()
-        rule.onNode(hasContentDescription(str(R.string.send))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.deliver))).performClick()
         rule.waitForIdle()
     }
 
@@ -100,9 +100,9 @@ class SignInRoutesTest {
         // The code prompt: no menu, the session needs you. It used to be "Claude is waiting in the terminal".
         val hub = chat(session { copy(condition = ChatState.YourTurn, loginScreen = true) })
         rule.onNodeWithText(str(R.string.signin_terminal_title)).assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.waiting_terminal_title, "Claude")).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.pending_tty_heading, "Claude")).assertDoesNotExist()
         rule.snap("signin_terminal_card")
-        rule.onNodeWithText(str(R.string.open_terminal)).performClick()
+        rule.onNodeWithText(str(R.string.view_tty)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("terminal:$id"), spy.opened)
         rule.onNodeWithText(str(R.string.signin_here)).performClick()
@@ -125,7 +125,7 @@ class SignInRoutesTest {
 
     @Test fun anotherWaitInTheTerminalStillSaysSo() {
         chat(session { copy(condition = ChatState.YourTurn) })
-        rule.onNodeWithText(str(R.string.waiting_terminal_title, "Claude")).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.pending_tty_heading, "Claude")).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.signin_terminal_title)).assertDoesNotExist()
     }
 

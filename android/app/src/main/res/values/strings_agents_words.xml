@@ -1,18 +1,18 @@
 <resources>
 
-    <string name="empty_body_both">Begin a session from this screen, or launch claude or codex from a server terminal and Home picks it up.</string>
-    <string name="empty_body_codex">Begin a session from this screen, or launch codex from a server terminal and Home picks it up.</string>
-    <string name="empty_body_codex_off">Begin a session from this screen. Starting a first Codex session switches Codex on for Hypernova; from then on, codex launched in a server terminal also appears on Home.</string>
+    <string name="blank_detail_both">Begin a session from this screen, or launch claude or codex from a server terminal and Home picks it up.</string>
+    <string name="blank_detail_codex">Begin a session from this screen, or launch codex from a server terminal and Home picks it up.</string>
+    <string name="blank_detail_codex_off">Begin a session from this screen. Starting a first Codex session switches Codex on for Hypernova; from then on, codex launched in a server terminal also appears on Home.</string>
 
-    <string name="share_title_codex">Share with Codex</string>
-    <string name="share_title_both">Share with Claude or Codex</string>
+    <string name="handoff_heading_codex">Share with Codex</string>
+    <string name="handoff_heading_both">Share with Claude or Codex</string>
 
 
-    <string name="headline_signed_out_claude">No Claude Code sign-in on %1$s</string>
-    <string name="headline_on_hold_claude">Your Claude account is on hold</string>
-    <string name="headline_no_credit_claude">No usage credits left for Claude</string>
-    <string name="headline_limit_claude">%1$s pauses Claude until %2$s</string>
-    <string name="notice_signed_out_both">Claude Code’s sessions can’t reply until it’s signed in again. Codex carries on.</string>
-    <string name="notice_on_hold_both">Claude Code is stopped while Anthropic has the account on hold. Codex carries on.</string>
-    <string name="notice_no_credit_both">Claude’s usage credits are gone, so its subscription sessions can’t reply.</string>
+    <string name="banner_logged_out_claude">No Claude Code sign-in on %1$s</string>
+    <string name="banner_on_freeze_claude">Your Claude account is on hold</string>
+    <string name="banner_no_funds_claude">No usage credits left for Claude</string>
+    <string name="banner_cap_claude">%1$s pauses Claude until %2$s</string>
+    <string name="alert_logged_out_both">Claude Code’s sessions can’t reply until it’s signed in again. Codex carries on.</string>
+    <string name="alert_on_freeze_both">Claude Code is stopped while Anthropic has the account on hold. Codex carries on.</string>
+    <string name="alert_no_funds_both">Claude’s usage credits are gone, so its subscription sessions can’t reply.</string>
 </resources>

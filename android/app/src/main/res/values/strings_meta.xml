@@ -1,21 +1,21 @@
 <resources>
-    <string name="meta_model_said">Using %1$s.</string>
-    <string name="meta_mode_said">The mode is %1$s.</string>
-    <string name="meta_session_said">Active %1$s.</string>
+    <string name="facts_llm_spoken">Using %1$s.</string>
+    <string name="facts_level_spoken">The mode is %1$s.</string>
+    <string name="facts_chat_spoken">Active %1$s.</string>
     <!-- A Completed card: "Session c7, finished 5 minutes ago." (the time in meta_ago_*, or done_ago_yesterday). -->
     <string name="meta_finished_said">Finished %1$s.</string>
     <!-- The dot before a Completed card's title: its latest reply came after it was last opened on this phone. -->
     <string name="unread_said">Unread reply</string>
-    <string name="meta_ago_now">just now</string>
-    <plurals name="meta_ago_minutes">
+    <string name="facts_since_now">just now</string>
+    <plurals name="facts_since_minutes">
         <item quantity="one">%d minute ago</item>
         <item quantity="other">%d minutes ago</item>
     </plurals>
-    <plurals name="meta_ago_hours">
+    <plurals name="facts_since_hours">
         <item quantity="one">%d hour ago</item>
         <item quantity="other">%d hours ago</item>
     </plurals>
-    <plurals name="meta_ago_days">
+    <plurals name="facts_since_days">
         <item quantity="one">%d day ago</item>
         <item quantity="other">%d days ago</item>
     </plurals>

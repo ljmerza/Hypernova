@@ -22,13 +22,13 @@ class ShadeNoticeTest {
 
     @Test fun titles() {
         val want = mapOf(
-            Alert.Sort.Done to "notice_title_finished(Fixer)",
-            Alert.Sort.Pending to "notice_title_waiting(Fixer)",
-            Alert.Sort.Broke to "notice_title_error(Fixer)",
-            Alert.Sort.Permit to "notice_title_needs_you(Fixer)",
-            Alert.Sort.Inquiry to "notice_title_needs_you(Fixer)",
-            Alert.Sort.Proposal to "notice_title_needs_you(Fixer)",
-            Alert.Sort.Power to "notice_title_needs_you(Fixer)",
+            Alert.Sort.Done to "alert_heading_wrapped(Fixer)",
+            Alert.Sort.Pending to "alert_heading_pending(Fixer)",
+            Alert.Sort.Broke to "alert_heading_fault(Fixer)",
+            Alert.Sort.Permit to "alert_heading_wants_you(Fixer)",
+            Alert.Sort.Inquiry to "alert_heading_wants_you(Fixer)",
+            Alert.Sort.Proposal to "alert_heading_wants_you(Fixer)",
+            Alert.Sort.Power to "alert_heading_wants_you(Fixer)",
             Alert.Sort.Upgrade to "Fixer",
             Alert.Sort.Cap to "Fixer",
             Alert.Sort.Identity to "Fixer",
@@ -78,10 +78,10 @@ class ShadeNoticeTest {
     @Test fun finishedHasReply() {
         val c = post(aNotice(Alert.Sort.Done), "b7")
         val reply = c.acts.single()
-        assertEquals("notif_reply", reply.words.read())
+        assertEquals("shade_respond", reply.words.read())
         assertEquals(Fire.Broadcast(Wire.REPLY, mapOf(Wire.SESSION to "s1", Wire.SERVER to "b7"), mutable = true), reply.fire)
-        assertEquals(Typed(Wire.KEY_REPLY, Say.Res(R.string.notif_reply_hint, listOf(Say.AgentName(false)))), reply.typed)
-        assertEquals("notif_reply_hint(Claude)", reply.typed!!.label.read())
+        assertEquals(Typed(Wire.KEY_REPLY, Say.Res(R.string.shade_respond_cue, listOf(Say.AgentName(false)))), reply.typed)
+        assertEquals("shade_respond_cue(Claude)", reply.typed!!.label.read())
         assertTrue(reply.unlock)
         assertNull(c.locked)
         assertEquals("Done with the tests", c.big.read())
@@ -89,12 +89,12 @@ class ShadeNoticeTest {
 
     @Test fun replyNamesCodex() {
         val env = FakeEnv(sessions = mapOf("s1" to aSession(agent = EngineKind.CODEX)))
-        assertEquals("notif_reply_hint(Codex)", post(aNotice(Alert.Sort.Done), env = env).acts.single().typed!!.label.read())
+        assertEquals("shade_respond_cue(Codex)", post(aNotice(Alert.Sort.Done), env = env).acts.single().typed!!.label.read())
     }
 
     @Test fun waitingHasReplyThenOpen() {
         val c = post(aNotice(Alert.Sort.Pending), "b7")
-        assertEquals(listOf("notif_reply", "notif_open"), c.acts.map { it.words.read() })
+        assertEquals(listOf("shade_respond", "notif_open"), c.acts.map { it.words.read() })
         assertEquals(Fire.Open(Opening(Door.Session, "s1", "b7")), c.acts[1].fire)
         assertTrue(c.acts.all { it.unlock })
     }
@@ -126,7 +126,7 @@ class ShadeNoticeTest {
     }
 
     @Test fun menuOnlyWhenWaitingWithASession() {
-        assertEquals(listOf("notif_reply"), post(aNotice(Alert.Sort.Done, menu = aMenu())).acts.map { it.words.read() })
+        assertEquals(listOf("shade_respond"), post(aNotice(Alert.Sort.Done, menu = aMenu())).acts.map { it.words.read() })
         assertTrue(post(aNotice(Alert.Sort.Pending, sessionId = null, menu = aMenu())).acts.isEmpty())
     }
 
@@ -157,7 +157,7 @@ class ShadeNoticeTest {
         assertEquals("needs_you_head(Fixer,Bash command)", c.title.read())
         assertEquals("git status --short", c.text.read())
         assertEquals("git status --short", c.big.read())
-        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+        assertEquals(listOf("refuse", "let"), c.acts.map { it.words.read() })
         assertEquals(menuPress(2), c.acts[0].fire)
         assertEquals(menuPress(0), c.acts[1].fire)
         assertTrue(c.acts.all { it.unlock })
@@ -178,7 +178,7 @@ class ShadeNoticeTest {
             assertFalse(line, '\n' in line)
             assertEquals(NeedsYouSummary.of(aPermissionMenu(command), "Fixer")!!.shortLine, line)
             assertEquals(line, c.big.read())
-            assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+            assertEquals(listOf("refuse", "let"), c.acts.map { it.words.read() })
             assertEquals(menuPress(2), c.acts[0].fire)
             assertEquals(menuPress(0), c.acts[1].fire)
             assertTrue(c.acts.none { it.fire is Fire.Open })
@@ -198,7 +198,7 @@ class ShadeNoticeTest {
     @Test fun dialogMaskedSecretStillHasAllow() {
         val n = aNotice(Alert.Sort.Pending, menu = aPermissionMenu("PGPASSWORD=hunter2pass psql -U admin shop"))
         for (c in listOf(post(n, "b7"), failed(n, "b7"))) {
-            assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+            assertEquals(listOf("refuse", "let"), c.acts.map { it.words.read() })
             assertEquals(listOf(menuPress(2), menuPress(0)), c.acts.map { it.fire })
             val shown = listOf(c.title.read(), c.text.read(), c.big.read(), c.locked!!.title.read(), c.locked.text.read())
             for (s in shown) assertFalse(s, s.contains("hunter2pass"))
@@ -210,7 +210,7 @@ class ShadeNoticeTest {
         val c = post(aNotice(Alert.Sort.Pending, menu = aPermissionMenu(null, question = "Do you want\n  to let it run?")), "b7")
         assertEquals("Do you want to let it run?", c.text.read())
         assertEquals("Do you want to let it run?", c.big.read())
-        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+        assertEquals(listOf("refuse", "let"), c.acts.map { it.words.read() })
         assertEquals(listOf(menuPress(2), menuPress(0)), c.acts.map { it.fire })
         assertEquals("Do you want to proceed?", post(aNotice(Alert.Sort.Pending, menu = aPermissionMenu("   "))).text.read())
     }
@@ -218,7 +218,7 @@ class ShadeNoticeTest {
     @Test fun dialogTitles() {
         assertEquals("needs_you_head_plain(Bash command)", post(aNotice(Alert.Sort.Pending, title = "  ", menu = aPermissionMenu("ls"))).title.read())
         assertEquals("needs_you_head_plain(Fixer)", post(aNotice(Alert.Sort.Pending, menu = aPermissionMenu("ls", tool = " "))).title.read())
-        assertEquals("notif_tool_plain", post(aNotice(Alert.Sort.Pending, title = "", menu = aPermissionMenu("ls", tool = null))).title.read())
+        assertEquals("shade_action_bare", post(aNotice(Alert.Sort.Pending, title = "", menu = aPermissionMenu("ls", tool = null))).title.read())
     }
 
     @Test fun dialogWithoutYesFirstAndNoHasOpenAlone() {
@@ -235,23 +235,23 @@ class ShadeNoticeTest {
 
     @Test fun dialogFailed() {
         val c = failed(aNotice(Alert.Sort.Pending, menu = aPermissionMenu("git status")), "b7", FakeEnv(allowed = emptySet()))
-        assertEquals("notif_answer_failed", c.text.read())
-        assertEquals("notif_answer_failed\ngit status", c.big.read())
-        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+        assertEquals("shade_verdict_broke", c.text.read())
+        assertEquals("shade_verdict_broke\ngit status", c.big.read())
+        assertEquals(listOf("refuse", "let"), c.acts.map { it.words.read() })
         assertEquals(listOf(menuPress(2), menuPress(0)), c.acts.map { it.fire })
         assertTrue(c.alertOnce)
         val long = failed(aNotice(Alert.Sort.Pending, menu = aPermissionMenu(deploy)), "b7")
         val big = long.big.read().lines()
-        assertEquals(listOf("notif_answer_failed", NeedsYouSummary.of(aPermissionMenu(deploy), "Fixer")!!.shortLine), big)
-        assertEquals(listOf("deny", "allow"), long.acts.map { it.words.read() })
+        assertEquals(listOf("shade_verdict_broke", NeedsYouSummary.of(aPermissionMenu(deploy), "Fixer")!!.shortLine), big)
+        assertEquals(listOf("refuse", "let"), long.acts.map { it.words.read() })
         assertEquals(listOf(menuPress(2), menuPress(0)), long.acts.map { it.fire })
     }
 
     @Test fun dialogOnTheLockScreen() {
         for (command in listOf("git status", deploy, null)) {
             val c = post(aNotice(Alert.Sort.Pending, menu = aPermissionMenu(command)), "b7")
-            assertEquals(Locked(Lane.Sessions, Tint.Ask, c.title, Say.Res(R.string.notif_unlock_to_see)), c.locked)
-            assertEquals("notif_unlock_to_see", c.locked!!.text.read())
+            assertEquals(Locked(Lane.Sessions, Tint.Ask, c.title, Say.Res(R.string.shade_unlock_to_see)), c.locked)
+            assertEquals("shade_unlock_to_see", c.locked!!.text.read())
         }
     }
 
@@ -274,11 +274,11 @@ class ShadeNoticeTest {
 
     @Test fun dialogOnlyOnAWaitingSessionsNotice() {
         val finished = post(aNotice(Alert.Sort.Done, menu = aPermissionMenu("git status")))
-        assertEquals("notice_title_finished(Fixer)", finished.title.read())
+        assertEquals("alert_heading_wrapped(Fixer)", finished.title.read())
         assertEquals("Done with the tests", finished.text.read())
-        assertEquals(listOf("notif_reply"), finished.acts.map { it.words.read() })
+        assertEquals(listOf("shade_respond"), finished.acts.map { it.words.read() })
         val sessionless = post(aNotice(Alert.Sort.Pending, sessionId = null, menu = aPermissionMenu("git status")))
-        assertEquals("notice_title_waiting(Fixer)", sessionless.title.read())
+        assertEquals("alert_heading_pending(Fixer)", sessionless.title.read())
         assertEquals("Done with the tests", sessionless.text.read())
         assertTrue(sessionless.acts.isEmpty())
         assertNull(sessionless.locked)
@@ -315,12 +315,12 @@ class ShadeNoticeTest {
 
     @Test fun failedPostedWhateverTheSwitches() {
         val c = failed(aNotice(Alert.Sort.Pending, menu = aMenu()), "b7", FakeEnv(allowed = emptySet()))
-        assertEquals("notif_answer_failed", c.text.read())
-        assertEquals("notif_answer_failed\nPick a colour\n• Red\n• Blue", c.big.read())
+        assertEquals("shade_verdict_broke", c.text.read())
+        assertEquals("shade_verdict_broke\nPick a colour\n• Red\n• Blue", c.big.read())
         assertTrue(c.alertOnce)
         assertEquals(listOf("Red", "Blue"), c.acts.map { it.words.read() })
         assertEquals(Alert.Sort.Pending, c.kind)
-        assertEquals("notif_answer_failed", failed(aNotice(Alert.Sort.Done)).big.read())
+        assertEquals("shade_verdict_broke", failed(aNotice(Alert.Sort.Done)).big.read())
     }
 
     @Test fun cancelsByTheirIds() {

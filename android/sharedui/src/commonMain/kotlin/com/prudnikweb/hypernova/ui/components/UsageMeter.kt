@@ -87,13 +87,13 @@ fun usageSaid(res: Strings, name: String, p: UsageWindow, resetAt: String? = nul
     val countdown = if (resetAt == null && p.resetIn >= 0) durationWords(res, p.resetIn) else null
     val percent = wholePercent(p)
     return if (p.full) when {
-        resetAt != null -> res.getString(Str.usage_said_full_at, name, resetAt)
-        countdown != null -> res.getString(Str.usage_said_full, name, countdown)
-        else -> res.getString(Str.usage_said_full_plain, name)
+        resetAt != null -> res.getString(Str.allowance_spoken_maxed_at, name, resetAt)
+        countdown != null -> res.getString(Str.allowance_spoken_maxed, name, countdown)
+        else -> res.getString(Str.allowance_spoken_maxed_bare, name)
     } else when {
         resetAt != null -> res.getString(Str.usage_said_reset_at, name, percent, resetAt)
         countdown != null -> res.getString(Str.usage_said_reset, name, percent, countdown)
-        else -> res.getString(Str.usage_said_plain, name, percent)
+        else -> res.getString(Str.allowance_spoken_bare, name, percent)
     }
 }
 

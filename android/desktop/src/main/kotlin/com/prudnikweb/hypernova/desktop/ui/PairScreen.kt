@@ -55,7 +55,7 @@ fun EnrolScreen(shell: Shell, canCancel: Boolean) {
         Capsule(Ui.desk_settings.text(), { shell.settings = true }, Modifier.align(Alignment.BottomCenter), kind = CapsuleKind.Faint, height = 32.dp)
         FrostedCard(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
             Column(Modifier.padding(24.dp)) {
-                Ribbon(Ui.pair_label.text())
+                Ribbon(Ui.enrol_caption.text())
                 Spacer(Modifier.height(18.dp))
                 when (val state = shell.pair) {
                     PairState.Idle -> Asking(shell, canCancel)
@@ -72,7 +72,7 @@ private fun Asking(shell: Shell, canCancel: Boolean) {
     val focus = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Prose(if (canCancel) Ui.onb_title_add.text() else Ui.onb_title.text(), style = Lettering.banner)
+    Prose(if (canCancel) Ui.onb_title_add.text() else Ui.welcome_heading.text(), style = Lettering.banner)
     Spacer(Modifier.height(8.dp))
     Prose(Ui.desk_pair_help.text(), style = Lettering.fine, color = Hue.textMuted)
     Spacer(Modifier.height(18.dp))
@@ -104,15 +104,15 @@ private fun Asking(shell: Shell, canCancel: Boolean) {
                     .border(1.dp, if (focused) Hue.highlightDim else Hue.rule, shape)
                     .padding(horizontal = 12.dp, vertical = 11.dp),
             ) {
-                if (shell.link.isEmpty()) Prose(Ui.onb_paste_hint.text(), style = Lettering.code, color = Hue.textDim, maxLines = 1)
+                if (shell.link.isEmpty()) Prose(Ui.welcome_insert_cue.text(), style = Lettering.code, color = Hue.textDim, maxLines = 1)
                 inner()
             }
         },
     )
     Spacer(Modifier.height(18.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-        if (canCancel) Capsule(Ui.pair_back.text(), shell::cancelAdding, kind = CapsuleKind.Faint)
-        Capsule(Ui.onb_pair.text(), shell::submit, kind = CapsuleKind.Main, enabled = shell.link.isNotBlank())
+        if (canCancel) Capsule(Ui.enrol_return.text(), shell::cancelAdding, kind = CapsuleKind.Faint)
+        Capsule(Ui.welcome_enrol.text(), shell::submit, kind = CapsuleKind.Main, enabled = shell.link.isNotBlank())
     }
 }
 
@@ -121,7 +121,7 @@ private fun Working(state: PairState.Working) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Orb(Liveliness.Busy)
         Spacer(Modifier.padding(start = 10.dp))
-        Prose(Ui.pair_working.format(state.name), style = Lettering.banner)
+        Prose(Ui.enrol_active.format(state.name), style = Lettering.banner)
     }
 }
 
@@ -132,8 +132,8 @@ private fun Failed(state: PairState.Failed, shell: Shell) {
     Prose(state.body, style = Lettering.fine, color = Hue.textMuted)
     Spacer(Modifier.height(18.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-        Capsule(Ui.pair_back.text(), shell::closePair, kind = CapsuleKind.Faint)
+        Capsule(Ui.enrol_return.text(), shell::closePair, kind = CapsuleKind.Faint)
         val again = state.link
-        if (again != null) Capsule(Ui.onb_pair.text(), { shell.pairWith(again) }, kind = CapsuleKind.Main)
+        if (again != null) Capsule(Ui.welcome_enrol.text(), { shell.pairWith(again) }, kind = CapsuleKind.Main)
     }
 }

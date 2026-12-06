@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The owner's answers (2026-10-16): the thinking label, "Continue now". -->
 <resources>
-    <string name="resume_continue_now">Resume now</string>
-    <string name="resume_continuing">Carrying on…</string>
-    <string name="thought_for">Thought for %1$s</string>
+    <string name="pickup_proceed_now">Resume now</string>
+    <string name="pickup_proceeding">Carrying on…</string>
+    <string name="mused_for">Thought for %1$s</string>
 </resources>

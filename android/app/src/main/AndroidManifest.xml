@@ -200,7 +200,7 @@
         -->
         <receiver
             android:name=".widget.SessionsWidget"
-            android:label="@string/widget_sessions_label"
+            android:label="@string/tile_chats_caption"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

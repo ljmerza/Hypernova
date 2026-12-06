@@ -60,7 +60,7 @@ fun TextInput(
     code: Boolean = false, keyboard: KeyboardOptions = KeyboardOptions.Default, onDone: (() -> Unit)? = null,
     said: String? = label, glyph: Mark? = null, clearable: Boolean = false, clearLabel: String? = null,
 ) {
-    val closeWord = stringResource(Str.close)
+    val closeWord = stringResource(Str.dismiss)
     val done: (() -> Unit)? = onDone
     KitTextBox(
         value = value, onValueChange = onValueChange, modifier = modifier, label = label, placeholder = placeholder,
@@ -118,7 +118,7 @@ fun SearchInput(
     value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
     label: String? = null, onClose: (() -> Unit)? = null, closeLabel: String? = null, onSearch: (() -> Unit)? = null,
 ) {
-    val crossWord = closeLabel ?: stringResource(Str.close)
+    val crossWord = closeLabel ?: stringResource(Str.dismiss)
     val search: (() -> Unit)? = onSearch
     val close: (() -> Unit)? = onClose
     KitTextBox(

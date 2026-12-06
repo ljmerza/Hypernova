@@ -6,14 +6,14 @@ import java.util.Locale
 
 /**
  * Strings that say which string was used with which quantity and arguments:
- * plurals read `name[quantity](%1$s)`, stats_said_hm `%1$s + %2$s`, the units `%1$s<unit>`.
+ * plurals read `name[quantity](%1$s)`, tally_spoken_hm `%1$s + %2$s`, the units `%1$s<unit>`.
  */
 private class WordsForCountsStrings(override val locale: Locale = Locale.US) : Strings {
     override fun text(key: Str): String = when (key) {
-        Str.stats_said_hm -> "%1\$s + %2\$s"
-        Str.stats_k -> "%1\$sk"
-        Str.stats_mn -> "%1\$sM"
-        Str.stats_bn -> "%1\$sB"
+        Str.tally_spoken_hm -> "%1\$s + %2\$s"
+        Str.tally_k -> "%1\$sk"
+        Str.tally_mn -> "%1\$sM"
+        Str.tally_bn -> "%1\$sB"
         else -> key.name
     }
     override fun quantityText(key: Plural, quantity: Int): String = "${key.name}[$quantity](%1\$s)"
@@ -30,54 +30,54 @@ class WordsForCountsTest {
     // ── spokenHours ──
 
     @Test fun zeroAndNegative() {
-        assertEquals("stats_said_minutes[0](0)", said(0))
-        assertEquals("stats_said_minutes[0](0)", said(-1))
-        assertEquals("stats_said_minutes[0](0)", said(-5 * hour))
-        assertEquals("stats_said_minutes[0](0)", said(Long.MIN_VALUE))
+        assertEquals("tally_spoken_minutes[0](0)", said(0))
+        assertEquals("tally_spoken_minutes[0](0)", said(-1))
+        assertEquals("tally_spoken_minutes[0](0)", said(-5 * hour))
+        assertEquals("tally_spoken_minutes[0](0)", said(Long.MIN_VALUE))
     }
 
     @Test fun underAMinute() {
-        assertEquals("stats_said_minutes[0](0)", said(59_000))
-        assertEquals("stats_said_minutes[0](0)", said(59_999))
-        assertEquals("stats_said_minutes[1](1)", said(60_000))
+        assertEquals("tally_spoken_minutes[0](0)", said(59_000))
+        assertEquals("tally_spoken_minutes[0](0)", said(59_999))
+        assertEquals("tally_spoken_minutes[1](1)", said(60_000))
     }
 
     @Test fun minutesOnly() {
-        assertEquals("stats_said_minutes[1](1)", said(minute + 59_999))
-        assertEquals("stats_said_minutes[2](2)", said(2 * minute))
-        assertEquals("stats_said_minutes[59](59)", said(hour - 1))
+        assertEquals("tally_spoken_minutes[1](1)", said(minute + 59_999))
+        assertEquals("tally_spoken_minutes[2](2)", said(2 * minute))
+        assertEquals("tally_spoken_minutes[59](59)", said(hour - 1))
     }
 
     @Test fun exactlyOneHour() {
-        assertEquals("stats_said_hours[1](1)", said(hour))
-        assertEquals("stats_said_hours[1](1)", said(hour + 59_999))
+        assertEquals("tally_spoken_hours[1](1)", said(hour))
+        assertEquals("tally_spoken_hours[1](1)", said(hour + 59_999))
     }
 
     @Test fun hoursAndMinutes() {
-        assertEquals("stats_said_hours[1](1) + stats_said_minutes[1](1)", said(hour + minute))
-        assertEquals("stats_said_hours[2](2) + stats_said_minutes[30](30)", said(2 * hour + 30 * minute))
-        assertEquals("stats_said_hours[5](5)", said(5 * hour))
+        assertEquals("tally_spoken_hours[1](1) + tally_spoken_minutes[1](1)", said(hour + minute))
+        assertEquals("tally_spoken_hours[2](2) + tally_spoken_minutes[30](30)", said(2 * hour + 30 * minute))
+        assertEquals("tally_spoken_hours[5](5)", said(5 * hour))
     }
 
     @Test fun ninetyNineHoursFiftyNine() {
-        assertEquals("stats_said_hours[99](99) + stats_said_minutes[59](59)", said(99 * hour + 59 * minute))
+        assertEquals("tally_spoken_hours[99](99) + tally_spoken_minutes[59](59)", said(99 * hour + 59 * minute))
     }
 
     @Test fun hundredHoursLeavesMinutesOut() {
-        assertEquals("stats_said_hours[100](100)", said(100 * hour))
-        assertEquals("stats_said_hours[100](100)", said(100 * hour + 59 * minute))
-        assertEquals("stats_said_hours[1234](1234)", said(1234 * hour + 5 * minute))
+        assertEquals("tally_spoken_hours[100](100)", said(100 * hour))
+        assertEquals("tally_spoken_hours[100](100)", said(100 * hour + 59 * minute))
+        assertEquals("tally_spoken_hours[1234](1234)", said(1234 * hour + 5 * minute))
     }
 
     @Test fun hugeLengthDoesNotCrash() {
         val h = Long.MAX_VALUE / hour
         val said = said(Long.MAX_VALUE)
-        assertEquals("stats_said_hours[${h % 1_000_000_000 + 1_000_000_000}]($h)", said)
+        assertEquals("tally_spoken_hours[${h % 1_000_000_000 + 1_000_000_000}]($h)", said)
     }
 
     @Test fun argumentIsFilledInTheStringsLocale() {
         val de = WordsForCountsStrings(Locale.GERMANY)
-        assertEquals("stats_said_hours[1234](1234)", spokenHours(de, 1234 * hour))
+        assertEquals("tally_spoken_hours[1234](1234)", spokenHours(de, 1234 * hour))
     }
 
     // ── compactCount ──

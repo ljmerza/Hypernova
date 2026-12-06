@@ -65,7 +65,7 @@ class RewindSheetTest {
     private fun rewindSheetOf(s: Chat) {
         chat(DemoStation(sessions = listOf(s), approvals = emptyMap(), transcripts = mapOf(s.ref to conversation)), s.ref)
         longPress("Now make it faster")
-        rule.onNodeWithText(str(R.string.chat_rewind)).performClick()
+        rule.onNodeWithText(str(R.string.thread_backtrack)).performClick()
         rule.waitForIdle()
     }
 
@@ -73,7 +73,7 @@ class RewindSheetTest {
         rewindSheetOf(Samples.session("s-work", "At work", ChatState.Busy, 0).copy(tty = TtyLine("t-work", computerCols = 0, handsetCols = 0)))
         rule.onNodeWithText(str(R.string.chat_rewind_working)).assertExists()
         rule.onNodeWithText(str(R.string.chat_rewind_closes)).assertExists()
-        rule.onNodeWithText(str(R.string.chat_rewind_files)).assertExists()
+        rule.onNodeWithText(str(R.string.thread_backtrack_documents)).assertExists()
     }
 
     @Test fun aRewindOfASessionWaitingOnYouOrWithAgentsAtWorkSaysItStopsIt() {

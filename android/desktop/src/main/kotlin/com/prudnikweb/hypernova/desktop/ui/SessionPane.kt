@@ -136,7 +136,7 @@ private fun PaneWords(title: String, body: String?, onBack: (() -> Unit)?) {
 
 @Composable
 private fun BackPill(onBack: () -> Unit) {
-    Capsule(Ui.back.text(), onBack, kind = CapsuleKind.Faint, height = 32.dp)
+    Capsule(Ui.go_previous.text(), onBack, kind = CapsuleKind.Faint, height = 32.dp)
 }
 
 /**
@@ -400,7 +400,7 @@ private fun PaneAskPills(hub: Station, sessionId: String, offer: CardOffer, shel
     if (now != null) {
         Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterEnd) {
             Prose(
-                if (now) Ui.widget_allowing.text() else Ui.widget_denying.text(),
+                if (now) Ui.tile_letting.text() else Ui.tile_refusing.text(),
                 style = Lettering.fine, color = if (now) Hue.highlight else Hue.textMuted, maxLines = 1,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
@@ -416,9 +416,9 @@ private fun PaneAskPills(hub: Station, sessionId: String, offer: CardOffer, shel
             Spacer(Modifier.height(6.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Capsule(Ui.deny.text(), { send(false) }, kind = CapsuleKind.Risky)
-            if (always != null) Capsule(Ui.always.text(), { askingAlways = true }, kind = CapsuleKind.Neutral)
-            if (offer is CardOffer.Whole) Capsule(Ui.allow.text(), { send(true) }, kind = CapsuleKind.Main)
+            Capsule(Ui.refuse.text(), { send(false) }, kind = CapsuleKind.Risky)
+            if (always != null) Capsule(Ui.forever.text(), { askingAlways = true }, kind = CapsuleKind.Neutral)
+            if (offer is CardOffer.Whole) Capsule(Ui.let.text(), { send(true) }, kind = CapsuleKind.Main)
         }
     }
     if (askingAlways && always != null) {

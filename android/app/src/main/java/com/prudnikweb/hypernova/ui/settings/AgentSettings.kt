@@ -121,12 +121,12 @@ internal fun valueWord(key: String, value: String): Int? = when (if (effortModel
         else -> null
     }
     MODE -> when (value) {
-        "default", "manual" -> R.string.mode_title_default
-        "acceptEdits" -> R.string.mode_title_accept
-        "plan" -> R.string.mode_title_plan
-        "auto" -> R.string.mode_title_auto
+        "default", "manual" -> R.string.level_heading_standard
+        "acceptEdits" -> R.string.level_heading_take
+        "plan" -> R.string.level_heading_plan
+        "auto" -> R.string.level_heading_auto
         "dontAsk" -> R.string.as_v_dont_ask
-        "bypassPermissions" -> R.string.mode_title_bypass
+        "bypassPermissions" -> R.string.level_heading_bypass
         else -> null
     }
     "autoUpdatesChannel" -> when (value) {
@@ -405,14 +405,14 @@ fun AgentSettingsScreen(
                 }
 
                 if (answer == null) {
-                    item(key = "loading") { BusyLine(stringResource(R.string.loading)) }
+                    item(key = "loading") { BusyLine(stringResource(R.string.pulling)) }
                 } else if (failure != null) {
                     item(key = "failure") {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val message = failure.message
                             Prose(if (!message.isNullOrBlank()) message else stringResource(R.string.as_err), style = Lettering.fine, color = Hue.caution)
                             // Trying again can't make a server newer.
-                            if (failure !is AgentSettingsTooOld) Button(stringResource(R.string.try_again), onClick = { readAgain() })
+                            if (failure !is AgentSettingsTooOld) Button(stringResource(R.string.redo_attempt), onClick = { readAgain() })
                         }
                     }
                 }

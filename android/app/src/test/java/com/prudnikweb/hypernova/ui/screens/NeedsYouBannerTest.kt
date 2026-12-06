@@ -125,8 +125,8 @@ class NeedsYouBannerTest {
         assertTrue(sentence.length <= BASH.length + NeedsYouSummary.LINE_MAX)
         assertFalse("nothing past the first line's words", sentence.contains("porcelain"))
         assertFalse(sentence.contains("mcp-session"))
-        button(str(R.string.deny)).assertExists()
-        button(str(R.string.allow)).assertExists()
+        button(str(R.string.refuse)).assertExists()
+        button(str(R.string.let)).assertExists()
         noButton(str(R.string.notif_open))
         rule.snap("needs_you_banner_long")
         val long = bannerHeight(BASH)
@@ -147,7 +147,7 @@ class NeedsYouBannerTest {
         val h = hub(a)
         show(h, approvalNotice(a))
         assertTrue(saidText(BASH).endsWith("…"))
-        button(str(R.string.allow)).performClick()
+        button(str(R.string.let)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answerApproval(ap-long, Grant)"), h.calls.filter { it.startsWith("answerApproval") })
         assertNull("the root put it away once the computer had it", notice)
@@ -159,12 +159,12 @@ class NeedsYouBannerTest {
         val h = hub(a)
         show(h, approvalNotice(a))
         assertEquals("${BASH}npm test --prefix daemon", saidText("Needs you"))
-        button(str(R.string.deny)).assertExists()
-        button(str(R.string.allow)).assertExists()
+        button(str(R.string.refuse)).assertExists()
+        button(str(R.string.let)).assertExists()
         noButton(str(R.string.notif_open))
         rule.snap("needs_you_banner_short")
 
-        button(str(R.string.allow)).performClick()
+        button(str(R.string.let)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answerApproval(ap-test, Grant)"), h.calls.filter { it.startsWith("answerApproval") })
         assertNull("the root put it away once the computer had it", notice)
@@ -175,12 +175,12 @@ class NeedsYouBannerTest {
         val a = Samples.bashAsk("ap-test", SID, "npm test")
         val h = hub(a).apply { answerOk = false }
         show(h, approvalNotice(a))
-        button(str(R.string.deny)).performClick()
+        button(str(R.string.refuse)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answerApproval(ap-test, Refuse)"), h.calls.filter { it.startsWith("answerApproval") })
         assertEquals("still shown", "a:ap-test", notice?.ref)
-        button(str(R.string.deny)).assertExists()
-        button(str(R.string.allow)).assertExists()
+        button(str(R.string.refuse)).assertExists()
+        button(str(R.string.let)).assertExists()
     }
 
     @Test fun aSecretInTheCommandIsMaskedAndAllowSendsTheRealAllow() {
@@ -190,12 +190,12 @@ class NeedsYouBannerTest {
         val sentence = saidText(BASH)
         assertFalse(sentence.contains("letmein"))
         assertTrue(sentence.contains("•••"))
-        button(str(R.string.deny)).assertExists()
-        button(str(R.string.allow)).assertExists()
+        button(str(R.string.refuse)).assertExists()
+        button(str(R.string.let)).assertExists()
         noButton(str(R.string.notif_open))
         rule.snap("needs_you_banner_secret")
         // Allow answers the ask itself by its id, not the masked words shown.
-        button(str(R.string.allow)).performClick()
+        button(str(R.string.let)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answerApproval(ap-secret, Grant)"), h.calls.filter { it.startsWith("answerApproval") })
         assertNull(notice)
@@ -206,8 +206,8 @@ class NeedsYouBannerTest {
         show(hub(a), Alert("a:ap-q", Alert.Sort.Inquiry, SID, "Nebrio", a.gist))
         assertEquals("Needs you · Nebrio · Question. Which version scheme should the release use?", saidText("Needs you"))
         button(str(R.string.notif_open)).assertExists()
-        noButton(str(R.string.allow))
-        noButton(str(R.string.deny))
+        noButton(str(R.string.let))
+        noButton(str(R.string.refuse))
         rule.snap("needs_you_banner_question")
         button(str(R.string.notif_open)).performClick()
         rule.waitForIdle()
@@ -219,8 +219,8 @@ class NeedsYouBannerTest {
         show(hub(a), Alert("a:ap-p", Alert.Sort.Proposal, SID, "Nebrio", a.gist))
         assertEquals("Needs you · Nebrio · Plan. Move the banner to two lines", saidText("Needs you"))
         button(str(R.string.notif_open)).assertExists()
-        noButton(str(R.string.allow))
-        noButton(str(R.string.deny))
+        noButton(str(R.string.let))
+        noButton(str(R.string.refuse))
         rule.snap("needs_you_banner_plan")
     }
 
@@ -230,8 +230,8 @@ class NeedsYouBannerTest {
         val sentence = saidText("Needs you · Nebrio. ")
         assertFalse(sentence.contains("hunter2"))
         button(str(R.string.notif_open)).assertExists()
-        noButton(str(R.string.allow))
-        noButton(str(R.string.deny))
+        noButton(str(R.string.let))
+        noButton(str(R.string.refuse))
     }
 
     @Test fun anotherKindOfNoticeIsTheBannerAsBefore() {
@@ -248,7 +248,7 @@ class NeedsYouBannerTest {
         val a = Samples.bashAsk("ap-fits", SID, fits)
         show(hub(a), approvalNotice(a))
         assertEquals(BASH + fits, saidText(BASH))
-        button(str(R.string.allow)).assertExists()
+        button(str(R.string.let)).assertExists()
         rule.snap("needs_you_banner_whole")
     }
 }

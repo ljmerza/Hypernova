@@ -26,7 +26,7 @@ internal fun WithPostMenu(item: Post, onMenu: ((Post) -> Unit)?, content: @Compo
         content(Modifier)
         return
     }
-    val label = stringResource(Str.chat_message_actions)
+    val label = stringResource(Str.thread_message_actions)
     val haptics by rememberUpdatedState(rememberHaptics())
     val latestItem by rememberUpdatedState(item)
     val latestOnMenu by rememberUpdatedState(onMenu)

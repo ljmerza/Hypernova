@@ -77,7 +77,7 @@ class ApproveTest {
         waitForIdle()
         choose("Migrate the payments table")
         onNodeWithText("$ npm run db:migrate").assertExists()
-        onNodeWithText(Ui.allow.text()).performClick()
+        onNodeWithText(Ui.let.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         val req = lastAnswer("a1")
         assertEquals("grant", req.json.getString("verdict"))
@@ -100,16 +100,16 @@ class ApproveTest {
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.always.text()).performClick()
+        onNodeWithText(Ui.forever.text()).performClick()
         waitForIdle()
         onNodeWithText(Ui.always_confirm_title.text()).assertIsDisplayed()
         // The rule, where it goes, and the whole command.
         onNodeWithText(Ui.desk_always_project.format("Bash(npm test *)") + "\n\n" + Ui.always_scope_project_body.text() + "\n\nnpm test").assertIsDisplayed()
         // Cancel, which has the focus: nothing goes.
-        onNodeWithText(Ui.cancel.text()).assertIsFocused().performClick()
+        onNodeWithText(Ui.abort.text()).assertIsFocused().performClick()
         waitForIdle()
         assertEquals(0, d.count("POST", "/api/permits/a1"))
-        onNodeWithText(Ui.always.text()).performClick()
+        onNodeWithText(Ui.forever.text()).performClick()
         waitForIdle()
         onNodeWithText(Ui.always_save.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
@@ -126,9 +126,9 @@ class ApproveTest {
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.always.text()).performClick()
+        onNodeWithText(Ui.forever.text()).performClick()
         waitForIdle()
-        onNodeWithText(Ui.always_means.text(), substring = true).assertIsDisplayed()
+        onNodeWithText(Ui.forever_means.text(), substring = true).assertIsDisplayed()
         onNodeWithText(Ui.always_save.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         val sent = lastAnswer("a1").json
@@ -142,8 +142,8 @@ class ApproveTest {
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.allow.text()).assertExists()
-        onNodeWithText(Ui.always.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertExists()
+        onNodeWithText(Ui.forever.text()).assertDoesNotExist()
     }
 
     @Test fun noAlwaysWhereAllowIsntOffered() = runDesktopComposeUiTest(900, 700) {
@@ -152,8 +152,8 @@ class ApproveTest {
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.allow.text()).assertDoesNotExist()
-        onNodeWithText(Ui.always.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertDoesNotExist()
+        onNodeWithText(Ui.forever.text()).assertDoesNotExist()
     }
 
     @Test fun denySendsDeny() = runDesktopComposeUiTest(900, 700) {
@@ -163,7 +163,7 @@ class ApproveTest {
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.deny.text()).performClick()
+        onNodeWithText(Ui.refuse.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         assertEquals("refuse", lastAnswer("a1").json.getString("verdict"))
     }
@@ -179,8 +179,8 @@ class ApproveTest {
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.allow.text()).performClick()
-        until("the word") { runCatching { onNodeWithText(Ui.widget_allowing.text()).assertExists() }.isSuccess }
+        onNodeWithText(Ui.let.text()).performClick()
+        until("the word") { runCatching { onNodeWithText(Ui.tile_letting.text()).assertExists() }.isSuccess }
         release.countDown()
         until("the hub to have it") { Kernel.running?.approval("s1") == null }
     }
@@ -193,8 +193,8 @@ class ApproveTest {
         waitForIdle()
         choose("Migrate the payments table")
         onNodeWithText(Ui.desk_not_whole.text()).assertExists()
-        onNodeWithText(Ui.allow.text()).assertDoesNotExist()
-        onNodeWithText(Ui.deny.text()).performClick()
+        onNodeWithText(Ui.let.text()).assertDoesNotExist()
+        onNodeWithText(Ui.refuse.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         assertEquals("refuse", lastAnswer("a1").json.getString("verdict"))
     }
@@ -206,7 +206,7 @@ class ApproveTest {
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.allow.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertDoesNotExist()
         onNodeWithText(secret, substring = true).assertDoesNotExist()
         // In the row and in the pane.
         assertEquals(2, onAllNodesWithText("•••", substring = true).fetchSemanticsNodes().size)
@@ -229,8 +229,8 @@ class ApproveTest {
         for ((name, words) in listOf("Asks" to Ui.desk_ask_question, "Plans" to Ui.desk_ask_plan)) {
             choose(name)
             inPane(words.text()).assertExists()
-            onNodeWithText(Ui.allow.text()).assertDoesNotExist()
-            onNodeWithText(Ui.deny.text()).assertDoesNotExist()
+            onNodeWithText(Ui.let.text()).assertDoesNotExist()
+            onNodeWithText(Ui.refuse.text()).assertDoesNotExist()
         }
     }
 
@@ -241,12 +241,12 @@ class ApproveTest {
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.allow.text()).performClick()
+        onNodeWithText(Ui.let.text()).performClick()
         until("the refusal") { shell.toast != null }
         waitForIdle()
         onNodeWithText("The hook is gone").assertExists()
         onNodeWithText(Ui.desk_answer_failed.text()).assertExists()
-        onNodeWithText(Ui.allow.text()).assertExists()
+        onNodeWithText(Ui.let.text()).assertExists()
         assertNotNull("still waiting", Kernel.running?.approval("s1"))
     }
 
@@ -257,10 +257,10 @@ class ApproveTest {
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.allow.text()).performClick()
+        onNodeWithText(Ui.let.text()).performClick()
         until("the word") { shell.toast != null }
         waitForIdle()
-        onNodeWithText(platform.strings.text(Str.err_already_answered)).assertExists()
+        onNodeWithText(platform.strings.text(Str.fault_already_replied)).assertExists()
         assertTrue(Kernel.running?.approval("s1") == null)
     }
 
@@ -273,10 +273,10 @@ class ApproveTest {
         choose("Migrate the payments table")
         d.down = true
         d.closeSocket()
-        onNodeWithText(Ui.allow.text()).performClick()
+        onNodeWithText(Ui.let.text()).performClick()
         until("it not to get through", timeoutMs = 30_000) { runCatching { onNodeWithText(Ui.desk_answer_failed.text()).assertExists() }.isSuccess }
         assertNotNull("still waiting on this end", Kernel.running?.approval("s1"))
-        onNodeWithText(Ui.allow.text()).assertExists()
+        onNodeWithText(Ui.let.text()).assertExists()
         // And the link says it's lost, then why.
         until("the chip", timeoutMs = 60_000) { Kernel.running?.reach?.condition == ReachState.Cut || Kernel.running?.reach?.condition == ReachState.Reopening }
         waitForIdle()
@@ -296,15 +296,15 @@ class ApproveTest {
         d.closeSocket()
         until("offline", timeoutMs = 90_000) { Kernel.running?.reach?.condition == ReachState.Cut }
         waitForIdle()
-        onNodeWithText(Ui.cant_reach.format("z2")).assertIsDisplayed()
+        onNodeWithText(Ui.unable_contact.format("z2")).assertIsDisplayed()
         onNodeWithText(Ui.desk_link_offline.text().uppercase()).assertIsDisplayed()
         onNodeWithText(Ui.desk_stale.text()).assertIsDisplayed()
         // Back up, and Retry now finds it.
         d.down = false
-        onNodeWithText(Ui.retry_now.text()).performClick()
+        onNodeWithText(Ui.redo_now.text()).performClick()
         until("linked again", timeoutMs = 30_000) { Kernel.running?.reach?.condition == ReachState.Open }
         waitForIdle()
-        onNodeWithText(Ui.cant_reach.format("z2")).assertDoesNotExist()
+        onNodeWithText(Ui.unable_contact.format("z2")).assertDoesNotExist()
     }
 
     @Test fun anAnswerComingBackFromElsewhereTakesTheCardsAskAway() = runDesktopComposeUiTest(900, 700) {
@@ -313,11 +313,11 @@ class ApproveTest {
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.allow.text()).assertExists()
+        onNodeWithText(Ui.let.text()).assertExists()
         d.push(msg("permit.settled") { put("ref", "a1").put("chatRef", "s1").put("verdict", "grant").put("actor", "handset") })
         until("the ask gone") { Kernel.running?.approval("s1") == null }
         waitForIdle()
-        onNodeWithText(Ui.allow.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertDoesNotExist()
     }
 
     @Test fun theKeyboardReachesThePillsAndPressesThem() = runDesktopComposeUiTest(900, 700) {
@@ -329,13 +329,13 @@ class ApproveTest {
         choose("Migrate the payments table")
         // Tab goes through what can take the focus, in order: New session, Sessions, History, Statistics, Settings, Pair another, then Deny, then Allow.
         onRoot().performKeyInput { pressKey(Key.Tab) }
-        onNodeWithText(Ui.new_session.text()).assertIsFocused()
+        onNodeWithText(Ui.fresh_chat.text()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Tab) }
-        onNodeWithText(Ui.sessions.text()).assertIsFocused()
+        onNodeWithText(Ui.chats.text()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Tab) }
-        onNodeWithText(Ui.history.text()).assertIsFocused()
+        onNodeWithText(Ui.past.text()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Tab) }
-        onNodeWithText(Ui.stats_title.text()).assertIsFocused()
+        onNodeWithText(Ui.tally_heading.text()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Tab) }
         onNodeWithText(Ui.scheduled_title.text()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Tab) }
@@ -343,11 +343,11 @@ class ApproveTest {
         onRoot().performKeyInput { pressKey(Key.Tab) }
         onNodeWithText(Ui.desk_pair_another.text()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Tab) }
-        onNodeWithText(Ui.deny.text()).assertIsFocused()
+        onNodeWithText(Ui.refuse.text()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Tab) }
-        onNodeWithText(Ui.allow.text()).assertIsFocused()
-        onNodeWithText(Ui.allow.text()).requestFocus()
-        onNodeWithText(Ui.allow.text()).performKeyInput { pressKey(Key.Enter) }
+        onNodeWithText(Ui.let.text()).assertIsFocused()
+        onNodeWithText(Ui.let.text()).requestFocus()
+        onNodeWithText(Ui.let.text()).performKeyInput { pressKey(Key.Enter) }
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         assertEquals("grant", lastAnswer("a1").json.getString("verdict"))
     }
@@ -359,7 +359,7 @@ class ApproveTest {
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.allow.text()).performClick()
+        onNodeWithText(Ui.let.text()).performClick()
         until("unpaired") { Kernel.running?.reach?.condition == ReachState.Unenrolled }
         waitForIdle()
         onNodeWithText(Ui.desk_unpaired_title.format("z2")).assertExists()
@@ -367,6 +367,6 @@ class ApproveTest {
         onNodeWithText(Ui.desk_pair_again.text()).performClick()
         until("forgotten") { Kernel.servers.isEmpty() }
         waitForIdle()
-        onNodeWithText(Ui.onb_title.text()).assertExists()
+        onNodeWithText(Ui.welcome_heading.text()).assertExists()
     }
 }

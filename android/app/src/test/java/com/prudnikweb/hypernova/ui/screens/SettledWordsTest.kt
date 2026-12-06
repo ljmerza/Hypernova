@@ -59,7 +59,7 @@ class SettledWordsTest {
             Harness(spy) { TranscriptPost(DemoStation(), CHAT, item, Modifier.fillMaxWidth().padding(20.dp)) }
         }
         rule.waitForIdle()
-        val said = str(com.prudnikweb.hypernova.R.string.allowed) + " " + str(com.prudnikweb.hypernova.R.string.by_mac)
+        val said = str(com.prudnikweb.hypernova.R.string.permitted) + " " + str(com.prudnikweb.hypernova.R.string.by_computer)
         rule.onNodeWithText(said, substring = true, useUnmergedTree = true).assertExists()
     }
 }

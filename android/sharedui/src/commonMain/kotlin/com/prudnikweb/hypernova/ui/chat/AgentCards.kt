@@ -112,9 +112,9 @@ fun summaryLines(text: String, n: Int): String {
 fun clock(res: Strings, ms: Long): String {
     val s = ms.coerceAtLeast(0) / 1000
     return when {
-        s < 60 -> res.getString(Str.clock_secs, s)
-        s < 3600 -> res.getString(Str.elapsed_min_secs, s / 60, s % 60)
-        else -> res.getString(Str.clock_hours, s / 3600, (s % 3600) / 60)
+        s < 60 -> res.getString(Str.watch_secs, s)
+        s < 3600 -> res.getString(Str.passed_min_secs, s / 60, s % 60)
+        else -> res.getString(Str.watch_hours, s / 3600, (s % 3600) / 60)
     }
 }
 
@@ -220,14 +220,14 @@ private fun Modifier.acGrow(): Modifier =
 /** What a screen reader hears for an agent: its kind, its label and where it is. */
 private fun acSaid(res: Strings, a: WorkerView): String {
     val where = when {
-        a.inFlight && a.waitsOnYou -> res.getString(Str.agent_asking)
-        a.inFlight && !a.busyWith.isNullOrBlank() -> res.getString(Str.agent_running_doing, a.busyWith)
-        a.inFlight -> res.getString(Str.state_working)
-        a.condition == WorkerState.Broke -> res.getString(Str.agent_failed)
-        a.condition == WorkerState.Halted -> res.getString(Str.agent_stopped)
-        else -> res.getString(Str.agent_done)
+        a.inFlight && a.waitsOnYou -> res.getString(Str.worker_querying)
+        a.inFlight && !a.busyWith.isNullOrBlank() -> res.getString(Str.worker_live_doing, a.busyWith)
+        a.inFlight -> res.getString(Str.condition_active)
+        a.condition == WorkerState.Broke -> res.getString(Str.worker_broke)
+        a.condition == WorkerState.Halted -> res.getString(Str.worker_halted)
+        else -> res.getString(Str.worker_complete)
     }
-    return res.getString(Str.agent_kind, kindName(a.variety)) + ". " + a.caption + ". " + where
+    return res.getString(Str.worker_sort, kindName(a.variety)) + ". " + a.caption + ". " + where
 }
 
 /** An agent card's figures as heard: how long it ran, its tokens and its tool calls, ended with a full stop. */
@@ -235,9 +235,9 @@ private fun acHeardFigures(res: Strings, a: WorkerView, time: String): String {
     val tokens = a.units
     val tools = a.callCount
     return listOfNotNull(
-        res.getString(Str.ran_for, time),
-        if (tokens != null && tokens > 0) res.getString(Str.stats_day_tokens, tokenTally(tokens)) else null,
-        if (tools != null && tools > 0) res.getQuantityString(Plural.agent_tool_calls, tools, tools) else null,
+        res.getString(Str.took_span, time),
+        if (tokens != null && tokens > 0) res.getString(Str.tally_day_tokens, tokenTally(tokens)) else null,
+        if (tools != null && tools > 0) res.getQuantityString(Plural.worker_action_calls, tools, tools) else null,
     ).joinToString(", ") + "."
 }
 
@@ -310,7 +310,7 @@ fun WorkerCard(item: Post.WorkerCard, onOpen: (String) -> Unit, modifier: Modifi
     Card(
         modifier = modifier.acGrow(),
         onClick = { onOpen(a.ref) },
-        onClickLabel = stringResource(Str.agent_open),
+        onClickLabel = stringResource(Str.worker_view),
         edge = acEdge(place),
     ) {
         Column(Modifier.fillMaxWidth().semantics { contentDescription = said }) {
@@ -323,10 +323,10 @@ fun WorkerCard(item: Post.WorkerCard, onOpen: (String) -> Unit, modifier: Modifi
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AcMark(place, look)
                     Spacer(Modifier.width(8.dp))
-                    BasicText(res.getString(Str.agent_kind, kindName(a.variety)), style = look.strong.copy(color = tone), softWrap = true)
+                    BasicText(res.getString(Str.worker_sort, kindName(a.variety)), style = look.strong.copy(color = tone), softWrap = true)
                 }
                 if (a.condition == WorkerState.Halted) {
-                    BasicText(res.getString(Str.tool_stopped), style = look.body.copy(color = look.dim))
+                    BasicText(res.getString(Str.action_halted), style = look.body.copy(color = look.dim))
                 }
                 Imprint(Mark.Hourglass, time, color = look.dim)
                 val tokens = a.units
@@ -341,7 +341,7 @@ fun WorkerCard(item: Post.WorkerCard, onOpen: (String) -> Unit, modifier: Modifi
                 a.inFlight -> {
                     val asking = a.waitsOnYou
                     val doing = a.busyWith?.takeIf { it.isNotBlank() }
-                        ?: res.getString(if (asking) Str.agent_asking else Str.agent_starting)
+                        ?: res.getString(if (asking) Str.worker_querying else Str.worker_booting)
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Top) {
                         BasicText("▸", style = small.copy(color = if (asking) look.ask else Hue.highlightDim))
                         Spacer(Modifier.width(6.dp))
@@ -361,13 +361,13 @@ fun WorkerCard(item: Post.WorkerCard, onOpen: (String) -> Unit, modifier: Modifi
                     )
                 }
                 a.condition == WorkerState.Broke -> BasicText(
-                    res.getString(Str.agent_failed),
+                    res.getString(Str.worker_broke),
                     Modifier.fillMaxWidth().padding(top = 4.dp),
                     style = look.body.copy(color = look.stop),
                     softWrap = true,
                 )
                 a.condition == WorkerState.Halted -> BasicText(
-                    res.getString(Str.agent_stopped),
+                    res.getString(Str.worker_halted),
                     Modifier.fillMaxWidth().padding(top = 4.dp),
                     style = look.body.copy(color = look.dim),
                     softWrap = true,
@@ -408,13 +408,13 @@ fun PipelineCard(item: Post.PipelineCard, onOpen: (String) -> Unit, modifier: Mo
     }
     val tone by animateColorAsState(acColour(place, look), tween(Easing.PART, easing = Easing.Swift), label = "workflow tone")
     val time = clock(res, acSpan(wf.launchTime, wf.closeTime, running))
-    val agentsWords = if (running && wf.inFlight > 0) res.getString(Str.workflow_running_of, wf.inFlight, wf.workerCount)
-    else res.getQuantityString(Plural.agents_count, wf.workerCount, wf.workerCount)
+    val agentsWords = if (running && wf.inFlight > 0) res.getString(Str.pipeline_live_of, wf.inFlight, wf.workerCount)
+    else res.getQuantityString(Plural.workers_count, wf.workerCount, wf.workerCount)
     val tokens = if (!running) wf.units?.let { tokenTally(it) } else null
     val heard = listOfNotNull(
         agentsWords,
-        tokens?.let { res.getString(Str.stats_day_tokens, it) },
-        res.getString(Str.ran_for, time),
+        tokens?.let { res.getString(Str.tally_day_tokens, it) },
+        res.getString(Str.took_span, time),
     ).joinToString(", ")
     val opened = rememberSaveable(
         item.rowId,
@@ -431,7 +431,7 @@ fun PipelineCard(item: Post.PipelineCard, onOpen: (String) -> Unit, modifier: Mo
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AcMark(place, look)
                 Spacer(Modifier.width(8.dp))
-                BasicText(res.getString(Str.workflow_label), style = look.strong.copy(color = tone))
+                BasicText(res.getString(Str.pipeline_caption), style = look.strong.copy(color = tone))
             }
             FlowRow(
                 Modifier.semantics(mergeDescendants = true) { contentDescription = heard },
@@ -505,7 +505,7 @@ private fun AcPhaseLine(phases: List<StageView>, look: ConsoleLook) {
 private fun AcPhaseHeading(ph: StageView, look: ConsoleLook, folded: Boolean, onToggle: () -> Unit) {
     val done = ph.condition == StageState.Finished
     val tap = if (done) {
-        Modifier.heightIn(min = 48.dp).acTap(stringResource(if (folded) Str.show_all else Str.collapse), onToggle)
+        Modifier.heightIn(min = 48.dp).acTap(stringResource(if (folded) Str.display_all else Str.shrink), onToggle)
     } else Modifier.padding(top = 8.dp, bottom = 2.dp)
     Row(Modifier.fillMaxWidth().then(tap), verticalAlignment = Alignment.CenterVertically) {
         BasicText(ph.heading, Modifier.weight(1f, fill = false), style = look.strong.copy(color = acPhaseColour(ph.condition, look)), softWrap = true)
@@ -513,7 +513,7 @@ private fun AcPhaseHeading(ph: StageView, look: ConsoleLook, folded: Boolean, on
             Spacer(Modifier.width(8.dp))
             Box(Modifier.border(1.dp, look.line).padding(horizontal = 6.dp, vertical = 1.dp)) {
                 BasicText(
-                    wordsNow().getQuantityString(Plural.phase_done, ph.finished, ph.finished),
+                    wordsNow().getQuantityString(Plural.stage_complete, ph.finished, ph.finished),
                     style = look.tag.copy(color = look.dim),
                 )
             }
@@ -538,8 +538,8 @@ fun WorkerRow(a: WorkerView, onOpen: (String) -> Unit, modifier: Modifier = Modi
     val label = if (phase != null) acShortLabel(a.caption) else a.caption
     val trail = when {
         a.inFlight -> a.busyWith?.takeIf { it.isNotBlank() } ?: time
-        a.condition == WorkerState.Broke -> res.getString(Str.agent_failed_short)
-        a.condition == WorkerState.Halted -> res.getString(Str.tool_stopped)
+        a.condition == WorkerState.Broke -> res.getString(Str.worker_broke_brief)
+        a.condition == WorkerState.Halted -> res.getString(Str.action_halted)
         else -> time
     }
     val trailColour = when (place) {
@@ -551,7 +551,7 @@ fun WorkerRow(a: WorkerView, onOpen: (String) -> Unit, modifier: Modifier = Modi
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .acTap(stringResource(Str.agent_open)) { onOpen(a.ref) }
+            .acTap(stringResource(Str.worker_view)) { onOpen(a.ref) }
             .semantics { contentDescription = said }
             .padding(start = indent.coerceAtLeast(0).dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

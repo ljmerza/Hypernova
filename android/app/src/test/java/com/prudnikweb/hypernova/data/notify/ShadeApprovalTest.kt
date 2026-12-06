@@ -69,7 +69,7 @@ class ShadeApprovalTest {
     }
 
     @Test fun titleWithNeither() {
-        assertEquals("notif_tool_plain", post(anAsk(toolName = ""), null).title.read())
+        assertEquals("shade_action_bare", post(anAsk(toolName = ""), null).title.read())
     }
 
     @Test fun anyOtherKindTitlesAsATool() {
@@ -82,7 +82,7 @@ class ShadeApprovalTest {
         val c = post(server = "b7")
         assertEquals("ls -la", c.text.read())
         assertEquals("ls -la", c.big.read())
-        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+        assertEquals(listOf("refuse", "let"), c.acts.map { it.words.read() })
         val deny = c.acts[0].fire as Fire.Broadcast
         val allow = c.acts[1].fire as Fire.Broadcast
         assertEquals(Wire.DENY, deny.action)
@@ -97,7 +97,7 @@ class ShadeApprovalTest {
         val c = post(a)
         assertEquals("cd /tmp\nls -la", c.text.read())
         assertEquals("cd /tmp\nls -la", c.big.read())
-        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+        assertEquals(listOf("refuse", "let"), c.acts.map { it.words.read() })
     }
 
     // ---- a long command: short line, Deny then Allow all the same (Change 3) ----
@@ -111,7 +111,7 @@ class ShadeApprovalTest {
             assertTrue(short.endsWith("…"))
             assertTrue(short.length <= NeedsYouSummary.LINE_MAX)
             assertEquals(short, c.big.read())
-            assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+            assertEquals(listOf("refuse", "let"), c.acts.map { it.words.read() })
             val deny = c.acts[0].fire as Fire.Broadcast
             val allow = c.acts[1].fire as Fire.Broadcast
             assertEquals(Wire.DENY, deny.action)
@@ -152,7 +152,7 @@ class ShadeApprovalTest {
         val a = anAsk(input = mapOf("command" to "PGPASSWORD=hunter2pass psql -U admin shop"), summary = "Run PGPASSWORD=hunter2pass psql")
         assertNull(summary(a).exact)
         val c = post(a, server = "b7")
-        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+        assertEquals(listOf("refuse", "let"), c.acts.map { it.words.read() })
         val allow = c.acts[1].fire as Fire.Broadcast
         assertEquals(Wire.ALLOW, allow.action)
         assertEquals(mapOf(Wire.APPROVAL to "a1", Wire.SERVER to "b7"), allow.extras)
@@ -161,7 +161,7 @@ class ShadeApprovalTest {
         assertFalse(shown, shown.contains("hunter2pass"))
         assertTrue(c.text.read().contains("psql"))
         val again = failed(a)
-        assertEquals(listOf("deny", "allow"), again.acts.map { it.words.read() })
+        assertEquals(listOf("refuse", "let"), again.acts.map { it.words.read() })
         val shownFailed = listOf(again.title.read(), again.text.read(), again.big.read()).joinToString("\n")
         assertFalse(shownFailed, shownFailed.contains("hunter2pass"))
     }
@@ -170,7 +170,7 @@ class ShadeApprovalTest {
 
     @Test fun planButtons() {
         val c = post(anAsk(kind = "proposal", plan = "# Fix"), server = "b7")
-        assertEquals(listOf("keep_planning", "approve_plan"), c.acts.map { it.words.read() })
+        assertEquals(listOf("retain_drafting", "grant_plan"), c.acts.map { it.words.read() })
         val keep = c.acts[0].fire as Fire.Broadcast
         val approve = c.acts[1].fire as Fire.Broadcast
         assertEquals(Wire.PLAN, keep.action)
@@ -202,7 +202,7 @@ class ShadeApprovalTest {
         assertEquals("Fix the cart", p.text.read())
         assertEquals("Fix the cart", p.big.read())
         for (c in listOf(q, p)) {
-            assertTrue(c.acts.none { it.words.read() == "allow" })
+            assertTrue(c.acts.none { it.words.read() == "let" })
             assertFalse(c.big.read().contains("Needed"))
         }
     }
@@ -217,9 +217,9 @@ class ShadeApprovalTest {
         for (a in listOf(anAsk(reason = "It lists files"), longLines)) {
             val ok = post(a)
             val c = post(a, failed = true)
-            assertEquals("notif_answer_failed", c.text.read())
-            assertEquals("notif_answer_failed", c.big.read().lines().first())
-            assertEquals(listOf("notif_answer_failed", summary(a).shortLine), c.big.read().split("\n", limit = 2))
+            assertEquals("shade_verdict_broke", c.text.read())
+            assertEquals("shade_verdict_broke", c.big.read().lines().first())
+            assertEquals(listOf("shade_verdict_broke", summary(a).shortLine), c.big.read().split("\n", limit = 2))
             assertEquals(ok.acts.map { it.words.read() to it.fire }, c.acts.map { it.words.read() to it.fire })
         }
     }
@@ -232,7 +232,7 @@ class ShadeApprovalTest {
             val l = c.locked!!
             assertEquals(c.title, l.title)
             assertEquals("needs_you_head(Fixer,Bash)", l.title.read())
-            assertEquals("notif_unlock_to_see", l.text.read())
+            assertEquals("shade_unlock_to_see", l.text.read())
         }
     }
 
@@ -243,9 +243,9 @@ class ShadeApprovalTest {
             val env = FakeEnv(labels = if (label == null) emptyMap() else mapOf<String?, String>("b7" to label))
             return post(anAsk(agentId = agentId, agentLabel = agentLabel), server = "b7", env = env).sub.readOrNull()
         }
-        assertEquals("notif_from_agent(impl:fix)", sub(null, "ag", "impl:fix"))
-        assertEquals("notif_from_an_agent", sub(null, "ag", null))
-        assertEquals("notif_from_an_agent", sub(null, "ag", " "))
+        assertEquals("shade_from_worker(impl:fix)", sub(null, "ag", "impl:fix"))
+        assertEquals("shade_from_a_worker", sub(null, "ag", null))
+        assertEquals("shade_from_a_worker", sub(null, "ag", " "))
         assertNull(sub(null, null, null))
         assertEquals("notif_server_from_agent(Desk,impl:fix)", sub("Desk", "ag", "impl:fix"))
         assertEquals("notif_server_from_an_agent(Desk)", sub("Desk", "ag", null))
@@ -266,7 +266,7 @@ class ShadeApprovalTest {
         assertTrue(post(failed = true).alertOnce)
         assertEquals(Alert.Sort.Permit, c.kind)
         assertEquals(Opening(Door.Session, "s1", "b7"), c.tap)
-        assertEquals(Locked(Lane.Approvals, Tint.Ask, c.title, Say.Res(R.string.notif_unlock_to_see)), c.locked)
+        assertEquals(Locked(Lane.Approvals, Tint.Ask, c.title, Say.Res(R.string.shade_unlock_to_see)), c.locked)
     }
 
     @Test fun notPostedWhenSwitchedOffOrUnable() {
@@ -358,8 +358,8 @@ class ShadeApprovalTest {
             val a = withKind(kind)
             val words = NotifyButtons.forApproval(a).orEmpty().map { b ->
                 b.label ?: when (b.word) {
-                    NotifyButtons.Word.KeepPlanning -> "keep_planning"
-                    NotifyButtons.Word.ApprovePlan -> "approve_plan"
+                    NotifyButtons.Word.KeepPlanning -> "retain_drafting"
+                    NotifyButtons.Word.ApprovePlan -> "grant_plan"
                     NotifyButtons.Word.Open -> "notif_open"
                     else -> b.word.toString()
                 }

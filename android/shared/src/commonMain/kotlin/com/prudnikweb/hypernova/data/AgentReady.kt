@@ -81,10 +81,10 @@ data class AgentReady(val claude: NotReady?, val codex: NotReady?, val codexProb
     /** One short line for [n] on server [server] ("Codex is signed out on k1"). */
     fun words(r: Strings, n: NotReady, server: String): String = when (n) {
         NotReady.ClaudeMissing -> r.getString(Str.ns_claude_missing, server)
-        NotReady.ClaudeSignedOut -> r.getString(Str.why_signed_out, server)
-        NotReady.ClaudeNoPlan -> r.getString(Str.why_no_plan)
+        NotReady.ClaudeSignedOut -> r.getString(Str.reason_logged_out, server)
+        NotReady.ClaudeNoPlan -> r.getString(Str.reason_no_plan)
         NotReady.CodexMissing -> r.getString(Str.ns_codex_missing, server)
-        NotReady.CodexSignedOut -> r.getString(Str.notif_codex_signed_out, server)
+        NotReady.CodexSignedOut -> r.getString(Str.shade_codex_logged_out, server)
         NotReady.CodexTooOld, NotReady.CodexProblem -> codexProblem ?: r.getString(Str.ns_codex_not_ready, server)
     }
 

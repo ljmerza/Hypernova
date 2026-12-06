@@ -1,25 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="update_downloading">Downloading the update…</string>
-    <string name="update_checking">Checking the update…</string>
-    <string name="update_permission">Asking Android to let Hypernova install apps…</string>
-    <string name="update_allow">Give permission</string>
-    <string name="update_ready">Update ready</string>
-    <string name="update_confirming">Waiting for your OK in the Android prompt…</string>
-    <string name="update_install">Install now</string>
-    <string name="update_percent">%1$d%%</string>
-    <string name="update_failed">Update failed</string>
-    <string name="update_fail_network">The download was cut off. Make sure the server can be reached, then try again.</string>
-    <string name="update_fail_missing">There’s no Android app file on the server at the moment.</string>
-    <string name="update_fail_damaged">What arrived isn’t a valid Android app. Try again.</string>
-    <string name="update_fail_other_app">Hypernova didn’t install it, because the server’s file is another app.</string>
-    <string name="update_fail_not_newer">The server’s app isn’t newer than the one on this phone.</string>
-    <string name="update_fail_storage">This phone doesn’t have enough space for the update.</string>
-    <string name="update_fail_other_key">Android won’t accept it, since the update’s signing key doesn’t match the installed Hypernova. To fix this, remove the app and reinstall it from your server.</string>
-    <string name="update_fail_blocked">Android doesn’t allow installing it on this phone.</string>
-    <string name="update_fail_install">Android’s installer couldn’t install it.</string>
-    <string name="update_done_title">Hypernova is up to date</string>
-    <string name="update_done_body">Version %1$s, build %2$d, is installed. Tap to open.</string>
+    <string name="upgrade_fetching">Downloading the update…</string>
+    <string name="upgrade_verifying">Checking the update…</string>
+    <string name="upgrade_permission">Asking Android to let Hypernova install apps…</string>
+    <string name="upgrade_let">Give permission</string>
+    <string name="upgrade_primed">Update ready</string>
+    <string name="upgrade_confirming">Waiting for your OK in the Android prompt…</string>
+    <string name="upgrade_setup">Install now</string>
+    <string name="upgrade_percent">%1$d%%</string>
+    <string name="upgrade_broke">Update failed</string>
+    <string name="upgrade_snag_signal">The download was cut off. Make sure the server can be reached, then try again.</string>
+    <string name="upgrade_snag_absent">There’s no Android app file on the server at the moment.</string>
+    <string name="upgrade_snag_corrupt">What arrived isn’t a valid Android app. Try again.</string>
+    <string name="upgrade_snag_misc_app">Hypernova didn’t install it, because the server’s file is another app.</string>
+    <string name="upgrade_snag_not_later">The server’s app isn’t newer than the one on this phone.</string>
+    <string name="upgrade_snag_space">This phone doesn’t have enough space for the update.</string>
+    <string name="upgrade_snag_misc_secret">Android won’t accept it, since the update’s signing key doesn’t match the installed Hypernova. To fix this, remove the app and reinstall it from your server.</string>
+    <string name="upgrade_snag_stalled">Android doesn’t allow installing it on this phone.</string>
+    <string name="upgrade_snag_setup">Android’s installer couldn’t install it.</string>
+    <string name="upgrade_complete_heading">Hypernova is up to date</string>
+    <string name="upgrade_complete_detail">Version %1$s, build %2$d, is installed. Tap to open.</string>
     <!-- Settings → About's row while an update is offered (ui/update/UpdateUi.kt AboutUpdateRow). -->
     <string name="about_update_available">Update available · %1$s</string>
     <string name="about_update_build">build %1$d</string>

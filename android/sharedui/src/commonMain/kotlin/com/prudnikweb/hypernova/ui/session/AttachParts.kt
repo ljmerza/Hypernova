@@ -116,7 +116,7 @@ fun StagedStrip(files: List<DraftDocument>, onRemove: (DraftDocument) -> Unit, m
 private fun DraftTile(f: DraftDocument, onRemove: (DraftDocument) -> Unit, onRetry: ((DraftDocument) -> Unit)?, modifier: Modifier) {
     val failed = f.broke != null
     val uploading = f.inTransit
-    val retryLabel = stringResource(Str.attach_retry, f.name)
+    val retryLabel = stringResource(Str.enclose_redo, f.name)
     val target = when {
         failed && onRetry != null -> modifier.tapTarget(retryLabel) { onRetry(f) }
         f.picture -> modifier.semantics { contentDescription = f.name }
@@ -125,7 +125,7 @@ private fun DraftTile(f: DraftDocument, onRemove: (DraftDocument) -> Unit, onRet
     TileFrame(
         modifier = target,
         failed = failed,
-        removeLabel = stringResource(Str.attach_remove, f.name),
+        removeLabel = stringResource(Str.enclose_drop, f.name),
         onRemove = { onRemove(f) },
     ) {
         val faded = if (uploading || failed) Modifier.alpha(DIMMED) else Modifier
@@ -161,13 +161,13 @@ fun DeliveredDocuments(files: List<Enclosure>, hub: Station, onOpen: ((String) -
 
 @Composable
 private fun SentTile(a: Enclosure, hub: Station, onOpen: ((String) -> Unit)?, onRemove: ((Enclosure) -> Unit)?) {
-    val openLabel = stringResource(Str.attach_open, a.name)
+    val openLabel = stringResource(Str.enclose_view, a.name)
     val target = when {
         onOpen != null -> Modifier.tapTarget(openLabel) { onOpen(a.location) }
         a.picture -> Modifier.semantics { contentDescription = a.name }
         else -> Modifier
     }
-    val removeLabel = stringResource(Str.attach_remove, a.name)
+    val removeLabel = stringResource(Str.enclose_drop, a.name)
     val remove = onRemove?.let { { it(a) } }
     if (a.picture) {
         TileFrame(target, failed = false, removeLabel = removeLabel, onRemove = remove) {
@@ -329,7 +329,7 @@ private fun spinnerTurn(reduced: Boolean): State<Float> {
 /** Compose box toggle for the attachment menu: paper clip when collapsed, cross on a highlighted square when expanded. */
 @Composable
 fun EncloseButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val label = stringResource(if (open) Str.attach_close else Str.attach)
+    val label = stringResource(if (open) Str.enclose_dismiss else Str.enclose)
     Box(
         modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)

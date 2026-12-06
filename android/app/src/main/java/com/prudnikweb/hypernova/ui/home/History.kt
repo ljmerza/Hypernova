@@ -130,8 +130,8 @@ private fun PastList(sources: List<PastSource>, tagged: Boolean, top: Dp, bottom
 
     val zone = remember { ZoneId.systemDefault() }
     val today = PastSearch.dateOf(now, zone)
-    val todayWords = stringResource(R.string.history_today)
-    val yesterdayWords = stringResource(R.string.history_yesterday)
+    val todayWords = stringResource(R.string.past_today)
+    val yesterdayWords = stringResource(R.string.past_yesterday)
     val locale = LocalConfiguration.current.locales[0]
     val entries = remember(rows, linked, today, todayWords, yesterdayWords, locale) {
         val out = ArrayList<PastLine>(rows.size + 8)
@@ -147,8 +147,8 @@ private fun PastList(sources: List<PastSource>, tagged: Boolean, top: Dp, bottom
         out
     }
 
-    val title = stringResource(R.string.history)
-    val said = title + ", " + stringResource(R.string.history_trail, ended)
+    val title = stringResource(R.string.past)
+    val said = title + ", " + stringResource(R.string.past_trail, ended)
     val offlineWords = if (offline.isEmpty()) null
     else pluralStringResource(R.plurals.history_all_offline, offline.size, offline.joinToString(", "))
     val note = when {
@@ -160,7 +160,7 @@ private fun PastList(sources: List<PastSource>, tagged: Boolean, top: Dp, bottom
         val (id, arg) = pastEmpty(words, project)
         stringResource(id, arg) to (if (words.isBlank()) Mark.Watch else Mark.Magnifier)
     } else null
-    val placeholder = stringResource(R.string.history_search)
+    val placeholder = stringResource(R.string.past_find)
     val sides = Modifier.screenSides().fillMaxWidth()
 
     LazyColumn(
@@ -171,7 +171,7 @@ private fun PastList(sources: List<PastSource>, tagged: Boolean, top: Dp, bottom
         item(key = "head") { Heading(title, sides, count = ended, said = said) }
         if (offlineWords != null) item(key = "offline") { PastQuiet(offlineWords, sides, polite = false) }
         if (ended == 0) {
-            item(key = "empty") { EmptyState(stringResource(R.string.history_empty), sides, glyph = Mark.Watch) }
+            item(key = "empty") { EmptyState(stringResource(R.string.past_blank), sides, glyph = Mark.Watch) }
             return@LazyColumn
         }
         item(key = "search") { SearchInput(words, { words = it }, placeholder = placeholder, modifier = sides) }
@@ -216,8 +216,8 @@ private fun PastQuiet(words: String, modifier: Modifier, polite: Boolean) {
 
 /** What an empty list says: nothing in the chosen project when the words are blank, else nothing matching them. */
 private fun pastEmpty(words: String, project: String?): Pair<Int, String> =
-    if (words.isBlank()) R.string.history_none_in to (project ?: "")
-    else R.string.history_no_match to words.trim()
+    if (words.isBlank()) R.string.past_none_in to (project ?: "")
+    else R.string.past_no_match to words.trim()
 
 /** The snippet with each mark (a range, end included) in the accent; marks are clamped to the snippet, empty ones dropped. */
 private fun pastMarked(hit: TextHit): AnnotatedString = buildAnnotatedString {

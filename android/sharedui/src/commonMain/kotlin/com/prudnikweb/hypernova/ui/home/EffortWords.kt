@@ -17,11 +17,11 @@ internal fun effortName(effort: String): String =
 
 /** The word for each effort the app has a name for; null for any other. */
 private fun effortKey(effort: String): Str? = when (effort) {
-    "none" -> Str.cx_effort_none
-    "minimal" -> Str.cx_effort_minimal
-    "low" -> Str.cx_effort_low
-    "medium" -> Str.cx_effort_medium
-    "high" -> Str.cx_effort_high
-    "xhigh" -> Str.cx_effort_xhigh
+    "none" -> Str.engine_reasoning_none
+    "minimal" -> Str.engine_reasoning_minimal
+    "low" -> Str.engine_reasoning_low
+    "medium" -> Str.engine_reasoning_medium
+    "high" -> Str.engine_reasoning_high
+    "xhigh" -> Str.engine_reasoning_xhigh
     else -> null
 }

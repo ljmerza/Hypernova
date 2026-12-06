@@ -26,9 +26,9 @@ class CallsProvidersTest {
     @Test
     fun checkProviderWithoutAProviderFails() = callsTest { rig ->
         rig.answer("{}")
-        assertEquals("err_generic", callsFailure(rig.calls.checkProvider("p1")).message)
+        assertEquals("fault_general", callsFailure(rig.calls.checkProvider("p1")).message)
         rig.answer("""{"backend":{"handle":"no id"}}""")
-        assertEquals("err_generic", callsFailure(rig.calls.checkProvider("p1")).message)
+        assertEquals("fault_general", callsFailure(rig.calls.checkProvider("p1")).message)
     }
 
     @Test
@@ -58,7 +58,7 @@ class CallsProvidersTest {
     fun saveProviderWithoutAProviderFails() = callsTest { rig ->
         rig.answer("""{"trial":{"condition":"fine"}}""")
         val e = callsFailure(rig.calls.saveProvider(null, BackendForm("New", "self_hosted", null, null, BackendLlms())))
-        assertEquals("err_provider_save", e.message)
+        assertEquals("fault_backend_store", e.message)
     }
 
     @Test
@@ -71,7 +71,7 @@ class CallsProvidersTest {
         rig.refuse(400, "handle_wrong", "")
         val e2 = callsFailure(rig.calls.checkNewProvider("self_hosted", null, null, null)) as BackendRejected
         assertEquals("handle_wrong", e2.causeWord)
-        assertEquals("err_provider_check", e2.message)
+        assertEquals("fault_backend_verify", e2.message)
         assertEquals(0, rig.unpaired)
     }
 
@@ -85,7 +85,7 @@ class CallsProvidersTest {
         val e = callsFailure(rig.calls.checkNewProvider("self_hosted", "https://x.test", "k", "p1"))
         assertFalse(e is BackendRejected)
         assertTrue(e is StationException)
-        assertTrue(e.message, e.message in setOf("problem_not_running", "problem_unreachable"))
+        assertTrue(e.message, e.message in setOf("issue_not_live", "issue_silent"))
     }
 
     @Test
@@ -99,7 +99,7 @@ class CallsProvidersTest {
     @Test
     fun checkNewProviderWithoutACheckFails() = callsTest { rig ->
         rig.answer("{}")
-        assertEquals("err_provider_check", callsFailure(rig.calls.checkNewProvider("self_hosted", null, null, null)).message)
+        assertEquals("fault_backend_verify", callsFailure(rig.calls.checkNewProvider("self_hosted", null, null, null)).message)
     }
 
     @Test
@@ -183,7 +183,7 @@ class CallsProvidersTest {
     fun aFailedModelsFetchIsNotKept() = callsTest { rig ->
         rig.calls.clock = { 5L }
         rig.refuse(500, "x", null)
-        assertEquals("err_models", callsFailure(rig.calls.models()).message)
+        assertEquals("fault_llms", callsFailure(rig.calls.models()).message)
         rig.answer(modelsAnswer)
         assertTrue(rig.calls.models().isSuccess)
     }

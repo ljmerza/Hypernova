@@ -47,12 +47,12 @@ class ChatWaitingMessageTest {
     }
 
     @Test fun startFromWaitingRefusals() {
-        assertEquals("err_start", rig.call { chat.startFromWaiting("missing") }.exceptionOrNull()?.message)
+        assertEquals("fault_begin", rig.call { chat.startFromWaiting("missing") }.exceptionOrNull()?.message)
         rig.offline.put("gone", "x", emptyList(), id = "nofolder")
-        assertEquals("waiting_no_folder", rig.call { chat.startFromWaiting("nofolder") }.exceptionOrNull()?.message)
+        assertEquals("pending_no_folder", rig.call { chat.startFromWaiting("nofolder") }.exceptionOrNull()?.message)
         rig.offline.put("gone", "y", emptyList(), cwd = "/p", id = "editing")
         rig.offline.startEditing("editing")
-        assertEquals("err_start", rig.call { chat.startFromWaiting("editing") }.exceptionOrNull()?.message)
+        assertEquals("fault_begin", rig.call { chat.startFromWaiting("editing") }.exceptionOrNull()?.message)
         assertTrue(rig.starts.isEmpty())
     }
 

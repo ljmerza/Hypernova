@@ -119,7 +119,7 @@ class McpScreensTest {
         hub.fails("GET /api/engines/tool-servers", AgentSettingsTooOld("This server needs updating."))
         list()
         seen("This server needs updating.")
-        rule.onNodeWithText(str(R.string.try_again)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.redo_attempt)).assertDoesNotExist()
     }
 
     @Test fun aChosenFolderAsksForThatFoldersStatus() {
@@ -408,7 +408,7 @@ class McpScreensTest {
         rule.waitForIdle()
         seen("version 0.39.0")
         seen("0.163.0 or newer")
-        seen(str(R.string.try_again))
+        seen(str(R.string.redo_attempt))
     }
 
     @Test fun codexHasNoFolderToPick() {

@@ -131,7 +131,7 @@ class SettingsTabTest {
 
     /** Back, the page's own button. */
     private fun back() {
-        rule.onNode(hasContentDescription(str(R.string.back))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.go_previous))).performClick()
         rule.waitForIdle()
     }
 
@@ -152,7 +152,7 @@ class SettingsTabTest {
         pair(server("z2", 47391) { files(false) })
         linked()
         show()
-        val words = str(R.string.about_app_build, "1.2.3", 4242)
+        val words = str(R.string.info_app_compile, "1.2.3", 4242)
         rule.onNodeWithText(words).performScrollTo().performTouchInput { longClick() }
         rule.waitForIdle()
         val clip = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -166,25 +166,25 @@ class SettingsTabTest {
         linked()
         val vm = show()
         val order = listOf(
-            str(R.string.mac), "z2", str(R.string.st_all_phone), str(R.string.notifications), str(R.string.st_top_bar), str(R.string.st_card_swipes),
-            str(R.string.st_typing_voice), str(R.string.st_logs), str(R.string.st_display), str(R.string.about),
+            str(R.string.computer), "z2", str(R.string.st_all_phone), str(R.string.shade_prefs), str(R.string.st_top_bar), str(R.string.st_card_swipes),
+            str(R.string.st_typing_voice), str(R.string.st_logs), str(R.string.st_display), str(R.string.info),
         )
         val tops = order.map { rule.topOf(it) }
         assertEquals("Settings' parts top down", tops.sorted(), tops)
         // A server's settings aren't on the tab; About's the phone's.
-        rule.onNodeWithText(str(R.string.forget_mac)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.providers)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.about_app_build, "1.2.3", 4242)).assertExists()
+        rule.onNodeWithText(str(R.string.unlist_computer)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.backends)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.info_app_compile, "1.2.3", 4242)).assertExists()
         // Nothing of All servers.
         rule.onNodeWithText(str(R.string.st_servers)).assertDoesNotExist()
         rule.snap("settings_tab_one_server")
         // Its page: its card, its versions, its providers, its files.
         clickText("z2")
         assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
-        rule.onNodeWithText(str(R.string.providers_desc, Kernel.running!!.backends.size)).assertExists()
+        rule.onNodeWithText(str(R.string.backends_blurb, Kernel.running!!.backends.size)).assertExists()
         rule.onNodeWithText("1.0.0").assertExists()
-        rule.onNodeWithText(str(R.string.forget_mac)).assertExists()
-        rule.onNodeWithText(str(R.string.st_browse_title)).assertExists()
+        rule.onNodeWithText(str(R.string.unlist_computer)).assertExists()
+        rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertExists()
         rule.onNodeWithText(str(R.string.st_all_waiting)).assertDoesNotExist()
         rule.snap("settings_server_page")
     }
@@ -200,17 +200,17 @@ class SettingsTabTest {
         val id = Kernel.activeId!!
         // What new sessions start in is each agent's own setting on each server: it's not the phone's.
         rule.onNode(hasText("NEW SESSIONS")).assertDoesNotExist()
-        for ((text, section) in listOf(R.string.st_display to "Display", R.string.about to "About", R.string.st_term_engine to "Terminal engine")) {
+        for ((text, section) in listOf(R.string.st_display to "Display", R.string.info to "About", R.string.st_term_engine to "Terminal engine")) {
             rule.onNode(hasText(str(text))).assertExists("the tab: $section")
         }
         val pages = listOf(
-            "z2" to (Screen.ServerSettings(id) to listOf(R.string.mac_address, R.string.forget_mac, R.string.providers, R.string.st_browse_title, R.string.testing_checklist, R.string.about_daemon)),
-            str(R.string.notifications) to (Screen.NotificationSettings to listOf(R.string.bg_title, R.string.nc_which)),
+            "z2" to (Screen.ServerSettings(id) to listOf(R.string.computer_address, R.string.unlist_computer, R.string.backends, R.string.prefs_explore_heading, R.string.testing_qa, R.string.info_server_app)),
+            str(R.string.shade_prefs) to (Screen.NotificationSettings to listOf(R.string.bg_heading, R.string.nc_which)),
             str(R.string.st_top_bar) to (Screen.TopBarSettings to listOf(R.string.st_top_bar_context, R.string.st_top_bar_desc, R.string.st_top_bar_model_week)),
             str(R.string.st_card_swipes) to (Screen.CardSwipeSettings to listOf(R.string.st_swipe_left, R.string.st_swipe_right)),
             str(R.string.st_typing_voice) to (Screen.TypingVoiceSettings to listOf(R.string.st_enter_key, R.string.voice_engine)),
             str(R.string.tips_title) to (Screen.Tips to listOf(R.string.tips_intro)),
-            str(R.string.st_logs) to (Screen.LogSettings to listOf(R.string.connlog_title, R.string.debuglog_switch)),
+            str(R.string.st_logs) to (Screen.LogSettings to listOf(R.string.diallog_heading, R.string.debuglog_switch)),
         )
         for ((row, target) in pages) {
             val (route, inside) = target
@@ -244,23 +244,23 @@ class SettingsTabTest {
         linked()
         val vm = show()
         clickText("z2")
-        clickText(str(R.string.providers))
+        clickText(str(R.string.backends))
         assertEquals(Screen.Backends, vm.navigator.current)
         vm.navigator.home()
         rule.waitForIdle()
         clickText(str(R.string.st_logs))
-        clickText(str(R.string.connlog_title))
+        clickText(str(R.string.diallog_heading))
         assertEquals(Screen.DialLog, vm.navigator.current)
         vm.navigator.home()
         rule.waitForIdle()
         // The checklist: its page on this server, opened in the app.
         clickText("z2")
-        clickText(str(R.string.testing_checklist))
+        clickText(str(R.string.testing_qa))
         rule.waitUntil(5_000) { spy.opened.isNotEmpty() }
         assertEquals(listOf("web:${z2.base}/qa?k=key-z2"), spy.opened)
         // A server that can't give it says why.
         z2.on("GET", "/v1/qa") { FakeDaemon.refusal(500, "oops", "The checklist isn't there.") }
-        clickText(str(R.string.testing_checklist))
+        clickText(str(R.string.testing_qa))
         rule.waitUntil(5_000) { spy.toasts.isNotEmpty() }
         assertEquals(listOf("The checklist isn't there."), spy.toasts)
     }
@@ -272,7 +272,7 @@ class SettingsTabTest {
         linked()
         show()
         clickText("z2")
-        val browse = str(R.string.st_browse_title)
+        val browse = str(R.string.prefs_explore_heading)
         rule.onNode(isSwitch(browse)).performScrollTo().performClick()
         rule.waitUntil(5_000) { z2.count("POST", "/api/computer/browsing") == 1 }
         assertFalse(z2.calls("POST", "/api/computer/browsing").single().json.getBoolean("openBeyondWorkspaces"))
@@ -281,8 +281,8 @@ class SettingsTabTest {
         rule.onNode(isSwitch(browse)).performScrollTo().performClick()
         rule.waitForIdle()
         val ask = spy.confirms.single()
-        assertEquals(str(R.string.st_browse_check_title), ask.heading)
-        assertEquals(str(R.string.st_browse_check_sub), ask.mainText)
+        assertEquals(str(R.string.prefs_explore_verify_heading), ask.heading)
+        assertEquals(str(R.string.prefs_explore_verify_under), ask.mainText)
         assertTrue(ask.risky)
         assertEquals(1, z2.count("POST", "/api/computer/browsing"))
         z2.ok("POST", "/api/computer/browsing", JSONObject().put("browsing", JSONObject().put("openBeyondWorkspaces", true)))
@@ -299,13 +299,13 @@ class SettingsTabTest {
         clickText(str(R.string.st_text_large))
         assertEquals(TextSize.LARGE, TextSize.state(context).value)
         // Stay connected in the background: off, and back on.
-        clickText(str(R.string.notifications))
+        clickText(str(R.string.shade_prefs))
         assertTrue(vm.behind)
-        rule.onNode(isSwitch(str(R.string.bg_title))).performScrollTo().performClick()
+        rule.onNode(isSwitch(str(R.string.bg_heading))).performScrollTo().performClick()
         rule.waitForIdle()
         assertFalse(vm.behind)
         assertFalse(Kernel.behind)
-        rule.onNode(isSwitch(str(R.string.bg_title))).performScrollTo().performClick()
+        rule.onNode(isSwitch(str(R.string.bg_heading))).performScrollTo().performClick()
         rule.waitForIdle()
         assertTrue(Kernel.behind)
     }
@@ -317,9 +317,9 @@ class SettingsTabTest {
         linked()
         val vm = show()
         clickText("z2")
-        clickText(str(R.string.forget_mac))
+        clickText(str(R.string.unlist_computer))
         val ask = spy.confirms.single()
-        assertEquals(str(R.string.forget_q, "z2"), ask.heading)
+        assertEquals(str(R.string.unlist_q, "z2"), ask.heading)
         assertTrue(ask.risky)
         assertEquals(0, z2.count("DELETE", "/api/phones/self"))
         ask.onYes()
@@ -328,17 +328,17 @@ class SettingsTabTest {
         // Its page is gone with it: back on the tab.
         until("back on the tab") { vm.navigator.current == Screen.Front }
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.not_paired)).performScrollTo().assertExists()
+        rule.onNodeWithText(str(R.string.not_enrolled)).performScrollTo().assertExists()
         assertTrue(spy.toasts.isEmpty())
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun notPairedIsTheCardAndThePhonesParts() {
         show()
-        rule.onNodeWithText(str(R.string.not_paired)).assertExists()
-        rule.onNodeWithText(str(R.string.providers)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.testing_checklist)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.notifications)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.not_enrolled)).assertExists()
+        rule.onNodeWithText(str(R.string.backends)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.testing_qa)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.shade_prefs)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.st_top_bar)).assertExists()
         rule.onNodeWithText(str(R.string.st_display)).assertExists()
         rule.snap("settings_tab_not_paired")
@@ -363,27 +363,27 @@ class SettingsTabTest {
         twoServers()
         val vm = show()
         // The servers, one row each in the order they were paired, then This phone.
-        val order = listOf(str(R.string.st_servers), "z2", "shed", str(R.string.st_all_phone), str(R.string.st_display), str(R.string.about))
+        val order = listOf(str(R.string.st_servers), "z2", "shed", str(R.string.st_all_phone), str(R.string.st_display), str(R.string.info))
         val tops = order.map { rule.topOf(it) }
         assertEquals(tops.sorted(), tops)
         assertEquals(2, rule.onAllNodesWithText(str(R.string.st_server_row_desc)).fetchSemanticsNodes().size)
         // Nothing of a server's own on the tab, and one way to the connection log, for all.
-        rule.onNodeWithText(str(R.string.providers)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.forget_mac)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.st_browse_title)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.connlog_desc)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.backends)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.unlist_computer)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.diallog_blurb)).assertDoesNotExist()
         rule.snap("settings_tab_all_servers")
         // Each server's row opens its own page, with its versions, and shed alone has Files.
         val ids = Kernel.everyHub.map { it.first.id }
         clickText("z2")
         assertEquals(Screen.ServerSettings(ids[0]), vm.navigator.current)
         rule.onNodeWithText("1.0.0").assertExists()
-        rule.onNodeWithText(str(R.string.st_browse_title)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertDoesNotExist()
         back()
         clickText("shed")
         assertEquals(Screen.ServerSettings(ids[1]), vm.navigator.current)
         rule.onNodeWithText("1.0.0").assertExists()
-        rule.onNodeWithText(str(R.string.st_browse_title)).assertExists()
+        rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertExists()
         back()
         assertEquals(Screen.Front, vm.navigator.current)
     }
@@ -394,17 +394,17 @@ class SettingsTabTest {
         val vm = show()
         clickText("shed")
         // shed's Browse outside projects: on asks first, so nothing reaches either until it's pressed.
-        rule.onNode(isSwitch(str(R.string.st_browse_title))).performScrollTo().performClick()
+        rule.onNode(isSwitch(str(R.string.prefs_explore_heading))).performScrollTo().performClick()
         rule.waitForIdle()
-        assertEquals(str(R.string.st_browse_check_title), spy.confirms.single().heading)
+        assertEquals(str(R.string.prefs_explore_verify_heading), spy.confirms.single().heading)
         assertEquals(0, z2.count("POST", "/api/computer/browsing") + shed.count("POST", "/api/computer/browsing"))
         // shed's checklist: shed's page.
-        clickText(str(R.string.testing_checklist))
+        clickText(str(R.string.testing_qa))
         rule.waitUntil(5_000) { spy.opened.isNotEmpty() }
         assertEquals(listOf("web:${shed.base}/qa?k=key-shed"), spy.opened)
         assertEquals(0, z2.count("GET", "/v1/qa"))
         // shed's providers: its screens are shed's (a visit, as a session's from Home).
-        clickText(str(R.string.providers))
+        clickText(str(R.string.backends))
         assertEquals(Screen.Backends, vm.navigator.current)
         assertEquals(shedId, Kernel.activeId)
         assertTrue(Kernel.all)
@@ -420,9 +420,9 @@ class SettingsTabTest {
         // Forget on shed's page names shed and forgets it alone.
         shed.ok("DELETE", "/api/phones/self", JSONObject().put("success", true))
         clickText("shed")
-        clickText(str(R.string.forget_mac))
+        clickText(str(R.string.unlist_computer))
         val ask = spy.confirms.last()
-        assertEquals(str(R.string.forget_q, "shed"), ask.heading)
+        assertEquals(str(R.string.unlist_q, "shed"), ask.heading)
         ask.onYes()
         until("shed forgotten") { Kernel.servers.size == 1 }
         until("shed told") { shed.count("DELETE", "/api/phones/self") == 1 }
@@ -440,20 +440,20 @@ class SettingsTabTest {
         rule.waitForIdle()
         // Its card says the rest comes back; its providers, files and checklist are left out.
         rule.onNodeWithText(str(R.string.st_all_waiting)).performScrollTo().assertExists()
-        rule.onNodeWithText(str(R.string.providers)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.st_browse_title)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.forget_mac)).assertExists()
+        rule.onNodeWithText(str(R.string.backends)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.unlist_computer)).assertExists()
         // Retry now tries shed again at once.
         val before = shed.count("GET", "/api/overview") + shed.count("GET", "/v1/health")
         shed.down = false
-        if (rule.onAllNodesWithText(str(R.string.retry_now)).fetchSemanticsNodes().isNotEmpty()) {
-            clickText(str(R.string.retry_now))
+        if (rule.onAllNodesWithText(str(R.string.redo_now)).fetchSemanticsNodes().isNotEmpty()) {
+            clickText(str(R.string.redo_now))
             until("shed tried again") { shed.count("GET", "/api/overview") + shed.count("GET", "/v1/health") > before }
         }
         until("shed back") { Kernel.statuses.single { it.name == "shed" }.state == ReachState.Open }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.st_all_waiting)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.providers)).assertExists()
+        rule.onNodeWithText(str(R.string.backends)).assertExists()
     }
 
     // ─── Jumps ───
@@ -467,7 +467,7 @@ class SettingsTabTest {
         SettingsLink.request(SettingsLink.DOCUMENTS, Kernel.activeId)
         rule.waitForIdle()
         assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
-        rule.onNodeWithText(str(R.string.st_browse_title)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertIsDisplayed()
         assertEquals("once", null, SettingsLink.prompted)
         // Back is the tab, with nothing asked again.
         back()
@@ -484,7 +484,7 @@ class SettingsTabTest {
         SettingsLink.request(SettingsLink.DOCUMENTS, shedId)
         rule.waitForIdle()
         assertEquals(Screen.ServerSettings(shedId), vm.navigator.current)
-        rule.onNodeWithText(str(R.string.st_browse_title)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertIsDisplayed()
         assertEquals(null, SettingsLink.prompted)
     }
 
@@ -521,7 +521,7 @@ class SettingsTabTest {
         vm.openServerSettings(shedId)
         rule.waitForIdle()
         assertEquals(Screen.ServerSettings(shedId), vm.navigator.current)
-        rule.onNodeWithText(str(R.string.mac_address)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.computer_address)).assertIsDisplayed()
         assertEquals(null, SettingsLink.prompted)
     }
 

@@ -12,7 +12,7 @@ import java.util.Locale
 private class OnceStrings : Strings {
     override fun text(key: Str): String = when (key) {
         Str.su_failed_why -> "su_failed_why(%1\$s|%2\$s)"
-        Str.su_failed, Str.update_body -> "${key.name}(%1\$s)"
+        Str.su_failed, Str.upgrade_detail -> "${key.name}(%1\$s)"
         else -> key.name
     }
     override fun quantityText(key: Plural, quantity: Int): String = key.name
@@ -205,7 +205,7 @@ class NoticeWordsUpdateTest {
     private val res = OnceStrings()
 
     @Test fun appUpdate() = assertEquals(
-        Alert(ref = "update:4321", category = Alert.Sort.Upgrade, chatId = null, heading = "update_title", content = "update_body(1.4.2)"),
+        Alert(ref = "update:4321", category = Alert.Sort.Upgrade, chatId = null, heading = "upgrade_heading", content = "upgrade_detail(1.4.2)"),
         upgradeAlert(res, AppOffer("1.4.2", 4321, "https://x/app.apk", "srv")),
     )
     @Test fun noticeKindsAreTwelve() = assertEquals(12, Alert.Sort.values().size)

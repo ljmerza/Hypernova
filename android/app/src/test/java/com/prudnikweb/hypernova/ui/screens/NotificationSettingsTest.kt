@@ -126,7 +126,7 @@ class NotificationSettingsTest {
         pair("z2")
         linked()
         defaults()
-        rule.onNode(isSwitch(str(R.string.notifications))).assertIsOn()
+        rule.onNode(isSwitch(str(R.string.shade_prefs))).assertIsOn()
         rule.onNodeWithText(str(R.string.nc_which_all)).assertExists()
         rule.onNodeWithText(str(R.string.nc_answers)).assertDoesNotExist()
         rule.snap("settings_notifications_folded")
@@ -184,19 +184,19 @@ class NotificationSettingsTest {
         pair("z2")
         linked()
         defaults()
-        flip(str(R.string.notifications))
+        flip(str(R.string.shade_prefs))
         val ask = spy.confirms.single()
         assertEquals(str(R.string.nc_ask_master), ask.heading)
         assertTrue(prefs().master)
         ask.onYes()
         rule.waitForIdle()
         assertFalse(prefs().master)
-        rule.onNode(isSwitch(str(R.string.notifications))).assertIsOff()
+        rule.onNode(isSwitch(str(R.string.shade_prefs))).assertIsOff()
         rule.onNodeWithText(str(R.string.nc_master_off_desc), substring = true).assertExists()
         rule.onNodeWithText(str(R.string.nc_which)).assertDoesNotExist()
         rule.snap("settings_notifications_master_off")
         // Back on: no asking.
-        flip(str(R.string.notifications))
+        flip(str(R.string.shade_prefs))
         assertEquals(1, spy.confirms.size)
         assertTrue(prefs().master)
     }
@@ -215,7 +215,7 @@ class NotificationSettingsTest {
             }
         }
         rule.waitForIdle()
-        flip(str(R.string.notifications))
+        flip(str(R.string.shade_prefs))
         rule.onNode(isDialog()).assertExists()
         rule.onNodeWithText(str(R.string.nc_ask_body)).assertExists()
         rule.onNodeWithText(str(R.string.nc_ask_action)).assertExists()
@@ -235,17 +235,17 @@ class NotificationSettingsTest {
         rule.setContent { Harness(spy) { SettingsHost(vm) } }
         rule.waitForIdle()
         // One master, on the Notifications page; the permission's ask is there too (Robolectric's phone hasn't granted it).
-        click(str(R.string.notifications))
+        click(str(R.string.shade_prefs))
         assertEquals(Screen.NotificationSettings, vm.navigator.current)
-        rule.onNode(isSwitch(str(R.string.notifications))).assertExists()
-        rule.onNodeWithText(str(R.string.notif_allow)).performScrollTo().assertExists()
+        rule.onNode(isSwitch(str(R.string.shade_prefs))).assertExists()
+        rule.onNodeWithText(str(R.string.shade_let)).performScrollTo().assertExists()
         vm.navigator.home()
         rule.waitForIdle()
         // A server's own page has no notifications row of any kind.
         for (server in listOf("shed", "z2")) {
             click(server)
-            rule.onNodeWithText(str(R.string.mac_address)).assertExists()
-            rule.onNodeWithText(str(R.string.notifications)).assertDoesNotExist()
+            rule.onNodeWithText(str(R.string.computer_address)).assertExists()
+            rule.onNodeWithText(str(R.string.shade_prefs)).assertDoesNotExist()
             vm.navigator.home()
             rule.waitForIdle()
         }

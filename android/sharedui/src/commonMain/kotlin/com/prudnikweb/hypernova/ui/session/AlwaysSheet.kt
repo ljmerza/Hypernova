@@ -78,7 +78,7 @@ private fun alwaysScopeBody(s: AlwaysScope): String = stringResource(
 @Composable
 internal fun AlwaysSheet(item: Post.Permit, onDismiss: () -> Unit, onSave: (Ruling.AlwaysAs) -> Unit) {
     var draft by remember(item.rowId) { mutableStateOf(AlwaysDraft.of(item.alwaysRules, item.alwaysScope)) }
-    val title = stringResource(Str.check_always_title)
+    val title = stringResource(Str.verify_forever_heading)
     PopupSheet(title, onDismiss) {
         Prose(title, style = Lettering.headline)
         Spacer(Modifier.height(6.dp))
@@ -130,7 +130,7 @@ internal fun AlwaysSheet(item: Post.Permit, onDismiss: () -> Unit, onSave: (Ruli
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(stringResource(Str.cancel), onDismiss, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.abort), onDismiss, kind = ButtonKind.Quiet)
             Button(stringResource(Str.always_save), { onSave(Ruling.AlwaysAs(draft.scope, draft.rules)) }, kind = ButtonKind.Main, enabled = draft.valid)
         }
     }

@@ -41,8 +41,8 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 internal fun EngineChoice(agent: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, enabled: (String) -> Boolean = { true }) {
     SplitChoice(
         options = listOf(
-            EngineKind.CLAUDE to stringResource(Str.cx_agent_claude),
-            EngineKind.CODEX to stringResource(Str.cx_agent_codex),
+            EngineKind.CLAUDE to stringResource(Str.engine_worker_claude),
+            EngineKind.CODEX to stringResource(Str.engine_worker_codex),
         ),
         value = if (agent == EngineKind.CODEX) EngineKind.CODEX else EngineKind.CLAUDE,
         onChange = onChange,
@@ -64,21 +64,21 @@ internal fun CodexLlmSheet(
     onDone: (model: String?, effort: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val title = stringResource(Str.model)
+    val title = stringResource(Str.llm)
     var picked by rememberSaveable { mutableStateOf(model) }
     var chosenEffort by rememberSaveable { mutableStateOf(effort) }
     ChatDrawer(title = title, onDismiss = onDismiss) {
         Prose(title, Modifier.padding(horizontal = 20.dp).padding(top = 8.dp).semantics { heading() }, style = Lettering.banner)
         Prose(
-            stringResource(Str.cx_models_line),
+            stringResource(Str.engine_llms_note),
             Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 12.dp),
             style = Lettering.fine,
             color = Hue.textDim,
         )
         when {
-            models == null -> BusyLine(stringResource(Str.cx_loading_models), Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+            models == null -> BusyLine(stringResource(Str.engine_pulling_llms), Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
             models.isEmpty() -> CodexRow(
-                name = stringResource(Str.model_label_default),
+                name = stringResource(Str.llm_caption_standard),
                 tagged = false,
                 under = note,
                 chosen = true,
@@ -107,7 +107,7 @@ internal fun CodexLlmSheet(
                         ?: current.usualEffort?.takeIf { it in current.thinkingLevels }
                         ?: current.thinkingLevels.first()
                     Spacer(Modifier.height(8.dp))
-                    PartTitle(stringResource(Str.cx_effort), modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp))
+                    PartTitle(stringResource(Str.engine_reasoning), modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp))
                     SplitChoice(
                         options = current.thinkingLevels.map { it to effortName(it) },
                         value = shown,
@@ -119,7 +119,7 @@ internal fun CodexLlmSheet(
         }
         if (withEffort && models != null) {
             Button(
-                text = stringResource(Str.cx_done),
+                text = stringResource(Str.engine_complete),
                 onClick = { onDone(picked, chosenEffort) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 12.dp),
                 kind = ButtonKind.Main,
@@ -132,7 +132,7 @@ internal fun CodexLlmSheet(
 @Composable
 private fun CodexRow(name: String, tagged: Boolean, under: String?, chosen: Boolean, onClick: () -> Unit) {
     val words = wordsNow()
-    val said = listOfNotNull(words.getString(Str.ns_row_said, name), under?.takeIf { it.isNotBlank() }).joinToString(" ")
+    val said = listOfNotNull(words.getString(Str.starter_line_spoken, name), under?.takeIf { it.isNotBlank() }).joinToString(" ")
     SelectRow(onClick = onClick, modifier = Modifier.padding(horizontal = 8.dp), chosen = chosen, radio = true, said = said, min = 64.dp) {
         Spacer(Modifier.width(12.dp))
         Column(
@@ -141,7 +141,7 @@ private fun CodexRow(name: String, tagged: Boolean, under: String?, chosen: Bool
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Prose(name, Modifier.weight(1f, fill = false), style = Lettering.main)
-                if (tagged) LabelChip(stringResource(Str.model_label_default), compact = true)
+                if (tagged) LabelChip(stringResource(Str.llm_caption_standard), compact = true)
             }
             if (!under.isNullOrBlank()) Prose(under, style = Lettering.fine, color = Hue.textDim)
         }

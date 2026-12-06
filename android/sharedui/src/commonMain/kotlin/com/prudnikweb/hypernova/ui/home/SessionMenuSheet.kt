@@ -89,9 +89,9 @@ internal fun SessionMenu(hub: Station, s: Chat, onDismiss: () -> Unit, start: Me
         }
         MenuPage.Rename -> RenameSheet(hub, s, onDismiss)
         // The session sheet's own pickers (owner, 2026-11-13), on the card's own server's hub.
-        MenuPage.Mode -> PopupSheet(stringResource(Str.mode), onDismiss) {
+        MenuPage.Mode -> PopupSheet(stringResource(Str.level), onDismiss) {
             // Its name over the picker, and the session's under it, as the menu has them.
-            Section(stringResource(Str.mode), note = s.name) {
+            Section(stringResource(Str.level), note = s.name) {
                 ModeChangePart(hub, s, canChangeMode(s), onChanged = onDismiss)
             }
         }
@@ -106,7 +106,7 @@ internal fun SessionMenu(hub: Station, s: Chat, onDismiss: () -> Unit, start: Me
                 onDismiss = onDismiss,
                 title = stringResource(Str.session_delete_cant_q, s.name),
                 line = stringResource(Str.session_delete_cant_body),
-                primary = SheetButton(stringResource(Str.fl_ok), onDismiss, CapsuleKind.Main),
+                primary = SheetButton(stringResource(Str.documents_ok), onDismiss, CapsuleKind.Main),
             )
             else -> AffirmDialog(
                 visible = true,
@@ -176,7 +176,7 @@ private fun RestartConfirm(hub: Station, s: Chat, onDismiss: () -> Unit) {
             onDismiss = onDismiss,
             title = stringResource(Str.session_restart_cant_q, s.name),
             line = stringResource(Str.session_restart_cant_body),
-            primary = SheetButton(stringResource(Str.fl_ok), onDismiss, CapsuleKind.Main),
+            primary = SheetButton(stringResource(Str.documents_ok), onDismiss, CapsuleKind.Main),
         )
         RestartKind.asksFirst(s) -> AffirmDialog(
             visible = true,
@@ -239,16 +239,16 @@ private fun ChangeRows(s: Chat, onPage: (MenuPage) -> Unit) {
     val row = Modifier.padding(bottom = 8.dp)
     ListRow(
         stringResource(Str.session_menu_mode), row, value = modeWords(s.permissionLevel), lead = icon(modeMark(s.permissionLevel)), enabled = mode,
-        chevron = mode, onClick = { onPage(MenuPage.Mode) }, onClickLabel = stringResource(Str.mode_change),
+        chevron = mode, onClick = { onPage(MenuPage.Mode) }, onClickLabel = stringResource(Str.level_alter),
     )
     ListRow(
-        stringResource(Str.model), row, value = LlmNames.short(s.llm), lead = icon(Mark.Coin), enabled = model,
-        chevron = model, onClick = { onPage(MenuPage.Model) }, onClickLabel = stringResource(Str.model_change),
+        stringResource(Str.llm), row, value = LlmNames.short(s.llm), lead = icon(Mark.Coin), enabled = model,
+        chevron = model, onClick = { onPage(MenuPage.Model) }, onClickLabel = stringResource(Str.llm_alter),
     )
     val effortShown = ClaudeEffort.shown(s)
     if (effortShown) ListRow(
         stringResource(Str.effort), row, value = claudeEffortTitle(s.effort), lead = icon(Mark.Usage), enabled = effort,
-        chevron = effort, onClick = { onPage(MenuPage.Effort) }, onClickLabel = stringResource(Str.ns_change),
+        chevron = effort, onClick = { onPage(MenuPage.Effort) }, onClickLabel = stringResource(Str.starter_alter),
     )
     // Why, once for the rows it dims: the same rule holds them all.
     if (!mode || !model || (effortShown && !effort)) {
@@ -289,8 +289,8 @@ private fun RenameSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
-            Button(stringResource(Str.cancel), onDismiss, kind = ButtonKind.Quiet)
-            Button(stringResource(Str.save), save, kind = ButtonKind.Main, enabled = canSave)
+            Button(stringResource(Str.abort), onDismiss, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.store), save, kind = ButtonKind.Main, enabled = canSave)
         }
     }
 }

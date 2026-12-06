@@ -220,7 +220,7 @@ fun rememberEnclose(key: String, hub: Station): Pair<EncloseState, EnclosePicker
     val scope = LocalLifeScope.current
     val toastNow by rememberUpdatedState(LocalFlash.current)
     val state = remember(key, hub) { EncloseState(key, hub, app, scope) { toastNow(it) } }
-    val noCamera by rememberUpdatedState(stringResource(R.string.attach_no_camera))
+    val noCamera by rememberUpdatedState(stringResource(R.string.enclose_no_lens))
     val cameraRefused by rememberUpdatedState(stringResource(R.string.attach_camera_refused))
 
     val photos = rememberLauncherForActivityResult(PickMultipleVisualMedia(EncloseDrafts.LIMIT)) { state.take(it) }
@@ -344,9 +344,9 @@ private object TrayLook {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 val share = Modifier.weight(1f).fillMaxHeight()
-                Button(stringResource(R.string.attach_photos), taps::photos, share, glyph = Mark.Picture)
-                Button(stringResource(R.string.attach_camera), taps::camera, share, glyph = Mark.Photo)
-                Button(stringResource(R.string.attach_files), taps::files, share, glyph = Mark.Document)
+                Button(stringResource(R.string.enclose_images), taps::photos, share, glyph = Mark.Picture)
+                Button(stringResource(R.string.enclose_lens), taps::camera, share, glyph = Mark.Photo)
+                Button(stringResource(R.string.enclose_documents), taps::files, share, glyph = Mark.Document)
             }
             if (taps.showsWhere) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {

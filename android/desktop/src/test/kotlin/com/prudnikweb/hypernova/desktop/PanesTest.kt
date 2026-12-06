@@ -135,8 +135,8 @@ class PanesTest {
     @Test fun nothingChosenSaysSoAndOffersNothing() = runDesktopComposeUiTest(1200, 800) {
         up()
         inPane(Ui.desk_pane_none.text()).assertIsDisplayed()
-        onNodeWithText(Ui.allow.text()).assertDoesNotExist()
-        onNodeWithText(Ui.deny.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertDoesNotExist()
+        onNodeWithText(Ui.refuse.text()).assertDoesNotExist()
         row(migrate).assertIsNotSelected()
     }
 
@@ -149,12 +149,12 @@ class PanesTest {
         inPane("Running the soak test 3/7").assertIsDisplayed()
         inPane("/home/dev/invoices").assertIsDisplayed()
         inPane("Opus 5.5").assertIsDisplayed()
-        inPane(Ui.agents_running.format(2)).assertIsDisplayed()
-        inPane(Ui.state_working.text().uppercase()).assertIsDisplayed()
+        inPane(Ui.workers_live.format(2)).assertIsDisplayed()
+        inPane(Ui.condition_active.text().uppercase()).assertIsDisplayed()
         // And says what isn't here, rather than a panel with nothing in it.
         inPane(Ui.desk_pane_phone_only.text()).assertIsDisplayed()
         inPane(Ui.desk_pane_none.text()).assertDoesNotExist()
-        onNodeWithText(Ui.allow.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertDoesNotExist()
 
         choose(toc)
         row(toc).assertIsSelected()
@@ -204,11 +204,11 @@ class PanesTest {
         d.ok("POST", "/api/permits/a1")
         up()
         // Nothing to press beside a row, whose line can be cut.
-        onNodeWithText(Ui.allow.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertDoesNotExist()
         row(migrate).assertExists()
         choose(migrate)
         inPane("$ $command").assertIsDisplayed()
-        inPane(Ui.allow.text()).performClick()
+        inPane(Ui.let.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         assertEquals("grant", d.calls("POST", "/api/permits/a1").last().json.getString("verdict"))
         assertEquals("the other one's still waiting", 0, d.count("POST", "/api/permits/a4"))
@@ -220,7 +220,7 @@ class PanesTest {
         up()
         choose(migrate)
         inPane("$ $long").assertIsDisplayed()
-        inPane(Ui.allow.text()).assertIsDisplayed()
+        inPane(Ui.let.text()).assertIsDisplayed()
         // The same words on one line of the row, however many the pane takes.
         val inRow = row(long).getBoundsInRoot()
         val whole = inPane("$ $long").getBoundsInRoot()
@@ -233,8 +233,8 @@ class PanesTest {
         up()
         choose(migrate)
         inPane(Ui.desk_not_whole.text()).assertIsDisplayed()
-        inPane(Ui.deny.text()).assertIsDisplayed()
-        onNodeWithText(Ui.allow.text()).assertDoesNotExist()
+        inPane(Ui.refuse.text()).assertIsDisplayed()
+        onNodeWithText(Ui.let.text()).assertDoesNotExist()
     }
 
     @Test fun moreThanOneAskSaysHowManyMore() = runDesktopComposeUiTest(1200, 800) {
@@ -256,7 +256,7 @@ class PanesTest {
         )
         up()
         choose("Resting")
-        inPane(Ui.state_paused.text().uppercase()).assertIsDisplayed()
+        inPane(Ui.condition_suspended.text().uppercase()).assertIsDisplayed()
         inPane("You've hit your session limit").assertIsDisplayed()
     }
 
@@ -302,7 +302,7 @@ class PanesTest {
         waitForIdle()
         row(toc).assertIsSelected()
         inPane(toc).assertIsDisplayed()
-        onNodeWithText(Ui.allow.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertDoesNotExist()
     }
 
     @Test fun whatEndedIsLeftOffTheListAsOnThePhone() = runDesktopComposeUiTest(1200, 800) {
@@ -325,12 +325,12 @@ class PanesTest {
         d.ok("POST", "/api/permits/a1")
         up()
         choose(migrate)
-        val before = inPane(Ui.allow.text()).getBoundsInRoot().top
+        val before = inPane(Ui.let.text()).getBoundsInRoot().top
         d.down = true
         d.closeSocket()
         until("the link to say so") { Kernel.running?.reach?.condition == ReachState.Reopening || Kernel.running?.reach?.condition == ReachState.Cut }
         waitForIdle()
-        if (Kernel.running?.reach?.condition == ReachState.Reopening) assertEquals(before, inPane(Ui.allow.text()).getBoundsInRoot().top)
+        if (Kernel.running?.reach?.condition == ReachState.Reopening) assertEquals(before, inPane(Ui.let.text()).getBoundsInRoot().top)
     }
 
     @Test fun theLinksWordsDontMoveThePanesInAWindowWithRoomForOneLine() = panesStayPut(1200)
@@ -346,7 +346,7 @@ class PanesTest {
         waitForIdle()
         row(stream).assertIsSelected()
         inPane("$ ls -l").assertIsDisplayed()
-        inPane(Ui.allow.text()).assertIsDisplayed()
+        inPane(Ui.let.text()).assertIsDisplayed()
     }
 
     // ─── It goes ───
@@ -354,13 +354,13 @@ class PanesTest {
     @Test fun theChosenOneVanishingSaysSoAndChoosesNothingElse() = runDesktopComposeUiTest(1200, 800) {
         up()
         choose(migrate)
-        inPane(Ui.allow.text()).assertIsDisplayed()
+        inPane(Ui.let.text()).assertIsDisplayed()
         d.push(msg("chat.gone") { put("ref", "s1") })
         until("it gone") { Kernel.running?.chat("s1") == null }
         waitForIdle()
         inPane(Ui.desk_pane_gone.text()).assertIsDisplayed()
         inPane(Ui.desk_pane_gone_body.text()).assertIsDisplayed()
-        onNodeWithText(Ui.allow.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertDoesNotExist()
         row(stream).assertIsNotSelected()
         row(toc).assertIsNotSelected()
         // And another can be chosen.
@@ -414,7 +414,7 @@ class PanesTest {
         d.closeSocket()
         until("offline", timeoutMs = 90_000) { Kernel.running?.reach?.condition == ReachState.Cut }
         waitForIdle()
-        onNodeWithText(Ui.cant_reach.format("z2")).assertIsDisplayed()
+        onNodeWithText(Ui.unable_contact.format("z2")).assertIsDisplayed()
         inPane("$ $command").assertIsDisplayed()
         row(migrate).assertIsSelected()
     }
@@ -435,9 +435,9 @@ class PanesTest {
         waitForIdle()
         // Only the session, with a way back.
         inPane(name).assertIsDisplayed()
-        inPane(Ui.back.text()).assertIsDisplayed()
+        inPane(Ui.go_previous.text()).assertIsDisplayed()
         row(name).assertDoesNotExist()
-        inPane(Ui.back.text()).performClick()
+        inPane(Ui.go_previous.text()).performClick()
         waitForIdle()
         inPane(name).assertDoesNotExist()
         assertEquals("the list as it was", before, boundsOf(names))
@@ -451,7 +451,7 @@ class PanesTest {
         until("it gone") { Kernel.running?.chat("s3") == null }
         waitForIdle()
         inPane(Ui.desk_pane_gone.text()).assertIsDisplayed()
-        inPane(Ui.back.text()).performClick()
+        inPane(Ui.go_previous.text()).performClick()
         waitForIdle()
         row(stream).assertIsDisplayed()
     }
@@ -460,7 +460,7 @@ class PanesTest {
         d.ok("POST", "/api/permits/a1")
         up()
         choose(migrate)
-        inPane(Ui.allow.text()).performClick()
+        inPane(Ui.let.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
     }
 
@@ -471,7 +471,7 @@ class PanesTest {
         choose(migrate)
         row(migrate).assertIsDisplayed()
         inPane("$ $command").assertIsDisplayed()
-        val pill = inPane(Ui.allow.text()).getBoundsInRoot()
+        val pill = inPane(Ui.let.text()).getBoundsInRoot()
         val rowBox = row(migrate).getBoundsInRoot()
         assertTrue("the pane is beside the list", pill.left > rowBox.right)
     }
@@ -489,7 +489,7 @@ class PanesTest {
         onNodeWithText(Ui.desk_pane_none.text()).assertDoesNotExist()
         choose(stream)
         row(stream).assertDoesNotExist()
-        inPane(Ui.back.text()).assertIsDisplayed()
+        inPane(Ui.go_previous.text()).assertIsDisplayed()
     }
 
     // ─── The keys ───
@@ -523,13 +523,13 @@ class PanesTest {
         up()
         key(Key.DirectionDown)
         key(Key.Tab)
-        onNodeWithText(Ui.new_session.text()).assertIsFocused()
+        onNodeWithText(Ui.fresh_chat.text()).assertIsFocused()
         key(Key.Tab)
-        onNodeWithText(Ui.sessions.text()).assertIsFocused()
+        onNodeWithText(Ui.chats.text()).assertIsFocused()
         key(Key.Tab)
-        onNodeWithText(Ui.history.text()).assertIsFocused()
+        onNodeWithText(Ui.past.text()).assertIsFocused()
         key(Key.Tab)
-        onNodeWithText(Ui.stats_title.text()).assertIsFocused()
+        onNodeWithText(Ui.tally_heading.text()).assertIsFocused()
         key(Key.Tab)
         onNodeWithText(Ui.scheduled_title.text()).assertIsFocused()
         key(Key.Tab)
@@ -537,9 +537,9 @@ class PanesTest {
         key(Key.Tab)
         onNodeWithText(Ui.desk_pair_another.text()).assertIsFocused()
         key(Key.Tab)
-        inPane(Ui.deny.text()).assertIsFocused()
+        inPane(Ui.refuse.text()).assertIsFocused()
         key(Key.Tab)
-        inPane(Ui.allow.text()).assertIsFocused()
+        inPane(Ui.let.text()).assertIsFocused()
         key(Key.Enter)
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         assertEquals("grant", d.calls("POST", "/api/permits/a1").last().json.getString("verdict"))
@@ -550,7 +550,7 @@ class PanesTest {
         up()
         choose(migrate)
         repeat(9) { key(Key.Tab) }
-        inPane(Ui.allow.text()).assertIsFocused()
+        inPane(Ui.let.text()).assertIsFocused()
         key(Key.Enter)
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         d.push(msg("permit.settled") { put("ref", "a1").put("chatRef", "s1").put("verdict", "grant").put("actor", "this") })
@@ -566,7 +566,7 @@ class PanesTest {
         choose(migrate)
         // New session, Sessions, History, Statistics, Scheduled, Settings, Pair another, Back, Deny, Allow.
         repeat(10) { key(Key.Tab) }
-        inPane(Ui.allow.text()).assertIsFocused()
+        inPane(Ui.let.text()).assertIsFocused()
         key(Key.Enter)
         until("the refusal") { shell.toast != null }
         waitForIdle()
@@ -580,7 +580,7 @@ class PanesTest {
         up()
         choose(migrate)
         repeat(8) { key(Key.Tab) }
-        inPane(Ui.deny.text()).assertIsFocused()
+        inPane(Ui.refuse.text()).assertIsFocused()
         key(Key.DirectionDown)
         row(stream).assertIsSelected()
         key(Key.Enter)
@@ -627,7 +627,7 @@ class PanesTest {
         choose(toc)
         onNodeWithText(Ui.desk_settings.text()).performClick()
         waitForIdle()
-        onNodeWithText(Ui.back.text()).performClick()
+        onNodeWithText(Ui.go_previous.text()).performClick()
         waitForIdle()
         inPane(toc).assertIsDisplayed()
         row(toc).assertIsSelected()

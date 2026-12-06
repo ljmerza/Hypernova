@@ -7,7 +7,7 @@
 -->
 <appwidget-provider
     xmlns:android="http://schemas.android.com/apk/res/android"
-    android:description="@string/widget_sessions_desc"
+    android:description="@string/tile_chats_blurb"
     android:initialLayout="@layout/widget_sessions"
     android:previewLayout="@layout/widget_preview"
     android:widgetCategory="home_screen"

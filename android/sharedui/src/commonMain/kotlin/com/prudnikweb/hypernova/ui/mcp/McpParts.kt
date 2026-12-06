@@ -166,7 +166,7 @@ internal fun McpLoginSheet(l: McpLogin, onCancel: () -> Unit, onFinish: (String,
                 trouble = null
                 onFinish(address) { err -> trouble = err; busy = false }
             }, enabled = address.isNotBlank() && !busy)
-            Button(stringResource(Str.cancel), onCancel, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.abort), onCancel, kind = ButtonKind.Quiet)
         }
     }
 }
@@ -178,7 +178,7 @@ internal fun AgentSettingsFailure(e: Throwable?, fallback: String, onRetry: () -
         Prose(e?.message?.takeIf { it.isNotBlank() } ?: fallback, style = Lettering.fine, color = Hue.caution)
         if (e !is com.prudnikweb.hypernova.data.AgentSettingsTooOld) {
             Spacer(Modifier.height(10.dp))
-            Button(stringResource(Str.try_again), onRetry)
+            Button(stringResource(Str.redo_attempt), onRetry)
         }
     }
 }

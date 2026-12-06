@@ -77,7 +77,7 @@ class ChangesScreenTest {
 
     private fun waitFor(what: String, cond: () -> Boolean) = rule.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); cond() }
 
-    private fun back() = rule.onAllNodes(hasContentDescription(str(R.string.back))).onFirst().performClick()
+    private fun back() = rule.onAllNodes(hasContentDescription(str(R.string.go_previous))).onFirst().performClick()
 
     @Test fun itOpensOnTheSessionsOwnFilesThenAFilesDifferencesAndBackOutTwoSteps() {
         open(DemoStation())
@@ -112,7 +112,7 @@ class ChangesScreenTest {
     @Test fun committingGoesToTheSessionAndClosesTheWindow() {
         val hub = DemoStation()
         open(hub)
-        rule.onAllNodesWithText(ChangesWords.askToCommit(str(R.string.claude))).onFirst().performClick()
+        rule.onAllNodesWithText(ChangesWords.askToCommit(str(R.string.anthropic_agent))).onFirst().performClick()
         rule.waitForIdle()
         assertEquals(listOf("send(${Samples.ZETA}, ${ChangesWords.commitRequest(listAnswer)})"), hub.calls)
         assertEquals(1, closed)
@@ -121,8 +121,8 @@ class ChangesScreenTest {
     @Test fun whileTheAgentWorksCommittingWaitsAndNothingIsSent() {
         val hub = DemoStation()
         open(hub, session.copy(condition = ChatState.Busy, stage = ChatStage.from(ChatState.Busy), turnStartedAt = Samples.NOW))
-        rule.onNodeWithText(ChangesWords.commitWaits(str(R.string.claude))).assertExists()
-        rule.onAllNodesWithText(ChangesWords.askToCommit(str(R.string.claude))).onFirst().performClick()
+        rule.onNodeWithText(ChangesWords.commitWaits(str(R.string.anthropic_agent))).assertExists()
+        rule.onAllNodesWithText(ChangesWords.askToCommit(str(R.string.anthropic_agent))).onFirst().performClick()
         rule.waitForIdle()
         assertTrue(hub.calls.isEmpty())
         assertEquals(0, closed)

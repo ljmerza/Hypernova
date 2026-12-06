@@ -55,12 +55,12 @@ class EncloseState(
 
     fun take(sources: List<Any>, temporary: Boolean = false) {
         val room = (EncloseDrafts.LIMIT - documents.size).coerceAtLeast(0)
-        if (sources.size > room) flash(words.getString(Str.attach_limit, EncloseDrafts.LIMIT))
+        if (sources.size > room) flash(words.getString(Str.enclose_cap, EncloseDrafts.LIMIT))
         for (source in sources.take(room)) {
             val (name, size) = picked.nameAndSize(source)
             val image = picked.isImage(source, name)
             if (!picked.fits(image, size)) {
-                flash(words.getString(Str.attach_too_big_named, name))
+                flash(words.getString(Str.enclose_too_big_titled, name))
                 continue
             }
             val doc = DraftDocument(EncloseDrafts.freshId(), name, image)
@@ -95,12 +95,12 @@ class EncloseState(
                 throw stop
             } catch (e: Throwable) {
                 val reason = when {
-                    computerAway(hub) -> words.getString(Str.attach_mac_away)
+                    computerAway(hub) -> words.getString(Str.enclose_computer_absent)
                     !e.message.isNullOrBlank() -> e.message!!
-                    else -> words.getString(Str.err_upload)
+                    else -> words.getString(Str.fault_transfer)
                 }
                 doc.broke = reason
-                flash(words.getString(Str.attach_failed_named, doc.name, reason))
+                flash(words.getString(Str.enclose_broke_titled, doc.name, reason))
             }
         }
     }
@@ -165,7 +165,7 @@ internal class FilesFirst(private val attach: EncloseState, private val warnBrok
 @Composable
 internal fun rememberFilesFirst(key: String, attach: EncloseState): FilesFirst {
     val flash by rememberUpdatedState(LocalFlash.current)
-    val pattern by rememberUpdatedState(stringResource(Str.attach_fix_first))
+    val pattern by rememberUpdatedState(stringResource(Str.enclose_repair_first))
     return remember(key, attach) { FilesFirst(attach) { broken -> flash(pattern.format(broken.name)) } }
 }
 

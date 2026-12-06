@@ -59,7 +59,7 @@ internal fun AgentVersionSection(hub: Station, agent: String) {
     val confirm = LocalAffirm.current
     val scope = rememberCoroutineScope()
     val server = hub.computer.name
-    val name = stringResource(if (agent == AgentSettingsReply.CODEX) R.string.cx_agent_codex else R.string.cx_agent_claude)
+    val name = stringResource(if (agent == AgentSettingsReply.CODEX) R.string.engine_worker_codex else R.string.engine_worker_claude)
     var view by remember(hub, agent) { mutableStateOf<AgentVersion?>(null) }
     var tooOld by remember(hub, agent) { mutableStateOf(false) }
     var trouble by remember(hub, agent) { mutableStateOf<String?>(null) }

@@ -198,18 +198,18 @@ class WordsForServerTest {
 
     private val base = WordsForServerStrings(
         mapOf(
-            Str.problem_not_running to "Is your Mac on?",
-            Str.problem_not_running_linux to "Is the Mac service on? Mac",
-            Str.problem_tls to "TLS Mac",
-            Str.problem_tls_linux to "TLS on Mac",
-            Str.unpaired_body to "Pair your Mac",
-            Str.unpaired_body_linux to "Pair a Mac running Linux",
-            Str.problem_unpaired to "Unpaired Mac",
-            Str.problem_unpaired_linux to "Unpaired: Mac",
-            Str.problem_code_expired to "Code expired, Mac",
-            Str.problem_code_expired_linux to "Code expired on the Mac",
-            Str.link_offline to "Your Mac is offline (%1\$s)",
-            Str.activity_signed_out to "Signed out",
+            Str.issue_not_live to "Is your Mac on?",
+            Str.issue_not_live_linux to "Is the Mac service on? Mac",
+            Str.issue_tls to "TLS Mac",
+            Str.issue_tls_linux to "TLS on Mac",
+            Str.unenrolled_detail to "Pair your Mac",
+            Str.unenrolled_detail_linux to "Pair a Mac running Linux",
+            Str.issue_unenrolled to "Unpaired Mac",
+            Str.issue_unenrolled_linux to "Unpaired: Mac",
+            Str.issue_passcode_lapsed to "Code expired, Mac",
+            Str.issue_passcode_lapsed_linux to "Code expired on the Mac",
+            Str.tether_disconnected to "Your Mac is offline (%1\$s)",
+            Str.doing_logged_out to "Signed out",
         ),
         Locale.GERMANY,
     )
@@ -217,11 +217,11 @@ class WordsForServerTest {
     @Test fun insteadIsExactlyTheFivePairs() {
         assertEquals(
             mapOf(
-                Str.problem_not_running to Str.problem_not_running_linux,
-                Str.problem_tls to Str.problem_tls_linux,
-                Str.unpaired_body to Str.unpaired_body_linux,
-                Str.problem_unpaired to Str.problem_unpaired_linux,
-                Str.problem_code_expired to Str.problem_code_expired_linux,
+                Str.issue_not_live to Str.issue_not_live_linux,
+                Str.issue_tls to Str.issue_tls_linux,
+                Str.unenrolled_detail to Str.unenrolled_detail_linux,
+                Str.issue_unenrolled to Str.issue_unenrolled_linux,
+                Str.issue_passcode_lapsed to Str.issue_passcode_lapsed_linux,
             ),
             HostWords.SWAPS,
         )
@@ -234,21 +234,21 @@ class WordsForServerTest {
             assertEquals(base.text(v), s.getString(k))
         }
         // The replacements themselves, asked for directly, are reworded like any other string.
-        assertEquals("TLS on server", s.text(Str.problem_tls_linux))
+        assertEquals("TLS on server", s.text(Str.issue_tls_linux))
     }
 
     @Test fun linuxRewordsOthers() {
         val s = HostWords.wordedFor(base, Computer.LINUX)
-        assertEquals("Your server is offline (%1\$s)", s.text(Str.link_offline))
-        assertEquals("Signed out", s.text(Str.activity_signed_out))
-        assertEquals("one server for %1\$s", s.quantityText(Plural.lines, 1))
-        assertEquals("3 Macs for %1\$s", s.quantityText(Plural.lines, 3)) // "Macs" isn't the word Mac.
+        assertEquals("Your server is offline (%1\$s)", s.text(Str.tether_disconnected))
+        assertEquals("Signed out", s.text(Str.doing_logged_out))
+        assertEquals("one server for %1\$s", s.quantityText(Plural.notes, 1))
+        assertEquals("3 Macs for %1\$s", s.quantityText(Plural.notes, 3)) // "Macs" isn't the word Mac.
     }
 
     @Test fun placeholderValueNotReworded() {
         val s = HostWords.wordedFor(base, Computer.LINUX)
-        assertEquals("Your server is offline (Mac mini)", s.getString(Str.link_offline, "Mac mini"))
-        assertEquals("one server for Mac", s.getQuantityString(Plural.lines, 1, "Mac"))
+        assertEquals("Your server is offline (Mac mini)", s.getString(Str.tether_disconnected, "Mac mini"))
+        assertEquals("one server for Mac", s.getQuantityString(Plural.notes, 1, "Mac"))
     }
 
     @Test fun linuxPassesThroughPlainLocaleTimePattern() {
@@ -271,15 +271,15 @@ class WordsForServerTest {
         val once = HostWords.wordedFor(base, Computer.LINUX)
         val twice = HostWords.wordedFor(once, Computer.LINUX)
         assertSame(base, twice.plain)
-        assertEquals("Your server is offline (%1\$s)", twice.text(Str.link_offline))
-        assertEquals(base.text(Str.unpaired_body_linux), twice.text(Str.unpaired_body))
+        assertEquals("Your server is offline (%1\$s)", twice.text(Str.tether_disconnected))
+        assertEquals(base.text(Str.unenrolled_detail_linux), twice.text(Str.unenrolled_detail))
     }
 
     @Test fun baseWithSeparatePlainIsReadFromPlain() {
-        val plain = WordsForServerStrings(mapOf(Str.link_offline to "A Mac"), Locale.FRANCE)
-        val shown = WordsForServerStrings(mapOf(Str.link_offline to "Something else"), Locale.US, plain)
+        val plain = WordsForServerStrings(mapOf(Str.tether_disconnected to "A Mac"), Locale.FRANCE)
+        val shown = WordsForServerStrings(mapOf(Str.tether_disconnected to "Something else"), Locale.US, plain)
         val s = HostWords.wordedFor(shown, Computer.LINUX)
-        assertEquals("A server", s.text(Str.link_offline))
+        assertEquals("A server", s.text(Str.tether_disconnected))
         assertEquals(Locale.FRANCE, s.locale)
         assertSame(plain, HostWords.wordedFor(shown, Computer.DARWIN))
     }

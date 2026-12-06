@@ -11,10 +11,10 @@ class TimeLeftWordsTest {
     /** The English formats from HostWords.kt; any other key gives a marker that would show up in a result. */
     private val res = object : Strings {
         override fun text(key: Str): String = when (key) {
-            Str.dur_s -> "%1\$d:%2\$02d"
-            Str.dur_m -> "%1\$dm"
-            Str.dur_hm -> "%1\$dh %2\$dm"
-            Str.dur_dh -> "%1\$dd %2\$dh"
+            Str.span_s -> "%1\$d:%2\$02d"
+            Str.span_m -> "%1\$dm"
+            Str.span_hm -> "%1\$dh %2\$dm"
+            Str.span_dh -> "%1\$dd %2\$dh"
             else -> "<WRONG KEY ${key.name}>"
         }
 
@@ -104,15 +104,15 @@ class TimeLeftWordsTest {
             }
         }
         durationWords(spy, (2 * 86_400L + 7 * 3_600) * 1_000)
-        assertEquals(listOf<Any?>(Str.dur_dh, 2L, 7L), seen)
+        assertEquals(listOf<Any?>(Str.span_dh, 2L, 7L), seen)
         seen.clear()
         durationWords(spy, 187_000)
-        assertEquals(listOf<Any?>(Str.dur_s, 3L, 7L), seen)
+        assertEquals(listOf<Any?>(Str.span_s, 3L, 7L), seen)
         seen.clear()
         durationWords(spy, 2_700_000)
-        assertEquals(listOf<Any?>(Str.dur_m, 45L), seen)
+        assertEquals(listOf<Any?>(Str.span_m, 45L), seen)
         seen.clear()
         durationWords(spy, 21_900_000)
-        assertEquals(listOf<Any?>(Str.dur_hm, 6L, 5L), seen)
+        assertEquals(listOf<Any?>(Str.span_hm, 6L, 5L), seen)
     }
 }

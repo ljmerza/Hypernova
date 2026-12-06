@@ -111,17 +111,17 @@ internal fun HistoryList(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Ribbon(
-                Ui.history.text(),
+                Ui.past.text(),
                 modifier = Modifier.semantics { heading() },
                 trailContent = {
-                    Prose(Ui.history_trail.format(model.endedCount), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
+                    Prose(Ui.past_trail.format(model.endedCount), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
                 },
             )
             if (model.endedCount == 0) {
-                Prose(Ui.history_empty.text(), style = Lettering.banner, color = Hue.textMuted)
+                Prose(Ui.past_blank.text(), style = Lettering.banner, color = Hue.textMuted)
                 return@Column
             }
-            SearchBox(value = view.query, onChange = { view.query = it }, placeholder = Ui.history_search.text(), onArrow = onArrow)
+            SearchBox(value = view.query, onChange = { view.query = it }, placeholder = Ui.past_find.text(), onArrow = onArrow)
             if (model.projects.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     model.projects.forEach { project ->
@@ -145,8 +145,8 @@ internal fun HistoryList(
                 Prose(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Lettering.fine, color = Hue.textDim)
             }
             if (model.lines.isEmpty() && !full.searching) {
-                val words = if (view.query.isBlank()) Ui.history_none_in.format(model.narrowed ?: "")
-                else Ui.history_no_match.format(view.query.trim())
+                val words = if (view.query.isBlank()) Ui.past_none_in.format(model.narrowed ?: "")
+                else Ui.past_no_match.format(view.query.trim())
                 Prose(words, style = Lettering.fine, color = Hue.textDim)
             }
         }
@@ -257,7 +257,7 @@ internal fun SearchBox(
 /** The search box's small square clear button: a thin ×. */
 @Composable
 private fun ClearMark(onClear: () -> Unit) {
-    val words = Ui.close.text()
+    val words = Ui.dismiss.text()
     Box(
         Modifier
             .size(24.dp)
@@ -291,7 +291,7 @@ private fun EndedSessionCard(
                 trailContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (chat.codex && EngineLead.twoEngines(hub.claude, hub.codex)) {
-                            Prose(Ui.cx_agent_codex.text().uppercase(), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
+                            Prose(Ui.engine_worker_codex.text().uppercase(), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
                             Spacer(Modifier.width(8.dp))
                         }
                         Prose(agoWords((now - chat.touchedTime).coerceAtLeast(0L)), style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)

@@ -13,10 +13,10 @@ private fun pluralQuantity(n: Long): Int =
     if (n <= Int.MAX_VALUE) n.toInt() else (n % 1_000_000_000L + 1_000_000_000L).toInt()
 
 private fun saidHours(res: Strings, h: Long): String =
-    res.getQuantityString(Plural.stats_said_hours, pluralQuantity(h), h)
+    res.getQuantityString(Plural.tally_spoken_hours, pluralQuantity(h), h)
 
 private fun saidMinutes(res: Strings, m: Long): String =
-    res.getQuantityString(Plural.stats_said_minutes, pluralQuantity(m), m)
+    res.getQuantityString(Plural.tally_spoken_minutes, pluralQuantity(m), m)
 
 /** [ms] as a screen reader should say it: minutes, hours, or hours and minutes. */
 fun spokenHours(res: Strings, ms: Long): String {
@@ -25,13 +25,13 @@ fun spokenHours(res: Strings, ms: Long): String {
     val h = minutes / 60
     val m = minutes % 60
     return if (m == 0L || h >= 100) saidHours(res, h)
-    else res.getString(Str.stats_said_hm, saidHours(res, h), saidMinutes(res, m))
+    else res.getString(Str.tally_spoken_hm, saidHours(res, h), saidMinutes(res, m))
 }
 
 private val COMPACT_UNITS = listOf(
-    1_000.0 to Str.stats_k,
-    1_000_000.0 to Str.stats_mn,
-    1_000_000_000.0 to Str.stats_bn,
+    1_000.0 to Str.tally_k,
+    1_000_000.0 to Str.tally_mn,
+    1_000_000_000.0 to Str.tally_bn,
 )
 
 /**

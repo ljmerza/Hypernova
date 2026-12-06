@@ -57,8 +57,8 @@ object Chosen {
     suspend fun load(context: Context, uri: Uri): Transfer = withContext(Dispatchers.IO) {
         UploadRules.prepare(
             PickedUri(context, uri),
-            tooBig = { context.getString(R.string.attach_too_big) },
-            unreadable = { context.getString(R.string.attach_unreadable) },
+            tooBig = { context.getString(R.string.enclose_too_big) },
+            unreadable = { context.getString(R.string.enclose_unreadable) },
         )
     }
 

@@ -28,7 +28,7 @@ class StateTellingTest {
         assertTrue(h.events.notices.isEmpty())
         assertFalse(h.warned())
         h.battery(20)
-        assertEquals(listOf(Alert("battery", Alert.Sort.Power, null, "server", h.word(Str.notice_mac_battery, 20))), h.events.notices)
+        assertEquals(listOf(Alert("battery", Alert.Sort.Power, null, "server", h.word(Str.alert_computer_power, 20))), h.events.notices)
         assertTrue(h.warned())
         h.battery(12)
         assertEquals("warned once", 1, h.events.notices.size)
@@ -63,7 +63,7 @@ class StateTellingTest {
         h.snap(snapshot(mac = mac("os" to "linux", "handle" to "box")))
         h.battery(5)
         // The words are the host's for a Linux computer.
-        assertEquals(listOf(Alert("battery", Alert.Sort.Power, null, "box", h.words(Computer.LINUX).getString(Str.notice_mac_battery, 5))), h.banners())
+        assertEquals(listOf(Alert("battery", Alert.Sort.Power, null, "box", h.words(Computer.LINUX).getString(Str.alert_computer_power, 5))), h.banners())
     }
 
     @Test fun noBatteryNothingSaid() {

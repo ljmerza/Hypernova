@@ -55,7 +55,7 @@ fun RulesScreen(hub: Station, agent: String, shell: Shell) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val who = if (agent == AgentSettingsReply.CODEX) Ui.desk_rules_codex.format(server) else Ui.desk_rules_claude.format(server)
                 Prose(who, Modifier.weight(1f).semantics { heading() }, style = Lettering.banner)
-                Capsule(Ui.back.text(), { shell.rulesAgent = null }, kind = CapsuleKind.Faint, height = 32.dp)
+                Capsule(Ui.go_previous.text(), { shell.rulesAgent = null }, kind = CapsuleKind.Faint, height = 32.dp)
             }
             Spacer(Modifier.height(12.dp))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

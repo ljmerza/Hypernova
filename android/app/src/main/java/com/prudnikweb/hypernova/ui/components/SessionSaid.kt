@@ -5,7 +5,7 @@ import android.content.res.Resources
 
 /** A sentence for a screen reader naming a session's model and its mode. */
 fun llmModeSaid(res: Resources, model: String, mode: String): String =
-    res.getString(R.string.meta_model_said, model) + " " + res.getString(R.string.meta_mode_said, mode)
+    res.getString(R.string.facts_llm_spoken, model) + " " + res.getString(R.string.facts_level_spoken, mode)
 
 /**
  * A sentence for a screen reader saying how long ago a session was last active, from its last activity [updatedAt]
@@ -14,12 +14,12 @@ fun llmModeSaid(res: Resources, model: String, mode: String): String =
 fun chatSaid(res: Resources, updatedAt: Long, now: Long): String {
     val seconds = ((now - updatedAt) / millisPerSecond).coerceAtLeast(0L)
     val ago = when {
-        seconds < justNowSeconds -> res.getString(R.string.meta_ago_now)
-        seconds < secondsPerHour -> counted(res, R.plurals.meta_ago_minutes, (seconds / secondsPerMinute).coerceAtLeast(1L))
-        seconds < secondsPerDay -> counted(res, R.plurals.meta_ago_hours, seconds / secondsPerHour)
-        else -> counted(res, R.plurals.meta_ago_days, seconds / secondsPerDay)
+        seconds < justNowSeconds -> res.getString(R.string.facts_since_now)
+        seconds < secondsPerHour -> counted(res, R.plurals.facts_since_minutes, (seconds / secondsPerMinute).coerceAtLeast(1L))
+        seconds < secondsPerDay -> counted(res, R.plurals.facts_since_hours, seconds / secondsPerHour)
+        else -> counted(res, R.plurals.facts_since_days, seconds / secondsPerDay)
     }
-    return res.getString(R.string.meta_session_said, ago)
+    return res.getString(R.string.facts_chat_spoken, ago)
 }
 
 /** A plural's words for [count], the number written in. */

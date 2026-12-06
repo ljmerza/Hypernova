@@ -132,7 +132,7 @@ fun FrostedDialog(
                     body()
                 }
                 if (more != null) {
-                    MoreSection(moreLabel ?: stringResource(Str.more), more)
+                    MoreSection(moreLabel ?: stringResource(Str.extra), more)
                 }
                 Spacer(Modifier.height(if (more != null) 12.dp else 20.dp))
                 DialogButtons(primary, secondary)

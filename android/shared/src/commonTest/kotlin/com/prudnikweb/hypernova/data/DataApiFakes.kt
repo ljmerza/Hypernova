@@ -8,7 +8,7 @@ import java.util.Locale
 
 /** What the tests share: words that show their ids, prefs in memory, a server on 127.0.0.1. */
 object DataApiFakes {
-    /** Each id's name followed by its arguments: `balance_left($4.20)`, `notice_provider_no_credit[2](2)`. */
+    /** Each id's name followed by its arguments: `wallet_left($4.20)`, `alert_backend_no_funds[2](2)`. */
     class Res : Strings {
         override fun text(key: Str): String = key.name
         override fun quantityText(key: Plural, quantity: Int): String = key.name

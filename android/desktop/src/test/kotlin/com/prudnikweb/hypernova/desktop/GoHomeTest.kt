@@ -80,7 +80,7 @@ class GoHomeTest {
 
     @Test fun fromHistoryAndFromNewSessionItComesBack() = runDesktopComposeUiTest(1200, 800) {
         up()
-        onNodeWithText(Ui.history.text()).performClick()
+        onNodeWithText(Ui.past.text()).performClick()
         waitForIdle()
         assertEquals(Page.History, shell.page)
         mark()

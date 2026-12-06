@@ -71,7 +71,7 @@ class HomeUsageSheetTest {
 
     private fun only(vararg ids: String): List<Chat> = Samples.sessions().filter { it.ref in ids }
 
-    private val usageButton = hasClickLabel(str(R.string.usage))
+    private val usageButton = hasClickLabel(str(R.string.allowance))
 
     private fun home(hub: Station, everywhere: Everywhere? = null, fontScale: Float? = null) {
         rule.setContent {
@@ -135,16 +135,16 @@ class HomeUsageSheetTest {
         home(DemoStation(sessions = only(Samples.MID), usage = Samples.usage()))
         // Under the sessions there's nothing of usage any more.
         assertNotShown(str(R.string.usage_agent_claude))
-        assertNotShown(str(R.string.five_hours))
+        assertNotShown(str(R.string.short_span))
         openUsage()
         assertShown(str(R.string.usage_agent_claude))
         assertNotShown(str(R.string.usage_agent_codex))
-        assertShown(str(R.string.five_hours))
-        assertShown(str(R.string.seven_days))
+        assertShown(str(R.string.short_span))
+        assertShown(str(R.string.week_span))
         // The week is a section with its reset, and one section's name isn't in front of it.
         assertShown("Resets")
         assertShown("in 2h")
-        assertNotShown("Claude Code ${str(R.string.five_hours)}")
+        assertNotShown("Claude Code ${str(R.string.short_span)}")
     }
 
     @Test fun theSnapshotsOfThePopUp() {
@@ -183,8 +183,8 @@ class HomeUsageSheetTest {
         assertShown(str(R.string.usage_agent_claude))
         assertShown(str(R.string.usage_agent_codex))
         // Each section's resets name only the window: its heading says whose it is.
-        assertNotShown("Claude Code ${str(R.string.five_hours)}")
-        assertNotShown("Codex ${str(R.string.seven_days)}")
+        assertNotShown("Claude Code ${str(R.string.short_span)}")
+        assertNotShown("Codex ${str(R.string.week_span)}")
         assertEquals(2, rule.onAllNodes(androidx.compose.ui.test.hasText("Resets"), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
@@ -197,7 +197,7 @@ class HomeUsageSheetTest {
         openUsage()
         assertNotShown(str(R.string.usage_agent_claude))
         assertShown(str(R.string.usage_agent_codex))
-        assertShown(str(R.string.seven_days))
+        assertShown(str(R.string.week_span))
     }
 
     @Test fun allServersShowsEveryComputersSectionNamedAndTheOfflineOnesTagged() {
@@ -253,8 +253,8 @@ class HomeUsageSheetTest {
         val models = listOf(LlmWeek("Fable", 0.4f, Samples.NOW + 5 * 24 * 3_600_000L), LlmWeek("Sonnet", 1f, Samples.NOW + 2 * 24 * 3_600_000L))
         home(DemoStation(sessions = only(Samples.MID), usage = Samples.usage().copy(perLlm = models)))
         openUsage()
-        assertShown(str(R.string.usage_model_week, "Fable", str(R.string.seven_days)))
-        assertShown("Sonnet, ${str(R.string.seven_days)}")
+        assertShown(str(R.string.usage_model_week, "Fable", str(R.string.week_span)))
+        assertShown("Sonnet, ${str(R.string.week_span)}")
         val row = said("Fable, 7 days")
         assertTrue(row, row.contains("40 percent used"))
         // A model at its limit reads as the others' windows do.
@@ -268,7 +268,7 @@ class HomeUsageSheetTest {
         home(DemoStation(sessions = only(Samples.MID), usage = usage))
         openUsage()
         assertShown("At its limit")
-        val row = said(str(R.string.five_hours))
+        val row = said(str(R.string.short_span))
         assertTrue(row, row.contains("100 percent used") && row.contains("at its limit"))
     }
 
@@ -281,7 +281,7 @@ class HomeUsageSheetTest {
         openUsage()
         assertShown("At its limit")
         // The limit shows on its row, so no second word for it.
-        assertNotShown(str(R.string.cx_usage_limited))
+        assertNotShown(str(R.string.engine_allowance_capped))
     }
 
     /** Codex says it's limited with no one window used up: the note carries it. */
@@ -292,15 +292,15 @@ class HomeUsageSheetTest {
             override val codex = codexUsage.copy(allowance = codexUsage.allowance!!.copy(capped = true))
         })
         openUsage()
-        assertShown(str(R.string.cx_usage_limited))
+        assertShown(str(R.string.engine_allowance_capped))
     }
 
     @Test fun waitingForNumbersSaysSoAndSaysNoResetItCantKnow() {
         val usage = Samples.usage().copy(heard = false, weekReported = false)
         home(DemoStation(sessions = only(Samples.MID), usage = usage))
         openUsage()
-        assertShown(str(R.string.usage_unknown_note))
-        assertShown(str(R.string.seven_days))
+        assertShown(str(R.string.allowance_unclear_remark))
+        assertShown(str(R.string.week_span))
         // The windows' stand-in resets aren't resets: no pace, no reset line.
         assertNotShown("Day ")
         assertNotShown("Resets")
@@ -310,8 +310,8 @@ class HomeUsageSheetTest {
         val base = DemoStation(sessions = only(Samples.MID), usage = Samples.usage().copy(old = true))
         home(object : Station by base { override val identity get() = Identity(condition = Identity.SIGNED_OUT) })
         openUsage()
-        assertShown(str(R.string.usage_stale_signed_out))
-        assertNotShown(str(R.string.five_hours))
+        assertShown(str(R.string.allowance_dated_logged_out))
+        assertNotShown(str(R.string.short_span))
         assertNotShown("Resets")
     }
 
@@ -322,7 +322,7 @@ class HomeUsageSheetTest {
             override val codex = CodexFacts(present = true, isOn = true, linked = true, identity = CodexIdentity(loggedIn = false, variety = null, tier = null))
         })
         openUsage()
-        assertShown(str(R.string.cx_usage_signed_out))
+        assertShown(str(R.string.engine_allowance_logged_out))
         assertNotShown("Resets")
     }
 
@@ -333,8 +333,8 @@ class HomeUsageSheetTest {
             override val codex = CodexFacts(present = true, isOn = true, linked = true)
         })
         openUsage()
-        assertShown(str(R.string.cx_usage_none))
-        assertNotShown(str(R.string.five_hours))
+        assertShown(str(R.string.engine_allowance_none))
+        assertNotShown(str(R.string.short_span))
     }
 
     // ─── A reset's time (usageClock's forms; the words themselves are in AllUsageTest) ───
@@ -379,7 +379,7 @@ class HomeUsageSheetTest {
         hasClickLabel(str(R.string.filter_title)),
         hasClickLabel(str(R.string.sort_title)),
         hasClickLabel(str(R.string.home_search)),
-        hasClickLabel(str(R.string.new_session)),
+        hasClickLabel(str(R.string.fresh_chat)),
     )
 
     private fun markRight() = node(hasContentDescription(str(R.string.home_mark_label))).boundsInRoot.right
@@ -431,13 +431,13 @@ class HomeUsageSheetTest {
 
     @Test fun theBottomNavChangesHomesTab() {
         home(DemoStation(sessions = only(Samples.MID)))
-        rule.onNode(tab(R.string.sessions) and isSelected()).assertExists()
-        rule.onNode(tab(R.string.history)).performClick()
+        rule.onNode(tab(R.string.chats) and isSelected()).assertExists()
+        rule.onNode(tab(R.string.past)).performClick()
         rule.waitForIdle()
-        rule.onNode(tab(R.string.history) and isSelected()).assertExists()
-        rule.onNode(tab(R.string.settings)).performClick()
+        rule.onNode(tab(R.string.past) and isSelected()).assertExists()
+        rule.onNode(tab(R.string.prefs_page)).performClick()
         rule.waitForIdle()
-        rule.onNode(tab(R.string.settings) and isSelected()).assertExists()
+        rule.onNode(tab(R.string.prefs_page) and isSelected()).assertExists()
         rule.snap("home_bottom_nav_settings")
     }
 
@@ -445,9 +445,9 @@ class HomeUsageSheetTest {
         val picked = mutableListOf<Pane>()
         rule.setContent { Harness(spy) { SettingsPageBar(visible = true, onSelect = { picked += it }) } }
         rule.waitForIdle()
-        rule.onNode(tab(R.string.settings) and isSelected()).assertExists()
-        rule.onNode(tab(R.string.sessions)).performClick()
-        rule.onNode(tab(R.string.settings)).performClick()
+        rule.onNode(tab(R.string.prefs_page) and isSelected()).assertExists()
+        rule.onNode(tab(R.string.chats)).performClick()
+        rule.onNode(tab(R.string.prefs_page)).performClick()
         rule.waitForIdle()
         assertEquals(listOf(Pane.Chats, Pane.Options), picked)
     }
@@ -458,7 +458,7 @@ class HomeUsageSheetTest {
         rule.waitForIdle()
         // The Console tabs' mark (2026-11-10): a 6dp square after Settings' word, its words in the tab's own sentence
         // (where it's drawn is ConsoleTabs' own test's, in :desktop; the picture shows it).
-        val said = tab(R.string.settings) and hasContentDescription(str(R.string.tab_update_dot), substring = true)
+        val said = tab(R.string.prefs_page) and hasContentDescription(str(R.string.tab_update_dot), substring = true)
         rule.onNode(said).assertExists()
         rule.snap("home_bottom_nav_update_dot")
         dot = false

@@ -142,7 +142,7 @@ fun AffirmDialog(
         title = title,
         primary = SheetButton(confirm, onConfirm, if (danger) CapsuleKind.Risky else CapsuleKind.Main),
         line = body,
-        secondary = SheetButton(dismiss ?: stringResource(Str.cancel), onDismiss, CapsuleKind.Faint),
+        secondary = SheetButton(dismiss ?: stringResource(Str.abort), onDismiss, CapsuleKind.Faint),
         tint = if (danger) Hue.alarm else null,
     )
 }

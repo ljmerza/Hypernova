@@ -58,7 +58,7 @@ internal fun EffortPart(hub: Station, s: Chat) {
     ListRow(
         consoleCase(stringResource(Str.effort)),
         Modifier.semantics { contentDescription = said },
-        onClick = if (change) ({ picking = true }) else null, onClickLabel = stringResource(Str.ns_change),
+        onClick = if (change) ({ picking = true }) else null, onClickLabel = stringResource(Str.starter_alter),
         trailing = { LabelChip(name) },
     )
     // Not said yet (Claude Code's default until its status line says), and why it can't change here.

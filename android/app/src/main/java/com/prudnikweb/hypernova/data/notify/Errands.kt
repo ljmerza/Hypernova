@@ -184,7 +184,7 @@ class Errands(private val hubs: HubFinder, private val notifier: Alerter, privat
             notifier.gotReply(e.session, e.server)
             return
         }
-        val generic = Say.Res(R.string.notif_reply_failed)
+        val generic = Say.Res(R.string.shade_respond_broke)
         val hub = hubs.hub(e.server)
         fun title(): String = spell(
             hub?.session(e.session)?.name?.takeIf { it.isNotBlank() }?.let { Say.Text(it) } ?: Say.Res(R.string.app_name),

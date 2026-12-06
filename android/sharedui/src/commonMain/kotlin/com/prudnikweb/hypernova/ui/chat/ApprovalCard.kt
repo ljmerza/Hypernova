@@ -144,9 +144,9 @@ private fun approvalToolTag(tool: String): String =
 
 /** The words for "all of these this session": web pages, web searches, or file reads. */
 private fun approvalSessionWord(tool: String): Str = when (tool) {
-    "WebFetch" -> Str.session_tool_fetch
-    "WebSearch" -> Str.session_tool_search
-    else -> Str.session_tool_read
+    "WebFetch" -> Str.chat_action_fetch
+    "WebSearch" -> Str.chat_action_find
+    else -> Str.chat_action_look
 }
 
 /** The code face's look: the kit's look with its words in the monospaced face. */
@@ -200,8 +200,8 @@ private fun ApprovalBand(item: Post.Permit) {
     val look = kitLook()
     val what = when (item.category) {
         PermitKind.Call -> approvalToolTag(item.function)
-        PermitKind.Inquiry -> stringResource(Str.question)
-        PermitKind.Proposal -> stringResource(Str.plan)
+        PermitKind.Inquiry -> stringResource(Str.inquiry)
+        PermitKind.Proposal -> stringResource(Str.blueprint)
     }
     val expiresAt = item.lapseTime
     val autoDeny = item.autoDeny
@@ -215,13 +215,13 @@ private fun ApprovalBand(item: Post.Permit) {
         }
     }
     val left = item.autoDenyIn(now)
-    val countdown = left?.let { stringResource(Str.auto_deny_in, durationWords(wordsNow(), it)) }
-    val agent = item.worker?.let { name -> name.ifBlank { stringResource(Str.agent_label) } }
+    val countdown = left?.let { stringResource(Str.auto_refuse_in, durationWords(wordsNow(), it)) }
+    val agent = item.worker?.let { name -> name.ifBlank { stringResource(Str.worker_caption) } }
     val end = listOfNotNull(countdown, agent).takeIf { it.isNotEmpty() }?.joinToString(" · ")
     StateLine(
         tag = stringResource(Str.console_tag_ask),
         tone = look.ask,
-        words = stringResource(Str.state_needs_you) + " · " + what,
+        words = stringResource(Str.condition_wants_you) + " · " + what,
         end = end,
     )
 }
@@ -236,7 +236,7 @@ private fun ApprovalToolPart(item: Post.Permit, onAnswer: (Ruling) -> Unit) {
     val haptics = rememberHaptics()
     when {
         item.cause.isNotBlank() -> ApprovalText(item.cause, look.body, look.muted)
-        item.incomplete -> ApprovalText(stringResource(Str.approval_loading), look.body, look.dim)
+        item.incomplete -> ApprovalText(stringResource(Str.permit_pulling), look.body, look.dim)
     }
 
     var reading by rememberSaveable(item.rowId) { mutableStateOf(false) }
@@ -274,7 +274,7 @@ private fun ApprovalToolPart(item: Post.Permit, onAnswer: (Ruling) -> Unit) {
         }
     }
     if (long || reading) {
-        val words = if (reading) stringResource(Str.ask_show_less) else pluralStringResource(Plural.ask_show_all, lines, lines)
+        val words = if (reading) stringResource(Str.query_display_less) else pluralStringResource(Plural.query_display_all, lines, lines)
         ApprovalTapLine(words) { reading = !reading }
     }
 
@@ -282,16 +282,16 @@ private fun ApprovalToolPart(item: Post.Permit, onAnswer: (Ruling) -> Unit) {
     val allow = { haptics.confirm(); onAnswer(Ruling.Grant) }
     if (item.canRemember) {
         ApprovalButtonsRow {
-            Button(stringResource(Str.deny), { onAnswer(Ruling.Refuse) }, Modifier.weight(1f).fillMaxHeight(), kind = ButtonKind.Danger)
-            Button(stringResource(Str.always), { onAnswer(Ruling.Remember) }, Modifier.weight(1f).fillMaxHeight())
-            Button(stringResource(Str.allow), allow, Modifier.weight(1.5f).fillMaxHeight(), kind = ButtonKind.Main)
+            Button(stringResource(Str.refuse), { onAnswer(Ruling.Refuse) }, Modifier.weight(1f).fillMaxHeight(), kind = ButtonKind.Danger)
+            Button(stringResource(Str.forever), { onAnswer(Ruling.Remember) }, Modifier.weight(1f).fillMaxHeight())
+            Button(stringResource(Str.let), allow, Modifier.weight(1.5f).fillMaxHeight(), kind = ButtonKind.Main)
         }
     } else {
-        AnswerButtons(stringResource(Str.deny), stringResource(Str.allow), { onAnswer(Ruling.Refuse) }, allow, Modifier.fillMaxWidth())
+        AnswerButtons(stringResource(Str.refuse), stringResource(Str.let), { onAnswer(Ruling.Refuse) }, allow, Modifier.fillMaxWidth())
     }
     if (item.canForChat) {
         Button(
-            stringResource(Str.allow_session, stringResource(approvalSessionWord(item.function))),
+            stringResource(Str.let_chat, stringResource(approvalSessionWord(item.function))),
             { onAnswer(Ruling.ForChat) },
             Modifier.fillMaxWidth(),
             kind = ButtonKind.Quiet,
@@ -348,11 +348,11 @@ private fun ApprovalQuestionPart(item: Post.Permit, onAnswer: (Ruling) -> Unit) 
 
     val q = steps.current
     if (q == null) {
-        ApprovalText(item.subline.ifBlank { stringResource(Str.approval_loading) }, look.body, look.muted)
+        ApprovalText(item.subline.ifBlank { stringResource(Str.permit_pulling) }, look.body, look.muted)
     } else {
         val at = steps.at
-        val pick = stringResource(if (q.pickMany) Str.pick_many else Str.pick_one)
-        val header = q.chip.ifBlank { stringResource(Str.question) }
+        val pick = stringResource(if (q.pickMany) Str.choose_several else Str.choose_single)
+        val header = q.chip.ifBlank { stringResource(Str.inquiry) }
         if (steps.stepped) {
             ApprovalStepHeading(stringResource(Str.ask_step, at + 1, steps.count, header), pick) {
                 ApprovalStepMarks(steps) { steps = steps.jump(it) }
@@ -395,9 +395,9 @@ private fun ApprovalQuestionPart(item: Post.Permit, onAnswer: (Ruling) -> Unit) 
                     steps = steps.toggleOther()
                 }
                 if (q.pickMany) {
-                    CheckRow(stringResource(Str.other), otherOn, { toggleOther() })
+                    CheckRow(stringResource(Str.misc), otherOn, { toggleOther() })
                 } else {
-                    RadioRow(stringResource(Str.other), otherOn, toggleOther)
+                    RadioRow(stringResource(Str.misc), otherOn, toggleOther)
                 }
                 if (otherOn) {
                     DisposableEffect(Unit) { onDispose { otherFocused = false } }
@@ -407,10 +407,10 @@ private fun ApprovalQuestionPart(item: Post.Permit, onAnswer: (Ruling) -> Unit) 
                         modifier = Modifier
                             .bringIntoViewRequester(box)
                             .onFocusChanged { otherFocused = it.isFocused },
-                        placeholder = stringResource(Str.other_hint),
+                        placeholder = stringResource(Str.misc_cue),
                         minLines = 1,
                         maxLines = 4,
-                        said = stringResource(Str.other_hint),
+                        said = stringResource(Str.misc_cue),
                     )
                 }
             }
@@ -438,15 +438,15 @@ private fun ApprovalQuestionPart(item: Post.Permit, onAnswer: (Ruling) -> Unit) 
     Spacer(Modifier.height(4.dp))
     val stepped = steps.stepped
     ApprovalButtonsRow(Modifier.bringIntoViewRequester(buttons).onSizeChanged { buttonsSize = it }) {
-        Button(stringResource(Str.skip), { onAnswer(Ruling.Refuse) }, Modifier.weight(if (stepped) 0.8f else 1f).fillMaxHeight(), kind = ButtonKind.Quiet)
+        Button(stringResource(Str.pass), { onAnswer(Ruling.Refuse) }, Modifier.weight(if (stepped) 0.8f else 1f).fillMaxHeight(), kind = ButtonKind.Quiet)
         if (stepped) {
-            Button(stringResource(Str.back), { steps = steps.back() }, Modifier.weight(1f).fillMaxHeight(), enabled = !steps.isFirst)
+            Button(stringResource(Str.go_previous), { steps = steps.back() }, Modifier.weight(1f).fillMaxHeight(), enabled = !steps.isFirst)
         }
         if (stepped && !steps.isLast) {
             Button(stringResource(Str.ask_next), { steps = steps.next() }, Modifier.weight(1.5f).fillMaxHeight(), kind = ButtonKind.Main)
         } else {
             Button(
-                stringResource(if (stepped) Str.send_answers else Str.send_answer),
+                stringResource(if (stepped) Str.deliver_replies else Str.deliver_verdict),
                 { haptics.confirm(); onAnswer(Ruling.Replies(steps.answers())) },
                 Modifier.weight(1.5f).fillMaxHeight(),
                 kind = ButtonKind.Main,
@@ -547,13 +547,13 @@ private fun ApprovalPlanPart(item: Post.Permit, onAnswer: (Ruling) -> Unit) {
     if (!plan.isNullOrBlank()) {
         SelectableOutput { Markdown(plan, color = look.muted) }
     } else {
-        ApprovalText(item.subline.ifBlank { stringResource(Str.approval_loading) }, look.body, look.muted)
+        ApprovalText(item.subline.ifBlank { stringResource(Str.permit_pulling) }, look.body, look.muted)
     }
     Spacer(Modifier.height(4.dp))
     ApprovalButtonsRow {
-        Button(stringResource(Str.keep_planning), { onAnswer(Ruling.KeepDrafting) }, Modifier.weight(1f).fillMaxHeight())
+        Button(stringResource(Str.retain_drafting), { onAnswer(Ruling.KeepDrafting) }, Modifier.weight(1f).fillMaxHeight())
         Button(
-            stringResource(Str.approve_plan),
+            stringResource(Str.grant_plan),
             { haptics.confirm(); onAnswer(Ruling.GoAhead) },
             Modifier.weight(1.5f).fillMaxHeight(),
             kind = ButtonKind.Main,
@@ -576,25 +576,25 @@ private fun ApprovalFolded(item: Post.Permit, resolved: Settlement) {
         Settlement.RepliedOnComputer, Settlement.RepliedElsewhere, Settlement.Shut -> Mark.Caret to look.muted
     }
     val base = when (resolved) {
-        Settlement.Granted -> stringResource(Str.allowed)
-        Settlement.GrantedForChat -> stringResource(Str.session_allowed, stringResource(approvalSessionWord(item.function)))
+        Settlement.Granted -> stringResource(Str.permitted)
+        Settlement.GrantedForChat -> stringResource(Str.chat_permitted, stringResource(approvalSessionWord(item.function)))
         Settlement.Remembered ->
-            if (item.permitId == null) stringResource(Str.always_allowed, "${item.function}(${item.subline.substringBefore(' ')} …)")
-            else stringResource(Str.always_allowed_short)
-        Settlement.Refused -> stringResource(Str.denied)
-        Settlement.Lapsed -> stringResource(Str.denied_timeout)
-        Settlement.Replied -> stringResource(Str.answered)
-        Settlement.WentAhead -> stringResource(Str.plan_approved)
-        Settlement.KeptDrafting -> stringResource(Str.kept_planning)
-        Settlement.RepliedOnComputer -> stringResource(Str.answered_on_mac)
-        Settlement.RepliedElsewhere -> stringResource(Str.answered_elsewhere)
-        Settlement.Shut -> stringResource(Str.approval_closed)
+            if (item.permitId == null) stringResource(Str.forever_permitted, "${item.function}(${item.subline.substringBefore(' ')} …)")
+            else stringResource(Str.forever_permitted_brief)
+        Settlement.Refused -> stringResource(Str.refused)
+        Settlement.Lapsed -> stringResource(Str.refused_expiry)
+        Settlement.Replied -> stringResource(Str.replied)
+        Settlement.WentAhead -> stringResource(Str.plan_granted)
+        Settlement.KeptDrafting -> stringResource(Str.retained_drafting)
+        Settlement.RepliedOnComputer -> stringResource(Str.replied_on_computer)
+        Settlement.RepliedElsewhere -> stringResource(Str.replied_elsewhere)
+        Settlement.Shut -> stringResource(Str.permit_shut)
     }
     val elsewhere = resolved == Settlement.RepliedOnComputer || resolved == Settlement.RepliedElsewhere || resolved == Settlement.Shut
     val by = when {
         elsewhere -> null
-        item.actor == "computer" -> stringResource(Str.by_mac)
-        item.actor == "tty" -> stringResource(Str.by_terminal)
+        item.actor == "computer" -> stringResource(Str.by_computer)
+        item.actor == "tty" -> stringResource(Str.by_tty)
         else -> null
     }
     val words = if (by != null) "$base $by" else base

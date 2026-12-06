@@ -245,7 +245,7 @@ class AgentRulesScreenTest {
         hub.fails("GET /api/engines/rule-lists", AgentSettingsTooOld("This server needs updating to change these."))
         open()
         seen("needs updating")
-        gone(str(R.string.try_again))
+        gone(str(R.string.redo_attempt))
     }
 
     @Config(qualifiers = "+h1800dp")

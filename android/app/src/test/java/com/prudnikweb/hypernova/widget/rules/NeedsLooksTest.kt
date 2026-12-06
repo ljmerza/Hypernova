@@ -29,12 +29,12 @@ class NeedsLooksTest {
 
     @Test fun theLastUpdatedNoteWhileNothingKeepsItCurrent() {
         val h = HeaderRule.look(count = 1, paired = true, live = false, updatedAt = now - 60_000, now = now, zone = zone)
-        val note = Say.Res(R.string.widget_last_updated, listOf(Say.Clock(now - 60_000, TimeReading.Form.Clock)))
+        val note = Say.Res(R.string.tile_latest_refreshed, listOf(Say.Clock(now - 60_000, TimeReading.Form.Clock)))
         assertEquals(note, h.note)
         assertEquals(Say.Join(listOf(Say.Plural(R.plurals.widget_a11y_count, 1, listOf(1)), note)), h.speech)
         // Its form follows how a time reads.
         val old = HeaderRule.look(count = 0, paired = true, live = false, updatedAt = now - 10L * 86_400_000, now = now, zone = zone)
-        assertEquals(Say.Res(R.string.widget_last_updated, listOf(Say.Clock(now - 10L * 86_400_000, TimeReading.Form.Date))), old.note)
+        assertEquals(Say.Res(R.string.tile_latest_refreshed, listOf(Say.Clock(now - 10L * 86_400_000, TimeReading.Form.Date))), old.note)
     }
 
     @Test fun noNoteWhenLiveUnpairedOrWithoutATime() {
@@ -46,19 +46,19 @@ class NeedsLooksTest {
     // ---- the empty list ----
 
     @Test fun emptyNotPaired() {
-        assertEquals(EmptyLook(Say.Res(R.string.widget_no_computer), Say.Res(R.string.widget_pair)), EmptyRule.look(false, false, false, emptyList()))
+        assertEquals(EmptyLook(Say.Res(R.string.widget_no_computer), Say.Res(R.string.tile_enrol)), EmptyRule.look(false, false, false, emptyList()))
     }
 
     @Test fun emptyNothingKnownYet() {
-        assertEquals(EmptyLook(Say.Res(R.string.widget_connecting), null), EmptyRule.look(true, true, false, emptyList()))
-        assertEquals(EmptyLook(Say.Res(R.string.widget_app_only), null), EmptyRule.look(true, false, false, listOf("a")))
+        assertEquals(EmptyLook(Say.Res(R.string.tile_dialing), null), EmptyRule.look(true, true, false, emptyList()))
+        assertEquals(EmptyLook(Say.Res(R.string.tile_app_only), null), EmptyRule.look(true, false, false, listOf("a")))
     }
 
     @Test fun emptyNothingWaits() {
         val nothing = Say.Res(R.string.widget_nothing)
         assertEquals(EmptyLook(nothing, Say.Res(R.string.widget_cant_reach, listOf("studio, attic"))), EmptyRule.look(true, true, true, listOf("studio", "attic")))
         assertEquals(EmptyLook(nothing, Say.Res(R.string.widget_cant_reach, listOf("studio"))), EmptyRule.look(true, false, true, listOf("studio")))
-        assertEquals(EmptyLook(nothing, Say.Res(R.string.widget_app_only)), EmptyRule.look(true, false, true, emptyList()))
+        assertEquals(EmptyLook(nothing, Say.Res(R.string.tile_app_only)), EmptyRule.look(true, false, true, emptyList()))
         assertEquals(EmptyLook(nothing, null), EmptyRule.look(true, true, true, emptyList()))
     }
 
@@ -77,7 +77,7 @@ class NeedsLooksTest {
         assertEquals(Say.Res(R.string.widget_computer), l.name)
         assertTrue(l.offline)
         assertEquals(
-            Say.Join(listOf(Say.Plural(R.plurals.widget_a11y_server, 1, listOf(1, Say.Res(R.string.widget_computer))), Say.Res(R.string.widget_offline))),
+            Say.Join(listOf(Say.Plural(R.plurals.widget_a11y_server, 1, listOf(1, Say.Res(R.string.widget_computer))), Say.Res(R.string.tile_disconnected))),
             l.speech,
         )
     }
@@ -101,14 +101,14 @@ class NeedsLooksTest {
     @Test fun theTitleFallsBackToTheProjectThenUntitled() {
         assertEquals(Say.Plain("Fix the build"), RowRule.look(facts()).title)
         assertEquals(Say.Plain("api"), RowRule.look(facts(title = "")).title)
-        assertEquals(Say.Res(R.string.untitled_session), RowRule.look(facts(title = " ", project = "")).title)
+        assertEquals(Say.Res(R.string.unnamed_chat), RowRule.look(facts(title = " ", project = "")).title)
         assertEquals(Tone.Ink, RowRule.look(facts()).titleTone)
         assertEquals(Tone.Quiet, RowRule.look(facts(dimmed = true)).titleTone)
     }
 
     @Test fun moreOnlyAboveZero() {
         assertNull(RowRule.look(facts()).more)
-        assertEquals(Say.Plural(R.plurals.widget_more, 2, listOf(2)), RowRule.look(facts(more = 2)).more)
+        assertEquals(Say.Plural(R.plurals.tile_extra, 2, listOf(2)), RowRule.look(facts(more = 2)).more)
     }
 
     @Test fun theTags() {
@@ -128,8 +128,8 @@ class NeedsLooksTest {
         assertEquals(Say.Res(R.string.widget_kind_tool), RowRule.look(facts(kind = AskKind.Tool, tool = "")).waitsOn)
         assertEquals(Say.Plain("Bash command"), RowRule.look(facts(kind = AskKind.Terminal, tool = "Bash command")).waitsOn)
         assertEquals(Say.Res(R.string.widget_kind_terminal), RowRule.look(facts(kind = AskKind.Terminal, tool = "")).waitsOn)
-        assertEquals(Say.Res(R.string.widget_question), RowRule.look(facts(kind = AskKind.Question, tool = "")).waitsOn)
-        assertEquals(Say.Res(R.string.widget_plan), RowRule.look(facts(kind = AskKind.Plan, tool = "")).waitsOn)
+        assertEquals(Say.Res(R.string.tile_inquiry), RowRule.look(facts(kind = AskKind.Question, tool = "")).waitsOn)
+        assertEquals(Say.Res(R.string.tile_plan), RowRule.look(facts(kind = AskKind.Plan, tool = "")).waitsOn)
         assertEquals(Say.Res(R.string.widget_kind_waiting), RowRule.look(facts(kind = AskKind.Waiting, tool = "")).waitsOn)
         assertEquals(Tone.Amber, RowRule.look(facts()).waitsOnTone)
         assertEquals(Tone.Quiet, RowRule.look(facts(dimmed = true)).waitsOnTone)
@@ -193,15 +193,15 @@ class NeedsLooksTest {
     @Test fun theNotes() {
         assertNull(RowRule.look(facts()).note)
         RowRule.look(facts(note = AnswerNote.Granting)).let {
-            assertEquals(Say.Res(R.string.widget_allowing), it.note)
+            assertEquals(Say.Res(R.string.tile_letting), it.note)
             assertEquals(Tone.Accent, it.noteTone)
         }
         RowRule.look(facts(note = AnswerNote.Refusing)).let {
-            assertEquals(Say.Res(R.string.widget_denying), it.note)
+            assertEquals(Say.Res(R.string.tile_refusing), it.note)
             assertEquals(Tone.Muted, it.noteTone)
         }
         RowRule.look(facts(note = AnswerNote.Broke)).let {
-            assertEquals(Say.Res(R.string.widget_failed), it.note)
+            assertEquals(Say.Res(R.string.tile_broke), it.note)
             assertEquals(Tone.Danger, it.noteTone)
         }
     }
@@ -221,12 +221,12 @@ class NeedsLooksTest {
 
     @Test fun whatTalkBackHears() {
         val l = RowRule.look(facts())
-        assertEquals(Say.Res(R.string.widget_a11y_deny, listOf("git status")), l.denySpeech)
-        assertEquals(Say.Res(R.string.widget_a11y_allow, listOf("git status")), l.allowSpeech)
-        assertEquals(Say.Res(R.string.widget_a11y_open, listOf(Say.Plain("Fix the build"))), l.openSpeech)
-        assertEquals(Say.Res(R.string.widget_a11y_row, listOf(Say.Plain("Fix the build"), Say.Plain("Bash"), "git status")), l.rowSpeech)
+        assertEquals(Say.Res(R.string.tile_reader_refuse, listOf("git status")), l.denySpeech)
+        assertEquals(Say.Res(R.string.tile_reader_let, listOf("git status")), l.allowSpeech)
+        assertEquals(Say.Res(R.string.tile_reader_view, listOf(Say.Plain("Fix the build"))), l.openSpeech)
+        assertEquals(Say.Res(R.string.tile_reader_line, listOf(Say.Plain("Fix the build"), Say.Plain("Bash"), "git status")), l.rowSpeech)
         val plain = RowRule.look(facts(title = "", project = "", kind = AskKind.Waiting, detail = ""))
-        assertEquals(Say.Res(R.string.widget_a11y_row_plain, listOf(Say.Res(R.string.untitled_session), Say.Res(R.string.widget_kind_waiting))), plain.rowSpeech)
+        assertEquals(Say.Res(R.string.tile_reader_line_bare, listOf(Say.Res(R.string.unnamed_chat), Say.Res(R.string.widget_kind_waiting))), plain.rowSpeech)
     }
 
     @Test fun aDimmedRowsBox() {

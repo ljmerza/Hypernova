@@ -167,7 +167,7 @@ class StateUsageTest {
         h.advance(1_500)
         assertEquals(Identity(tier = "max", verifiedTime = 11, loginExpiresAt = 22), h.state.account)
         assertEquals("the list is rebuilt", published + 1, h.events.published)
-        assertEquals(line(h.word(Str.activity_waiting)), h.state.session("s")!!.busyWith)
+        assertEquals(line(h.word(Str.doing_pending)), h.state.session("s")!!.busyWith)
     }
 
     @Test fun withoutAFiveHourWindowTheWeekStandsIn() {

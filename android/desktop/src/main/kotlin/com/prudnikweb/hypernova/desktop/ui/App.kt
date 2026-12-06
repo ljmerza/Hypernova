@@ -173,7 +173,7 @@ private fun WindowToast(words: String, onDismiss: () -> Unit, modifier: Modifier
             .semantics { liveRegion = LiveRegionMode.Assertive }
             .background(Hue.ground900.copy(alpha = NOTE_FILL_ALPHA))
             .border(1.dp, Hue.alarm.copy(alpha = TOAST_EDGE_ALPHA))
-            .clickable(onClickLabel = Ui.close.text(), onClick = onDismiss)
+            .clickable(onClickLabel = Ui.dismiss.text(), onClick = onDismiss)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Prose(words, style = Lettering.fine, color = Hue.text)

@@ -43,7 +43,7 @@ object Canned {
 
     private const val FILE = "chat"
     private const val KEY = "quick_prompts"
-    private val starters = intArrayOf(R.string.chat_qp_continue, R.string.chat_qp_tests, R.string.chat_qp_explain, R.string.chat_qp_commit)
+    private val starters = intArrayOf(R.string.thread_preset_proceed, R.string.thread_preset_checks, R.string.thread_preset_clarify, R.string.thread_preset_record)
 
     // The list itself lives in a plain field; [ticks] is the Compose state readers subscribe to, bumped on each change.
     // Keeping the first read free of state writes lets entries() be called safely from composition.
@@ -128,7 +128,7 @@ internal fun CannedChips(onSend: (String) -> Unit, modifier: Modifier = Modifier
     val view = LocalView.current
     val list = Canned.entries(context)
     var open by rememberSaveable { mutableStateOf<Int?>(null) }
-    val editWord = stringResource(R.string.chat_qp_edit)
+    val editWord = stringResource(R.string.thread_preset_amend)
 
     if (list.isNotEmpty()) {
         Row(
@@ -170,7 +170,7 @@ internal fun CannedChips(onSend: (String) -> Unit, modifier: Modifier = Modifier
 @Composable
 private fun PromptSheet(index: Int, prompt: String, onClose: () -> Unit) {
     val context = LocalContext.current
-    val title = stringResource(R.string.chat_qp_edit)
+    val title = stringResource(R.string.thread_preset_amend)
     var text by rememberSaveable(index, prompt) { mutableStateOf(prompt) }
     val save = {
         Canned.swap(context, index, text)
@@ -184,7 +184,7 @@ private fun PromptSheet(index: Int, prompt: String, onClose: () -> Unit) {
         ) {
             Column(Modifier.fillMaxWidth()) {
                 Prose(title, Modifier.fillMaxWidth(), style = Lettering.banner, color = Hue.text)
-                Prose(stringResource(R.string.chat_qp_edit_body), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textMuted)
+                Prose(stringResource(R.string.thread_preset_amend_detail), Modifier.fillMaxWidth(), style = Lettering.fine, color = Hue.textMuted)
             }
             MultiLineInput(
                 value = text,
@@ -204,7 +204,7 @@ private fun PromptSheet(index: Int, prompt: String, onClose: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(CHIP_GAP),
             ) {
                 Button(
-                    text = stringResource(R.string.delete),
+                    text = stringResource(R.string.erase),
                     onClick = {
                         Canned.drop(context, index)
                         onClose()
@@ -212,8 +212,8 @@ private fun PromptSheet(index: Int, prompt: String, onClose: () -> Unit) {
                     kind = ButtonKind.Danger,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_GAP)) {
-                    Button(text = stringResource(R.string.cancel), onClick = onClose, kind = ButtonKind.Quiet)
-                    Button(text = stringResource(R.string.save), onClick = save, kind = ButtonKind.Main)
+                    Button(text = stringResource(R.string.abort), onClick = onClose, kind = ButtonKind.Quiet)
+                    Button(text = stringResource(R.string.store), onClick = save, kind = ButtonKind.Main)
                 }
             }
         }

@@ -100,7 +100,7 @@ class StateApprovalsTest {
                 Alert("a:1", Alert.Sort.Permit, "s", "Title s", "Bash: npm test 1"),
                 Alert("a:q", Alert.Sort.Inquiry, "s", "Title s", "Which?"),
                 Alert("a:p", Alert.Sort.Proposal, "nosession", "The plan", "The plan"),
-                Alert("a:ag", Alert.Sort.Permit, "s", "Title s", h.word(Str.notice_agent_asks, "Reviewer", "Edit x")),
+                Alert("a:ag", Alert.Sort.Permit, "s", "Title s", h.word(Str.alert_worker_queries, "Reviewer", "Edit x")),
             ),
             h.banners(),
         )

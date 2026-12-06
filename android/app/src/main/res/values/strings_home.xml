@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="notif_with_agents">
+    <plurals name="shade_with_workers">
         <item quantity="one">with %d helper agent</item>
         <item quantity="other">with %d helper agents</item>
     </plurals>
 
-    <string name="notif_unlock_to_see">Unlock your phone to see the command.</string>
-    <string name="notif_answer_failed">The server didn’t get that answer. Tap once more to retry.</string>
-    <string name="notif_reply">Answer</string>
-    <string name="notif_reply_hint">Tell %1$s what to do next</string>
-    <string name="notif_reply_failed">The server never got that reply. You can resend it from inside the session.</string>
+    <string name="shade_unlock_to_see">Unlock your phone to see the command.</string>
+    <string name="shade_verdict_broke">The server didn’t get that answer. Tap once more to retry.</string>
+    <string name="shade_respond">Answer</string>
+    <string name="shade_respond_cue">Tell %1$s what to do next</string>
+    <string name="shade_respond_broke">The server never got that reply. You can resend it from inside the session.</string>
     <!-- The answers on a question's, a plan's or a terminal's notification (data/NotifyButtons.kt). -->
     <string name="notif_yes">Yes</string>
     <string name="notif_no">No</string>
@@ -18,21 +18,21 @@
     <string name="notif_moved_on">Not sent: this was already answered, or it has changed. Open the session to see it now.</string>
 
     <!-- A Linux server or PC paired (data/ComputerWords.kt): its own words in place of a Mac's. -->
-    <string name="problem_not_running_linux">The Hypernova service has stopped on this server. Running hypernova doctor there shows what went wrong and how to get it back up.</string>
-    <string name="problem_tls_linux">The secure connection to your server failed. On it, run hypernova doctor to see what\'s wrong; if it keeps failing, pair again.</string>
-    <string name="unpaired_body_linux">%1$s has stopped trusting this phone. To pair again, run hypernova pair there and scan the code that appears.</string>
-    <string name="problem_unpaired_linux">This phone was unpaired by the server. To pair it again, run hypernova pair there.</string>
-    <string name="problem_code_expired_linux">That code ran out: each lasts 10 minutes and works once. On the server, run hypernova pair again, then scan the new code.</string>
+    <string name="issue_not_live_linux">The Hypernova service has stopped on this server. Running hypernova doctor there shows what went wrong and how to get it back up.</string>
+    <string name="issue_tls_linux">The secure connection to your server failed. On it, run hypernova doctor to see what\'s wrong; if it keeps failing, pair again.</string>
+    <string name="unenrolled_detail_linux">%1$s has stopped trusting this phone. To pair again, run hypernova pair there and scan the code that appears.</string>
+    <string name="issue_unenrolled_linux">This phone was unpaired by the server. To pair it again, run hypernova pair there.</string>
+    <string name="issue_passcode_lapsed_linux">That code ran out: each lasts 10 minutes and works once. On the server, run hypernova pair again, then scan the new code.</string>
 
-    <string name="empty_quiet_title">All sessions are idle</string>
-    <string name="empty_quiet_body">Start a session, or resume one that ended.</string>
-    <string name="empty_open_history">Go to History</string>
+    <string name="blank_calm_heading">All sessions are idle</string>
+    <string name="blank_calm_detail">Start a session, or resume one that ended.</string>
+    <string name="blank_view_past">Go to History</string>
 
-    <string name="history_search">Find an ended session</string>
-    <string name="history_today">Today</string>
-    <string name="history_yesterday">Yesterday</string>
-    <string name="history_no_match">Nothing matches “%1$s”</string>
-    <string name="history_none_in">Nothing ended recently in %1$s</string>
+    <string name="past_find">Find an ended session</string>
+    <string name="past_today">Today</string>
+    <string name="past_yesterday">Yesterday</string>
+    <string name="past_no_match">Nothing matches “%1$s”</string>
+    <string name="past_none_in">Nothing ended recently in %1$s</string>
     <!-- Full-text search: the Mac looks inside the conversations from 3 characters. -->
     <string name="history_searching">Searching inside conversations…</string>
     <!-- Resume with nothing sent (owner, 2026-11-16): History's long-press menu, an ended session's key, the desktop's pane. -->
@@ -46,15 +46,15 @@
     <string name="home_search_close">Close search</string>
     <string name="home_no_match">No sessions match</string>
 
-    <string name="open_gone">That session is no longer on the server.</string>
-    <string name="open_unreachable">The server isn’t answering, so that session can’t open.</string>
+    <string name="view_vanished">That session is no longer on the server.</string>
+    <string name="view_silent">The server isn’t answering, so that session can’t open.</string>
 
-    <string name="provider_removed_title">Provider deleted</string>
-    <plurals name="provider_removed_line">
+    <string name="backend_dropped_heading">Provider deleted</string>
+    <plurals name="backend_dropped_note">
         <item quantity="one">%d session is waiting. Switch it to another provider to carry on.</item>
         <item quantity="other">%d sessions are waiting. Switch them to another provider to carry on.</item>
     </plurals>
-    <string name="open_session_short">View</string>
+    <string name="view_chat_brief">View</string>
 
     <!-- A Home card's long-press menu (ui/home/SessionMenu.kt; docs/PROTOCOL.md, "Session menu"). -->
     <string name="session_menu">Session menu</string>

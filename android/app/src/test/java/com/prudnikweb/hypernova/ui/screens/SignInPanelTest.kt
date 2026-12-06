@@ -73,12 +73,12 @@ class SignInPanelTest {
         rule.waitForIdle()
     }
 
-    private val codeField get() = rule.onNode(hasSetTextAction() and hasContentDescription(str(R.string.signin_code_hint)))
+    private val codeField get() = rule.onNode(hasSetTextAction() and hasContentDescription(str(R.string.logon_passcode_cue)))
 
     @Test fun signInAsksSubscriptionOrApiAndStartsTheOneChosen() {
         show()
         // Nothing starts on Sign in: it asks.
-        click(str(R.string.account_sign_in))
+        click(str(R.string.identity_log_in))
         assertEquals(emptyList<String>(), hub.calls)
         rule.onNodeWithText(str(R.string.signin_choice_title)).assertExists()
         rule.snap("signin_choice")
@@ -91,12 +91,12 @@ class SignInPanelTest {
         var cancelled = 0
         rule.setContent { Harness(spy) { AuthPanel(hub, "z2", Modifier.padding(16.dp), onCancel = { cancelled++ }) } }
         rule.waitForIdle()
-        click(str(R.string.account_sign_in_mac))
+        click(str(R.string.identity_log_in_computer))
         rule.onNodeWithText(str(R.string.signin_choice_title)).assertExists()
-        click(str(R.string.cancel))
+        click(str(R.string.abort))
         assertEquals(1, cancelled)
         rule.onNodeWithText(str(R.string.signin_choice_title)).assertDoesNotExist()
-        click(str(R.string.account_sign_in_mac))
+        click(str(R.string.identity_log_in_computer))
         click(str(R.string.signin_subscription))
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
         assertEquals(listOf("signIn(onMac=true, console=false, again=false)"), hub.calls)
@@ -105,8 +105,8 @@ class SignInPanelTest {
     @Test fun aLinuxServerHasNoWindowToSignInIn() {
         hub.unavailable = mapOf(com.prudnikweb.hypernova.data.Computer.FEATURE_RAISE_WINDOW to "This server has no screen.")
         show()
-        rule.onNodeWithText(str(R.string.account_sign_in)).assertExists()
-        rule.onNodeWithText(str(R.string.account_sign_in_mac)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.identity_log_in)).assertExists()
+        rule.onNodeWithText(str(R.string.identity_log_in_computer)).assertDoesNotExist()
     }
 
     @Test fun signedInAlreadySigningInAgainSaysSoToTheServer() {
@@ -127,7 +127,7 @@ class SignInPanelTest {
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
         assertEquals(listOf("signIn(onMac=false, console=true, again=false)"), hub.calls)
         login("code_awaited", url = page)
-        rule.onNodeWithText(str(R.string.signin_open_page)).assertExists()
+        rule.onNodeWithText(str(R.string.logon_view_page)).assertExists()
         codeField.assertExists()
         rule.onNodeWithText(str(R.string.signin_choice_title)).assertDoesNotExist()
         assertEquals(0, closed)
@@ -143,7 +143,7 @@ class SignInPanelTest {
         rule.setContent { Harness(spy) { SignInSheet(hub, onDismiss = { closed++ }) } }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.signin_replaces, hub.computer.name)).assertExists()
-        click(str(R.string.cancel))
+        click(str(R.string.abort))
         assertEquals(1, closed)
         assertTrue(spy.toasts.isEmpty())
     }
@@ -155,7 +155,7 @@ class SignInPanelTest {
         login("code_awaited", url = page)
         codeField.performTextReplacement("half")
         rule.waitForIdle()
-        click(str(R.string.send))
+        click(str(R.string.deliver))
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
         rule.onNodeWithText("That isn't the whole code. Copy it again from the sign-in page.").assertExists()
         assertTrue(spy.toasts.isEmpty())
@@ -166,7 +166,7 @@ class SignInPanelTest {
         rule.setContent { Harness(spy) { SignInSheet(hub, onDismiss = { closed++ }) } }
         rule.waitForIdle()
         login("code_awaited", url = page)
-        click(str(R.string.cancel))
+        click(str(R.string.abort))
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
         hub.acct = hub.acct.copy(signinFlow = null)
         rule.waitForIdle()
@@ -177,36 +177,36 @@ class SignInPanelTest {
     @Test fun eachStepOfASignInAsTheServerSaysIt() {
         show()
         login("launching")
-        rule.onNodeWithText(str(R.string.signin_starting, "z2")).assertExists()
-        rule.onNodeWithText(str(R.string.account_sign_in)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.logon_booting, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.identity_log_in)).assertDoesNotExist()
         login("wrapping_up")
-        rule.onNodeWithText(str(R.string.signin_finishing)).assertExists()
+        rule.onNodeWithText(str(R.string.logon_finishing)).assertExists()
         // On the server: one line and Cancel, no page and no code here.
         login("code_awaited", onMac = true)
-        rule.onNodeWithText(str(R.string.signin_on_mac)).assertExists()
-        rule.onNodeWithText(str(R.string.signin_open_page)).assertDoesNotExist()
-        click(str(R.string.cancel))
+        rule.onNodeWithText(str(R.string.logon_on_computer)).assertExists()
+        rule.onNodeWithText(str(R.string.logon_view_page)).assertDoesNotExist()
+        click(str(R.string.abort))
         assertEquals(listOf("cancelSignIn"), hub.calls)
     }
 
     @Test fun thePageOpensAndItsCodeIsPastedAndSent() {
         show()
         login("code_awaited", url = page)
-        rule.onNodeWithText(str(R.string.signin_steps)).assertExists()
+        rule.onNodeWithText(str(R.string.logon_steps)).assertExists()
         rule.snap("signin_waiting_code")
         // The page opens in the browser.
-        click(str(R.string.signin_open_page))
+        click(str(R.string.logon_view_page))
         val opened = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, opened.action)
         assertEquals(page, opened.dataString)
         // Paste with nothing copied says so; with the code copied it fills the field, and Send sends it.
-        click(str(R.string.signin_paste))
-        assertEquals(listOf(str(R.string.signin_nothing_to_paste)), spy.toasts)
+        click(str(R.string.logon_insert))
+        assertEquals(listOf(str(R.string.logon_nothing_to_insert)), spy.toasts)
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("code", "  AuthCode0123#FakeState1x0123 "))
-        click(str(R.string.signin_paste))
+        click(str(R.string.logon_insert))
         codeField.assertExists()
         rule.onNodeWithText("AuthCode0123#FakeState1x0123").assertExists()
-        click(str(R.string.send))
+        click(str(R.string.deliver))
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
         assertEquals(listOf("sendSignInCode(AuthCode0123#FakeState1x0123)"), hub.calls)
         // Sent: the field is empty again, ready for the next one.
@@ -217,20 +217,20 @@ class SignInPanelTest {
         show()
         login("code_awaited", url = page, error = "That code was turned down. The sign-in started over.")
         rule.onNodeWithText("That code was turned down. The sign-in started over.").assertExists()
-        rule.onNodeWithText(str(R.string.signin_steps)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.logon_steps)).assertDoesNotExist()
         codeField.assertExists()
     }
 
     @Test fun aFailedSignInOffersTryAgainTheSameWay() {
         show()
         login("broke", onMac = true)
-        rule.onNodeWithText(str(R.string.signin_failed)).assertExists()
-        click(str(R.string.try_again))
+        rule.onNodeWithText(str(R.string.logon_broke)).assertExists()
+        click(str(R.string.redo_attempt))
         hub.acct = hub.acct.copy(signinFlow = Identity.Signin("broke", null, false, "Signing in timed out.", console = true))
         rule.waitForIdle()
         rule.onNodeWithText("Signing in timed out.").assertExists()
-        click(str(R.string.try_again))
-        click(str(R.string.cancel))
+        click(str(R.string.redo_attempt))
+        click(str(R.string.abort))
         assertEquals(listOf("signIn(onMac=true, console=false, again=false)", "signIn(onMac=false, console=true, again=false)", "cancelSignIn"), hub.calls)
         assertTrue(spy.toasts.isEmpty())
     }

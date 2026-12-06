@@ -173,9 +173,9 @@ private fun suggestionLines(list: List<Shortcut>, query: String): List<Suggestio
         if (group != part to server) {
             group = part to server
             lines += when (part) {
-                PART_YOURS -> SuggestionLine.Heading(Str.commands_yours)
+                PART_YOURS -> SuggestionLine.Heading(Str.shortcuts_yours)
                 PART_CONNECTOR -> SuggestionLine.Heading(Str.commands_connector, server)
-                else -> SuggestionLine.Heading(Str.commands_builtin)
+                else -> SuggestionLine.Heading(Str.shortcuts_builtin)
             }
         }
         lines += SuggestionLine.Command(c)
@@ -203,7 +203,7 @@ fun ShortcutSuggestions(
                 else -> {
                     val lines = remember(list, query) { suggestionLines(list, query) }
                     if (lines.isEmpty()) {
-                        QuietWords(stringResource(Str.commands_none))
+                        QuietWords(stringResource(Str.shortcuts_none))
                     } else {
                         Suggestions(lines, onPick)
                     }
@@ -256,7 +256,7 @@ private fun FetchingCommands() {
     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Orb(Liveliness.Busy)
         Spacer(Modifier.width(8.dp))
-        Prose(stringResource(Str.commands_loading), style = Lettering.fine, color = Hue.textDim)
+        Prose(stringResource(Str.shortcuts_pulling), style = Lettering.fine, color = Hue.textDim)
     }
 }
 

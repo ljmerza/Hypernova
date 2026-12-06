@@ -18,7 +18,7 @@
             <TextView
                 style="@style/widget_label_quiet"
                 android:lineSpacingExtra="3sp"
-                android:text="@string/state_needs_you"
+                android:text="@string/condition_wants_you"
                 android:textAllCaps="true" />
 
             <TextView
@@ -78,13 +78,13 @@
                         style="@style/widget_button_deny_words"
                         android:background="@drawable/widget_button_deny"
                         android:importantForAccessibility="no"
-                        android:text="@string/deny" />
+                        android:text="@string/refuse" />
 
                     <Button
                         style="@style/widget_button_allow_words"
                         android:background="@drawable/widget_button_allow"
                         android:importantForAccessibility="no"
-                        android:text="@string/allow" />
+                        android:text="@string/let" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>

@@ -56,7 +56,7 @@ class CallsFilesTest {
         rig.refuse(413, "too_big", null)
         val e = callsFailure(rig.calls.file("/p/big"))
         assertTrue(e is FileRefused)
-        assertEquals("err_file", e.message)
+        assertEquals("fault_document", e.message)
     }
 
     @Test
@@ -82,7 +82,7 @@ class CallsFilesTest {
         assertEquals("${rig.base}/preview/abc/", rig.calls.preview(port = 8080).getOrThrow())
         callsAssertRequest(rig.take(), "POST", "/api/share-link", """{"listenOn":8080}""")
         rig.answer("{}")
-        assertEquals("err_preview", callsFailure(rig.calls.preview()).message)
+        assertEquals("fault_peek", callsFailure(rig.calls.preview()).message)
         callsAssertRequest(rig.take(), "POST", "/api/share-link", "{}")
     }
 
@@ -149,7 +149,7 @@ class CallsFilesTest {
         rig.refuse(400, "bad_period", "No such period")
         assertEquals(Fetched.Failed("No such period"), rig.calls.activityReport(Period.Year))
         rig.refuse(401, null, null)
-        assertEquals(Fetched.Failed("problem_unpaired"), rig.calls.activityReport(Period.Month))
+        assertEquals(Fetched.Failed("issue_unenrolled"), rig.calls.activityReport(Period.Month))
         assertEquals(1, rig.unpaired)
     }
 
@@ -164,9 +164,9 @@ class CallsFilesTest {
     @Test
     fun createProjectWithoutAProjectOrPathFails() = callsTest { rig ->
         rig.answer("{}")
-        assertEquals("err_generic", callsFailure(rig.calls.createProject("new")).message)
+        assertEquals("fault_general", callsFailure(rig.calls.createProject("new")).message)
         rig.answer("""{"workspace":{"handle":"new"}}""")
-        assertEquals("err_generic", callsFailure(rig.calls.createProject("new")).message)
+        assertEquals("fault_general", callsFailure(rig.calls.createProject("new")).message)
     }
 
     // ── send later ──
@@ -191,9 +191,9 @@ class CallsFilesTest {
     @Test
     fun loadDeferredWithoutAListFails() = callsTest { rig ->
         rig.answer("""{"other":[]}""")
-        assertEquals("err_generic", callsFailure(rig.calls.loadDeferred("s1")).message)
+        assertEquals("fault_general", callsFailure(rig.calls.loadDeferred("s1")).message)
         rig.answer("not json")
-        assertEquals("err_generic", callsFailure(rig.calls.loadDeferred("s1")).message)
+        assertEquals("fault_general", callsFailure(rig.calls.loadDeferred("s1")).message)
         assertEquals("[]", rig.state.deferredJson("s1"))
     }
 
@@ -239,7 +239,7 @@ class CallsFilesTest {
             assertFalse(e is DeferredTooOld)
             assertEquals("That message has gone", e.message)
             rig.refuse(404, null, null)
-            assertEquals("err_generic", callsFailure(c()).message)
+            assertEquals("fault_general", callsFailure(c()).message)
         }
     }
 
@@ -273,7 +273,7 @@ class CallsFilesTest {
     fun aMalformedWhenFailsWithoutARequest() = callsTest { rig ->
         val e = callsFailure(rig.calls.addDeferred("s1", "t", "not json"))
         assertTrue(e is StationException)
-        assertEquals("err_generic", e.message)
+        assertEquals("fault_general", e.message)
         assertEquals(0, rig.server.requestCount)
     }
 }

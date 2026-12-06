@@ -100,7 +100,7 @@ internal fun AllowSeveralPart(hub: Station, s: Chat) {
                 if (a.agent != null) {
                     Spacer(Modifier.width(8.dp))
                     Prose(
-                        a.agent.ifBlank { stringResource(Str.agent_label) }, style = Lettering.codeSmall, color = Hue.textDim,
+                        a.agent.ifBlank { stringResource(Str.worker_caption) }, style = Lettering.codeSmall, color = Hue.textDim,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .widthIn(max = 110.dp)
@@ -132,7 +132,7 @@ internal fun AllowSeveralPart(hub: Station, s: Chat) {
         onConfirm = {
             confirm = null
             // The asks shown when Allow was tapped, not any that came in since.
-            if (ids != null) appScope.launch { hub.allowSeveral(s.ref, ids).onFailure { toast(it.message ?: res.getString(Str.err_answer)) } }
+            if (ids != null) appScope.launch { hub.allowSeveral(s.ref, ids).onFailure { toast(it.message ?: res.getString(Str.fault_verdict)) } }
         },
         onDismiss = { confirm = null },
     )

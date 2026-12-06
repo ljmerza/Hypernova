@@ -102,11 +102,11 @@ object BackendText {
 
     fun healthText(res: Strings, st: BackendStatus): String = res.getString(
         when (st.condition) {
-            BackendStatus.CREDIT_OUT -> if (st.spendCap) Str.provider_state_budget else Str.provider_state_no_credit
-            BackendStatus.KEY_REFUSED -> Str.provider_state_bad_key
-            BackendStatus.CAPPED -> Str.provider_state_limited
-            BackendStatus.UNREACHABLE_NOW -> Str.provider_state_down
-            else -> Str.provider_state_other
+            BackendStatus.CREDIT_OUT -> if (st.spendCap) Str.backend_condition_allotment else Str.backend_condition_no_funds
+            BackendStatus.KEY_REFUSED -> Str.backend_condition_invalid_secret
+            BackendStatus.CAPPED -> Str.backend_condition_capped
+            BackendStatus.UNREACHABLE_NOW -> Str.backend_condition_unresponsive
+            else -> Str.backend_condition_misc
         },
     )
 
@@ -121,13 +121,13 @@ object BackendText {
 
     fun creditText(res: Strings, b: Credit?, st: BackendStatus? = null): String? {
         if (b == null) return null
-        roomUnderCap(b, st)?.let { return res.getString(Str.balance_left, dollarText(it)) }
+        roomUnderCap(b, st)?.let { return res.getString(Str.wallet_left, dollarText(it)) }
         val today = b.spentToday
-        if (today != null && today > 0) return res.getString(Str.balance_today, dollarText(today))
+        if (today != null && today > 0) return res.getString(Str.wallet_today, dollarText(today))
         val left = b.freeRemaining
         val limit = b.freeCap
-        if (left != null && limit != null && limit > 0) return res.getString(Str.balance_free, left, limit)
-        if (today != null) return res.getString(Str.balance_today, dollarText(today))
+        if (left != null && limit != null && limit > 0) return res.getString(Str.wallet_gratis, left, limit)
+        if (today != null) return res.getString(Str.wallet_today, dollarText(today))
         return null
     }
 
@@ -135,24 +135,24 @@ object BackendText {
         val st = p.standing ?: return creditText(res, p.credit)?.let { it to false }
         val back = st.refillTime
         if (st.condition == BackendStatus.CAPPED && back != null && back > now) {
-            return res.getString(Str.provider_limited_back, IdentityText.timeText(res, back, now)) to true
+            return res.getString(Str.backend_capped_return, IdentityText.timeText(res, back, now)) to true
         }
         return healthText(res, st) to true
     }
 
     fun line(res: Strings, name: String, st: BackendStatus): String = res.getString(
         when (st.condition) {
-            BackendStatus.CREDIT_OUT -> if (st.spendCap) Str.provider_card_budget else Str.provider_card_no_credit
-            BackendStatus.KEY_REFUSED -> Str.provider_is_bad_key
-            BackendStatus.CAPPED -> Str.provider_card_limited
-            BackendStatus.UNREACHABLE_NOW -> Str.provider_card_down
-            else -> Str.provider_card_other
+            BackendStatus.CREDIT_OUT -> if (st.spendCap) Str.backend_panel_allotment else Str.backend_panel_no_funds
+            BackendStatus.KEY_REFUSED -> Str.backend_is_invalid_secret
+            BackendStatus.CAPPED -> Str.backend_panel_capped
+            BackendStatus.UNREACHABLE_NOW -> Str.backend_panel_unresponsive
+            else -> Str.backend_panel_misc
         },
         name,
     )
 
     fun heading(res: Strings, name: String, st: BackendStatus?): String =
-        if (st == null) res.getString(Str.blocked_provider, name) else line(res, name, st)
+        if (st == null) res.getString(Str.stalled_backend, name) else line(res, name, st)
 
     fun busyWith(res: Strings, b: HoldUp, provider: BackendInfo?, now: Long = System.currentTimeMillis()): String {
         if (provider == null) return b.content
@@ -160,10 +160,10 @@ object BackendText {
         val r = b.pickUp
         val at = r?.moment
         return when {
-            r != null && r.scheduled && at != null -> res.getString(Str.activity_provider_auto, name, IdentityText.timeText(res, at, now))
-            r != null && r.due -> res.getString(Str.activity_provider_ready, name)
+            r != null && r.scheduled && at != null -> res.getString(Str.doing_backend_auto, name, IdentityText.timeText(res, at, now))
+            r != null && r.due -> res.getString(Str.doing_backend_primed, name)
             provider.standing != null -> line(res, name, provider.standing)
-            else -> res.getString(Str.activity_provider, name)
+            else -> res.getString(Str.doing_backend, name)
         }
     }
 
@@ -181,9 +181,9 @@ object BackendText {
         if (st == null) {
             if (old == null || old.condition != BackendStatus.CREDIT_OUT || paused <= 0) return null
             if (!firstTime(storage, "${after.ref}:back:${old.beganTime}")) return null
-            val title = if (old.spendCap) res.getString(Str.notice_provider_back_title, name)
-            else res.getString(Str.notice_provider_answering_title, name)
-            return Alert(id, Alert.Sort.Cap, null, title, res.getString(Str.notice_provider_back))
+            val title = if (old.spendCap) res.getString(Str.alert_backend_return_heading, name)
+            else res.getString(Str.alert_backend_replying_heading, name)
+            return Alert(id, Alert.Sort.Cap, null, title, res.getString(Str.alert_backend_return))
         }
         if (old != null && old.condition == st.condition && old.beganTime == st.beganTime) return null
         val since = st.beganTime
@@ -193,19 +193,19 @@ object BackendText {
         return when (st.condition) {
             BackendStatus.CREDIT_OUT -> Alert(
                 id, Alert.Sort.Identity, null,
-                if (st.spendCap) res.getString(Str.notice_provider_budget_title, name) else res.getString(Str.notice_provider_no_credit_title, name),
-                if (paused > 0) res.getQuantityString(Plural.notice_provider_no_credit, paused, paused) else res.getString(Str.notice_provider_no_credit_none),
+                if (st.spendCap) res.getString(Str.alert_backend_allotment_heading, name) else res.getString(Str.alert_backend_no_funds_heading, name),
+                if (paused > 0) res.getQuantityString(Plural.alert_backend_no_funds, paused, paused) else res.getString(Str.alert_backend_no_funds_none),
             )
             BackendStatus.KEY_REFUSED -> Alert(
                 id, Alert.Sort.Identity, null,
-                res.getString(Str.notice_provider_bad_key_title, name),
-                res.getString(Str.notice_provider_bad_key),
+                res.getString(Str.alert_backend_invalid_secret_heading, name),
+                res.getString(Str.alert_backend_invalid_secret),
             )
             BackendStatus.CAPPED -> Alert(
                 id, Alert.Sort.Cap, null,
-                res.getString(Str.notice_provider_limited_title, name),
-                st.refillTime?.let { res.getString(Str.notice_provider_limited, IdentityText.atTimeText(res, it, now)) }
-                    ?: res.getString(Str.notice_provider_limited_unknown),
+                res.getString(Str.alert_backend_capped_heading, name),
+                st.refillTime?.let { res.getString(Str.alert_backend_capped, IdentityText.atTimeText(res, it, now)) }
+                    ?: res.getString(Str.alert_backend_capped_unclear),
             )
             else -> null
         }

@@ -115,7 +115,7 @@ internal fun ColumnScope.ConversationPart(
     if (session.codex) return
     var open by remember(session.ref) { mutableStateOf<ConversationPopUp?>(null) }
     SheetSeam(stringResource(Str.conv_seam))
-    if (compact != null) SheetLink(stringResource(Str.chat_compact), null, compact)
+    if (compact != null) SheetLink(stringResource(Str.thread_condense), null, compact)
     SheetLink(stringResource(Str.conv_rewind), null, { open = ConversationPopUp.List })
     when (val offer = clearOffer(session)) {
         ClearOffer.Yes -> SheetLink(stringResource(Str.conv_clear), null, { open = ConversationPopUp.Clear })
@@ -183,7 +183,7 @@ private fun RewindList(hub: Station, session: Chat, onPick: (RewindChoice) -> Un
             )
         }
         if (hub.hasOlder(session.ref)) {
-            ConsoleRow(stringResource(Str.earlier_show), look, Modifier.fillMaxWidth().padding(bottom = 8.dp), tone = look.muted, onClick = { hub.fetchOlder(session.ref) })
+            ConsoleRow(stringResource(Str.older_display), look, Modifier.fillMaxWidth().padding(bottom = 8.dp), tone = look.muted, onClick = { hub.fetchOlder(session.ref) })
         }
         Spacer(Modifier.height(4.dp))
     }
@@ -205,10 +205,10 @@ private fun RewindConfirmDialog(
     var refused by remember { mutableStateOf<String?>(null) }
     PopupDialog(
         onDismiss = { if (!busy) onBack() },
-        title = stringResource(Str.chat_rewind_title),
+        title = stringResource(Str.thread_backtrack_heading),
         line = stringResource(Str.conv_rewind_line),
-        secondary = SheetButton(stringResource(Str.cancel), { if (!busy) onBack() }, CapsuleKind.Faint),
-        primary = SheetButton(stringResource(if (busy) Str.chat_rewinding else Str.chat_rewind_go), {
+        secondary = SheetButton(stringResource(Str.abort), { if (!busy) onBack() }, CapsuleKind.Faint),
+        primary = SheetButton(stringResource(if (busy) Str.thread_backtracking else Str.thread_backtrack_go), {
             if (busy) return@SheetButton
             busy = true
             refused = null
@@ -259,7 +259,7 @@ private fun ClearConfirmDialog(hub: Station, session: Chat, onCleared: () -> Uni
         onDismiss = { if (!busy) onBack() },
         title = stringResource(Str.conv_clear_title),
         line = stringResource(Str.conv_clear_line),
-        secondary = SheetButton(stringResource(Str.cancel), { if (!busy) onBack() }, CapsuleKind.Faint),
+        secondary = SheetButton(stringResource(Str.abort), { if (!busy) onBack() }, CapsuleKind.Faint),
         primary = SheetButton(stringResource(if (busy) Str.conv_clearing else Str.conv_clear_go), {
             if (busy) return@SheetButton
             busy = true

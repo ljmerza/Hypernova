@@ -80,8 +80,8 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 private enum class CtGroup(val heading: Str?) {
     Recent(Str.commands_recent),
     Pinned(Str.commands_pinned),
-    Yours(Str.commands_yours),
-    Builtin(Str.commands_builtin),
+    Yours(Str.shortcuts_yours),
+    Builtin(Str.shortcuts_builtin),
     Terminal(Str.commands_terminal),
     Matches(null),
 }
@@ -304,7 +304,7 @@ private class CtTabActions(initialPicks: CommandPicks) {
             when {
                 list != null -> CtCommandList(env, actions, list)
                 error != null -> Prose(error, style = Lettering.fine, color = Hue.alarm)
-                else -> BusyLine(stringResource(Str.commands_loading))
+                else -> BusyLine(stringResource(Str.shortcuts_pulling))
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -351,7 +351,7 @@ private fun CtCommandList(env: CtSurroundings, actions: CtTabActions, list: List
     )
     val sections = commandSections(list, actions.picks, memo.query)
     if (sections.isEmpty) {
-        Prose(stringResource(Str.commands_none), Modifier.padding(vertical = 12.dp), style = Lettering.fine, color = Hue.textDim)
+        Prose(stringResource(Str.shortcuts_none), Modifier.padding(vertical = 12.dp), style = Lettering.fine, color = Hue.textDim)
         return
     }
     val groups: List<Pair<CtGroup, List<Shortcut>>> = if (memo.query.isNotBlank()) {
@@ -479,8 +479,8 @@ private fun CtArgsField(env: CtSurroundings, actions: CtTabActions, command: Sho
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(stringResource(Str.cancel), onClick = { memo.closeRow() }, kind = ButtonKind.Quiet)
-            Button(stringResource(Str.send), onClick = submit, kind = ButtonKind.Main, enabled = canSend, glyph = Mark.Deliver)
+            Button(stringResource(Str.abort), onClick = { memo.closeRow() }, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.deliver), onClick = submit, kind = ButtonKind.Main, enabled = canSend, glyph = Mark.Deliver)
         }
     }
 }
@@ -542,7 +542,7 @@ private fun CtEffortPart(env: CtSurroundings, actions: CtTabActions, command: Sh
             )
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-            Button(stringResource(Str.cancel), onClick = { memo.closeRow() }, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.abort), onClick = { memo.closeRow() }, kind = ButtonKind.Quiet)
         }
     }
 }
@@ -550,7 +550,7 @@ private fun CtEffortPart(env: CtSurroundings, actions: CtTabActions, command: Sh
 /** The Compact sheet: what the summary should keep, then Cancel and Compact. */
 @Composable
 private fun CtCompactSheet(env: CtSurroundings, actions: CtTabActions, command: Shortcut) {
-    val title = stringResource(Str.chat_compact)
+    val title = stringResource(Str.thread_condense)
     val close = { actions.compactFor = null }
     val compactNow = {
         actions.send(env, command, actions.compactKeep, line = compactLine(actions.compactKeep), compact = true)
@@ -578,7 +578,7 @@ private fun CtCompactSheet(env: CtSurroundings, actions: CtTabActions, command: 
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(stringResource(Str.cancel), onClick = close, kind = ButtonKind.Quiet)
+                Button(stringResource(Str.abort), onClick = close, kind = ButtonKind.Quiet)
                 Button(title, onClick = compactNow, kind = ButtonKind.Main, enabled = !actions.sending, glyph = Mark.Deliver)
             }
         }

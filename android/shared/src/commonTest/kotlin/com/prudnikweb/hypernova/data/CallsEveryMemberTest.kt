@@ -33,43 +33,43 @@ class CallsEveryMemberTest {
     private val dir = File("build/calls-tmp").apply { mkdirs() }
 
     private val cases: List<CallsCase> = listOf(
-        CallsCase("upload", "POST", "/api/uploads?handle=a+b.txt", null, words(Str.err_upload), ok = """{"upload":{"location":"/up/a b.txt"}}""") {
+        CallsCase("upload", "POST", "/api/uploads?handle=a+b.txt", null, words(Str.fault_transfer), ok = """{"upload":{"location":"/up/a b.txt"}}""") {
             it.calls.upload(Transfer("a b.txt", "text/plain", 3) { o -> o.write("abc".toByteArray()) })
         },
         CallsCase("sendClientLog", "POST", "/api/phone-logs", null, words(Str.debuglog_send_failed), ok = """{"journal":{"location":"/logs/x"}}""") {
             it.calls.sendClientLog(Transfer("log.txt", "text/plain", 3) { o -> o.write("abc".toByteArray()) })
         },
-        CallsCase("resume", "POST", "/api/chats/s1/proceed", "{}", words(Str.err_continue), applied = "s1") { it.calls.resume("s1") },
+        CallsCase("resume", "POST", "/api/chats/s1/proceed", "{}", words(Str.fault_proceed), applied = "s1") { it.calls.resume("s1") },
         CallsCase("reopen", "POST", "/api/chats/s1/pick-up", "{}", words(Str.err_reopen), applied = "s1") { it.calls.reopen("s1") },
-        CallsCase("models", "GET", "/api/llms", null, words(Str.err_models)) { it.calls.models() },
+        CallsCase("models", "GET", "/api/llms", null, words(Str.fault_llms)) { it.calls.models() },
         CallsCase("searchHistory", "GET", "/api/past/find?find=hello+world", null, null, unpairs = false) { it.calls.searchHistory("  hello world ") },
-        CallsCase("commands", "GET", "/api/shortcuts?workspace=%2Fp%2Fapp", null, words(Str.err_commands)) { it.calls.commands("/p/app") },
+        CallsCase("commands", "GET", "/api/shortcuts?workspace=%2Fp%2Fapp", null, words(Str.fault_shortcuts)) { it.calls.commands("/p/app") },
         CallsCase("askAside", "POST", "/api/chats/s1/aside", """{"inquiry":"why?"}""", words(Str.aside_err_ask), ok = """{"aside":{"ref":"b1","inquiry":"why?"}}""") {
             it.calls.askAside("s1", "  why? ")
         },
         CallsCase("aside", "GET", "/api/chats/s1/aside", null, words(Str.aside_err_read)) { it.calls.aside("s1") },
         CallsCase("permissionRules", "GET", "/api/chats/s1/rules-in-force", null, words(Str.rules_err)) { it.calls.permissionRules("s1") },
-        CallsCase("answerMenu", "POST", "/api/chats/s1/dialog", """{"dialogRef":"m1","selection":2,"alternate":true}""", words(Str.err_generic)) {
+        CallsCase("answerMenu", "POST", "/api/chats/s1/dialog", """{"dialogRef":"m1","selection":2,"alternate":true}""", words(Str.fault_general)) {
             it.calls.answerMenu("s1", "m1", 2, alt = true)
         },
         CallsCase("answerMenuFrom", "POST", "/api/chats/s1/dialog", """{"dialogRef":"m1","selection":1,"alternate":false,"appearTime":1234}""", null) {
             it.calls.answerMenuFrom("s1", "m1", 1, 1234L)
         },
-        CallsCase("menuStep", "POST", "/api/chats/s1/dialog", """{"dialogRef":"m1","shift":-1}""", words(Str.err_generic)) { it.calls.menuStep("s1", "m1", move = -5) },
-        CallsCase("setBrowseOutsideProjects", "POST", "/api/computer/browsing", """{"openBeyondWorkspaces":true}""", words(Str.err_browse_setting)) {
+        CallsCase("menuStep", "POST", "/api/chats/s1/dialog", """{"dialogRef":"m1","shift":-1}""", words(Str.fault_general)) { it.calls.menuStep("s1", "m1", move = -5) },
+        CallsCase("setBrowseOutsideProjects", "POST", "/api/computer/browsing", """{"openBeyondWorkspaces":true}""", words(Str.fault_explore_setting)) {
             it.calls.setBrowseOutsideProjects(true)
         },
         CallsCase("setAutoUpdate", "POST", "/api/computer/upgrade", """{"selfUpgrade":false}""", words(Str.err_auto_update)) { it.calls.setAutoUpdate(false) },
         CallsCase("setServerDebug", "POST", "/api/computer/tracing", """{"engaged":true}""", words(Str.err_server_debug)) { it.calls.setServerDebug(true) },
-        CallsCase("setMode", "POST", "/api/chats/s1/ask-mode", """{"askMode":"plan"}""", words(Str.err_generic), applied = "s1") { it.calls.setMode("s1", "plan") },
-        CallsCase("setModel", "POST", "/api/chats/s1/llm", """{"llm":"m-new","okToPay":true,"okToSwitch":true}""", words(Str.err_model), applied = "s1") {
+        CallsCase("setMode", "POST", "/api/chats/s1/ask-mode", """{"askMode":"plan"}""", words(Str.fault_general), applied = "s1") { it.calls.setMode("s1", "plan") },
+        CallsCase("setModel", "POST", "/api/chats/s1/llm", """{"llm":"m-new","okToPay":true,"okToSwitch":true}""", words(Str.fault_llm), applied = "s1") {
             it.calls.setModel("s1", "m-new", confirmPaid = true, confirmSwitch = true)
         },
         CallsCase("setEffort", "POST", "/api/chats/s1/depth", """{"depth":"high","okToSwitch":true}""", words(Str.err_effort), applied = "s1") {
             it.calls.setEffort("s1", "high", confirmSwitch = true)
         },
         CallsCase("answerApproval", "POST", "/api/permits/a1", """{"verdict":"grant"}""", null) { it.calls.answerApproval("a1", Ruling.Grant) },
-        CallsCase("allowSeveral", "POST", "/api/chats/s1/grant-all", """{"refs":["a1","a2"]}""", words(Str.err_answer)) { it.calls.allowSeveral("s1", listOf("a1", "a2")) },
+        CallsCase("allowSeveral", "POST", "/api/chats/s1/grant-all", """{"refs":["a1","a2"]}""", words(Str.fault_verdict)) { it.calls.allowSeveral("s1", listOf("a1", "a2")) },
         CallsCase("renameSession", "POST", "/api/chats/s1/retitle", """{"handle":"New name"}""", words(Str.err_rename), applied = "s1") {
             it.calls.renameSession("s1", "  New name ")
         },
@@ -81,80 +81,80 @@ class CallsEveryMemberTest {
         CallsCase(
             "start", "POST", "/api/chats",
             """{"prompt":"go","askMode":"default","workspacePath":"/p/app","backendRef":"p1","llm":"m1"}""",
-            words(Str.err_start), applied = "s9",
+            words(Str.fault_begin), applied = "s9",
         ) { it.calls.start(ChatOrder("/p/app", null, " go ", "p1", "m1", "default")) },
-        CallsCase("terminal", "POST", "/api/chats/s1/tty", "{}", words(Str.err_terminal), ok = """{"link":"ws://127.0.0.1:1/t"}""") { it.calls.terminal("s1") },
-        CallsCase("openOnMac", "POST", "/api/chats/s1/show-window", "{}", words(Str.err_open_on_mac)) { it.calls.openOnMac("s1") },
+        CallsCase("terminal", "POST", "/api/chats/s1/tty", "{}", words(Str.fault_tty), ok = """{"link":"ws://127.0.0.1:1/t"}""") { it.calls.terminal("s1") },
+        CallsCase("openOnMac", "POST", "/api/chats/s1/show-window", "{}", words(Str.fault_view_on_computer)) { it.calls.openOnMac("s1") },
         CallsCase("setClaudeAgents", "POST", "/api/claude-engine", """{"asJobs":true}""", words(Str.ag_claude_agents_err)) { it.calls.setClaudeAgents(true) },
         CallsCase("setLoginContinue", "POST", "/api/claude-engine", """{"loginContinue":false}""", words(Str.ag_claude_agents_err)) { it.calls.setLoginContinue(false) },
-        CallsCase("setCodexEnabled", "POST", "/api/codex-engine", """{"isOn":true}""", words(Str.cx_err_turn_on)) { it.calls.setCodexEnabled(true) },
-        CallsCase("codexModels", "GET", "/api/codex-engine/llms", null, words(Str.cx_err_models)) { it.calls.codexModels() },
-        CallsCase("setCodexModel", "POST", "/api/chats/s1/llm", """{"llm":null,"depth":"low"}""", words(Str.err_model), applied = "s1") {
+        CallsCase("setCodexEnabled", "POST", "/api/codex-engine", """{"isOn":true}""", words(Str.engine_fault_enable)) { it.calls.setCodexEnabled(true) },
+        CallsCase("codexModels", "GET", "/api/codex-engine/llms", null, words(Str.engine_fault_llms)) { it.calls.codexModels() },
+        CallsCase("setCodexModel", "POST", "/api/chats/s1/llm", """{"llm":null,"depth":"low"}""", words(Str.fault_llm), applied = "s1") {
             it.calls.setCodexModel("s1", null, "low")
         },
-        CallsCase("switchPreview", "POST", "/api/chats/s1/move-engine/dry-run", """{"toward":"codex","carryOver":"latest"}""", words(Str.cx_err_preview)) {
+        CallsCase("switchPreview", "POST", "/api/chats/s1/move-engine/dry-run", """{"toward":"codex","carryOver":"latest"}""", words(Str.engine_fault_peek)) {
             it.calls.switchPreview("s1", "codex", "recent")
         },
         CallsCase(
             "switchAgent", "POST", "/api/chats/s1/move-engine", """{"toward":"codex","content":"carry on","llm":"gpt","askMode":"read-only"}""",
-            words(Str.cx_err_switch), applied = "s7",
+            words(Str.engine_fault_move), applied = "s7",
         ) { it.calls.switchAgent("s1", "codex", "carry on", "gpt", null, "read-only") },
-        CallsCase("checkAccount", "POST", "/api/identity/verify", "{}", words(Str.err_check_account)) { it.calls.checkAccount() },
-        CallsCase("signIn", "POST", "/api/identity/signin", """{"place":"computer","signinWay":"plan_signin"}""", words(Str.err_sign_in)) { it.calls.signIn(true) },
-        CallsCase("sendSignInCode", "POST", "/api/identity/signin/passcode", """{"passcode":"123456"}""", words(Str.err_sign_in_code)) { it.calls.sendSignInCode(" 123456 ") },
-        CallsCase("cancelSignIn", "DELETE", "/api/identity/signin", null, words(Str.err_generic)) { it.calls.cancelSignIn() },
-        CallsCase("switchProvider", "POST", "/api/chats/s1/backend", """{"backendRef":"p1"}""", words(Str.err_switch_provider), applied = "s1") {
+        CallsCase("checkAccount", "POST", "/api/identity/verify", "{}", words(Str.fault_verify_identity)) { it.calls.checkAccount() },
+        CallsCase("signIn", "POST", "/api/identity/signin", """{"place":"computer","signinWay":"plan_signin"}""", words(Str.fault_log_in)) { it.calls.signIn(true) },
+        CallsCase("sendSignInCode", "POST", "/api/identity/signin/passcode", """{"passcode":"123456"}""", words(Str.fault_log_in_passcode)) { it.calls.sendSignInCode(" 123456 ") },
+        CallsCase("cancelSignIn", "DELETE", "/api/identity/signin", null, words(Str.fault_general)) { it.calls.cancelSignIn() },
+        CallsCase("switchProvider", "POST", "/api/chats/s1/backend", """{"backendRef":"p1"}""", words(Str.fault_move_backend), applied = "s1") {
             it.calls.switchProvider("s1", "p1")
         },
         CallsCase("blocked", "GET", "/api/chats/s1/stopped-calls", null, words(Str.blocked_err_load)) { it.calls.blocked("s1") },
         CallsCase("retryBlocked", "POST", "/api/chats/s1/stopped-calls/b1/again", "{}", words(Str.blocked_err_retry), applied = "s1") { it.calls.retryBlocked("s1", "b1") },
         CallsCase("dismissBlocked", "DELETE", "/api/chats/s1/stopped-calls/b1", null, words(Str.blocked_err_dismiss)) { it.calls.dismissBlocked("s1", "b1") },
-        CallsCase("autoContinue", "POST", "/api/chats/s1/carry-on", """{"engaged":true}""", words(Str.resume_failed), applied = "s1") { it.calls.autoContinue("s1", true) },
-        CallsCase("continueAfterLimit", "POST", "/api/chats/s1/proceed", """{"cause":"cap_hit"}""", words(Str.err_continue), applied = "s1") {
+        CallsCase("autoContinue", "POST", "/api/chats/s1/carry-on", """{"engaged":true}""", words(Str.pickup_broke), applied = "s1") { it.calls.autoContinue("s1", true) },
+        CallsCase("continueAfterLimit", "POST", "/api/chats/s1/proceed", """{"cause":"cap_hit"}""", words(Str.fault_proceed), applied = "s1") {
             it.calls.continueAfterLimit("s1")
         },
-        CallsCase("activityReport", "GET", "/api/stats?span=last7", null, words(Str.err_generic)) { it.calls.activityReport(Period.Week) },
-        CallsCase("loadDeferred", "GET", "/api/later?chat=s1", null, words(Str.err_generic), ok = "[]") { it.calls.loadDeferred("s1") },
-        CallsCase("loadScheduled", "GET", "/api/later", null, words(Str.err_generic), ok = """{"scheduled":[]}""") { it.calls.loadScheduled() },
-        CallsCase("createProject", "POST", "/api/workspaces", """{"handle":"proj","isRepo":true}""", words(Str.err_generic), ok = """{"workspace":{"location":"/p/proj"}}""") {
+        CallsCase("activityReport", "GET", "/api/stats?span=last7", null, words(Str.fault_general)) { it.calls.activityReport(Period.Week) },
+        CallsCase("loadDeferred", "GET", "/api/later?chat=s1", null, words(Str.fault_general), ok = "[]") { it.calls.loadDeferred("s1") },
+        CallsCase("loadScheduled", "GET", "/api/later", null, words(Str.fault_general), ok = """{"scheduled":[]}""") { it.calls.loadScheduled() },
+        CallsCase("createProject", "POST", "/api/workspaces", """{"handle":"proj","isRepo":true}""", words(Str.fault_general), ok = """{"workspace":{"location":"/p/proj"}}""") {
             it.calls.createProject("proj")
         },
         CallsCase(
             "addDeferredNewSession", "POST", "/api/later",
             """{"startChat":{"directory":"/p/app","engine":"claude","askMode":null,"heading":null},"content":"later","schedule":{"category":"once","moment":5},"uploads":["/f/a"],"confirmRun":true}""",
-            words(Str.err_generic),
+            words(Str.fault_general),
         ) { it.calls.addDeferredNewSession("/p/app", "claude", null, "later", """{"category":"once","moment":5}""", listOf("/f/a"), confirmRun = true) },
-        CallsCase("addDeferred", "POST", "/api/later", """{"chatRef":"s1","content":"later","schedule":{"category":"once","moment":5}}""", words(Str.err_generic)) {
+        CallsCase("addDeferred", "POST", "/api/later", """{"chatRef":"s1","content":"later","schedule":{"category":"once","moment":5}}""", words(Str.fault_general)) {
             it.calls.addDeferred("s1", "later", """{"category":"once","moment":5}""")
         },
-        CallsCase("editDeferred", "PUT", "/api/later/d%2F1", """{"content":"t2","uploads":[]}""", words(Str.err_generic)) {
+        CallsCase("editDeferred", "PUT", "/api/later/d%2F1", """{"content":"t2","uploads":[]}""", words(Str.fault_general)) {
             it.calls.editDeferred("d/1", text = "t2", attachments = emptyList())
         },
-        CallsCase("cancelDeferred", "DELETE", "/api/later/d%2F1", null, words(Str.err_generic)) { it.calls.cancelDeferred("d/1") },
-        CallsCase("retryDeferred", "POST", "/api/later/d%2F1/again", "{}", words(Str.err_generic)) { it.calls.retryDeferred("d/1") },
-        CallsCase("sendDeferredNow", "POST", "/api/later/d%2F1/deliver-now", "{}", words(Str.err_generic)) { it.calls.sendDeferredNow("d/1") },
-        CallsCase("checkProvider", "POST", "/api/backends/p1/try", "{}", words(Str.err_generic), ok = """{"backend":{"ref":"p1","handle":"Proxy"}}""") {
+        CallsCase("cancelDeferred", "DELETE", "/api/later/d%2F1", null, words(Str.fault_general)) { it.calls.cancelDeferred("d/1") },
+        CallsCase("retryDeferred", "POST", "/api/later/d%2F1/again", "{}", words(Str.fault_general)) { it.calls.retryDeferred("d/1") },
+        CallsCase("sendDeferredNow", "POST", "/api/later/d%2F1/deliver-now", "{}", words(Str.fault_general)) { it.calls.sendDeferredNow("d/1") },
+        CallsCase("checkProvider", "POST", "/api/backends/p1/try", "{}", words(Str.fault_general), ok = """{"backend":{"ref":"p1","handle":"Proxy"}}""") {
             it.calls.checkProvider("p1")
         },
-        CallsCase("files", "GET", "/api/listing?location=%2Fp%2Fapp", null, words(Str.err_files)) { it.calls.files("/p/app") },
-        CallsCase("folders", "GET", "/api/directories?location=%2Fp&dotfiles=1", null, words(Str.err_files)) { it.calls.folders("/p", hidden = true) },
-        CallsCase("file", "GET", "/api/document?location=%2Fp%2Fa.txt", null, words(Str.err_file), ok = "hello") { it.calls.file("/p/a.txt") },
-        CallsCase("download", "GET", "/api/document?location=%2Fp%2Fa.txt&asFile=1", null, words(Str.err_download), ok = "hello") {
+        CallsCase("files", "GET", "/api/listing?location=%2Fp%2Fapp", null, words(Str.fault_documents)) { it.calls.files("/p/app") },
+        CallsCase("folders", "GET", "/api/directories?location=%2Fp&dotfiles=1", null, words(Str.fault_documents)) { it.calls.folders("/p", hidden = true) },
+        CallsCase("file", "GET", "/api/document?location=%2Fp%2Fa.txt", null, words(Str.fault_document), ok = "hello") { it.calls.file("/p/a.txt") },
+        CallsCase("download", "GET", "/api/document?location=%2Fp%2Fa.txt&asFile=1", null, words(Str.fault_fetch), ok = "hello") {
             it.calls.download("/p/a.txt", File.createTempFile("calls-dl", ".bin", dir), null, {}, { _, _ -> })
         },
-        CallsCase("preview", "POST", "/api/share-link", """{"location":"/p/index.html","listenOn":3000}""", words(Str.err_preview), ok = """{"link":"/preview/1/"}""") {
+        CallsCase("preview", "POST", "/api/share-link", """{"location":"/p/index.html","listenOn":3000}""", words(Str.fault_peek), ok = """{"link":"/preview/1/"}""") {
             it.calls.preview("/p/index.html", 3000)
         },
         CallsCase(
             "saveProvider", "POST", "/api/backends",
             """{"handle":"Proxy","category":"self_hosted","endpoint":"https://proxy.test","secretKey":"k","llms":{"main":"m"}}""",
-            words(Str.err_provider_save), ok = """{"backend":{"ref":"p3"}}""",
+            words(Str.fault_backend_store), ok = """{"backend":{"ref":"p3"}}""",
         ) { it.calls.saveProvider(null, BackendForm(" Proxy ", "self_hosted", "https://proxy.test", "k", BackendLlms(main = "m"))) },
         CallsCase(
             "checkNewProvider", "POST", "/api/backends/try", """{"category":"self_hosted","endpoint":"https://proxy.test","secretKey":"k"}""",
-            words(Str.err_provider_check), ok = """{"trial":{"condition":"fine"}}""",
+            words(Str.fault_backend_verify), ok = """{"trial":{"condition":"fine"}}""",
         ) { it.calls.checkNewProvider("self_hosted", " https://proxy.test ", " k ", null) },
-        CallsCase("deleteProvider", "DELETE", "/api/backends/p1", null, words(Str.err_provider_delete)) { it.calls.deleteProvider("p1") },
+        CallsCase("deleteProvider", "DELETE", "/api/backends/p1", null, words(Str.fault_backend_erase)) { it.calls.deleteProvider("p1") },
         CallsCase("agentSettings", "GET", "/api/engines/preferences", null, words(Str.as_err)) { it.calls.agentSettings() },
         CallsCase("changeAgentSetting", "PUT", "/api/engines/preferences", """{"engine":"claude","field":"theme","setTo":"dark","expected":null}""", words(Str.as_edit_err)) {
             it.calls.changeAgentSetting("claude", "theme", "dark", null)
@@ -164,7 +164,7 @@ class CallsEveryMemberTest {
         },
         CallsCase("agentExt", "POST", "/api/engines/x", """{"a":1}""", words(Str.as_edit_err)) { it.calls.agentExt("POST", "/api/engines/x", JSONObject().put("a", 1)) },
         CallsCase("sessionMcp", "GET", "/api/chats/s1/tool-servers", null, words(Str.sm_err)) { it.calls.sessionMcp("s1") },
-        CallsCase("checklist", "GET", "/v1/qa", null, words(Str.err_checklist), ok = """{"url":"/qa?k=1"}""") { it.calls.checklist() },
+        CallsCase("checklist", "GET", "/v1/qa", null, words(Str.fault_qa), ok = """{"url":"/qa?k=1"}""") { it.calls.checklist() },
         CallsCase("forget", "DELETE", "/api/phones/self", null, null, unpairs = false) { it.calls.forget() },
     )
 

@@ -58,7 +58,7 @@ class UsageMeterTest {
     @Test fun aUsedUpWindowSaysSoUntilItsReset() {
         val at = Samples.NOW
         val w = UsageWindow.sevenDay(working().copy(weeklyWindow = 1f, weekCappedAt = at), at)
-        assertEquals(str(R.string.usage_said_full, "Weekly window", durationWords(res, 6 * 24 * hour)), usageSaid(res, "Weekly window", w))
+        assertEquals(str(R.string.allowance_spoken_maxed, "Weekly window", durationWords(res, 6 * 24 * hour)), usageSaid(res, "Weekly window", w))
     }
 
     @Test fun theCompactMeterShowsTheNumberAndTheResetAndNothingElse() {
@@ -78,6 +78,6 @@ class UsageMeterTest {
     @Test fun theSessionSheetsUsageWhileWorkRuns() {
         rule.setContent { Harness(spy) { androidx.compose.foundation.layout.Column { UsageDetails(DemoStation(usage = working())) } } }
         rule.waitForIdle()
-        for (name in listOf(R.string.usage_name_five, R.string.usage_name_seven)) assertNoEstimate(said(str(name)))
+        for (name in listOf(R.string.allowance_naming_fivehr, R.string.allowance_naming_sevenday)) assertNoEstimate(said(str(name)))
     }
 }

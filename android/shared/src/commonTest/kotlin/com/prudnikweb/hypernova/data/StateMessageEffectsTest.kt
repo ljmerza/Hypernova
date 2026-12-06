@@ -62,7 +62,7 @@ class StateMessageEffectsTest {
         // An unknown session: the untitled words.
         val unknown = """{"topic":"job.died","chatRef":"unknown","moment":6}"""
         h.msg(unknown)
-        val second = JobDied.parse(JSONObject(unknown))!!.notice(h.word(Str.untitled_session), h.word(Str.notice_job_died))
+        val second = JobDied.parse(JSONObject(unknown))!!.notice(h.word(Str.unnamed_chat), h.word(Str.notice_job_died))
         assertEquals(listOfNotNull(first, second.takeIf { it.ref != first.ref }), h.events.notices)
     }
 

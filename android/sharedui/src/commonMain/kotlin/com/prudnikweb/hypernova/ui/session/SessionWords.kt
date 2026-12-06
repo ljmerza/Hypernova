@@ -36,15 +36,15 @@ internal fun computerAway(hub: Station): Boolean = when (hub.reach.condition) {
 @Composable
 internal fun reachWord(state: ReachState, problem: Issue? = null): String = stringResource(
     when (state) {
-        ReachState.Opening -> Str.link_connecting
-        ReachState.Reopening -> Str.link_reconnecting
-        ReachState.Unenrolled -> Str.link_unpaired
+        ReachState.Opening -> Str.tether_dialing
+        ReachState.Reopening -> Str.tether_rejoining
+        ReachState.Unenrolled -> Str.tether_unenrolled
         ReachState.Cut -> when (problem) {
             Issue.ServerOutdated -> Str.gap_server_title
             Issue.AppOutdated -> Str.gap_app_title
-            else -> Str.link_offline
+            else -> Str.tether_disconnected
         }
-        else -> Str.link_offline
+        else -> Str.tether_disconnected
     },
 )
 
@@ -69,13 +69,13 @@ internal fun canChangeModel(s: Chat): Boolean = canChangeMode(s)
 @Composable
 internal fun stageLabel(s: Chat): String = stringResource(
     when (s.stage) {
-        ChatStage.Launching -> Str.state_starting
-        ChatStage.Broke -> Str.state_error
-        ChatStage.Over -> Str.state_ended
+        ChatStage.Launching -> Str.condition_booting
+        ChatStage.Broke -> Str.condition_fault
+        ChatStage.Over -> Str.condition_concluded
         else -> when (s.condition) {
-            ChatState.Busy -> Str.state_working
-            ChatState.YourTurn -> Str.state_needs_you
-            ChatState.Resting -> Str.state_idle
+            ChatState.Busy -> Str.condition_active
+            ChatState.YourTurn -> Str.condition_wants_you
+            ChatState.Resting -> Str.condition_resting
         }
     },
 )
@@ -113,18 +113,18 @@ internal fun currentStall(hub: Station, s: Chat): HoldUp? {
 @Composable
 internal fun stallLabel(b: HoldUp, provider: BackendStatus? = null): String = stringResource(
     when (b.cause) {
-        HoldUp.SIGNED_OUT -> Str.state_signed_out
-        HoldUp.PLAN_ABSENT -> Str.state_no_plan
-        HoldUp.PAUSED_NOW -> Str.state_on_hold
-        HoldUp.CREDIT_OUT -> Str.state_no_credit
+        HoldUp.SIGNED_OUT -> Str.condition_logged_out
+        HoldUp.PLAN_ABSENT -> Str.condition_no_plan
+        HoldUp.PAUSED_NOW -> Str.condition_on_freeze
+        HoldUp.CREDIT_OUT -> Str.condition_no_funds
         HoldUp.BACKEND -> when (provider?.condition) {
-            BackendStatus.CREDIT_OUT -> Str.state_out_of_credits
-            BackendStatus.KEY_REFUSED -> Str.state_key_refused
-            BackendStatus.CAPPED -> Str.state_rate_limited
-            BackendStatus.UNREACHABLE_NOW -> Str.state_not_answering
-            else -> Str.state_paused
+            BackendStatus.CREDIT_OUT -> Str.condition_out_of_funds
+            BackendStatus.KEY_REFUSED -> Str.condition_secret_declined
+            BackendStatus.CAPPED -> Str.condition_pace_capped
+            BackendStatus.UNREACHABLE_NOW -> Str.condition_not_replying
+            else -> Str.condition_suspended
         }
-        else -> if (b.unavailable()) Str.state_unavailable else Str.state_paused
+        else -> if (b.unavailable()) Str.condition_unusable else Str.condition_suspended
     },
 )
 
@@ -152,19 +152,19 @@ internal fun stalledHint(hub: Station, s: Chat, b: HoldUp): String {
     val reset = b.refillTime
     return when (b.cause) {
         HoldUp.CAP ->
-            if (reset != null) stringResource(Str.hint_blocked_until, clock(reset))
-            else stringResource(Str.hint_blocked_limit)
+            if (reset != null) stringResource(Str.cue_stalled_until, clock(reset))
+            else stringResource(Str.cue_stalled_cap)
         HoldUp.LLM ->
-            if (reset != null) stringResource(Str.hint_blocked_model, restingLlm(hub, b), clock(reset))
-            else stringResource(Str.hint_blocked_model_any)
-        HoldUp.SIGNED_OUT -> stringResource(Str.hint_blocked_sign_in)
-        HoldUp.SIGNED_IN -> stringResource(Str.prompt_hint)
-        HoldUp.PLAN_ABSENT -> stringResource(Str.hint_blocked_plan)
-        HoldUp.PAUSED_NOW -> stringResource(Str.hint_blocked_hold)
-        HoldUp.CREDIT_OUT -> stringResource(Str.hint_blocked_credits)
+            if (reset != null) stringResource(Str.cue_stalled_llm, restingLlm(hub, b), clock(reset))
+            else stringResource(Str.cue_stalled_llm_any)
+        HoldUp.SIGNED_OUT -> stringResource(Str.cue_stalled_log_in)
+        HoldUp.SIGNED_IN -> stringResource(Str.request_cue)
+        HoldUp.PLAN_ABSENT -> stringResource(Str.cue_stalled_plan)
+        HoldUp.PAUSED_NOW -> stringResource(Str.cue_stalled_freeze)
+        HoldUp.CREDIT_OUT -> stringResource(Str.cue_stalled_funds)
         else -> {
             val name = hub.backends.firstOrNull { it.ref == s.backendRef }?.name ?: s.llm
-            stringResource(Str.hint_blocked_provider, name)
+            stringResource(Str.cue_stalled_backend, name)
         }
     }
 }
@@ -175,14 +175,14 @@ private fun clock(at: Long): String = IdentityText.timeText(wordsNow(), at)
 /** What the empty message box says for [s], with [block] what stops replies there (or null). */
 @Composable
 internal fun chatBoxHint(hub: Station, s: Chat, block: HoldUp?): String {
-    if (hub.reach.condition != ReachState.Open) return stringResource(Str.hint_mac_away_queue)
+    if (hub.reach.condition != ReachState.Open) return stringResource(Str.cue_computer_absent_upcoming)
     val next = s.movedTo
     if (next != null) {
         val codex = hub.chat(next)?.codex ?: !s.codex
-        return stringResource(Str.cx_hint_went_on, engineName(codex))
+        return stringResource(Str.engine_cue_went_on, engineName(codex))
     }
     if (block != null) return stalledHint(hub, s, block)
-    return stringResource(if (s.ended) Str.prompt_hint_ended else Str.prompt_hint)
+    return stringResource(if (s.ended) Str.prompt_hint_ended else Str.request_cue)
 }
 
 // ─── Other words ────────────────────────────────────────────────────────────
@@ -191,14 +191,14 @@ internal fun chatBoxHint(hub: Station, s: Chat, block: HoldUp?): String {
 @Composable
 internal fun modeWords(mode: String): String {
     val key = when (mode) {
-        "default" -> Str.mode_label_default
-        "acceptEdits" -> Str.mode_label_accept
-        "plan" -> Str.mode_label_plan
-        "auto" -> Str.mode_label_auto
-        "bypassPermissions" -> Str.mode_label_bypass
-        "dontAsk" -> Str.mode_label_dont_ask
-        "read-only" -> Str.cx_mode_label_read_only
-        "workspace-write" -> Str.cx_mode_label_can_edit
+        "default" -> Str.level_caption_standard
+        "acceptEdits" -> Str.level_caption_take
+        "plan" -> Str.level_caption_plan
+        "auto" -> Str.level_caption_auto
+        "bypassPermissions" -> Str.level_caption_bypass
+        "dontAsk" -> Str.level_caption_dont_query
+        "read-only" -> Str.engine_level_caption_look_only
+        "workspace-write" -> Str.engine_level_caption_can_amend
         else -> return mode
     }
     return stringResource(key)
@@ -207,7 +207,7 @@ internal fun modeWords(mode: String): String {
 /** For TalkBack, after another sentence: " 2 queued." with prompts waiting, else nothing. */
 @Composable
 internal fun stripMore(s: Chat): String =
-    if (s.waitingCount > 0) " " + wordsNow().getString(Str.queued, s.waitingCount) + "." else ""
+    if (s.waitingCount > 0) " " + wordsNow().getString(Str.upcoming, s.waitingCount) + "." else ""
 
 /** Whether [text] is the sign-in command alone. */
 internal fun isSignInCommand(text: String): Boolean = text.trim() == "/login"
@@ -221,9 +221,9 @@ private const val SECONDS_A_DAY = 86_400L
 internal fun agoShort(t: Long, now: Long): String {
     val seconds = maxOf(0L, (now - t) / 1000)
     return when {
-        seconds < 45 -> stringResource(Str.ago_now)
-        seconds < SECONDS_AN_HOUR -> stringResource(Str.ago_minutes, maxOf(1L, seconds / SECONDS_A_MINUTE))
-        seconds < SECONDS_A_DAY -> stringResource(Str.ago_hours, seconds / SECONDS_AN_HOUR)
-        else -> stringResource(Str.ago_days, seconds / SECONDS_A_DAY)
+        seconds < 45 -> stringResource(Str.since_now)
+        seconds < SECONDS_AN_HOUR -> stringResource(Str.since_minutes, maxOf(1L, seconds / SECONDS_A_MINUTE))
+        seconds < SECONDS_A_DAY -> stringResource(Str.since_hours, seconds / SECONDS_AN_HOUR)
+        else -> stringResource(Str.since_days, seconds / SECONDS_A_DAY)
     }
 }

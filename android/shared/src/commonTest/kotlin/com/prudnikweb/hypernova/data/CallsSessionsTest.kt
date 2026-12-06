@@ -29,13 +29,13 @@ class CallsSessionsTest {
         rig.answer("""{"error":{"code":"confirm_paid","message":"Costs money"}}""", 409)
         val e = callsFailure(rig.calls.setModel("s1", "opus"))
         assertFalse(e is PaidLlm)
-        assertEquals("err_model", e.message)
+        assertEquals("fault_llm", e.message)
         // The old code in the new envelope isn't the paid-model question either.
         rig.refuse(409, "confirm_paid", "Costs money")
         assertFalse(callsFailure(rig.calls.setModel("s1", "opus")) is PaidLlm)
         // A send-later list under the old `items`: no list.
         rig.answer("""{"items":[]}""")
-        assertEquals("err_generic", callsFailure(rig.calls.loadScheduled()).message)
+        assertEquals("fault_general", callsFailure(rig.calls.loadScheduled()).message)
     }
 
     // ── upload ──
@@ -54,9 +54,9 @@ class CallsSessionsTest {
     @Test
     fun uploadWithoutAnAttachmentFailsWithTheFallback() = callsTest { rig ->
         rig.answer("{}")
-        assertEquals("err_upload", callsFailure(rig.calls.upload(Transfer("a", "text/plain", 0) {})).message)
+        assertEquals("fault_transfer", callsFailure(rig.calls.upload(Transfer("a", "text/plain", 0) {})).message)
         rig.answer("""{"upload":{"handle":"no path"}}""")
-        assertEquals("err_upload", callsFailure(rig.calls.upload(Transfer("a", "text/plain", 0) {})).message)
+        assertEquals("fault_transfer", callsFailure(rig.calls.upload(Transfer("a", "text/plain", 0) {})).message)
     }
 
     // ── interrupt ──
@@ -76,7 +76,7 @@ class CallsSessionsTest {
         rig.refuse(500, "occupied", null)
         rig.calls.interrupt("s1")
         callsWaitFor { rig.toasts.isNotEmpty() }
-        assertEquals(listOf("err_interrupt"), rig.toasts)
+        assertEquals(listOf("fault_cut"), rig.toasts)
     }
 
     @Test
@@ -261,7 +261,7 @@ class CallsSessionsTest {
         rig.refuse(409, "paid_needs_ok", null)
         val e2 = callsFailure(rig.calls.setModel("s1", "opus"))
         assertTrue(e2 is PaidLlm)
-        assertEquals("model_paid_q", e2.message)
+        assertEquals("llm_billed_q", e2.message)
     }
 
     @Test
@@ -291,9 +291,9 @@ class CallsSessionsTest {
     @Test
     fun setModelsOlderServerFallbackNeedsATerminalAndTheRoutersCode() = callsTest { rig ->
         rig.refuse(404, "nothing_there", null)
-        assertEquals("err_model", callsFailure(rig.calls.setModel("s2", "opus")).message)
+        assertEquals("fault_llm", callsFailure(rig.calls.setModel("s2", "opus")).message)
         rig.refuse(404, "chat_missing", null)
-        assertEquals("err_model", callsFailure(rig.calls.setModel("s1", "opus")).message)
+        assertEquals("fault_llm", callsFailure(rig.calls.setModel("s1", "opus")).message)
         assertTrue(rig.sends.isEmpty())
     }
 
@@ -306,7 +306,7 @@ class CallsSessionsTest {
         rig.answer("""{"takesEffect":"following_round"}""")
         assertEquals(LlmChange("gpt", true), rig.calls.setCodexModel("s1", "gpt", "high").getOrThrow())
         rig.refuse(409, "paid_needs_ok", null)
-        assertEquals("err_model", callsFailure(rig.calls.setCodexModel("s1", "gpt", null)).message)
+        assertEquals("fault_llm", callsFailure(rig.calls.setCodexModel("s1", "gpt", null)).message)
     }
 
     // ── menus ──
@@ -321,7 +321,7 @@ class CallsSessionsTest {
         rig.calls.answerMenu("s2", "m2", 0).getOrThrow()
         callsAssertRequest(rig.take(), "POST", "/api/chats/s2/dialog", """{"dialogRef":"m2","selection":0,"alternate":false}""")
         rig.refuse(500, "x", null)
-        assertEquals("err_generic", callsFailure(rig.calls.answerMenu("s1", "m1", 1)).message)
+        assertEquals("fault_general", callsFailure(rig.calls.answerMenu("s1", "m1", 1)).message)
         assertEquals(listOf("s1", "s2", "s1"), rig.menus)
     }
 
@@ -428,9 +428,9 @@ class CallsSessionsTest {
     @Test
     fun startWithoutASessionInTheAnswerFails() = callsTest { rig ->
         rig.answer("{}")
-        assertEquals("err_start", callsFailure(rig.calls.start(ChatOrder("/p", null, "hi", null, null, "default"))).message)
+        assertEquals("fault_begin", callsFailure(rig.calls.start(ChatOrder("/p", null, "hi", null, null, "default"))).message)
         rig.answer("""{"chat":{"heading":"no id"}}""")
-        assertEquals("err_start", callsFailure(rig.calls.start(ChatOrder("/p", null, "hi", null, null, "default"))).message)
+        assertEquals("fault_begin", callsFailure(rig.calls.start(ChatOrder("/p", null, "hi", null, null, "default"))).message)
     }
 
     // ── terminal and open ──
@@ -447,7 +447,7 @@ class CallsSessionsTest {
     @Test
     fun terminalWithoutAUrlFails() = callsTest { rig ->
         rig.answer("{}")
-        assertEquals("err_terminal", callsFailure(rig.calls.terminal("s1")).message)
+        assertEquals("fault_tty", callsFailure(rig.calls.terminal("s1")).message)
     }
 
     @Test

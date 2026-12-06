@@ -96,7 +96,7 @@ class HomeReviewGroupTest {
         rule.waitForIdle()
     }
 
-    private fun said(label: Int, n: Int) = str(label).let { str(R.string.group_said, it, context.resources.getQuantityString(R.plurals.sessions_count, n, n)) }
+    private fun said(label: Int, n: Int) = str(label).let { str(R.string.group_said, it, context.resources.getQuantityString(R.plurals.chats_count, n, n)) }
     private fun heading(label: Int, n: Int) = hasContentDescription(said(label, n))
     private fun prs(n: Int) = context.resources.getQuantityString(R.plurals.review_prs, n, n)
 

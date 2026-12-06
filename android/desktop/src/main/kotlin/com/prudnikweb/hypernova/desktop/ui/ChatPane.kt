@@ -239,7 +239,7 @@ internal fun ChatList(hub: Station, s: Chat, shell: Shell, following: ChatFollow
             exit = fadeOut(tween(Easing.QUICK)),
         ) {
             Capsule(
-                Ui.jump_latest.text(),
+                Ui.leap_newest.text(),
                 {
                     following.on = true
                     scope.launch { trackEnd(list, glideFps, motion.subdued) }
@@ -329,7 +329,7 @@ internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, m
     val query = if (s.codex) null else shortcutQuery(draft)
     val commands = rememberShortcuts(hub, s.workFolder, query != null)
     val pickFiles = {
-        val title = Ui.attach.text()
+        val title = Ui.enclose.text()
         // The dialog holds the window until it's put away, as a system's file dialog does.
         attach.take(shell.desk.pickFiles(title))
     }
@@ -370,14 +370,14 @@ internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, m
                 placeholder = chatBoxHint(hub, s, currentStall(hub, s)),
                 singleLine = false, maxLines = BOX_LINES,
                 commands = !s.codex,
-                label = Ui.prompt_hint.text(),
+                label = Ui.request_cue.text(),
                 onSend = { send(false) },
                 canSend = (draft.isNotBlank() || attach.documents.isNotEmpty()) && !attach.transferring,
             )
             Spacer(Modifier.width(8.dp))
             val canWait = attach.canWait(draft)
             Capsule(
-                Ui.send.text(), { send(false) },
+                Ui.deliver.text(), { send(false) },
                 if (canWait) SharedUi.platform.input.messageMenu(Modifier, LaterWords.sendLater(), {}, { scheduling = ChatDrafts.of(sessionNow) }) else Modifier,
                 kind = CapsuleKind.Main, height = 48.dp, enabled = (draft.isNotBlank() || attach.documents.isNotEmpty()) && !attach.transferring,
             )

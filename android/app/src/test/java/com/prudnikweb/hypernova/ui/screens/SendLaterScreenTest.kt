@@ -55,7 +55,7 @@ class SendLaterScreenTest {
     }
 
     private fun holdSend() {
-        rule.onNode(hasContentDescription(str(R.string.send))).performTouchInput { longClick() }
+        rule.onNode(hasContentDescription(str(R.string.deliver))).performTouchInput { longClick() }
         rule.waitForIdle()
     }
 
@@ -67,7 +67,7 @@ class SendLaterScreenTest {
     private fun longPressSend() {
         rule.onNode(hasSetTextAction()).performTextInput("later please")
         rule.waitForIdle()
-        rule.onNode(hasContentDescription(str(R.string.send))).performTouchInput { longClick() }
+        rule.onNode(hasContentDescription(str(R.string.deliver))).performTouchInput { longClick() }
         rule.waitForIdle()
     }
 
@@ -182,11 +182,11 @@ class SendLaterScreenTest {
         chat()
         rule.onNodeWithText("the words").performClick()
         rule.waitForIdle()
-        rule.onNode(hasContentDescription(str(R.string.attach_remove, "a.pdf"))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.enclose_drop, "a.pdf"))).performClick()
         rule.waitForIdle()
         assertEquals(listOf("editDeferred(d1, null, null, [${attachment("b.pdf").location}])"), hub.calls.filter { it.startsWith("editDeferred") })
         hub.deferredAnswer = Result.failure(Exception("It needs words or a file."))
-        rule.onNode(hasContentDescription(str(R.string.attach_remove, "b.pdf"))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.enclose_drop, "b.pdf"))).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("It needs words or a file.").assertExists()
     }
@@ -196,7 +196,7 @@ class SendLaterScreenTest {
         chat()
         rule.onNodeWithText("the words").performClick()
         rule.waitForIdle()
-        rule.onNode(hasContentDescription(str(R.string.attach_remove, "a.pdf"))).assertDoesNotExist()
+        rule.onNode(hasContentDescription(str(R.string.enclose_drop, "a.pdf"))).assertDoesNotExist()
     }
 
     @Test fun aWaitingMessageIsListedAndSendsNow() {

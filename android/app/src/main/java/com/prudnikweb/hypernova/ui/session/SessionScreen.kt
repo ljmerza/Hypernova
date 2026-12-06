@@ -137,7 +137,7 @@ private val listBreath = 8.dp
 
 @Composable
 internal fun PendingForComputer(hub: Station, onBack: () -> Unit) {
-    ScreenFrame(sourceKey = "waiting", title = stringResource(R.string.waiting_mac_title), onBack = onBack) { top, source ->
+    ScreenFrame(sourceKey = "waiting", title = stringResource(R.string.pending_computer_heading), onBack = onBack) { top, source ->
         Column(
             source.fillMaxSize().padding(top = top + 16.dp).screenSides(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -147,13 +147,13 @@ internal fun PendingForComputer(hub: Station, onBack: () -> Unit) {
                 (link.condition == ReachState.Reopening && link.issue == null) ||
                 link.tryingAgain
             if (trying) {
-                BusyLine(stringResource(R.string.waiting_mac_body))
+                BusyLine(stringResource(R.string.pending_computer_detail))
             } else {
                 Prose(
                     reachIssueText(LocalContext.current.resources.strings, link),
                     style = Lettering.main, color = Hue.textMuted, overflow = TextOverflow.Clip,
                 )
-                Button(stringResource(R.string.waiting_mac_retry), { hub.tryAgain() }, glyph = Mark.Refresh)
+                Button(stringResource(R.string.pending_computer_redo), { hub.tryAgain() }, glyph = Mark.Refresh)
             }
         }
     }
@@ -439,7 +439,7 @@ private fun SessionView(
                 val keys = buildList<@Composable () -> Unit> {
                     if (chat.tty != null || chat.codex) add {
                         val open = (chat.tty?.computerCols ?: 0) > 0
-                        ConsoleKey(stringResource(R.string.open_terminal), openTerminal, look) { tint ->
+                        ConsoleKey(stringResource(R.string.view_tty), openTerminal, look) { tint ->
                             Emblem(Mark.Tty, color = if (open) look.live else tint)
                         }
                     }
@@ -447,7 +447,7 @@ private fun SessionView(
                 ConsoleBar(
                     look,
                     lead = {
-                        ConsoleKey(stringResource(R.string.back), onBack, look) { tint -> Emblem(Mark.Return, color = tint) }
+                        ConsoleKey(stringResource(R.string.go_previous), onBack, look) { tint -> Emblem(Mark.Return, color = tint) }
                     },
                     keys = keys,
                     leadIsKey = true,
@@ -572,7 +572,7 @@ private fun SessionView(
                 Unfolding(!following && list.canScrollForward, movement.subdued) {
                     Column {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Button(stringResource(R.string.jump_latest), {
+                            Button(stringResource(R.string.leap_newest), {
                                 following = true
                                 screenScope.launch { trackEnd(list, glideFps.value, movement.subdued) }
                             })
@@ -589,7 +589,7 @@ private fun SessionView(
                 val noteShown = !hasTerminal && text.isNotBlank() && chat.startedIn == "tty" && chat.stage != ChatStage.Over
                 if (noteShown) {
                     Prose(
-                        stringResource(R.string.terminal_session_note),
+                        stringResource(R.string.tty_chat_remark),
                         Modifier.padding(top = 4.dp),
                         style = Lettering.fine, color = Hue.textDim, overflow = TextOverflow.Clip,
                     )
@@ -713,10 +713,10 @@ private fun bandState(
     val stage = chat.stage
     val condition = chat.condition
     val doing = when {
-        delivering && stage != ChatStage.Busy -> stringResource(R.string.state_sending)
-        stage == ChatStage.Launching -> stringResource(R.string.state_starting)
+        delivering && stage != ChatStage.Busy -> stringResource(R.string.condition_delivering)
+        stage == ChatStage.Launching -> stringResource(R.string.condition_booting)
         else -> chat.busyWith.substringBefore(':').trim().takeIf { it.isNotBlank() && it.length <= DOING_MAX }
-            ?: stringResource(R.string.state_working)
+            ?: stringResource(R.string.condition_active)
     }
     val agentsOnly = linked && !working && chat.busyWorkerCount > 0 &&
         condition == ChatState.Resting && stage != ChatStage.Over
@@ -731,7 +731,7 @@ private fun bandState(
         panelShown -> ""
         !linked -> linkWords
         working -> doing
-        agentsOnly -> stringResource(R.string.agents_label)
+        agentsOnly -> stringResource(R.string.workers_caption)
         blockWords != null -> blockWords
         quietRest -> ""
         else -> stageWords

@@ -208,15 +208,15 @@ internal fun ChatEmptyRow(hub: Station, sessionId: String) {
     Column(Modifier.fillMaxWidth().padding(start = Spacing.side, end = Spacing.side, top = 8.dp)) {
         val error = hub.postsTrouble(sessionId)
         when {
-            hub.fetchingPosts(sessionId) -> BusyLine(words.getString(Str.loading_conversation))
+            hub.fetchingPosts(sessionId) -> BusyLine(words.getString(Str.pulling_dialogue))
             error != null -> {
                 Prose(error, style = Lettering.fine, color = Hue.alarm)
                 if (hub.reach.condition == ReachState.Open) {
                     Spacer(Modifier.height(12.dp))
-                    Button(words.getString(Str.try_again), onClick = { hub.refetchPosts(sessionId) })
+                    Button(words.getString(Str.redo_attempt), onClick = { hub.refetchPosts(sessionId) })
                 }
             }
-            else -> Prose(words.getString(Str.empty_conversation), style = Lettering.fine, color = Hue.textDim)
+            else -> Prose(words.getString(Str.blank_dialogue), style = Lettering.fine, color = Hue.textDim)
         }
     }
 }

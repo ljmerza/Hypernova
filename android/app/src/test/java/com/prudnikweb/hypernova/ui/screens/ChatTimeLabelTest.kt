@@ -274,11 +274,11 @@ class ChatTimeLabelTest {
         chat(hub(messages(30, long)))
         rule.waitForIdle()
         val title = rule.onNodeWithText("Times").fetchSemanticsNode().boundsInRoot
-        val box = rule.onNodeWithText(str(R.string.prompt_hint)).fetchSemanticsNode().boundsInRoot
+        val box = rule.onNodeWithText(str(R.string.request_cue)).fetchSemanticsNode().boundsInRoot
         settleOpening()
         rule.onNodeWithText(quietWords(), substring = true).assertExists()
         assertEquals(title, rule.onNodeWithText("Times").fetchSemanticsNode().boundsInRoot)
-        assertEquals(box, rule.onNodeWithText(str(R.string.prompt_hint)).fetchSemanticsNode().boundsInRoot)
+        assertEquals(box, rule.onNodeWithText(str(R.string.request_cue)).fetchSemanticsNode().boundsInRoot)
     }
 
     @Test fun itSitsBelowTheTopBar() {
@@ -295,7 +295,7 @@ class ChatTimeLabelTest {
         val line = rule.onNodeWithText(quietWords(), substring = true).fetchSemanticsNode().boundsInRoot
         rule.onRoot().performTouchInput { longClick(line.center) }
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.chat_copy)).assertExists()
+        rule.onNodeWithText(str(R.string.thread_clip)).assertExists()
     }
 
     @Test fun aDragStartedOnItScrollsTheChat() {
@@ -501,7 +501,7 @@ class ChatTimeLabelTest {
         chat(hub(listOf(parsed)))
         settleOpening()
         longPress("Message 0:")
-        rule.onNodeWithText(str(R.string.chat_copy)).assertExists()
+        rule.onNodeWithText(str(R.string.thread_clip)).assertExists()
         // The menu's YOU, and no time before it.
         assertEquals(0, labels())
     }
@@ -522,7 +522,7 @@ class ChatTimeLabelTest {
         line.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
         // First in the menu, above its words and its actions.
         val top = line.fetchSemanticsNode().boundsInRoot.top
-        assertTrue(top < rule.onNodeWithText(str(R.string.chat_copy)).fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(top < rule.onNodeWithText(str(R.string.thread_clip)).fetchSemanticsNode().boundsInRoot.top)
         rule.snap("chat_time_menu")
     }
 
@@ -531,7 +531,7 @@ class ChatTimeLabelTest {
         val queued = Post.Mine("queued:1", "Waiting in the queue", delivery = com.prudnikweb.hypernova.data.Delivery.UpcomingStep)
         chat(hub(listOf(PostRecord.Mine("m0", at, "Sketch the lexer")), extra = listOf(queued)))
         longPress("Waiting in the queue")
-        rule.onNodeWithText(str(R.string.chat_copy)).assertExists()
+        rule.onNodeWithText(str(R.string.thread_clip)).assertExists()
         assertEquals(0, labels())
     }
 }

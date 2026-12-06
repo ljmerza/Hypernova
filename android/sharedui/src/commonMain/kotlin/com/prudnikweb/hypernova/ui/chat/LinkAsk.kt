@@ -71,7 +71,7 @@ fun LinkAsk(links: LinkHandler, toast: (String) -> Unit, browse: (url: String, d
     PopupDialog(
         onDismiss = dismiss,
         title = stringResource(Str.link_open_title),
-        secondary = SheetButton(stringResource(Str.cancel), dismiss, CapsuleKind.Faint),
+        secondary = SheetButton(stringResource(Str.abort), dismiss, CapsuleKind.Faint),
         primary = SheetButton(stringResource(Str.link_open), {
             dismiss()
             browse(url) { opened -> if (!opened) toast(noBrowser) }

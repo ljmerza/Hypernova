@@ -102,7 +102,7 @@ class SettingsScreenTest {
         assertTrue(holds, holds.contains("session or project names"))
         assertFalse("no folder by looking", logger.folder.exists() && logger.folder.list()!!.isNotEmpty())
         render("settings_debug_off")
-        onNodeWithText(Ui.back.text()).performClick()
+        onNodeWithText(Ui.go_previous.text()).performClick()
         waitForIdle()
         onNodeWithText(Ui.desk_pair_field.text().uppercase()).assertExists()
     }

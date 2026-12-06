@@ -106,7 +106,7 @@ class NotifyActionsTest {
         showApproval()
         z2.on("POST", "/api/permits/a1") { refusal(500, "boom", "Something went wrong.") }
         send(NotifyActions.ACTION_GRANT) { putExtra(NotifyActions.EXTRA_PERMIT, "a1") }
-        until("said") { text("a1".hashCode()) == app.getString(R.string.notif_answer_failed) }
+        until("said") { text("a1".hashCode()) == app.getString(R.string.shade_verdict_broke) }
         assertEquals(1, z2.count("POST", "/api/permits/a1"))
     }
 
@@ -148,7 +148,7 @@ class NotifyActionsTest {
         val n = nm.getNotification(id)!!
         assertTrue(text(id)!!.isNotBlank())
         assertEquals("Fix the parser", n.extras.getCharSequence(NotificationCompat.EXTRA_TITLE).toString())
-        assertEquals(app.getString(R.string.notif_reply), n.actions.single().title.toString())
+        assertEquals(app.getString(R.string.shade_respond), n.actions.single().title.toString())
         assertTrue("its remote input is there again", n.actions.single().remoteInputs?.isNotEmpty() == true)
     }
 
@@ -165,7 +165,7 @@ class NotifyActionsTest {
         shadowOf(Looper.getMainLooper()).idle()
         Kernel.alerts.alert(Alert("n1", Alert.Sort.Done, "s1", "Fix the parser", "Done."), server = server)
         reply("Yes")
-        assertEquals(app.getString(R.string.notif_reply_failed), text(id))
+        assertEquals(app.getString(R.string.shade_respond_broke), text(id))
         assertEquals(0, z2.count("POST", "/api/chats/s1/say"))
     }
 
@@ -199,9 +199,9 @@ class NotifyActionsTest {
 
     @Test fun aPlanHasKeepPlanningAndApprove_andApproveApprovesIt() {
         val id = notifyAsk(plan("p1"))
-        assertEquals(listOf(app.getString(R.string.keep_planning), app.getString(R.string.approve_plan)), titles(id))
+        assertEquals(listOf(app.getString(R.string.retain_drafting), app.getString(R.string.grant_plan)), titles(id))
         z2.ok("POST", "/api/permits/p1")
-        press(id, app.getString(R.string.approve_plan))
+        press(id, app.getString(R.string.grant_plan))
         until("the answer") { z2.count("POST", "/api/permits/p1") == 1 }
         assertEquals("grant", z2.calls("POST", "/api/permits/p1").single().json.getString("verdict"))
         until("its notification gone") { nm.getNotification(id) == null }
@@ -210,20 +210,20 @@ class NotifyActionsTest {
     @Test fun keepPlanningFromTheNotificationSaysSoAsTheCardDoes() {
         val id = notifyAsk(plan("p2"))
         z2.ok("POST", "/api/permits/p2")
-        press(id, app.getString(R.string.keep_planning))
+        press(id, app.getString(R.string.retain_drafting))
         until("the answer") { z2.count("POST", "/api/permits/p2") == 1 }
         val body = z2.calls("POST", "/api/permits/p2").single().json
         assertEquals("refuse", body.getString("verdict"))
-        assertEquals(app.getString(R.string.plan_keep_message), body.getString("sentence"))
+        assertEquals(app.getString(R.string.plan_retain_message), body.getString("sentence"))
         until("its notification gone") { nm.getNotification(id) == null }
     }
 
     @Test fun aPlanAnswerThatDidntGetThroughSaysSo_andItsButtonsAreThereAgain() {
         val id = notifyAsk(plan("p3"))
         z2.on("POST", "/api/permits/p3") { refusal(500, "boom", "Something went wrong.") }
-        press(id, app.getString(R.string.approve_plan))
-        until("said") { text(id) == app.getString(R.string.notif_answer_failed) }
-        assertEquals(listOf(app.getString(R.string.keep_planning), app.getString(R.string.approve_plan)), titles(id))
+        press(id, app.getString(R.string.grant_plan))
+        until("said") { text(id) == app.getString(R.string.shade_verdict_broke) }
+        assertEquals(listOf(app.getString(R.string.retain_drafting), app.getString(R.string.grant_plan)), titles(id))
     }
 
     private val which = "Which versioning scheme should releases use?"
@@ -309,7 +309,7 @@ class NotifyActionsTest {
 
     @Test fun aPermissionDialogHasDenyAndAllow_besideItsWholeCommand_andAllowPressesItsYes() {
         val id = notifyMenu(dialog("m1", "npm test --prefix daemon"))
-        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
+        assertEquals(listOf(app.getString(R.string.refuse), app.getString(R.string.let)), titles(id))
         val n = nm.getNotification(id)!!
         // Short, as an approval's (owner, 2026-11-18): the head, and the whole command as its one line.
         val head = app.getString(R.string.needs_you_head, "Fix the parser", "Bash command")
@@ -320,10 +320,10 @@ class NotifyActionsTest {
         val locked = n.publicVersion!!
         assertEquals(android.app.Notification.VISIBILITY_PRIVATE, n.visibility)
         assertEquals(head, locked.extras.getCharSequence(NotificationCompat.EXTRA_TITLE).toString())
-        assertEquals(app.getString(R.string.notif_unlock_to_see), locked.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
+        assertEquals(app.getString(R.string.shade_unlock_to_see), locked.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
         assertEquals(0, locked.actions?.size ?: 0)
         z2.ok("POST", "/api/chats/s1/dialog")
-        press(id, app.getString(R.string.allow))
+        press(id, app.getString(R.string.let))
         until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
         val body = z2.calls("POST", "/api/chats/s1/dialog").single().json
         assertEquals("m1", body.getString("dialogRef"))
@@ -335,7 +335,7 @@ class NotifyActionsTest {
     @Test fun denyOnAPermissionDialogPressesItsLastNo() {
         val id = notifyMenu(dialog("m2", "npm test"))
         z2.ok("POST", "/api/chats/s1/dialog")
-        press(id, app.getString(R.string.deny))
+        press(id, app.getString(R.string.refuse))
         until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
         assertEquals(2, z2.calls("POST", "/api/chats/s1/dialog").single().json.getInt("selection"))
     }
@@ -343,7 +343,7 @@ class NotifyActionsTest {
     @Test fun aPermissionDialogWhoseCommandDoesntShowWholeStillHasDenyAndAllow_andAllowPressesItsYes() {
         // Every alert offers Allow (owner, 2026-11-18, "Alerts always offer Allow"), with the line cut.
         val id = notifyMenu(dialog("m3", "echo " + "x".repeat(300)))
-        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
+        assertEquals(listOf(app.getString(R.string.refuse), app.getString(R.string.let)), titles(id))
         val n = nm.getNotification(id)!!
         val text = n.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString()
         assertTrue("one short line, cut: $text", text.endsWith("…") && text.length <= com.prudnikweb.hypernova.data.NeedsYouSummary.LINE_MAX)
@@ -353,7 +353,7 @@ class NotifyActionsTest {
         assertEquals("s1", sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_CHAT))
         assertEquals(server, sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SERVER))
         z2.ok("POST", "/api/chats/s1/dialog")
-        press(id, app.getString(R.string.allow))
+        press(id, app.getString(R.string.let))
         until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
         val body = z2.calls("POST", "/api/chats/s1/dialog").single().json
         assertEquals("m3", body.getString("dialogRef"))
@@ -362,7 +362,7 @@ class NotifyActionsTest {
 
     @Test fun aPermissionDialogWithASecretShowsItMasked_andAllowPressesItsYes() {
         val id = notifyMenu(dialog("m6", "DB_PASSWORD=letmein ./migrate.sh --up"))
-        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
+        assertEquals(listOf(app.getString(R.string.refuse), app.getString(R.string.let)), titles(id))
         val n = nm.getNotification(id)!!
         for (key in listOf(NotificationCompat.EXTRA_TITLE, NotificationCompat.EXTRA_TEXT, NotificationCompat.EXTRA_BIG_TEXT)) {
             val shown = n.extras.getCharSequence(key)?.toString().orEmpty()
@@ -370,7 +370,7 @@ class NotifyActionsTest {
         }
         assertTrue(n.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString().contains("•••"))
         z2.ok("POST", "/api/chats/s1/dialog")
-        press(id, app.getString(R.string.allow))
+        press(id, app.getString(R.string.let))
         until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
         val body = z2.calls("POST", "/api/chats/s1/dialog").single().json
         assertEquals("m6", body.getString("dialogRef"))
@@ -380,11 +380,11 @@ class NotifyActionsTest {
     @Test fun anApprovalWithALongCommandHasDenyAndAllow_andAllowAllowsIt() {
         val long = "cd /srv/app && ./gradlew --no-daemon clean assembleRelease && ./scripts/upload.sh --all --verbose --retries 3"
         val id = notifyAsk(approval("l1", "s1", summary = "Bash: $long") { put("toolArgs", JSONObject().put("command", long)) })
-        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
+        assertEquals(listOf(app.getString(R.string.refuse), app.getString(R.string.let)), titles(id))
         val text = nm.getNotification(id)!!.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString()
         assertTrue("one short line, cut: $text", text.endsWith("…") && text.length <= com.prudnikweb.hypernova.data.NeedsYouSummary.LINE_MAX)
         z2.ok("POST", "/api/permits/l1")
-        press(id, app.getString(R.string.allow))
+        press(id, app.getString(R.string.let))
         until("the answer") { z2.count("POST", "/api/permits/l1") == 1 }
         assertEquals("grant", z2.calls("POST", "/api/permits/l1").single().json.getString("verdict"))
         until("its notification gone") { nm.getNotification(id) == null }
@@ -393,14 +393,14 @@ class NotifyActionsTest {
     @Test fun anApprovalWithASecretShowsItMasked_andAllowSendsTheRealAllow() {
         val cmd = "DB_PASSWORD=letmein ./migrate.sh --up"
         val id = notifyAsk(approval("k1", "s1", summary = "Bash: $cmd") { put("toolArgs", JSONObject().put("command", cmd)) })
-        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
+        assertEquals(listOf(app.getString(R.string.refuse), app.getString(R.string.let)), titles(id))
         val n = nm.getNotification(id)!!
         for (key in listOf(NotificationCompat.EXTRA_TITLE, NotificationCompat.EXTRA_TEXT, NotificationCompat.EXTRA_BIG_TEXT)) {
             val shown = n.extras.getCharSequence(key)?.toString().orEmpty()
             assertTrue("no secret in $key: $shown", !shown.contains("letmein"))
         }
         z2.ok("POST", "/api/permits/k1")
-        press(id, app.getString(R.string.allow))
+        press(id, app.getString(R.string.let))
         until("the answer") { z2.count("POST", "/api/permits/k1") == 1 }
         assertEquals("grant", z2.calls("POST", "/api/permits/k1").single().json.getString("verdict"))
     }
@@ -408,7 +408,7 @@ class NotifyActionsTest {
     @Test fun aMenuThatMovedOnIsRefused_nothingPressed_andTheNoticeSaysSo() {
         val id = notifyMenu(dialog("m4", "npm test"))
         z2.on("POST", "/api/chats/s1/dialog") { refusal(409, "dialog_closed", "That menu isn’t in the terminal any more.") }
-        press(id, app.getString(R.string.allow))
+        press(id, app.getString(R.string.let))
         until("said") { text(id) == app.getString(R.string.notif_moved_on) }
         assertEquals(1, z2.count("POST", "/api/chats/s1/dialog"))
         assertEquals(0, nm.getNotification(id)!!.actions?.size ?: 0)
@@ -417,9 +417,9 @@ class NotifyActionsTest {
     @Test fun aMenuAnswerThatDidntGetThroughSaysSo_andItsButtonsAreThereAgain() {
         val id = notifyMenu(dialog("m5", "npm test"))
         z2.on("POST", "/api/chats/s1/dialog") { refusal(500, "boom", "Something went wrong.") }
-        press(id, app.getString(R.string.allow))
-        until("said") { text(id) == app.getString(R.string.notif_answer_failed) }
-        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
+        press(id, app.getString(R.string.let))
+        until("said") { text(id) == app.getString(R.string.shade_verdict_broke) }
+        assertEquals(listOf(app.getString(R.string.refuse), app.getString(R.string.let)), titles(id))
     }
 
     @Test fun aTerminalQuestionHasItsChoices_notTypeSomethingNorChatAboutThis() {
@@ -444,7 +444,7 @@ class NotifyActionsTest {
     @Test fun aMenuFromAnOlderServerHasNoShowingToSend() {
         val id = notifyMenu(dialog("m9", "npm test").apply { remove("appearTime") })
         z2.ok("POST", "/api/chats/s1/dialog")
-        press(id, app.getString(R.string.allow))
+        press(id, app.getString(R.string.let))
         until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
         assertTrue(!z2.calls("POST", "/api/chats/s1/dialog").single().json.has("appearTime"))
     }
@@ -459,7 +459,7 @@ class NotifyActionsTest {
         // The hub checks again a moment later that it still waits.
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_600))
         until("the notice") { nm.getNotification(id) != null }
-        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
+        assertEquals(listOf(app.getString(R.string.refuse), app.getString(R.string.let)), titles(id))
     }
 
     @Test fun anAnswerGoesToTheServerItsNotificationNames() {
@@ -472,7 +472,7 @@ class NotifyActionsTest {
             val id = notifyMenu(dialog("m11", "npm test"))
             z2.ok("POST", "/api/chats/s1/dialog")
             mini.ok("POST", "/api/chats/s1/dialog")
-            press(id, app.getString(R.string.allow))
+            press(id, app.getString(R.string.let))
             until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
             assertEquals("never the one on screen", 0, mini.count("POST", "/api/chats/s1/dialog"))
         } finally {

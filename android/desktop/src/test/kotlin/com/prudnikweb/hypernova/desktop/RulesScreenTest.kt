@@ -133,7 +133,7 @@ class RulesScreenTest {
         onNodeWithText(Ui.desk_rules_for_codex.text()).performScrollTo().performClick()
         drawn(DesktopStrings.text(Str.pr_codex))
         assertTrue(d.calls("GET", "/api/engines/rule-lists").single().query.contains("engine=codex"))
-        onNodeWithText(Ui.back.text()).performClick()
+        onNodeWithText(Ui.go_previous.text()).performClick()
         waitForIdle()
         onNodeWithText(Ui.desk_settings.text()).assertExists()
         assertEquals(null, shell.rulesAgent)

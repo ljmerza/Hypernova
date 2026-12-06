@@ -106,7 +106,7 @@ internal fun GitPart(hub: Station, s: Chat, seam: @Composable () -> Unit) {
         val dirty = g.dirty ?: 0
         DetailRow(
             stringResource(Str.session_sheet_uncommitted),
-            if (dirty == 0) stringResource(Str.session_sheet_clean) else pluralStringResource(Plural.changes_files, dirty, dirty),
+            if (dirty == 0) stringResource(Str.session_sheet_clean) else pluralStringResource(Plural.edits_documents, dirty, dirty),
         )
     }
     if (g.showsFiles) {
@@ -174,7 +174,7 @@ private fun FilesLine(g: SheetGit, onClick: () -> Unit) {
     ListRow(
         text,
         Modifier.semantics { contentDescription = said },
-        onClick = onClick, onClickLabel = stringResource(Str.changes_entry),
+        onClick = onClick, onClickLabel = stringResource(Str.edits_entry),
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Prose(add, style = Lettering.codeSmall, color = Hue.highlight, maxLines = 1)

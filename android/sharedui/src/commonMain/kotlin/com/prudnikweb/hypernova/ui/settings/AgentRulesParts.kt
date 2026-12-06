@@ -219,14 +219,14 @@ private fun listBody(list: String) = stringResource(
 fun LazyListScope.agentRulesItems(s: AgentRulesState, server: String) {
     val r = s.reply
     when {
-        r == null -> item(key = "loading") { BusyLine(stringResource(Str.loading), PAD.padding(vertical = 8.dp)) }
+        r == null -> item(key = "loading") { BusyLine(stringResource(Str.pulling), PAD.padding(vertical = 8.dp)) }
         r.isFailure -> item(key = "failure") {
             val e = r.exceptionOrNull()
             Column(PAD) {
                 Prose(e?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.as_edit_err), style = Lettering.fine, color = Hue.caution)
                 if (e !is AgentSettingsTooOld) {
                     Spacer(Modifier.height(10.dp))
-                    Button(stringResource(Str.try_again), { s.attempt++ })
+                    Button(stringResource(Str.redo_attempt), { s.attempt++ })
                 }
             }
         }
@@ -413,7 +413,7 @@ private fun FormCard(s: AgentRulesState, f: RuleForm) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(stringResource(Str.pr_save), { s.save() }, kind = ButtonKind.Main, enabled = text.isNotEmpty() && !s.busy)
                 if (s.canKeep) Button(stringResource(Str.pr_save_anyway), { s.save(asTyped = true) }, enabled = !s.busy)
-                Button(stringResource(Str.cancel), { s.cancelForm() }, kind = ButtonKind.Quiet)
+                Button(stringResource(Str.abort), { s.cancelForm() }, kind = ButtonKind.Quiet)
             }
             if (s.busy) BusyLine(stringResource(Str.as_saving))
         }

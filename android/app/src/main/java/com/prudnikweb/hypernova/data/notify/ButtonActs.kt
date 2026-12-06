@@ -10,8 +10,8 @@ object ButtonActs {
         when (b.word) {
             NotifyButtons.Word.Yes -> R.string.notif_yes
             NotifyButtons.Word.No -> R.string.notif_no
-            NotifyButtons.Word.ApprovePlan -> R.string.approve_plan
-            NotifyButtons.Word.KeepPlanning -> R.string.keep_planning
+            NotifyButtons.Word.ApprovePlan -> R.string.grant_plan
+            NotifyButtons.Word.KeepPlanning -> R.string.retain_drafting
             NotifyButtons.Word.Open, null -> R.string.notif_open
         },
     )
@@ -63,10 +63,10 @@ object ButtonActs {
         extras[Wire.SESSION] = session
         server?.let { extras[Wire.SERVER] = it }
         return Act(
-            words = Say.Res(R.string.notif_reply),
+            words = Say.Res(R.string.shade_respond),
             code = Ids.code(Purpose.Reply, subject),
             fire = Fire.Broadcast(Wire.REPLY, extras, mutable = true),
-            typed = Typed(Wire.KEY_REPLY, Say.Res(R.string.notif_reply_hint, listOf(Say.AgentName(codex)))),
+            typed = Typed(Wire.KEY_REPLY, Say.Res(R.string.shade_respond_cue, listOf(Say.AgentName(codex)))),
         )
     }
 
@@ -79,8 +79,8 @@ object ButtonActs {
         val agent = agentLabel?.takeIf { it.isNotBlank() }
         return when {
             agentId == null -> label?.let { Say.Text(it) }
-            label == null && agent != null -> Say.Res(R.string.notif_from_agent, listOf(Say.Text(agent)))
-            label == null -> Say.Res(R.string.notif_from_an_agent)
+            label == null && agent != null -> Say.Res(R.string.shade_from_worker, listOf(Say.Text(agent)))
+            label == null -> Say.Res(R.string.shade_from_a_worker)
             agent != null -> Say.Res(R.string.notif_server_from_agent, listOf(Say.Text(label), Say.Text(agent)))
             else -> Say.Res(R.string.notif_server_from_an_agent, listOf(Say.Text(label)))
         }

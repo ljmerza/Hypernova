@@ -111,7 +111,7 @@ fun SkillsScreen(hub: Station, agent: String, onBack: () -> Unit) {
         ) {
             val r = reply
             when {
-                r == null -> item(key = "loading") { BusyLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp)) }
+                r == null -> item(key = "loading") { BusyLine(stringResource(R.string.pulling), Modifier.padding(vertical = 8.dp)) }
                 r.isFailure -> item(key = "failure") { McpFailure(r.exceptionOrNull(), R.string.sk_err) { attempt++ } }
                 else -> {
                     val data = r.getOrThrow()

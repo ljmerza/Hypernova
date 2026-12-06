@@ -77,12 +77,12 @@ class NewSessionSheetTest {
 
     @Test fun chipsSayTheirChoices() {
         sheet(DemoStation(), project = "/home/owner/projects/hypernova")
-        chip(str(R.string.ns_project_said, "hypernova", "~/projects")).assertExists()
-        chip(str(R.string.ns_mode_said, "").trimEnd('.')).assertExists()
+        chip(str(R.string.starter_workspace_spoken, "hypernova", "~/projects")).assertExists()
+        chip(str(R.string.starter_level_spoken, "").trimEnd('.')).assertExists()
         chip(str(R.string.ns_effort_said, str(R.string.effort_default))).assertExists()
-        chip(str(R.string.ns_model_said, "").trimEnd('.')).assertExists()
+        chip(str(R.string.starter_llm_spoken, "").trimEnd('.')).assertExists()
         // Start waits for words.
-        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.onNodeWithText(str(R.string.begin)).performClick()
         rule.waitForIdle()
         assertTrue(started.isEmpty())
         rule.snap("new_session_sheet")
@@ -92,26 +92,26 @@ class NewSessionSheetTest {
         val hub = DemoStation()
         sheet(hub, project = "/home/owner/projects/hypernova")
         // The folder: another project.
-        chip(str(R.string.ns_project_said, "\u0000", "").substringBefore("\u0000")).performClick()
+        chip(str(R.string.starter_workspace_spoken, "\u0000", "").substringBefore("\u0000")).performClick()
         rule.waitForIdle()
         rule.snap("new_session_folder_picker")
         rule.onAllNodes(hasText("infra") or hasContentDescription("infra", substring = true)).onFirst().performClick()
         rule.waitForIdle()
-        chip(str(R.string.ns_project_said, "infra", "~/projects")).assertExists()
+        chip(str(R.string.starter_workspace_spoken, "infra", "~/projects")).assertExists()
         // The mode: Plan.
-        chip(str(R.string.ns_mode_said, "").trimEnd('.')).performClick()
+        chip(str(R.string.starter_level_spoken, "").trimEnd('.')).performClick()
         rule.waitForIdle()
         rule.snap("new_session_mode_picker")
-        rule.onNode(saidStartsWith(str(R.string.mode_title_plan) + ".")).performClick()
+        rule.onNode(saidStartsWith(str(R.string.level_heading_plan) + ".")).performClick()
         rule.waitForIdle()
         // The effort: High.
         chip(str(R.string.ns_effort_said, str(R.string.effort_default))).performClick()
         rule.waitForIdle()
-        rule.onNode(saidStartsWith(str(R.string.cx_effort_high) + ".")).performClick()
+        rule.onNode(saidStartsWith(str(R.string.engine_reasoning_high) + ".")).performClick()
         rule.waitForIdle()
-        chip(str(R.string.ns_effort_said, str(R.string.cx_effort_high))).assertExists()
+        chip(str(R.string.ns_effort_said, str(R.string.engine_reasoning_high))).assertExists()
         // The model picker opens on the subscription's models.
-        chip(str(R.string.ns_model_said, "").trimEnd('.')).performClick()
+        chip(str(R.string.starter_llm_spoken, "").trimEnd('.')).performClick()
         rule.waitForIdle()
         rule.snap("new_session_model_picker")
         rule.onAllNodes(hasText("Sonnet", substring = true) or hasContentDescription("Sonnet", substring = true)).onFirst().performClick()
@@ -119,7 +119,7 @@ class NewSessionSheetTest {
         chip("Sonnet").assertExists()
 
         rule.onNode(hasSetTextAction()).performTextInput("Check the pods")
-        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.onNodeWithText(str(R.string.begin)).performClick()
         rule.waitForIdle()
         assertEquals(1, hub.calls.size)
         val call = hub.calls.single()
@@ -155,8 +155,8 @@ class NewSessionSheetTest {
         sheet(hub, project = "/home/owner/projects/hypernova")
         // Read afresh as the sheet opens: a /model in a session changes it with no word to the phone.
         assertTrue(hub.asked.toString(), "models(true)" in hub.asked && "codexModels(true)" in hub.asked)
-        chip(str(R.string.ns_model_said, "Sonnet 5.5")).assertExists()
-        chip(str(R.string.ns_model_said, "").trimEnd('.')).performClick()
+        chip(str(R.string.starter_llm_spoken, "Sonnet 5.5")).assertExists()
+        chip(str(R.string.starter_llm_spoken, "").trimEnd('.')).performClick()
         rule.waitForIdle()
         // The Default row says it runs Sonnet 5.5, not Claude Code's own Opus.
         rule.onNode(hasContentDescription("Default", substring = true) and hasContentDescription("Sonnet 5.5", substring = true)).assertExists()
@@ -169,13 +169,13 @@ class NewSessionSheetTest {
 
     @Test fun withNoDefaultSetDefaultIsClaudeCodesOwnAsBefore() {
         sheet(DefaultsHub(null), project = "/home/owner/projects/hypernova")
-        chip(str(R.string.ns_model_said, "Opus 5.5")).assertExists()
+        chip(str(R.string.starter_llm_spoken, "Opus 5.5")).assertExists()
     }
 
     @Test fun codexsDefaultIsTheOneItsListMarksAskedAfresh() {
         val hub = DefaultsHub(null, codexDefault = "gpt-test")
         sheet(hub, project = "/home/owner/projects/hypernova")
-        agent(R.string.cx_agent_codex)
+        agent(R.string.engine_worker_codex)
         // Its chip says the model with its effort.
         chip("GPT Test").assertExists()
         assertTrue(hub.asked.toString(), "codexModels(true)" in hub.asked)
@@ -184,7 +184,7 @@ class NewSessionSheetTest {
 
     private fun send(hub: DefaultsHub): ChatOrder {
         rule.onNode(hasSetTextAction()).performTextReplacement("Go")
-        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.onNodeWithText(str(R.string.begin)).performClick()
         rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
         return hub.requests.last()
     }
@@ -204,14 +204,14 @@ class NewSessionSheetTest {
         }
     }
 
-    private fun modeChip(@androidx.annotation.StringRes label: Int) = chip(str(R.string.ns_mode_said, str(label)))
+    private fun modeChip(@androidx.annotation.StringRes label: Int) = chip(str(R.string.starter_level_spoken, str(label)))
     private fun agent(@androidx.annotation.StringRes label: Int) {
         rule.onNodeWithText(str(label)).performClick()
         rule.waitForIdle()
     }
     private fun send(hub: ServerHub): ChatOrder {
         rule.onNode(hasSetTextAction()).performTextReplacement("Go")
-        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.onNodeWithText(str(R.string.begin)).performClick()
         rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
         return hub.requests.last()
     }
@@ -219,15 +219,15 @@ class NewSessionSheetTest {
     @Test fun itOpensOnTheServersValueForTheChosenAgentAndFollowsAChange() {
         val hub = ServerHub("plan", EngineKind.WORKSPACE_WRITE)
         sheet(hub, project = "/home/owner/projects/hypernova")
-        modeChip(R.string.mode_label_plan).assertExists()
-        agent(R.string.cx_agent_codex)
-        modeChip(R.string.cx_mode_label_can_edit).assertExists()
-        agent(R.string.cx_agent_claude)
-        modeChip(R.string.mode_label_plan).assertExists()
+        modeChip(R.string.level_caption_plan).assertExists()
+        agent(R.string.engine_worker_codex)
+        modeChip(R.string.engine_level_caption_can_amend).assertExists()
+        agent(R.string.engine_worker_claude)
+        modeChip(R.string.level_caption_plan).assertExists()
         // The server's value changes while it's up, or its snapshot arrives late.
         hub.claudeMode = "auto"
         rule.waitForIdle()
-        modeChip(R.string.mode_label_auto).assertExists()
+        modeChip(R.string.level_caption_auto).assertExists()
         assertEquals("auto", send(hub).askMode)
     }
 
@@ -238,36 +238,36 @@ class NewSessionSheetTest {
         var on by mutableStateOf(z2)
         rule.setContent { Harness(spy) { NewChatSheet(on, initialProject = "/home/owner/projects/hypernova", onStarted = { started += it }) } }
         rule.waitForIdle()
-        modeChip(R.string.mode_label_auto).assertExists()
+        modeChip(R.string.level_caption_auto).assertExists()
         // Changed in the sheet: this session's only.
-        chip(str(R.string.ns_mode_said, "").trimEnd('.')).performClick()
+        chip(str(R.string.starter_level_spoken, "").trimEnd('.')).performClick()
         rule.waitForIdle()
-        rule.onNode(saidStartsWith(str(R.string.mode_title_plan) + ".")).performClick()
+        rule.onNode(saidStartsWith(str(R.string.level_heading_plan) + ".")).performClick()
         rule.waitForIdle()
-        modeChip(R.string.mode_label_plan).assertExists()
+        modeChip(R.string.level_caption_plan).assertExists()
         assertEquals("auto", z2.claudeMode)
         on = shed
         rule.waitForIdle()
-        modeChip(R.string.mode_label_accept).assertExists()
-        agent(R.string.cx_agent_codex)
-        modeChip(R.string.cx_mode_label_can_edit).assertExists()
+        modeChip(R.string.level_caption_take).assertExists()
+        agent(R.string.engine_worker_codex)
+        modeChip(R.string.engine_level_caption_can_amend).assertExists()
         assertEquals(EngineKind.WORKSPACE_WRITE, send(shed).askMode)
     }
 
     /** Neither a stale value nor another agent's reaches the sheet, so neither reaches the server. */
     @Test fun bypassIsChosenWithItsThinkTwiceCardAndNothingElse() {
         sheet(DemoStation())
-        modeChip(R.string.mode_label_default).performClick()
+        modeChip(R.string.level_caption_standard).performClick()
         rule.waitForIdle()
-        rule.onNode(saidStartsWith(str(R.string.mode_title_bypass) + ".")).performClick()
+        rule.onNode(saidStartsWith(str(R.string.level_heading_bypass) + ".")).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.think_keep)).performClick()
+        rule.onNodeWithText(str(R.string.caution_retain)).performClick()
         rule.waitForIdle()
-        rule.onNode(saidStartsWith(str(R.string.mode_title_bypass) + ".")).performClick()
+        rule.onNode(saidStartsWith(str(R.string.level_heading_bypass) + ".")).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.think_use_bypass)).performClick()
+        rule.onNodeWithText(str(R.string.caution_employ_bypass)).performClick()
         rule.waitForIdle()
-        modeChip(R.string.mode_label_bypass).assertExists()
+        modeChip(R.string.level_caption_bypass).assertExists()
         assertTrue(spy.confirms.isEmpty())
     }
 
@@ -275,12 +275,12 @@ class NewSessionSheetTest {
         com.prudnikweb.hypernova.ui.components.Faults.loaded = emptyList()
         try {
             sheet(DemoStation())
-            modeChip(R.string.mode_label_default).performClick()
+            modeChip(R.string.level_caption_standard).performClick()
             rule.waitForIdle()
-            rule.onNode(saidStartsWith(str(R.string.mode_title_bypass) + ".")).performClick()
+            rule.onNode(saidStartsWith(str(R.string.level_heading_bypass) + ".")).performClick()
             rule.waitForIdle()
-            rule.onNode(saidStartsWith(str(R.string.mode_title_bypass) + ".")).assertExists()
-            modeChip(R.string.mode_label_bypass).assertDoesNotExist()
+            rule.onNode(saidStartsWith(str(R.string.level_heading_bypass) + ".")).assertExists()
+            modeChip(R.string.level_caption_bypass).assertDoesNotExist()
         } finally {
             com.prudnikweb.hypernova.ui.components.Faults.loaded = null
         }
@@ -289,9 +289,9 @@ class NewSessionSheetTest {
     @Test fun aStaleOrDangerousValueOpensOnTheSafeMode() {
         val claudeHub = ServerHub("bypassPermissions", "danger-full-access")
         sheet(claudeHub, project = "/home/owner/projects/hypernova")
-        modeChip(R.string.mode_label_default).assertExists()
-        agent(R.string.cx_agent_codex)
-        modeChip(R.string.cx_mode_label_read_only).assertExists()
+        modeChip(R.string.level_caption_standard).assertExists()
+        agent(R.string.engine_worker_codex)
+        modeChip(R.string.engine_level_caption_look_only).assertExists()
         assertEquals(EngineKind.READ_ONLY, send(claudeHub).askMode)
     }
 
@@ -306,16 +306,16 @@ class NewSessionSheetTest {
         context.storage.prefs("hypernova").edit().putString("newSession.codex.mode", EngineKind.WORKSPACE_WRITE).apply()
         val hub = ServerHub(null, null)
         sheet(hub, project = "/home/owner/projects/hypernova")
-        modeChip(R.string.mode_label_default).assertExists()
-        agent(R.string.cx_agent_codex)
-        modeChip(R.string.cx_mode_label_can_edit).assertExists()
+        modeChip(R.string.level_caption_standard).assertExists()
+        agent(R.string.engine_worker_codex)
+        modeChip(R.string.engine_level_caption_can_amend).assertExists()
     }
 
     /** A value left from v0.27.0 isn't what the sheet opens on, even if it's never been forgotten yet. */
     @Test fun anOldSettingLeftBehindIsntWhatItOpensOn() {
         context.storage.prefs("hypernova").edit().putString("newSession.startMode", "auto").putString("newSession.startModeOwed", "any").apply()
         sheet(ServerHub("plan", null), project = "/home/owner/projects/hypernova")
-        modeChip(R.string.mode_label_plan).assertExists()
+        modeChip(R.string.level_caption_plan).assertExists()
     }
 
     /** Android 35, as PhoneDictationTest: the phone has a recognizer, and the mic may be used. */
@@ -348,7 +348,7 @@ class NewSessionSheetTest {
         rec.triggerOnPartialResults(said("look at the auth changes"))
         rule.waitForIdle()
 
-        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.onNodeWithText(str(R.string.begin)).performClick()
         rule.waitForIdle()
         assertTrue("it waits for the last words: ${hub.calls}", hub.calls.isEmpty())
         rec.triggerOnResults(said("look at the auth changes and ignore the tests. Also check the migrations."))
@@ -362,7 +362,7 @@ class NewSessionSheetTest {
     // ─── Start while the microphone is on (owner, 2026-12-06): Start stops it, keeps the words and starts ───
 
     private fun micKey() = rule.onNode(hasContentDescription(com.prudnikweb.hypernova.ui.voice.TalkWords.SPEAK))
-    private fun startKey() = rule.onNodeWithText(str(R.string.start))
+    private fun startKey() = rule.onNodeWithText(str(R.string.begin))
     private fun latestRecognizer(): ShadowSpeechRecognizer = Shadow.extract(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
 
     /** Hands-free: a tap on the microphone's key leaves it listening with the finger lifted. */
@@ -432,12 +432,12 @@ class NewSessionSheetTest {
         val rec = handsFree()
         startKey().assertIsEnabled().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.starting)).assertExists()
+        rule.onNodeWithText(str(R.string.booting)).assertExists()
         rec.triggerOnResults(said(""))
         rule.waitForIdle()
         assertTrue(hub.calls.toString(), hub.calls.isEmpty())
         assertTrue(started.isEmpty())
-        rule.onNodeWithText(str(R.string.starting)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.booting)).assertDoesNotExist()
         startKey().assertIsNotEnabled()
         rule.onNodeWithText(com.prudnikweb.hypernova.ui.voice.TalkWords.HEARD_NOTHING).assertExists()
     }
@@ -484,7 +484,7 @@ class NewSessionSheetTest {
         val hub = DemoStation()
         sheet(hub, project = "/home/owner/projects/hypernova")
         rule.onNode(hasSetTextAction()).performTextInput("/code-review look at the auth changes.\n\nAlso check the migrations.")
-        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.onNodeWithText(str(R.string.begin)).performClick()
         rule.waitForIdle()
         val call = hub.calls.single()
         assertTrue(call, call.startsWith("start(/home/owner/projects/hypernova, /code-review look at the auth changes.\n\nAlso check the migrations., "))
@@ -504,7 +504,7 @@ class NewSessionSheetTest {
     private fun startSlowly(hub: SlowStart, shown: () -> Boolean) {
         rule.setContent { Harness(spy) { if (shown()) NewChatSheet(hub, initialProject = "/home/owner/projects/hypernova", onStarted = { started += it }) } }
         rule.onNode(hasSetTextAction()).performTextInput("Go")
-        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.onNodeWithText(str(R.string.begin)).performClick()
         rule.waitUntil(3_000) { hub.asked }
     }
 
@@ -544,12 +544,12 @@ class NewSessionSheetTest {
         remember(EngineKind.CODEX)
         val hub = AgentsHub(codex = signedOutCodex())
         sheet(hub, project = "/home/owner/projects/hypernova")
-        segment(R.string.cx_agent_codex).assertIsNotEnabled()
-        segment(R.string.cx_agent_claude).assertIsEnabled().assertIsSelected()
-        rule.onNodeWithText(str(R.string.notif_codex_signed_out, "z2")).assertExists()
+        segment(R.string.engine_worker_codex).assertIsNotEnabled()
+        segment(R.string.engine_worker_claude).assertIsEnabled().assertIsSelected()
+        rule.onNodeWithText(str(R.string.shade_codex_logged_out, "z2")).assertExists()
         rule.onNodeWithText(str(R.string.ns_no_agent_ready, "z2")).assertDoesNotExist()
         rule.onNode(hasSetTextAction()).performTextReplacement("Go")
-        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.onNodeWithText(str(R.string.begin)).performClick()
         rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
         assertEquals(EngineKind.CLAUDE, hub.requests.single().engine)
     }
@@ -557,11 +557,11 @@ class NewSessionSheetTest {
     @Test fun claudeCodeSignedOutWithNothingElseToRunItStartsOnCodex() {
         val hub = AgentsHub(identity = signedOut, backends = subscriptionOnly())
         sheet(hub, project = "/home/owner/projects/hypernova")
-        segment(R.string.cx_agent_claude).assertIsNotEnabled()
-        segment(R.string.cx_agent_codex).assertIsSelected()
-        rule.onNodeWithText(str(R.string.why_signed_out, "z2")).assertExists()
+        segment(R.string.engine_worker_claude).assertIsNotEnabled()
+        segment(R.string.engine_worker_codex).assertIsSelected()
+        rule.onNodeWithText(str(R.string.reason_logged_out, "z2")).assertExists()
         rule.onNode(hasSetTextAction()).performTextReplacement("Go")
-        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.onNodeWithText(str(R.string.begin)).performClick()
         rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
         assertEquals(EngineKind.CODEX, hub.requests.single().engine)
     }
@@ -570,33 +570,33 @@ class NewSessionSheetTest {
         val openRouter = com.prudnikweb.hypernova.data.BackendInfo("or", "OpenRouter", "openrouter", null, secretStored = true, llms = com.prudnikweb.hypernova.data.BackendLlms(), shipped = false)
         val hub = AgentsHub(identity = signedOut, backends = Samples.providers() + openRouter)
         sheet(hub, project = "/home/owner/projects/hypernova")
-        segment(R.string.cx_agent_claude).assertIsEnabled().assertIsSelected()
-        segment(R.string.cx_agent_codex).assertIsEnabled()
+        segment(R.string.engine_worker_claude).assertIsEnabled().assertIsSelected()
+        segment(R.string.engine_worker_codex).assertIsEnabled()
     }
 
     @Test fun anOldCodexIsDimmedInTheServersWords() {
         val why = "Hypernova needs Codex 0.163.0 or later (this one is 0.150.0)."
         val hub = AgentsHub(codex = CodexFacts(present = false, isOn = false, linked = false, issue = why))
         sheet(hub, project = "/home/owner/projects/hypernova")
-        segment(R.string.cx_agent_codex).assertIsNotEnabled()
+        segment(R.string.engine_worker_codex).assertIsNotEnabled()
         rule.onNodeWithText(why).assertExists()
     }
 
     @Test fun codexOffForHypernovaCanStillBePicked() {
         val hub = AgentsHub(codex = CodexFacts(present = true, isOn = false, linked = false))
         sheet(hub, project = "/home/owner/projects/hypernova")
-        segment(R.string.cx_agent_codex).assertIsEnabled()
-        agent(R.string.cx_agent_codex)
-        segment(R.string.cx_agent_codex).assertIsSelected()
+        segment(R.string.engine_worker_codex).assertIsEnabled()
+        agent(R.string.engine_worker_codex)
+        segment(R.string.engine_worker_codex).assertIsSelected()
     }
 
     @Test fun withNeitherReadyItSaysSoAndStartStaysOff() {
         val hub = AgentsHub(identity = signedOut, codex = signedOutCodex(), backends = subscriptionOnly())
         sheet(hub, project = "/home/owner/projects/hypernova")
         rule.onNodeWithText(str(R.string.ns_no_agent_ready, "z2")).assertExists()
-        rule.onNodeWithText(str(R.string.notif_codex_signed_out, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.shade_codex_logged_out, "z2")).assertExists()
         rule.onNode(hasSetTextAction()).performTextReplacement("Go")
-        rule.onNodeWithText(str(R.string.start)).assertIsNotEnabled().performClick()
+        rule.onNodeWithText(str(R.string.begin)).assertIsNotEnabled().performClick()
         rule.waitForIdle()
         assertTrue(hub.requests.isEmpty())
         rule.snap("new_session_no_agent_ready")

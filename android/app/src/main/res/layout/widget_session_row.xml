@@ -108,20 +108,20 @@
                 style="@style/widget_button_deny_words"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/widget_button_deny"
-                android:text="@string/deny" />
+                android:text="@string/refuse" />
 
             <Button
                 android:id="@+id/n_allow"
                 style="@style/widget_button_allow_words"
                 android:background="@drawable/widget_button_allow"
-                android:text="@string/allow" />
+                android:text="@string/let" />
 
             <Button
                 android:id="@+id/n_open"
                 style="@style/widget_button"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/widget_button_open"
-                android:text="@string/widget_open"
+                android:text="@string/tile_view"
                 android:textColor="@color/widget_ink" />
         </LinearLayout>
     </LinearLayout>

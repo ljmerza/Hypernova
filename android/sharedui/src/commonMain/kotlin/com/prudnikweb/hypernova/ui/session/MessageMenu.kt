@@ -152,9 +152,9 @@ private fun ActionsPage(
     val openedAt = remember(item.rowId) { System.currentTimeMillis() }
 
     val author = when {
-        item is Post.Mine -> stringResource(Str.you)
-        sessionId?.let { hub.chat(it) }?.codex == true -> stringResource(Str.cx_agent_codex)
-        else -> stringResource(Str.claude)
+        item is Post.Mine -> stringResource(Str.user_self)
+        sessionId?.let { hub.chat(it) }?.codex == true -> stringResource(Str.engine_worker_codex)
+        else -> stringResource(Str.anthropic_agent)
     }
     val time = sessionId?.let { hub.chatTimes(it).at(item.rowId) }?.let { clock.exact(strings, it, openedAt) }
     val preview = remember(item) {
@@ -162,17 +162,17 @@ private fun ActionsPage(
     }
 
     val actions = buildList {
-        add(MessageAction(ActionId.COPY, stringResource(Str.chat_copy), { tint -> ChatEmblem(ChatMark.Duplicate, color = tint) }))
-        add(MessageAction(ActionId.QUOTE, stringResource(Str.chat_quote), { tint -> ChatEmblem(ChatMark.Cite, color = tint) }))
+        add(MessageAction(ActionId.COPY, stringResource(Str.thread_clip), { tint -> ChatEmblem(ChatMark.Duplicate, color = tint) }))
+        add(MessageAction(ActionId.QUOTE, stringResource(Str.thread_cite), { tint -> ChatEmblem(ChatMark.Cite, color = tint) }))
         if (SharedUi.platform.input.menuTakesThePress) {
-            add(MessageAction(ActionId.SELECT, stringResource(Str.chat_select), { tint -> ChatEmblem(ChatMark.Pick, color = tint) }))
+            add(MessageAction(ActionId.SELECT, stringResource(Str.thread_mark), { tint -> ChatEmblem(ChatMark.Pick, color = tint) }))
         }
         if (rewind != null) {
-            add(MessageAction(ActionId.REWIND, stringResource(Str.chat_rewind), { tint -> ChatEmblem(ChatMark.Backtrack, color = tint) }, caution = true))
+            add(MessageAction(ActionId.REWIND, stringResource(Str.thread_backtrack), { tint -> ChatEmblem(ChatMark.Backtrack, color = tint) }, caution = true))
         }
     }
 
-    ChatDrawer(title = stringResource(Str.chat_menu_title), onDismiss = onDismiss) {
+    ChatDrawer(title = stringResource(Str.thread_picker_heading), onDismiss = onDismiss) {
         MessageActionsBody(
             author = author,
             time = time,
@@ -183,8 +183,8 @@ private fun ActionsPage(
                 haptics.tick()
                 when (id) {
                     ActionId.COPY -> {
-                        copier.copy(strings.getString(Str.chat_copy), words)
-                        if (!copier.saysCopied) toast(strings.getString(Str.chat_copied))
+                        copier.copy(strings.getString(Str.thread_clip), words)
+                        if (!copier.saysCopied) toast(strings.getString(Str.thread_clipped))
                         onDismiss()
                     }
                     ActionId.QUOTE -> {
@@ -202,8 +202,8 @@ private fun ActionsPage(
 
 @Composable
 private fun SelectPage(item: Post, words: String, onDismiss: () -> Unit) {
-    ChatDrawer(title = stringResource(Str.chat_select), onDismiss = onDismiss) {
-        Prose(stringResource(Str.chat_select_hint), style = Lettering.fine, color = Hue.textDim)
+    ChatDrawer(title = stringResource(Str.thread_mark), onDismiss = onDismiss) {
+        Prose(stringResource(Str.thread_mark_cue), style = Lettering.fine, color = Hue.textDim)
         Spacer(Modifier.height(12.dp))
         SelectionContainer {
             if (item is Post.Reply) {
@@ -214,7 +214,7 @@ private fun SelectPage(item: Post, words: String, onDismiss: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Button(stringResource(Str.chat_close), onClick = onDismiss, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.thread_dismiss), onClick = onDismiss, kind = ButtonKind.Quiet)
         }
     }
 }
@@ -257,9 +257,9 @@ private fun RewindPage(item: Post, ask: BacktrackAsk, onRewound: (WentBack) -> U
         Unit
     }
 
-    ChatDrawer(title = stringResource(Str.chat_rewind_title), onDismiss = close) {
+    ChatDrawer(title = stringResource(Str.thread_backtrack_heading), onDismiss = close) {
         val room = Modifier.height(10.dp)
-        Prose(stringResource(Str.chat_rewind_title), style = Lettering.banner, color = Hue.text)
+        Prose(stringResource(Str.thread_backtrack_heading), style = Lettering.banner, color = Hue.text)
         if (!ask.stays) {
             val stops = when (ask.running) {
                 RewindRunning.Working -> stringResource(Str.chat_rewind_working)
@@ -271,16 +271,16 @@ private fun RewindPage(item: Post, ask: BacktrackAsk, onRewound: (WentBack) -> U
                 Prose(stops, style = Lettering.main, color = Hue.caution)
             }
         }
-        val yours = pluralStringResource(Plural.chat_rewind_yours, ask.mine, ask.mine)
+        val yours = pluralStringResource(Plural.thread_backtrack_yours, ask.mine, ask.mine)
         val lost = if (ask.responses > 0) {
-            stringResource(Str.chat_rewind_both, yours, pluralStringResource(Plural.chat_rewind_replies, ask.responses, ask.responses))
+            stringResource(Str.thread_backtrack_both, yours, pluralStringResource(Plural.thread_backtrack_responses, ask.responses, ask.responses))
         } else {
             yours
         }
         Spacer(room)
-        Prose(stringResource(Str.chat_rewind_body, lost), style = Lettering.main, color = Hue.textMuted)
+        Prose(stringResource(Str.thread_backtrack_detail, lost), style = Lettering.main, color = Hue.textMuted)
         Spacer(room)
-        Prose(stringResource(Str.chat_rewind_files), style = Lettering.fine, color = Hue.caution)
+        Prose(stringResource(Str.thread_backtrack_documents), style = Lettering.fine, color = Hue.caution)
         if (ask.stays || ask.terminalCloses) {
             Spacer(room)
             Prose(
@@ -290,9 +290,9 @@ private fun RewindPage(item: Post, ask: BacktrackAsk, onRewound: (WentBack) -> U
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(stringResource(Str.cancel), onClick = close, modifier = Modifier.weight(1f), kind = ButtonKind.Quiet)
+            Button(stringResource(Str.abort), onClick = close, modifier = Modifier.weight(1f), kind = ButtonKind.Quiet)
             Button(
-                stringResource(if (running) Str.chat_rewinding else Str.chat_rewind_go),
+                stringResource(if (running) Str.thread_backtracking else Str.thread_backtrack_go),
                 onClick = go,
                 modifier = Modifier.weight(1f),
                 kind = ButtonKind.Main,

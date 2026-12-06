@@ -27,7 +27,7 @@ private const val ASK_NOTICE = "a:"
 fun needsYouAsk(notice: Alert?, hub: Station?, onAnswered: () -> Unit): NoticeAsk? {
     if (notice == null || hub == null || !notice.ref.startsWith(ASK_NOTICE)) return null
     if (notice.category != Alert.Sort.Permit && notice.category != Alert.Sort.Inquiry && notice.category != Alert.Sort.Proposal) return null
-    val untitled = stringResource(R.string.untitled_session)
+    val untitled = stringResource(R.string.unnamed_chat)
     val sessionId = notice.chatId
     val session = sessionId?.let { hub.chat(it) }
     val ask = sessionId?.let { id -> hub.waitingAsks(id).firstOrNull { ASK_NOTICE + it.ref == notice.ref } }
@@ -38,7 +38,7 @@ fun needsYouAsk(notice: Alert?, hub: Station?, onAnswered: () -> Unit): NoticeAs
         NeedsYouSummary.Kind.Tool -> summary.tool
     }
     val head = listOfNotNull(summary.session, what).joinToString(" · ")
-    val tag = stringResource(R.string.notice_kind_needs_you)
+    val tag = stringResource(R.string.alert_sort_wants_you)
     val whole = summary.exact != null
     val shown = summary.exact ?: NeedsYouSummary.cut(summary.line)
     val said = listOf(tag, head).filter { it.isNotEmpty() }.joinToString(" · ") + ". " + shown

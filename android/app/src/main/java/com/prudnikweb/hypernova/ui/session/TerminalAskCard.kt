@@ -73,7 +73,7 @@ internal fun TerminalLoginCard(onSignIn: () -> Unit, onOpen: () -> Unit, modifie
             Spacer(Modifier.height(lineToButtons))
             Button(stringResource(R.string.signin_here), onSignIn, Modifier.fillMaxWidth(), kind = ButtonKind.Main)
             Spacer(Modifier.height(betweenButtons))
-            Button(stringResource(R.string.open_terminal), onOpen, Modifier.fillMaxWidth(), glyph = Mark.Tty)
+            Button(stringResource(R.string.view_tty), onOpen, Modifier.fillMaxWidth(), glyph = Mark.Tty)
         }
     }
 }
@@ -100,11 +100,11 @@ internal fun TerminalAskCard(ask: TerminalAsk, onPick: (Int) -> Unit, onOpen: ()
     KitScreen {
         val look = kitLook()
         Panel(modifier.fillMaxWidth(), edge = look.ask) {
-            val about = ask.tool ?: stringResource(R.string.menu_in_terminal)
+            val about = ask.tool ?: stringResource(R.string.picker_in_tty)
             StateLine(
                 tag = stringResource(R.string.console_tag_ask),
                 tone = look.ask,
-                words = stringResource(R.string.state_needs_you) + " · " + about,
+                words = stringResource(R.string.condition_wants_you) + " · " + about,
             )
             for (line in ask.lines) {
                 Prose(line, style = Lettering.fine, color = Hue.textMuted, overflow = TextOverflow.Clip)
@@ -133,14 +133,14 @@ internal fun TerminalAskCard(ask: TerminalAsk, onPick: (Int) -> Unit, onOpen: ()
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(
-                    stringResource(R.string.deny),
+                    stringResource(R.string.refuse),
                     { press(ask.deny) },
                     Modifier.weight(1f).fillMaxHeight(),
                     kind = ButtonKind.Danger,
                     enabled = free || pressed == ask.deny,
                 )
                 Button(
-                    stringResource(R.string.allow),
+                    stringResource(R.string.let),
                     {
                         if (pressed == null) {
                             view.performHapticFeedback(
@@ -165,7 +165,7 @@ internal fun TerminalAskCard(ask: TerminalAsk, onPick: (Int) -> Unit, onOpen: ()
                     enabled = free || pressed == extra.choice,
                 )
             }
-            Button(stringResource(R.string.menu_open_terminal), onOpen, Modifier.fillMaxWidth(), glyph = Mark.Tty)
+            Button(stringResource(R.string.picker_view_tty), onOpen, Modifier.fillMaxWidth(), glyph = Mark.Tty)
         }
     }
 }

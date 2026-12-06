@@ -89,15 +89,15 @@ private const val UpdUiTrackAlpha = 0.16f
 @Composable
 fun upgradeBreakdownText(f: UpgradeTrouble): String = stringResource(
     when (f) {
-        UpgradeTrouble.Offline -> R.string.update_fail_network
-        UpgradeTrouble.Absent -> R.string.update_fail_missing
-        UpgradeTrouble.Corrupt -> R.string.update_fail_damaged
-        UpgradeTrouble.ForeignApp -> R.string.update_fail_other_app
-        UpgradeTrouble.NotLater -> R.string.update_fail_not_newer
-        UpgradeTrouble.NoRoom -> R.string.update_fail_storage
-        UpgradeTrouble.ForeignKey -> R.string.update_fail_other_key
-        UpgradeTrouble.Forbidden -> R.string.update_fail_blocked
-        UpgradeTrouble.SetupBroke -> R.string.update_fail_install
+        UpgradeTrouble.Offline -> R.string.upgrade_snag_signal
+        UpgradeTrouble.Absent -> R.string.upgrade_snag_absent
+        UpgradeTrouble.Corrupt -> R.string.upgrade_snag_corrupt
+        UpgradeTrouble.ForeignApp -> R.string.upgrade_snag_misc_app
+        UpgradeTrouble.NotLater -> R.string.upgrade_snag_not_later
+        UpgradeTrouble.NoRoom -> R.string.upgrade_snag_space
+        UpgradeTrouble.ForeignKey -> R.string.upgrade_snag_misc_secret
+        UpgradeTrouble.Forbidden -> R.string.upgrade_snag_stalled
+        UpgradeTrouble.SetupBroke -> R.string.upgrade_snag_setup
     },
 )
 
@@ -105,11 +105,11 @@ fun upgradeBreakdownText(f: UpgradeTrouble): String = stringResource(
 @Composable
 private fun updUiStepLine(s: UpgradeState): String? = when (s) {
     UpgradeState.Quiet -> null
-    is UpgradeState.Fetching -> stringResource(R.string.update_downloading)
-    is UpgradeState.Verifying -> stringResource(R.string.update_checking)
-    is UpgradeState.AwaitingLeave -> stringResource(R.string.update_permission)
+    is UpgradeState.Fetching -> stringResource(R.string.upgrade_fetching)
+    is UpgradeState.Verifying -> stringResource(R.string.upgrade_verifying)
+    is UpgradeState.AwaitingLeave -> stringResource(R.string.upgrade_permission)
     is UpgradeState.AskingOwner ->
-        stringResource(if (s.onScreen) R.string.update_confirming else R.string.update_ready)
+        stringResource(if (s.onScreen) R.string.upgrade_confirming else R.string.upgrade_primed)
     is UpgradeState.Broke -> upgradeBreakdownText(s.trouble)
 }
 
@@ -120,7 +120,7 @@ private fun updUiStepLine(s: UpgradeState): String? = when (s) {
 private fun updUiPercent(f: Float): Int = floor(f * 100f + 1e-3f).toInt().coerceIn(0, 100)
 
 @Composable
-private fun updUiPercentText(f: Float): String = stringResource(R.string.update_percent, updUiPercent(f))
+private fun updUiPercentText(f: Float): String = stringResource(R.string.upgrade_percent, updUiPercent(f))
 
 // ── The progress bar ──
 
@@ -247,7 +247,7 @@ private fun UpdUiBannerInside(state: UpgradeState, target: AppOffer, color: Colo
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Prose(
-                        stringResource(if (state is UpgradeState.Broke) R.string.update_failed else R.string.update_title),
+                        stringResource(if (state is UpgradeState.Broke) R.string.upgrade_broke else R.string.upgrade_heading),
                         style = Lettering.caption,
                         color = color,
                         overflow = TextOverflow.Visible,
@@ -284,11 +284,11 @@ private fun UpdUiBannerEnd(state: UpgradeState, target: AppOffer, context: Conte
             Prose(updUiPercentText(it), style = Lettering.codeSmall, color = Hue.highlight, maxLines = 1, overflow = TextOverflow.Visible)
         }
         is UpgradeState.AwaitingLeave ->
-            Button(stringResource(R.string.update_allow), { AppUpgrader.allowSideload(context) }, kind = ButtonKind.Main)
+            Button(stringResource(R.string.upgrade_let), { AppUpgrader.allowSideload(context) }, kind = ButtonKind.Main)
         is UpgradeState.AskingOwner ->
-            Button(stringResource(R.string.update_install), { AppUpgrader.begin(context, target) }, kind = ButtonKind.Main)
+            Button(stringResource(R.string.upgrade_setup), { AppUpgrader.begin(context, target) }, kind = ButtonKind.Main)
         is UpgradeState.Broke ->
-            Button(stringResource(R.string.try_again), { AppUpgrader.begin(context, target) })
+            Button(stringResource(R.string.redo_attempt), { AppUpgrader.begin(context, target) })
         is UpgradeState.Verifying, UpgradeState.Quiet -> {}
     }
 }
@@ -304,10 +304,10 @@ fun AboutUpdateRow(row: AboutUpdate, modifier: Modifier = Modifier) {
     val name = row.versionName ?: stringResource(R.string.about_update_build, row.update.build)
     val line: String? = when (row.step) {
         AboutUpdate.Step.Offered -> null
-        AboutUpdate.Step.NeedsPermission -> stringResource(R.string.update_permission)
-        AboutUpdate.Step.Downloading -> stringResource(R.string.update_downloading)
-        AboutUpdate.Step.Checking -> stringResource(R.string.update_checking)
-        AboutUpdate.Step.Confirming -> stringResource(R.string.update_ready)
+        AboutUpdate.Step.NeedsPermission -> stringResource(R.string.upgrade_permission)
+        AboutUpdate.Step.Downloading -> stringResource(R.string.upgrade_fetching)
+        AboutUpdate.Step.Checking -> stringResource(R.string.upgrade_verifying)
+        AboutUpdate.Step.Confirming -> stringResource(R.string.upgrade_primed)
         AboutUpdate.Step.Failed -> row.failure?.let { upgradeBreakdownText(it) }
     }
     val working = row.step == AboutUpdate.Step.Downloading || row.step == AboutUpdate.Step.Checking
@@ -334,13 +334,13 @@ fun AboutUpdateRow(row: AboutUpdate, modifier: Modifier = Modifier) {
                     stringResource(R.string.about_update_button), { AppUpgrader.begin(context, row.update) }, kind = ButtonKind.Main,
                 )
                 AboutUpdate.Action.Allow -> Button(
-                    stringResource(R.string.update_allow), { AppUpgrader.allowSideload(context) }, kind = ButtonKind.Main,
+                    stringResource(R.string.upgrade_let), { AppUpgrader.allowSideload(context) }, kind = ButtonKind.Main,
                 )
                 AboutUpdate.Action.Install -> Button(
-                    stringResource(R.string.update_install), { AppUpgrader.begin(context, row.update) }, kind = ButtonKind.Main,
+                    stringResource(R.string.upgrade_setup), { AppUpgrader.begin(context, row.update) }, kind = ButtonKind.Main,
                 )
                 AboutUpdate.Action.TryAgain -> Button(
-                    stringResource(R.string.try_again), { AppUpgrader.begin(context, row.update) },
+                    stringResource(R.string.redo_attempt), { AppUpgrader.begin(context, row.update) },
                 )
                 null -> if (row.step == AboutUpdate.Step.Downloading) row.fraction?.let {
                     Prose(updUiPercentText(it), style = Lettering.codeSmall, color = Hue.highlight, maxLines = 1, overflow = TextOverflow.Visible)

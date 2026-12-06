@@ -157,7 +157,7 @@ class SettingsTest {
         }
         rule.onNodeWithText(str(R.string.about_update_button)).assertExists()
         assertEquals(2, rule.onAllNodes(hasText(str(R.string.about_update_available, "0.6.0"))).fetchSemanticsNodes().size)
-        rule.onNodeWithText(str(R.string.update_percent, 40)).assertExists()
+        rule.onNodeWithText(str(R.string.upgrade_percent, 40)).assertExists()
         rule.snap("settings_about_update")
     }
 }

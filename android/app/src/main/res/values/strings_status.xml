@@ -1,42 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="status_starting">Starting up</string>
-    <string name="status_sending">On its way</string>
-    <string name="status_thinking">Thinking</string>
-    <string name="status_writing">Writing the answer</string>
-    <string name="status_working">Busy</string>
-    <string name="status_retrying">%1$s</string>
-    <string name="status_reading">Viewing %1$s</string>
-    <string name="status_reading_many">Going through %1$d files</string>
-    <string name="status_searching">Searching for %1$s</string>
-    <string name="status_editing">Changing %1$s</string>
-    <string name="status_creating">New file %1$s</string>
-    <string name="status_running">Executing %1$s</string>
-    <string name="status_fetching">Loading %1$s</string>
-    <string name="status_searching_web">Looking up %1$s online</string>
-    <string name="status_planning">Editing the to-dos</string>
-    <string name="status_tool">Calling %1$s</string>
+    <string name="progress_booting">Starting up</string>
+    <string name="progress_delivering">On its way</string>
+    <string name="progress_musing">Thinking</string>
+    <string name="progress_composing">Writing the answer</string>
+    <string name="progress_active">Busy</string>
+    <string name="progress_reattempting">%1$s</string>
+    <string name="progress_looking">Viewing %1$s</string>
+    <string name="progress_looking_several">Going through %1$d files</string>
+    <string name="progress_finding">Searching for %1$s</string>
+    <string name="progress_amending">Changing %1$s</string>
+    <string name="progress_making">New file %1$s</string>
+    <string name="progress_live">Executing %1$s</string>
+    <string name="progress_loading">Loading %1$s</string>
+    <string name="progress_finding_web">Looking up %1$s online</string>
+    <string name="progress_drafting">Editing the to-dos</string>
+    <string name="progress_action">Calling %1$s</string>
     <!-- A running workflow, by its script's name: "review-changes", its tally beside it ("1/7"). -->
     <string name="status_workflow">%1$s</string>
-    <plurals name="status_agents">
+    <plurals name="progress_workers">
         <item quantity="one">%1$d agent at work</item>
         <item quantity="other">%1$d agents at work</item>
     </plurals>
-    <string name="status_wait_approve">Waiting on you: approve %1$s</string>
-    <string name="status_wait_answer">Waiting on you: reply to the question</string>
-    <string name="status_wait_plan">Waiting on you: look over the plan</string>
-    <string name="status_wait_you">Waiting on you</string>
+    <string name="progress_stay_grant">Waiting on you: approve %1$s</string>
+    <string name="progress_stay_verdict">Waiting on you: reply to the question</string>
+    <string name="progress_stay_plan">Waiting on you: look over the plan</string>
+    <string name="progress_stay_you">Waiting on you</string>
     <!-- Claude ended its turn on a question in words (owner, 2026-11-11): the question under it; TalkBack hears both. -->
     <string name="status_wait_reply">Waiting for your reply</string>
     <string name="status_wait_reply_said">Waiting for your reply: %1$s</string>
     <string name="status_expand_question">Show the whole question</string>
     <string name="status_fold_question">Fold the question</string>
-    <string name="status_failed">Ended on an error</string>
+    <string name="progress_broke">Ended on an error</string>
 
-    <string name="status_stop">Halt</string>
-    <string name="status_stop_desc">Halt %1$s</string>
-    <string name="status_expand">Open the list of to-dos</string>
-    <string name="status_fold">Close the list of to-dos</string>
+    <string name="progress_halt">Halt</string>
+    <string name="progress_halt_blurb">Halt %1$s</string>
+    <string name="progress_grow">Open the list of to-dos</string>
+    <string name="progress_tuck">Close the list of to-dos</string>
     <string name="status_expand_agents">Show the workflow\'s agents</string>
     <string name="status_fold_agents">Fold the workflow\'s agents</string>
     <string name="status_expand_details">Show the details</string>
@@ -49,10 +49,10 @@
         <item quantity="one">%1$d command</item>
         <item quantity="other">%1$d commands</item>
     </plurals>
-    <string name="status_open">Showing</string>
-    <string name="status_folded">Folded away</string>
-    <string name="status_desc_todos">%1$s, %4$s in. To-dos finished: %2$d out of %3$d.</string>
-    <string name="status_desc_plain">%1$s, for %2$s so far</string>
+    <string name="progress_view">Showing</string>
+    <string name="progress_tucked">Folded away</string>
+    <string name="progress_blurb_tasks">%1$s, %4$s in. To-dos finished: %2$d out of %3$d.</string>
+    <string name="progress_blurb_bare">%1$s, for %2$s so far</string>
     <!-- While a workflow runs: its name, then its agents finished (done, failed or stopped) of those it has started so far. -->
     <!-- The last argument is the workflow's time and tokens: "19 minutes elapsed, 181 thousand tokens". -->
     <string name="status_desc_workflow_only">Workflow %1$s, %2$d of %3$d agents finished. %4$s</string>

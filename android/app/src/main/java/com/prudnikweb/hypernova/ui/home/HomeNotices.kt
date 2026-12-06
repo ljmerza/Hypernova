@@ -182,9 +182,9 @@ internal fun UnreachableCard(hub: Station, modifier: Modifier = Modifier) {
     }
     val retryAt = link.nextTryTime
     val stamp = when {
-        link.tryingAgain -> stringResource(R.string.retrying_now)
-        retryAt != null && retryAt - now >= 1000 -> stringResource(R.string.retrying_in, durationWords(context.resources, retryAt - now))
-        retryAt != null -> stringResource(R.string.retrying_now)
+        link.tryingAgain -> stringResource(R.string.reattempting_now)
+        retryAt != null && retryAt - now >= 1000 -> stringResource(R.string.reattempting_in, durationWords(context.resources, retryAt - now))
+        retryAt != null -> stringResource(R.string.reattempting_now)
         else -> null
     }
     val tried = link.attempts
@@ -192,13 +192,13 @@ internal fun UnreachableCard(hub: Station, modifier: Modifier = Modifier) {
         id = "offline",
         state = unreachableCallout(link),
         tone = Hue.alarm,
-        title = stringResource(R.string.cant_reach, hub.computer.name),
+        title = stringResource(R.string.unable_contact, hub.computer.name),
         line = reachIssueText(context.strings, link),
         modifier = modifier,
         glyph = Mark.Detach,
         stamp = stamp,
-        action = CalloutAction(stringResource(R.string.retry_now), { hub.tryAgain() }),
-        links = listOf(CalloutAction(stringResource(R.string.connlog_open), opener.connectionLog)),
+        action = CalloutAction(stringResource(R.string.redo_now), { hub.tryAgain() }),
+        links = listOf(CalloutAction(stringResource(R.string.diallog_view), opener.connectionLog)),
         content = if (tried == null) null else {
             { LaneTriedRow(tried, showBase = hub.computer.over == Computer.OVER_REMOTE) }
         },
@@ -212,8 +212,8 @@ private fun accountCardKept(signingIn: Boolean, choosing: Boolean): Boolean = si
 
 @Composable
 fun proceedLabel(p: BackendInfo): String =
-    if (p.shipped) stringResource(R.string.account_continue_subscription)
-    else stringResource(R.string.account_continue_on, p.name)
+    if (p.shipped) stringResource(R.string.identity_proceed_subscription)
+    else stringResource(R.string.identity_proceed_on, p.name)
 
 @Composable
 internal fun IdentityCard(hub: Station, onOpen: (String) -> Unit, onNewSession: () -> Unit, modifier: Modifier = Modifier) {
@@ -232,7 +232,7 @@ internal fun IdentityCard(hub: Station, onOpen: (String) -> Unit, onNewSession: 
     val other: BackendInfo? = hub.backends.sparePick(a, hit?.backendRef, now)
     val until: Long? = limit?.refillTime
     val left: String? = until?.let { durationWords(context.resources, max(0L, it - now)) }
-    val resetsIn: String? = left?.let { stringResource(R.string.resets_in, it) }
+    val resetsIn: String? = left?.let { stringResource(R.string.clears_in, it) }
 
     var title: String
     var line: String? = null
@@ -241,80 +241,80 @@ internal fun IdentityCard(hub: Station, onOpen: (String) -> Unit, onNewSession: 
         Identity.CAPPED -> {
             val l = limit!!
             val label = IdentityText.caption(strings, l)
-            val restTitle = until?.let { stringResource(R.string.account_rest_title, IdentityText.timeText(strings, it, now)) } ?: label
+            val restTitle = until?.let { stringResource(R.string.identity_breather_heading, IdentityText.timeText(strings, it, now)) } ?: label
             stamp = resetsIn
             when {
                 l.onCredits -> {
-                    title = stringResource(R.string.account_on_credits_title)
-                    line = until?.let { stringResource(R.string.account_on_credits_body, IdentityText.timeText(strings, it, now)) }
+                    title = stringResource(R.string.identity_on_funds_heading)
+                    line = until?.let { stringResource(R.string.identity_on_funds_detail, IdentityText.timeText(strings, it, now)) }
                 }
                 l.bucket == "weekly_window" -> {
-                    stamp = left?.let { stringResource(R.string.account_returns_in, it) }
-                    title = stringResource(R.string.account_week_title)
-                    line = until?.let { stringResource(R.string.account_week_body, IdentityText.atTimeText(strings, it, now)) }
+                    stamp = left?.let { stringResource(R.string.identity_comes_in, it) }
+                    title = stringResource(R.string.identity_sevenday_heading)
+                    line = until?.let { stringResource(R.string.identity_sevenday_detail, IdentityText.atTimeText(strings, it, now)) }
                 }
                 l.bucket == "llm_window" -> {
                     val model = IdentityText.llm(l)
                     title = if (model != null && until != null) {
-                        stringResource(R.string.account_model_title, model, IdentityText.timeText(strings, until, now))
+                        stringResource(R.string.identity_llm_heading, model, IdentityText.timeText(strings, until, now))
                     } else {
-                        stringResource(R.string.account_model_title_plain, label)
+                        stringResource(R.string.identity_llm_heading_bare, label)
                     }
-                    line = stringResource(R.string.account_model_body)
+                    line = stringResource(R.string.identity_llm_detail)
                 }
                 l.bucket == "prepaid" -> {
                     title = restTitle
-                    line = stringResource(R.string.account_credits_limit_body)
+                    line = stringResource(R.string.identity_funds_cap_detail)
                 }
                 else -> {
                     title = restTitle
                     val auto = l.wakeTime
                     line = if (auto != null && auto > now) {
-                        stringResource(R.string.account_rest_body_auto, IdentityText.atTimeText(strings, auto, now))
+                        stringResource(R.string.identity_breather_detail_auto, IdentityText.atTimeText(strings, auto, now))
                     } else {
-                        stringResource(R.string.account_rest_body)
+                        stringResource(R.string.identity_breather_detail)
                     }
                 }
             }
         }
         Identity.CREDIT_OUT -> {
             stamp = resetsIn
-            title = stringResource(R.string.account_credits_title)
+            title = stringResource(R.string.identity_funds_heading)
             line = stringResource(
                 when (a.cause) {
-                    "spend_limit" -> R.string.account_credits_body_cap
-                    "prepaid_credit" -> R.string.account_credits_body_api
-                    else -> R.string.account_credits_body
+                    "spend_limit" -> R.string.identity_funds_detail_cap
+                    "prepaid_credit" -> R.string.identity_funds_detail_client
+                    else -> R.string.identity_funds_detail
                 }
             )
         }
         Identity.SIGNED_OUT -> {
-            title = stringResource(R.string.account_signed_out_title, hub.computer.name)
+            title = stringResource(R.string.identity_logged_out_heading, hub.computer.name)
             line = stringResource(
                 when (a.cause) {
-                    "lapsed" -> R.string.account_signed_out_expired
-                    "withdrawn" -> R.string.account_signed_out_revoked
-                    "turned_down" -> R.string.account_signed_out_rejected
-                    else -> R.string.account_signed_out_body
+                    "lapsed" -> R.string.identity_logged_out_lapsed
+                    "withdrawn" -> R.string.identity_logged_out_revoked
+                    "turned_down" -> R.string.identity_logged_out_rejected
+                    else -> R.string.identity_logged_out_detail
                 }
             )
         }
         Identity.PLAN_ABSENT -> {
             title = stringResource(
                 when (a.cause) {
-                    "over", "trial_over" -> R.string.account_no_plan_ended
-                    "lowered", "org_blocked" -> R.string.account_no_plan_cover
-                    else -> R.string.account_no_plan_maybe
+                    "over", "trial_over" -> R.string.identity_no_plan_concluded
+                    "lowered", "org_blocked" -> R.string.identity_no_plan_cover
+                    else -> R.string.identity_no_plan_maybe
                 }
             )
-            line = stringResource(if (a.cause == "org_blocked") R.string.account_no_plan_org else R.string.account_no_plan_body)
+            line = stringResource(if (a.cause == "org_blocked") R.string.identity_no_plan_org else R.string.identity_no_plan_detail)
         }
         Identity.PAUSED_NOW -> {
-            title = stringResource(R.string.account_on_hold_title)
-            line = stringResource(R.string.account_on_hold_body)
+            title = stringResource(R.string.identity_on_freeze_heading)
+            line = stringResource(R.string.identity_on_freeze_detail)
         }
         else -> {
-            title = stringResource(R.string.account_unknown_title)
+            title = stringResource(R.string.identity_unclear_heading)
             line = a.content
         }
     }
@@ -324,16 +324,16 @@ internal fun IdentityCard(hub: Station, onOpen: (String) -> Unit, onNewSession: 
         other != null && hit != null -> CalloutAction(proceedLabel(other), {
             doer.go({ hub.moveBackend(hit.ref, other.ref) }) { onOpen(it) }
         })
-        other != null -> CalloutAction(stringResource(R.string.account_new_on, other.name), onNewSession)
-        else -> CalloutAction(stringResource(R.string.account_add_provider), opener.providers, mark = Mark.Add)
+        other != null -> CalloutAction(stringResource(R.string.identity_fresh_on, other.name), onNewSession)
+        else -> CalloutAction(stringResource(R.string.identity_put_backend), opener.providers, mark = Mark.Add)
     }
     val usage = CalloutAction(
-        stringResource(R.string.account_usage_link),
+        stringResource(R.string.identity_allowance_tether),
         { browseTo(context, IdentityText.ALLOWANCE_URL) },
         mark = Mark.World,
-        spoken = stringResource(R.string.a11y_account_usage_link),
+        spoken = stringResource(R.string.reader_identity_allowance_tether),
     )
-    val check = CalloutAction(stringResource(R.string.account_check), { doer.go({ hub.checkIdentity() }) })
+    val check = CalloutAction(stringResource(R.string.identity_verify), { doer.go({ hub.checkIdentity() }) })
 
     val signingIn = a.signinFlow != null
     val choosing = way != WAY_NONE
@@ -344,9 +344,9 @@ internal fun IdentityCard(hub: Station, onOpen: (String) -> Unit, onNewSession: 
     when {
         kept -> Unit
         a.condition == Identity.SIGNED_OUT -> {
-            action = CalloutAction(stringResource(R.string.account_sign_in), { way = WAY_HERE })
+            action = CalloutAction(stringResource(R.string.identity_log_in), { way = WAY_HERE })
             val mac = if (hub.computer.offers(Computer.FEATURE_RAISE_WINDOW)) {
-                CalloutAction(stringResource(R.string.account_sign_in_mac), { way = WAY_WINDOW }, mark = Mark.Notebook)
+                CalloutAction(stringResource(R.string.identity_log_in_computer), { way = WAY_WINDOW }, mark = Mark.Notebook)
             } else null
             links = listOfNotNull(mac, goOn)
         }
@@ -355,7 +355,7 @@ internal fun IdentityCard(hub: Station, onOpen: (String) -> Unit, onNewSession: 
             if (hit != null) {
                 val swapTo = if (IdentityText.llm(limit).equals("sonnet", ignoreCase = true)) "opus" else "sonnet"
                 action = CalloutAction(
-                    stringResource(R.string.account_switch_model, swapTo.replaceFirstChar { it.titlecase() }),
+                    stringResource(R.string.identity_move_llm, swapTo.replaceFirstChar { it.titlecase() }),
                     { doer.go({ hub.deliver(hit.ref, "/model " + swapTo) }) { onOpen(it) } },
                 )
             }
@@ -367,21 +367,21 @@ internal fun IdentityCard(hub: Station, onOpen: (String) -> Unit, onNewSession: 
         }
         a.condition == Identity.CREDIT_OUT -> {
             val url = if (a.cause == "prepaid_credit") IdentityText.CONSOLE_BILLING_URL else IdentityText.ALLOWANCE_URL
-            action = CalloutAction(stringResource(R.string.account_add_funds), { browseTo(context, url) })
+            action = CalloutAction(stringResource(R.string.identity_put_money), { browseTo(context, url) })
             links = listOf(goOn)
         }
         a.condition == Identity.PLAN_ABSENT -> {
             action = CalloutAction(
-                stringResource(R.string.account_renew_short),
+                stringResource(R.string.identity_renew_brief),
                 { browseTo(context, IdentityText.UPGRADE_URL) },
                 mark = Mark.World,
-                spoken = stringResource(R.string.account_renew),
+                spoken = stringResource(R.string.identity_renew),
             )
-            links = listOf(goOn, CalloutAction(stringResource(R.string.account_sign_in_again), { way = WAY_HERE }))
+            links = listOf(goOn, CalloutAction(stringResource(R.string.identity_log_in_again), { way = WAY_HERE }))
         }
         a.condition == Identity.PAUSED_NOW -> {
             action = CalloutAction(
-                stringResource(R.string.account_view_details),
+                stringResource(R.string.identity_see_details),
                 { browseTo(context, IdentityText.safeUrl(a.content, IdentityText.RESTRICTED_URL)) },
             )
             links = listOf(goOn, check)
@@ -442,7 +442,7 @@ fun AuthPanel(
     val doer = rememberOneAtATime()
     val context = LocalContext.current
     val toast = LocalFlash.current
-    val nothingToPaste = stringResource(R.string.signin_nothing_to_paste)
+    val nothingToPaste = stringResource(R.string.logon_nothing_to_insert)
 
     fun start(window: Boolean, console: Boolean) {
         doer.go({ hub.logIn(onMac = window, console = console, again = hub.identity.success) })
@@ -477,7 +477,7 @@ fun AuthPanel(
                     chevron = false,
                 )
                 WrappingButtons {
-                    Button(stringResource(R.string.cancel), {
+                    Button(stringResource(R.string.abort), {
                         asked = WAY_NONE
                         onCancel()
                     }, kind = ButtonKind.Quiet)
@@ -485,43 +485,43 @@ fun AuthPanel(
             }
             login == null -> {
                 WrappingButtons {
-                    Button(stringResource(R.string.account_sign_in), { asked = WAY_HERE }, kind = ButtonKind.Main)
+                    Button(stringResource(R.string.identity_log_in), { asked = WAY_HERE }, kind = ButtonKind.Main)
                     if (hub.computer.offers(Computer.FEATURE_RAISE_WINDOW)) {
-                        Button(stringResource(R.string.account_sign_in_mac), { asked = WAY_WINDOW }, kind = ButtonKind.Quiet, glyph = Mark.Notebook)
+                        Button(stringResource(R.string.identity_log_in_computer), { asked = WAY_WINDOW }, kind = ButtonKind.Quiet, glyph = Mark.Notebook)
                     }
                     more?.invoke()
                 }
             }
-            login.condition == "launching" -> BusyLine(stringResource(R.string.signin_starting, mac))
-            login.condition == "wrapping_up" -> BusyLine(stringResource(R.string.signin_finishing))
+            login.condition == "launching" -> BusyLine(stringResource(R.string.logon_booting, mac))
+            login.condition == "wrapping_up" -> BusyLine(stringResource(R.string.logon_finishing))
             login.condition == "broke" -> {
-                ErrorLine(login.trouble?.takeIf { it.isNotBlank() } ?: stringResource(R.string.signin_failed))
+                ErrorLine(login.trouble?.takeIf { it.isNotBlank() } ?: stringResource(R.string.logon_broke))
                 WrappingButtons {
-                    Button(stringResource(R.string.try_again), { start(login.onComputer, login.console) })
-                    Button(stringResource(R.string.cancel), cancelLater, kind = ButtonKind.Quiet)
+                    Button(stringResource(R.string.redo_attempt), { start(login.onComputer, login.console) })
+                    Button(stringResource(R.string.abort), cancelLater, kind = ButtonKind.Quiet)
                 }
             }
             login.onComputer -> {
-                BusyLine(stringResource(R.string.signin_on_mac))
+                BusyLine(stringResource(R.string.logon_on_computer))
                 WrappingButtons {
-                    Button(stringResource(R.string.cancel), cancelLater, kind = ButtonKind.Quiet)
+                    Button(stringResource(R.string.abort), cancelLater, kind = ButtonKind.Quiet)
                 }
             }
             else -> {
                 val error = login.trouble?.takeIf { it.isNotBlank() }
-                if (error != null) ErrorLine(error) else QuietLine(stringResource(R.string.signin_steps))
+                if (error != null) ErrorLine(error) else QuietLine(stringResource(R.string.logon_steps))
                 val url = login.link
                 if (url != null) {
                     Spacer(Modifier.height(ButtonsGap))
                     Button(
-                        stringResource(R.string.signin_open_page),
+                        stringResource(R.string.logon_view_page),
                         { browseTo(context, url) },
                         Modifier.fillMaxWidth(),
                         kind = ButtonKind.Main,
                         glyph = Mark.World,
                     )
                 }
-                val hint = stringResource(R.string.signin_code_hint)
+                val hint = stringResource(R.string.logon_passcode_cue)
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(ButtonGap),
@@ -542,16 +542,16 @@ fun AuthPanel(
                         said = hint,
                     )
                     if (code.isBlank()) {
-                        Button(stringResource(R.string.signin_paste), {
+                        Button(stringResource(R.string.logon_insert), {
                             val clip = pasteboardText(context)?.trim()
                             if (clip.isNullOrEmpty() || clip.any { it == '\n' || it == '\r' }) toast(nothingToPaste) else code = clip
                         })
                     } else {
-                        Button(stringResource(R.string.send), { sendCode() }, kind = ButtonKind.Main)
+                        Button(stringResource(R.string.deliver), { sendCode() }, kind = ButtonKind.Main)
                     }
                 }
                 WrappingButtons {
-                    Button(stringResource(R.string.cancel), cancelLater, kind = ButtonKind.Quiet)
+                    Button(stringResource(R.string.abort), cancelLater, kind = ButtonKind.Quiet)
                 }
             }
         }
@@ -574,41 +574,41 @@ internal fun BackendCard(t: Struggling, modifier: Modifier = Modifier) {
     val glyph: Mark?
     when (st.condition) {
         BackendStatus.KEY_REFUSED -> {
-            title = stringResource(R.string.provider_card_bad_key, p.name)
-            line = stringResource(R.string.provider_card_bad_key_body)
+            title = stringResource(R.string.backend_panel_invalid_secret, p.name)
+            line = stringResource(R.string.backend_panel_invalid_secret_detail)
             glyph = Mark.Secret
         }
         BackendStatus.CREDIT_OUT -> {
-            title = stringResource(if (st.spendCap) R.string.provider_card_budget else R.string.provider_card_no_credit, p.name)
-            line = stringResource(R.string.provider_card_no_credit_body)
+            title = stringResource(if (st.spendCap) R.string.backend_panel_allotment else R.string.backend_panel_no_funds, p.name)
+            line = stringResource(R.string.backend_panel_no_funds_detail)
             glyph = Mark.Memo
         }
         BackendStatus.CAPPED -> {
-            title = stringResource(R.string.provider_card_limited, p.name)
+            title = stringResource(R.string.backend_panel_capped, p.name)
             line = st.refillTime?.takeIf { it > now }
-                ?.let { stringResource(R.string.provider_card_limited_body, IdentityText.atTimeText(context.strings, it, now)) }
-                ?: stringResource(R.string.provider_no_reset)
+                ?.let { stringResource(R.string.backend_panel_capped_detail, IdentityText.atTimeText(context.strings, it, now)) }
+                ?: stringResource(R.string.backend_no_reset)
             glyph = Mark.Hourglass
         }
         BackendStatus.UNREACHABLE_NOW -> {
-            title = stringResource(R.string.provider_card_down, p.name)
-            line = stringResource(R.string.provider_down_line)
+            title = stringResource(R.string.backend_panel_unresponsive, p.name)
+            line = stringResource(R.string.backend_unresponsive_note)
             glyph = Mark.Detach
         }
         else -> {
-            title = stringResource(R.string.provider_card_other, p.name)
+            title = stringResource(R.string.backend_panel_misc, p.name)
             line = st.content.takeIf { it.isNotBlank() }
             glyph = null
         }
     }
     val action = when {
-        st.condition == BackendStatus.KEY_REFUSED -> CalloutAction(stringResource(R.string.provider_fix_key), openSettings)
+        st.condition == BackendStatus.KEY_REFUSED -> CalloutAction(stringResource(R.string.backend_repair_secret), openSettings)
         st.condition == BackendStatus.CREDIT_OUT && !st.spendCap && p.category == "openrouter" -> CalloutAction(
-            stringResource(R.string.provider_add_credits),
+            stringResource(R.string.backend_put_funds),
             { browseTo(context, "https://openrouter.ai/settings/credits") },
             mark = Mark.World,
         )
-        BackendText.yourMove(st) -> CalloutAction(stringResource(R.string.provider_fix), openSettings)
+        BackendText.yourMove(st) -> CalloutAction(stringResource(R.string.backend_repair), openSettings)
         else -> null
     }
     CalloutCard(
@@ -619,7 +619,7 @@ internal fun BackendCard(t: Struggling, modifier: Modifier = Modifier) {
         line = line,
         modifier = modifier,
         glyph = glyph,
-        stamp = if (t.chats > 0) pluralStringResource(R.plurals.provider_card_paused, t.chats, t.chats) else null,
+        stamp = if (t.chats > 0) pluralStringResource(R.plurals.backend_panel_suspended, t.chats, t.chats) else null,
         stampGlyph = null,
         action = action,
         onClick = openSettings,
@@ -636,11 +636,11 @@ internal fun RemovedBackendCard(sessions: List<Chat>, onOpen: (String) -> Unit, 
         id = DROPPED_CARD,
         state = n.toString(),
         tone = Hue.caution,
-        title = stringResource(R.string.provider_removed_title),
-        line = pluralStringResource(R.plurals.provider_removed_line, n, n),
+        title = stringResource(R.string.backend_dropped_heading),
+        line = pluralStringResource(R.plurals.backend_dropped_note, n, n),
         modifier = modifier,
         glyph = Mark.Secret,
-        action = only?.let { s -> CalloutAction(stringResource(R.string.open_session_short), { onOpen(s.ref) }) },
+        action = only?.let { s -> CalloutAction(stringResource(R.string.view_chat_brief), { onOpen(s.ref) }) },
     )
 }
 
@@ -654,14 +654,14 @@ internal fun LostPromptCard(hub: Station, w: Post.Mine, onOpen: (String) -> Unit
         id = "gone:" + id,
         state = "gone",
         tone = Hue.caution,
-        title = stringResource(R.string.waiting_orphan_title),
+        title = stringResource(R.string.pending_stray_heading),
         line = w.content,
         modifier = modifier,
         glyph = Mark.Notebook,
-        action = CalloutAction(stringResource(R.string.waiting_start_new), {
+        action = CalloutAction(stringResource(R.string.pending_begin_fresh), {
             doer.go({ hub.startFromPending(id) }) { onOpen(it) }
         }),
-        links = listOf(CalloutAction(stringResource(R.string.waiting_remove), { hub.removePending(id) })),
+        links = listOf(CalloutAction(stringResource(R.string.pending_drop), { hub.removePending(id) })),
         dismissible = false,
     )
 }
@@ -676,22 +676,22 @@ internal fun BlankCard(hub: Station, onHistory: () -> Unit, modifier: Modifier =
         Card(modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LineGap)) {
                 when {
-                    hub.reach.condition == ReachState.Opening -> BusyLine(stringResource(R.string.connecting_to, hub.computer.name))
+                    hub.reach.condition == ReachState.Opening -> BusyLine(stringResource(R.string.dialing_to, hub.computer.name))
                     anyEnded -> {
-                        HeadingLine(stringResource(R.string.empty_quiet_title))
-                        QuietLine(stringResource(R.string.empty_quiet_body))
-                        CalloutLinks(listOf(CalloutAction(stringResource(R.string.empty_open_history), onHistory)))
+                        HeadingLine(stringResource(R.string.blank_calm_heading))
+                        QuietLine(stringResource(R.string.blank_calm_detail))
+                        CalloutLinks(listOf(CalloutAction(stringResource(R.string.blank_view_past), onHistory)))
                     }
                     else -> {
-                        HeadingLine(stringResource(R.string.empty_title))
+                        HeadingLine(stringResource(R.string.blank_heading))
                         val claude = EngineLead.hasClaude(hub.claude)
                         val codex = EngineLead.codexOn(hub.codex)
                         val body = when {
-                            claude && codex -> R.string.empty_body_both
-                            claude -> R.string.empty_body
-                            codex -> R.string.empty_body_codex
-                            hub.codex?.present == true -> R.string.empty_body_codex_off
-                            else -> R.string.empty_body
+                            claude && codex -> R.string.blank_detail_both
+                            claude -> R.string.blank_detail
+                            codex -> R.string.blank_detail_codex
+                            hub.codex?.present == true -> R.string.blank_detail_codex_off
+                            else -> R.string.blank_detail
                         }
                         QuietLine(stringResource(body))
                     }

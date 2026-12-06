@@ -112,7 +112,7 @@ fun DocumentsScreen(hub: Station, route: Screen.Documents, onBack: () -> Unit) {
         title = route.heading,
         subtitle = shortHome(state.path),
         onBack = onBack,
-        actions = { if (!state.atRoot) MarkButton(Mark.Rise, stringResource(R.string.up_one), { state.up() }) },
+        actions = { if (!state.atRoot) MarkButton(Mark.Rise, stringResource(R.string.parent_folder), { state.up() }) },
     ) { top, source ->
         FilesBrowser(state, look, nowMs, troubleSteps(hub, opener), { opener.document(it) }, Modifier.then(source), PaddingValues(top = top, bottom = bottom + 24.dp))
     }
@@ -147,7 +147,7 @@ private fun PickServerFiles(hub: Station, route: Screen.Documents, key: String, 
         when {
             ticked.any { it.first == path } -> ticked = ticked.filterNot { it.first == path }
             !ServerFiles.mentionable(path) -> toast(context.getString(R.string.attach_pick_unsafe, row?.name ?: path.substringAfterLast('/')))
-            ticked.size >= room -> toast(context.getString(R.string.attach_limit, EncloseDrafts.LIMIT))
+            ticked.size >= room -> toast(context.getString(R.string.enclose_cap, EncloseDrafts.LIMIT))
             else -> ticked = ticked + (path to (row?.size ?: 0L))
         }
     }
@@ -161,7 +161,7 @@ private fun PickServerFiles(hub: Station, route: Screen.Documents, key: String, 
         title = stringResource(R.string.attach_pick_title),
         subtitle = shortHome(state.path),
         onBack = onBack,
-        actions = { if (!state.atRoot) MarkButton(Mark.Rise, stringResource(R.string.up_one), { state.up() }) },
+        actions = { if (!state.atRoot) MarkButton(Mark.Rise, stringResource(R.string.parent_folder), { state.up() }) },
     ) { top, source ->
         val pickedPaths = remember(ticked) { ticked.map { it.first }.toSet() }
         FilesBrowser(
@@ -181,7 +181,7 @@ private fun PickServerFiles(hub: Station, route: Screen.Documents, key: String, 
                 Prose(count, style = Lettering.fine, color = if (ticked.isEmpty()) Hue.textMuted else Hue.text)
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val share = Modifier.weight(1f).fillMaxHeight()
-                    Button(stringResource(R.string.cancel), onBack, share, kind = ButtonKind.Quiet)
+                    Button(stringResource(R.string.abort), onBack, share, kind = ButtonKind.Quiet)
                     Button(
                         stringResource(R.string.attach_pick_add),
                         { ServerFiles.add(key, ticked); onBack() },
@@ -225,7 +225,7 @@ fun DocumentViewer(hub: Station, path: String, onBack: () -> Unit) {
     ScreenFrame(
         sourceKey = "file:$path",
         title = name,
-        subtitle = viewerSubtitle(path, stringResource(R.string.attach_subtitle), ::shortHome),
+        subtitle = viewerSubtitle(path, stringResource(R.string.enclose_byline), ::shortHome),
         onBack = onBack,
     ) { top, source ->
         FileView(

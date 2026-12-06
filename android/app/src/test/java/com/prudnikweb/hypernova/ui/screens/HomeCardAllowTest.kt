@@ -81,22 +81,22 @@ class HomeCardAllowTest {
 
     @Test fun aShortWholeCommandHasDenyAndAllow() {
         card(Samples.bashAsk("ap-short", SID, SHORT), "Bash: $SHORT")
-        button(R.string.deny).assertExists()
-        button(R.string.allow).assertExists()
+        button(R.string.refuse).assertExists()
+        button(R.string.let).assertExists()
         noButton(R.string.notif_open)
         rule.snap("home_card_allow_short")
-        button(R.string.allow).performClick()
+        button(R.string.let).performClick()
         rule.waitForIdle()
         assertEquals(listOf("ap-short" to Ruling.Grant), answered)
     }
 
     @Test fun aLongCutCommandHasDenyAndAllowAndAllowAnswersIt() {
         card(Samples.bashAsk("ap-long", SID, LONG), "Bash: ${LONG.lineSequence().first()}")
-        button(R.string.deny).assertExists()
-        button(R.string.allow).assertExists()
+        button(R.string.refuse).assertExists()
+        button(R.string.let).assertExists()
         noButton(R.string.notif_open)
         rule.snap("home_card_allow_long")
-        button(R.string.allow).performClick()
+        button(R.string.let).performClick()
         rule.waitForIdle()
         assertEquals(listOf("ap-long" to Ruling.Grant), answered)
         assertTrue("Allow opens nothing", opened.isEmpty())
@@ -104,13 +104,13 @@ class HomeCardAllowTest {
 
     @Test fun aMaskedCommandHasDenyAndAllowAndNoSecretAndAllowSendsTheRealAllow() {
         card(Samples.bashAsk("ap-secret", SID, MASKED), "Bash: DB_PASSWORD=••• ./migrate.sh --up")
-        button(R.string.deny).assertExists()
-        button(R.string.allow).assertExists()
+        button(R.string.refuse).assertExists()
+        button(R.string.let).assertExists()
         noButton(R.string.notif_open)
         rule.onAllNodes(hasText("Zq9xLm2Pw8Kd", substring = true), useUnmergedTree = true).assertCountEquals(0)
         rule.snap("home_card_allow_masked")
         // Allow answers the ask by its id: the real Allow, not the masked words.
-        button(R.string.allow).performClick()
+        button(R.string.let).performClick()
         rule.waitForIdle()
         assertEquals(listOf("ap-secret" to Ruling.Grant), answered)
     }

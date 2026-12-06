@@ -134,7 +134,7 @@ private fun ApprovalItem(hub: Station, sessionId: String, item: Post.Permit, mod
                 else -> confirm(
                     AreYouSure(
                         heading = words.getString(Str.always_confirm_title),
-                        mainText = words.getString(Str.always_means) + "\n\n" + item.subline,
+                        mainText = words.getString(Str.forever_means) + "\n\n" + item.subline,
                         intent = words.getString(Str.always_save),
                         risky = true,
                         onYes = { hub.settle(sessionId, item, Ruling.Remember) },

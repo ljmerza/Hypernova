@@ -96,7 +96,7 @@ internal fun RulesPart(hub: Station, s: Chat) {
         view == null && error != null -> Column(Modifier.padding(start = 4.dp)) {
             Prose(error.orEmpty(), style = Lettering.fine, color = Hue.alarm)
             Spacer(Modifier.height(10.dp))
-            Button(stringResource(Str.try_again), { error = null; reload++ })
+            Button(stringResource(Str.redo_attempt), { error = null; reload++ })
         }
         view == null -> BusyLine(stringResource(Str.rules_loading), Modifier.padding(start = 4.dp))
         else -> {
@@ -144,7 +144,7 @@ private fun SourceRow(g: RuleGroup, open: Boolean, onToggle: () -> Unit) {
                 .then(
                     if (g.expandable) Modifier.clickable(
                         remember { MutableInteractionSource() }, indication = null, role = Role.Button,
-                        onClickLabel = stringResource(if (open) Str.collapse else Str.show_all), onClick = onToggle,
+                        onClickLabel = stringResource(if (open) Str.shrink else Str.display_all), onClick = onToggle,
                     ) else Modifier,
                 )
                 .clearAndSetSemantics { contentDescription = said }

@@ -258,13 +258,13 @@ class OfferLinkTest {
         val vm = StationViewModel(AndroidCore.app)
         rule.setContent { CompositionLocalProvider(LocalMovement provides MotionChoices(subdued = true)) { RootScreen(vm) {} } }
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.onb_title)).assertExists()
+        rule.onNodeWithText(str(R.string.welcome_heading)).assertExists()
         rule.runOnIdle { vm.offerLink("hypernova://pair?v=1&u=https%3A%2F%2F192.0.2.1%3A47323&c=c&n=box") }
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.onb_title)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.welcome_heading)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.pair_offer_title)).assertExists()
-        rule.onNodeWithText(str(R.string.cancel)).performClick()
+        rule.onNodeWithText(str(R.string.abort)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.onb_title)).assertExists()
+        rule.onNodeWithText(str(R.string.welcome_heading)).assertExists()
     }
 }

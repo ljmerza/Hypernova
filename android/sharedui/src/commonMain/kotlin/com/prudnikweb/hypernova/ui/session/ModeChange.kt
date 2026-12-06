@@ -39,8 +39,8 @@ import kotlinx.coroutines.launch
 internal fun ModeChangePart(hub: Station, s: Chat, change: Boolean, onChanged: (() -> Unit)? = null) {
     val appScope = LocalLifeScope.current
     val res = wordsNow()
-    val codexNextTurn = stringResource(Str.cx_mode_next_turn)
-    val bypassNextTurn = stringResource(Str.mode_bypass_next_turn)
+    val codexNextTurn = stringResource(Str.engine_level_following_round)
+    val bypassNextTurn = stringResource(Str.level_bypass_following_round)
     val changed by rememberUpdatedState(onChanged)
     // What a change said, here in the sheet: its window is over the toast's, so a toast would never be seen (the owner, 2026-11-04).
     var modeSaid by remember(s.ref) { mutableStateOf<String?>(null) }
@@ -74,7 +74,7 @@ internal fun ModeChangePart(hub: Station, s: Chat, change: Boolean, onChanged: (
         )
         else -> {
             val words = modeWords(s.permissionLevel)
-            val said = res.getString(Str.meta_mode_said, words)
+            val said = res.getString(Str.facts_level_spoken, words)
             ModeBadge(s.permissionLevel, words, Modifier.padding(start = 4.dp).clearAndSetSemantics { contentDescription = said }, color = Hue.textMuted)
             Spacer(Modifier.height(6.dp))
             Prose(

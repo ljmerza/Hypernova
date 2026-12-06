@@ -159,7 +159,7 @@ private class AndroidEnv(private val context: Context) : Env {
     override fun allows(kind: Alert.Sort): Boolean = allowsOn(context, kind)
     override fun label(server: String?): String? = Kernel.notifyLabel(server)
     override fun session(server: String?, id: String): Chat? = Kernel.hub(server)?.chat(id)
-    override fun untitled(): String = context.getString(R.string.untitled_session)
+    override fun untitled(): String = context.getString(R.string.unnamed_chat)
 }
 
 private const val IMMUTABLE = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

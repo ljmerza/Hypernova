@@ -202,12 +202,12 @@ class ScheduledTest {
     }
 
     private fun ComposeUiTest.typed(words: String) {
-        onNode(hasContentDescription(Ui.prompt.text())).performTextInput(words)
+        onNode(hasContentDescription(Ui.request.text())).performTextInput(words)
         waitForIdle()
     }
 
     private fun ComposeUiTest.chooser() {
-        onNodeWithText(Ui.start.text()).performMouseInput { rightClick(center) }
+        onNodeWithText(Ui.begin.text()).performMouseInput { rightClick(center) }
         waitForIdle()
     }
 
@@ -261,13 +261,13 @@ class ScheduledTest {
         openForm()
         typed("Run it")
         // The new project's name is set through the folder page; here the sheet's default (a new project) needs one.
-        onNodeWithText(Ui.ns_change.text()).performClick()
+        onNodeWithText(Ui.starter_alter.text()).performClick()
         waitForIdle()
-        onNodeWithText(Ui.new_project.text()).performClick()
+        onNodeWithText(Ui.fresh_workspace.text()).performClick()
         waitForIdle()
         onNode(hasSetTextAction()).performTextInput("fresh")
         waitForIdle()
-        onNodeWithText(Ui.ns_use_name.text()).performClick()
+        onNodeWithText(Ui.starter_employ_naming.text()).performClick()
         waitForIdle()
         chooser()
         onNodeWithText("When my limit resets").performClick()

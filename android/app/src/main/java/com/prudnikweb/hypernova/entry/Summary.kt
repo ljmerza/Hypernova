@@ -33,7 +33,7 @@ data class SessionCounts(val working: Int, val needYou: Int, val agents: Int)
 /** The permanent notification's words, from the hubs. */
 object NotificationSummary {
     /** What the service says before it has followed anything: the app's name, connecting. */
-    fun initial(w: Wording): Gist = Gist(w.text(R.string.app_name), w.text(R.string.notif_connecting))
+    fun initial(w: Wording): Gist = Gist(w.text(R.string.app_name), w.text(R.string.shade_dialing))
 
     /** A hub whose computer forgot this phone doesn't count. */
     private fun counts(hub: NetStation): Boolean = hub.reach.condition != ReachState.Unenrolled
@@ -62,11 +62,11 @@ object NotificationSummary {
         val watched = watched(hub, all)
         val title = if (watched > 0) w.format(R.string.notif_title_watched, name, watched) else name
         return when (hub.reach.condition) {
-            ReachState.Opening -> Gist(title, w.text(R.string.notif_connecting))
-            ReachState.Reopening -> Gist(title, w.text(R.string.notif_reconnecting))
+            ReachState.Opening -> Gist(title, w.text(R.string.shade_dialing))
+            ReachState.Reopening -> Gist(title, w.text(R.string.shade_rejoining))
             ReachState.Cut -> Gist(
                 title,
-                w.text(if (hub.reach.issue == Issue.Offline) R.string.notif_no_network else R.string.notif_offline),
+                w.text(if (hub.reach.issue == Issue.Offline) R.string.shade_no_signal else R.string.shade_disconnected),
             )
             ReachState.Open -> Gist(firstLine(hub, title, w, now), countsText(counts(hub.chats), w))
             // Never leads (it doesn't count); kept for a complete `when`.
@@ -83,8 +83,8 @@ object NotificationSummary {
                 ?: title
         }
         if (codex != null && EngineLead.codexFirst(claude, codex) && codex.isOn) {
-            if (codex.identity?.loggedIn == false) return w.format(R.string.notif_codex_signed_out, hub.computer.name)
-            if (EngineLead.codexCappedBucket(codex.allowance) != null) return w.text(R.string.notif_codex_limited)
+            if (codex.identity?.loggedIn == false) return w.format(R.string.shade_codex_logged_out, hub.computer.name)
+            if (EngineLead.codexCappedBucket(codex.allowance) != null) return w.text(R.string.shade_codex_capped)
         }
         return title
     }
@@ -93,10 +93,10 @@ object NotificationSummary {
     fun countsText(c: SessionCounts, w: Wording): String {
         val parts = mutableListOf<String>()
         if (c.working > 0) {
-            val working = w.plural(R.plurals.notif_working, c.working)
-            parts += if (c.agents > 0) working + " " + w.plural(R.plurals.notif_with_agents, c.agents) else working
+            val working = w.plural(R.plurals.shade_active, c.working)
+            parts += if (c.agents > 0) working + " " + w.plural(R.plurals.shade_with_workers, c.agents) else working
         }
-        if (c.needYou > 0) parts += w.plural(R.plurals.notif_needs_you, c.needYou)
-        return if (parts.isEmpty()) w.text(R.string.notif_quiet) else Sayings.joined(parts, w.text(R.string.list_and))
+        if (c.needYou > 0) parts += w.plural(R.plurals.shade_wants_you, c.needYou)
+        return if (parts.isEmpty()) w.text(R.string.shade_calm) else Sayings.joined(parts, w.text(R.string.join_word))
     }
 }

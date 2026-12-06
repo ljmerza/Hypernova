@@ -117,7 +117,7 @@ private fun ServerRow(
         Prose(name, style = Lettering.main, color = if (ticked) Hue.text else Hue.textMuted, maxLines = 2, modifier = Modifier.weight(1f))
         if (needsYou > 0) {
             // Only the number (owner, 2026-10-31: "4 NEED YOU" pushed the names out); TalkBack still hears the words.
-            val words = pluralStringResource(R.plurals.notif_needs_you, needsYou, needsYou)
+            val words = pluralStringResource(R.plurals.shade_wants_you, needsYou, needsYou)
             Spacer(Modifier.width(8.dp))
             ConditionChip("$needsYou", Hue.caution, Modifier.semantics { contentDescription = words }, filled = true)
         }

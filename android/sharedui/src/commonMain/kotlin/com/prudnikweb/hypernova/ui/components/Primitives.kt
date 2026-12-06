@@ -400,11 +400,11 @@ private fun reachTone(state: ReachState): Color = when (state) {
 }
 
 private fun stateWordKey(state: ReachState): Str = when (state) {
-    ReachState.Open -> Str.link_connected
-    ReachState.Opening -> Str.link_connecting
-    ReachState.Reopening -> Str.link_reconnecting
-    ReachState.Cut -> Str.link_offline
-    ReachState.Unenrolled -> Str.link_unpaired
+    ReachState.Open -> Str.tether_joined
+    ReachState.Opening -> Str.tether_dialing
+    ReachState.Reopening -> Str.tether_rejoining
+    ReachState.Cut -> Str.tether_disconnected
+    ReachState.Unenrolled -> Str.tether_unenrolled
 }
 
 /**
@@ -457,15 +457,15 @@ fun ReachChip(
 
     val base = when {
         shownName == null -> stateWord
-        connected -> stringResource(Str.link_connected_to, shownName)
+        connected -> stringResource(Str.tether_joined_to, shownName)
         else -> stringResource(Str.link_said_named, shownName, stateWord)
     }
     val withBattery = when {
         shownBattery == null -> base
-        shownBattery.plugged -> stringResource(Str.link_said_charging, base, shownBattery.charge)
-        else -> stringResource(Str.link_said_battery, base, shownBattery.charge)
+        shownBattery.plugged -> stringResource(Str.tether_spoken_topping, base, shownBattery.charge)
+        else -> stringResource(Str.tether_spoken_power, base, shownBattery.charge)
     }
-    val withRoute = if (route != null) stringResource(Str.link_said_via, withBattery, route) else withBattery
+    val withRoute = if (route != null) stringResource(Str.tether_spoken_via, withBattery, route) else withBattery
     val core = said ?: withRoute
     val sentence = if (elsewhere > 0) {
         core + ". " + pluralStringResource(Plural.servers_elsewhere, elsewhere, elsewhere)
@@ -484,7 +484,7 @@ fun ReachChip(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PowerMark(shownBattery.charge, ink)
                 Spacer(Modifier.width(4.dp))
-                BasicText(AnnotatedString(stringResource(Str.link_battery, shownBattery.charge)), style = look.body.copy(color = ink))
+                BasicText(AnnotatedString(stringResource(Str.tether_power, shownBattery.charge)), style = look.body.copy(color = ink))
                 if (shownBattery.plugged) {
                     Spacer(Modifier.width(3.dp))
                     Spark(Hue.highlight.copy(alpha = 0.85f))
@@ -527,11 +527,11 @@ fun ReachChip(
     }
 }
 
-/** The word for a route to the computer: `Str.route_local` for [Computer.OVER_LOCAL], `Str.route_remote` for [Computer.OVER_REMOTE], else null. */
+/** The word for a route to the computer: `Str.lane_nearby` for [Computer.OVER_LOCAL], `Str.lane_distant` for [Computer.OVER_REMOTE], else null. */
 @Composable
 fun laneWord(via: String): String? = when (via) {
-    Computer.OVER_LOCAL -> stringResource(Str.route_local)
-    Computer.OVER_REMOTE -> stringResource(Str.route_remote)
+    Computer.OVER_LOCAL -> stringResource(Str.lane_nearby)
+    Computer.OVER_REMOTE -> stringResource(Str.lane_distant)
     else -> null
 }
 

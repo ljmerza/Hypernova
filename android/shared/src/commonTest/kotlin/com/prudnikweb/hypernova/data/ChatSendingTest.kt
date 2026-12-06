@@ -140,7 +140,7 @@ class ChatSendingTest {
         assertEquals("s9", (e as ChatMoved).toward)
         assertEquals("Went on elsewhere", e.message)
         rig.refuse("POST", promptPath, 409, "moved_on", null) { put("nowIn", "s9") }
-        assertEquals("cx_went_on", rig.call { chat.send("s1", "hi") }.exceptionOrNull()?.message)
+        assertEquals("engine_went_on", rig.call { chat.send("s1", "hi") }.exceptionOrNull()?.message)
         // Without `to` it's an ordinary refusal.
         rig.refuse("POST", promptPath, 409, "moved_on", "No target")
         val plain = rig.call { chat.send("s1", "hi") }.exceptionOrNull()
@@ -153,7 +153,7 @@ class ChatSendingTest {
         rig.refuse("POST", promptPath, 400, "bad", "Not like that")
         assertEquals("Not like that", rig.call { chat.send("s1", "hi") }.exceptionOrNull()?.message)
         rig.refuse("POST", promptPath, 500, null, null)
-        assertEquals("err_send", rig.call { chat.send("s1", "hi") }.exceptionOrNull()?.message)
+        assertEquals("fault_deliver", rig.call { chat.send("s1", "hi") }.exceptionOrNull()?.message)
         rig.refuse("POST", promptPath, 409, "unsent_text", "no pending field")
         assertFalse(rig.call { chat.send("s1", "hi") }.exceptionOrNull() is TtyBusy)
         assertTrue(rig.offline.everything.isEmpty())

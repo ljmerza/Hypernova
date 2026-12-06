@@ -61,7 +61,7 @@ class DemoServerTest {
             // Read-only: it refuses an answer, and that's said.
             choose(Kernel.running!!.chats.first { CardOffer.of(Kernel.running!!.approval(it.ref), it) is CardOffer.Whole }.name)
             render("24-demo-chosen")
-            onNodeWithText(Ui.allow.text()).performClick()
+            onNodeWithText(Ui.let.text()).performClick()
             until("the refusal", timeoutMs = 20_000) { shell.toast != null }
             println("DEMO a refused Allow said: ${shell.toast}")
             assertTrue(!shell.toast.isNullOrBlank())
@@ -76,7 +76,7 @@ class DemoServerTest {
                 until("offline", timeoutMs = 90_000) { Kernel.running?.reach?.condition == ReachState.Cut }
                 waitForIdle()
                 onNodeWithText(Ui.desk_link_offline.text().uppercase()).assertExists()
-                onNodeWithText(Ui.cant_reach.format(Kernel.running!!.computer.name)).assertExists()
+                onNodeWithText(Ui.unable_contact.format(Kernel.running!!.computer.name)).assertExists()
                 println("DEMO offline says: ${com.prudnikweb.hypernova.data.reachIssueText(platform.strings, Kernel.running!!.reach)}")
                 render("23-demo-offline")
             }

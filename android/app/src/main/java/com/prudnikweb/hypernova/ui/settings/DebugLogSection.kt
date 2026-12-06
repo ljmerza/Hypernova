@@ -192,7 +192,7 @@ private fun SendState(flow: DebugSendFlow) {
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (s in state.servers) Button(s.name, { flow.sendTo(s.id) })
-                    Button(stringResource(R.string.cancel), flow::dismiss, kind = ButtonKind.Quiet)
+                    Button(stringResource(R.string.abort), flow::dismiss, kind = ButtonKind.Quiet)
                 }
             }
             is DebugSendState.Sending -> Prose(stringResource(R.string.debuglog_sending, state.server), style = Lettering.fine, color = Hue.textMuted)

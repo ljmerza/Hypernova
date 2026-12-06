@@ -87,7 +87,7 @@ class WorkingWordTest {
         rule.onAllNodes(hasText("Pondering…", substring = true), useUnmergedTree = true).fetchSemanticsNodes().let {
             check(it.isNotEmpty()) { "the panel's head line says the word" }
         }
-        rule.onAllNodesWithText(str(R.string.status_thinking)).assertCountEquals(0)
+        rule.onAllNodesWithText(str(R.string.progress_musing)).assertCountEquals(0)
         // TalkBack's sentence for the head line has the word in it.
         val said = rule.onAllNodes(hasText("Pondering…", substring = true) or hasContentDescription("Pondering…", substring = true)).fetchSemanticsNodes()
         check(said.isNotEmpty()) { "TalkBack hears the word" }

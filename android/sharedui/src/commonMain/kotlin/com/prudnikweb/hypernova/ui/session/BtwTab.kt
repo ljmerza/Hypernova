@@ -246,7 +246,7 @@ private fun AsideEntry(a: Aside, whole: Boolean, open: Boolean, onOpen: (Boolean
             else -> Prose(stringResource(Str.aside_unseen), style = Lettering.fine, color = Hue.textDim)
         }
         val more = a.state == Aside.UNSEEN || (a.state == Aside.ANSWERED && a.clipped)
-        if (more && terminal) Button(stringResource(Str.open_terminal), onTerminal, glyph = Mark.Tty)
+        if (more && terminal) Button(stringResource(Str.view_tty), onTerminal, glyph = Mark.Tty)
     }
 }
 
@@ -259,7 +259,7 @@ private fun Refusal(why: String, terminal: Boolean, onTerminal: () -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
         Prose(stringResource(Str.aside_not_asked), style = Lettering.codeSmall, color = Hue.caution)
         Prose(why, style = Lettering.fine, color = Hue.text)
-        if (terminal) Button(stringResource(Str.open_terminal), onTerminal, glyph = Mark.Tty)
+        if (terminal) Button(stringResource(Str.view_tty), onTerminal, glyph = Mark.Tty)
     }
 }
 

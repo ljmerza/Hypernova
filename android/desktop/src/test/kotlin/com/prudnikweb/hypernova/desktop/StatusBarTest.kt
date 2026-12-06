@@ -65,17 +65,17 @@ class StatusBarTest {
     @Test fun aTurnHasTheBarWithItsStop() = runDesktopComposeUiTest(1400, 1000) {
         working()
         up()
-        until("the bar") { runCatching { inPane(word(Str.status_stop)).assertIsDisplayed() }.isSuccess }
-        inPane(word(Str.status_stop)).performClick()
+        until("the bar") { runCatching { inPane(word(Str.progress_halt)).assertIsDisplayed() }.isSuccess }
+        inPane(word(Str.progress_halt)).performClick()
         until("the interrupt") { d.count("POST", "/api/chats/s1/halt") > 0 }
-        inPane(word(Str.status_stopping)).assertIsDisplayed()
+        inPane(word(Str.progress_halting)).assertIsDisplayed()
         assertEquals("a second Esc opens Claude Code's rewind menu", 1, d.count("POST", "/api/chats/s1/halt"))
     }
 
     @Test fun theBarOpensWithoutRepeatingTheCommand() = runDesktopComposeUiTest(1400, 1000) {
         working()
         up()
-        until("the bar") { runCatching { inPane(word(Str.status_stop)).assertIsDisplayed() }.isSuccess }
+        until("the bar") { runCatching { inPane(word(Str.progress_halt)).assertIsDisplayed() }.isSuccess }
         // The last: the card over the chat says what it's doing too, and the bar is under it.
         onAllNodes(hasText("npm test", substring = true) and hasAnyAncestor(hasTestTag(PANE_TAG))).onLast().performClick()
         // The pane's facts say "This turn" too: the panel's is the last.
@@ -98,6 +98,6 @@ class StatusBarTest {
     @Test fun noTurnNoBar() = runDesktopComposeUiTest(1400, 1000) {
         d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name)))
         up()
-        inPane(word(Str.status_stop)).assertDoesNotExist()
+        inPane(word(Str.progress_halt)).assertDoesNotExist()
     }
 }

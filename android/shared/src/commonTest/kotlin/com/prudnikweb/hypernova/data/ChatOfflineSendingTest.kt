@@ -126,7 +126,7 @@ class ChatOfflineSendingTest {
         rig.answerPrompt("s1")
         chat.connected()
         rig.pump { rig.offline.everything.isEmpty() }
-        assertEquals(listOf("waiting_files_gone"), rig.toasts)
+        assertEquals(listOf("pending_documents_vanished"), rig.toasts)
         val second = rig.bodyOf(rig.requestsTo("POST", path("s1")).last())
         assertEquals("look", second.getString("content"))
         assertTrue(!second.has("uploads"))

@@ -9,7 +9,7 @@ import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.ui.platform.stringResource
 
 /** The key naming one of the two agents. */
-private fun agentKey(codex: Boolean): Str = if (codex) Str.cx_agent_codex else Str.claude
+private fun agentKey(codex: Boolean): Str = if (codex) Str.engine_worker_codex else Str.anthropic_agent
 
 /** The name of the agent a session runs, in the app's words: Codex when [codex], else Claude. */
 @Composable

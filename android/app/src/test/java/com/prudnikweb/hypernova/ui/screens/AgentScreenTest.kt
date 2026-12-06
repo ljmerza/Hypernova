@@ -56,7 +56,7 @@ class AgentScreenTest {
         hub.agentAnswers += Result.success(events)
         screen(hub)
         rule.onNodeWithText("Review the parser").assertExists()
-        rule.onNodeWithText(str(R.string.agent_task)).assertExists()
+        rule.onNodeWithText(str(R.string.worker_task)).assertExists()
         rule.mainClock.advanceTimeBy(5_000)
         rule.waitForIdle()
         assertEquals("ended: nothing more to ask", 1, asks(hub))
@@ -96,11 +96,11 @@ class AgentScreenTest {
         screen(hub)
         rule.mainClock.advanceTimeByFrame()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.agent_starting), substring = true).assertExists()
+        rule.onNodeWithText(str(R.string.worker_booting), substring = true).assertExists()
         rule.mainClock.advanceTimeBy(1_500)
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.agent_starting), substring = true).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.agent_task)).assertExists()
+        rule.onNodeWithText(str(R.string.worker_booting), substring = true).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.worker_task)).assertExists()
     }
 
     @Test fun anErrorWithNothingShownHasTryAgain() {
@@ -109,16 +109,16 @@ class AgentScreenTest {
         hub.agentAnswers += Result.success(events)
         screen(hub)
         rule.onNodeWithText("That agent isn’t in this session any more.").assertExists()
-        rule.onNodeWithText(str(R.string.try_again)).performClick()
+        rule.onNodeWithText(str(R.string.redo_attempt)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.agent_task)).assertExists()
+        rule.onNodeWithText(str(R.string.worker_task)).assertExists()
         assertEquals(2, asks(hub))
     }
 
     @Test fun backLeaves() {
         val hub = hub(agent("finished", endedAfterMin = 2))
         screen(hub)
-        rule.onNode(androidx.compose.ui.test.hasContentDescription(str(R.string.back))).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription(str(R.string.go_previous))).performClick()
         assertEquals(1, backs)
     }
 }

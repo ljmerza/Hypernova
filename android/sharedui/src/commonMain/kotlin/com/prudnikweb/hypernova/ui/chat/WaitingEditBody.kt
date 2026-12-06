@@ -39,7 +39,7 @@ fun WaitingEditBody(edit: WaitingEdit, onSave: (String) -> Unit, onCancel: () ->
         maxLines = 6,
         commands = true,
         keyboard = EditKeyboard,
-        said = stringResource(Str.waiting_edit),
+        said = stringResource(Str.pending_amend),
     )
     Spacer(Modifier.height(12.dp))
     Row(
@@ -47,9 +47,9 @@ fun WaitingEditBody(edit: WaitingEdit, onSave: (String) -> Unit, onCancel: () ->
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Button(stringResource(Str.cancel), onClick = onCancel, kind = ButtonKind.Quiet)
+        Button(stringResource(Str.abort), onClick = onCancel, kind = ButtonKind.Quiet)
         Button(
-            stringResource(Str.waiting_save),
+            stringResource(Str.pending_store),
             onClick = { onSave(words) },
             kind = ButtonKind.Main,
             enabled = words.isNotBlank() || edit.emptyOk,

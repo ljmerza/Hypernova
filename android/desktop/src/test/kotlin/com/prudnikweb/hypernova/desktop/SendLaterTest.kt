@@ -89,7 +89,7 @@ class SendLaterTest {
     }
 
     private fun ComposeUiTest.chooser() {
-        onNodeWithText(Ui.send.text()).performMouseInput { rightClick(center) }
+        onNodeWithText(Ui.deliver.text()).performMouseInput { rightClick(center) }
         waitForIdle()
     }
 
@@ -121,7 +121,7 @@ class SendLaterTest {
 
     @Test fun nothingToSendOffersNothing() = runDesktopComposeUiTest(1200, 900) {
         up()
-        onNodeWithText(Ui.send.text()).performMouseInput { rightClick(center) }
+        onNodeWithText(Ui.deliver.text()).performMouseInput { rightClick(center) }
         waitForIdle()
         assertTrue(onAllNodesWithText("When this finishes").fetchSemanticsNodes().isEmpty())
     }
@@ -203,7 +203,7 @@ class SendLaterTest {
         seen("the words")
         onNodeWithText("the words").performClick()
         waitForIdle()
-        onNode(hasContentDescription(DesktopStrings.text(com.prudnikweb.hypernova.data.Str.attach_remove).format("a.pdf"))).performClick()
+        onNode(hasContentDescription(DesktopStrings.text(com.prudnikweb.hypernova.data.Str.enclose_drop).format("a.pdf"))).performClick()
         until("the edit") { d.count("PUT", "/api/later/d1") == 1 }
         val body = d.calls("PUT", "/api/later/d1").last().json
         assertEquals(1, body.getJSONArray("uploads").length())

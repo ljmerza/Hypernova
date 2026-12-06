@@ -90,7 +90,7 @@ class AgentVersionSectionTest {
         assertFalse(hub.calls.last().contains("confirmRun"))
         seen(str(R.string.av_installed_with, "the native installer"))
         seen(str(R.string.av_newest))
-        seen(str(R.string.av_also_itself, str(R.string.cx_agent_claude)))
+        seen(str(R.string.av_also_itself, str(R.string.engine_worker_claude)))
         seen(str(R.string.av_update, "2.1.320"))
         rule.onRoot().snap("agent_version_newer")
     }
@@ -134,7 +134,7 @@ class AgentVersionSectionTest {
         tap(R.string.av_update, "2.1.320")
         val ask = spy.confirms.single()
         assertTrue(ask.mainText, ask.mainText.contains("last checked against Codex 0.164.0"))
-        assertTrue(ask.mainText, ask.mainText.contains(str(R.string.cx_agent_codex)))
+        assertTrue(ask.mainText, ask.mainText.contains(str(R.string.engine_worker_codex)))
     }
 
     @Test fun aConfirmNotPressedUpdatesNothing() {
@@ -224,7 +224,7 @@ class AgentVersionSectionTest {
     @Test fun anOlderServerSaysToUpdateItAndOffersNothing() {
         hub.look = Result.failure(AgentSettingsTooOld(str(R.string.as_edit_too_old)))
         open()
-        seen(str(R.string.av_too_old, hub.computer.name, str(R.string.cx_agent_claude)))
+        seen(str(R.string.av_too_old, hub.computer.name, str(R.string.engine_worker_claude)))
         gone(str(R.string.av_check))
         assertEquals(1, hub.calls.size)
     }

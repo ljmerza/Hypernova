@@ -93,9 +93,9 @@ class ServerFilesAttachTest {
     private fun chat(hub: DemoStation) = show { ChatScreen(hub, Samples.ZETA, onBack = { backs++ }) }
 
     private fun openFiles() {
-        rule.onNode(hasContentDescription(str(R.string.attach))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.enclose))).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.attach_files)).performClick()
+        rule.onNodeWithText(str(R.string.enclose_documents)).performClick()
         rule.waitForIdle()
     }
 
@@ -103,7 +103,7 @@ class ServerFilesAttachTest {
 
     @Test fun theTopBarHasNoFilesKey() {
         chat(DemoStation())
-        rule.onAllNodes(hasContentDescription(str(R.string.files))).assertCountEquals(0)
+        rule.onAllNodes(hasContentDescription(str(R.string.documents))).assertCountEquals(0)
         assertTrue(spy.opened.none { it.startsWith("files:") })
         rule.snap("chat_top_bar_small_text")
     }
@@ -166,7 +166,7 @@ class ServerFilesAttachTest {
         ServerFiles.add(Samples.ZETA, listOf("$ROOT/a.kt" to 1L, "$ROOT/b.kt" to 1L))
         val hub = DemoStation()
         chat(hub)
-        rule.onNode(hasContentDescription(str(R.string.attach_remove, "a.kt"))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.enclose_drop, "a.kt"))).performClick()
         rule.waitForIdle()
         rule.onNode(hasSetTextAction()).performTextInput("and this")
         rule.onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
@@ -243,7 +243,7 @@ class ServerFilesAttachTest {
         pick(pickHub())
         fileRow("README.md").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.cancel)).performClick()
+        rule.onNodeWithText(str(R.string.abort)).performClick()
         rule.waitForIdle()
         assertTrue(EncloseDrafts.forKey(Samples.ZETA).isEmpty())
         assertEquals(1, backs)
@@ -253,7 +253,7 @@ class ServerFilesAttachTest {
         pick(pickHub())
         fileRow("README.md").performClick()
         rule.waitForIdle()
-        rule.onNode(hasContentDescription(str(R.string.back))).performClick()
+        rule.onNode(hasContentDescription(str(R.string.go_previous))).performClick()
         rule.waitForIdle()
         assertTrue(EncloseDrafts.forKey(Samples.ZETA).isEmpty())
         assertEquals(1, backs)
@@ -274,6 +274,6 @@ class ServerFilesAttachTest {
         fileRow("notes with space.txt").performClick()
         rule.waitForIdle()
         fileRow("notes with space.txt").assertIsOff()
-        assertEquals(listOf(str(R.string.attach_limit, EncloseDrafts.LIMIT)), spy.toasts)
+        assertEquals(listOf(str(R.string.enclose_cap, EncloseDrafts.LIMIT)), spy.toasts)
     }
 }

@@ -27,7 +27,7 @@ object ApprovalCards {
             session != null && what != null -> Say.Res(R.string.needs_you_head, listOf(session, what))
             session != null -> Say.Res(R.string.needs_you_head_plain, listOf(session))
             what != null -> Say.Res(R.string.needs_you_head_plain, listOf(what))
-            else -> Say.Res(R.string.notif_tool_plain)
+            else -> Say.Res(R.string.shade_action_bare)
         }
     }
 
@@ -48,7 +48,7 @@ object ApprovalCards {
             ButtonActs.of(buttons, a.chatRef, a.ref, server, subject, open)
         }
         val short = Say.Text(summary.shortLine)
-        val failure = Say.Res(R.string.notif_answer_failed)
+        val failure = Say.Res(R.string.shade_verdict_broke)
         val big = Say.Lines(
             listOfNotNull(
                 failure.takeIf { failed },
@@ -67,7 +67,7 @@ object ApprovalCards {
             tap = open,
             tapCode = Ids.code(Purpose.Tap, subject),
             acts = acts,
-            locked = Locked(Lane.Approvals, Tint.Ask, title, Say.Res(R.string.notif_unlock_to_see)),
+            locked = Locked(Lane.Approvals, Tint.Ask, title, Say.Res(R.string.shade_unlock_to_see)),
             sort = Sort.Message,
             urgency = Urgency.High,
             alertOnce = failed,
@@ -80,7 +80,7 @@ object ApprovalCards {
         extras[Wire.APPROVAL] = id
         server?.let { extras[Wire.SERVER] = it }
         return Act(
-            words = Say.Res(if (allow) R.string.allow else R.string.deny),
+            words = Say.Res(if (allow) R.string.let else R.string.refuse),
             code = Ids.code(if (allow) Purpose.Allow else Purpose.Deny, subject),
             fire = Fire.Broadcast(if (allow) Wire.ALLOW else Wire.DENY, extras),
         )

@@ -210,9 +210,9 @@ class HubChat(
                 c.loaded = false
                 val a = Http.problemOf(e)
                 if (a.issue == Issue.Unenrolled) {
-                    failures.failure(e, Str.err_history)
+                    failures.failure(e, Str.fault_past)
                 } else {
-                    val said = failures.said(a, Str.err_history)
+                    val said = failures.said(a, Str.fault_past)
                     c.error = said
                     if (c.events.isNotEmpty()) toast(said)
                 }
@@ -246,7 +246,7 @@ class HubChat(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                toast(failures.failure(e, Str.err_history).message.orEmpty())
+                toast(failures.failure(e, Str.fault_past).message.orEmpty())
             } finally {
                 c.loadingEarlier = false
             }
@@ -453,7 +453,7 @@ class HubChat(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (Http.problemOf(e).issue == Issue.Unenrolled) failures.failure(e, Str.err_agent)
+                if (Http.problemOf(e).issue == Issue.Unenrolled) failures.failure(e, Str.fault_worker)
             }
         }
     }
@@ -493,7 +493,7 @@ class HubChat(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Result.failure(failures.failure(e, Str.err_agent))
+            Result.failure(failures.failure(e, Str.fault_worker))
         }
     }
 
@@ -596,9 +596,9 @@ class HubChat(
         if (a.causeWord == "unsent_text" && pending != null) return TtyBusy(e.message.orEmpty(), pending)
         val to = (err?.opt("nowIn") as? String)?.takeIf { it.isNotBlank() }
         if (a.causeWord == "moved_on" && to != null) {
-            return ChatMoved(a.sentence?.takeIf { it.isNotBlank() } ?: words(Str.cx_went_on), to)
+            return ChatMoved(a.sentence?.takeIf { it.isNotBlank() } ?: words(Str.engine_went_on), to)
         }
-        val f = failures.failure(e, Str.err_send)
+        val f = failures.failure(e, Str.fault_deliver)
         return SendFailed(f.message.orEmpty(), a.httpCode, a.causeWord, a.issue == Issue.NoRoute || a.issue == Issue.Offline)
     }
 
@@ -860,7 +860,7 @@ class HubChat(
                 })
             }
         }
-        toast(words(if (u.cameBack) Str.queued_returned else Str.queued_dropped))
+        toast(words(if (u.cameBack) Str.upcoming_returned else Str.upcoming_lost))
     }
 
     // ── Held prompts leaving ──
@@ -951,7 +951,7 @@ class HubChat(
                         // Already without files: the server is refusing something else; don't loop on it.
                         if (w.documents.isEmpty()) passed += w.chatId
                         offline.dropDocuments(w.ref)
-                        toast(words(Str.waiting_files_gone))
+                        toast(words(Str.pending_documents_vanished))
                     }
                     e.unreached -> {
                         offline.broke(w.ref)
@@ -971,9 +971,9 @@ class HubChat(
     }
 
     suspend fun startFromWaiting(waitingId: String): Result<String> {
-        val w = offline.get(waitingId) ?: return Result.failure(StationException(words(Str.err_start)))
-        val cwd = w.workFolder?.takeIf { it.isNotBlank() } ?: return Result.failure(StationException(words(Str.waiting_no_folder)))
-        if (!offline.delivering(waitingId)) return Result.failure(StationException(words(Str.err_start)))
+        val w = offline.get(waitingId) ?: return Result.failure(StationException(words(Str.fault_begin)))
+        val cwd = w.workFolder?.takeIf { it.isNotBlank() } ?: return Result.failure(StationException(words(Str.pending_no_folder)))
+        if (!offline.delivering(waitingId)) return Result.failure(StationException(words(Str.fault_begin)))
         val r = try {
             start(
                 ChatOrder(

@@ -156,7 +156,7 @@ private fun SettingsHeader(shell: Shell) {
         HomeMark(onClick = { shell.goHome() }, target = 32.dp)
         Spacer(Modifier.width(12.dp))
         Prose(Ui.desk_settings.text(), Modifier.weight(1f).semantics { heading() }, style = Lettering.banner)
-        Capsule(Ui.back.text(), onClick = { shell.settings = false }, kind = CapsuleKind.Faint, height = 32.dp)
+        Capsule(Ui.go_previous.text(), onClick = { shell.settings = false }, kind = CapsuleKind.Faint, height = 32.dp)
     }
 }
 
@@ -335,7 +335,7 @@ private fun DebugSection(shell: Shell, logger: DebugLogger) {
                         shell.say(Ui.debuglog_cleared.text())
                     }
                 })
-                SmallPill(Ui.cancel.text(), kind = CapsuleKind.Faint, onClick = { asking = false })
+                SmallPill(Ui.abort.text(), kind = CapsuleKind.Faint, onClick = { asking = false })
             }
         }
         if (state !is DebugSendState.Idle) {
@@ -360,7 +360,7 @@ private fun SendStateView(shell: Shell, flow: DebugSendFlow, state: DebugSendSta
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (s in state.servers) SmallPill(s.name, onClick = { flow.sendTo(s.id) })
-                SmallPill(Ui.cancel.text(), kind = CapsuleKind.Faint, onClick = { flow.dismiss() })
+                SmallPill(Ui.abort.text(), kind = CapsuleKind.Faint, onClick = { flow.dismiss() })
             }
         }
         is DebugSendState.Sending -> Small(Ui.debuglog_sending.format(state.server), Hue.textMuted)

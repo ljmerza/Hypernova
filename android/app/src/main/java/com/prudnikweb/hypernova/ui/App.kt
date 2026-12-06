@@ -424,7 +424,7 @@ private fun RootEffects(vm: StationViewModel, s: RootState, hub: Station?, route
                         arrival.cancel()
                         vm.openNext = null
                         vm.pendingServer = null
-                        vm.showFlash(context.getString(if (opened) R.string.open_gone else R.string.open_unreachable))
+                        vm.showFlash(context.getString(if (opened) R.string.view_vanished else R.string.view_silent))
                     }
                 }
             }

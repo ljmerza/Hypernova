@@ -85,14 +85,14 @@ internal fun ChatStatusBand(
     // /compact is Claude Code's: a Codex session has no Compact.
     val pct = strip?.pct
     val compact: (@Composable () -> Unit)? = if (pct != null && pct >= SQUEEZE_AT && !session.codex) ({
-        ConsoleKey(stringResource(Str.chat_compact), onCompact, look, lit = look.ask, wide = true) { Prose(stringResource(Str.chat_compact), style = look.strong, color = look.ask) }
+        ConsoleKey(stringResource(Str.thread_condense), onCompact, look, lit = look.ask, wide = true) { Prose(stringResource(Str.thread_condense), style = look.strong, color = look.ask) }
     }) else null
     var compactPlaced = false
     if (strip != null && usage != null) for (part in strip.parts) {
         val segment: (@Composable () -> Unit)? = when (part) {
             TopBarItem.CONTEXT -> {
                 val pct = strip.pct
-                val value = pct?.let { (if (usage.windowExact) "" else "≈") + res.getString(Str.percent, it) } ?: "—"
+                val value = pct?.let { (if (usage.windowExact) "" else "≈") + res.getString(Str.pct_value, it) } ?: "—"
                 // In ink while there's room; amber from 70%, red when it's nearly full, as the ring was.
                 val tone = if (pct != null && pct >= 70) haloColor(pct) else null
                 val seg: @Composable () -> Unit = { Plain(ConsolePair(stringResource(Str.console_ctx), value, tone), look) }
@@ -100,7 +100,7 @@ internal fun ChatStatusBand(
             }
             TopBarItem.MODE -> { { Plain(ConsolePair(stringResource(Str.console_mode), strip.mode), look) } }
             TopBarItem.EFFORT -> strip.effort?.let { e -> { Plain(ConsolePair("", e.lowercase()), look) } }
-            TopBarItem.FIVE_HOUR -> { { Plain(windowPair(stringResource(Str.usage_five_short), strip.five, null, look), look) } }
+            TopBarItem.FIVE_HOUR -> { { Plain(windowPair(stringResource(Str.allowance_fivehr_brief), strip.five, null, look), look) } }
             TopBarItem.SEVEN_DAY -> { { Plain(windowPair(stringResource(Str.usage_seven_short), strip.seven, null, look), look) } }
             TopBarItem.MODEL -> { { Plain(ConsolePair("", LlmNames.short(strip.model)), look) } }
             TopBarItem.TOKENS -> { { Plain(ConsolePair(stringResource(Str.console_tokens), compactCount(res, usage.units)), look) } }
@@ -166,7 +166,7 @@ private fun Plain(pair: ConsolePair, look: ConsoleLook) = ConsoleValue(pair, loo
 @Composable
 private fun windowPair(key: String, w: UsageWindow, resetText: String?, look: ConsoleLook): ConsolePair {
     val res = wordsNow()
-    val share = res.getString(Str.percent, kotlin.math.round(w.used * 100).toInt())
+    val share = res.getString(Str.pct_value, kotlin.math.round(w.used * 100).toInt())
     val reset = when {
         resetText != null -> "↻$resetText"
         w.resetIn >= 0L -> "↻" + durationWords(res, w.resetIn)

@@ -131,7 +131,7 @@ class SessionMcpScreenTest {
         hub.answer = Result.failure(SessionMcpTooOld(str(R.string.sm_too_old)))
         openMcp()
         seen(str(R.string.sm_too_old))
-        rule.onNodeWithText(str(R.string.try_again)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.redo_attempt)).assertDoesNotExist()
     }
 
     @Test fun anotherFailureCanBeTriedAgain() {
@@ -139,7 +139,7 @@ class SessionMcpScreenTest {
         openMcp()
         seen("No network.")
         hub.answer = Result.success(reply(*servers))
-        rule.onNodeWithText(str(R.string.try_again)).performClick()
+        rule.onNodeWithText(str(R.string.redo_attempt)).performClick()
         rule.waitForIdle()
         assertEquals(2, hub.asked.size)
         seen("db-tools")

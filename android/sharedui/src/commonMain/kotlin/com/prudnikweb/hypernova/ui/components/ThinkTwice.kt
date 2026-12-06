@@ -47,14 +47,14 @@ fun DoubleCheckCard(mode: String, incident: Fault, onKeep: () -> Unit, onGoOn: (
     PopupDialog(
         onDismiss = onKeep,
         title = incident.heading,
-        primary = SheetButton(stringResource(Str.think_keep), onKeep, CapsuleKind.Main),
-        eyebrow = stringResource(if (bypass) Str.think_kicker_bypass else Str.think_kicker_auto),
-        line = stringResource(Str.think_ai_mistakes),
-        secondary = if (bypass) SheetButton(stringResource(Str.think_use_bypass), onGoOn, CapsuleKind.Risky)
-        else SheetButton(stringResource(Str.think_use_auto), onGoOn, CapsuleKind.Faint),
+        primary = SheetButton(stringResource(Str.caution_retain), onKeep, CapsuleKind.Main),
+        eyebrow = stringResource(if (bypass) Str.caution_kicker_bypass else Str.caution_kicker_auto),
+        line = stringResource(Str.caution_ai_mistakes),
+        secondary = if (bypass) SheetButton(stringResource(Str.caution_employ_bypass), onGoOn, CapsuleKind.Risky)
+        else SheetButton(stringResource(Str.caution_employ_auto), onGoOn, CapsuleKind.Faint),
         tint = if (bypass) Hue.alarm else Hue.caution,
         warm = bypass,
-        moreLabel = stringResource(Str.why_it_matters),
+        moreLabel = stringResource(Str.reason_it_counts),
         more = { IncidentStory(incident) },
     )
 }
@@ -72,9 +72,9 @@ private fun IncidentStory(incident: Fault) {
         val source = incident.links.firstOrNull()
         if (source != null) {
             val browser = SharedUi.platform.device.browser()
-            val described = stringResource(Str.think_story_desc, source.heading)
+            val described = stringResource(Str.caution_story_blurb, source.heading)
             Button(
-                text = stringResource(Str.think_story),
+                text = stringResource(Str.caution_story),
                 onClick = { browser.open(source.link) {} },
                 modifier = Modifier.semantics { contentDescription = described },
                 kind = ButtonKind.Quiet,
@@ -132,11 +132,11 @@ fun ModeChooser(mode: String, onChange: (String) -> Unit, modifier: Modifier = M
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
     var caseId by rememberSaveable { mutableStateOf<String?>(null) }
     val choices = listOf(
-        "default" to stringResource(Str.mode_default),
-        "acceptEdits" to stringResource(Str.mode_accept),
-        "plan" to stringResource(Str.mode_plan),
-        AutoMode to stringResource(Str.mode_auto),
-        BypassMode to stringResource(Str.mode_bypass),
+        "default" to stringResource(Str.level_standard),
+        "acceptEdits" to stringResource(Str.level_take),
+        "plan" to stringResource(Str.level_plan),
+        AutoMode to stringResource(Str.level_auto),
+        BypassMode to stringResource(Str.level_bypass),
     )
     Column(modifier) {
         Segments(
@@ -160,7 +160,7 @@ fun ModeChooser(mode: String, onChange: (String) -> Unit, modifier: Modifier = M
         )
         if (!bypassAvailable) {
             Spacer(Modifier.height(8.dp))
-            BasicText(stringResource(Str.mode_bypass_unavailable), style = look.body.copy(color = look.dim))
+            BasicText(stringResource(Str.level_bypass_unusable), style = look.body.copy(color = look.dim))
         }
         val asked = asking
         val case = if (asked != null) incidents.byId(caseId) else null

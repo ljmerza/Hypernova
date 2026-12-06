@@ -1,29 +1,29 @@
 <resources>
     <!-- The home screen widget (its own file, so it stays apart from the app's strings). -->
-    <string name="widget_sessions_label">Needs you</string>
-    <string name="widget_sessions_desc">Every session that needs you, on each of your computers, with Deny and Allow right here.</string>
+    <string name="tile_chats_caption">Needs you</string>
+    <string name="tile_chats_blurb">Every session that needs you, on each of your computers, with Deny and Allow right here.</string>
     <string name="widget_nothing">Nothing needs you</string>
     <string name="widget_no_computer">No computer paired</string>
-    <string name="widget_pair">Pair in Hypernova</string>
-    <string name="widget_connecting">Connecting…</string>
-    <string name="widget_app_only">Hypernova must be open to refresh</string>
-    <string name="widget_last_updated">Updated %1$s</string>
-    <string name="widget_offline">No connection</string>
+    <string name="tile_enrol">Pair in Hypernova</string>
+    <string name="tile_dialing">Connecting…</string>
+    <string name="tile_app_only">Hypernova must be open to refresh</string>
+    <string name="tile_latest_refreshed">Updated %1$s</string>
+    <string name="tile_disconnected">No connection</string>
     <!-- Nothing needs you on the computers it can reach; these it can't (names, comma-separated). -->
     <string name="widget_cant_reach">Can\'t reach %1$s</string>
     <!-- A computer with no name yet. -->
     <string name="widget_computer">Computer</string>
-    <string name="widget_allowing">Saying yes…</string>
-    <string name="widget_denying">Saying no…</string>
-    <string name="widget_failed">Couldn’t send that</string>
-    <string name="widget_open">View</string>
+    <string name="tile_letting">Saying yes…</string>
+    <string name="tile_refusing">Saying no…</string>
+    <string name="tile_broke">Couldn’t send that</string>
+    <string name="tile_view">View</string>
     <!-- What a row waits on, in small caps: the tool's name, or one of these. -->
-    <string name="widget_question">A question</string>
-    <string name="widget_plan">Plan to review</string>
+    <string name="tile_inquiry">A question</string>
+    <string name="tile_plan">Plan to review</string>
     <string name="widget_kind_tool">Approval</string>
     <string name="widget_kind_terminal">In the terminal</string>
     <string name="widget_kind_waiting">Waiting for you</string>
-    <plurals name="widget_more">
+    <plurals name="tile_extra">
         <item quantity="one">+%d more</item>
         <item quantity="other">+%d more</item>
     </plurals>
@@ -36,11 +36,11 @@
         <item quantity="one">%2$s, %1$d needs you</item>
         <item quantity="other">%2$s, %1$d need you</item>
     </plurals>
-    <string name="widget_a11y_open">Open %1$s</string>
-    <string name="widget_a11y_allow">Allow this: %1$s</string>
-    <string name="widget_a11y_deny">Deny this: %1$s</string>
-    <string name="widget_a11y_row">%1$s, %2$s. %3$s</string>
-    <string name="widget_a11y_row_plain">%1$s. %2$s</string>
+    <string name="tile_reader_view">Open %1$s</string>
+    <string name="tile_reader_let">Allow this: %1$s</string>
+    <string name="tile_reader_refuse">Deny this: %1$s</string>
+    <string name="tile_reader_line">%1$s, %2$s. %3$s</string>
+    <string name="tile_reader_line_bare">%1$s. %2$s</string>
     <!-- The picker's preview (widget_preview): generic sample data. -->
     <string name="widget_preview_count" translatable="false">2</string>
     <string name="widget_preview_title">Release landing copy</string>

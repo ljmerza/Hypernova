@@ -103,7 +103,7 @@ internal fun McpTab(hub: Station, s: Chat, onDismiss: () -> Unit) {
     val live = r?.getOrNull()
     SheetSeam(stringResource(Str.smt_seam))
     when {
-        r == null -> BusyLine(stringResource(Str.loading), Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+        r == null -> BusyLine(stringResource(Str.pulling), Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
         r.isFailure -> AgentSettingsFailure(r.exceptionOrNull(), stringResource(Str.smt_err)) { attempt++ }
         live != null -> {
             Prose(stringResource(mcpNote(live)), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
@@ -132,7 +132,7 @@ internal fun McpTab(hub: Station, s: Chat, onDismiss: () -> Unit) {
             Button(stringResource(Str.smt_check), { result = null; attempt++ }, Modifier.padding(start = 4.dp), enabled = busy == null)
             if (live.kind == SessionMcp.TERMINAL || live.kind == SessionMcp.JOB || live.kind == SessionMcp.CODEX || s.tty != null) {
                 Spacer(Modifier.height(10.dp))
-                SheetLink(stringResource(Str.open_terminal), null, { onDismiss(); opener.tty(s.ref) })
+                SheetLink(stringResource(Str.view_tty), null, { onDismiss(); opener.tty(s.ref) })
             }
             Spacer(Modifier.height(8.dp))
             SheetLink(stringResource(Str.smt_settings), null, { onDismiss(); opener.mcpServers(live.agent) })
@@ -285,7 +285,7 @@ private fun McpToolsPart(hub: Station, s: Chat, row: SessionMcpRow) {
     if (!open) return
     val t = tools
     when {
-        t == null -> BusyLine(stringResource(Str.loading), Modifier.padding(vertical = 6.dp))
+        t == null -> BusyLine(stringResource(Str.pulling), Modifier.padding(vertical = 6.dp))
         t.isFailure -> Prose(t.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.smt_tools_err), style = Lettering.fine, color = Hue.caution, modifier = Modifier.padding(top = 4.dp))
         else -> t.getOrThrow().forEachIndexed { i, x ->
             if (i > 0) ThinRule(Modifier.fillMaxWidth())

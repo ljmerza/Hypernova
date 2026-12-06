@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="more">Others</string>
-    <string name="why_it_matters">What really happened</string>
+    <string name="extra">Others</string>
+    <string name="reason_it_counts">What really happened</string>
 
-    <string name="attention_dismiss">Put away</string>
-    <string name="attention_hidden">Put away</string>
-    <string name="attention_undo">Bring back</string>
+    <string name="callout_putaway">Put away</string>
+    <string name="callout_hidden">Put away</string>
+    <string name="callout_revert">Bring back</string>
 </resources>

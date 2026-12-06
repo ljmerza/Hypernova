@@ -106,11 +106,11 @@ class ChatRepoTest {
         assertEquals("That’s where the conversation starts. Start a new session instead.", ChatCalls.backtrack("s1", "u:1").exceptionOrNull()?.message)
         // An older Mac has no such route: 404 with no words of its own.
         daemon.on("GET", "/api/chats/s1/spend") { json(404, JSONObject()) }
-        assertEquals(words(R.string.chat_err_old_mac), ChatCalls.spend("s1").exceptionOrNull()?.message)
+        assertEquals(words(R.string.thread_fault_old_computer), ChatCalls.spend("s1").exceptionOrNull()?.message)
         daemon.on("GET", "/api/chats/s1/checklist") { refusal(404, "chat_missing", "That session no longer exists.") }
         assertEquals("That session no longer exists.", ChatCalls.tasks("s1").exceptionOrNull()?.message)
         // A rewind answer without a session is the app's own words.
         daemon.ok("POST", "/api/chats/s1/go-back", JSONObject())
-        assertEquals(words(R.string.chat_err_mac), ChatCalls.backtrack("s1", "u:1").exceptionOrNull()?.message)
+        assertEquals(words(R.string.thread_fault_computer), ChatCalls.backtrack("s1", "u:1").exceptionOrNull()?.message)
     }
 }

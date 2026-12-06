@@ -36,9 +36,9 @@ internal fun moveTarget(hub: Station, s: Chat): String? = when {
 
 @Composable
 internal fun EngineLine(codex: Boolean, onClick: () -> Unit) {
-    val way = stringResource(if (codex) Str.cx_switch_to_claude else Str.cx_switch_to_codex)
+    val way = stringResource(if (codex) Str.engine_move_to_claude else Str.engine_move_to_codex)
     ListRow(
-        title = consoleCase(stringResource(Str.cx_agent)),
+        title = consoleCase(stringResource(Str.engine_worker)),
         // The row is one merged target; its description is what a screen reader speaks for it.
         modifier = Modifier.semantics { contentDescription = way },
         detail = way,
@@ -72,8 +72,8 @@ internal fun CodexLlmPicker(hub: Station, s: Chat, onDismiss: () -> Unit) {
                 hubAnswer { hub.changeCodexLlm(s.ref, model, effort) }
                     .onSuccess {
                         if (it.fromNextRound) {
-                            val name = codexLlmName(known, model, words.getString(Str.model_label_default))
-                            flash(words.getString(Str.model_next_turn, name))
+                            val name = codexLlmName(known, model, words.getString(Str.llm_caption_standard))
+                            flash(words.getString(Str.llm_following_round, name))
                         }
                     }
                     .onFailure { flash(it.message ?: "") }
