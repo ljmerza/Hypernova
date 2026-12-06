@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onSizeChanged
@@ -44,6 +43,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prudnikweb.hypernova.R
@@ -81,6 +81,10 @@ internal fun phoneFilesLook() = FilesLook(
     side = Spacing.side,
 )
 
+/** How much of the screen's foot the system's navigation bar covers, which the page keeps clear. */
+@Composable
+private fun navigationBarRoom(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
 private fun troubleSteps(hub: Station, opener: Launcher) = TroubleSteps(
     projectsRoot = hub.workspacesRoot,
     shortenPath = ::shortHome,
@@ -100,7 +104,7 @@ fun DocumentsScreen(hub: Station, route: Screen.Documents, onBack: () -> Unit) {
     val state = rememberFolderState(route.topFolder, saved) { hub.documents(it) }
     LaunchedEffect(state) { snapshotFlow { state.path }.collect { saved = it } }
     BackHandler(enabled = !state.atRoot) { state.up() }
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottom = navigationBarRoom()
     val nowMs = remember { System.currentTimeMillis() }
     val look = remember { phoneFilesLook() }
     ScreenFrame(
@@ -131,7 +135,6 @@ private fun PickServerFiles(hub: Station, route: Screen.Documents, key: String, 
     val opener = LocalLauncher.current
     val toast = LocalFlash.current
     val context = LocalContext.current
-    val haze = LocalFrost.current
     val density = LocalDensity.current
     var saved by rememberSaveable(route.slot) { mutableStateOf(route.openAt) }
     val state = rememberFolderState(route.topFolder, saved) { hub.documents(it) }
@@ -148,10 +151,11 @@ private fun PickServerFiles(hub: Station, route: Screen.Documents, key: String, 
             else -> ticked = ticked + (path to (row?.size ?: 0L))
         }
     }
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottom = navigationBarRoom()
     val nowMs = remember { System.currentTimeMillis() }
     val look = remember { phoneFilesLook() }
-    var barPx by remember { mutableIntStateOf(0) }
+    // The frosted foot's height once laid out: the list scrolls clear of it.
+    var footHeight by remember { mutableStateOf(0.dp) }
     ScreenFrame(
         sourceKey = route.slot,
         title = stringResource(R.string.attach_pick_title),
@@ -162,11 +166,12 @@ private fun PickServerFiles(hub: Station, route: Screen.Documents, key: String, 
         val pickedPaths = remember(ticked) { ticked.map { it.first }.toSet() }
         FilesBrowser(
             state, look, nowMs, troubleSteps(hub, opener), tick, Modifier.then(source),
-            PaddingValues(top = top, bottom = with(density) { barPx.toDp() } + 16.dp),
+            PaddingValues(top = top, bottom = footHeight + 16.dp),
             picked = pickedPaths,
             pickMark = { on -> TickBox(on) },
         )
-        FrostedFoot(haze, route.slot, Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barPx = it.height }) {
+        val footSize = Modifier.onSizeChanged { footHeight = with(density) { it.height.toDp() } }
+        FrostedFoot(LocalFrost.current, route.slot, Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(footSize)) {
             Column(
                 Modifier.fillMaxWidth().padding(start = Spacing.side, end = Spacing.side, top = 16.dp, bottom = bottom + 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -193,8 +198,8 @@ fun DocumentViewer(hub: Station, path: String, onBack: () -> Unit) {
     val opener = LocalLauncher.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val name = path.substringAfterLast('/')
+    val bottom = navigationBarRoom()
+    val name = path.takeLastWhile { it != '/' }
     val transfer = remember(path) { FileTransfer(scope, name, null, downloadFolder(context.cacheDir, path), { t, r, s, p -> hub.fetch(path, t, r, s, p) }) }
     val handOff = rememberPhoneHandOff()
     LaunchedEffect(path) { withContext(Dispatchers.IO) { tidyFetched(File(context.cacheDir, DOWNLOADS), System.currentTimeMillis()) } }

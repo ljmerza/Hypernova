@@ -20,7 +20,7 @@ export { parseStatusOutput as readAuthStatus, findSignInPage as readSignIn, page
 export type Signin = LoginView
 export type IdentityNow = AccountView
 export type SigninCheck = StatusResult
-export type ProviderStatus = BackendStanding
+export type BackendStatus = BackendStanding
 
 const account = openAccount({
   stateFile: join(STATE_DIR, 'account.json'),
@@ -102,7 +102,7 @@ export function backendKeyRefused(id: string, text: string, at?: number): void {
 export function clearBackendStatus(id: string): void {
   account.clearProvider(id)
 }
-export function backendStatus(id: string): ProviderStatus | null {
+export function backendStatus(id: string): BackendStatus | null {
   return account.providerStatus(id)
 }
 export function noteBackendRemoved(id: string, at?: number): void {
