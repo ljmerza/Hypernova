@@ -37,6 +37,4 @@
     <string name="sort_project">Project, A to Z, then name</string>
     <string name="sort_server">Server, then name</string>
     <string name="sort_within_groups">Within each group: Ready for review, Needs input, Working, Completed.</string>
-    <!-- The top bar's New session pill, short of room for both words. -->
-    <string name="new_session_short">New</string>
 </resources>

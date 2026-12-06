@@ -25,7 +25,6 @@
     <string name="sf_item_hint">Add one</string>
     <string name="sf_item_remove">Remove %1$s</string>
     <string name="sf_change_action">Change it</string>
-    <string name="sf_open">Open</string>
     <string name="sf_own_screen_rules">Permission rules</string>
     <string name="sf_ro_managed">This only does something in a managed install, so it isn\'t changed from here.</string>
     <string name="sf_ro_not_offered">This turns a permission check off for good, so it isn\'t offered. If it\'s in the file it can be removed.</string>

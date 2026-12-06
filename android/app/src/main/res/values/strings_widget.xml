@@ -43,7 +43,6 @@
     <string name="widget_a11y_row_plain">%1$s. %2$s</string>
     <!-- The picker's preview (widget_preview): generic sample data. -->
     <string name="widget_preview_count" translatable="false">2</string>
-    <string name="widget_preview_server" translatable="false">studio  2</string>
     <string name="widget_preview_title">Release landing copy</string>
     <string name="widget_preview_tool" translatable="false">Bash</string>
     <string name="widget_preview_command" translatable="false">$ git push origin main</string>

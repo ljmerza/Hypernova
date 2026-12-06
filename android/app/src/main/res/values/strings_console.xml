@@ -17,8 +17,6 @@
     <string name="console_needs_allow">needs you to allow</string>
     <string name="console_needs_answer">needs your answer</string>
     <string name="console_working">working</string>
-    <!-- %1$s: how long its turn has run, "for 12 min". -->
-    <string name="console_working_for">working %1$s</string>
     <string name="console_finished">finished its turn</string>
     <string name="console_ended">no longer running</string>
     <string name="console_restarted">ended by a restart</string>
@@ -32,7 +30,6 @@
 
     <!-- Keys of a key and value: a card's last rows and the chat's status band. -->
     <string name="console_model">model</string>
-    <string name="console_effort">effort</string>
     <string name="console_mode">mode</string>
     <string name="console_effort_default">default</string>
     <!-- What TalkBack hears of a card's effort, now that its key is gone: "Effort: high." -->

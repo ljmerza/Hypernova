@@ -120,8 +120,6 @@
     <string name="st_term_ghostty">Draw terminals with Ghostty</string>
     <string name="st_term_ghostty_desc">A trial: Ghostty\'s terminal core instead of xterm.js. The next terminal you open uses it.</string>
     <!-- Fork: an agent's settings → New sessions (the mode that agent's new sessions open on, per server; ui/settings/StartModeRow.kt). -->
-    <string name="table_cell">%1$s: %2$s</string>
-    <string name="copy_table">Copy the table</string>
 
     <string name="deny">Deny</string>
     <string name="always">Always</string>
@@ -300,9 +298,6 @@
     <string name="commands_connector">From the MCP server %1$s</string>
     <string name="commands_loading">Getting commands from Claude Code…</string>
     <string name="commands_none">Nothing matches what you typed</string>
-    <string name="command_label">Slash command</string>
-    <string name="skill_label">Skill</string>
-    <string name="shell_label">Shell command</string>
     <string name="command_desc">The %1$s command</string>
     <string name="command_desc_args">The %1$s command, with %2$s</string>
     <string name="skill_desc">The %1$s skill</string>
@@ -318,7 +313,6 @@
     <string name="open_on_mac">Bring it up on the Mac</string>
     <string name="opened_on_mac">Opened in %1$s on the Mac</string>
     <string name="already_on_mac">%1$s already had it on the Mac, and its window is now up front.</string>
-    <string name="terminal_hint">Pinch to change the text size. Drag to scroll back. Tap the screen to type.</string>
     <string name="err_terminal">The terminal didn\'t open.</string>
     <string name="err_open_on_mac">Couldn\'t open the session on the Mac.</string>
 
@@ -1027,7 +1021,6 @@
     <string name="env_add_value">Value (optional)</string>
     <string name="env_add">Add</string>
     <string name="env_add_hint">No value means 1, which is on.</string>
-    <string name="env_add_to">Add to</string>
     <string name="env_new_value">New value</string>
     <string name="env_new_value_body">Goes to the server and doesn\'t come back.</string>
     <string name="env_save">Save</string>
@@ -1112,7 +1105,6 @@
     <string name="pl_uninstall_title">Uninstall %1$s?</string>
     <string name="pl_uninstall_body">It goes, with the data it kept.</string>
     <string name="pl_note">Takes effect at new sessions. Turning one back on runs nothing now: its hooks and servers run from the next session.</string>
-    <string name="pl_where">Installed for</string>
     <string name="pl_search">Search</string>
     <string name="pl_more">%1$d more. Search to narrow them down.</string>
     <string name="pl_no_found">Nothing found.</string>
@@ -1174,7 +1166,6 @@
     <string name="mcp_timeout">Tool timeout</string>
     <string name="mcp_timeout_ms">%1$d ms</string>
     <string name="mcp_values_stay">Names only. Their values stay on the server.</string>
-    <string name="mcp_running">Running</string>
     <string name="mcp_no_tools">None listed while it isn\'t connected.</string>
     <string name="mcp_seam_instructions">What it tells Claude</string>
     <string name="mcp_seam_prompts">Prompts</string>
@@ -1333,7 +1324,6 @@
     <string name="as_dm_claude_default">Claude Code\'s default</string>
     <string name="as_dm_codex_default">Codex\'s default</string>
     <string name="as_dm_claude_body">What a new session starts on when it isn\'t given a model: in a terminal, in this app and on the desktop client. Saved as model in settings.json. Claude Code\'s default takes it out, so Claude Code chooses. Switching a session\'s model, with /model in a terminal or from this app, saves it here too.</string>
-    <string name="as_dm_codex_body">What a new thread starts on when it isn\'t given a model: in a terminal, in this app and on the desktop client. Saved as model in config.toml. Codex\'s default takes it out, so Codex chooses.</string>
     <!-- The default model's line in the Settings list (owner, 2026-11-14: "make description shorter"). -->
     <string name="as_dm_claude_short">What new sessions start on. Claude Code\'s default lets Claude Code choose.</string>
     <string name="as_dm_codex_short">What new threads start on. Codex\'s default lets Codex choose.</string>

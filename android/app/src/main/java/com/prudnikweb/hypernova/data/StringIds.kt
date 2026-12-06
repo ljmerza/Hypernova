@@ -291,7 +291,6 @@ val Str.id: Int
         Str.collapse -> R.string.collapse
         Str.command_desc -> R.string.command_desc
         Str.command_desc_args -> R.string.command_desc_args
-        Str.command_label -> R.string.command_label
         Str.commands_builtin -> R.string.commands_builtin
         Str.commands_compact_intro -> R.string.commands_compact_intro
         Str.commands_compact_keep -> R.string.commands_compact_keep
@@ -315,7 +314,6 @@ val Str.id: Int
         Str.commands_unreachable -> R.string.commands_unreachable
         Str.commands_yours -> R.string.commands_yours
         Str.copy_code -> R.string.copy_code
-        Str.copy_table -> R.string.copy_table
         Str.cost -> R.string.cost
         Str.cx_agent -> R.string.cx_agent
         Str.cx_agent_claude -> R.string.cx_agent_claude
@@ -774,7 +772,6 @@ val Str.id: Int
         Str.several_more -> R.string.several_more
         Str.several_seam -> R.string.several_seam
         Str.shell_desc -> R.string.shell_desc
-        Str.shell_label -> R.string.shell_label
         Str.show_all -> R.string.show_all
         Str.size_b -> R.string.size_b
         Str.size_gb -> R.string.size_gb
@@ -782,7 +779,6 @@ val Str.id: Int
         Str.size_mb -> R.string.size_mb
         Str.skill_desc -> R.string.skill_desc
         Str.skill_desc_args -> R.string.skill_desc_args
-        Str.skill_label -> R.string.skill_label
         Str.skip -> R.string.skip
         Str.sm_empty -> R.string.sm_empty
         Str.sm_err -> R.string.sm_err
@@ -948,7 +944,6 @@ val Str.id: Int
         Str.su_failed_again -> R.string.su_failed_again
         Str.su_failed_final -> R.string.su_failed_final
         Str.su_failed_why -> R.string.su_failed_why
-        Str.table_cell -> R.string.table_cell
         Str.think_ai_mistakes -> R.string.think_ai_mistakes
         Str.think_keep -> R.string.think_keep
         Str.think_kicker_auto -> R.string.think_kicker_auto
@@ -1110,7 +1105,6 @@ val Str.id: Int
         Str.sf_item_hint -> R.string.sf_item_hint
         Str.sf_item_remove -> R.string.sf_item_remove
         Str.sf_change_action -> R.string.sf_change_action
-        Str.sf_open -> R.string.sf_open
         Str.sf_own_screen_rules -> R.string.sf_own_screen_rules
         Str.sf_ro_managed -> R.string.sf_ro_managed
         Str.sf_ro_not_offered -> R.string.sf_ro_not_offered
@@ -1150,7 +1144,6 @@ val Str.id: Int
         Str.kit_note_warning -> R.string.kit_note_warning
         Str.console_ctx -> R.string.console_ctx
         Str.console_mode -> R.string.console_mode
-        Str.console_effort -> R.string.console_effort
         Str.console_model -> R.string.console_model
         Str.console_tokens -> R.string.console_tokens
         Str.console_cost -> R.string.console_cost

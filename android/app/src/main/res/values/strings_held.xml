@@ -8,9 +8,4 @@
     <string name="waiting_too_late">That message had already gone, so it wasn\'t changed.</string>
     <string name="held_err_edit">Couldn\'t change the held message.</string>
     <string name="held_err_remove">Couldn\'t remove the held message.</string>
-    <!-- Home's session card: how many prompts the Mac holds for it. -->
-    <plurals name="held_count">
-        <item quantity="one">%d held</item>
-        <item quantity="other">%d held</item>
-    </plurals>
 </resources>
