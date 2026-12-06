@@ -5,153 +5,187 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class RouteChoiceChooserTest {
-    private val remote = "https://mac.example.com:47321"
-    private val s = 1_000L
-    private val m = 60_000L
+    private val paired = "https://studio.lan.test:9443"
+    private val pairedPort = 52811
+
+    private fun chooser() = LaneChooser(paired, pairedPort)
+
+    private val Duration.ms: Long get() = inWholeMilliseconds
+
+    /** Checks a whole chooser state in one call. */
+    private fun assertState(c: LaneChooser, category: LaneKind, nearUrl: String?, lastPick: String?, url: String) {
+        assertEquals("category", category, c.category)
+        assertEquals("nearUrl", nearUrl, c.nearUrl)
+        assertEquals("lastPick", lastPick, c.lastPick)
+        assertEquals("url", url, c.url)
+    }
+
+    private fun sidelinedAt(c: LaneChooser, at: Duration) = c.sidelined(at.ms)
+
+    private val none = emptySet<LaneKind>()
 
     @Test
     fun startsOnRemote() {
-        val c = LaneChooser(remote, 47323)
-        assertEquals(LaneKind.Far, c.category)
-        assertNull(c.nearUrl)
-        assertNull(c.lastPick)
-        assertEquals(remote, c.url)
+        assertState(chooser(), LaneKind.Far, nearUrl = null, lastPick = null, url = paired)
     }
 
     @Test
     fun settleWinnerAndNull() {
-        val c = LaneChooser(remote, 47323)
-        c.fix("192.168.1.20")
-        assertEquals(LaneKind.Near, c.category)
-        assertEquals("https://192.168.1.20:47323", c.nearUrl)
-        assertEquals("https://192.168.1.20:47323", c.url)
-        assertEquals("192.168.1.20", c.lastPick)
-        c.fix("fd00::5%wlan0", lanPort = 47000)
-        assertEquals("https://[fd00::5]:47000", c.url)
-        assertEquals("fd00::5%wlan0", c.lastPick)
+        val c = chooser()
+        c.fix("10.44.7.9")
+        assertState(c, LaneKind.Near, "https://10.44.7.9:52811", "10.44.7.9", "https://10.44.7.9:52811")
+        // the port the server answered on wins over the pairing's; a zone is dropped and IPv6 bracketed
+        c.fix("fe80::a1b2%en3", lanPort = 60123)
+        assertState(c, LaneKind.Near, "https://[fe80::a1b2]:60123", "fe80::a1b2%en3", "https://[fe80::a1b2]:60123")
+        // no winner: Far, no near URL, the last pick kept
         c.fix(null)
-        assertEquals(LaneKind.Far, c.category)
-        assertNull(c.nearUrl)
-        assertEquals(remote, c.url)
-        assertEquals("fd00::5%wlan0", c.lastPick)
+        assertState(c, LaneKind.Far, null, "fe80::a1b2%en3", paired)
     }
 
     @Test
     fun localFailedKeepsLastWinner() {
-        val c = LaneChooser(remote, 47323)
-        c.fix("192.168.1.20")
+        val c = chooser()
+        c.fix("172.31.250.6")
+        assertState(c, LaneKind.Near, "https://172.31.250.6:52811", "172.31.250.6", "https://172.31.250.6:52811")
         c.localBroke()
-        assertEquals(LaneKind.Far, c.category)
-        assertNull(c.nearUrl)
-        assertEquals(remote, c.url)
-        assertEquals("192.168.1.20", c.lastPick)
+        assertState(c, LaneKind.Far, null, "172.31.250.6", paired)
     }
 
     @Test
     fun knownPutsLastWinnerFirst() {
-        val c = LaneChooser(remote, 47323)
-        assertEquals(listOf("a", "b"), c.merged(listOf("a", "b")))
-        c.fix("b")
-        assertEquals(listOf("b", "a", "b"), c.merged(listOf("a", "b")))
-        assertEquals(listOf("b"), c.merged(emptyList()))
+        val c = chooser()
+        val reported = listOf("alpha", "beta")
+        assertEquals(reported, c.merged(reported)) // no last pick yet: unchanged
+        c.fix("beta")
+        assertEquals(listOf("beta", "alpha", "beta"), c.merged(reported)) // duplicates are left alone
+        assertEquals(listOf("beta"), c.merged(listOf()))
     }
 
     @Test
     fun wantsRetest() {
-        val c = LaneChooser(remote, 47323)
-        assertTrue(c.wantsRetest(Carrier.Wireless, hotspot = false, known = listOf("192.168.1.20"), hotspotGateways = emptyList()))
-        assertTrue(c.wantsRetest(Carrier.Cellular, hotspot = false, known = listOf("192.168.1.20"), hotspotGateways = emptyList()))
-        assertFalse(c.wantsRetest(Carrier.Offline, hotspot = false, known = listOf("192.168.1.20"), hotspotGateways = emptyList()))
-        assertFalse(c.wantsRetest(Carrier.Wireless, hotspot = false, known = listOf(" "), hotspotGateways = listOf("bad")))
-        assertTrue(c.wantsRetest(Carrier.Offline, hotspot = true, known = emptyList(), hotspotGateways = listOf("192.168.43.1")))
-        c.fix("192.168.1.20")
-        assertFalse(c.wantsRetest(Carrier.Wireless, hotspot = false, known = listOf("192.168.1.20"), hotspotGateways = emptyList()))
+        val c = chooser()
+        val known = listOf("10.9.8.7")
+        // any network is worth it, with somewhere to try
+        assertTrue(c.wantsRetest(Carrier.Wireless, hotspot = false, known = known, hotspotGateways = listOf()))
+        assertTrue(c.wantsRetest(Carrier.Cellular, hotspot = false, known = known, hotspotGateways = listOf()))
+        // no network and no hotspot: not worth it
+        assertFalse(c.wantsRetest(Carrier.Offline, hotspot = false, known = known, hotspotGateways = listOf()))
+        // nowhere to try: a blank address and a malformed gateway
+        assertFalse(c.wantsRetest(Carrier.Wireless, hotspot = false, known = listOf("\t"), hotspotGateways = listOf("router.home")))
+        // offline, but hosting a hotspot whose /24 can be swept
+        assertTrue(c.wantsRetest(Carrier.Offline, hotspot = true, known = listOf(), hotspotGateways = listOf("10.77.0.1")))
+        // on Near: nothing better to find
+        c.fix("10.9.8.7")
+        assertFalse(c.wantsRetest(Carrier.Wireless, hotspot = false, known = known, hotspotGateways = listOf()))
+        // back on Far: nothing reported, but the last pick is still somewhere to try
         c.localBroke()
-        // nothing reported, but the last winner is still worth a try
-        assertTrue(c.wantsRetest(Carrier.Wireless, hotspot = false, known = emptyList(), hotspotGateways = emptyList()))
+        assertTrue(c.wantsRetest(Carrier.Cellular, hotspot = false, known = listOf(), hotspotGateways = listOf()))
     }
 
     @Test
     fun remoteFailuresExample() {
-        val c = LaneChooser(remote, 47323)
-        val t = 10 * m
-        assertEquals(0L, c.brokeInUse(LaneKind.Far, t))
-        assertEquals(8 * s, c.brokeInUse(LaneKind.Far, t + 5 * s))
-        assertEquals(16 * s, c.brokeInUse(LaneKind.Far, t + 10 * s))
-        assertEquals(32 * s, c.brokeInUse(LaneKind.Far, t + 15 * s))
-        assertEquals(setOf(LaneKind.Far), c.sidelined(t + 15 * s))
-        assertEquals(setOf(LaneKind.Far), c.sidelined(t + 47 * s - 1))
-        assertEquals(emptySet<LaneKind>(), c.sidelined(t + 47 * s))
+        val c = chooser()
+        val t = 7.minutes + 250.milliseconds
+        val failures = listOf(
+            t to Duration.ZERO,
+            t + 4.seconds to 8.seconds,
+            t + 11.seconds to 16.seconds,
+            t + 12.5.seconds to 32.seconds,
+        )
+        for ((at, hold) in failures) assertEquals("hold at $at", hold.ms, c.brokeInUse(LaneKind.Far, at.ms))
+        val last = t + 12.5.seconds
+        assertEquals(setOf(LaneKind.Far), sidelinedAt(c, last)) // Far sidelined, Near not
+        assertEquals(setOf(LaneKind.Far), sidelinedAt(c, last + 32.seconds - 1.milliseconds))
+        assertEquals(none, sidelinedAt(c, last + 32.seconds))
     }
 
     @Test
     fun holdsGrowToTwoMinutes() {
-        val c = LaneChooser(remote, 47323)
-        val holds = (0 until 8).map { c.brokeInUse(LaneKind.Far, it * 10 * s) }
-        assertEquals(listOf(0L, 8 * s, 16 * s, 32 * s, 64 * s, 120 * s, 120 * s, 120 * s), holds)
+        val c = chooser()
+        val expected = listOf(
+            Duration.ZERO, 8.seconds, 16.seconds, 32.seconds, 64.seconds, 2.minutes, 2.minutes, 2.minutes,
+        )
+        val start = 33.minutes
+        expected.forEachIndexed { i, hold ->
+            assertEquals("failure ${i + 1}", hold.ms, c.brokeInUse(LaneKind.Far, (start + (3 * i).seconds).ms))
+        }
     }
 
     @Test
     fun localFailuresExample() {
-        val c = LaneChooser(remote, 47323)
-        val t0 = 1_000_000L
-        assertEquals(0L, c.brokeInUse(LaneKind.Near, t0))
-        assertEquals(emptySet<LaneKind>(), c.sidelined(t0))
-        assertEquals(8 * s, c.brokeInUse(LaneKind.Near, t0 + 30 * s))
-        assertEquals(setOf(LaneKind.Near), c.sidelined(t0 + 30 * s))
-        assertEquals(emptySet<LaneKind>(), c.sidelined(t0 + 38 * s))
+        val c = chooser()
+        val t0 = 90.minutes + 32.1.seconds
+        assertEquals(0L, c.brokeInUse(LaneKind.Near, t0.ms))
+        assertEquals(none, sidelinedAt(c, t0)) // a hiccup demotes nothing
+        assertEquals(8.seconds.ms, c.brokeInUse(LaneKind.Near, (t0 + 12.seconds).ms))
+        assertEquals(setOf(LaneKind.Near), sidelinedAt(c, t0 + 12.seconds))
+        assertEquals(setOf(LaneKind.Near), sidelinedAt(c, t0 + 20.seconds - 1.milliseconds))
+        assertEquals(none, sidelinedAt(c, t0 + 20.seconds))
     }
 
     @Test
     fun quietSpellMakesAFailureAHiccupAgain() {
-        val c = LaneChooser(remote, 47323)
-        c.brokeInUse(LaneKind.Far, 0)
-        assertEquals(8 * s, c.brokeInUse(LaneKind.Far, 10 * s))
-        assertEquals(16 * s, c.brokeInUse(LaneKind.Far, 10 * s + LaneChooser.HEALTH_BUCKET_MS)) // exactly the window: counts
-        assertEquals(0L, c.brokeInUse(LaneKind.Far, 10 * s + 2 * LaneChooser.HEALTH_BUCKET_MS + 1))
-        assertEquals(8 * s, c.brokeInUse(LaneKind.Far, 10 * s + 2 * LaneChooser.HEALTH_BUCKET_MS + 2))
+        val c = chooser()
+        val window = LaneChooser.HEALTH_BUCKET_MS.milliseconds
+        val first = 41.seconds
+        val second = first + 3.seconds
+        assertEquals(0L, c.brokeInUse(LaneKind.Far, first.ms))
+        assertEquals(8.seconds.ms, c.brokeInUse(LaneKind.Far, second.ms))
+        val third = second + window // exactly the window after: still counts up
+        assertEquals(16.seconds.ms, c.brokeInUse(LaneKind.Far, third.ms))
+        val fourth = third + window + 1.milliseconds // one millisecond more than the window: a hiccup again
+        assertEquals(0L, c.brokeInUse(LaneKind.Far, fourth.ms))
+        assertEquals(8.seconds.ms, c.brokeInUse(LaneKind.Far, (fourth + 250.milliseconds).ms))
     }
 
     @Test
     fun oneRoutesFailuresNeverDemoteTheOther() {
-        val c = LaneChooser(remote, 47323)
-        repeat(6) { c.brokeInUse(LaneKind.Far, it * s) }
-        assertEquals(setOf(LaneKind.Far), c.sidelined(6 * s))
-        // Local's first failure is still a hiccup: its count is its own.
-        assertEquals(0L, c.brokeInUse(LaneKind.Near, 6 * s))
-        assertEquals(setOf(LaneKind.Far), c.sidelined(6 * s))
-        assertEquals(8 * s, c.brokeInUse(LaneKind.Near, 7 * s))
-        assertEquals(setOf(LaneKind.Near, LaneKind.Far), c.sidelined(7 * s))
-        assertEquals(setOf(LaneKind.Far), c.sidelined(15 * s))
-        c.pause(LaneKind.Near, 1_000 * s)
-        assertEquals(setOf(LaneKind.Near), c.sidelined(500 * s))
+        val c = chooser()
+        val start = 100.seconds
+        // six Far failures 2 s apart: the last holds 2 minutes, from 110 s to 230 s
+        for (i in 0 until 6) c.brokeInUse(LaneKind.Far, (start + (2 * i).seconds).ms)
+        assertEquals(setOf(LaneKind.Far), sidelinedAt(c, 111.seconds))
+        // Near's first failure is still a hiccup: its count is its own
+        assertEquals(0L, c.brokeInUse(LaneKind.Near, 111.seconds.ms))
+        assertEquals(setOf(LaneKind.Far), sidelinedAt(c, 111.seconds))
+        assertEquals(8.seconds.ms, c.brokeInUse(LaneKind.Near, 113.seconds.ms))
+        assertEquals(setOf(LaneKind.Near, LaneKind.Far), sidelinedAt(c, 113.seconds))
+        assertEquals(setOf(LaneKind.Far), sidelinedAt(c, 121.seconds))
+        // pausing Near doesn't touch Far, whose demotion has ended by then
+        c.pause(LaneKind.Near, 15.minutes.ms)
+        assertEquals(setOf(LaneKind.Near), sidelinedAt(c, 10.minutes))
     }
 
     @Test
     fun holdOnlyExtendsAndLeavesTheCountAlone() {
-        val c = LaneChooser(remote, 47323)
-        c.pause(LaneKind.Near, 100 * s)
-        assertEquals(setOf(LaneKind.Near), c.sidelined(99 * s))
-        c.pause(LaneKind.Near, 50 * s) // earlier: nothing changes
-        assertEquals(setOf(LaneKind.Near), c.sidelined(99 * s))
-        assertEquals(emptySet<LaneKind>(), c.sidelined(100 * s))
-        c.pause(LaneKind.Near, 200 * s)
-        assertEquals(setOf(LaneKind.Near), c.sidelined(150 * s))
-        // the count was never touched: first failure is a hiccup, and replaces the hold's end
-        assertEquals(0L, c.brokeInUse(LaneKind.Near, 150 * s))
-        assertEquals(emptySet<LaneKind>(), c.sidelined(150 * s))
-        assertEquals(setOf(LaneKind.Near), c.sidelined(149 * s)) // until 150 s now, not 200 s
+        val c = chooser()
+        c.pause(LaneKind.Near, 70.seconds.ms)
+        assertEquals(setOf(LaneKind.Near), sidelinedAt(c, 70.seconds - 1.milliseconds))
+        c.pause(LaneKind.Near, 33.seconds.ms) // earlier: nothing changes
+        assertEquals(setOf(LaneKind.Near), sidelinedAt(c, 70.seconds - 1.milliseconds))
+        assertEquals(none, sidelinedAt(c, 70.seconds))
+        c.pause(LaneKind.Near, 260.seconds.ms) // later: extends
+        assertEquals(setOf(LaneKind.Near), sidelinedAt(c, 181.seconds))
+        // the count was never touched: the first failure is a hiccup, and replaces the pause's end
+        assertEquals(0L, c.brokeInUse(LaneKind.Near, 181.seconds.ms))
+        assertEquals(none, sidelinedAt(c, 181.seconds))
+        assertEquals(setOf(LaneKind.Near), sidelinedAt(c, 181.seconds - 1.milliseconds)) // until 181 s now, not 260 s
     }
 
     @Test
     fun failureReplacesAnEarlierLongerDemotion() {
-        val c = LaneChooser(remote, 47323)
-        c.brokeInUse(LaneKind.Far, 0)
-        c.brokeInUse(LaneKind.Far, 1 * s) // 8 s → until 9 s
-        assertEquals(setOf(LaneKind.Far), c.sidelined(8 * s))
-        c.brokeInUse(LaneKind.Far, 2 * s) // 16 s → until 18 s
-        assertEquals(setOf(LaneKind.Far), c.sidelined(17 * s))
+        val c = chooser()
+        c.brokeInUse(LaneKind.Far, 50.seconds.ms)
+        c.brokeInUse(LaneKind.Far, 53.seconds.ms) // 8 s: until 61 s
+        assertEquals(setOf(LaneKind.Far), sidelinedAt(c, 60.5.seconds))
+        c.brokeInUse(LaneKind.Far, 57.seconds.ms) // 16 s: until 73 s
+        assertEquals(setOf(LaneKind.Far), sidelinedAt(c, 72.seconds))
+        assertEquals(none, sidelinedAt(c, 73.seconds))
     }
 }
