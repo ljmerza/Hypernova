@@ -16,8 +16,10 @@ suspend fun sendPrompt(
     onFail: (String) -> Unit,
 ) {
     var sent = false
-    // The conversation went on with the other agent: the words wait in that session's box.
-    var movedTo: String? = null
+    // Whatever doesn't go waits in this session's box: the one it was sent from, or the one the conversation went
+    // on in with the other agent.
+    var box = sessionId
+    var carriedOn = false
     try {
         // Files picked on the server go as mentions in the words; only uploads go as attachments (data/ServerFiles.kt).
         val (words, uploads) = ServerFiles.forSend(text, files)
@@ -29,15 +31,18 @@ suspend fun sendPrompt(
             .onFailure { e ->
                 when (e) {
                     is TtyBusy -> onBusy(e.unsentText)
-                    is ChatMoved -> movedTo = e.toward
+                    is ChatMoved -> {
+                        box = e.toward
+                        carriedOn = true
+                    }
                     else -> onFail(e.message.orEmpty())
                 }
             }
     } finally {
         if (!sent) {
-            EncloseDrafts.handBack(movedTo ?: sessionId, text)
-            EncloseDrafts.putBack(movedTo ?: sessionId, files)
+            EncloseDrafts.handBack(box, text)
+            EncloseDrafts.putBack(box, files)
         }
-        movedTo?.let(onSwitch)
+        if (carriedOn) onSwitch(box)
     }
 }

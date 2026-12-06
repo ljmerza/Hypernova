@@ -5,12 +5,10 @@ package com.prudnikweb.hypernova.data
  * at when it runs out (owner, 2026-11-01: that estimate wasn't accurate). Pure,
  * unit-tested; drawn by ui/components/UsageMeter.kt.
  *
- * - [used]: 0..1 of the window spent.
  * - [resetIn]: ms to the reset (0 when the reset is due, -1 when its end isn't known: a per-model
  *   week the Mac hasn't dated).
  */
 data class UsageWindow(val used: Float, val resetIn: Long = -1L) {
-    /** The window is spent: the meter is full and red until its reset. */
     val full: Boolean get() = used >= 0.999f
 
     companion object {
@@ -46,11 +44,9 @@ data class UsageWindow(val used: Float, val resetIn: Long = -1L) {
             fiveHourReported = false,
         )
 
-        /** The 5-hour window of [usage] at [now]. */
         fun fiveHour(usage: Allowance, now: Long): UsageWindow =
             of(usage.shortWindow, usage.shortRefillTime, now, usage.capped)
 
-        /** The weekly window of [usage] at [now]. */
         fun sevenDay(usage: Allowance, now: Long): UsageWindow =
             of(usage.weeklyWindow, usage.weeklyRefillTime, now, usage.weekCapped)
     }

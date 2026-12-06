@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -59,6 +60,16 @@ internal fun alwaysScopeTitle(s: AlwaysScope): String = stringResource(
     },
 )
 
+/** What choosing the scope means, under the choice. */
+@Composable
+private fun alwaysScopeBody(s: AlwaysScope): String = stringResource(
+    when (s) {
+        AlwaysScope.Session -> Str.always_scope_session_body
+        AlwaysScope.Project -> Str.always_scope_project_body
+        AlwaysScope.Everywhere -> Str.always_scope_everywhere_body
+    },
+)
+
 /**
  * Claude Code's rules for [item] ([Post.Permit.alwaysRules]), editable, and where they go. Always
  * allow hands [onSave] the answer, and the caller answers.
@@ -69,7 +80,7 @@ internal fun AlwaysSheet(item: Post.Permit, onDismiss: () -> Unit, onSave: (Ruli
     var draft by remember(item.rowId) { mutableStateOf(AlwaysDraft.of(item.alwaysRules, item.alwaysScope)) }
     val title = stringResource(Str.check_always_title)
     PopupSheet(title, onDismiss) {
-        Prose(title, style = Lettering.headline, color = Hue.text)
+        Prose(title, style = Lettering.headline)
         Spacer(Modifier.height(6.dp))
         Prose(
             (if (item.function == "Bash") "$ " else "${item.function}: ") + item.subline.lineSequence().firstOrNull().orEmpty(),
@@ -111,19 +122,14 @@ internal fun AlwaysSheet(item: Post.Permit, onDismiss: () -> Unit, onSave: (Ruli
         EntryCaption(stringResource(Str.always_where))
         Segments(AlwaysScope.entries.map { it to alwaysScopeTitle(it) }, draft.scope, { draft = draft.copy(scope = it) })
         Spacer(Modifier.height(8.dp))
-        Prose(
-            stringResource(
-                when (draft.scope) {
-                    AlwaysScope.Session -> Str.always_scope_session_body
-                    AlwaysScope.Project -> Str.always_scope_project_body
-                    AlwaysScope.Everywhere -> Str.always_scope_everywhere_body
-                },
-            ),
-            style = Lettering.fine, color = Hue.textDim,
-        )
+        Prose(alwaysScopeBody(draft.scope), style = Lettering.fine, color = Hue.textDim)
         Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f))
+        // Cancel and Always allow sit together at the end of the row.
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Button(stringResource(Str.cancel), onDismiss, kind = ButtonKind.Quiet)
             Button(stringResource(Str.always_save), { onSave(Ruling.AlwaysAs(draft.scope, draft.rules)) }, kind = ButtonKind.Main, enabled = draft.valid)
         }
