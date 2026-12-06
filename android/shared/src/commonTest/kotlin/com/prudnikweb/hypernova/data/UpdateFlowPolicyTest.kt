@@ -10,208 +10,264 @@ class UpdateFlowPolicyTest {
     // --- constants ---
 
     @Test fun pathsAndStatusesHaveTheirValues() {
-        assertEquals("/download/android/Hypernova.apk", UpgradeRules.DOWNLOAD_FILE)
-        assertEquals("/download/android", UpgradeRules.DOWNLOAD_PAGE)
-        assertEquals(-1, UpgradeRules.ASKS_OWNER)
-        assertEquals(0, UpgradeRules.INSTALL_OK)
-        assertEquals(2, UpgradeRules.INSTALL_FORBIDDEN)
-        assertEquals(3, UpgradeRules.INSTALL_ABANDONED)
-        assertEquals(4, UpgradeRules.INSTALL_UNUSABLE)
-        assertEquals(5, UpgradeRules.INSTALL_CLASH)
-        assertEquals(6, UpgradeRules.INSTALL_NO_ROOM)
-        assertEquals(7, UpgradeRules.INSTALL_UNFIT)
+        // The values SPEC.md fixes, as a table: (what, actual, expected).
+        val texts = listOf(
+            Triple("DOWNLOAD_FILE", UpgradeRules.DOWNLOAD_FILE, "/download/android/Hypernova.apk"),
+            Triple("DOWNLOAD_PAGE", UpgradeRules.DOWNLOAD_PAGE, "/download/android"),
+        )
+        for ((name, actual, expected) in texts) assertEquals(name, expected, actual)
+
+        val statuses = mapOf(
+            "ASKS_OWNER" to (UpgradeRules.ASKS_OWNER to -1),
+            "INSTALL_OK" to (UpgradeRules.INSTALL_OK to 0),
+            "INSTALL_FORBIDDEN" to (UpgradeRules.INSTALL_FORBIDDEN to 2),
+            "INSTALL_ABANDONED" to (UpgradeRules.INSTALL_ABANDONED to 3),
+            "INSTALL_UNUSABLE" to (UpgradeRules.INSTALL_UNUSABLE to 4),
+            "INSTALL_CLASH" to (UpgradeRules.INSTALL_CLASH to 5),
+            "INSTALL_NO_ROOM" to (UpgradeRules.INSTALL_NO_ROOM to 6),
+            "INSTALL_UNFIT" to (UpgradeRules.INSTALL_UNFIT to 7),
+        )
+        for ((name, pair) in statuses) assertEquals(name, pair.second, pair.first)
+        // The installer statuses run one after another from ASKS_OWNER, skipping only 1.
+        assertEquals(listOf(-1, 0, 2, 3, 4, 5, 6, 7), statuses.values.map { it.first })
     }
 
     @Test fun enumEntriesAreInOrder() {
-        assertEquals(
-            listOf("Offline", "Absent", "Corrupt", "ForeignApp", "NotLater", "NoRoom", "ForeignKey", "Forbidden", "SetupBroke"),
-            UpgradeTrouble.values().map { it.name },
-        )
-        assertEquals(listOf("Fine", "Garbled", "ForeignApp", "NotLater"), PackageCheck.values().map { it.name })
+        val troubles = "Offline Absent Corrupt ForeignApp NotLater NoRoom ForeignKey Forbidden SetupBroke".split(' ')
+        UpgradeTrouble.values().forEachIndexed { i, t -> assertEquals("UpgradeTrouble #$i", troubles[i], t.name) }
+        assertEquals(troubles.size, UpgradeTrouble.values().size)
+
+        val checks = "Fine Garbled ForeignApp NotLater".split(' ')
+        PackageCheck.values().forEachIndexed { i, c -> assertEquals("PackageCheck #$i", checks[i], c.name) }
+        assertEquals(checks.size, PackageCheck.values().size)
     }
 
     // --- fetchAddress ---
 
     @Test fun apkUrlOnAnAddress() {
-        assertEquals("https://192.168.0.149:47323/download/android/Hypernova.apk", UpgradeRules.fetchAddress("https://192.168.0.149:47323"))
+        assertEquals(
+            "https://172.20.4.31:51834/download/android/Hypernova.apk",
+            UpgradeRules.fetchAddress("https://172.20.4.31:51834"),
+        )
     }
 
     @Test fun apkUrlDropsATrailingSlash() {
-        assertEquals("https://hypernova.example.com/download/android/Hypernova.apk", UpgradeRules.fetchAddress("https://hypernova.example.com/"))
+        assertEquals(
+            "https://relay.quillmoor.test/download/android/Hypernova.apk",
+            UpgradeRules.fetchAddress("https://relay.quillmoor.test/"),
+        )
     }
 
     @Test fun apkUrlDropsSeveralTrailingSlashes() {
-        assertEquals("https://hypernova.example.com/download/android/Hypernova.apk", UpgradeRules.fetchAddress("https://hypernova.example.com///"))
+        assertEquals(
+            "https://relay.quillmoor.test:6210/download/android/Hypernova.apk",
+            UpgradeRules.fetchAddress("https://relay.quillmoor.test:6210////"),
+        )
     }
 
     // --- pageForBrowser ---
 
     @Test fun browserPageIsNullOnAnIpv4Address() {
-        assertNull(UpgradeRules.pageForBrowser("https://192.168.0.149:47323"))
+        assertNull(UpgradeRules.pageForBrowser("https://10.77.3.200:39001"))
     }
 
     @Test fun browserPageIsNullOnAnIpv6AddressInBrackets() {
-        assertNull(UpgradeRules.pageForBrowser("https://[fd00::5]:47323"))
+        assertNull(UpgradeRules.pageForBrowser("https://[fd12:3456::a1]:39001"))
     }
 
     @Test fun browserPageIsNullOnPlainHttpName() {
-        assertNull(UpgradeRules.pageForBrowser("http://hypernova.example.com"))
+        assertNull(UpgradeRules.pageForBrowser("http://builds.orchardline.test"))
     }
 
     @Test fun browserPageIsNullOnPlainHttpAddress() {
-        assertNull(UpgradeRules.pageForBrowser("http://10.0.2.2:47321"))
+        assertNull(UpgradeRules.pageForBrowser("http://192.0.2.15:8080"))
     }
 
     @Test fun browserPageWithATrailingSlash() {
-        assertEquals("https://hypernova.example.com/download/android", UpgradeRules.pageForBrowser("https://hypernova.example.com/"))
+        assertEquals(
+            "https://builds.orchardline.test/download/android",
+            UpgradeRules.pageForBrowser("https://builds.orchardline.test/"),
+        )
     }
 
     @Test fun browserPageWithSeveralTrailingSlashes() {
-        assertEquals("https://hypernova.example.com/download/android", UpgradeRules.pageForBrowser("https://hypernova.example.com///"))
+        assertEquals(
+            "https://mirror.orchardline.test/download/android",
+            UpgradeRules.pageForBrowser("https://mirror.orchardline.test//"),
+        )
     }
 
     @Test fun browserPageOnANameWithAPort() {
-        assertEquals("https://hypernova.example.com:8443/download/android", UpgradeRules.pageForBrowser("https://hypernova.example.com:8443"))
+        assertEquals(
+            "https://builds.orchardline.test:9643/download/android",
+            UpgradeRules.pageForBrowser("https://builds.orchardline.test:9643"),
+        )
     }
 
     @Test fun browserPageIsNullOnTextThatIsNotAUrl() {
-        assertNull(UpgradeRules.pageForBrowser("not a url"))
-        assertNull(UpgradeRules.pageForBrowser(""))
+        for (text in listOf("plainly no link here", "relay.quillmoor.test", "")) {
+            assertNull("\"$text\"", UpgradeRules.pageForBrowser(text))
+        }
     }
 
     // --- isIp ---
 
     @Test fun isAddressCases() {
-        assertFalse(UpgradeRules.isIp(""))
-        assertTrue(UpgradeRules.isIp("10.0.0.1"))
-        assertTrue(UpgradeRules.isIp("fd00::5"))
-        assertFalse(UpgradeRules.isIp("hypernova.example.com"))
-        assertFalse(UpgradeRules.isIp("host1"))
-        assertTrue(UpgradeRules.isIp("1.2.3.4.5")) // looks like one
+        val cases = listOf(
+            "" to false, // empty
+            "172.31.255.7" to true, // IPv4
+            "2001:db8::17" to true, // IPv6
+            "builds.orchardline.test" to false, // a name with letters and dots
+            "relay7" to false, // letters and a digit
+            "9.8.7.6.5.4" to true, // not valid IPv4, but looks like one
+        )
+        for ((host, expected) in cases) assertEquals("\"$host\"", expected, UpgradeRules.isIp(host))
     }
 
     // --- vet ---
 
-    private val me = "app.hypernova"
+    private val mine = "dev.quillmoor.remote"
+    private val other = "org.sample.viewer"
+    private val installed = 4_210L
 
     @Test fun verifyEqualVersionIsNotNewer() {
-        assertEquals(PackageCheck.NotLater, UpgradeRules.vet(me, 10, me, 10))
+        assertEquals(PackageCheck.NotLater, UpgradeRules.vet(mine, installed, mine, installed))
     }
 
     @Test fun verifyLowerVersionIsNotNewer() {
-        assertEquals(PackageCheck.NotLater, UpgradeRules.vet(me, 9, me, 10))
+        assertEquals(PackageCheck.NotLater, UpgradeRules.vet(mine, installed - 1, mine, installed))
     }
 
     @Test fun verifyHigherVersionIsOk() {
-        assertEquals(PackageCheck.Fine, UpgradeRules.vet(me, 11, me, 10))
+        assertEquals(PackageCheck.Fine, UpgradeRules.vet(mine, installed + 1, mine, installed))
     }
 
     @Test fun verifyAnotherPackage() {
-        assertEquals(PackageCheck.ForeignApp, UpgradeRules.vet("com.other", 11, me, 10))
-        // Another package wins over an old version.
-        assertEquals(PackageCheck.ForeignApp, UpgradeRules.vet("com.other", 1, me, 10))
+        assertEquals(PackageCheck.ForeignApp, UpgradeRules.vet(other, installed + 37, mine, installed))
+        // The package is checked before the version.
+        assertEquals(PackageCheck.ForeignApp, UpgradeRules.vet(other, 3L, mine, installed))
     }
 
     @Test fun verifyNullPackageOrVersionIsUnreadable() {
-        assertEquals(PackageCheck.Garbled, UpgradeRules.vet(null, 11, me, 10))
-        assertEquals(PackageCheck.Garbled, UpgradeRules.vet(me, null, me, 10))
-        assertEquals(PackageCheck.Garbled, UpgradeRules.vet(null, null, me, 10))
-        assertEquals(PackageCheck.Garbled, UpgradeRules.vet("com.other", null, me, 10))
+        val unreadable = listOf<Pair<String?, Long?>>(
+            null to installed + 37,
+            mine to null,
+            null to null,
+            other to null,
+        )
+        for ((pkg, version) in unreadable) {
+            assertEquals("$pkg / $version", PackageCheck.Garbled, UpgradeRules.vet(pkg, version, mine, installed))
+        }
     }
 
     // --- setupTrouble ---
 
+    private fun troubleCase(status: Int, message: String?, expected: UpgradeTrouble) =
+        assertEquals("($status, $message)", expected, UpgradeRules.setupTrouble(status, message))
+
     @Test fun installFailureExamples() {
-        assertEquals(
+        // One case per row of SPEC.md's table, in its order, with fresh messages and statuses.
+        troubleCase(
+            UpgradeRules.INSTALL_CLASH,
+            "INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package dev.quillmoor.remote signatures do not match previously installed version",
             UpgradeTrouble.ForeignKey,
-            UpgradeRules.setupTrouble(5, "INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package x signatures do not match newer version; ignoring!"),
         )
-        assertEquals(UpgradeTrouble.SetupBroke, UpgradeRules.setupTrouble(5, "INSTALL_FAILED_CONFLICTING_PROVIDER"))
-        assertEquals(UpgradeTrouble.NoRoom, UpgradeRules.setupTrouble(6, null))
-        assertEquals(UpgradeTrouble.Corrupt, UpgradeRules.setupTrouble(4, "INSTALL_PARSE_FAILED_NOT_APK"))
-        assertEquals(UpgradeTrouble.Forbidden, UpgradeRules.setupTrouble(2, null))
-        assertEquals(UpgradeTrouble.NotLater, UpgradeRules.setupTrouble(7, "INSTALL_FAILED_VERSION_DOWNGRADE"))
-        assertEquals(UpgradeTrouble.SetupBroke, UpgradeRules.setupTrouble(7, "something else"))
-        assertEquals(UpgradeTrouble.SetupBroke, UpgradeRules.setupTrouble(1, null))
+        troubleCase(UpgradeRules.INSTALL_CLASH, "INSTALL_FAILED_DUPLICATE_PERMISSION", UpgradeTrouble.SetupBroke)
+        troubleCase(UpgradeRules.INSTALL_NO_ROOM, "INSTALL_FAILED_INSUFFICIENT_STORAGE", UpgradeTrouble.NoRoom)
+        troubleCase(UpgradeRules.INSTALL_UNUSABLE, "INSTALL_PARSE_FAILED_NO_CERTIFICATES", UpgradeTrouble.Corrupt)
+        troubleCase(UpgradeRules.INSTALL_FORBIDDEN, "INSTALL_FAILED_USER_RESTRICTED", UpgradeTrouble.Forbidden)
+        troubleCase(UpgradeRules.INSTALL_UNFIT, "Failure [INSTALL_FAILED_VERSION_DOWNGRADE: 4209 < 4210]", UpgradeTrouble.NotLater)
+        troubleCase(UpgradeRules.INSTALL_UNFIT, "INSTALL_FAILED_OLDER_SDK", UpgradeTrouble.SetupBroke)
+        troubleCase(11, null, UpgradeTrouble.SetupBroke)
     }
 
     @Test fun installFailureSignatureWinsWhateverTheStatusAndCase() {
-        assertEquals(UpgradeTrouble.ForeignKey, UpgradeRules.setupTrouble(6, "Signature mismatch"))
-        assertEquals(UpgradeTrouble.ForeignKey, UpgradeRules.setupTrouble(4, "update_incompatible"))
-        assertEquals(UpgradeTrouble.ForeignKey, UpgradeRules.setupTrouble(2, "SIGNATURES differ"))
-        assertEquals(UpgradeTrouble.ForeignKey, UpgradeRules.setupTrouble(7, "downgrade with bad signature"))
+        troubleCase(UpgradeRules.INSTALL_OK, "apk SiGnAtUrE could not be verified", UpgradeTrouble.ForeignKey)
+        troubleCase(UpgradeRules.INSTALL_ABANDONED, "Update_Incompatible with the installed copy", UpgradeTrouble.ForeignKey)
+        troubleCase(UpgradeRules.INSTALL_NO_ROOM, "no space left; also SIGNATURE changed", UpgradeTrouble.ForeignKey)
+        troubleCase(UpgradeRules.ASKS_OWNER, "uPdAtE_iNcOmPaTiBlE", UpgradeTrouble.ForeignKey)
+        // Signature is checked before the downgrade row.
+        troubleCase(UpgradeRules.INSTALL_UNFIT, "Downgrade refused: new signature", UpgradeTrouble.ForeignKey)
     }
 
     @Test fun installFailureStatusRows() {
-        assertEquals(UpgradeTrouble.NoRoom, UpgradeRules.setupTrouble(UpgradeRules.INSTALL_NO_ROOM, "no room"))
-        assertEquals(UpgradeTrouble.Corrupt, UpgradeRules.setupTrouble(UpgradeRules.INSTALL_UNUSABLE, null))
-        assertEquals(UpgradeTrouble.Forbidden, UpgradeRules.setupTrouble(UpgradeRules.INSTALL_FORBIDDEN, "policy"))
-        assertEquals(UpgradeTrouble.NotLater, UpgradeRules.setupTrouble(UpgradeRules.INSTALL_UNFIT, "version downgrade"))
-        assertEquals(UpgradeTrouble.SetupBroke, UpgradeRules.setupTrouble(UpgradeRules.INSTALL_UNFIT, null))
-        // DOWNGRADE decides only with the incompatible status.
-        assertEquals(UpgradeTrouble.SetupBroke, UpgradeRules.setupTrouble(UpgradeRules.INSTALL_CLASH, "DOWNGRADE"))
-        assertEquals(UpgradeTrouble.SetupBroke, UpgradeRules.setupTrouble(UpgradeRules.INSTALL_ABANDONED, null))
-        assertEquals(UpgradeTrouble.SetupBroke, UpgradeRules.setupTrouble(UpgradeRules.INSTALL_CLASH, null))
+        troubleCase(UpgradeRules.INSTALL_NO_ROOM, null, UpgradeTrouble.NoRoom)
+        troubleCase(UpgradeRules.INSTALL_UNUSABLE, "archive truncated at byte 88", UpgradeTrouble.Corrupt)
+        troubleCase(UpgradeRules.INSTALL_FORBIDDEN, "blocked by work profile", UpgradeTrouble.Forbidden)
+        troubleCase(UpgradeRules.INSTALL_UNFIT, "refusing a downGRADE", UpgradeTrouble.NotLater)
+        troubleCase(UpgradeRules.INSTALL_UNFIT, null, UpgradeTrouble.SetupBroke)
+        // A downgrade message decides only with INSTALL_UNFIT.
+        troubleCase(UpgradeRules.INSTALL_CLASH, "VERSION_DOWNGRADE detected", UpgradeTrouble.SetupBroke)
+        troubleCase(UpgradeRules.INSTALL_FORBIDDEN, "a downgrade, not an update", UpgradeTrouble.Forbidden)
+        troubleCase(UpgradeRules.INSTALL_ABANDONED, "session abandoned", UpgradeTrouble.SetupBroke)
+        troubleCase(UpgradeRules.INSTALL_CLASH, "", UpgradeTrouble.SetupBroke)
     }
 
     // --- httpTrouble ---
 
     @Test fun httpFailureCases() {
-        assertNull(UpgradeRules.httpTrouble(200))
-        assertNull(UpgradeRules.httpTrouble(206))
-        assertNull(UpgradeRules.httpTrouble(299))
+        // 200 to 299 (both ends fixed by SPEC.md) are fine; 404 is Absent; everything else is Offline.
+        for (code in listOf(200, 204, 251, 299)) assertNull("$code", UpgradeRules.httpTrouble(code))
         assertEquals(UpgradeTrouble.Absent, UpgradeRules.httpTrouble(404))
-        assertEquals(UpgradeTrouble.Offline, UpgradeRules.httpTrouble(401))
-        assertEquals(UpgradeTrouble.Offline, UpgradeRules.httpTrouble(502))
-        assertEquals(UpgradeTrouble.Offline, UpgradeRules.httpTrouble(301))
-        assertEquals(UpgradeTrouble.Offline, UpgradeRules.httpTrouble(199))
-        assertEquals(UpgradeTrouble.Offline, UpgradeRules.httpTrouble(300))
+        for (code in listOf(199, 300, 302, 403, 405, 418, 500, 503, 0, -2)) {
+            assertEquals("$code", UpgradeTrouble.Offline, UpgradeRules.httpTrouble(code))
+        }
     }
 
     // --- worthRedraw ---
 
-    private val total = 40L * 1024 * 1024
+    /** 30 MiB plus a little, so that 1 % isn't a whole number of bytes: 314 576.07. */
+    private val total = 30L * 1024 * 1024 + 7
+    private val step = 256L * 1024 // fixed by SPEC.md
 
     @Test fun progressExamples() {
-        assertFalse(UpgradeRules.worthRedraw(0, 64L * 1024, total))
-        assertTrue(UpgradeRules.worthRedraw(0, total / 100 + 1, total))
-        assertFalse(UpgradeRules.worthRedraw(total / 100 + 1, total / 100 + 64L * 1024, total))
-        assertTrue(UpgradeRules.worthRedraw(total - 1, total, total))
-        assertFalse(UpgradeRules.worthRedraw(0, 128L * 1024, -1))
-        assertTrue(UpgradeRules.worthRedraw(0, 256L * 1024, -1))
+        // The same shapes as SPEC.md's examples, with this class's own total and counts.
+        assertFalse(UpgradeRules.worthRedraw(0, 90_000, total)) // still 0 %
+        assertTrue(UpgradeRules.worthRedraw(0, total / 100 + 1, total)) // reaches 1 %
+        assertFalse(UpgradeRules.worthRedraw(total / 100 + 1, total / 100 + 150_000, total)) // still 1 %
+        assertTrue(UpgradeRules.worthRedraw(total - 1, total, total)) // the end
+        assertFalse(UpgradeRules.worthRedraw(0, 200_000, -6)) // unknown size, short of the step
+        assertTrue(UpgradeRules.worthRedraw(0, step, -6)) // unknown size, exactly the step
     }
 
     @Test fun progressAroundAWholePercent() {
-        // 1 % of 40 MiB is 419 430.4 bytes: 419 430 is still 0 %, 419 431 is 1 %.
-        val onePercent = (total + 99) / 100 // first byte count at 1 %
+        // First byte count at 1 %: ceil(total / 100).
+        val onePercent = (total + 99) / 100
         assertFalse(UpgradeRules.worthRedraw(0, onePercent - 1, total))
         assertTrue(UpgradeRules.worthRedraw(0, onePercent, total))
-        // Exact whole percents with a total of 10 000.
-        assertFalse(UpgradeRules.worthRedraw(100, 199, 10_000))
-        assertTrue(UpgradeRules.worthRedraw(100, 200, 10_000))
-        assertFalse(UpgradeRules.worthRedraw(5_000, 5_099, 10_000))
-        assertTrue(UpgradeRules.worthRedraw(5_099, 5_100, 10_000))
+        // A total where every percent is a whole number of bytes: 1 % = 2 750.
+        val even = 275_000L
+        val cases = listOf(
+            Triple(2_750L, 5_499L, false), // one below 2 %
+            Triple(2_750L, 5_500L, true), // exactly 2 %
+            Triple(156_750L, 159_499L, false), // 57 %, one below 58 %
+            Triple(159_499L, 159_500L, true), // from just below 58 % to exactly 58 %
+        )
+        for ((last, read, expected) in cases) {
+            assertEquals("($last, $read)", expected, UpgradeRules.worthRedraw(last, read, even))
+        }
     }
 
     @Test fun progressWithUnknownSizeAroundTheStep() {
-        val step = 256L * 1024
-        assertFalse(UpgradeRules.worthRedraw(1_000, 1_000 + step - 1, -1))
-        assertTrue(UpgradeRules.worthRedraw(1_000, 1_000 + step, -1))
-        assertTrue(UpgradeRules.worthRedraw(0, step, 0)) // total 0 is unknown too
-        assertFalse(UpgradeRules.worthRedraw(0, step - 1, 0))
+        val last = 7_777L
+        assertFalse(UpgradeRules.worthRedraw(last, last + step - 1, -42))
+        assertTrue(UpgradeRules.worthRedraw(last, last + step, -42))
+        // total 0 is unknown size too (the "0 or less" edge).
+        assertTrue(UpgradeRules.worthRedraw(31_000, 31_000 + step, 0))
+        assertFalse(UpgradeRules.worthRedraw(31_000, 31_000 + step - 1, 0))
     }
 
     @Test fun progressAlwaysShowsTheEnd() {
-        assertTrue(UpgradeRules.worthRedraw(total, total, total))
-        assertTrue(UpgradeRules.worthRedraw(total - 1, total + 5, total))
-        assertTrue(UpgradeRules.worthRedraw(0, 7, 7))
-        assertFalse(UpgradeRules.worthRedraw(total - 2, total - 1, total))
+        assertTrue(UpgradeRules.worthRedraw(total, total, total)) // at the end, even with nothing new
+        assertTrue(UpgradeRules.worthRedraw(total - 3, total + 11, total)) // past the end
+        assertTrue(UpgradeRules.worthRedraw(0, 13, 13)) // tiny file, all at once
+        assertFalse(UpgradeRules.worthRedraw(total - 2, total - 1, total)) // 99 % both: not the end yet
     }
 
     @Test fun progressDoesNotOverflow() {
-        val huge = Long.MAX_VALUE - 1
-        assertFalse(UpgradeRules.worthRedraw(huge / 2, huge / 2 + 1, huge))
-        assertTrue(UpgradeRules.worthRedraw(0, huge / 2, huge))
-        assertFalse(UpgradeRules.worthRedraw(Long.MAX_VALUE, Long.MAX_VALUE, -1))
+        val huge = Long.MAX_VALUE - 1_000
+        assertFalse(UpgradeRules.worthRedraw(huge / 3, huge / 3 + 1, huge)) // 33 % both
+        assertTrue(UpgradeRules.worthRedraw(0, huge / 3, huge)) // 0 % to 33 %
+        assertFalse(UpgradeRules.worthRedraw(Long.MAX_VALUE - 5, Long.MAX_VALUE, -9)) // only 5 bytes past
     }
 }
