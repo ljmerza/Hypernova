@@ -323,6 +323,149 @@ class BoxVoiceTest {
         assertEquals(1, calls)
     }
 
+    // Change 8: finishThen ends a held microphone too.
+
+    @Test fun finishThenWithAFingerOnTheKeyClosesTheMicAndWaitsForTheWords() {
+        val seen = mutableListOf<String>()
+        press()
+        assertTrue(voice.fingerDown)
+        val h = current
+        voice.finishThen { seen += box }
+        assertFalse(voice.micOpen)
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertEquals(1, h.wrapUps)
+        assertTrue(seen.isEmpty(), "not before the words land")
+        h.emit(WrappingUp("Hello", 0))
+        assertTrue(seen.isEmpty(), "not while they're still landing")
+        h.emit(Finished("Hello there"))
+        assertEquals(listOf("Hello there"), seen)
+        delays.advance(TalkLimits.BOX_WAIT_MS * 2)
+        assertEquals(1, seen.size, "and not again after the wait")
+        assertTrue(sends.isEmpty())
+        assertEquals(1, h.wrapUps)
+        assertEquals(0, h.discards)
+    }
+
+    @Test fun theFingerLeavingAfterFinishThenDoesNothing() {
+        var calls = 0
+        press()
+        val h = current
+        voice.finishThen { calls++ }
+        voice.input(KeyInput.Lift(delays.now + 100)) // a quick lift: would have left the mic open
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertFalse(voice.micOpen)
+        assertEquals(1, hearings.size, "no new hearing")
+        assertEquals(1, h.wrapUps)
+        assertEquals(0, h.discards)
+        h.emit(Finished("Hi"))
+        voice.input(KeyInput.Lift(delays.now + 2_000))
+        assertEquals(1, hearings.size)
+        assertEquals(1, calls)
+        assertEquals("Hi", box)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun finishThenWithAFingerOnSendAddingWords() {
+        val seen = mutableListOf<String>()
+        box = "Hi"
+        press()
+        voice.input(KeyInput.SendHoldElapsed(delays.now + 400))
+        assertTrue(voice.fingerDown)
+        voice.finishThen { seen += box }
+        assertFalse(voice.micOpen)
+        voice.input(KeyInput.Lift(delays.now + 1_000))
+        current.emit(Finished("there"))
+        assertEquals(listOf("Hi there"), seen)
+        assertEquals(1, hearings.size)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun finishThenWithAFingerOnTheKeyAndNothingHeard() {
+        val seen = mutableListOf<String>()
+        box = "Draft"
+        press()
+        // The box had text, so a press is on Send: hold to add words.
+        voice.input(KeyInput.SendHoldElapsed(delays.now + 400))
+        assertTrue(voice.fingerDown)
+        voice.finishThen { seen += box; assertEquals(TalkNote.HeardNothing, voice.note) }
+        assertFalse(voice.micOpen)
+        assertEquals(1, current.wrapUps)
+        assertTrue(seen.isEmpty())
+        current.emit(Finished(""))
+        assertEquals(listOf("Draft"), seen)
+        assertEquals("Draft", box)
+        assertEquals(TalkNote.HeardNothing, voice.note)
+        delays.advance(TalkLimits.BOX_WAIT_MS * 2)
+        assertEquals(1, seen.size)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun finishThenWithAFingerOnAnEmptyBoxAndNothingHeard() {
+        var calls = 0
+        press()
+        voice.finishThen { calls++ }
+        assertFalse(voice.micOpen)
+        assertEquals(1, current.wrapUps)
+        current.emit(Finished(""))
+        assertEquals(1, calls)
+        assertEquals("", box)
+        assertEquals(TalkNote.HeardNothing, voice.note)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun finishThenWithAFingerOnTheKeyTimesOut() {
+        var calls = 0
+        press()
+        voice.finishThen { calls++ }
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertEquals(1, current.wrapUps)
+        delays.advance(TalkLimits.BOX_WAIT_MS - 1)
+        assertEquals(0, calls)
+        delays.advance(1)
+        assertEquals(1, calls)
+        current.emit(Finished("late"))
+        delays.advance(TalkLimits.BOX_WAIT_MS)
+        assertEquals(1, calls)
+        assertEquals("late", box)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun finishThenWithAFingerAboutToDropStillKeeps() {
+        var calls = 0
+        press()
+        voice.input(KeyInput.Slide(90f))
+        assertTrue(voice.aboutToDrop)
+        voice.finishThen { calls++ }
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertEquals(1, current.wrapUps)
+        assertEquals(0, current.discards)
+        voice.input(KeyInput.Lift(delays.now + 2_000))
+        assertEquals(0, current.discards, "letting go afterwards doesn't discard")
+        current.emit(Finished("kept"))
+        assertEquals("kept", box)
+        assertEquals(1, calls)
+    }
+
+    @Test fun finishThenWithAFingerOnTheKeyFinishingAtOnce() {
+        var seen = ""
+        press()
+        current.finishOnWrapUp = "Quick"
+        voice.finishThen { seen = box }
+        assertEquals("Quick", seen)
+    }
+
+    @Test fun finishThenWithTheMicClosedDoesNotTouchTheHearing() {
+        var calls = 0
+        box = "Hi"
+        press() // a finger on Send, not on a microphone
+        assertTrue(voice.keyPhase is KeyPhase.SendDown)
+        voice.finishThen { calls++ }
+        assertEquals(1, calls)
+        assertTrue(voice.keyPhase is KeyPhase.SendDown, "Send's press is left alone")
+        assertTrue(hearings.isEmpty())
+        assertTrue(sends.isEmpty())
+    }
+
     @Test fun aPressWhileTheLastIsWrappingUp() {
         box = "Hi"
         holdAndRelease()

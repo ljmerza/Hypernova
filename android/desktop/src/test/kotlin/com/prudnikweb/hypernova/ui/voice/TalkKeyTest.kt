@@ -774,4 +774,54 @@ class TalkKeyTest {
         assertEquals(listOf(Feel.Began, Feel.Kept), feels)
         assertTrue(sends.isEmpty())
     }
+
+    // Change 8: finishThen ends a held microphone; the finger leaving afterwards does nothing.
+
+    @Test fun finishThenWhileAFingerHoldsTheKeyThenTheFingerLeaves() {
+        boxDrivesTheKey()
+        show()
+        key.performTouchInput { down(center) }
+        rule.waitForIdle()
+        assertTrue(voice.fingerDown)
+        val seen = mutableListOf<String>()
+        rule.runOnIdle { voice.finishThen { seen += box } }
+        assertFalse(voice.micOpen)
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertEquals(1, hearings.single().wrapUps)
+        // A quick lift that would otherwise have left the microphone open.
+        rule.mainClock.advanceTimeBy(80)
+        key.performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertEquals(1, hearings.size, "no new hearing")
+        assertEquals(1, hearings.single().wrapUps)
+        assertEquals(0, hearings.single().discards)
+        assertTrue(seen.isEmpty())
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("Hello")) }
+        rule.waitForIdle()
+        assertEquals(listOf("Hello"), seen)
+        rule.runOnIdle { delays.advance(TalkLimits.BOX_WAIT_MS * 2) }
+        assertEquals(1, seen.size)
+        assertTrue(sends.isEmpty())
+        assertTrue(keyboardShown, "never touches the keyboard")
+    }
+
+    @Test fun finishThenWhileHeldLongThenLettingGoSendsNothing() {
+        boxDrivesTheKey()
+        show()
+        key.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(500)
+        var calls = 0
+        rule.runOnIdle { voice.finishThen { calls++ } }
+        assertFalse(voice.micOpen)
+        assertEquals(1, hearings.single().wrapUps)
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("Words")) }
+        key.performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(1, calls)
+        assertEquals("Words", box)
+        assertEquals(1, hearings.size)
+        assertTrue(sends.isEmpty())
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+    }
 }

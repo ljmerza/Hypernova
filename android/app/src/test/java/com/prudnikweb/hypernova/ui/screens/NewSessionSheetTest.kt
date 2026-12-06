@@ -25,6 +25,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.data.ClaudeFacts
@@ -328,7 +333,7 @@ class NewSessionSheetTest {
     /**
      * A skill picked, the rest dictated, and Start while the mic still listens (owner, 2026-11-02: "it only
      * picked up the skill"): the box counted alone, so the session started on "/code-review" and the
-     * words went with the closing sheet. An empty box keeps Start off, which is why only a skill shows it.
+     * words went with the closing sheet. (Start is also lit with an empty box while the mic is on: the tests below.)
      */
     @Config(sdk = [35])
     @Test fun startWhileDictatingTakesTheWordsWithTheSkill() {
@@ -352,6 +357,126 @@ class NewSessionSheetTest {
         val call = hub.calls.single()
         assertTrue(call, call.startsWith("start(/home/owner/projects/hypernova, /code-review look at the auth changes and ignore the tests. Also check the migrations., "))
         assertEquals(listOf("new-session"), started)
+    }
+
+    // ─── Start while the microphone is on (owner, 2026-12-06): Start stops it, keeps the words and starts ───
+
+    private fun micKey() = rule.onNode(hasContentDescription(com.prudnikweb.hypernova.ui.voice.TalkWords.SPEAK))
+    private fun startKey() = rule.onNodeWithText(str(R.string.start))
+    private fun latestRecognizer(): ShadowSpeechRecognizer = Shadow.extract(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+
+    /** Hands-free: a tap on the microphone's key leaves it listening with the finger lifted. */
+    private fun handsFree(): ShadowSpeechRecognizer {
+        micKey().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        val rec = latestRecognizer()
+        rec.triggerOnReadyForSpeech(Bundle())
+        rule.waitForIdle()
+        return rec
+    }
+
+    /** Held: a finger stays down on the microphone's key. */
+    private fun held(): ShadowSpeechRecognizer {
+        micKey().performTouchInput { down(center) }
+        rule.waitForIdle()
+        val rec = latestRecognizer()
+        rec.triggerOnReadyForSpeech(Bundle())
+        rule.waitForIdle()
+        return rec
+    }
+
+    @Config(sdk = [35])
+    @Test fun handsFreeWithAnEmptyBoxStartIsOnAndATapStartsWithTheWords() {
+        micHere()
+        val hub = DemoStation()
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        val rec = handsFree()
+        rec.triggerOnPartialResults(said("fix the login page"))
+        rule.waitForIdle()
+        startKey().assertIsEnabled().performClick()
+        rule.waitForIdle()
+        assertTrue("it waits for the last words: ${hub.calls}", hub.calls.isEmpty())
+        rec.triggerOnResults(said("fix the login page and its tests"))
+        rule.waitForIdle()
+        val call = hub.calls.single()
+        assertTrue(call, call.startsWith("start(/home/owner/projects/hypernova, fix the login page and its tests, "))
+        assertEquals(listOf("new-session"), started)
+    }
+
+    @Config(sdk = [35])
+    @Test fun heldWithAnEmptyBoxStartIsOnAndATapEndsTheMicAndStarts() {
+        micHere()
+        val hub = DemoStation()
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        val rec = held()
+        rec.triggerOnPartialResults(said("tidy the imports"))
+        rule.waitForIdle()
+        startKey().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        assertTrue("it waits for the last words: ${hub.calls}", hub.calls.isEmpty())
+        rec.triggerOnResults(said("tidy the imports everywhere"))
+        rule.waitForIdle()
+        val call = hub.calls.single()
+        assertTrue(call, call.startsWith("start(/home/owner/projects/hypernova, tidy the imports everywhere, "))
+        // The finger leaving the key afterwards starts nothing new.
+        micKey().performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(1, hub.calls.size)
+    }
+
+    @Config(sdk = [35])
+    @Test fun nothingHeardStartsNothingAndStartIsNoLongerBusy() {
+        micHere()
+        val hub = DemoStation()
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        val rec = handsFree()
+        startKey().assertIsEnabled().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.starting)).assertExists()
+        rec.triggerOnResults(said(""))
+        rule.waitForIdle()
+        assertTrue(hub.calls.toString(), hub.calls.isEmpty())
+        assertTrue(started.isEmpty())
+        rule.onNodeWithText(str(R.string.starting)).assertDoesNotExist()
+        startKey().assertIsNotEnabled()
+        rule.onNodeWithText(com.prudnikweb.hypernova.ui.voice.TalkWords.HEARD_NOTHING).assertExists()
+    }
+
+    @Config(sdk = [35])
+    @Test fun enterWhileTheMicIsOpenStartsWithTheWords() {
+        micHere()
+        val hub = DemoStation()
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        // The box has the keyboard (it stays open, under the panel, while the mic listens).
+        rule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+        val rec = handsFree()
+        rec.triggerOnPartialResults(said("bump the version"))
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
+        assertTrue("it waits for the last words: ${hub.calls}", hub.calls.isEmpty())
+        rec.triggerOnResults(said("bump the version"))
+        rule.waitForIdle()
+        val call = hub.calls.single()
+        assertTrue(call, call.startsWith("start(/home/owner/projects/hypernova, bump the version, "))
+    }
+
+    @Config(sdk = [35])
+    @Test fun holdingStartWhileTheMicIsOpenOpensStartLaterWithTheWords() {
+        micHere()
+        val hub = DemoStation()
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        val rec = held()
+        rec.triggerOnPartialResults(said("run the nightly checks"))
+        rule.waitForIdle()
+        startKey().assertIsEnabled().performSemanticsAction(SemanticsActions.OnLongClick)
+        rule.waitForIdle()
+        rule.onNodeWithText(com.prudnikweb.hypernova.data.later.LaterWords.startLater()).assertDoesNotExist()
+        rec.triggerOnResults(said("run the nightly checks"))
+        rule.waitForIdle()
+        rule.onNodeWithText(com.prudnikweb.hypernova.data.later.LaterWords.startLater()).assertExists()
+        assertTrue(hub.calls.toString(), hub.calls.isEmpty())
+        rule.onNode(hasSetTextAction()).assertTextEquals("run the nightly checks")
     }
 
     /** Typed words go as they are, every line, with Start as ever. */

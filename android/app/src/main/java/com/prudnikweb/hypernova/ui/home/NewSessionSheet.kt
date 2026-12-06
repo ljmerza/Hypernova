@@ -329,8 +329,9 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
     var boxFocused by boxFocusedNow
 
     val nameValid = WorkspacePick.nameAllowed(newName)
+    // An open microphone counts as words: what it hears reaches the box only when it stops.
     fun canStartNow(): Boolean =
-        !busy && ready.any && (words.isNotBlank() || attach.documents.isNotEmpty()) && attach.allSet &&
+        !busy && ready.any && (words.isNotBlank() || attach.documents.isNotEmpty() || voice.micOpen) && attach.allSet &&
             (if (project == NEW_WORKSPACE) WorkspacePick.nameAllowed(newName) else true)
     val canStart = canStartNow()
     val readyNow by rememberUpdatedState(ready)
@@ -339,9 +340,10 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
     )
 
     val start: () -> Unit = start@{
-        if (!canStartNow() || busy || voice.fingerDown || !readyNow.any) return@start
+        if (!canStartNow() || busy || !readyNow.any) return@start
         busy = true
         error = null
+        // The microphone stops (held or hands-free) and what it heard lands in the box first.
         voice.finishThen {
             val text = words
             if (text.isBlank() && attach.documents.isEmpty()) {
@@ -424,8 +426,10 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
     }
     val closePicker = { picker = PICK_NONE }
 
-    val canLater = canStart && !away && !busy && !voice.fingerDown
-    val later: () -> Unit = { voice.finishThen { picker = PICK_LATER } }
+    val canLater = canStart && !away && !busy
+    val later: () -> Unit = {
+        voice.finishThen { if (words.isNotBlank() || attach.documents.isNotEmpty()) picker = PICK_LATER }
+    }
 
     val why = remember(account) { nsxWhy(context, account, hub.computer.name, opened) }
     val look = popupConsoleLook()
@@ -488,7 +492,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                         focus = focus,
                         onCodex = onCodex,
                         onFocus = { boxFocused = it },
-                        canStart = { canStartNow() && !voice.fingerDown },
+                        canStart = { canStartNow() },
                         start = start,
                     )
                     if (commandWords != null) {
@@ -569,7 +573,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                         onClick = start,
                         modifier = if (canLater) Modifier.semantics { onLongClick(laterLabel) { later(); true } } else Modifier,
                         kind = ButtonKind.Main,
-                        enabled = (canStart && !away && !voice.fingerDown) || busy,
+                        enabled = (canStart && !away) || busy,
                         glyph = Mark.Deliver,
                         onLongClick = if (canLater) later else null,
                         longClickLabel = laterLabel,

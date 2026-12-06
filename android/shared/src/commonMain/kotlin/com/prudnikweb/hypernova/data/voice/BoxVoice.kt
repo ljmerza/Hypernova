@@ -224,8 +224,13 @@ class BoxVoice(
         }
     }
 
+    /**
+     * Stop listening and keep the words, whichever way the microphone is open (Change 8), then
+     * call [then] once: at once if no hearing is followed, otherwise when it ends or after
+     * [TalkLimits.BOX_WAIT_MS]. Never sends, never touches the keyboard.
+     */
     fun finishThen(then: () -> Unit) {
-        if (openMic) input(KeyInput.End)
+        if (openMic) input(KeyInput.End) else if (fingerDown) appLeft()
         if (hearing == null) then() else whenHeard(then)
     }
 
