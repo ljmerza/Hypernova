@@ -29,7 +29,7 @@ export const W = {
   notOpen: 'Only an open session can be renamed.',
   atWork: 'It’s still at work. Remove it once it has finished.',
   terminalOpen: 'Its terminal didn’t close. Try again, or close it on the server.',
-  notAgents: 'Only a session in claude agents can be stopped or restarted here.',
+  notAgents: 'Only a session in claude agents can be ended or restarted here.',
   agentsRefused: 'claude agents didn’t do it.',
   noAgentsHere: 'Sessions don’t run in claude agents on this computer.',
   badSwitchAgent: 'Switch to claude or codex.',

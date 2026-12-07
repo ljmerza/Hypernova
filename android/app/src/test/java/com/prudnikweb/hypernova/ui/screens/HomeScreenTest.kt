@@ -512,6 +512,14 @@ class HomeScreenTest {
         assertTrue(rule.onNode(hasText("Mid sprint notes")).customActions().isEmpty())
     }
 
+    @Test fun aCodexCardAtWorkHasNoEndSessionSwipe() {
+        // End session fits only a claude agents job: a Codex card picked for it doesn't swipe that way (owner, 2026-12-07).
+        CardSwipePref.set(context, CardSwipes(left = SwipeChoice.Stop, right = SwipeChoice.Nothing))
+        val codex = only(Samples.PARSER).single().copy(engine = com.prudnikweb.hypernova.data.EngineKind.CODEX)
+        home(DemoStation(sessions = listOf(codex)))
+        assertTrue(rule.onNode(hasText("Refactor parser")).customActions().isEmpty())
+    }
+
     // ─── All servers ───
 
     private fun everywhere(): Pair<DemoStation, Everywhere> {

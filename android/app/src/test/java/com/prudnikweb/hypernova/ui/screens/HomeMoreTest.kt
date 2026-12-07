@@ -189,6 +189,15 @@ class HomeMoreTest {
         assertEquals(listOf("stopSession(${Samples.ZETA})"), hub.calls)
     }
 
+    /** A Codex session at work has no End session: it would only stop the turn, as the panel's Stop does (owner, 2026-12-07). */
+    @Test fun aCodexSessionsMenuHasNoEndSession() {
+        val codex = only(Samples.PARSER).single().copy(engine = com.prudnikweb.hypernova.data.EngineKind.CODEX)
+        home(DemoStation(sessions = listOf(codex)))
+        longPress("Refactor parser")
+        rule.onNodeWithText(str(R.string.session_rename)).assertExists()
+        rule.onNodeWithText(str(R.string.session_stop)).assertDoesNotExist()
+    }
+
     @Config(qualifiers = "+h1600dp")
     @Test fun theMenusDeleteAsksFirst() {
         val hub = DemoStation(sessions = only(Samples.ALPHA))

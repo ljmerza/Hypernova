@@ -121,6 +121,22 @@ class SessionActionsTest {
         inActions(Ui.session_stop.text()).assertDoesNotExist()
     }
 
+    /** A Codex session at work: no End session, which would only stop its turn as the status bar's Stop does (owner, 2026-12-07). */
+    @Test fun atWorkCodexHasNoEndSession() = runDesktopComposeUiTest(1200, 900) {
+        val codex = "A Codex session"
+        d.snapshot = snapshot("z2", sessions = sessions() + session("s7", state = "busy", title = codex) { put("engine", "codex") })
+        up()
+        choose(codex)
+        inPane(Ui.session_rename.text()).assertIsDisplayed()
+        inActions(Ui.session_stop.text()).assertDoesNotExist()
+    }
+
+    @Test fun atWorkAJobHasEndSession() = runDesktopComposeUiTest(1200, 900) {
+        up()
+        choose(job)
+        inActions(Ui.session_stop.text()).assertIsDisplayed()
+    }
+
     /** Rename types /rename into the session (daemon/src/http.ts), which would resume it: History's pane starts nothing. */
     @Test fun inHistoryItHasNoneOfThem() = runDesktopComposeUiTest(1200, 900) {
         up()

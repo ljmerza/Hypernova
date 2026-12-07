@@ -13,7 +13,7 @@
     <string name="st_swipe_open">Open</string>
     <string name="st_swipe_open_desc">Opens the session.</string>
     <string name="st_swipe_stop">End session</string>
-    <string name="st_swipe_stop_desc">Ends a job or a Codex session while it works or waits, as the menu\'s End session.</string>
+    <string name="st_swipe_stop_desc">Ends a job while it works or waits, as the menu\'s End session.</string>
     <string name="st_swipe_delete">Remove from list</string>
     <string name="st_swipe_delete_desc">Takes a job or a Codex session off the list, always asking first. It stays in History.</string>
     <string name="st_swipe_rename">Rename</string>

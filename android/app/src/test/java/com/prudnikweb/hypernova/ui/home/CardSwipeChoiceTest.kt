@@ -64,8 +64,8 @@ class CardSwipeChoiceTest {
         assertEquals(CardSwipe.Stop, of(SwipeChoice.Stop, HomeGroup.Working, working))
         assertEquals(CardSwipe.Stop, of(SwipeChoice.Stop, HomeGroup.NeedsInput, needs))
         assertEquals(CardSwipe.Stop, of(SwipeChoice.Stop, HomeGroup.Completed, idleJob))
-        assertEquals(CardSwipe.Stop, of(SwipeChoice.Stop, HomeGroup.Working, codexWorking))
-        // A done job, an idle Codex session, a session that isn't a job: nothing to stop, no swipe.
+        // A done job, a Codex session at work or idle, a session that isn't a job: nothing to end, no swipe.
+        assertNull(of(SwipeChoice.Stop, HomeGroup.Working, codexWorking))
         assertNull(of(SwipeChoice.Stop, HomeGroup.Completed, doneJob))
         assertNull(of(SwipeChoice.Stop, HomeGroup.Completed, codexIdle))
         assertNull(of(SwipeChoice.Stop, HomeGroup.Working, session(ChatState.Busy, ChatStage.Busy)))
