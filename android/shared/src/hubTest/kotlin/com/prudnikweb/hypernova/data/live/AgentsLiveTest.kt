@@ -28,9 +28,9 @@ class AgentsLiveTest {
 
     private companion object {
         const val MAIN = "c0ffee00-0000-4000-8000-00000000c0de"
-        const val PLAIN = "a0123456789abcdef"
-        const val SURVEYOR = "a2222222222222222"
-        const val RUN = "wf_0a1b2c3d-4e5"
+        const val PLAIN = "a5e1c7d3b9f208641"
+        const val SURVEYOR = "a3c8b1e6f9d04a72e"
+        const val RUN = "wf_8e2d4c6a-1b9"
         const val EVENTS = "/api/chats/$MAIN/workers/$PLAIN/posts"
     }
 

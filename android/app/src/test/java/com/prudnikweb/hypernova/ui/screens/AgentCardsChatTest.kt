@@ -40,7 +40,7 @@ class AgentCardsChatTest {
 
     private companion object {
         const val MAIN = "c0ffee00-0000-4000-8000-00000000c0de"
-        const val PLAIN = "a0123456789abcdef"
+        const val PLAIN = "a5e1c7d3b9f208641"
     }
 
     @Before fun setUp() = resetPrefs()
@@ -51,7 +51,7 @@ class AgentCardsChatTest {
         val end = Samples.NOW - 60_000L
         val agents = o.getJSONArray("workers")
         for (i in 0 until agents.length()) agents.getJSONObject(i).put("progress", "finished").put("launchTime", start).put("closeTime", end).put("recentTime", end)
-        agents.getJSONObject(1).put("finalWords", "The parser never trims its input.")
+        agents.getJSONObject(1).put("finalWords", "Two messages name the wrong line.")
         val wfs = o.getJSONArray("pipelines")
         wfs.getJSONObject(0).put("progress", "finished").put("launchTime", start).put("closeTime", end)
         return WorkerBoard(o.optJSONArray("workers").eachChild(Decode::worker).associateBy { it.ref }, o.optJSONArray("pipelines").eachChild(Decode::pipeline).associateBy { it.ref })
@@ -75,11 +75,11 @@ class AgentCardsChatTest {
             }
         }
         rule.waitForIdle()
-        rule.onNodeWithText("Review the parser", substring = true, useUnmergedTree = true).assertExists()
-        rule.onAllNodesWithText("parser-survey", substring = true, useUnmergedTree = true).onFirst().assertExists()
-        rule.onAllNodesWithText("Survey", substring = true, useUnmergedTree = true).onFirst().assertExists()
+        rule.onNodeWithText("Check the error messages", substring = true, useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithText("docs-sweep", substring = true, useUnmergedTree = true).onFirst().assertExists()
+        rule.onAllNodesWithText("Find", substring = true, useUnmergedTree = true).onFirst().assertExists()
         rule.snap("chat_agent_and_workflow_cards")
-        rule.onNodeWithText("Review the parser", substring = true, useUnmergedTree = true).performClick()
+        rule.onNodeWithText("Check the error messages", substring = true, useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertTrue(spy.opened.toString(), "agent:$MAIN/$PLAIN" in spy.opened)
     }
