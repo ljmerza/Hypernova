@@ -60,43 +60,43 @@ object Posts {
     private fun verb(name: String): String = name.substringAfterLast("__")
 
     fun editLines(tool: String, input: Map<String, String>, edits: List<Pair<String, String>>): List<PatchLine>? {
-        val lines: List<PatchLine> = when (tool) {
-            "Edit" -> {
-                val new = input["new_string"] ?: return null
-                swapLines(input["old_string"] ?: "", new)
-            }
-            "MultiEdit" -> {
-                if (edits.isEmpty()) return null
-                val out = ArrayList<PatchLine>()
-                edits.forEachIndexed { index, (old, new) ->
-                    if (index > 0) out.add(PatchLine('~', ""))
-                    out.addAll(swapLines(old, new))
+        val lines: List<PatchLine>? = when (tool) {
+            "Edit" -> input["new_string"]?.let { swapLines(input["old_string"].orEmpty(), it) }
+            "MultiEdit" -> buildList {
+                for ((at, pair) in edits.withIndex()) {
+                    if (at != 0) add(PatchLine('~', ""))
+                    addAll(swapLines(pair.first, pair.second))
                 }
-                out
             }
-            "Write" -> added(input["content"] ?: return null)
-            "NotebookEdit" -> added(input["new_source"] ?: return null)
-            else -> return null
+            "Write" -> input["content"]?.let(::wholeFile)
+            "NotebookEdit" -> input["new_source"]?.let(::wholeFile)
+            else -> null
         }
-        return lines.ifEmpty { null }
+        return lines?.takeIf { it.isNotEmpty() }
     }
 
-    private fun added(text: String): List<PatchLine> = text.trimEnd('\n').lines().map { PatchLine('+', it) }
+    // A whole new file: every line comes in; line feeds at the very end don't make empty lines.
+    private fun wholeFile(text: String): List<PatchLine> =
+        text.dropLastWhile { it == '\n' }.lines().map { PatchLine('+', it) }
 
     fun swapLines(old: String, new: String): List<PatchLine> {
-        val a = if (old.isEmpty()) emptyList() else old.lines()
-        val b = if (new.isEmpty()) emptyList() else new.lines()
-        val shorter = minOf(a.size, b.size)
-        var start = 0
-        while (start < shorter && a[start] == b[start]) start++
-        var end = 0
-        while (end < shorter - start && a[a.size - 1 - end] == b[b.size - 1 - end]) end++
-        val out = ArrayList<PatchLine>()
-        for (k in maxOf(0, start - 2) until start) out.add(PatchLine(' ', a[k]))
-        for (k in start until a.size - end) out.add(PatchLine('-', a[k]))
-        for (k in start until b.size - end) out.add(PatchLine('+', b[k]))
-        for (k in a.size - end until minOf(a.size, a.size - end + 2)) out.add(PatchLine(' ', a[k]))
-        return out
+        fun linesOf(text: String) = if (text.isEmpty()) emptyList() else text.lines()
+        val was = linesOf(old)
+        val now = linesOf(new)
+        val limit = minOf(was.size, now.size)
+        var head = 0
+        while (head < limit && was[head] == now[head]) head++
+        // The shared tail may only use lines the shared head left over on both sides.
+        var tail = 0
+        while (head + tail < limit && was[was.lastIndex - tail] == now[now.lastIndex - tail]) tail++
+        val wasCut = was.size - tail
+        val nowCut = now.size - tail
+        return buildList {
+            was.subList((head - 2).coerceAtLeast(0), head).forEach { add(PatchLine(' ', it)) }
+            was.subList(head, wasCut).forEach { add(PatchLine('-', it)) }
+            now.subList(head, nowCut).forEach { add(PatchLine('+', it)) }
+            was.subList(wasCut, minOf(was.size, wasCut + 2)).forEach { add(PatchLine(' ', it)) }
+        }
     }
 
     // ---------------------------------------------------------------- cache
@@ -253,29 +253,41 @@ object Posts {
         else -> PermitKind.Call
     }
 
+    // Words that mean "answered on the computer", by where the decision came from (Changes 4 to 6).
+    private val settledOnComputer = setOf("terminal", "unclear")
+    private val eventOnComputer = setOf("tty", "unknown")
+
     private fun resolution(
         kind: PermitKind,
         word: Decided?,
         answer: Settlement?,
         eventDecision: String?,
     ): Settlement? {
+        // What this device answered itself beats anything heard since.
         if (answer != null) return answer
-        val decision = word?.verdict ?: eventDecision ?: return null
+        val decision: String
+        val onComputerWords: Set<String>
+        if (word != null) {
+            decision = word.verdict
+            onComputerWords = settledOnComputer
+        } else {
+            decision = eventDecision ?: return null
+            onComputerWords = eventOnComputer
+        }
         val by = word?.actor
-        // Answered on the computer: the settled permit says `terminal` or `unclear` (Change 5); the event's own
-        // resolution says `tty` (Change 6) or `unknown`.
-        val onComputer = if (word != null) decision == "terminal" || decision == "unclear" else decision == "tty" || decision == "unknown"
-        return when {
-            decision == "closed" -> Settlement.Shut
-            decision == "elsewhere" -> Settlement.RepliedElsewhere
-            onComputer || by == "tty" -> Settlement.RepliedOnComputer
-            decision == "timed_out" || by == "timed_out" -> Settlement.Lapsed
-            decision == "grant" || decision == "remember" -> when (kind) {
-                PermitKind.Inquiry -> Settlement.Replied
-                PermitKind.Proposal -> Settlement.WentAhead
-                PermitKind.Call -> if (decision == "remember") Settlement.Remembered else Settlement.Granted
+        if (decision == "closed") return Settlement.Shut
+        if (decision == "elsewhere") return Settlement.RepliedElsewhere
+        if (decision in onComputerWords || by == "tty") return Settlement.RepliedOnComputer
+        if (decision == "timed_out" || by == "timed_out") return Settlement.Lapsed
+        val yes = decision == "grant" || decision == "remember"
+        return when (kind) {
+            PermitKind.Inquiry -> if (yes) Settlement.Replied else Settlement.Refused
+            PermitKind.Proposal -> if (yes) Settlement.WentAhead else Settlement.KeptDrafting
+            PermitKind.Call -> when (decision) {
+                "remember" -> Settlement.Remembered
+                "grant" -> Settlement.Granted
+                else -> Settlement.Refused
             }
-            else -> if (kind == PermitKind.Proposal) Settlement.KeptDrafting else Settlement.Refused
         }
     }
 
