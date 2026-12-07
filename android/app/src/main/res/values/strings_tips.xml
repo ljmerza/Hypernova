@@ -15,8 +15,8 @@
     <string name="tips_group_anywhere">Anywhere</string>
     <string name="tips_group_settings">Settings</string>
 
-    <string name="tip_home_menu">Hold a session\'s card for its menu: rename, stop, remove or restart it, or change its mode, model and effort.</string>
-    <string name="tip_home_swipe">Swipe a card to the left: it opens one that needs you, stops a finished job that\'s still running, or removes one at rest after asking. Settings › Card swipes picks what each way does.</string>
+    <string name="tip_home_menu">Hold a session\'s card for its menu: rename, end, remove or restart it, or change its mode, model and effort.</string>
+    <string name="tip_home_swipe">Swipe a card to the left: it opens one that needs you, ends a finished job that\'s still running, or removes one at rest after asking. Settings › Card swipes picks what each way does.</string>
     <string name="tip_home_fold">Tap a group\'s name to fold its cards away, and tap it again to bring them back.</string>
     <string name="tip_home_server">With more than one server, hold the server key to step to the next one. A tap still opens the list.</string>
     <string name="tip_home_logo">Tap the mark at the top left to go back to the top of Sessions, from any tab.</string>

@@ -59,7 +59,7 @@
     <string name="pending_computer_detail">Connecting to the server…</string>
     <string name="pending_computer_redo">Retry now</string>
 
-    <string name="progress_halting">Halting…</string>
+    <string name="progress_halting">Stopping…</string>
 
     <string name="older_display">Earlier messages</string>
     <string name="older_pulling">Getting earlier messages…</string>
