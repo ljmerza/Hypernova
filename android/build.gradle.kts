@@ -5,6 +5,6 @@ plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.compose.multiplatform) apply false
     alias(libs.plugins.kotlin.compose) apply false
-    // Haze 2 and Compose 1.12 are built with Kotlin 2.4; AGP 9's built-in Kotlin uses the KGP found here.
+    // AGP 9 compiles Kotlin with whichever KGP this file puts on the classpath, and Haze 2 and Compose 1.12 need 2.4.
     alias(libs.plugins.kotlin.android) apply false
 }

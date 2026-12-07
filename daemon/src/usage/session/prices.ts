@@ -69,7 +69,7 @@ const BIG_WINDOW = 1_000_000
 
 export function contextSize(model: string | null, used: number, asked: string | null): number {
   const usual = llmInfo(model)?.window ?? DEFAULT_WINDOW
-  const big = /\[1m\]/i.test(asked ?? '') || /\[1m\]/i.test(model ?? '')
+  const big = [asked, model].some(name => /\[1m\]/i.test(name ?? ''))
   if (big || used > usual) return Math.max(BIG_WINDOW, usual)
   return usual
 }
@@ -93,11 +93,10 @@ export function turnCost(model: string | null, usage: Record<string, any>): numb
   const write = count(u.cache_creation_input_tokens)
   let write1h = 0
   if (isObject(u.cache_creation)) write1h = Math.min(count(u.cache_creation.ephemeral_1h_input_tokens), write)
-  const write5m = write - write1h
   const searches = isObject(u.server_tool_use) ? count(u.server_tool_use.web_search_requests) : 0
 
   const rates = p.long && input + read + write > p.long.above ? p.long : p
-  const tokensCost = input * rates.input + output * rates.output + write5m * rates.write5m +
+  const tokensCost = input * rates.input + output * rates.output + (write - write1h) * rates.write5m +
     write1h * rates.write1h + read * rates.read
   return tokensCost / 1_000_000 + searches * p.search
 }

@@ -10,7 +10,7 @@
 #   - setup won't go back from a server that's newer than the package, unless --force;
 #   - removing and purging take the system's files and leave the running server, its state and its
 #     session alone; `hypernova uninstall` still works afterwards.
-# Claude Code is a stand-in that prints its arguments and waits: nothing signs in. The container is
+# The claude on PATH is a fake that echoes what it was given and sleeps, so no account is used. The container is
 # privileged, because systemd manages its own cgroups (in a cgroup namespace of its own, so it never
 # sees this machine's), and publishes nothing to the network.
 #

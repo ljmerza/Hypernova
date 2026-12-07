@@ -1168,7 +1168,7 @@ test('the status line’s effort is the session’s, unless the phone set one af
 // ── Model (docs/PROTOCOL.md, "A session's model") ────────────────────────
 
 const { swapClaudeProbe: useClaudeProbe, noteClaudeLlms: noteClaudeModels } = await import('../src/models.ts')
-// Claude Code's own list, as its initialize answer gives it (no Claude Code is started).
+// A stand-in for the model list Claude Code reports when it starts up; nothing real is launched.
 useClaudeProbe(async () =>
   noteClaudeModels([
     { value: 'default', displayName: 'Default (recommended)', description: 'Opus 5.5', resolvedModel: 'claude-opus-5-5' },

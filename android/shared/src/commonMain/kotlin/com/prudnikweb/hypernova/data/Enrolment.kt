@@ -1,5 +1,5 @@
-// Pairing: a pairing and a pairing link, reading links, keeping the pairing on the device, and pairing itself
-// (`POST /api/link-phone`, SPEC.md's `POST /v1/pair`). SPEC.md, "Pairing.kt"; the security rules referred to below are SPEC.md's SECURITY section.
+// A device's pairing with a server: the pairing and its link, parsing links, saving the pairing on the device, and the
+// pairing request (`POST /api/link-phone`, called `POST /v1/pair` in SPEC.md). Follows SPEC.md's part on pairing and pairing links; rules cited below are from its SECURITY section.
 package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable

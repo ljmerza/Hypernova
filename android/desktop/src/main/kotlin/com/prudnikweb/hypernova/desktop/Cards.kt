@@ -42,7 +42,7 @@ fun groupOf(s: Chat): Group = when {
     s.condition == ChatState.YourTurn -> Group.NeedsInput
     // A `claude agents` job whose pull requests wait for the owner, while its own agent rests and it hasn't ended.
     s.reviewPrs > 0 && s.condition != ChatState.Busy && s.stage != ChatStage.Over && s.stage != ChatStage.Broke -> Group.ReadyForReview
-    // Working by the one rule: its agents count, though its main agent is idle.
+    // Still busy when only its subagents run: the same test every list uses.
     s.occupied -> Group.Working
     // Idle or done, and what a restart of the server cut short.
     else -> Group.Completed
@@ -145,7 +145,7 @@ class HistoryModel(val endedCount: Int, val projects: List<String>, val narrowed
 fun historyModel(sessions: List<Chat>, query: String, project: String?, hits: TextHits?, now: Long, zone: ZoneId = ZoneId.systemDefault()): HistoryModel {
     val ended = sessions.filter { it.inHistory }
     val projects = PastSearch.workspaces(ended)
-    // A project chip that has gone (its sessions aged out) no longer narrows anything.
+    // A chosen project whose sessions have all aged out is ignored, so the list isn't left empty.
     val narrowed = project?.takeIf { it in projects }
     val today = PastSearch.dateOf(now, zone)
     var lastDay: java.time.LocalDate? = null

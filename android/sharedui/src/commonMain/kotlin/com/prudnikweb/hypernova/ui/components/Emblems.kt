@@ -126,7 +126,7 @@ enum class Mark {
     /** Finding in a list: a lens on a handle. */
     Magnifier,
 
-    /** A key (a provider's key was refused). */
+    /** An AI provider turned down the credential it was handed: a key. */
     Secret,
 
     /** The computer can't be reached: a chain's two links, apart. */
