@@ -8,9 +8,12 @@ import android.content.pm.ServiceInfo
 import android.os.Bundle
 import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -40,6 +43,7 @@ import com.prudnikweb.hypernova.data.ChatOrder
 import com.prudnikweb.hypernova.ui.home.NewChatSheet
 import com.prudnikweb.hypernova.data.storage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -127,6 +131,52 @@ class NewSessionSheetTest {
         assertTrue(call, call.contains("sonnet", ignoreCase = true))
         assertTrue(call, call.endsWith(", plan, high)"))
         assertEquals(listOf("new-session"), started)
+    }
+
+    // ─── The box waits for a tap (owner, 2026-12-07: "don't automatically open the keyboard and don't auto focus the input") ───
+
+    private fun box() = rule.onNode(hasSetTextAction())
+
+    private fun keyboardUp(): Boolean = shadowOf(context.getSystemService(InputMethodManager::class.java)).isSoftInputVisible
+
+    @Test fun theBoxTakesNoFocusAndNoKeyboardAsTheSheetOpensAndATapGivesItBoth() {
+        sheet(DemoStation(), project = "/home/owner/projects/hypernova")
+        // Well past the sheet's arrival.
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        box().assertIsNotFocused()
+        assertFalse("the keyboard stays down", keyboardUp())
+        box().performClick()
+        rule.waitForIdle()
+        box().assertIsFocused()
+        assertTrue("a tap opens the keyboard", keyboardUp())
+    }
+
+    @Test fun afterAPickerTheBoxGetsTheFocusAndKeyboardBackOnlyIfItHadThem() {
+        sheet(DemoStation(), project = "/home/owner/projects/hypernova")
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        // Not focused as the picker opened: still not after it closes.
+        modeChip(R.string.level_caption_standard).performClick()
+        rule.waitForIdle()
+        rule.onNode(saidStartsWith(str(R.string.level_heading_plan) + ".")).performClick()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        box().assertIsNotFocused()
+        assertFalse("the keyboard stays down", keyboardUp())
+        // Focused as the picker opened: both come back after it closes.
+        box().performClick()
+        rule.waitForIdle()
+        box().assertIsFocused()
+        modeChip(R.string.level_caption_plan).performClick()
+        rule.waitForIdle()
+        rule.onNode(saidStartsWith(str(R.string.level_heading_standard) + ".")).performClick()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        box().assertIsFocused()
+        assertTrue("the keyboard is back", keyboardUp())
     }
 
     // ─── Default names the default the owner set (owner-approved 2026-11-09) ───
