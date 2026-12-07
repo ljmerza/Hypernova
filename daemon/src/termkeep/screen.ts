@@ -228,6 +228,27 @@ function readSteps(line: string): Steps | null {
   return { labels, answered }
 }
 
+// Claude Code 2.1.339's form: a tab row `Ask  Q1 ✔   Q2   Submit`, or for one question `Ask · Q1`.
+const ASK_TABS = /^\s*Ask {2,}(\S.*?)\s*$/
+const ASK_ONE = /^\s*Ask · \S/
+
+function readAskSteps(line: string): Steps | null {
+  const m = ASK_TABS.exec(line)
+  if (!m) return null
+  const tabs = m[1].split(/\s{2,}/)
+  if (tabs.length < 2 || tabs[tabs.length - 1] !== 'Submit') return null
+  const labels: string[] = []
+  const answered: boolean[] = []
+  for (const tab of tabs.slice(0, -1)) {
+    const done = / ✔$/.test(tab)
+    const label = done ? tab.slice(0, -2).trim() : tab.trim()
+    if (label === '' || label.includes('✔')) return null
+    labels.push(label)
+    answered.push(done)
+  }
+  return { labels, answered }
+}
+
 function commandBlock(region: string[], width: number): { text: string; first: number; last: number } | null {
   const dashed: number[] = []
   region.forEach((l, k) => { if (DASHED.test(l)) dashed.push(k) })
@@ -364,18 +385,37 @@ export function readMenu(lines: string[], explain?: (paragraphs: string[]) => un
   while (top >= 0 && a - top <= 30 && !isRule(L[top]) && !isHeavyRule(L[top])) top--
   const region = L.slice(top + 1, a)
   let steps: Steps | null = null
+  let askRow = -1
   for (let k = 0; k < region.length; k++) {
     const s = readSteps(region[k])
     if (s) { steps = s; region[k] = ''; break }
+    const ask = readAskSteps(region[k])
+    if (ask) { steps = ask; askRow = k; region[k] = ''; break }
+    if (ASK_ONE.test(region[k])) { region[k] = ''; break }
   }
-  const titleRow = region.findIndex(l => !isBlank(l))
-  if (titleRow >= 0) region[titleRow] = region[titleRow].replace(TITLE_COUNT, '$1')
 
-  let paragraphs = paragraphsOf(region, width)
+  // 2.1.339's review: under its tab row only `<header>:  <answer>` lines, and no title.
+  let review: string[] | null = null
+  if (askRow >= 0 && steps) {
+    const words = region.slice(askRow + 1).filter(l => !isBlank(l))
+    const labels = steps.labels
+    if (words.length > 0 && words.every(l => labels.some(h => l.trim().startsWith(h + ':')))) {
+      review = words.map(l => l.trim().replace(/\s{2,}/g, ' '))
+    }
+  }
+
+  let paragraphs: string[]
   let title: string | null = null
-  if (paragraphs.length > 0 && paragraphs[0].length <= 80) {
-    title = paragraphs[0]
-    paragraphs = paragraphs.slice(1)
+  if (review) {
+    paragraphs = review
+  } else {
+    const titleRow = region.findIndex(l => !isBlank(l))
+    if (titleRow >= 0) region[titleRow] = region[titleRow].replace(TITLE_COUNT, '$1')
+    paragraphs = paragraphsOf(region, width)
+    if (paragraphs.length > 0 && paragraphs[0].length <= 80) {
+      title = paragraphs[0]
+      paragraphs = paragraphs.slice(1)
+    }
   }
 
   // Options as data.

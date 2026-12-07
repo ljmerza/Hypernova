@@ -130,7 +130,9 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   plan.set('yes in the terminal', bash('curl -s -m 1 http://127.0.0.1:9/ ; touch yes-marker'))
   const yes = await job('yes in the terminal')
   await until('the approval', () => waitingIn(yes).length === 1)
-  assert.equal(stateOf(yes), 'your_turn')
+  // Claude Code 2.1.339 starts fast enough that the approval can come while the job still reads `launching`, for
+  // a moment (under 250 ms, measured): it needs you once that's read.
+  await until('the session to need you', () => stateOf(yes) === 'your_turn', 5000)
   assert.equal(waitingIn(yes)[0]!.because?.category, 'ask_rule')
   await answerInTerminal(await jobTerm(yes), YES)
   await until('the command run', () => existsSync(join(proj, 'yes-marker')))
