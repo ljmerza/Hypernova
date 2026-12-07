@@ -271,7 +271,7 @@
     <string name="condition_concluded">Closed</string>
     <string name="proceed_chat">Carry on</string>
     <string name="suspended_heading">Paused until you return</string>
-    <string name="suspended_detail">%1$s halted: 10 minutes went by with no answer, so the waiting call was denied. Continue lets it know you’re here.</string>
+    <string name="suspended_detail">%1$s stopped: 10 minutes went by with no answer, so the waiting call was denied. Continue lets it know you’re here.</string>
     <string name="upcoming">%1$d waiting</string>
     <string name="documents">Project files</string>
     <string name="view_peek">Show preview</string>
@@ -467,7 +467,7 @@
     <string name="upcoming_cue_respond">Codex reads this when its current reply ends</string>
     <string name="upcoming_returned">The terminal’s input box now holds your queued message, and your prompt box keeps a copy.</string>
     <string name="upcoming_lost">A queued message wasn’t sent. Your prompt box has it again.</string>
-    <string name="action_halted">halted</string>
+    <string name="action_halted">stopped</string>
     <!-- A stopped turn's one line in the chat, by who stopped it (Claude Code 2.1.335's Interrupt hook); plain when an older Claude Code doesn't say. -->
     <string name="turn_stopped">Stopped.</string>
     <string name="turn_stopped_by_you">Stopped by you.</string>
@@ -546,7 +546,7 @@
     <string name="worker_halted">Stopped before it was done.</string>
     <string name="worker_condition_complete">Completed</string>
     <string name="worker_condition_broke">Didn’t finish</string>
-    <string name="worker_condition_halted">Halted</string>
+    <string name="worker_condition_halted">Stopped</string>
     <string name="worker_task">Task</string>
     <string name="worker_byline_spoken">%1$s, part of session %2$s.</string>
     <string name="worker_blank">Nothing yet</string>
@@ -682,7 +682,7 @@
     <string name="alert_no_plan">Claude’s sessions can’t reply, perhaps because the plan is over.</string>
     <string name="alert_on_freeze">Your account was put on hold by Anthropic.</string>
     <string name="alert_no_funds">Your usage credits are gone, and subscription sessions can’t reply.</string>
-    <string name="alert_computer_power">Server battery low (%1$d%%). Plug it in before its sessions halt.</string>
+    <string name="alert_computer_power">Server battery low (%1$d%%). Plug it in before its sessions stop.</string>
     <string name="banner_cap">%1$s, resets %2$s</string>
     <string name="banner_logged_out">%1$s needs a sign-in</string>
     <string name="banner_no_plan">Claude plan needed</string>

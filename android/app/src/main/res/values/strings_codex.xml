@@ -51,7 +51,7 @@
     <string name="engine_bulk">%1$s of %2$s</string>
     <string name="engine_too_lengthy">The text is over %1$s. Cut it down, or pick Recent.</string>
     <string name="engine_starts_with">%1$s will run with</string>
-    <string name="engine_halt_first">%1$s hasn’t finished. Switching will halt it before moving on.</string>
+    <string name="engine_halt_first">%1$s hasn’t finished. Switching will stop it before moving on.</string>
     <string name="engine_halt_expiry">%1$s kept running, so nothing switched. Try again shortly.</string>
     <string name="engine_move">Change agent</string>
     <string name="engine_halt_and_move">Stop it, then switch</string>
