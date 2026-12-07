@@ -3,9 +3,11 @@
 // them but then it gets stuck in the terminal with Submit answers". A question answered on the phone's card
 // while the hook waits reaches Claude through the hook's answers; one handed back to the terminal (nobody
 // answered in time) is answered on the phone's terminal card, question by question, and then Claude Code shows
-// its review ("Review your answers", "1. Submit answers", "2. Cancel"). A named session draws its name in a
-// rule under that review, and the review must still read as the session's menu, or the card goes and the
-// terminal waits on Submit answers. Skipped where Claude Code isn't installed (CI).
+// its review ("1. Submit answers", "2. Cancel", under "Review your answers" up to 2.1.337 and under no heading
+// from 2.1.339). A named session draws its name in a rule under that review, and the review must still read as
+// the session's menu, or the card goes and the terminal waits on Submit answers. Each question's card is titled
+// with the question's own words and has the form's pages, whichever way Claude Code draws its tabs (2.1.339:
+// "Ask  Q1 ✔   Q2   Q3   Submit"). Skipped where Claude Code isn't installed (CI).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -110,7 +112,7 @@ test('answered on the phone’s card while the hook waits: the answers reach Cla
     await until('the answers to reach the model', () => answered.has(label))
     for (let k = 1; k <= n; k++) assert.match(answered.get(label)!, new RegExp(`"Question number ${k}: which one\\?"="Bravo ${k}"`))
     // The form's tab row goes; what stays is Claude Code's line of what was answered.
-    await until('the form gone from the terminal', async () => !(await screen()).includes('✔ Submit'))
+    await until('the form gone from the terminal', async () => !/✔ Submit|^\s*Ask {2,}Q1/m.test(await screen()))
     assert.match(await screen(), /Answered Claude's questions/)
     assert.doesNotMatch(await screen(), /Review your answers|Submit answers/)
   }
@@ -122,22 +124,35 @@ test('handed back to the terminal: the phone’s terminal card answers each ques
   // The hook answers nothing, as at the end of its 10 minutes: Claude Code's own form asks.
   hub.settleChatPermits(id)
   const pick = (ref: string, selection: number) => daemon.call('POST', `/api/chats/${id}/dialog`, { dialogRef: ref, selection })
+  // The card as the phone gets it: the session's dialog in the overview.
+  const card = async () => ((await daemon.call('GET', '/api/overview')).json?.chats ?? []).find((c: { ref: string }) => c.ref === id)?.dialog ?? null
   for (let k = 1; k <= 3; k++) {
-    await until(`question ${k} on the session`, () => menu(id)?.heading === `Question number ${k}: which one?`, 20_000)
+    await until(`question ${k} on the session`, () => menu(id)?.heading === `Question number ${k}: which one?`, 20_000).catch(async (e) => {
+      throw new Error(`${(e as Error).message}; the session's menu: ${JSON.stringify(menu(id))}; the screen:\n${await screen()}`)
+    })
+    const shown = await card()
+    assert.equal(shown?.heading, `Question number ${k}: which one?`, 'the card’s title is the question')
+    assert.deepEqual(shown?.pages, { captions: ['Q1', 'Q2', 'Q3'], repliedTo: [1, 2, 3].map((n) => n < k) }, 'the card pages through the questions')
     const m = menu(id)!
     const r = await pick(m.ref, m.alternatives.findIndex((o) => o.caption === `Bravo ${k}`))
     assert.equal(r.status, 200, JSON.stringify(r.json))
   }
-  await until('the review in the terminal', async () => (await screen()).includes('Review your answers'))
-  await until('the review on the session', () => menu(id)?.heading === 'Review your answers', 10_000).catch(async (e) => {
+  await until('the review in the terminal', async () => (await screen()).includes('Submit answers'))
+  await until('the review on the session', () => menu(id)?.alternatives[0]?.caption === 'Submit answers', 10_000).catch(async (e) => {
     throw new Error(`${(e as Error).message}; the session's menu: ${JSON.stringify(menu(id))}; the screen:\n${await screen()}`)
   })
   const review = menu(id)!
+  // Its heading up to 2.1.337; 2.1.339 draws none, a line for each answer instead.
+  if ((await screen()).includes('Review your answers')) assert.equal(review.heading, 'Review your answers')
+  else {
+    assert.equal(review.heading, null)
+    assert.deepEqual(review.mainText, ['Q1: Bravo 1', 'Q2: Bravo 2', 'Q3: Bravo 3'])
+  }
   assert.deepEqual(review.alternatives.map((o) => o.caption), ['Submit answers', 'Cancel'])
   assert.deepEqual(review.pages, { captions: ['Q1', 'Q2', 'Q3'], repliedTo: [true, true, true] })
   const r = await pick(review.ref, 0)
   assert.equal(r.status, 200, JSON.stringify(r.json))
   await until('the answers to reach the model', () => answered.has(label))
   for (let k = 1; k <= 3; k++) assert.match(answered.get(label)!, new RegExp(`"Question number ${k}: which one\\?"="Bravo ${k}"`))
-  await until('the review gone', async () => !(await screen()).includes('Review your answers') && menu(id) === null)
+  await until('the review gone', async () => !/Review your answers|Submit answers/.test(await screen()) && menu(id) === null)
 })

@@ -120,7 +120,15 @@ test('AskUserQuestion with multiSelect: rows tick, Submit goes on to the review,
   await until('the checklist on the session', () => menu(id)?.submit != null)
   const form = menu(id)!
   assert.equal(form.heading, 'Which checks should run before release?')
-  assert.deepEqual(ticks(id), [['Unit tests', false], ['Screenshots', false], ['Lint', false], ['Type something', false], ['Submit', null], ['Chat about this', null]])
+  // Up to 2.1.337 a tab row and "Chat about this" under a rule; from 2.1.339 an "Ask · Checks" line, no tabs,
+  // "Type something else", and Submit answers at once, with no review.
+  const old = ticks(id)!.some(([caption]) => caption === 'Chat about this')
+  if (old) assert.deepEqual(ticks(id), [['Unit tests', false], ['Screenshots', false], ['Lint', false], ['Type something', false], ['Submit', null], ['Chat about this', null]])
+  else {
+    assert.deepEqual(ticks(id), [['Unit tests', false], ['Screenshots', false], ['Lint', false], ['Type something else', false], ['Submit', null]])
+    assert.equal(form.pages, null)
+    assert.deepEqual(form.mainText, [])
+  }
   assert.equal(form.submit, 4)
 
   let r = await pick(id, { dialogRef: form.ref, selection: 1 })
@@ -130,17 +138,19 @@ test('AskUserQuestion with multiSelect: rows tick, Submit goes on to the review,
   assert.equal(menu(id)!.alternatives[2]!.ticked, true)
   r = await pick(id, { dialogRef: form.ref, selection: 2 })
   assert.equal(menu(id)!.alternatives[2]!.ticked, false)
-  assert.deepEqual(ticks(id)!.slice(0, 4), [['Unit tests', false], ['Screenshots', true], ['Lint', false], ['Type something', false]])
+  assert.deepEqual(ticks(id)!.slice(0, 4), [['Unit tests', false], ['Screenshots', true], ['Lint', false], [old ? 'Type something' : 'Type something else', false]])
 
-  // Submit: Claude Code's review, a single pick with no ticks, then its own Submit answers.
+  // Submit: up to 2.1.337 Claude Code's review, a single pick with no ticks, then its own Submit answers.
   r = await pick(id, { dialogRef: form.ref, selection: 4 })
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  await until('the review', () => menu(id)?.alternatives[0]?.caption === 'Submit answers')
-  const review = menu(id)!
-  assert.equal(review.submit, null)
-  assert.ok(review.alternatives.every((o: { ticked?: boolean }) => o.ticked === undefined))
-  r = await pick(id, { dialogRef: review.ref, selection: 0 })
-  assert.equal(r.status, 200, JSON.stringify(r.json))
+  if (old) {
+    await until('the review', () => menu(id)?.alternatives[0]?.caption === 'Submit answers')
+    const review = menu(id)!
+    assert.equal(review.submit, null)
+    assert.ok(review.alternatives.every((o: { ticked?: boolean }) => o.ticked === undefined))
+    r = await pick(id, { dialogRef: review.ref, selection: 0 })
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+  }
   await until('the answer to reach the model', () => answers.length > 0)
   assert.match(answers[0]!, /Screenshots/)
   assert.doesNotMatch(answers[0]!, /Unit tests|Lint/)
