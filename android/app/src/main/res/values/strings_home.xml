@@ -62,7 +62,7 @@
     <string name="session_name">Name</string>
     <!-- The menu's Mode row (owner, 2026-11-13), over Model and Effort: the permission mode, as the session sheet changes it. -->
     <string name="session_menu_mode">Mode</string>
-    <string name="session_stop">Stop</string>
+    <string name="session_stop">End session</string>
     <string name="session_remove">Remove from list</string>
     <string name="session_remove_short">Remove</string>
     <string name="session_delete_q">Remove “%1$s” from the list?</string>
@@ -75,7 +75,7 @@
     <string name="session_delete_cant_q">Can\'t remove “%1$s” yet</string>
     <string name="session_delete_cant_body">It\'s open in a terminal on the server that Hypernova doesn\'t hold, so it can\'t close it from here. Close it there, then remove it.</string>
     <string name="err_rename">Couldn\'t rename the session. Try again.</string>
-    <string name="err_stop_session">Couldn\'t stop the session. Try again.</string>
+    <string name="err_stop_session">Couldn\'t end the session. Try again.</string>
     <string name="err_delete_session">Couldn\'t remove the session. Try again.</string>
     <string name="err_delete_older">This server runs an older Hypernova, which can only remove claude agents jobs and Codex sessions. Update it, then try again.</string>
     <!-- A claude agents job on an older Claude Code than the one installed (docs/PROTOCOL.md, Session.agentOutdated): `claude respawn`. -->

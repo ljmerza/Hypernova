@@ -5091,7 +5091,7 @@ reply is 502 `codex_said_no`, with Codex's message.
   with no price. The meter is the snapshot's `codex.allowance`.
 - **Not for Codex.** `…/go-back`, `…/backend`, `…/carry-on`, `…/dialog`, `…/depth`, `…/rules-in-force` and a
   `…/proceed` after a limit answer 409 `engine_cannot` (its effort goes with `…/llm`).
-  `workers` and `checklist` are empty. Rename, Stop and Remove from list: see Session menu.
+  `workers` and `checklist` are empty. Rename, End session and Remove from list: see Session menu.
 - **Terminals.** `POST /api/chats/{chat}/tty` and `open` start `codex resume` in a shared
   terminal if the session has none (409 `never_begun` before Codex has recorded the thread). For
   the Codex holder and the shell's `codex`, see Shared terminals.
@@ -5874,7 +5874,7 @@ carries `reviewPrCount`, re-read on each registry poll; an older app ignores it.
 
 - **Rename:** Claude Code's `/rename <name>`, typed into its terminal (a `claude agents` job through
   `claude attach`, which wakes a stopped one).
-- **Stop:** the Android app offers it while the job works, waits on the owner, or idles with
+- **End session:** the Android app offers it while the job works, waits on the owner, or idles with
   `engineBusy`; not for one done or stopped (`false`). An older daemon doesn't send
   `engineBusy`.
 - **Restart (`respawn`):** Claude Code updates itself, and a job keeps its binary until then. The
@@ -5898,7 +5898,7 @@ carries `reviewPrCount`, re-read on each registry poll; an older app ignores it.
   claude started since (`claude --resume`, `--bg`, /resume in the agent view) makes it an
   ordinary session again and takes its line out. A `claude rm` in a terminal goes to History too. **No
   route deletes a transcript or a thread for good.**
-- **Stop, remove and restart of a job:** the `claude attach` holder ends first.
+- **End session, remove and restart of a job:** the `claude attach` holder ends first.
 - **Restart all (`POST /api/background-jobs/relaunch`):** Home shows "N jobs run an older Claude Code" with
   Restart all (asked first: a job at work is interrupted), swiped away until another job falls
   behind.
@@ -5906,13 +5906,13 @@ carries `reviewPrCount`, re-read on each registry poll; an older app ignores it.
 #### A Codex session
 
 `daemon/src/codex/core.ts`. It takes rename and stop over Codex's app-server, with or without a
-terminal. The Android app offers Rename always, Remove from list while it's on Home, Stop while it works
+terminal. The Android app offers Rename always, Remove from list while it's on Home, End session while it works
 or waits on the owner, never Restart (409 `not_job_mode`, for `respawn` and `restart` alike).
 
 - **Rename:** Codex's `thread/name/set {threadId, name}`, so `codex resume` shows it too.
   `persisted: "codex"`. `persisted: "this_app"`: the name is in `codex-threads.json` only, for a thread Codex
   never wrote down or a Codex that doesn't know the call.
-- **Stop:** the `interrupt` route's Stop (the turn ends, the queue comes back named).
+- **End session:** the `interrupt` route's Stop (the turn ends, the queue comes back named).
 - **Remove from list:** its shared terminal ends and a running turn is stopped; the thread stays in Codex
   (`codex resume` finds it) and in `codex-threads.json`, and the session is ended, in History. `…/pick-up`
   follows it again (`thread/resume`), with no turn. History lists the threads Hypernova knows, not the

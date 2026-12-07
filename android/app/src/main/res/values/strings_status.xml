@@ -33,8 +33,8 @@
     <string name="status_fold_question">Fold the question</string>
     <string name="progress_broke">Ended on an error</string>
 
-    <string name="progress_halt">Halt</string>
-    <string name="progress_halt_blurb">Halt %1$s</string>
+    <string name="progress_halt">Stop</string>
+    <string name="progress_halt_blurb">Stop %1$s</string>
     <string name="progress_grow">Open the list of to-dos</string>
     <string name="progress_tuck">Close the list of to-dos</string>
     <string name="status_expand_agents">Show the workflow\'s agents</string>

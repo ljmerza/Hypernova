@@ -201,7 +201,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Unread dot | Not yet | |
 | Usage cards | Not yet | Only the chart's week behind the list |
 | Cards above the sessions (account, providers, prompts for gone sessions, outdated jobs) | Not yet | Tray alerts say an account needs its owner |
-| The menu: Rename, Stop, Remove from list | There | As buttons in the pane, with the phone's confirm and words. No Rename in History: it would resume the session |
+| The menu: Rename, End session, Remove from list | There | As buttons in the pane, with the phone's confirm and words. No Rename in History: it would resume the session |
 | Resume with nothing sent (History's long-press, an ended session's key) | There | A Resume button in the pane of any ended session, the shared `ReopenButton` and its words (`ui/session/ResumeKey.kt`); `SessionActionsTest` |
 | The menu: Restart session, MCP servers | Not yet | |
 | The session sheet's MCP tab: its own connections, reconnect, off and on, sign in (`GET`/`POST /v1/sessions/{id}/mcp/live`; `SessionMcpLive` is in `android/shared`) | Not yet | |
