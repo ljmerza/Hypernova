@@ -83,11 +83,30 @@ function wireMenu(m: Checklist | ReadMenu, submit: number | null): Dialog {
   }
 }
 
+/** A rule with a session's name at its end ("──── my job ─"): Claude Code draws it for a named session. */
+const NAME_RULE = /^ *─{8,} +\S(?:.*\S)? +─+$/
+
+/**
+ * [lines] without the name's rule when it's the screen's last line with words. A named session (every
+ * `claude agents` job) draws it under a dialog, and the screen reader takes a rule under a menu with no
+ * footer (AskUserQuestion's "Review your answers") for the prompt box's, and reads no menu (owner, 2026-12-07).
+ */
+function withoutNameRule(lines: string[]): string[] {
+  let last = lines.length - 1
+  while (last >= 0 && (typeof lines[last] !== 'string' || lines[last]!.trim() === '')) last--
+  if (last < 0 || !NAME_RULE.test(lines[last]!.trimEnd())) return lines
+  const out = [...lines]
+  out[last] = ''
+  return out
+}
+
 /**
  * A menu or dialog on a screen of plain lines; a permission dialog's reason read with why.ts. A checklist
  * (term/checklist.ts) has its rows' ticks and its submit item; any other menu has `submit: null`.
  */
-export const dialogOf = (lines: string[]): Dialog | null => {
+export const dialogOf = (shown: string[]): Dialog | null => {
+  if (!Array.isArray(shown)) return null
+  const lines = withoutNameRule(shown)
   const explain = (p: string[]) => whyFromDialog(p)
   const checklist = readChecklist(lines, explain)
   if (checklist) return wireMenu(checklist, checklist.submit)

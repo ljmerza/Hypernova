@@ -48,6 +48,22 @@ test('the Submit tab: Review your answers, Submit answers and Cancel, with the s
   assert.ok(m.mainText.includes('Ready to submit your answers?'))
 })
 
+// Captured from Claude Code 2.1.337 in a named `claude agents` job's `claude attach` (test/ask-hook-e2e.test.ts):
+// the review has no footer, and the session's name sits in a rule right under Cancel.
+test('the review in a named session: the name’s rule under it is not the end of a screen with no menu', () => {
+  const lines = screen('review-named.txt')
+  assert.match(lines.filter((l) => l.trim() !== '').at(-1)!, /^─+ Hypernova test hbjob3 ─$/)
+  const m = menuOf(lines)
+  assert.ok(m, 'a menu')
+  assert.equal(m.heading, 'Review your answers')
+  assert.deepEqual(m.alternatives.map((o) => o.caption), ['Submit answers', 'Cancel'])
+  assert.equal(m.caret, 0)
+  assert.deepEqual(m.pages, { captions: ['Q1', 'Q2', 'Q3'], repliedTo: [true, true, true] })
+  // A numbered list in what Claude wrote, with the name's rule over the prompt box below it, is still no menu.
+  const typed = ['● Two ways:', '', '❯ 1. Keep it', '  2. Drop it', '', '──────────── Hypernova test hbjob3 ─', '❯ ', '────────────────────────────', '  ⏵⏵ auto mode on (shift+tab to cycle)']
+  assert.equal(menuOf(typed), null)
+})
+
 test('headers cut short on a narrow screen still read as steps', () => {
   const lines = screen('two-questions.txt').map((l) => l.replace('☐ Versioning  ☐ First version', '☐ Versioning  ☐ First v…'))
   assert.deepEqual(menuOf(lines)!.pages, { captions: ['Versioning', 'First v…'], repliedTo: [false, false] })

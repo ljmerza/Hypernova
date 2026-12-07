@@ -1,0 +1,35 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/hn-ask-hook-gWZCL6/proj
+
+
+❯ [Hypernova test] ask 3 hbjob3                                                                     
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Q1  ☒ Q2  ☒ Q3  ✔ Submit  →
+
+Review your answers
+
+ ● Question number 1: which one?
+   → Bravo 1
+ ● Question number 2: which one?
+   → Bravo 2
+ ● Question number 3: which one?
+   → Bravo 3
+
+❯ 1. Submit answers
+  2. Cancel
+──────────────────────────────────────────────────────────────────────────── Hypernova test hbjob3 ─
+

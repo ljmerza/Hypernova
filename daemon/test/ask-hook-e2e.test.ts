@@ -1,0 +1,143 @@
+// Questions (AskUserQuestion) in a named `claude agents` job, as the owner's are, against the real Claude Code
+// in a throwaway home with the fake provider and the daemon's own hooks. The owner, 2026-12-07: "I can submit
+// them but then it gets stuck in the terminal with Submit answers". A question answered on the phone's card
+// while the hook waits reaches Claude through the hook's answers; one handed back to the terminal (nobody
+// answered in time) is answered on the phone's terminal card, question by question, and then Claude Code shows
+// its review ("Review your answers", "1. Submit answers", "2. Cancel"). A named session draws its name in a
+// rule under that review, and the review must still read as the session's menu, or the card goes and the
+// terminal waits on Submit answers. Skipped where Claude Code isn't installed (CI).
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { locateClaude, sleep } from './helpers/e2e.ts'
+import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor } from './helpers/kit.ts'
+
+const realClaude = locateClaude()
+const skip = realClaude ? false : 'Claude Code isn’t installed here'
+const place = await throwaway('hn-ask-hook-', { clean: true, quiet: true, ports: true, made: ['home', 'zdot', 'tmp', 'claude', 'proj'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
+const claudeDir = place.claude!
+const proj = place.at('proj')
+
+/** [n] questions of two options each; the phone answers "Bravo k" to question k. */
+const questionsOf = (n: number) => ({
+  questions: Array.from({ length: n }, (_, i) => ({
+    question: `Question number ${i + 1}: which one?`,
+    header: `Q${i + 1}`,
+    multiSelect: false,
+    options: [{ label: `Alpha ${i + 1}`, description: 'The first' }, { label: `Bravo ${i + 1}`, description: 'The second' }],
+  })),
+})
+const bravos = (n: number): Record<string, string> => Object.fromEntries(Array.from({ length: n }, (_, i) => [`Question number ${i + 1}: which one?`, `Bravo ${i + 1}`]))
+
+// The fake asks the prompt's questions ("[Hypernova test] ask <n> <label>") once, and keeps what the tool answered by label.
+const { launchStub: startFake } = await import('./fake-provider/server.ts')
+const answered = new Map<string, string>()
+const textOf = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b: { text?: string }) => b?.text ?? '').join(' ') : '')
+const fake = await startFake({
+  dir: place.at('fake'),
+  script: (_sid, body) => {
+    if (!body.tools?.length || body.stream !== true) return null
+    const msgs: { role: string; content: unknown }[] = body.messages ?? []
+    const asked = /\[Hypernova test\] ask (\d) (\w+)/.exec(msgs.map((m) => textOf(m.content)).join(' '))
+    if (!asked) return null
+    const last = msgs[msgs.length - 1]
+    const result = Array.isArray(last?.content) ? (last.content as { type?: string; content?: unknown }[]).find((b) => b?.type === 'tool_result') : null
+    if (result) {
+      answered.set(asked[2]!, typeof result.content === 'string' ? result.content : JSON.stringify(result.content))
+      return { blocks: [{ text: 'Thanks, noted.' }], outputTokens: 10 }
+    }
+    if (msgs.some((m) => m.role === 'assistant')) return null
+    return { blocks: [{ tool: 'AskUserQuestion', input: questionsOf(Number(asked[1])) }], outputTokens: 20 }
+  },
+})
+trustFolders(claudeDir, [proj])
+
+const hub = await import('../src/hub.ts')
+const { settings } = await import('../src/store.ts')
+const { attachAgentsTerm, createAgentsSession, scanTtys: scanTerms, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
+const { pollClaudeAgents } = await import('../src/claude-agents.ts')
+const hooks = await import('../src/hooks.ts')
+const TOKEN = 'test-device-token-ask-hook-0123456789'
+const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
+const until = (what: string, check: () => unknown, ms = 45_000) => waitFor(what, check, { ms, every: 200 })
+const waitingIn = (id: string) => hub.pendingPermits().filter((a) => a.chatRef === id)
+const menu = (id: string) => hub.getChat(id)?.dialog ?? null
+
+const timers: NodeJS.Timeout[] = []
+before(async () => {
+  if (skip) return
+  hooks.setupIntegration()
+  const s = JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8').trim() || '{}')
+  writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ ...s, env: { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_AUTH_TOKEN: 'sk-fake' } }))
+  settings.claudeAgents = true
+  await daemon.open()
+  timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800), setInterval(pollClaudeAgents, 1000))
+})
+after(async () => {
+  for (const t of timers) clearInterval(t)
+  // Nothing waits on an answer any more: an ask's hook would hold the server open for its 10 minutes.
+  for (const a of hub.pendingPermits()) hub.settleChatPermits(a.chatRef)
+  await daemon.close()
+  if (realClaude) await stopAgentDaemon(realClaude, proj)
+  endRecorded([join(place.support, 'terms'), join(claudeDir, 'sessions')])
+  fake.server.closeAllConnections()
+  await fake.close()
+  // A Claude Code on its way out writes its .claude.json once more: a moment for that before the folder goes at exit.
+  await sleep(3000)
+})
+
+/** A named job asking [n] questions, its approval open, and the terminal the phone types into (its `claude attach`). */
+async function asking(label: string, n: number): Promise<{ id: string; screen: () => Promise<string> }> {
+  const id = await createAgentsSession({ cwd: proj, prompt: `[Hypernova test] ask ${n} ${label}`, extraArgs: ['--name', `Hypernova test ${label}`] })
+  await until('the daemon to know the job', () => hub.agentJobOf(id) != null)
+  await until('the question’s approval', () => waitingIn(id).length === 1)
+  assert.equal(waitingIn(id)[0]!.category, 'inquiry')
+  const term = (await attachAgentsTerm(id, proj, hub.agentJobOf(id)!))!
+  const screen = async () => (await termScreen(term))?.text ?? ''
+  // Claude Code shows its own form beside the hook, the name's rule under it.
+  await until('the form in the terminal', async () => (await screen()).includes('Question number 1: which one?'))
+  assert.match(await screen(), new RegExp(`─ Hypernova test ${label} ─`))
+  return { id, screen }
+}
+
+test('answered on the phone’s card while the hook waits: the answers reach Claude and the terminal leaves the form, 3 or 4 questions', { skip, timeout: 240_000 }, async () => {
+  for (const n of [3, 4]) {
+    const label = `card${n}`
+    const { id, screen } = await asking(label, n)
+    const r = await daemon.call('POST', `/api/permits/${waitingIn(id)[0]!.ref}`, { verdict: 'grant', responses: bravos(n) })
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+    await until('the answers to reach the model', () => answered.has(label))
+    for (let k = 1; k <= n; k++) assert.match(answered.get(label)!, new RegExp(`"Question number ${k}: which one\\?"="Bravo ${k}"`))
+    // The form's tab row goes; what stays is Claude Code's line of what was answered.
+    await until('the form gone from the terminal', async () => !(await screen()).includes('✔ Submit'))
+    assert.match(await screen(), /Answered Claude's questions/)
+    assert.doesNotMatch(await screen(), /Review your answers|Submit answers/)
+  }
+})
+
+test('handed back to the terminal: the phone’s terminal card answers each question, then shows the review, and its Submit answers sends them', { skip, timeout: 240_000 }, async () => {
+  const label = 'back3'
+  const { id, screen } = await asking(label, 3)
+  // The hook answers nothing, as at the end of its 10 minutes: Claude Code's own form asks.
+  hub.settleChatPermits(id)
+  const pick = (ref: string, selection: number) => daemon.call('POST', `/api/chats/${id}/dialog`, { dialogRef: ref, selection })
+  for (let k = 1; k <= 3; k++) {
+    await until(`question ${k} on the session`, () => menu(id)?.heading === `Question number ${k}: which one?`, 20_000)
+    const m = menu(id)!
+    const r = await pick(m.ref, m.alternatives.findIndex((o) => o.caption === `Bravo ${k}`))
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+  }
+  await until('the review in the terminal', async () => (await screen()).includes('Review your answers'))
+  await until('the review on the session', () => menu(id)?.heading === 'Review your answers', 10_000).catch(async (e) => {
+    throw new Error(`${(e as Error).message}; the session's menu: ${JSON.stringify(menu(id))}; the screen:\n${await screen()}`)
+  })
+  const review = menu(id)!
+  assert.deepEqual(review.alternatives.map((o) => o.caption), ['Submit answers', 'Cancel'])
+  assert.deepEqual(review.pages, { captions: ['Q1', 'Q2', 'Q3'], repliedTo: [true, true, true] })
+  const r = await pick(review.ref, 0)
+  assert.equal(r.status, 200, JSON.stringify(r.json))
+  await until('the answers to reach the model', () => answered.has(label))
+  for (let k = 1; k <= 3; k++) assert.match(answered.get(label)!, new RegExp(`"Question number ${k}: which one\\?"="Bravo ${k}"`))
+  await until('the review gone', async () => !(await screen()).includes('Review your answers') && menu(id) === null)
+})
