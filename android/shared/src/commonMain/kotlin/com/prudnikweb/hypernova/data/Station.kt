@@ -48,6 +48,8 @@ data class ChatOrder(
     val documents: List<Enclosure> = emptyList(),
     val engine: String = EngineKind.CLAUDE,
     val depth: String? = null,
+    /** The folder the server is to trust before it starts the session (the person's Yes to Claude Code's trust question); null otherwise. */
+    val trustWorkspace: String? = null,
 )
 
 interface Station {
@@ -261,5 +263,38 @@ class SwitchAsked(message: String, val title: String?, val warning: List<String>
         private const val CONFIRM_SWITCH = "confirm_switch"
         private const val KEY_TITLE = "heading"
         private const val KEY_WARNING = "caution"
+    }
+}
+
+/**
+ * The server's refusal of a start in a folder Claude Code hasn't trusted, as the question the app asks: [folder] is the
+ * folder as the server named it, [words] are Claude Code's own words for what trusting means, and the message is the
+ * server's sentence.
+ */
+class FolderTrustAsked(message: String, val folder: String, val words: List<String>) : StationException(message) {
+    /** The same start again as the person's Yes: in [folder], made already (so not made twice), trusting it first. */
+    fun yes(req: ChatOrder): ChatOrder = req.copy(workspacePath = folder, createWorkspace = null, trustWorkspace = folder)
+
+    companion object {
+        /** A 409 `folder_untrusted` naming its folder, as the question it asks; null for any other refusal. */
+        fun of(e: CallerException): FolderTrustAsked? {
+            if (e.httpCode != 409 || e.causeWord != FOLDER_UNTRUSTED) return null
+            val err = e.trouble ?: return null
+            val folder = (err.opt(KEY_DIRECTORY) as? String)?.takeIf { it.isNotBlank() } ?: return null
+            val list = err.opt(KEY_CAUTION) as? JSONArray
+            val words = ArrayList<String>()
+            if (list != null) {
+                for (i in 0 until list.length()) {
+                    val s = (list.opt(i) as? String)?.trim() ?: continue
+                    if (s.isNotEmpty()) words.add(s)
+                }
+            }
+            return FolderTrustAsked(e.sentence.orEmpty(), folder, words)
+        }
+
+        /** The refusal's cause, and its fields (wire context `Error`, protocol 2). */
+        private const val FOLDER_UNTRUSTED = "folder_untrusted"
+        private const val KEY_DIRECTORY = "directory"
+        private const val KEY_CAUTION = "caution"
     }
 }

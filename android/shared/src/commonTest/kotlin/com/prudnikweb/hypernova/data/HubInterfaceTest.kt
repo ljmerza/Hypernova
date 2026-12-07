@@ -273,6 +273,131 @@ class HubInterfaceTest {
         assertNull(SwitchAsked.of(CallerException(Issue.NoRoute)))
     }
 
+    /** The server's refusal of a start in a folder Claude Code hasn't trusted, as CHANGE-12.md gives it. */
+    private val untrustedJson = """
+        {"refusal": {"cause": "folder_untrusted",
+          "sentence": "Claude Code hasn’t been told to trust this folder yet, so it won’t start a session in it in the background.",
+          "directory": "/tmp/hn/untrusted-notes",
+          "caution": ["Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this folder first.",
+                      "Claude Code'll be able to read, edit, and execute files here."]}}
+    """.trimIndent()
+
+    private fun untrusted(fields: JSONObject.() -> Unit): CallerException {
+        val err = JSONObject().put("cause", "folder_untrusted").put("sentence", "Trust it?").put("directory", "/w/notes")
+        err.fields()
+        return Caller.refusalOf(409, JSONObject().put("refusal", err).toString())
+    }
+
+    @Test
+    fun `change 12 - the server's folder_untrusted refusal reads as the trust question`() {
+        val asked = FolderTrustAsked.of(Caller.refusalOf(409, untrustedJson))!!
+        assertEquals("/tmp/hn/untrusted-notes", asked.folder)
+        assertEquals(
+            listOf(
+                "Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this folder first.",
+                "Claude Code'll be able to read, edit, and execute files here.",
+            ),
+            asked.words,
+        )
+        assertEquals(
+            "Claude Code hasn’t been told to trust this folder yet, so it won’t start a session in it in the background.",
+            asked.message,
+        )
+        assertTrue((asked as Exception) is StationException)
+    }
+
+    @Test
+    fun `change 12 - a folder is kept as the server named it, not trimmed`() {
+        assertEquals("  /w/with spaces ", FolderTrustAsked.of(untrusted { put("directory", "  /w/with spaces ") })!!.folder)
+    }
+
+    @Test
+    fun `change 12 - a refusal that isn't the trust question gives null`() {
+        assertNull(FolderTrustAsked.of(untrusted { put("cause", "confirm_switch") }))
+        assertNull(FolderTrustAsked.of(Caller.refusalOf(400, untrustedJson)))
+        assertNull(FolderTrustAsked.of(Caller.refusalOf(500, untrustedJson)))
+        assertNull(FolderTrustAsked.of(untrusted { remove("directory") }))
+        assertNull(FolderTrustAsked.of(untrusted { put("directory", "") }))
+        assertNull(FolderTrustAsked.of(untrusted { put("directory", "   ") }))
+        assertNull(FolderTrustAsked.of(untrusted { put("directory", 42) }))
+        assertNull(FolderTrustAsked.of(untrusted { put("directory", JSONObject.NULL) }))
+        assertNull(FolderTrustAsked.of(untrusted { put("directory", JSONArray().put("/w/notes")) }))
+        assertNull(FolderTrustAsked.of(CallerException(Issue.NoRoute)))
+        assertNull(FolderTrustAsked.of(CallerException(Issue.HostFault, 409, "folder_untrusted", "m")))
+        // A confirm_switch refusal is still SwitchAsked's, and the trust question isn't.
+        assertNull(SwitchAsked.of(Caller.refusalOf(409, untrustedJson)))
+    }
+
+    @Test
+    fun `change 12 - the words are only caution's strings that aren't blank, trimmed`() {
+        val none = FolderTrustAsked.of(untrusted { remove("caution") })!!
+        assertEquals(emptyList<String>(), none.words)
+        assertEquals("/w/notes", none.folder)
+        assertEquals("Trust it?", none.message)
+        assertEquals(emptyList<String>(), FolderTrustAsked.of(untrusted { put("caution", "read the folder first") })!!.words)
+        assertEquals(emptyList<String>(), FolderTrustAsked.of(untrusted { put("caution", JSONObject().put("a", "b")) })!!.words)
+        assertEquals(emptyList<String>(), FolderTrustAsked.of(untrusted { put("caution", JSONObject.NULL) })!!.words)
+        val mixed = FolderTrustAsked.of(untrusted {
+            put(
+                "caution",
+                JSONArray().put("  first  ").put("").put("   ").put(42).put(true).put(JSONObject.NULL)
+                    .put(JSONObject().put("x", "y")).put(JSONArray().put("z")).put("\tsecond\n"),
+            )
+        })!!
+        assertEquals(listOf("first", "second"), mixed.words)
+        val noSentence = FolderTrustAsked.of(untrusted { remove("sentence") })!!
+        assertEquals("", noSentence.message)
+    }
+
+    @Test
+    fun `change 12 - yes is the same start again in the refusal's folder, trusting it`() {
+        val file = Enclosure("/up/a.png", "a.png", "image/png", 3L)
+        val start = ChatOrder(
+            workspacePath = null,
+            createWorkspace = "notes",
+            firstWords = "hello",
+            backendRef = "prov",
+            llm = "opus",
+            askMode = "plan",
+            documents = listOf(file),
+            engine = "codex",
+            depth = "high",
+        )
+        assertNull(start.trustWorkspace)
+        val asked = FolderTrustAsked.of(Caller.refusalOf(409, untrustedJson))!!
+        val again = asked.yes(start)
+        assertEquals("/tmp/hn/untrusted-notes", again.workspacePath)
+        assertNull(again.createWorkspace)
+        assertEquals("/tmp/hn/untrusted-notes", again.trustWorkspace)
+        assertEquals(
+            start.copy(workspacePath = "/tmp/hn/untrusted-notes", createWorkspace = null, trustWorkspace = "/tmp/hn/untrusted-notes"),
+            again,
+        )
+        assertEquals("hello", again.firstWords)
+        assertEquals("prov", again.backendRef)
+        assertEquals("opus", again.llm)
+        assertEquals("plan", again.askMode)
+        assertEquals(listOf(file), again.documents)
+        assertEquals("codex", again.engine)
+        assertEquals("high", again.depth)
+        // A start in an existing folder: the folder becomes the server's, as it named it.
+        val existing = ChatOrder("/tmp/hn/untrusted-notes", null, "go", null, null, "default")
+        assertEquals(
+            ChatOrder("/tmp/hn/untrusted-notes", null, "go", null, null, "default", trustWorkspace = "/tmp/hn/untrusted-notes"),
+            asked.yes(existing),
+        )
+        // The start itself isn't changed.
+        assertEquals("notes", start.createWorkspace)
+        assertNull(start.trustWorkspace)
+    }
+
+    @Test
+    fun `change 12 - a ChatOrder made without trustWorkspace has null`() {
+        assertNull(ChatOrder("/p", null, "go", null, null, "default").trustWorkspace)
+        assertNull(ChatOrder("/p", null, "go", null, null, "default", emptyList(), "claude", null).trustWorkspace)
+        assertEquals("/p", ChatOrder("/p", null, "go", null, null, "default", emptyList(), "claude", null, "/p").trustWorkspace)
+    }
+
     @Test
     fun theSmallTypes() {
         assertEquals(ReachState.entries.map { it.name }, listOf("Opening", "Open", "Reopening", "Cut", "Unenrolled"))

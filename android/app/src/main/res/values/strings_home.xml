@@ -112,4 +112,10 @@
     <string name="err_restart_jobs">Couldn\'t restart the jobs. Try again.</string>
     <!-- Home, Sessions: the first Back says this; a second within 2 s closes the app. -->
     <string name="home_back_again">Press back again to close</string>
+    <!-- New session in a folder Claude Code hasn't trusted: its question, asked here; the server answers it on Yes. -->
+    <string name="trust_eyebrow">Claude Code asks first</string>
+    <string name="trust_title">Trust this folder?</string>
+    <string name="trust_does">Yes answers Claude Code’s question for you, then starts the session. The folder’s own settings, hooks and MCP servers can then run under your Claude Code.</string>
+    <string name="trust_yes">Yes, I trust this folder</string>
+    <string name="trust_no">No</string>
 </resources>

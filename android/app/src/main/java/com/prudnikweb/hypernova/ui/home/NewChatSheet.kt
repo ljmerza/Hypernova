@@ -151,6 +151,7 @@ import com.prudnikweb.hypernova.ui.components.screenSides
 import com.prudnikweb.hypernova.data.storage
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
+import com.prudnikweb.hypernova.data.FolderTrustAsked
 
 /** What the project choice holds, in place of a path, when a new folder is to be named rather than an existing one picked. */
 internal const val NEW_WORKSPACE = "\u0000new"
@@ -339,6 +340,44 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
         NsxStart(agent, provider, choice?.setTo, claudeMode, codexMode, effort, codexModel, codexEffort, project, newName, root),
     )
 
+    // Claude Code's trust question, as a refused start asked it, with the request that start sent.
+    var trust by remember { mutableStateOf<NsxTrust?>(null) }
+
+    // Sends a start in the app's scope; what a success and a failure do, for Start and for Yes alike.
+    fun send(req: ChatOrder, s: NsxStart, taken: List<DraftDocument>) {
+        life.onTheirWay = req.firstWords
+        appScope.launch {
+            val result = hub.begin(req)
+            result.fold(
+                onSuccess = { id ->
+                    val where = if (s.project == NEW_WORKSPACE) (s.root ?: TILDE).trimEnd('/') + SLASH + s.newName.trim() else s.project
+                    if (s.agent == EngineKind.CODEX) ChatDefaults.storeCodex(storage, where, s.codexModel, s.codexEffort, s.codexMode)
+                    else ChatDefaults.store(storage, where, s.provider?.ref, s.model, s.effort)
+                    words = ""
+                    newName = ""
+                    ChatDefaults.typed = ""
+                    if (life.open) currentOnStarted(id)
+                },
+                onFailure = { e ->
+                    if (e is FolderTrustAsked && life.open) {
+                        // Asked as a card, not said as an error line.
+                        trust = NsxTrust(e, req, s)
+                    } else {
+                        val said = e.message ?: e.toString()
+                        error = said
+                        if (!life.open) toast(said)
+                    }
+                },
+            )
+            life.onTheirWay = null
+            if (result.isFailure) {
+                EncloseDrafts.putBack(UNSENT_TEXT, taken)
+                filesSeen++
+            }
+            busy = false
+        }
+    }
+
     val start: () -> Unit = start@{
         if (!canStartNow() || busy || !readyNow.any) return@start
         busy = true
@@ -353,7 +392,6 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
             val s = state
             val taken = EncloseDrafts.claim(UNSENT_TEXT)
             filesSeen++
-            life.onTheirWay = text
             val isNew = s.project == NEW_WORKSPACE
             val name = s.newName.trim()
             val codexRun = s.agent == EngineKind.CODEX
@@ -368,32 +406,20 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                 engine = if (codexRun) EngineKind.CODEX else EngineKind.CLAUDE,
                 depth = if (codexRun) s.codexEffort else s.effort?.takeIf { ClaudeEffort.offered(s.provider) },
             )
-            appScope.launch {
-                val result = hub.begin(req)
-                result.fold(
-                    onSuccess = { id ->
-                        val where = if (isNew) (s.root ?: TILDE).trimEnd('/') + SLASH + name else s.project
-                        if (codexRun) ChatDefaults.storeCodex(storage, where, s.codexModel, s.codexEffort, s.codexMode)
-                        else ChatDefaults.store(storage, where, s.provider?.ref, s.model, s.effort)
-                        words = ""
-                        newName = ""
-                        ChatDefaults.typed = ""
-                        if (life.open) currentOnStarted(id)
-                    },
-                    onFailure = { e ->
-                        val said = e.message ?: e.toString()
-                        error = said
-                        if (!life.open) toast(said)
-                    },
-                )
-                life.onTheirWay = null
-                if (result.isFailure) {
-                    EncloseDrafts.putBack(UNSENT_TEXT, taken)
-                    filesSeen++
-                }
-                busy = false
-            }
+            send(req, s, taken)
         }
+    }
+
+    // Yes to Claude Code's trust question: the refused request again, trusting its folder, with the box's files claimed anew.
+    val trustYes: () -> Unit = yes@{
+        val asked = trust ?: return@yes
+        trust = null
+        if (busy) return@yes
+        busy = true
+        error = null
+        val taken = EncloseDrafts.claim(UNSENT_TEXT)
+        filesSeen++
+        send(asked.question.yes(asked.req).copy(documents = taken.mapNotNull { it.upload }), asked.s, taken)
     }
 
     // Closing: the words on their way, else the box's.
@@ -641,9 +667,17 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                 )
                 else -> {}
             }
+
+            // Claude Code's trust question, asked by a refused start.
+            trust?.let { asked ->
+                FolderTrustCard(asked.question.folder, asked.question.words, onYes = trustYes, onNo = { trust = null })
+            }
         }
     }
 }
+
+/** Claude Code's question about a folder it hasn't trusted, with the request that was refused and what that start read. */
+private class NsxTrust(val question: FolderTrustAsked, val req: ChatOrder, val s: NsxStart)
 
 /** Everything a start reads, as it is at the moment of the key. */
 private data class NsxStart(

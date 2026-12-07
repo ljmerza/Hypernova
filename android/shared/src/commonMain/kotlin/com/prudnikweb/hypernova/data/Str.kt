@@ -1006,6 +1006,8 @@ enum class Str {
     chart_said_along, chart_said_values, chart_said_range, chart_rest, chart_open_numbers, chart_numbers,
     // A server and the app that speak different protocols (the wire rename, 2026-11-24): the server's state says which to update.
     gap_tag, gap_server_title, gap_server_body, gap_server_step_auto, gap_server_step_now, gap_app_title, gap_app_body, gap_app_get,
+    // New session in a folder Claude Code hasn't trusted: its question, asked on the client (owner, 2026-12-07).
+    trust_eyebrow, trust_title, trust_does, trust_yes, trust_no,
 }
 
 enum class Plural {

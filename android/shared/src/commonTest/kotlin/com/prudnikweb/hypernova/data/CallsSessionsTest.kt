@@ -433,6 +433,64 @@ class CallsSessionsTest {
         assertEquals("fault_begin", callsFailure(rig.calls.start(ChatOrder("/p", null, "hi", null, null, "default"))).message)
     }
 
+    @Test
+    fun change11AStartTrustingItsFolderSendsTodaysBodyPlusTrustWorkspaceAndConfirmRun() = callsTest { rig ->
+        rig.answer(withSession("s9"))
+        val req = ChatOrder("/p", null, " hi ", "p1", "opus", "default", depth = "high", trustWorkspace = "/p")
+        assertEquals("s9", rig.calls.start(req).getOrThrow())
+        callsAssertRequest(
+            rig.take(), "POST", "/api/chats",
+            """{"prompt":"hi","askMode":"default","workspacePath":"/p","backendRef":"p1","depth":"high","llm":"opus","trustWorkspace":"/p","confirmRun":true}""",
+        )
+    }
+
+    @Test
+    fun change11AStartWithoutTrustWorkspaceSendsExactlyTodaysBody() = callsTest { rig ->
+        rig.answer(withSession("s9"))
+        rig.calls.start(ChatOrder("/p", null, "hi", "p1", "opus", "default", depth = "high")).getOrThrow()
+        val r = rig.take()
+        val body = JSONObject(r.body.clone().readUtf8())
+        callsAssertRequest(
+            r, "POST", "/api/chats",
+            """{"prompt":"hi","askMode":"default","workspacePath":"/p","backendRef":"p1","depth":"high","llm":"opus"}""",
+        )
+        assertFalse(body.has("trustWorkspace"))
+        assertFalse(body.has("confirmRun"))
+    }
+
+    @Test
+    fun change11AFolderClaudeCodeHasntTrustedFailsWithTheQuestion() = callsTest { rig ->
+        rig.refuse(409, "folder_untrusted", "Do you trust the files in this folder?") {
+            put("directory", "/srv/p")
+            put("caution", org.json.JSONArray().put("Claude Code may read files here.").put("Hooks and MCP servers run."))
+        }
+        val e = callsFailure(rig.calls.start(ChatOrder("/srv/p", null, "hi", null, null, "default")))
+        assertTrue(e is FolderTrustAsked)
+        e as FolderTrustAsked
+        assertEquals("/srv/p", e.folder)
+        assertEquals(listOf("Claude Code may read files here.", "Hooks and MCP servers run."), e.words)
+        assertEquals("Do you trust the files in this folder?", e.message)
+        assertEquals(0, rig.unpaired)
+    }
+
+    @Test
+    fun change11FolderUntrustedWithoutADirectoryFailsAsAnyRefusalDoes() = callsTest { rig ->
+        rig.refuse(409, "folder_untrusted", "Not trusted") { put("caution", org.json.JSONArray().put("words")) }
+        val e = callsFailure(rig.calls.start(ChatOrder("/p", null, "hi", null, null, "default")))
+        assertFalse(e is FolderTrustAsked)
+        assertTrue(e is StationException)
+        assertEquals("Not trusted", e.message)
+    }
+
+    @Test
+    fun change11TrustRefusedFailsWithTheServersSentence() = callsTest { rig ->
+        rig.refuse(409, "trust_refused", "Couldn't trust that folder") { put("directory", "/p") }
+        val e = callsFailure(rig.calls.start(ChatOrder("/p", null, "hi", null, null, "default", trustWorkspace = "/p")))
+        assertFalse(e is FolderTrustAsked)
+        assertTrue(e is StationException)
+        assertEquals("Couldn't trust that folder", e.message)
+    }
+
     // ── terminal and open ──
 
     @Test
