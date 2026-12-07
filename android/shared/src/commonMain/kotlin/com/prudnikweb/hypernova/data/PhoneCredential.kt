@@ -1,5 +1,5 @@
-// The device certificate: a PKCS#10 request built by hand, the identity presented in TLS, and the store that keeps
-// the server's answer. SPEC.md, "DeviceCert.kt"; rules 11 to 13 of its SECURITY section.
+// The device's own certificate: a hand-written PKCS#10 request for it, the identity this device shows in TLS, and where
+// the server's reply is kept. Follows SPEC.md's part on the device certificate and SECURITY rules 11 to 13.
 package com.prudnikweb.hypernova.data
 
 import kotlinx.coroutines.Dispatchers

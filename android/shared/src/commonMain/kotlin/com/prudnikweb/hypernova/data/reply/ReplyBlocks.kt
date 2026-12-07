@@ -123,17 +123,14 @@ private val numbered = Regex("^(\\d+)[.)] ")
 fun parseBlocks(src: String, streaming: Boolean = false): List<ReplyBlock> {
     val lines = splitLines(src)
     val out = ArrayList<ReplyBlock>()
-    val para = StringBuilder()
-    var inPara = false
+    var paraLines: MutableList<String>? = null
 
     fun endPara() {
-        if (!inPara) return
-        val text = para.toString()
-        para.clear()
-        inPara = false
-        if (text.isBlank()) return
-        val paths = pathsAlone(text)
-        out += if (paths != null) ReplyBlock.Code(paths, paths = true) else ReplyBlock.Para(text.trim())
+        val gathered = paraLines ?: return
+        paraLines = null
+        gathered.joinToString("\n").takeIf { it.isNotBlank() }?.let { text ->
+            out += pathsAlone(text)?.let { ReplyBlock.Code(it, paths = true) } ?: ReplyBlock.Para(text.trim())
+        }
     }
 
     var i = 0
@@ -191,9 +188,7 @@ fun parseBlocks(src: String, streaming: Boolean = false): List<ReplyBlock> {
         if (line.isBlank()) {
             endPara(); i++; continue
         }
-        if (inPara) para.append('\n')
-        para.append(line)
-        inPara = true
+        (paraLines ?: mutableListOf<String>().also { paraLines = it }) += line
         i++
     }
     endPara()

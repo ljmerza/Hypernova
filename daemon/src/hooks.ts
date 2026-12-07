@@ -178,13 +178,13 @@ whenCodexLinks(() => integration.refreshShellBlock())
 whenCodexOn(() => integration.codexTurnedOn())
 
 export function onHookCall(ev: any, _req: IncomingMessage, res: ServerResponse): Promise<object> {
-  // If Claude Code drops the hook (the terminal answered, or Esc), the response closes early.
+  // The socket closes before we answer when Claude Code gives up on the hook: answered in the terminal, or Esc.
   return events.handle(ev, (f) => res.on('close', () => {
     if (!res.writableEnded) f()
   }))
 }
 
-/** The hooks' route, its secret compared in constant time (anything on the machine can try it). */
+/** Checks the hook path's secret without leaking timing, since any local process can call this route. */
 export const hookSecretOk = (path: string) => integration.secretPathMatches(path)
 export const hookSetupStatus = () => integration.status()
 export const setupIntegration = () => integration.install()

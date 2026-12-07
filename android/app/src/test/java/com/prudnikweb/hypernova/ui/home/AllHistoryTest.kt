@@ -97,11 +97,11 @@ class AllHistoryTest {
     }
 
     @Test fun theProjectNarrowsEveryComputer() {
-        val one = part("0", "z2", listOf(s("a1", "x", 3, project = "hypernova"), s("a2", "y", 2, project = "0stems")))
+        val one = part("0", "z2", listOf(s("a1", "x", 3, project = "hypernova"), s("a2", "y", 2, project = "inkwell")))
         val two = part("b", "gym", listOf(s("b1", "z", 1, project = "hypernova")))
         assertEquals(listOf("a1", "b1"), AllHistory.rows(listOf(one, two), project = "hypernova").map { it.session.ref })
         // One chip for a project of the same name on two computers, the busiest first.
-        assertEquals(listOf("hypernova", "0stems"), AllHistory.projects(listOf(one, two)))
+        assertEquals(listOf("hypernova", "inkwell"), AllHistory.projects(listOf(one, two)))
         assertEquals(3, AllHistory.endedCount(listOf(one, two)))
     }
 

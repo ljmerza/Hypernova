@@ -7677,8 +7677,8 @@ own update).
 
 | Key | Missing | Sentence |
 |---|---|---|
-| `power` | The Mac's battery; `computer.power` is `null` | "Hypernova shows the battery of a Mac only." |
-| `showWindow` | A terminal window opened on the server's own screen | "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH." Under WSL: "Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach." |
+| `power` | The Mac's battery; `computer.power` is `null` | "Battery level is shown only when the server is a Mac." |
+| `showWindow` | A terminal window opened on the server's own screen | "There's no display on this server to open a window on. Use hn attach in a terminal instead, over SSH for example." Under WSL: "Only a Mac server can open a window. On Windows, use hn attach in a WSL terminal instead." |
 
 Clients that know a key hide that feature, or show it disabled with its sentence. A client that
 doesn't know the field still works, because every route gives a plain answer when asked anyway:

@@ -44,9 +44,16 @@ import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 internal fun ChatDrawer(
     title: String,
     onDismiss: () -> Unit,
-    /** A height of its own (a picker whose list doesn't jump as it's searched); it shrinks to fit. */
+    /**
+     * When set, the drawer stays this tall rather than following the height of its content, so a list that is
+     * filtered as someone types into a search box won't make the drawer grow and shrink. It still gets smaller
+     * when the screen has no room for this height. Leave it out and the drawer fits its content.
+     */
     height: Dp? = null,
-    /** False: [content] scrolls by itself (a lazy list). */
+    /**
+     * On by default, so the drawer scrolls its content itself. Turn it off when the content already scrolls on
+     * its own, such as a lazy list, so the two kinds of scrolling don't fight each other.
+     */
     scroll: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {

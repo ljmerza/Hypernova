@@ -65,8 +65,7 @@ function agentPaths(folder: string): string[] {
   const wf = path.join(folder, 'workflows')
   let runs: fs.Dirent[]
   try { runs = fs.readdirSync(wf, { withFileTypes: true }) } catch { return out }
-  for (const run of runs) {
-    if (!run.isDirectory()) continue
+  for (const run of runs.filter(r => r.isDirectory())) {
     let inner: fs.Dirent[]
     try { inner = fs.readdirSync(path.join(wf, run.name), { withFileTypes: true }) } catch { continue }
     for (const e of inner) if (isAgent(e)) out.push(path.join(wf, run.name, e.name))

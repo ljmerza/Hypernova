@@ -77,7 +77,7 @@
         "description": "Run the tests"
       },
       "progress": "finished",
-      "printout": "ok 82 tests",
+      "printout": "47 passing",
       "exitStatus": 0,
       "tookMs": 1000,
       "patch": null,
@@ -122,10 +122,10 @@
       "stamp": 1800000000000,
       "callRef": "toolu_agent",
       "handle": "Agent",
-      "gist": "Review the parser",
+      "gist": "Check the error messages",
       "toolArgs": {
-        "description": "Review the parser",
-        "prompt": "Read parser.ts and review it.",
+        "description": "Check the error messages",
+        "prompt": "Read lexer.ts and list its error messages.",
         "subagent_type": "Explore"
       },
       "progress": "in_flight",
@@ -141,9 +141,9 @@
       "stamp": 1800000000000,
       "callRef": "toolu_wf",
       "handle": "Workflow",
-      "gist": "parser-survey",
+      "gist": "docs-sweep",
       "toolArgs": {
-        "script": "export const meta = {\n  name: 'parser-survey',\n  description: 'Survey the parser, then fix it',\n  phases: [{ title: 'Survey', detail: 'Read the code' }, { title: 'Implement' }],\n}\nphase('Survey')"
+        "script": "export const meta = {\n  name: 'docs-sweep',\n  description: 'Find stale docs, then update them',\n  phases: [{ title: 'Find', detail: 'List the docs' }, { title: 'Update' }],\n}\nphase('Find')"
       },
       "progress": "in_flight",
       "printout": null,

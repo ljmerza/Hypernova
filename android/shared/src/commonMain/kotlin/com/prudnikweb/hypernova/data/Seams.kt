@@ -158,7 +158,7 @@ interface DeviceKeys {
 
 /** The server's notes as notifications (their own channel on Android), for one paired computer. */
 interface NoteNotifier {
-    /** Marks [ids] shown; false when they all were already. */
+    /** Records [ids] as seen, and says whether any of them is new. */
     fun firstTime(ids: List<String>): Boolean
     fun post(key: String, title: String, text: String)
 }

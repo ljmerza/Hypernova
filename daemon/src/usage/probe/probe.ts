@@ -410,8 +410,8 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
     started = true
     clock.every(BEAT_MS, () => {
       try {
-        const why = timedLookDue()
-        if (why) void probeUsage(why)
+        const due: string | null = timedLookDue()
+        if (typeof due === 'string' && due.length > 0) void probeUsage(due)
       } catch (e) {
         host.log('usage probe: timed look failed', e)
       }

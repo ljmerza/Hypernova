@@ -1,5 +1,5 @@
-// The connection log a person reads (Settings → the server → Connection log) and sends when asking for help:
-// kept in memory and on disk, with nothing secret in it. SPEC.md, "ConnLog.kt"; rule 14 of its SECURITY section.
+// How the app tried to reach a server, as a log someone can open from the app's settings and send along with a
+// request for help; held in memory and saved to disk, never secrets. Follows SPEC.md's part on the connection log and SECURITY rule 14.
 package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable

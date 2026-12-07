@@ -163,8 +163,8 @@ const escapeHtml = (s: string): string =>
 const FONTS = 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap'
 
 const LEAD =
-  'Go through these in order. Mark each one, write what you saw, and paste screenshots (copy an image, click into a card, then paste) ' +
-  `or pick them from your gallery. Everything saves on your ${MACHINE} as you go.`
+  'Work down the list from the top. Mark each check, note what happened, and add screenshots: copy an image, click a card and paste it, ' +
+  `or choose them from your gallery. Your ${MACHINE} saves everything as you go.`
 
 const QA_HTML = `<!doctype html>
 <html lang="en">
@@ -174,7 +174,7 @@ const QA_HTML = `<!doctype html>
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#14110E">
 <meta name="referrer" content="no-referrer">
-<title>Hypernova testing checklist</title>
+<title>Hypernova checklist</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="${escapeHtml(FONTS)}">
@@ -186,7 +186,7 @@ ${QA_CSS}
 <div class="page">
 <header>
 <div class="wordmark">hypernova<span class="slash">/</span></div>
-<h1>Testing checklist.</h1>
+<h1>Checks to run.</h1>
 <p class="lead">${escapeHtml(LEAD)}</p>
 </header>
 <main id="list" aria-live="polite"></main>

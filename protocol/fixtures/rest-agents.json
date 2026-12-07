@@ -1,13 +1,13 @@
 {
   "workers": [
     {
-      "ref": "a2222222222222222",
+      "ref": "a3c8b1e6f9d04a72e",
       "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
       "callRef": null,
       "parentWorkerRef": null,
-      "pipelineRef": "wf_0a1b2c3d-4e5",
-      "stage": "Survey",
-      "caption": "survey:parser",
+      "pipelineRef": "wf_8e2d4c6a-1b9",
+      "stage": "Find",
+      "caption": "find:docs",
       "variety": "workflow-subagent",
       "llm": null,
       "detached": true,
@@ -18,21 +18,21 @@
       "recentTime": 1800000000000,
       "units": null,
       "callCount": null,
-      "finalWords": "The parser never trims"
+      "finalWords": "Two pages name an old flag"
     },
     {
-      "ref": "a0123456789abcdef",
+      "ref": "a5e1c7d3b9f208641",
       "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
       "callRef": "toolu_agent",
       "parentWorkerRef": null,
       "pipelineRef": null,
       "stage": null,
-      "caption": "Review the parser",
+      "caption": "Check the error messages",
       "variety": "Explore",
       "llm": "claude-sonnet-5-5",
       "detached": true,
       "progress": "in_flight",
-      "busyWith": "Read: app-parser-fix/parser.ts",
+      "busyWith": "Read: app-parser-fix/lexer.ts",
       "launchTime": 1800000000000,
       "closeTime": null,
       "recentTime": 1800000000000,
@@ -43,20 +43,20 @@
   ],
   "pipelines": [
     {
-      "ref": "wf_0a1b2c3d-4e5",
+      "ref": "wf_8e2d4c6a-1b9",
       "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
       "callRef": "toolu_wf",
-      "backgroundRef": "w1a2b3c4d",
-      "handle": "parser-survey",
-      "gist": "Survey the parser, then fix it",
+      "backgroundRef": "w9c4e2a7f",
+      "handle": "docs-sweep",
+      "gist": "Find stale docs, then update them",
       "progress": "in_flight",
       "stages": [
         {
-          "heading": "Survey",
-          "subline": "Read the code"
+          "heading": "Find",
+          "subline": "List the docs"
         },
         {
-          "heading": "Implement",
+          "heading": "Update",
           "subline": null
         }
       ],

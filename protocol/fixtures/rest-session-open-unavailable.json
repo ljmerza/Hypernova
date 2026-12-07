@@ -1,7 +1,7 @@
 {
   "refusal": {
     "cause": "feature_missing",
-    "sentence": "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH.",
+    "sentence": "There's no display on this server to open a window on. Use hn attach in a terminal instead, over SSH for example.",
     "capability": "showWindow"
   }
 }

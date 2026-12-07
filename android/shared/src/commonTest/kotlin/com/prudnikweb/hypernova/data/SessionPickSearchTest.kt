@@ -10,8 +10,8 @@ class SessionPickSearchTest {
 
     private val all = listOf(
         p("/Users/me/Programming/hypernova", 10),
-        p("/Users/me/Documents/programming/even_realities/g2-local-stt", 9, "Hyperscribe"),
-        p("/Users/me/Documents/programming/even_realities/hypertasks", 8, "Hypertasks"),
+        p("/Users/me/Documents/programming/eventide_labs/field-notes-stt", 9, "Hypernotes"),
+        p("/Users/me/Documents/programming/eventide_labs/hyperlist", 8, "Hyperlist"),
         p("/Users/me/Development/advent-of-code", 7),
         p("/Users/me/dotfiles", 6),
     )
@@ -27,8 +27,8 @@ class SessionPickSearchTest {
 
     @Test fun everyWordMustMatch() {
         assertEquals(emptyList<String>(), names(all, "hyper zzzq"))
-        assertEquals(listOf("Hyperscribe"), names(all, "hyper stt"))
-        assertEquals(listOf("Hyperscribe"), names(all, "STT   hyper"))
+        assertEquals(listOf("Hypernotes"), names(all, "hyper stt"))
+        assertEquals(listOf("Hypernotes"), names(all, "STT   hyper"))
     }
 
     @Test fun nameBeatsSameLettersInPath() {
@@ -51,9 +51,9 @@ class SessionPickSearchTest {
     }
 
     @Test fun scatteredLettersHiddenWhenSomethingMatchedStrongly() {
-        // "even" in "~/Development/advent-of-code" only as scattered letters; strongly in the even_realities paths.
+        // "even" in "~/Development/advent-of-code" only as scattered letters; strongly in the eventide_labs paths.
         val r = names(all, "even")
-        assertEquals(listOf("Hyperscribe", "Hypertasks"), r)
+        assertEquals(listOf("Hypernotes", "Hyperlist"), r)
     }
 
     @Test fun scatteredLettersShownWhenNothingBetter() {
@@ -71,8 +71,8 @@ class SessionPickSearchTest {
     }
 
     @Test fun foundThroughPathOnly() {
-        assertEquals(listOf("Hyperscribe"), names(all, "g2-local"))
-        assertEquals(listOf("Hyperscribe", "Hypertasks"), names(all, "realities"))
+        assertEquals(listOf("Hypernotes"), names(all, "field-notes"))
+        assertEquals(listOf("Hypernotes", "Hyperlist"), names(all, "labs"))
     }
 
     @Test fun pathIsSearchedTildeShortened() {

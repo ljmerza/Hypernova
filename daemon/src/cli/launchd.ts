@@ -31,7 +31,7 @@ const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 /** The agent's PATH: its Node first, then Claude Code's folder, Homebrew's and the system's. */
 export function agentPath(cli: Pick<Cli, 'home'>, node: string): string {
   const seen = new Set<string>()
-  // /usr/sbin and /sbin too: the daemon runs system tools such as scutil (the Mac's name).
+  // The sbin folders are listed as well, since the daemon calls admin tools like scutil to read the computer's name.
   return [dirname(node), join(cli.home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'].filter((d) => !seen.has(d) && !!seen.add(d)).join(':')
 }
 

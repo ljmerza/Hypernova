@@ -69,12 +69,12 @@ test('version, help and an unknown command, with their exit codes', async () => 
   for (const word of [[], ['help'], ['--help'], ['-h']]) {
     const r = run(env, word)
     assert.equal(r.code, 0)
-    assert.match(r.out, /^hypernova: a control room for Claude Code and Codex, on this server\n/)
-    assert.match(r.out, /hypernova setup {7}check and install what's missing/)
+    assert.match(r.out, /^hypernova: the Hypernova server, which runs Claude Code and Codex sessions for your phone and desktop\n/)
+    assert.match(r.out, /hypernova setup {7}install or repair what this server needs/)
   }
   const r = run(env, ['frobnicate'])
   assert.equal(r.code, 2)
-  assert.match(r.out, /^hypernova: no command “frobnicate”\.\n\nhypernova: a control room/)
+  assert.match(r.out, /^hypernova: no command “frobnicate”\.\n\nhypernova: the Hypernova server/)
 })
 
 test('status, pair and logs with no daemon: the words and exit 1, nothing written to the home', async () => {

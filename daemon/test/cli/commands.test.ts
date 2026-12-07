@@ -451,12 +451,12 @@ test('runCommand: version, help, unknown', async (t) => {
 
 test('the help text, exactly', () => {
   const lines = HELP_TEXT.split('\n')
-  assert.equal(lines[0], 'hypernova: a control room for Claude Code and Codex, on this server')
+  assert.equal(lines[0], 'hypernova: the Hypernova server, which runs Claude Code and Codex sessions for your phone and desktop')
   assert.equal(lines[1], '')
   assert.equal(lines.at(-2), 'Docs: docs/LINUX.md in https://github.com/ljmerza/Hypernova')
   assert.equal(lines.at(-1), '')
-  assert.equal(lines.length, 25)
-  assert.ok(lines.includes('  hypernova uninstall   remove it (--purge: paired phones and settings too; --yes)'))
+  assert.equal(lines.length, 26)
+  assert.ok(lines.includes('  hypernova uninstall   remove Hypernova from this server (--purge: also forget paired phones'))
 })
 
 test('runCommand: run, debug and the table', async (t) => {

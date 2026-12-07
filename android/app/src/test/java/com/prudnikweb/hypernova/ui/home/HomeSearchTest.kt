@@ -21,7 +21,7 @@ class HomeSearchTest {
     private val home = listOf(
         s("c7", "Fix the widget crash", "hypernova", ChatState.Busy, "Running the tests", cwd = "/home/u/projects/hypernova"),
         s("a3", "Weather in Lisbon", "pogoda", ChatState.YourTurn, "Allow Bash: curl wttr.in?", cwd = "/home/u/projects/zazhimayu-pogoda"),
-        s("4f", "release landing copy", "0stems", ChatState.Resting, "Pushed to main.", updatedAt = 20L),
+        s("4f", "release landing copy", "inkwell", ChatState.Resting, "Pushed to main.", updatedAt = 20L),
         s("9b", "Agent cards", "hypernova", ChatState.Resting, "Done: the cards are in.", updatedAt = 10L),
     )
 

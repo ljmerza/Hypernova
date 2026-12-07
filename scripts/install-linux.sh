@@ -138,7 +138,7 @@ wsl_hint() {
   say "This is WSL on Windows. Hypernova's support for it is experimental: see docs/INSTALL.md, \"Windows (experimental)\"."
   case $rel in
     *microsoft-standard* | *WSL2*) ;;
-    *Microsoft*) say "WSL 1: Hypernova is meant for WSL 2. In PowerShell on Windows: wsl --set-version $distro 2" ;;
+    *Microsoft*) say "This distribution runs on WSL 1, and Hypernova is meant for WSL 2. To convert it, run this in Windows PowerShell: wsl --set-version $distro 2" ;;
   esac
   if [ ! -d "${2:-/run/systemd/system}" ]; then
     say "WSL doesn't run systemd here, so Hypernova's background service can't be installed yet."

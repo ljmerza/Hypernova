@@ -189,7 +189,7 @@ private object PhoneDevice : UiDevice {
     }
 
     override fun blurOutside(paint: Paint, radius: Float) {
-        // Drawn by the GPU since Android 9; the app needs 10.
+        // Hardware-accelerated from Android 9 on, and the app's minimum is 10, so this is never a software path.
         paint.asFrameworkPaint().maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.OUTER)
     }
 }

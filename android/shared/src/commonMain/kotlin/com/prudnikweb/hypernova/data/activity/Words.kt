@@ -60,7 +60,11 @@ object Words {
         if (names.size == 1) "${names[0]} needs an update to show this."
         else "${list(names)} need an update to show this."
 
-    /** "a", "a and b", "a, b and c". */
+    /**
+     * Returns the given items written as a single English phrase, with a comma between each pair of items
+     * except the last pair, which is joined by the word "and"; one item is returned unchanged, and an empty
+     * list gives an empty string.
+     */
     fun list(items: List<String>): String = when (items.size) {
         0 -> ""
         1 -> items[0]

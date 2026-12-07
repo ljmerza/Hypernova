@@ -9,7 +9,7 @@ export type { OpenDocument, RestartHost, Restarts } from './contract.ts'
 export const HALTED_RETAIN_MS = 48 * 3600_000
 /** Only conversations active in the 48 hours before the restart count. */
 export const HALTED_RECENT_MS = 48 * 3600_000
-/** At most this many, the most recently active. */
+/** Cap on how many interrupted conversations a restart marks; beyond it, those last used latest win the spots. */
 export const HALTED_CAP = 10
 /** A session that ended stays on the open list for a minute. */
 export const OPEN_SLACK_MS = 60_000

@@ -82,7 +82,7 @@ internal fun ChatStatusBand(
             ConsoleValue(ConsolePair(stringResource(Str.console_blocked), blocked.toString(), look.ask), look)
         }
     }
-    // /compact is Claude Code's: a Codex session has no Compact.
+    // Only Claude Code has a /compact command, so Codex sessions get no Compact key.
     val pct = strip?.pct
     val compact: (@Composable () -> Unit)? = if (pct != null && pct >= SQUEEZE_AT && !session.codex) ({
         ConsoleKey(stringResource(Str.thread_condense), onCompact, look, lit = look.ask, wide = true) { Prose(stringResource(Str.thread_condense), style = look.strong, color = look.ask) }
