@@ -62,6 +62,8 @@ S="$FAKE_AGENTS_DIR"
 case " $* " in *" stream-json "*) exec "${process.execPath}" "${join(import.meta.dirname, 'fixtures', 'fake-claude-sdk.mjs')}" ;; esac
 case "$1" in
   --bg)
+    # A folder Claude Code hasn't trusted, as 2.1.337 says it.
+    case "$PWD" in *untrusted*) echo 'Workspace not trusted. Run \`claude\` in '"$PWD"' once and accept the trust prompt, then retry.' >&2; exit 1 ;; esac
     n=$(cat "$S/bg-n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$S/bg-n"
     echo "$*" > "$S/bg-args-$n"
     sleep 60 >/dev/null 2>&1 &
@@ -1171,6 +1173,13 @@ test('POST /v1/sessions: a new session in claude agents with the sheet’s choic
   assert.equal((await refused(post('/api/chats', { prompt: 'Fix it' }), 400)).refusal.cause, 'workspace_not_given')
   assert.equal((await refused(post('/api/chats', { prompt: 'Fix it', workspacePath: cwd, engine: 'gpt' }), 400)).refusal.cause, 'unknown_engine')
   assert.equal((await refused(post('/api/chats', { prompt: 'Fix it', workspacePath: cwd, depth: 'huge' }), 400)).refusal.cause, 'depth_unknown')
+  // A folder Claude Code hasn't trusted: its question, for the client to ask; Yes without the confirm is refused.
+  // Outside the projects folder, so no list of folders the other fixtures hold names it.
+  const untrusted = join(scratch, 'untrusted-notes')
+  mkdirSync(untrusted, { recursive: true })
+  contract('rest-sessions-untrusted', await refused(post('/api/chats', { prompt: 'Fix it', workspacePath: untrusted, askMode: 'default' }), 409))
+  contract('rest-sessions-trust-unconfirmed', await refused(post('/api/chats', { prompt: 'Fix it', workspacePath: untrusted, askMode: 'default', trustWorkspace: untrusted }), 403))
+  rmSync(untrusted, { recursive: true, force: true })
 })
 
 test('GET and POST /v1/projects, GET /v1/folders', async () => {

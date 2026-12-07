@@ -115,6 +115,11 @@ export type SendHost = {
   // Folders and attachments
   allowedPath(p: string): string | null
   folderOpens(path: string): Promise<{ code: string; message: string } | null>
+  /**
+   * Trusts [folder] (a full path, as the folder check gave it) as the person's Yes to Claude Code's own trust question
+   * would. Resolves when it's trusted (at once when it already was); throws a refusal when it won't or can't.
+   */
+  trustWorkspace(folder: string): Promise<void>
   createProject(name: string, git: boolean): { path: string }
   attachDir: string
   attachmentFile(path: string): boolean
@@ -192,7 +197,7 @@ const OBSTACLE: Record<string, string> = { waiting: 'dialog_open', terminal_busy
 type PromptOpts = { afterLimit?: boolean; replace?: boolean; clientId?: string; noFork?: boolean; typeOnly?: boolean }
 type Applies = 'now' | 'next_turn'
 /** A new session's body in the wire's names (the `NewSession` rows). */
-type StartIn = { engine?: unknown; workspacePath?: unknown; createWorkspace?: unknown; askMode?: unknown; prompt?: unknown; llm?: unknown; depth?: unknown; backendRef?: unknown; sendRef?: unknown }
+type StartIn = { engine?: unknown; workspacePath?: unknown; createWorkspace?: unknown; askMode?: unknown; prompt?: unknown; llm?: unknown; depth?: unknown; backendRef?: unknown; sendRef?: unknown; trustWorkspace?: unknown; confirmRun?: unknown }
 type StartExtra = { title?: string | null; mcpArgs?: string[]; scheduled?: boolean }
 
 function validClientId(v: unknown): string | undefined {
@@ -504,6 +509,17 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     return full
   }
 
+  /** Change 9: the folder check run on [folder] gives exactly [full]; a folder it refuses is another folder. */
+  function sameFolder(folder: unknown, full: string): boolean {
+    if (typeof folder !== 'string' || folder === '') return false
+    try {
+      return checkFolder(folder) === full
+    } catch (e) {
+      if (isRefusal(e)) return false
+      throw e
+    }
+  }
+
   // ------------------------------------------------------------ starting
 
   async function startSession(b: StartIn, files: string[], x: StartExtra): Promise<string> {
@@ -525,6 +541,13 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     // 4.
     const guard = await host.folderOpens(full)
     if (guard) throw refuse(409, guard.code, guard.message)
+    // Change 9: trusting the folder first, only with the client's confirm and only the session's own folder.
+    if (b.trustWorkspace !== undefined && b.trustWorkspace !== null) {
+      if (codex) throw refuse(409, 'engine_cannot', W.trustCodex)
+      if (b.confirmRun !== true) throw refuse(403, 'confirm_run', W.trustConfirm)
+      if (!sameFolder(b.trustWorkspace, full)) throw refuse(400, 'trust_elsewhere', W.trustElsewhere)
+      await host.trustWorkspace(full)
+    }
     const title = typeof x.title === 'string' ? x.title : undefined
     // 5. Codex.
     if (codex) {

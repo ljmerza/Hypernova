@@ -42,7 +42,7 @@ the Android app's own.
 4. [WebSocket messages](#websocket-messages): the [live feed](#live-feed) and the [terminal
    socket](#terminal-socket)
 5. [Behaviours](#behaviours)
-   - Terminals and prompts: [Shared terminals](#shared-terminals), [Held prompts](#held-prompts)
+   - Terminals and prompts: [Shared terminals](#shared-terminals), [A folder Claude Code hasn't trusted](#a-folder-claude-code-hasnt-trusted), [Held prompts](#held-prompts)
    - Asks: [Approvals](#approvals), [Blocked calls](#blocked-calls), [Rules in
      effect](#rules-in-effect), [Side questions](#side-questions), [Working words](#working-words)
    - Doing work: [Agents and workflows](#agents-and-workflows), [Background
@@ -1121,7 +1121,10 @@ NewSession = {
   engine?: "claude" | "codex", // see Codex
   depth?: string,            // Claude Code: low, medium, high, xhigh or max (--effort; none: its own default;
                               // 400 depth_unknown). Codex: one of the model's
-  sendRef?: string           // the first send's name
+  sendRef?: string,          // the first send's name
+  trustWorkspace?: string,   // Yes to Claude Code's trust question (409 folder_untrusted): the session's own folder,
+                              // trusted first. Only with confirmRun: true (see A folder Claude Code hasn't trusted)
+  confirmRun?: boolean       // the client's one-tap confirm for trustWorkspace
 }
 ```
 
@@ -2158,7 +2161,10 @@ daemon doesn't know.
   `cannot_read`, `skip_asking_as_root` (bypass was asked for while the daemon runs as root),
   `codex_missing`, `codex_outdated`, `agent_kit_absent` (a Claude Code session the daemon would run
   itself, and no SDK on this machine: see Claude Code's SDK); 410 `upload_missing`; 503
-  `codex_unreachable` (see Codex)
+  `codex_unreachable` (see Codex). For a folder Claude Code hasn't trusted, or with `trustWorkspace`:
+  409 `folder_untrusted` (with `directory` and `caution`), `trust_refused`, `trust_failed`,
+  `engine_cannot` (Codex), `claude_missing`; 403 `confirm_run`; 400 `trust_elsewhere`. See A folder
+  Claude Code hasn't trusted
 - **Rules:** `engine` absent means Claude Code, or Codex on a computer without Claude Code and with a
   Codex that works. `createWorkspace` is created first (see `POST /api/workspaces` for its name). A Claude
   Code session runs in a shared terminal when the server can, else through the Agent SDK; with
@@ -4193,6 +4199,46 @@ Codex holder started from a phone accepts Codex's "Trust this folder?".
 - `hn attach [id|session id|project]` and `hn ls`.
 - Ctrl+\ detaches an attached window. On any exit other than claude's own, the terminal's modes
   are reset (keyboard protocol, paste, focus and mouse reporting, cursor).
+
+### A folder Claude Code hasn't trusted
+
+Claude Code asks once per folder whether to trust it, on its own screen. A `claude agents` job has no
+screen to ask on: `claude --bg` in a folder nobody has trusted exits with "Workspace not trusted. Run
+`claude` in <folder> once and accept the trust prompt, then retry." (2.1.337, measured in a throwaway
+home). The server reads that, and the client asks the question instead (2026-12-07):
+
+1. `POST /api/chats` answers 409 `folder_untrusted`, its `directory` the session's folder as the client
+   sent it, its `caution` Claude Code's own words from its trust screen (`daemon/src/trust/trust.ts`,
+   `TRUST_WORDS`, held against a recorded screen in `daemon/test/fixtures/trust-screens/`). Nothing is
+   trusted and nothing starts. The app's new-session sheet and the desktop's new-session pane show it as a
+   card: the folder, Claude Code's words, what Yes does, "Yes, I trust this folder" and No.
+2. **No** (or the card dismissed) sends nothing. The words and files stay in the box.
+3. **Yes** sends the same start again with `trustWorkspace` (the folder) and `confirmRun: true`. The
+   server checks, in order: Codex has no such question (409 `engine_cannot`); `confirmRun` is exactly
+   `true` (403 `confirm_run`); `trustWorkspace` is the session's own folder, after links are followed
+   (400 `trust_elsewhere`). Then, unless Claude Code already trusts that folder itself:
+   - It refuses (409 `trust_refused`, saying why and to run `claude` there once by hand) a folder the
+     server never trusts for anyone: the home folder or one that holds it, Claude Code's or the server's
+     own folders, and a folder that holds keys or passwords (the lists the Files browser refuses with),
+     and a folder inside a git repository whose root is above it, since Claude Code's question there
+     trusts the whole repository.
+   - It starts a plain `claude` there in a hidden terminal of its own (no hooks, no MCP servers, its own
+     session id, never listed as a session), reads the screen, and answers only Claude Code's plain
+     folder question, for exactly that folder and in the words the client showed, with "Yes, I trust
+     this folder". Any other screen (a repository's question, the home folder's session-only one,
+     another folder's path, other words) is refused with
+     `trust_refused` and nothing is answered (only Ctrl+C, to end it). Claude Code saves the trust (`hasTrustDialogAccepted` on
+     that folder alone); the server waits until its own file says so, then ends the one-off with Ctrl+C
+     twice before it sends anything. Nothing reaches a model and the one-off leaves no transcript.
+   - It fails with 409 `trust_failed` when Claude Code ended before asking, its question changed, the
+     trust wasn't saved, or nothing happened within 30 s; 409 `claude_missing` without Claude Code.
+   - Then the session starts as any start does, with the same prompt, model, mode, effort and files.
+4. A start that isn't a `claude agents` job never sees this: a shared terminal answers Claude Code's
+   question itself, as it always has (see Shared terminals), and a session through the Agent SDK isn't
+   asked. Codex's own folder trust is Codex's: its terminal answers it, as before.
+
+Two Yes for the same folder at once run one one-off. daemon.log says "trust:" with the folder, never the
+screen.
 
 ### Held prompts
 

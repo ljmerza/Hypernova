@@ -1,0 +1,7 @@
+{
+  "status": 403,
+  "refusal": {
+    "cause": "confirm_run",
+    "sentence": "Trusting a folder lets its own settings, hooks and MCP servers run under your Claude Code. Confirm it first."
+  }
+}

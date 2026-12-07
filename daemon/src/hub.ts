@@ -92,6 +92,17 @@ const BUCKET = { five_hour: 'short_window', seven_day: 'weekly_window' } as cons
 type AccountSeen = { condition: string; cap?: { bucket: string } | null }
 const accountNow = (): AccountSeen => getIdentity() as unknown as AccountSeen
 
+/** Sessions of the server's own one-off Claude Code runs in a person's folder (trust/trust.ts): never listed. */
+const quietChats = new Set<string>()
+/** [id] is (or no longer is) one of the server's own one-off runs, passed over as a session run through the SDK is. */
+export function quietChat(id: string, on: boolean): void {
+  if (on) quietChats.add(id)
+  else quietChats.delete(id)
+}
+/** Whether [id] is one of the server's own one-off runs (quietChat). */
+export const isQuietChat = (id: string): boolean => quietChats.has(id)
+const notListed = (id: string): boolean => runsInSdk(id) || quietChats.has(id)
+
 /** The pieces reach each other only through these, so none is needed before all are open. */
 const asRec = (r: unknown): ChatRecord => r as ChatRecord
 const raw = (r: ChatRecord): RecordsRec => r as unknown as RecordsRec
@@ -246,7 +257,7 @@ const registry = openRegistry({
   backgroundRunning: (id) => detachedRunning(id),
   endSessionAgents: (id) => endChatWorkers(id),
   noteProcess: (id, startedAt) => noteProcess(id, startedAt as never),
-  isSdk: (id) => runsInSdk(id),
+  isSdk: (id) => notListed(id),
   managed: (id) => managedFor(id),
   claudeAgentsOn: () => settings.claudeAgents === true,
   removalOf: (id) => deletedOf(id),
