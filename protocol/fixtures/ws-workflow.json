@@ -1,20 +1,20 @@
 {
   "topic": "pipeline.changed",
   "pipeline": {
-    "ref": "wf_0a1b2c3d-4e5",
+    "ref": "wf_8e2d4c6a-1b9",
     "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
     "callRef": "toolu_wf",
-    "backgroundRef": "w1a2b3c4d",
-    "handle": "parser-survey",
-    "gist": "Survey the parser, then fix it",
+    "backgroundRef": "w9c4e2a7f",
+    "handle": "docs-sweep",
+    "gist": "Find stale docs, then update them",
     "progress": "in_flight",
     "stages": [
       {
-        "heading": "Survey",
-        "subline": "Read the code"
+        "heading": "Find",
+        "subline": "List the docs"
       },
       {
-        "heading": "Implement",
+        "heading": "Update",
         "subline": null
       }
     ],

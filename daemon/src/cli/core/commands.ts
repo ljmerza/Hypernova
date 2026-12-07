@@ -16,29 +16,30 @@ import { readWslNetworking, wslBehindNatFor, wslPairingHint, wslSystemdFix } fro
 
 type CliVerb = (m: Machine, host: CliHost, flags: CommandFlags, words: string[], extra?: CommandExtra) => Promise<number>
 
-export const HELP_TEXT = `hypernova: a control room for Claude Code and Codex, on this server
+export const HELP_TEXT = `hypernova: the Hypernova server, which runs Claude Code and Codex sessions for your phone and desktop
 
-  hypernova setup       check and install what's missing: Node.js 24, Claude Code, the
-                        hooks, the shell integration and the service (--no-claude, --from <dir>)
-  hypernova pair        show the pairing QR code for the Hypernova app (--no-wait)
-  hypernova status      what runs, how phones reach it, who's paired (--json)
-  hypernova doctor      check everything, each problem with its fix (--json)
-  hypernova logs        the daemon's log (-n <lines>, -f to follow, --terminals: the shared terminals',
-                        --debug: the debug log)
+  hypernova setup       install or repair what this server needs: Node.js 24, Claude Code,
+                        the hooks, the shell integration and the service (--no-claude, --from <dir>)
+  hypernova pair        print a QR code that pairs the Hypernova app with this server (--no-wait)
+  hypernova status      what's running, how clients reach it, and which devices are paired (--json)
+  hypernova doctor      run every check, and say how to fix each one that fails (--json)
+  hypernova logs        print the daemon's log (-n <lines>, -f to follow, --terminals: the shared
+                        terminals' log, --debug: the debug log)
   hypernova debug on|off|status|bundle
-                        much more in a log of its own, off by itself after 24 hours (on --hours <n>);
-                        bundle: one scrubbed file to share (--out <file>)
-  hypernova client-logs the debug logs phones and desktop apps sent here, newest first, with their
-                        paths (--latest: just the newest's path; --json)
+                        a separate, detailed log that switches itself off after 24 hours
+                        (on --hours <n>); bundle: one scrubbed file to share (--out <file>)
+  hypernova client-logs debug logs that phones and desktop apps sent here, newest first, with
+                        their paths (--latest: only the newest one's path; --json)
   hypernova codex [on|off]
-                        OpenAI's Codex for Hypernova: what's found here, or turn it on or off
-  hypernova lan on|off  the phone's direct route on the same network
+                        show what Codex support finds here, or switch it on or off
+  hypernova lan on|off  let devices on the same network connect directly
   hypernova auto-update [on|off]
-                        this server installs newer releases by itself (on unless turned off)
-  hypernova uninstall   remove it (--purge: paired phones and settings too; --yes)
-  hypernova run         run the daemon in the foreground (containers, debugging)
+                        install new releases on its own (on until you turn it off)
+  hypernova uninstall   remove Hypernova from this server (--purge: also forget paired phones
+                        and settings; --yes)
+  hypernova run         run the daemon in this terminal (for containers and debugging)
 
-Shared terminals: \`claude\` (and \`codex\`, while it's on) in your shell runs in one your phone can see; hn ls, hn attach.
+Shared terminals: \`claude\` (and \`codex\`, when it's on) started in your shell runs where your phone can see it; hn ls, hn attach.
 Docs: docs/LINUX.md in https://github.com/ljmerza/Hypernova
 `
 

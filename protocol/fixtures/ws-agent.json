@@ -1,13 +1,13 @@
 {
   "topic": "worker.changed",
   "worker": {
-    "ref": "a0123456789abcdef",
+    "ref": "a5e1c7d3b9f208641",
     "chatRef": "c0ffee00-0000-4000-8000-00000000c0de",
     "callRef": "toolu_agent",
     "parentWorkerRef": null,
     "pipelineRef": null,
     "stage": null,
-    "caption": "Review the parser",
+    "caption": "Check the error messages",
     "variety": "Explore",
     "llm": "claude-sonnet-5-5",
     "detached": true,

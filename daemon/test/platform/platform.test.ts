@@ -56,10 +56,10 @@ test('3. unavailableOn', () => {
   assert.deepEqual(P.missingOn('darwin', false), {})
   const linux = P.missingOn('linux')
   assert.deepEqual(Object.keys(linux).sort(), ['power', 'showWindow'])
-  assert.equal(linux.power, 'Hypernova shows the battery of a Mac only.')
-  assert.equal(linux.showWindow, 'This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH.')
+  assert.equal(linux.power, 'Battery level is shown only when the server is a Mac.')
+  assert.equal(linux.showWindow, "There's no display on this server to open a window on. Use hn attach in a terminal instead, over SSH for example.")
   for (const s of Object.values(linux)) assert.match(s!, /^[A-Z].*\.$/)
-  assert.deepEqual(P.WSL_WHY_NOT, { openWindow: 'Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach.' })
+  assert.deepEqual(P.WSL_WHY_NOT, { openWindow: 'Only a Mac server can open a window. On Windows, use hn attach in a WSL terminal instead.' })
   const wsl = P.missingOn('linux', true)
   assert.deepEqual(Object.keys(wsl).sort(), ['power', 'showWindow'])
   assert.equal(wsl.power, P.LINUX_WHY_NOT.battery)
@@ -69,7 +69,7 @@ test('3. unavailableOn', () => {
   linux.power = 'changed'
   delete linux.showWindow
   wsl.power = 'changed too'
-  assert.equal(P.LINUX_WHY_NOT.battery, 'Hypernova shows the battery of a Mac only.')
+  assert.equal(P.LINUX_WHY_NOT.battery, 'Battery level is shown only when the server is a Mac.')
   assert.deepEqual(P.missingOn('linux'), { power: P.LINUX_WHY_NOT.battery, showWindow: P.LINUX_WHY_NOT.openWindow })
   assert.equal(P.missingOn('linux', true).power, P.LINUX_WHY_NOT.battery)
   assert.notEqual(P.missingOn('linux'), P.missingOn('linux'))
@@ -110,8 +110,8 @@ test('change 3: unavailable(\'openWindow\') on Linux has the code feature_missin
 test('change 1: the overview\'s list of missing features has the new keys on Linux', () => {
   // the shape of wire/after/snapshot.json's mac.missingFeatures
   assert.deepEqual(P.missingOn('linux'), {
-    power: 'Hypernova shows the battery of a Mac only.',
-    showWindow: 'This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH.',
+    power: 'Battery level is shown only when the server is a Mac.',
+    showWindow: "There's no display on this server to open a window on. Use hn attach in a terminal instead, over SSH for example.",
   })
   assert.deepEqual(Object.keys(P.missingOn('linux', true)).sort(), ['power', 'showWindow'])
   for (const k of Object.keys(P.missingOn('linux', true))) assert.ok(!['battery', 'openWindow'].includes(k))

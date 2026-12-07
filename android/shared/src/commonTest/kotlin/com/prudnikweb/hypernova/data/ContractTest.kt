@@ -33,9 +33,9 @@ class ContractTest {
         const val T = 1_800_000_000_000L
         const val MAIN = "c0ffee00-0000-4000-8000-00000000c0de"
         const val LIMITED = "c0ffee00-0000-4000-8000-00000000beef"
-        const val PLAIN = "a0123456789abcdef"
-        const val SURVEYOR = "a2222222222222222"
-        const val RUN = "wf_0a1b2c3d-4e5"
+        const val REVIEWER = "a5e1c7d3b9f208641"
+        const val FINDER = "a3c8b1e6f9d04a72e"
+        const val SWEEP = "wf_8e2d4c6a-1b9"
         const val CWD = "/home/me/Projects/app-parser-fix"
         const val STARTED = "c0ffee00-0000-4000-8000-00000000f001"
     }
@@ -146,10 +146,10 @@ class ContractTest {
             val j = ws(o, "worker.changed").child("worker")!!
             assertFalse(j.flag("superseded"))
             val a = Decode.worker(j)!!
-            assertEquals(PLAIN, a.ref)
+            assertEquals(REVIEWER, a.ref)
             assertEquals(MAIN, a.chatRef)
             assertEquals("toolu_agent", a.callRef)
-            assertEquals("Review the parser", a.caption)
+            assertEquals("Check the error messages", a.caption)
             assertEquals("Explore", a.variety)
             assertEquals("claude-sonnet-5-5", a.llm)
             assertTrue(a.detached)
@@ -302,7 +302,7 @@ class ContractTest {
             assertEquals(listOf("-export const parse = (s: string) => s", "+export const parse = (s: string) => s.trim()"), diff.chunks.single().textRows)
             val bash = tools.getValue("Bash")
             assertEquals(0, bash.exitStatus)
-            assertEquals("ok 82 tests", bash.printout)
+            assertEquals("47 passing", bash.printout)
             assertEquals(1000L, bash.tookMs)
             assertEquals("npm test", bash.toolArgs["command"])
             assertEquals("in_flight", tools.getValue("Agent").progress)
@@ -351,16 +351,16 @@ class ContractTest {
             assertEquals(0, o.list("processes")!!.length())
             val agents = o.list("workers").eachChild(Decode::worker).associateBy { it.ref }
             assertEquals(o.list("workers")!!.length(), agents.size)
-            val plain = agents.getValue(PLAIN)
+            val plain = agents.getValue(REVIEWER)
             assertTrue(plain.inFlight)
-            assertEquals("Read: app-parser-fix/parser.ts", plain.busyWith)
+            assertEquals("Read: app-parser-fix/lexer.ts", plain.busyWith)
             assertEquals(20100L, plain.units)
             assertEquals(1, plain.callCount)
-            val s = agents.getValue(SURVEYOR)
-            assertEquals(RUN, s.pipelineRef)
-            assertEquals("Survey", s.stage)
+            val s = agents.getValue(FINDER)
+            assertEquals(SWEEP, s.pipelineRef)
+            assertEquals("Find", s.stage)
             assertEquals("finished", s.progress)
-            assertEquals("The parser never trims", s.finalWords)
+            assertEquals("Two pages name an old flag", s.finalWords)
             workflow(o.list("pipelines").eachChild(Decode::pipeline).single())
         },
         "rest-agent-events" to { o ->
@@ -1523,13 +1523,13 @@ class ContractTest {
     }
 
     private fun workflow(w: PipelineRecord) {
-        assertEquals(RUN, w.ref)
+        assertEquals(SWEEP, w.ref)
         assertEquals(MAIN, w.chatRef)
         assertEquals("toolu_wf", w.callRef)
-        assertEquals("parser-survey", w.name)
-        assertEquals("Survey the parser, then fix it", w.gist)
+        assertEquals("docs-sweep", w.name)
+        assertEquals("Find stale docs, then update them", w.gist)
         assertTrue(w.inFlight)
-        assertEquals(listOf(StageRecord("Survey", "Read the code"), StageRecord("Implement", null)), w.stages)
+        assertEquals(listOf(StageRecord("Find", "List the docs"), StageRecord("Update", null)), w.stages)
         assertEquals(1, w.workerCount)
         assertEquals(1, w.finishedCount)
         assertEquals(0, w.brokeCount)

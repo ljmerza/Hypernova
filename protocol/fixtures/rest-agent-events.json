@@ -4,13 +4,13 @@
       "ref": "s1",
       "category": "user",
       "stamp": 1800000000000,
-      "content": "Read parser.ts and review it."
+      "content": "Read lexer.ts and list its error messages."
     },
     {
       "ref": "t:msg-s2",
       "category": "assistant",
       "stamp": 1800000000000,
-      "content": "Reading the parser.",
+      "content": "Opening lexer.ts first.",
       "stillComing": false
     },
     {
@@ -19,16 +19,16 @@
       "stamp": 1800000000000,
       "callRef": "tu-read",
       "handle": "Read",
-      "gist": "app-parser-fix/parser.ts",
+      "gist": "app-parser-fix/lexer.ts",
       "toolArgs": {
-        "file_path": "/home/me/Projects/app-parser-fix/parser.ts"
+        "file_path": "/home/me/Projects/app-parser-fix/lexer.ts"
       },
       "progress": "in_flight",
       "printout": null,
       "exitStatus": null,
       "tookMs": null,
       "patch": null,
-      "location": "/home/me/Projects/app-parser-fix/parser.ts"
+      "location": "/home/me/Projects/app-parser-fix/lexer.ts"
     }
   ],
   "pageMark": "cursor",

@@ -73,7 +73,7 @@ class MacOnlyScreensTest {
     }
 
     @Test fun aLinuxServerHasNoWindowToOpen() {
-        terminal(Computer.LINUX, mapOf(Computer.FEATURE_RAISE_WINDOW to "This server has no screen to open a window on."))
+        terminal(Computer.LINUX, mapOf(Computer.FEATURE_RAISE_WINDOW to "There's no display on this server to open a window on."))
         rule.onNode(hasContentDescription(str(R.string.view_on_computer))).assertDoesNotExist()
     }
 

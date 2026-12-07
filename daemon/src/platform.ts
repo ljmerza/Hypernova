@@ -55,12 +55,12 @@ export const localBinDir = (home: string): string => join(home, '.local', 'bin')
 export type Capability = 'battery' | 'openWindow'
 
 export const LINUX_WHY_NOT: Record<Capability, string> = Object.freeze({
-  battery: 'Hypernova shows the battery of a Mac only.',
-  openWindow: 'This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH.',
+  battery: 'Battery level is shown only when the server is a Mac.',
+  openWindow: "There's no display on this server to open a window on. Use hn attach in a terminal instead, over SSH for example.",
 })
 
 export const WSL_WHY_NOT: Partial<Record<Capability, string>> = Object.freeze({
-  openWindow: 'Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach.',
+  openWindow: 'Only a Mac server can open a window. On Windows, use hn attach in a WSL terminal instead.',
 })
 
 /** A feature's name as the apps see it (the overview's `missingFeatures` keys, a refusal's `capability`). */

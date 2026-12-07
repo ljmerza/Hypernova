@@ -356,27 +356,35 @@ writeFileSync(join(place.claude!, 'settings.json'), JSON.stringify({ permissions
 
 // The main session's transcript, as Claude Code writes one: a prompt, a command, thinking and a
 // reply, an Edit with its patch, a Bash run, a to-do list, an agent and a workflow in the background.
-const PLAIN = 'a0123456789abcdef'
-const STARTING = 'a1111111111111111'
-const RUN = 'wf_0a1b2c3d-4e5'
+const REVIEWER = 'a5e1c7d3b9f208641'
+const DOCS_AGENT = 'a7d2e9f40b6c3a815'
+const SWEEP = 'wf_8e2d4c6a-1b9'
+// Transcript times: one second apart, from ten minutes ago, in the order the records are made.
 const T0 = Math.floor(Date.now() / 1000) * 1000 - 10 * 60_000
-let tick = 0
-const at = () => new Date(T0 + tick++ * 1000).toISOString()
-const line = (o: object) => JSON.stringify(o) + '\n'
-const assistant = (uuid: string, blocks: object[], extra: object = {}) => ({ type: 'assistant', uuid, timestamp: at(), sessionId: MAIN, message: { id: `msg-${uuid}`, role: 'assistant', model: 'claude-opus-5-5', content: blocks }, ...extra })
-const toolUse = (id: string, name: string, input: object) => ({ type: 'tool_use', id, name, input })
-const result = (uuid: string, toolUseId: string, text: string, toolUseResult?: object, extra: object = {}) => ({
-  type: 'user', uuid, timestamp: at(), sessionId: MAIN,
-  message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUseId, content: [{ type: 'text', text }] }] },
-  ...(toolUseResult ? { toolUseResult } : {}), ...extra,
-})
-const prompt = (uuid: string, text: string, extra: object = {}) => ({ type: 'user', uuid, timestamp: at(), sessionId: MAIN, message: { role: 'user', content: text }, ...extra })
-const SCRIPT = `export const meta = {
-  name: 'parser-survey',
-  description: 'Survey the parser, then fix it',
-  phases: [{ title: 'Survey', detail: 'Read the code' }, { title: 'Implement' }],
+let seconds = 0
+const at = (): string => new Date(T0 + 1000 * seconds++).toISOString()
+const line = (record: object): string => `${JSON.stringify(record)}\n`
+const assistant = (uuid: string, blocks: object[], extra: object = {}) => {
+  const message = { id: `msg-${uuid}`, role: 'assistant', model: 'claude-opus-5-5', content: blocks }
+  return { type: 'assistant', uuid, timestamp: at(), sessionId: MAIN, message, ...extra }
 }
-phase('Survey')`
+const toolUse = (id: string, name: string, input: object) => ({ type: 'tool_use', name, id, input })
+const result = (uuid: string, toolUseId: string, text: string, toolUseResult?: object, extra: object = {}) => {
+  const content = [{ type: 'tool_result', tool_use_id: toolUseId, content: [{ type: 'text', text }] }]
+  const record: Record<string, unknown> = { type: 'user', uuid, timestamp: at(), sessionId: MAIN, message: { role: 'user', content } }
+  if (toolUseResult) record.toolUseResult = toolUseResult
+  return { ...record, ...extra }
+}
+const prompt = (uuid: string, text: string, extra: object = {}) => {
+  const record = { type: 'user', uuid, timestamp: at(), sessionId: MAIN, message: { role: 'user', content: text } }
+  return { ...record, ...extra }
+}
+const SCRIPT = `export const meta = {
+  name: 'docs-sweep',
+  description: 'Find stale docs, then update them',
+  phases: [{ title: 'Find', detail: 'List the docs' }, { title: 'Update' }],
+}
+phase('Find')`
 const transcript = [
   prompt('u1', 'Fix the parser so it trims its input'),
   prompt('u2', '<command-name>/effort</command-name>\n<command-message>effort</command-message>\n<command-args>high</command-args>'),
@@ -385,17 +393,17 @@ const transcript = [
   assistant('a3', [toolUse('toolu_edit', 'Edit', { file_path: join(cwd, 'parser.ts'), old_string: '=> s\n', new_string: '=> s.trim()\n' })]),
   result('r3', 'toolu_edit', 'The file has been updated.', { filePath: join(cwd, 'parser.ts'), structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-export const parse = (s: string) => s', '+export const parse = (s: string) => s.trim()'] }] }),
   assistant('a4', [toolUse('toolu_bash', 'Bash', { command: 'npm test', description: 'Run the tests' })]),
-  result('r4', 'toolu_bash', 'ok 82 tests', { stdout: 'ok 82 tests', stderr: '', interrupted: false }),
+  result('r4', 'toolu_bash', '47 passing', { stdout: '47 passing', stderr: '', interrupted: false }),
   assistant('a5', [toolUse('toolu_todo', 'TodoWrite', { todos: [
     { content: 'Trim the input', activeForm: 'Trimming the input', status: 'completed' },
     { content: 'Run the tests', activeForm: 'Running the tests', status: 'in_progress' },
     { content: 'Update the docs', activeForm: 'Updating the docs', status: 'pending' },
   ] })]),
   result('r5', 'toolu_todo', 'Todos have been modified successfully.'),
-  assistant('a6', [toolUse('toolu_agent', 'Agent', { description: 'Review the parser', prompt: 'Read parser.ts and review it.', subagent_type: 'Explore' })]),
-  result('r6', 'toolu_agent', `Async agent launched successfully.\nagentId: ${PLAIN} (internal metadata, never quote)`, { isAsync: true, status: 'async_launched', agentId: PLAIN, description: 'Review the parser', resolvedModel: 'claude-sonnet-5-5', prompt: 'Read parser.ts…', outputFile: '/tmp/x.output', canReadOutputFile: true }),
+  assistant('a6', [toolUse('toolu_agent', 'Agent', { description: 'Check the error messages', prompt: 'Read lexer.ts and list its error messages.', subagent_type: 'Explore' })]),
+  result('r6', 'toolu_agent', `Async agent launched successfully.\nagentId: ${REVIEWER} (internal metadata, never quote)`, { isAsync: true, status: 'async_launched', agentId: REVIEWER, description: 'Check the error messages', resolvedModel: 'claude-sonnet-5-5', prompt: 'Read lexer.ts…', outputFile: '/tmp/x.output', canReadOutputFile: true }),
   assistant('a7', [toolUse('toolu_wf', 'Workflow', { script: SCRIPT })]),
-  result('r7', 'toolu_wf', 'Workflow launched in the background.', { status: 'async_launched', taskId: 'w1a2b3c4d', taskType: 'local_workflow', workflowName: 'parser-survey', runId: RUN, summary: 'Survey the parser, then fix it', transcriptDir: '/tmp/x', scriptPath: '/tmp/x.js' }),
+  result('r7', 'toolu_wf', 'Workflow launched in the background.', { status: 'async_launched', taskId: 'w9c4e2a7f', taskType: 'local_workflow', workflowName: 'docs-sweep', runId: SWEEP, summary: 'Find stale docs, then update them', transcriptDir: '/tmp/x', scriptPath: '/tmp/x.js' }),
   // Claude Code's chart tool (Claude Code 2.1.330's easel) charting the MCP result just before it.
   assistant('a8', [toolUse('toolu_runs', 'mcp__ci__test_runs', { query: 'test runs by day' })]),
   result('r8', 'toolu_runs', '[{"day":"2026-11-20","passed":80,"failed":2},{"day":"2026-11-21","passed":82,"failed":0}]'),
@@ -425,22 +433,22 @@ writeFileSync(transcriptPath, transcript.map(line).join(''))
 // The agent's own transcript and meta, and a workflow agent in its run's folder.
 const sub = join(dirname(transcriptPath), MAIN, 'subagents')
 mkdirSync(sub, { recursive: true })
-writeFileSync(join(sub, `agent-${PLAIN}.meta.json`), JSON.stringify({ agentType: 'Explore', description: 'Review the parser', toolUseId: 'toolu_agent', spawnDepth: 1, requestShape: 'background', requestNonInteractive: false }))
-const side = { isSidechain: true, agentId: PLAIN }
-writeFileSync(join(sub, `agent-${PLAIN}.jsonl`), [
-  prompt('s1', 'Read parser.ts and review it.', { ...side, parentUuid: null }),
-  assistant('s2', [{ type: 'text', text: 'Reading the parser.' }], side),
-  { ...assistant('s3', [toolUse('tu-read', 'Read', { file_path: join(cwd, 'parser.ts') })], side), message: { id: 'msg-s3', role: 'assistant', model: 'claude-sonnet-5-5', content: [toolUse('tu-read', 'Read', { file_path: join(cwd, 'parser.ts') })], usage: { input_tokens: 12, cache_read_input_tokens: 20000, cache_creation_input_tokens: 0, output_tokens: 88 } } },
+writeFileSync(join(sub, `agent-${REVIEWER}.meta.json`), JSON.stringify({ agentType: 'Explore', description: 'Check the error messages', toolUseId: 'toolu_agent', spawnDepth: 1, requestShape: 'background', requestNonInteractive: false }))
+const side = { isSidechain: true, agentId: REVIEWER }
+writeFileSync(join(sub, `agent-${REVIEWER}.jsonl`), [
+  prompt('s1', 'Read lexer.ts and list its error messages.', { ...side, parentUuid: null }),
+  assistant('s2', [{ type: 'text', text: 'Opening lexer.ts first.' }], side),
+  { ...assistant('s3', [toolUse('tu-read', 'Read', { file_path: join(cwd, 'lexer.ts') })], side), message: { id: 'msg-s3', role: 'assistant', model: 'claude-sonnet-5-5', content: [toolUse('tu-read', 'Read', { file_path: join(cwd, 'lexer.ts') })], usage: { input_tokens: 12, cache_read_input_tokens: 20000, cache_creation_input_tokens: 0, output_tokens: 88 } } },
 ].map(line).join(''))
-const runDir = join(sub, 'workflows', RUN)
-const SURVEYOR = 'a2222222222222222'
+const runDir = join(sub, 'workflows', SWEEP)
+const FINDER = 'a3c8b1e6f9d04a72e'
 mkdirSync(runDir, { recursive: true })
-writeFileSync(join(runDir, `agent-${SURVEYOR}.meta.json`), JSON.stringify({ agentType: 'workflow-subagent', description: 'survey:parser', workflowPhase: 'Survey', spawnDepth: 1, requestShape: 'foreground', requestNonInteractive: true }))
-writeFileSync(join(runDir, `agent-${SURVEYOR}.jsonl`), '')
+writeFileSync(join(runDir, `agent-${FINDER}.meta.json`), JSON.stringify({ agentType: 'workflow-subagent', description: 'find:docs', workflowPhase: 'Find', spawnDepth: 1, requestShape: 'foreground', requestNonInteractive: true }))
+writeFileSync(join(runDir, `agent-${FINDER}.jsonl`), '')
 writeFileSync(join(runDir, 'journal.jsonl'), [
   { type: 'launched' },
-  { type: 'started', key: 'k1', agentId: SURVEYOR, label: 'survey:parser', phase: 'Survey' },
-  { type: 'result', key: 'k1', agentId: SURVEYOR, result: { summary: 'The parser never trims', findings: [] } },
+  { type: 'started', key: 'k1', agentId: FINDER, label: 'find:docs', phase: 'Find' },
+  { type: 'result', key: 'k1', agentId: FINDER, result: { summary: 'Two pages name an old flag', findings: [] } },
 ].map(line).join(''))
 
 const screen = (path: string) => readFileSync(join(import.meta.dirname, 'fixtures', path), 'utf8').split('\n')
@@ -576,8 +584,8 @@ test('{t:"approval"} and {t:"approval.resolved"}', async () => {
 
 test('{t:"usage"}, {t:"agent"} and {t:"workflow"}', () => {
   contract('ws-usage', usageHeard)
-  contract('ws-agent', heard('worker.changed', (m) => m.worker.ref === PLAIN))
-  contract('ws-workflow', heard('pipeline.changed', (m) => m.pipeline.ref === RUN))
+  contract('ws-agent', heard('worker.changed', (m) => m.worker.ref === REVIEWER))
+  contract('ws-workflow', heard('pipeline.changed', (m) => m.pipeline.ref === SWEEP))
 })
 
 test('a usage limit in a transcript: its notice (GET …/events), the session it blocks, the account on the limit', async () => {
@@ -698,17 +706,17 @@ test('GET …/agents and an agent’s events, and one just started (starting)', 
   hub.scanTranscripts()
   contract('ws-session-monitors', heard('chat.changed', (m) => m.chat.ref === SHELLS && m.chat.monitorsRunning === 1))
   hub.forgetSession(SHELLS)
-  contract('rest-agent-events', await ok(get(`/api/chats/${MAIN}/workers/${PLAIN}/posts?most=300`)))
+  contract('rest-agent-events', await ok(get(`/api/chats/${MAIN}/workers/${REVIEWER}/posts?most=300`)))
   // An agent launched a moment ago, its file not written yet.
   const now = new Date().toISOString()
   const launch = [
     { ...assistant('a8', [toolUse('toolu_agent2', 'Agent', { description: 'Write the docs', prompt: 'Document the parser.', subagent_type: 'general-purpose' })]), timestamp: now },
-    { ...result('r8', 'toolu_agent2', `Async agent launched successfully.\nagentId: ${STARTING} (internal metadata, never quote)`, { isAsync: true, status: 'async_launched', agentId: STARTING, description: 'Write the docs' }), timestamp: now },
+    { ...result('r8', 'toolu_agent2', `Async agent launched successfully.\nagentId: ${DOCS_AGENT} (internal metadata, never quote)`, { isAsync: true, status: 'async_launched', agentId: DOCS_AGENT, description: 'Write the docs' }), timestamp: now },
   ]
   writeFileSync(transcriptPath, readFileSync(transcriptPath, 'utf8') + launch.map(line).join(''))
   hub.scanTranscripts()
   agents.listWorkers(MAIN)
-  contract('rest-agent-events-starting', await ok(get(`/api/chats/${MAIN}/workers/${STARTING}/posts?most=300`)))
+  contract('rest-agent-events-starting', await ok(get(`/api/chats/${MAIN}/workers/${DOCS_AGENT}/posts?most=300`)))
 })
 
 test('GET …/changes (with the git line) and …/changes/diff', async () => {
