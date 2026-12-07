@@ -129,7 +129,7 @@ val NotoSans: FontFamily = SharedUi.installed?.fonts?.let { f -> FontFamily(f.no
 private val MONO_FEATURES: String? = SharedUi.installed?.fonts?.monoFeatures
 
 /**
- * Type scale. Weight 500 almost everywhere, as in 0stems. Tabular figures; no stylistic set, so the letters are as the
+ * Type scale. Weight 500 for nearly all text. Tabular figures; no stylistic set, so the letters are as the
  * face draws them (Plus Jakarta Sans's ss01 would swap a dozen of them). The words' styles are in the face the
  * Font setting gives Atlas's screens ([Faces.sans]: Plus Jakarta Sans, or Noto Sans), read as the screen draws, so a change shows at
  * once; [mono] and [monoSmall] are JetBrains Mono whatever is chosen.

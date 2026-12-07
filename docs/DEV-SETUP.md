@@ -1,4 +1,4 @@
-# Dev setup notes (this Mac)
+# Building and running Hypernova locally
 
 On some networks, `dl.google.com` delivers small files but stalls on big ones. Google's Maven
 repository and the Android SDK repository are both hosted there, so the machine these notes
@@ -173,7 +173,7 @@ WebGL's.
   Claude Code) survives a service restart and an update and is found again; that the daemon is back
   after a reboot with nobody logged in; and `uninstall`.
 
-## Fake provider (other providers' limits, without spending anything)
+## Fake provider: testing other providers' limits for free
 
 `daemon/test/fake-provider/` is for tests only and is never shipped. It is a small server on
 loopback that speaks Anthropic's API and streams canned replies (its `CANNED` sentence says it is a
@@ -209,7 +209,7 @@ receives is passed on anywhere, and neither header values nor bodies go into its
   calls run, `flagged` refuses them) and `verdictWaitMs` (a slow check) stand in for it
   (`stale-ask-e2e.test.ts`).
 
-## Codex (a second agent, without touching the owner's)
+## Codex: a second agent beside the owner's own
 
 Codex's own shared app-server has the daemon as one of its clients, and the server's socket is
 named by `codex app-server daemon version`. The owner's own Codex uses the same server, so the

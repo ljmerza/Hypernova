@@ -7,9 +7,11 @@ code or against [`PROTOCOL.md`](PROTOCOL.md) on the day it was written, 2026-10-
 was not checked is marked **unverified**. If this page and the code disagree, the code is right and
 the page has a bug.
 
-## 1. The pieces and what runs where
+The glasses app and its bridge on the phone were removed on 2026-10-30, and so was everything about them that this page used to cover. Gaps in the numbered risks below are what went with them.
 
-| Piece | Runs on | What it is |
+## Where things run
+
+| Part | Machine | Role |
 | --- | --- | --- |
 | Claude Code (`claude`) | the Mac, or else a Linux box | Made by Anthropic. It runs under the user's own login, which Hypernova neither reads nor copies. |
 | Codex (`codex`) and its app server | the same machine, and only while Hypernova has it turned on | Made by OpenAI and run under the user's own login. Codex has an app server of its own, and the daemon connects to it as one of its clients. From it the daemon learns whether Codex is signed in and on which plan, and nothing else: never the login, and the email goes no further than the daemon. |
@@ -20,63 +22,9 @@ the page has a bug.
 
 There is no Hypernova account, and no Hypernova server that sessions pass through.
 
-## 2. What data exists where
+## Ways in and out
 
-**The Mac** (sessions live here and nowhere else). Hypernova's support folder is
-`~/Library/Application Support/Hypernova` (on Linux, the XDG data folder). The folder has mode
-`0700`, and every secret in it is `0600`. The Mac holds:
-
-- In `~/.claude`, Claude Code keeps its own data: its transcripts, its settings and its login. To
-  show sessions, Hypernova reads those transcripts; paired devices are the only place it passes
-  them on to (see below).
-- Hypernova's own state: the device list (`devices.json`, which holds for each phone its name, the
-  SHA-256 of its token and its certificate's fingerprint), settings, session records and titles.
-- Attachments uploaded from the phone (`attachments/`, kept 30 days).
-- Debug logs a client sent on purpose (`client-logs/<device>/`, the newest 5 per device, kept 30 days, untrusted text;
-  see "Client debug logs").
-- The secrets: provider keys, the TLS keys (`tls/`, which holds the server key and the device CA),
-  the **hook secret** and the **admin token**. An install older than 2026-10-30 may still hold a
-  `tsnet/` folder with a Tailscale node key in it; nothing reads it any more.
-- The daemon log (`~/Library/Logs/Hypernova/daemon.log`, mode `0600`, in a `0700` folder). Devices,
-  projects and events appear in it, but tokens, codes and keys never do (see `SECURITY.md`).
-- The debug log, beside it, only after someone turned it on, and the bundles made from it: section 7, "The
-  server's debug log".
-
-**The phone.** It holds its device token (the daemon has only a hash of it), the Mac's base URL and
-name, and the text of sessions as the app shows them. The token is in the app's private
-preferences, not in the Keystore (**unverified** beyond a reading of `data/Enrolment.kt`). The private
-key of the device certificate is made on the phone and never leaves the Android Keystore. The app's
-private files are left out of backups and device transfers (`allowBackup=false`). Tailscale node
-keys from an older build (`files/tsnet`) are still there, but nothing has read them since
-2026-10-30. Downloaded files go wherever the user saves them.
-
-**The desktop client.** Its device key and each paired server's token are in the system's keychain where one answers: the Secret Service on Linux, the login keychain on a Mac, DPAPI on Windows, the last two **not yet run outside CI**. Otherwise they're in owner-only files in its own folder (`~/.local/share/hypernova-client` on Linux), and Settings says so. The certificates are in that folder either way, and aren't secret. The key and tokens are in the process's memory on every system, and any program running as the user can get them from any of these: on Linux and a Mac it can simply ask once the keychain is unlocked. What a keychain adds is that **a copy of the client's folder alone holds no working token** where one is working, nor the key. It doesn't reach a backup from before the move, a token that fell back to the file, or a copy of the whole login with its password. On Windows the same login can open what's sealed in a copied folder. A token still gets a certificate for any key; that's why it's the token that mustn't be left lying about.
-
-**Dictation's audio** never goes to the Mac. The phone's speech recognizer hears it, as Settings →
-Typing and voice chooses (`data/voice/AndroidSpeech.kt`; 2026-10-31): **Phone's recognizer**
-(the default) is the phone's default recognition service, the one the keyboard's voice typing uses,
-normally Google's, which may send the audio to Google's servers; **On-device only** is Android's
-on-device recognizer, and the audio never leaves the phone (no fallback to the other: a phone
-without one has no mic). Hypernova keeps no audio and writes no words down.
-
-## 3. What each outside party sees
-
-| Party | Sees | Does not see |
-| --- | --- | --- |
-| Anthropic | Whatever Claude Code sends it, the same as when the user runs Claude Code in a terminal: prompts (those typed on the phone too), the files Claude reads, and usage. The usage probe starts Claude Code itself to read the subscription's limits (**unverified**: not checked again for this page). | Anything about Hypernova's phone or its pairing. Hypernova itself never calls Anthropic's API. |
-| The owner's network and VPN | That a phone connects to the server's port 47323, and when. The traffic is TLS to the server's pinned certificate. | Message contents. |
-| A provider (OpenRouter, a gateway) | What a session using that provider sends, with that provider's key. | Any other session. |
-| nodejs.org, Anthropic's installer, GitHub (setup) | The downloads the user asks for (Node.js is verified against the checksums it publishes). | -- |
-| GitHub (the app's releases, while `releaseCheck` is on, the default, or `autoUpdate`, on by default) | The daemon's unauthenticated `GET` of `api.github.com/repos/ljmerza/Hypernova/releases/latest`, 30 s after start and every 6 hours (with the last ETag; none while a rate limit lasts), from the server's address with a `hypernova-daemon/<version>` user agent; and, for a newer release only, the downloads of its `hypernova-<tag>.json` and `hypernova-<tag>.apk`, and with `autoUpdate` on, of its `hypernova-server-<tag>-linux.tar.gz`. | No token, nothing about sessions, devices or pairing. |
-| `downloads.claude.ai` (a tap of Check for updates, Claude Code) | The daemon's unauthenticated `GET` of `claude-code-releases/latest` or `stable`, at most once in 5 minutes, from the server's address. The file `claude update` itself reads. | No token, nothing about sessions, devices or pairing. |
-| What Codex and Claude Code's updaters reach (a tap of Check or Update) | `codex doctor --json`: npm's registry, Homebrew's API or GitHub for the newest version, and its own checks of OpenAI's addresses. `claude doctor`: its own settings and policy lookups, with the owner's account. `claude update`: Anthropic's downloads, or npm's registry with the owner's `.npmrc`. `codex update`: npm's, or its installer at `chatgpt.com/codex/install.sh`. These are theirs, as at a terminal. | Hypernova sends nothing of its own through them. |
-| The phone's speech recognizer (normally Google's), with Phone's recognizer chosen (the default) | Dictation's audio and words, as when the keyboard's voice typing is used; whether it goes to the recognizer's servers is that service's own choice. Nothing with On-device only. | Sessions, the Mac, pairing. |
-
-No name service and no DNS record: nothing about the computer or its pairing is published.
-
-## 4. Every channel
-
-| Channel | Where | Who can connect | How it is protected |
+| Route | Address | Open to | Protection |
 | --- | --- | --- | --- |
 | Loopback phone API | `127.0.0.1:47321`, plain HTTP | Programs on the machine | A bearer device token on every `/v1` route, apart from `health`, `pair` and a terminal's WebSocket (which has a ticket). It sends no CORS headers, so a web page can't read its answers. A request that came through a proxy is recognised by the forwarding header and never counts as local. |
 | Local API | `127.0.0.1:47322` | Programs on the machine | The **admin token**; hooks use `/hooks/<secret>`, compared in constant time. It is never reachable through the LAN listener. The checklist page has a key of its own. |
@@ -89,14 +37,9 @@ No name service and no DNS record: nothing about the computer or its pairing is 
 A phone's browser reaches the pages by address, with the server's own certificate (it warns once);
 the app pins that certificate.
 
-## 5. (Removed: the Lens bridge)
+## Credentials
 
-The glasses app and its bridge on the phone were removed on 2026-10-30. The section numbers
-after it are kept.
-
-## 6. Who can do what with what
-
-| Credential | Held by | What it opens | Lifetime and revocation |
+| Secret | Kept by | Grants | Expiry and revocation |
 | --- | --- | --- | --- |
 | **Admin token** | The `hypernova` command, on the server | The local API (setup, pairing, settings, forgetting devices, the service) | One per install. Anyone who can read the support folder has it. It is worthless on the LAN listener. |
 | **Device token** | One paired phone | All of the `/v1` phone API: starting sessions, prompts, approvals, terminals, files, and the settings a phone may change | 256 random bits, kept by the daemon only as a hash. Forgetting the device (`DELETE /local/devices/{id}`, or `DELETE /v1/devices/me` from the phone) ends it at once, open connections included. Pairing the same install of the app again replaces its old device entry. |
@@ -106,6 +49,8 @@ after it are kept.
 | **Pairing code** | Shown as a QR code on the Mac, inside the link | `POST /v1/pair`, once | 16 random bytes, one use. It is valid for 10 minutes or until the Mac stops showing it: closing the Pair page cancels it, and a new code replaces the old. While no code is shown, pairing on the LAN listener is closed. While it is valid, the QR code is a live credential. |
 | **Hook secret** | Claude Code's hooks | `/hooks/<secret>` on the local API | One per install. |
 | **Checklist key** | The page's link | The testing checklist | One per link. |
+
+## The phone and other apps
 
 **A pairing link from outside the app** (added 2026-11-03). Any web page or app on the phone can open a `hypernova://pair` link, and before this one added a server with nothing asked: a phone then showing an attacker's server, with its prompts and approvals going there.
 
@@ -138,6 +83,8 @@ Everything else, the `.AppCommands` alias among them, is `exported="false"`. `In
 - **A launcher, or an app the person let host widgets,** gets the widget's `PendingIntent`s, and its row template is mutable by design, so it could fill in Allow. From reading, not run.
 - **Another app drawing over the screen,** as under "A pairing link from outside the app".
 
+## What a paired device can do
+
 In Claude Code, a paired phone has the same reach as the user at the keyboard. It can start
 sessions in project folders, type into live terminals and answer approvals, spending usage or
 credits as it goes. Listings include files that usually hold secrets (`.env`, `.npmrc`, `*.pem`,
@@ -150,7 +97,7 @@ keychains, cookies, mail, messages, browsers' profiles, `~/Library/Application S
 daemon's state and Claude Code's: `daemon/src/secretfiles.ts`). The check is made after links
 are followed. `Chat.canOpenFolder` tells
 which sessions can be browsed. There are two exceptions, for viewing only: Markdown in an agent's
-plans folder (section 8, risk 24) and a real picture in a session's own temporary folder,
+plans folder ("Open risks", 24) and a real picture in a session's own temporary folder,
 `~/.claude/jobs/<id>/tmp/` (risk 26). An "Always" answer waits for a confirm that says what it
 does. Switching to Bypass, or starting a session in it, waits for the think-twice card.
 Notifications and the widget offer only Allow and Deny.
@@ -180,6 +127,44 @@ broad as `Bash` everywhere. Claude Code writes that rule itself, from the hook's
 reads and writes no settings file for it. The answer can carry only an allow rule, never a deny,
 an ask, a mode, or a folder chosen by the phone. The daemon requires these flags on every save
 that needs them, even a save that leaves the steps unchanged.
+
+## Stored data
+
+**The Mac** (sessions live here and nowhere else). Hypernova's support folder is
+`~/Library/Application Support/Hypernova` (on Linux, the XDG data folder). The folder has mode
+`0700`, and every secret in it is `0600`. The Mac holds:
+
+- In `~/.claude`, Claude Code keeps its own data: its transcripts, its settings and its login. To
+  show sessions, Hypernova reads those transcripts; paired devices are the only place it passes
+  them on to (see below).
+- Hypernova's own state: the device list (`devices.json`, which holds for each phone its name, the
+  SHA-256 of its token and its certificate's fingerprint), settings, session records and titles.
+- Attachments uploaded from the phone (`attachments/`, kept 30 days).
+- Debug logs a client sent on purpose (`client-logs/<device>/`, the newest 5 per device, kept 30 days, untrusted text;
+  see "Client debug logs").
+- The secrets: provider keys, the TLS keys (`tls/`, which holds the server key and the device CA),
+  the **hook secret** and the **admin token**. An install older than 2026-10-30 may still hold a
+  `tsnet/` folder with a Tailscale node key in it; nothing reads it any more.
+- The daemon log (`~/Library/Logs/Hypernova/daemon.log`, mode `0600`, in a `0700` folder). Devices,
+  projects and events appear in it, but tokens, codes and keys never do (see `SECURITY.md`).
+- The debug log, beside it, only after someone turned it on, and the bundles made from it: "The server's debug log", under "What stays on the server".
+
+**The phone.** It holds its device token (the daemon has only a hash of it), the Mac's base URL and
+name, and the text of sessions as the app shows them. The token is in the app's private
+preferences, not in the Keystore (**unverified** beyond a reading of `data/Enrolment.kt`). The private
+key of the device certificate is made on the phone and never leaves the Android Keystore. The app's
+private files are left out of backups and device transfers (`allowBackup=false`). Tailscale node
+keys from an older build (`files/tsnet`) are still there, but nothing has read them since
+2026-10-30. Downloaded files go wherever the user saves them.
+
+**The desktop client.** Its device key and each paired server's token are in the system's keychain where one answers: the Secret Service on Linux, the login keychain on a Mac, DPAPI on Windows, the last two **not yet run outside CI**. Otherwise they're in owner-only files in its own folder (`~/.local/share/hypernova-client` on Linux), and Settings says so. The certificates are in that folder either way, and aren't secret. The key and tokens are in the process's memory on every system, and any program running as the user can get them from any of these: on Linux and a Mac it can simply ask once the keychain is unlocked. What a keychain adds is that **a copy of the client's folder alone holds no working token** where one is working, nor the key. It doesn't reach a backup from before the move, a token that fell back to the file, or a copy of the whole login with its password. On Windows the same login can open what's sealed in a copied folder. A token still gets a certificate for any key; that's why it's the token that mustn't be left lying about.
+
+**Dictation's audio** never goes to the Mac. The phone's speech recognizer hears it, as Settings →
+Typing and voice chooses (`data/voice/AndroidSpeech.kt`; 2026-10-31): **Phone's recognizer**
+(the default) is the phone's default recognition service, the one the keyboard's voice typing uses,
+normally Google's, which may send the audio to Google's servers; **On-device only** is Android's
+on-device recognizer, and the audio never leaves the phone (no fallback to the other: a phone
+without one has no mic). Hypernova keeps no audio and writes no words down.
 
 ### Client debug logs
 
@@ -219,7 +204,7 @@ rules are the owner's:
   the server's name and addresses, the network kind. Enough to see how someone uses the app, and the reason
   it stays on the device until he sends it.
 
-## 7. What never leaves the Mac
+## What stays on the server
 
 - Claude Code's login and credentials.
 - Provider keys. They are never logged and never sent to the phone (all it learns is that a key
@@ -239,8 +224,8 @@ rules are the owner's:
   or MCP commands, args and env (`daemon/test/agent-settings.test.ts` plants a secret in each). Those
   names do show what's set up on the server, to a paired phone, which can already start sessions there.
   The GET only reads, for a device token and not the admin token; `~/.claude` and `~/.codex` stay
-  closed to the phone's file browser, but for their plans (section 8, risk 24) and a session's own
-  pictures (risk 26). What writes is in section 8, risk 17.
+  closed to the phone's file browser, but for their plans ("Open risks", 24) and a session's own
+  pictures (risk 26). What writes is in "Open risks", 17.
 - Claude Code's `~/.claude.json` and projects' `.mcp.json` (the account's details, OAuth data, history, MCP
   commands, args, env, URLs and headers): a paired device gets only MCP server names from the `mcpServers`
   tables, each checked as a name, with a scope and a folder's base name (`claude.mcp` of the same route;
@@ -276,7 +261,22 @@ The rules are at the write (`daemon/src/debug-scrub.ts`), so no call site has to
 
 **What doesn't hold.** A word the daemon's log lines also use stays in a bundle's everyday lines: a prompt's "the" and "failed" remain, though not the sentence. A one-word value in a word field can't be told from a word of the daemon's: a tool's name is shown, and an MCP tool's name says which server, and a stdio server's program name is shown. A short secret that a call site passed under a word field's name, with nothing to show what it is, would be written; the calls in this repository don't, and only the owner's code runs there. Masks are heuristics, so the fixed shapes above are what's relied on, not them. Doctor's lines in a bundle keep program paths and the server's own addresses. The log says when things happened and which device did them. The bundle is meant to be looked at before it's sent.
 
-## 8. Known residual risks
+## Outside parties
+
+| Who | Can see | Can't see |
+| --- | --- | --- |
+| Anthropic | Whatever Claude Code sends it, the same as when the user runs Claude Code in a terminal: prompts (those typed on the phone too), the files Claude reads, and usage. The usage probe starts Claude Code itself to read the subscription's limits (**unverified**: not checked again for this page). | Anything about Hypernova's phone or its pairing. Hypernova itself never calls Anthropic's API. |
+| The owner's network and VPN | That a phone connects to the server's port 47323, and when. The traffic is TLS to the server's pinned certificate. | Message contents. |
+| A provider (OpenRouter, a gateway) | What a session using that provider sends, with that provider's key. | Any other session. |
+| nodejs.org, Anthropic's installer, GitHub (setup) | The downloads the user asks for (Node.js is verified against the checksums it publishes). | -- |
+| GitHub (the app's releases, while `releaseCheck` is on, the default, or `autoUpdate`, on by default) | The daemon's unauthenticated `GET` of `api.github.com/repos/ljmerza/Hypernova/releases/latest`, 30 s after start and every 6 hours (with the last ETag; none while a rate limit lasts), from the server's address with a `hypernova-daemon/<version>` user agent; and, for a newer release only, the downloads of its `hypernova-<tag>.json` and `hypernova-<tag>.apk`, and with `autoUpdate` on, of its `hypernova-server-<tag>-linux.tar.gz`. | No token, nothing about sessions, devices or pairing. |
+| `downloads.claude.ai` (a tap of Check for updates, Claude Code) | The daemon's unauthenticated `GET` of `claude-code-releases/latest` or `stable`, at most once in 5 minutes, from the server's address. The file `claude update` itself reads. | No token, nothing about sessions, devices or pairing. |
+| What Codex and Claude Code's updaters reach (a tap of Check or Update) | `codex doctor --json`: npm's registry, Homebrew's API or GitHub for the newest version, and its own checks of OpenAI's addresses. `claude doctor`: its own settings and policy lookups, with the owner's account. `claude update`: Anthropic's downloads, or npm's registry with the owner's `.npmrc`. `codex update`: npm's, or its installer at `chatgpt.com/codex/install.sh`. These are theirs, as at a terminal. | Hypernova sends nothing of its own through them. |
+| The phone's speech recognizer (normally Google's), with Phone's recognizer chosen (the default) | Dictation's audio and words, as when the keyboard's voice typing is used; whether it goes to the recognizer's servers is that service's own choice. Nothing with On-device only. | Sessions, the Mac, pairing. |
+
+No name service and no DNS record: nothing about the computer or its pairing is published.
+
+## Open risks
 
 1. (Removed with the glasses, 2026-10-30: a squatter on the Lens bridge port.)
 2. (Removed with the glasses, 2026-10-30: preview tokens and Telescope picture names on the bridge.)
@@ -299,7 +299,7 @@ The rules are at the write (`daemon/src/debug-scrub.ts`), so no call site has to
    screen, unless the phone is set to hide sensitive notification content.
 10. *Gone with Automations (2026-11-08): outside words reached a session's prompt only through them.*
 11. **The confirm flags are the client's word.** A stolen device token can send them, so they
-   amount to no more than the client's say-so (section 6).
+   amount to no more than the client's say-so ("What a paired device can do").
 12. *Gone with Automations (2026-11-08): the fire token.*
 13. **Something else on the local API's port.** Should another program be listening on
    `127.0.0.1:47322` at a time when the daemon is down, whatever the CLI sends there goes to it: the
@@ -315,11 +315,8 @@ The rules are at the write (`daemon/src/debug-scrub.ts`), so no call site has to
    write access to that folder, and whatever it reaches is sent to the owner's own phone.
 16. **The server's own update trusts the release** (`autoUpdate`, on by default): whoever can
     publish a release on the repository, or change and run the release workflow, gets code run on
-    every server that has it on, without the owner's look (section 4). The package's SHA-256 is the
+    every server that has it on, without the owner's look ("Ways in and out"). The package's SHA-256 is the
     release's own; the package itself carries no signature.
-
-These are out of scope: weaknesses in the VPN or the operating system, Claude Code's own
-permission rules, and anyone who is already running code as the user on the machine.
 17. **Changing the agents' settings from a paired phone** (`PUT /v1/agents/settings`, 2026-11-01; `docs/PROTOCOL.md`,
     "Agent settings"). The only route that writes those files, so a new surface. The threat is a stolen pairing:
     a device token and its certificate, taken from a phone or a backup of it. With them, an attacker can move
@@ -382,7 +379,7 @@ permission rules, and anyone who is already running code as the user on the mach
     A checked Codex can walk past what this daemon has been run against. `CODEX_CHECKED` makes the confirm say so, and it isn't refused, as later versions aren't anywhere else.
     What holds: no `sudo`, ever; a system package or a folder this user can't write is refused and shown as a command for a person. What the updater prints goes through `scrubText` before the phone or the log sees it, and sits unscrubbed in a 0600 file only while it runs. From the doctors, only named fields are kept. `~/.claude.json` and settings files are never read here.
     What doesn't hold: a secret that doesn't look like one, printed by npm or an installer, reaches the phone, as anywhere (risk 20). A failed update can leave a program broken: the version read back says so, and only a terminal fixes it. Claude Code restores its own binary on some npm failures; that wasn't run.
-23. **An app with Notification access can answer what a notification offers** (section 6, "Commands from outside the app"): Allow, Deny, Answer, with nobody touching anything (Allow proven on an emulator), and since 2026-11-09 a terminal dialog's Yes and No, a plan's Accept plan and Plan more, and a question's or menu's choices (from reading; not tried with such an app). It needs a grant the person makes by hand in Android's settings. "Always" isn't offered there, and a notification's Allow and a dialog's Yes keep the whole-command rule, but either alone runs the command, and Accept plan lets Claude start on the plan. Not closed: closing it changes what a notification offers.
+23. **An app with Notification access can answer what a notification offers** ("The phone and other apps", "Commands from outside the app"): Allow, Deny, Answer, with nobody touching anything (Allow proven on an emulator), and since 2026-11-09 a terminal dialog's Yes and No, a plan's Accept plan and Plan more, and a question's or menu's choices (from reading; not tried with such an app). It needs a grant the person makes by hand in Android's settings. "Always" isn't offered there, and a notification's Allow and a dialog's Yes keep the whole-command rule, but either alone runs the command, and Accept plan lets Claude start on the plan. Not closed: closing it changes what a notification offers.
 
 24. **Agents' plans can be read on a paired phone** (`isAgentPlan` in `daemon/src/secretfiles.ts`; `docs/PROTOCOL.md`, "Agents' plans", 2026-11-03). Newly readable: a regular `*.md` whose real path is in or under `~/.codex/plans/` or `<CLAUDE_DIR>/plans/`, in a key place until now. Why: the owner opened a handoff doc from a session and it was refused, "should be able to view MD files". With a device token only, whatever Browse outside projects says, and viewing only: no download, Share, Save, listing, preview or write, and the rest of those folders stays closed, `auth.json`, credentials, sessions and `.claude.json` among them. What it doesn't stop: a plan is whatever an agent or the person wrote in it, and nothing is masked, here or in any file the viewer opens. So a secret pasted into a plan reaches a paired phone, and any program running as the user can copy a key into that folder as `x.md`, or hard-link it there, which can't be told from the file itself. Such a program can already read the key. A screenshot of it isn't stopped. `daemon/test/files/files.test.ts` tries each case with real links.
 
@@ -399,7 +396,10 @@ permission rules, and anyone who is already running code as the user on the mach
 
     **What it doesn't stop.** The first bytes are checked, not the whole file: a file that starts as a picture and carries anything after it is sent whole, so a program running as the user can put a key behind a PNG's eight bytes in a `tmp` folder and it reaches a paired phone. Such a program can already read the key. A picture is whatever the agent saved, which can be a screenshot of a secret, and nothing is masked, here or in any file the viewer opens. The bytes are checked, then the file is opened again to send: a file changed in between in that folder is sent as it is then, never through a link (as risk 15). A picture-named path that isn't there answers `not_found` rather than `locked_folder`, so a paired phone can tell whether such a file exists in a session's `tmp` folder. `daemon/test/files/pictures.test.ts` and `daemon/test/files-pictures-link.test.ts` try each case with real files and links in a throwaway home.
 
-### The box
+These are out of scope: weaknesses in the VPN or the operating system, Claude Code's own
+permission rules, and anyone who is already running code as the user on the machine.
+
+## The box
 
 `Dockerfile.box` (docs/LINUX.md, "The box"): a container
 with its own Hypernova and its own Claude Code, for unattended work on a repository at `/work`. What
@@ -423,7 +423,7 @@ through too. DNS to the container's servers is allowed, which can carry data out
 Anthropic's reference firewall. GitHub, npm and PyPI accept uploads from anyone with an account.
 The box shares the host's kernel: a kernel or Docker escape is out of its reach to stop.
 
-## 9. Reporting
+## Reporting a hole
 
 Holes should be reported privately, in the way [`SECURITY.md`](../SECURITY.md) describes: use
 the Security tab of the repository on GitHub ("Report a vulnerability"). Say what you found, how

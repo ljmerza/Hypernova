@@ -22,15 +22,15 @@ class SessionPickGroupsTest {
 
     private val example = listOf(
         p("/Users/me/Programming/hypernova", 0),
-        p("/Users/me/Programming/0stems", 1),
-        p("/Users/me/Documents/programming/even_realities/g2-local-stt", 2, "Hyperscribe"),
+        p("/Users/me/Programming/inkwell", 1),
+        p("/Users/me/Documents/programming/eventide_labs/field-notes-stt", 2, "Hypernotes"),
         p("/Users/me/Programming/hypernova/.claude/worktrees/new-session", 3),
         p("/Users/me/Programming/Sandbox/route-glow", 4),
         p("/Users/me/Programming/Sandbox/weather-glance", 300),
         p("/Users/me/Programming/budget-tracker", 500),
         p("/Users/me/Programming/accessibility-audit", 400),
         p("/Users/me/Programming/hypernova/.claude/worktrees/drawn-ui", 30),
-        p("/Users/me/Documents/programming/even_realities/hypertasks", 200, "Hypertasks"),
+        p("/Users/me/Documents/programming/eventide_labs/hyperlist", 200, "Hyperlist"),
         p("/Users/me/dotfiles", 150),
         p("/Users/me/Programming/never-run", null),
     )
@@ -39,11 +39,11 @@ class SessionPickGroupsTest {
         val g = WorkspacePick.bands(example, "/Users/me/Programming")
         assertEquals(
             listOf(
-                Triple(Sort.Latest, null, listOf("hypernova", "0stems", "Hyperscribe", "new-session", "route-glow")),
+                Triple(Sort.Latest, null, listOf("hypernova", "inkwell", "Hypernotes", "new-session", "route-glow")),
                 Triple(Sort.Top, "~/Programming", listOf("accessibility-audit", "budget-tracker", "never-run")),
                 Triple(Sort.Checkouts, "hypernova", listOf("drawn-ui")),
                 Triple(Sort.Directory, "~", listOf("dotfiles")),
-                Triple(Sort.Directory, "~/Documents/programming/even_realities", listOf("Hypertasks")),
+                Triple(Sort.Directory, "~/Documents/programming/eventide_labs", listOf("Hyperlist")),
                 Triple(Sort.Directory, "~/Programming/Sandbox", listOf("weather-glance")),
             ),
             shape(g),
@@ -66,10 +66,10 @@ class SessionPickGroupsTest {
         assertTrue(g.none { it.category == Sort.Top })
         assertEquals(
             listOf(
-                Triple(Sort.Latest, null, listOf("hypernova", "0stems", "Hyperscribe", "new-session", "route-glow")),
+                Triple(Sort.Latest, null, listOf("hypernova", "inkwell", "Hypernotes", "new-session", "route-glow")),
                 Triple(Sort.Checkouts, "hypernova", listOf("drawn-ui")),
                 Triple(Sort.Directory, "~", listOf("dotfiles")),
-                Triple(Sort.Directory, "~/Documents/programming/even_realities", listOf("Hypertasks")),
+                Triple(Sort.Directory, "~/Documents/programming/eventide_labs", listOf("Hyperlist")),
                 Triple(Sort.Directory, "~/Programming/Sandbox", listOf("weather-glance")),
                 Triple(Sort.Directory, "~/Programming", listOf("accessibility-audit", "budget-tracker", "never-run")),
             ),

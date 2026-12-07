@@ -126,7 +126,7 @@ class AllHomeTest {
     }
 
     @Test fun theProjectFilterNarrowsEachComputer() {
-        val one = part("0", "z2", listOf(s("a1", "x", project = "hypernova"), s("a2", "y", project = "0stems")))
+        val one = part("0", "z2", listOf(s("a1", "x", project = "hypernova"), s("a2", "y", project = "inkwell")))
         val two = part("b", "gym", listOf(s("b1", "z", project = "hypernova")))
         val cards = AllHome.cards(listOf(one, two)) { list -> list.filter { it.workspace == "hypernova" } }
         assertEquals(setOf("a1", "b1"), cards.map { it.session.ref }.toSet())
