@@ -115,11 +115,12 @@ class HomeCardTest {
         assertEquals(DeleteKind.Codex, DeleteKind.of(session(ChatState.Resting, ChatStage.Resting, null, EngineKind.CODEX).copy(tty = link)))
     }
 
-    @Test fun theMenuOffersRenameStopAndDeleteForCodex() {
+    @Test fun theMenuOffersRenameAndDeleteForCodexButNoEndSession() {
         fun codex(state: ChatState, phase: ChatStage) = session(state, phase, null, EngineKind.CODEX)
-        // At work or waiting on the owner: Stop (its turn's interrupt) with the rest.
-        assertEquals(MenuOffer(rename = true, stop = true, delete = true), MenuOffer.of(codex(ChatState.Busy, ChatStage.Busy)))
-        assertTrue(MenuOffer.of(codex(ChatState.YourTurn, ChatStage.YourTurn)).stop)
+        // At work or waiting on the owner: no End session, which would only stop its turn (owner, 2026-12-07: the panel's
+        // Stop does that).
+        assertEquals(MenuOffer(rename = true, stop = false, delete = true), MenuOffer.of(codex(ChatState.Busy, ChatStage.Busy)))
+        assertFalse(MenuOffer.of(codex(ChatState.YourTurn, ChatStage.YourTurn)).stop)
         // At rest: nothing to stop; renamed and taken off the list all the same. In History: renamed.
         assertEquals(MenuOffer(rename = true, stop = false, delete = true), MenuOffer.of(codex(ChatState.Resting, ChatStage.Resting)))
         assertEquals(MenuOffer(rename = true, stop = false, delete = false), MenuOffer.of(codex(ChatState.Resting, ChatStage.Over)))

@@ -9,7 +9,7 @@ afterEach(async () => { await r.close() })
 
 const NO_SESSION = { status: 404, code: 'chat_missing', message: 'That session no longer exists.' }
 const UNKNOWN = { status: 404, code: 'nothing_there', message: 'Unknown endpoint.' }
-const NOT_AGENTS = { status: 409, code: 'not_job_mode', message: 'Only a session in claude agents can be stopped or restarted here.' }
+const NOT_AGENTS = { status: 409, code: 'not_job_mode', message: 'Only a session in claude agents can be ended or restarted here.' }
 const view = (id: string, heading: unknown = null) => ({ view: id, heading, askMode: null })
 
 test('menu paths: chat_missing, and other methods aren’t this route’s', async () => {

@@ -5091,7 +5091,7 @@ reply is 502 `codex_said_no`, with Codex's message.
   with no price. The meter is the snapshot's `codex.allowance`.
 - **Not for Codex.** `…/go-back`, `…/backend`, `…/carry-on`, `…/dialog`, `…/depth`, `…/rules-in-force` and a
   `…/proceed` after a limit answer 409 `engine_cannot` (its effort goes with `…/llm`).
-  `workers` and `checklist` are empty. Rename, End session and Remove from list: see Session menu.
+  `workers` and `checklist` are empty. Rename and Remove from list: see Session menu.
 - **Terminals.** `POST /api/chats/{chat}/tty` and `open` start `codex resume` in a shared
   terminal if the session has none (409 `never_begun` before Codex has recorded the thread). For
   the Codex holder and the shell's `codex`, see Shared terminals.
@@ -5906,13 +5906,15 @@ carries `reviewPrCount`, re-read on each registry poll; an older app ignores it.
 #### A Codex session
 
 `daemon/src/codex/core.ts`. It takes rename and stop over Codex's app-server, with or without a
-terminal. The Android app offers Rename always, Remove from list while it's on Home, End session while it works
-or waits on the owner, never Restart (409 `not_job_mode`, for `respawn` and `restart` alike).
+terminal. The Android app offers Rename always and Remove from list while it's on Home. It never offers End
+session, which would only stop the turn as the working panel's Stop does (owner, 2026-12-07), nor Restart (409
+`not_job_mode`, for `respawn` and `restart` alike).
 
 - **Rename:** Codex's `thread/name/set {threadId, name}`, so `codex resume` shows it too.
   `persisted: "codex"`. `persisted: "this_app"`: the name is in `codex-threads.json` only, for a thread Codex
   never wrote down or a Codex that doesn't know the call.
-- **End session:** the `interrupt` route's Stop (the turn ends, the queue comes back named).
+- **End session:** not offered; the `end` route still answers with the `interrupt` route's Stop (the turn ends, the
+  queue comes back named).
 - **Remove from list:** its shared terminal ends and a running turn is stopped; the thread stays in Codex
   (`codex resume` finds it) and in `codex-threads.json`, and the session is ended, in History. `…/pick-up`
   follows it again (`thread/resume`), with no turn. History lists the threads Hypernova knows, not the

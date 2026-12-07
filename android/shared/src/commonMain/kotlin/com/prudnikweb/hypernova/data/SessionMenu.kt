@@ -83,8 +83,9 @@ enum class RestartKind {
 
 /**
  * What a Home card's long-press menu offers for [Chat] (docs/PROTOCOL.md, "Session menu"): Rename
- * for any session; Remove from list as [DeleteKind] says, Restart session as [RestartKind] does; Stop for a `claude agents` job ([Chat.agentJob]) or
- * a Codex session (its turn's interrupt; 2026-10-31). Stop while it works or waits on the owner,
+ * for any session; Remove from list as [DeleteKind] says, Restart session as [RestartKind] does; End session (`stop`) for a
+ * `claude agents` job ([Chat.agentJob]) only: for a Codex session it would only stop the turn, as the working panel's Stop
+ * does (owner, 2026-12-07). End session while it works or waits on the owner,
  * or, for a job, idles with its process still running ([Chat.agentRunning]; owner, 2026-10-30:
  * idle jobs couldn't be stopped). Not for one stopped or done already, nor, from an older Mac that
  * doesn't say, for an idle one. MCP servers for a Claude session with a folder (owner, 2026-11-01):
@@ -97,7 +98,7 @@ data class MenuOffer(val rename: Boolean, val stop: Boolean, val delete: Boolean
         fun of(s: Chat): MenuOffer {
             val job = s.agentJob != null
             val live = s.stage != ChatStage.Over && (s.condition != ChatState.Resting || s.agentRunning == true)
-            return MenuOffer(rename = true, stop = (job || s.codex) && live, delete = DeleteKind.of(s) != DeleteKind.None, restart = RestartKind.of(s) != RestartKind.None, mcp = !s.codex && !s.workFolder.isNullOrBlank())
+            return MenuOffer(rename = true, stop = job && live, delete = DeleteKind.of(s) != DeleteKind.None, restart = RestartKind.of(s) != RestartKind.None, mcp = !s.codex && !s.workFolder.isNullOrBlank())
         }
     }
 }
