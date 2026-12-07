@@ -30,6 +30,7 @@ import { openHolders, type PhoneSocket, type SessionTerm } from './terms/holders
 import { openWindows } from './terms/window/window.ts'
 import { openSessions, type LiveSession, type Managed } from './terms/sessions/sessions.ts'
 import { noteScreen } from './spinner-link.ts'
+import { untrustedStart } from './folder-trust.ts'
 
 export type { KeysSent as Typed, LoginMethod } from './terms/holders/holders.ts'
 /** What a session's record says of its shared terminal (hub.ts sends it as `term`). */
@@ -51,7 +52,8 @@ const holders = openHolders({
   loadPty: () => import('node-pty'),
   getSession: (id) => hub.getChat(id) as any,
   listSessions: () => hub.listChatRecs() as any,
-  upsertSession: (id, patch) => hub.upsertChat(id, patch as any) as any,
+  // The server's own one-off run in a person's folder (folder-trust.ts) is never made a session.
+  upsertSession: (id, patch) => (hub.isQuietChat(id) ? ({ ref: id, ...patch } as any) : (hub.upsertChat(id, patch as any) as any)),
   isSdk: (id) => runsInSdk(id),
   linkCleared: (from, to) => linkCleared(from, to),
   moveHeld: (from, to) => moveHeld(from, to),
@@ -146,12 +148,17 @@ const sessions = openSessions({
   isSubscription: (id) => paysByPlan(id),
   noteTrialEnded: (at, id) => noteTrialOver(at, id),
   findClaude: () => locateClaude(),
+  // A folder Claude Code hasn't trusted: the start is refused with Claude Code's question for the client to ask (folder-trust.ts).
   runClaude: (file, args, cwd) =>
-    new Promise((resolve) => {
+    new Promise((resolve, reject) => {
       const ended = dbgProc(file, args)
       execFile(file, args, { cwd, timeout: 30_000 }, (e, out, err) => {
         ended(exitOf(e))
-        resolve(`${out}\n${err}`)
+        const said = `${out}\n${err}`
+        const untrusted = untrustedStart(said, cwd)
+        if (!untrusted) return resolve(said)
+        log('claude --bg refused an untrusted folder:', cwd, untrusted.code)
+        reject(untrusted)
       })
     }),
   getManaged: (id) => managedFor(id) as Managed | undefined,

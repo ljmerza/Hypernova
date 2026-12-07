@@ -101,11 +101,19 @@ import com.prudnikweb.hypernova.data.sparePick
 import com.prudnikweb.hypernova.desktop.paneModeLine
 import com.prudnikweb.hypernova.desktop.paneModeTitle
 import com.prudnikweb.hypernova.desktop.whyWords
+import com.prudnikweb.hypernova.data.FolderTrustAsked
+import com.prudnikweb.hypernova.ui.home.FolderTrustCard
 
 /** The marker for a new project (no path yet). */
 private const val NEW = "\u0000new"
 private const val AUTO = "auto"
 private const val BYPASS = "bypassPermissions"
+
+/**
+ * Claude Code's trust question for a refused start: [question] the server's, [sent] the request it refused, and [where]
+ * the folder that start would have stored the remembered choices under.
+ */
+private class TrustAsk(val question: FolderTrustAsked, val sent: ChatOrder, val where: String)
 
 /** What lives outside composition for one showing of the form. */
 private class FormLife {
@@ -146,6 +154,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
     var pageOpen by remember { mutableStateOf(false) }
     var asked by remember { mutableStateOf<DeskIncidents.Asked?>(null) }
     var laterWords by remember { mutableStateOf<String?>(null) }
+    var trustAsk by remember { mutableStateOf<TrustAsk?>(null) }
 
     // Everything below reads the states at the moment it's called.
     fun provider(): BackendInfo? = hub.backends.firstOrNull { it.ref == fixedProvider } ?: hub.backends.firstOrNull()
@@ -163,29 +172,14 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
     fun canStart(): Boolean = !busy && ready().any && box.text.isNotBlank() &&
         (project() != NEW || WorkspacePick.nameAllowed(newName)) && !away()
 
-    fun start() {
-        if (!canStart() || busy) return
-        val codex = onCodex()
-        val proj = project()
-        val name = newName.trim()
-        val words = box.text
-        val prov = provider()
-        val cMode = codexMode()
-        val req = ChatOrder(
-            workspacePath = if (proj == NEW) null else proj,
-            createWorkspace = if (proj == NEW) name else null,
-            firstWords = words,
-            backendRef = if (codex) null else prov?.ref,
-            llm = null,
-            askMode = if (codex) cMode else claudeMode(),
-            documents = emptyList(),
-            engine = if (codex) EngineKind.CODEX else EngineKind.CLAUDE,
-            depth = null,
-        )
-        val where = if (proj == NEW) (hub.workspacesRoot ?: "~").trimEnd('/') + "/" + name else proj
+    /**
+     * Sends [req] as a start: busy, the words on their way, and what success and failure do. On success the choices
+     * are stored under [where]. A refusal with Claude Code's trust question, while the form is open, keeps the question.
+     */
+    fun send(req: ChatOrder, where: String) {
         busy = true
         error = null
-        life.onTheirWay = words
+        life.onTheirWay = req.firstWords
         Kernel.jobs.launch {
             val result = try {
                 hub.begin(req)
@@ -195,19 +189,51 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                 Result.failure(e)
             }
             result.onSuccess { id ->
-                if (codex) ChatDefaults.storeCodex(storage, where, null, null, cMode)
-                else ChatDefaults.store(storage, where, prov?.ref, null, null)
+                if (req.engine == EngineKind.CODEX) ChatDefaults.storeCodex(storage, where, null, null, req.askMode)
+                else ChatDefaults.store(storage, where, req.backendRef, null, null)
                 box = TextFieldValue("")
                 newName = ""
                 ChatDefaults.typed = ""
                 if (life.open) shell.started(server, id)
             }.onFailure { e ->
-                error = e.message ?: ""
-                if (!life.open) shell.say(e.message ?: "")
+                if (e is FolderTrustAsked && life.open) {
+                    trustAsk = TrustAsk(e, req, where)
+                } else {
+                    error = e.message ?: ""
+                    if (!life.open) shell.say(e.message ?: "")
+                }
             }
             life.onTheirWay = null
             busy = false
         }
+    }
+
+    fun start() {
+        if (!canStart() || busy) return
+        val codex = onCodex()
+        val proj = project()
+        val name = newName.trim()
+        val req = ChatOrder(
+            workspacePath = if (proj == NEW) null else proj,
+            createWorkspace = if (proj == NEW) name else null,
+            firstWords = box.text,
+            backendRef = if (codex) null else provider()?.ref,
+            llm = null,
+            askMode = if (codex) codexMode() else claudeMode(),
+            documents = emptyList(),
+            engine = if (codex) EngineKind.CODEX else EngineKind.CLAUDE,
+            depth = null,
+        )
+        val where = if (proj == NEW) (hub.workspacesRoot ?: "~").trimEnd('/') + "/" + name else proj
+        send(req, where)
+    }
+
+    /** Yes to the trust question: the asked request again, trusting the folder first. */
+    fun trustAndStart() {
+        val t = trustAsk ?: return
+        trustAsk = null
+        if (busy) return
+        send(t.question.yes(t.sent), t.where)
     }
 
     fun pickMode(m: String) {
@@ -388,6 +414,10 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                 },
                 onKeep = { asked = null },
             )
+        }
+
+        trustAsk?.let { t ->
+            FolderTrustCard(t.question.folder, t.question.words, onYes = { trustAndStart() }, onNo = { trustAsk = null })
         }
 
         laterWords?.let { words ->

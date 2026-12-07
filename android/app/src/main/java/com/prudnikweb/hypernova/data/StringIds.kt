@@ -1181,6 +1181,11 @@ val Str.id: Int
         Str.gap_app_title -> R.string.gap_app_title
         Str.gap_app_body -> R.string.gap_app_body
         Str.gap_app_get -> R.string.gap_app_get
+        Str.trust_eyebrow -> R.string.trust_eyebrow
+        Str.trust_title -> R.string.trust_title
+        Str.trust_does -> R.string.trust_does
+        Str.trust_yes -> R.string.trust_yes
+        Str.trust_no -> R.string.trust_no
     }
 
 /** The plurals resource behind a [Plural]. */

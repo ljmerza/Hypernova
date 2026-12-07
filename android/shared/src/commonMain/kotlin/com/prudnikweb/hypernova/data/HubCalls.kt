@@ -326,7 +326,8 @@ class HubCalls(
             Unit
         }
 
-    suspend fun start(req: ChatOrder): Result<String> = act(Str.fault_begin) {
+    /** A refusal that reads as Claude Code's trust question fails with that question (Change 11). */
+    suspend fun start(req: ChatOrder): Result<String> = act(Str.fault_begin, { FolderTrustAsked.of(it) }) {
         val b = JSONObject().put("prompt", req.firstWords.trim()).put("askMode", req.askMode)
         val newProject = req.createWorkspace
         if (newProject != null) b.put("createWorkspace", JSONObject().put("handle", newProject.trim()).put("isRepo", true))
@@ -338,6 +339,8 @@ class HubCalls(
         }
         b.putSet("llm", req.llm)
         if (req.documents.isNotEmpty()) b.put("uploads", JSONArray(req.documents.map { it.location }))
+        val trust = req.trustWorkspace
+        if (trust != null) b.put("trustWorkspace", trust).put("confirmRun", true)
         (state.sessionFrom(api.send("/api/chats", b)) ?: missing()).ref
     }
 

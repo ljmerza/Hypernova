@@ -32,6 +32,8 @@ export type Stand = {
   providers: Provider[]
   models: Record<string, LlmChoice[]>
   codexModels: CodexLlm[]
+  /** Change 9: what the stand-in `trustWorkspace` throws (each call is recorded); null: it trusts. */
+  trust: { refusal: Refusal | null }
   /** A session in the wire's names, as the host now gives it (`ref`, `condition`, `workFolder`…). */
   addSession(s: Partial<SessionRec> & { ref: string }): SessionRec
   /** A file in the attachments folder. */
@@ -79,6 +81,7 @@ export function makeStand(): Stand {
     { setTo: 'gpt-a', handle: 'GPT A', isUsual: true, thinkingLevels: ['low', 'medium', 'high'] },
     { setTo: 'gpt-b', handle: 'GPT B', isUsual: false, thinkingLevels: ['medium'] },
   ]
+  const trust: Stand['trust'] = { refusal: null }
   const next = (p: string) => `${p}${++counter}`
 
   const host: SendHost = {
@@ -148,6 +151,7 @@ export function makeStand(): Stand {
     bypassBlockedByRoot: () => flags.root,
     allowedPath: (p) => { const r = resolve(projects, p); return r.startsWith(projects + '/') ? r : null },
     folderOpens: async (p) => (p.endsWith('guarded') ? { code: 'folder_guarded', message: 'The system guards that folder.' } : null),
+    trustWorkspace: async (folder) => { rec('trustWorkspace', folder); if (trust.refusal) throw trust.refusal },
     createProject: (name, git) => { rec('createProject', name, git); const p = join(projects, name); mkdirSync(p, { recursive: true }); return { path: p } },
     attachDir,
     attachmentFile: (p) => existsSync(p),
@@ -170,7 +174,7 @@ export function makeStand(): Stand {
     host, dir, projects, calls,
     called: (name) => calls.filter(c => c.name === name).map(c => c.args),
     sessions, managed, terms, drifted, jobs, pending, live, restarting, sdk, codex, switched, cleared, rebuilding, heldList,
-    flags, providers, models, codexModels,
+    flags, providers, models, codexModels, trust,
     addSession(s) {
       const cwd = join(projects, 'p-' + s.ref)
       mkdirSync(cwd, { recursive: true })

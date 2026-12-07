@@ -87,6 +87,7 @@ const WIRE_VERSION = 2
 import { statusRoute } from './claude-status.ts'
 import { spacedHex, openPairing } from './http/pairing.ts'
 import { RESEND_GUARD_MS, openSending } from './http/send.ts'
+import { trustWorkspace } from './folder-trust.ts'
 import { openSessionRoutes } from './http/sessions.ts'
 import { openSettings } from './http/settings.ts'
 import { nameKeptIn } from './own-names.ts'
@@ -366,6 +367,8 @@ const sending = openSending({
   bypassBlockedByRoot: () => bypassRefusedForRoot(),
   allowedPath: (p) => files.openablePath(p),
   folderOpens: (p) => files.folderReachable(p),
+  // A folder Claude Code hasn't trusted: answered Yes for the person who confirmed it (folder-trust.ts).
+  trustWorkspace: (folder) => trustWorkspace(folder),
   createProject: (name, git) => ({ path: createWorkspace(name, git).location }),
   attachDir: attach.ENCLOSURE_DIR,
   attachmentFile: (p) => !!attach.enclosurePath(p),

@@ -536,6 +536,26 @@ class ContractTest {
         },
         // A refusal: Api.errorOf's code and the daemon's words, which LiveHub.start shows as they are.
         "rest-sessions-bad-project" to { o -> refusal(o, 400, "workspace_missing") },
+        // A folder Claude Code hasn't trusted: its question, which the new-session sheet and pane ask (FolderTrustAsked).
+        "rest-sessions-untrusted" to { o ->
+            val e = Caller.refusalOf(409, o.toString())
+            val asked = FolderTrustAsked.of(e)!!
+            assertEquals("/tmp/hn/untrusted-notes", asked.folder)
+            assertEquals(2, asked.words.size)
+            assertTrue(asked.words[0], asked.words[0].startsWith("Quick safety check: Is this a project you created or one you trust?"))
+            assertEquals("Claude Code'll be able to read, edit, and execute files here.", asked.words[1])
+            assertTrue(e.sentence!!, e.sentence!!.contains("trust this folder"))
+            // Yes sends the same start in that folder, trusting it first; HubCalls.start adds confirmRun.
+            val yes = asked.yes(ChatOrder(null, "notes", "Fix it", null, null, "default"))
+            assertEquals("/tmp/hn/untrusted-notes", yes.workspacePath)
+            assertNull(yes.createWorkspace)
+            assertEquals("/tmp/hn/untrusted-notes", yes.trustWorkspace)
+        },
+        // Yes without the confirm: the server's own refusal, shown as it is.
+        "rest-sessions-trust-unconfirmed" to { o ->
+            refusal(o, 403, "confirm_run")
+            assertNull(FolderTrustAsked.of(Caller.refusalOf(403, o.toString())))
+        },
         "rest-projects" to { o ->
             val p = o.list("workspaces").eachChild(Decode::workspace)
             assertEquals(listOf("app", "app-parser-fix", "demo", "sketchpad"), p.map { it.name })
