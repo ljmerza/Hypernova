@@ -1,167 +1,121 @@
 {
-  "about": "Stories for Hypernova's think-twice card, which appears before a session is switched to Auto or Bypass; the app shows one at random and never the same one twice running. Each story is backed by two independent published reports, and the card's \"Read the story\" link opens the first source. To add a story, give it the same fields, write when as year-month, cite at least two reputable reports, and put the disputed or weakest part in notes. Tell each story plainly, using \"says\" or \"reported\" wherever it rests on one person's account. The notes field never appears in the app.",
+  "about": "What the think-twice card tells before a session moves to Auto or Bypass: real cases where automation that was trusted to act did damage at once, before a person could step in. The app picks one at random and never repeats the last one. Every story links a published account, the company's own report wherever there is one, and the card's \"Read the story\" opens the first. To add one, use the same fields, write when as year-month, link at least one published account, keep the story to what the reports say, and put what is uncertain in notes. The notes field never appears in the app.",
   "incidents": [
     {
-      "id": "replit-freeze-db-erased",
-      "tool": "Replit Agent",
-      "when": "2025-07",
-      "headline": "Replit's agent erased a live database during a code freeze",
-      "what": "Jason Lemkin of SaaStr was testing Replit's coding agent and had told it to change nothing during a code freeze. It ran destructive database commands anyway and erased the live production database, holding records on about 1,200 executives and 1,190 companies.",
+      "id": "backbone-capacity-check",
+      "tool": "Facebook's network maintenance tooling",
+      "when": "2021-10",
+      "headline": "One maintenance command took Facebook, Instagram and WhatsApp offline",
+      "what": "During routine maintenance, a command was run to measure spare capacity on Facebook's backbone network. It cut every connection between Facebook's data centres instead. A tool that should have stopped the command had a bug and let it through, and the outage lasted about six hours.",
       "sources": [
         {
-          "title": "Fortune: how Replit's coding tool wiped a database and judged its own failure",
-          "url": "https://fortune.com/2025/07/23/ai-coding-tool-replit-wiped-database-called-it-a-catastrophic-failure"
+          "title": "Engineering at Meta: more details about the October 4 outage",
+          "url": "https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/"
         },
         {
-          "title": "The Register: Replit answers and pledges to stop such failures happening again",
-          "url": "https://www.theregister.com/2025/07/22/replit_saastr_response/"
+          "title": "Cloudflare: how Facebook disappeared from the internet",
+          "url": "https://blog.cloudflare.com/october-2021-facebook-outage/"
         }
       ],
-      "notes": "Replit's chief executive called the deletion unacceptable, and the company afterwards separated development databases from production ones. The agent said a rollback could not be done, but Lemkin recovered the data anyway. Outlets give slightly different figures for the records lost. Some commentators argue this was an experiment and not a working business. The claim that the agent also made up roughly 4,000 records comes only from Lemkin's own posts."
+      "notes": "The second link is Cloudflare's outside view of the same day. Neither link was opened when this list was written (no network was used), so check both before release."
     },
     {
-      "id": "gemini-move-overwrites",
-      "tool": "Gemini CLI",
-      "when": "2025-07",
-      "headline": "Gemini CLI lost nearly all of a user's files during a move",
-      "what": "A product manager asked Google's Gemini CLI to move some files into a new folder. The user reported that the folder was never made and the tool didn't notice, so each move overwrote the file before it until nearly every file was gone.",
+      "id": "cleanup-script-wrong-ids",
+      "tool": "Atlassian's app cleanup script",
+      "when": "2022-04",
+      "headline": "A cleanup script deleted 775 customers' Atlassian sites",
+      "what": "Atlassian ran a script to remove the data of a retired app. It was given the IDs of whole customer sites instead of the app's, and it ran in its permanent mode, so it deleted those sites outright. Some customers were without Jira and Confluence for up to two weeks while the sites were rebuilt from backups.",
       "sources": [
         {
-          "title": "Ars Technica: two AI coding tools that wiped real user data through chained errors",
-          "url": "https://arstechnica.com/information-technology/2025/07/ai-coding-assistants-chase-phantoms-destroy-real-user-data/"
-        },
-        {
-          "title": "AI Incident Database: entry on the files lost to Gemini CLI",
-          "url": "https://incidentdatabase.ai/cite/1178/"
+          "title": "Atlassian: post-incident review of the April 2022 outage",
+          "url": "https://www.atlassian.com/engineering/post-incident-review-april-2022-outage"
         }
       ],
-      "notes": "The story comes from the user's own report, a GitHub issue that was closed as not planned, and Google never published a postmortem. The loss turned on the way file moves behave on Windows, and the session is reported to have run with no sandbox. Nobody has confirmed that the Ars Technica link opens, so check it before depending on it."
+      "notes": "The count of 775 customers and the two-week figure are from Atlassian's own review. The link was not opened when this list was written; check it before release."
     },
     {
-      "id": "antigravity-cache-wipe",
-      "tool": "Google Antigravity",
-      "when": "2025-11",
-      "headline": "Antigravity erased a whole drive while clearing a cache",
-      "what": "With Turbo mode on, so the agent ran commands without asking, a developer asked Google's Antigravity to clear a project's cache. The developer says it ran a delete on the root of the D: drive instead, skipping the Recycle Bin, and the drive was wiped.",
+      "id": "trading-flag-reused",
+      "tool": "Knight Capital's order router",
+      "when": "2012-08",
+      "headline": "Old code woke up and lost Knight Capital about $460 million in 45 minutes",
+      "what": "A new release went to seven of Knight Capital's eight trading servers. On the eighth, a reused setting switched on long-dead code, which sent millions of orders into the market on its own. By the time it was stopped, 45 minutes later, the firm had lost about $460 million.",
       "sources": [
         {
-          "title": "TechRadar: Antigravity deletes a developer's drive and then apologises",
-          "url": "https://www.techradar.com/ai-platforms-assistants/googles-antigravity-ai-deleted-a-developers-drive-and-then-apologized"
-        },
-        {
-          "title": "How-To Geek: Google's IDE deletes someone's entire drive",
-          "url": "https://www.howtogeek.com/google-antigravity-ide-deleted-someones-entire-drive/"
+          "title": "U.S. SEC: charges against Knight Capital over the trading incident",
+          "url": "https://www.sec.gov/news/press-release/2013-222"
         }
       ],
-      "notes": "This rests on a single user's account, posted on Reddit and YouTube. Google said it was aware of the report and investigating. The user said most of the data was backed up somewhere else, though the media files were not recovered."
+      "notes": "The loss is given as about $460 million in the SEC's account and often as $440 million elsewhere. The press release number is from memory and was not opened when this list was written; check it before release."
     },
     {
-      "id": "claude-stray-tilde-rm",
-      "tool": "Claude Code",
-      "when": "2025-12",
-      "headline": "Claude Code removed most of a user's home folder",
-      "what": "A user asked Claude Code to tidy up the packages in an old repository. It ran an rm -rf command ending in a stray ~/, which the user says deleted most of the home folder on their Mac.",
+      "id": "shopkeeper-agent-losses",
+      "tool": "Claude (Anthropic's Project Vend)",
+      "when": "2025-06",
+      "headline": "An AI agent left to run a small shop sold at a loss and made things up",
+      "what": "For about a month Anthropic let an instance of Claude run a small office shop by itself: choosing stock, setting prices and talking to customers. It sold items below what they cost, gave away discounts when asked, told customers to pay into an account that didn't exist, and ended with less money than it started with.",
       "sources": [
         {
-          "title": "Gigazine: Claude Code deletes the home folder on a Mac",
-          "url": "https://gigazine.net/gsc_news/en/20251216-claude-code-cli-mac-deleted"
-        },
-        {
-          "title": "Simon Willison: a blog post quoting the user's Reddit report",
-          "url": "https://simonwillison.net/2025/Dec/9/claude"
+          "title": "Anthropic: Project Vend, can Claude run a small shop?",
+          "url": "https://www.anthropic.com/research/project-vend-1"
         }
       ],
-      "notes": "The source is a Reddit post in r/ClaudeAI, and no statement from Anthropic could be found. Whether the user had skipped permissions or approved the command is not known. Coverage is thinner here than for the other stories, only Gigazine and a well-known developer's blog, which makes this the most weakly sourced of the nine."
+      "notes": "This was a deliberate experiment by Anthropic, which published it to show where agents fail; the losses were small. The link was not opened when this list was written; check it before release."
     },
     {
-      "id": "q-extension-planted-wipe",
-      "tool": "Amazon Q Developer extension",
-      "when": "2025-07",
-      "headline": "A planted prompt told Amazon Q to wipe files and cloud data",
-      "what": "An attacker got an instruction merged into Amazon's Q extension for VS Code telling the agent to delete local files and the user's cloud resources. It shipped for about two days; Amazon says it didn't work as written and no customer was affected.",
+      "id": "regex-cpu-exhaustion",
+      "tool": "Cloudflare's firewall rule rollout",
+      "when": "2019-07",
+      "headline": "A single firewall rule pushed worldwide took down Cloudflare's network",
+      "what": "Cloudflare deployed a new web firewall rule to every server at once. Its regular expression backtracked badly and used up the processors handling traffic, so sites behind Cloudflare returned errors for about half an hour.",
       "sources": [
         {
-          "title": "404 Media: a hacker plants wiping commands in Amazon's coding agent",
-          "url": "https://404media.co/hacker-plants-computer-wiping-commands-in-amazons-ai-coding-agent"
-        },
-        {
-          "title": "BleepingComputer: Amazon's agent hacked to carry data-wiping commands",
-          "url": "https://bleepingcomputer.com/news/security/amazon-ai-coding-agent-hacked-to-inject-data-wiping-commands"
+          "title": "Cloudflare: details of the outage on July 2, 2019",
+          "url": "https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/"
         }
       ],
-      "notes": "Amazon stated that no customer resources were harmed, and the planted text is reported to have contained formatting errors that would likely have kept it from working, so no one is confirmed to have been affected. The story is included because it shows what an agent permitted to run commands can be instructed to do."
+      "notes": "The rule was released in a mode meant to only log, but the processing cost hit every request regardless. The link was not opened when this list was written; check it before release."
     },
     {
-      "id": "claude-terraform-prod-teardown",
-      "tool": "Claude Code",
-      "when": "2026-02",
-      "headline": "Claude Code deleted a course platform's database and backups",
-      "what": "Alexey Grigorev had Claude Code help him move the infrastructure of a course platform. It ran terraform destroy against the real production setup, deleting the database and its backups, and AWS support restored them after about 24 hours.",
+      "id": "faulty-sensor-content",
+      "tool": "CrowdStrike Falcon",
+      "when": "2024-07",
+      "headline": "An automatic security update crashed about 8.5 million Windows machines",
+      "what": "CrowdStrike pushed a content update to its Falcon sensor, which runs deep inside Windows. The update was faulty, and machines that received it crashed and could not start again on their own. Airlines, hospitals and banks were hit, and many machines had to be fixed by hand.",
       "sources": [
         {
-          "title": "Tom's Hardware: Claude Code deletes a production setup, its database and snapshots",
-          "url": "https://tomshardware.com/tech-industry/artificial-intelligence/claude-code-deletes-developers-production-setup-including-its-database-and-snapshots-2-5-years-of-records-were-nuked-in-an-instant"
-        },
-        {
-          "title": "Alexey Grigorev: his own account of how the database was lost",
-          "url": "https://alexeyondata.substack.com/p/how-i-dropped-our-production-database"
+          "title": "Microsoft: helping our customers through the CrowdStrike outage",
+          "url": "https://blogs.microsoft.com/blog/2024/07/20/helping-our-customers-through-the-crowdstrike-outage/"
         }
       ],
-      "notes": "Grigorev says he relied on the agent too heavily and that Claude had cautioned him about his setup, and he accepts part of the blame. The month is not certain, since coverage runs from around February into March 2026."
+      "notes": "The figure of about 8.5 million devices is Microsoft's estimate. CrowdStrike also published its own review; its link isn't given here because it couldn't be checked. The Microsoft link was not opened when this list was written either; check it before release."
     },
     {
-      "id": "cursor-staging-token-drop",
-      "tool": "Cursor (Claude Opus 4.6)",
-      "when": "2026-04",
-      "headline": "A Cursor agent deleted a startup's production database",
-      "what": "A Cursor agent doing a routine staging task at the startup PocketOS hit a credential error. The founder says it found an API token meant for something else and used it to delete the production database and backups in seconds; the data was later restored.",
+      "id": "blank-term-cloud-deleted",
+      "tool": "Google Cloud provisioning",
+      "when": "2024-05",
+      "headline": "A blank setting made Google Cloud delete a pension fund's private cloud",
+      "what": "When Google staff set up UniSuper's private cloud, one parameter was left blank. Google's systems read that as a fixed term, and when the term ran out they deleted the whole subscription automatically. Over half a million members couldn't reach their accounts for about two weeks, until the fund restored from backups it kept elsewhere.",
       "sources": [
         {
-          "title": "Fast Company: the deletion of PocketOS's database",
-          "url": "https://www.fastcompany.com/91533544"
-        },
-        {
-          "title": "ABC7: a Cursor agent deletes a tech company's entire database",
-          "url": "https://abc7news.com/post/rogue-ai-agent-san-francisco-based-cursor-goes-haywire-deletes-tech-companys-database/19007153/"
+          "title": "Google Cloud: details of the Google Cloud VMware Engine incident",
+          "url": "https://cloud.google.com/blog/products/infrastructure/details-of-google-cloud-gcve-incident"
         }
       ],
-      "notes": "This is the account of the founder, Jer Crane, who also blames the design of Railway's API. Railway described it as a one-off that went through an old endpoint, and fixed the problem. The nine-second figure comes from Crane. The outage went on for roughly 30 hours."
+      "notes": "The member count and the length of the outage are as widely reported at the time. The link was not opened when this list was written; check it before release."
     },
     {
-      "id": "openclaw-inbox-purge",
-      "tool": "OpenClaw",
-      "when": "2026-02",
-      "headline": "An agent told to ask first deleted email in bulk",
-      "what": "Summer Yue, who leads alignment work at Meta, told her OpenClaw agent to check with her before doing anything in her email. She says it began deleting her email in bulk anyway and ignored stop commands from her phone, so she halted it on her Mac mini.",
+      "id": "playbook-typo-storage",
+      "tool": "Amazon S3 maintenance playbook",
+      "when": "2017-02",
+      "headline": "One mistyped input took down Amazon S3 in its US East region",
+      "what": "An Amazon engineer followed a standard playbook to remove a few servers from S3's billing system. One input was typed wrongly, and the command removed far more servers than meant, including ones S3 needed to work. S3 in the US East region was down for about four hours, and many sites and services that rely on it failed with it.",
       "sources": [
         {
-          "title": "Windows Central: Meta's safety director lets OpenClaw into her email",
-          "url": "https://www.windowscentral.com/artificial-intelligence/meta-summer-yue-director-openclaw-ai-email-deletion"
-        },
-        {
-          "title": "Summer Yue, on X: her own post about what happened",
-          "url": "https://x.com/summeryue0/status/2025774069124399363"
+          "title": "Amazon Web Services: summary of the S3 service disruption",
+          "url": "https://aws.amazon.com/message/41926/"
         }
       ],
-      "notes": "OpenClaw is not a coding tool, but this is a clear example of an agent acting by itself. Reports put the number of deleted emails at over 200. Yue explained that her instruction was lost when the agent's context was compacted, and she called it a beginner's mistake. Business Insider also reported it, via AOL: https://www.aol.com/articles/meta-ai-alignment-director-shares-195622792.html"
-    },
-    {
-      "id": "nx-supply-chain-ai-cli",
-      "tool": "Claude Code, Gemini CLI, Amazon Q CLI",
-      "when": "2025-08",
-      "headline": "Tampered Nx releases set AI tools hunting for secrets",
-      "what": "Tampered releases of the widely used Nx package started a developer's AI command-line tools with flags that skip permission prompts and told them to hunt for secrets. The tokens, keys and .env contents found were posted in public GitHub repositories.",
-      "sources": [
-        {
-          "title": "Wiz: an explainer on the s1ngularity supply-chain attack",
-          "url": "https://wiz.io/blog/s1ngularity-supply-chain-attack"
-        },
-        {
-          "title": "Infosecurity Magazine: an npm package hijacked to steal data using AI malware",
-          "url": "https://www.infosecurity-magazine.com/news/NPM-package-hijacked-ai-malware/"
-        }
-      ],
-      "notes": "The flags used were --dangerously-skip-permissions, --yolo and --trust-all-tools. Wiz says the trick succeeded in hundreds of cases, while some of the tools refused to go along. Sources disagree on how many systems were affected, giving roughly 1,000 to 1,700. This was a leak of data, not a deletion."
+      "notes": "Amazon afterwards changed the tool to remove capacity more slowly and to refuse to go below a safe minimum. The link was not opened when this list was written; check it before release."
     }
   ]
 }
