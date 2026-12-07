@@ -215,7 +215,7 @@ class VoiceEditTest {
     @Test fun theSheetOffersDiscardAndEditAndEditGivesThePromptItsKeyboard() {
         val hub = DemoStation()
         sheet(hub)
-        // Past the sheet's arrival, which gives the prompt its keyboard by itself.
+        // Past the sheet's arrival, which leaves the prompt without focus or keyboard.
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         unfocus()

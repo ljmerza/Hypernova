@@ -405,12 +405,8 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
         }
     }
 
-    // Prompt first: the box takes the focus and the keyboard as the sheet arrives, and again after a picker.
-    LaunchedEffect(Unit) {
-        delay(Easing.UNVEIL.toLong())
-        focus.requestFocus()
-        keyboard?.show()
-    }
+    // Prompt first, on a tap: nothing focuses the box or shows the keyboard by itself as the sheet arrives
+    // (a tap on the box does, as for any text field). After a picker, the box takes them back only if it had them.
     LaunchedEffect(picker) {
         if (picker == PICK_NONE && life.hadFocus) {
             life.hadFocus = false
