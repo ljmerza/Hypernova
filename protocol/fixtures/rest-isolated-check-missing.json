@@ -1,0 +1,7 @@
+{
+  "status": 404,
+  "refusal": {
+    "cause": "check_missing",
+    "sentence": "There’s no such end check for this session."
+  }
+}

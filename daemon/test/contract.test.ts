@@ -199,7 +199,7 @@ async function ok(p: Promise<{ status: number; json: any }>): Promise<any> {
 const T = 1_800_000_000_000
 const TIMES = new Set([
   // Under the wire's names (mapping.tsv) ...
-  'madeTime', 'recentTime', 'stamp', 'moment', 'beganTime', 'seenTime', 'lapseTime', 'roundLaunchTime', 'waitingSince', 'launchTime', 'closeTime',
+  'madeTime', 'recentTime', 'stamp', 'moment', 'restoredTime', 'beganTime', 'seenTime', 'lapseTime', 'roundLaunchTime', 'waitingSince', 'launchTime', 'closeTime',
   'refillTime', 'verifiedTime', 'revisedTime', 'posedTime', 'wakeTime', 'perModelSeenTime', 'modifiedTime', 'endTime', 'appearTime', 'accessLapseTime',
   // ... and the ones the table keeps (a device's, the sleep keeper's), as they were.
   'lastSeenAt', 'sleepAt', 'answeredAt', 'at', 'since', 'createdAt', 'startedAt', 'endedAt', 'updatedAt', 'askedAt',
@@ -2019,6 +2019,48 @@ test('POST /v1/sessions isolated: off by default, the confirm, a folder refused;
   }
   hub.upsertChat(ISOLATED, { workFolder: repo, startedIn: 'this_app', heading: 'Tidy the parser', condition: 'resting' })
   contract('ws-session-isolated', heard('chat.changed', (m) => m.chat.ref === ISOLATED))
+})
+
+// Isolated sessions from the apps (docs/PROTOCOL.md, "Isolated sessions", "From the apps"): the settings as data, their
+// confirms, the image from a checkout, a session's end checks and Restore, and a start with no sign-in token.
+test('isolated sessions from the apps: setup, its confirms, end checks, Restore, no token', async () => {
+  const s = settings as Record<string, unknown>
+  const isoDir = place.at('support', 'iso')
+  contract('rest-isolated-setup', await ok(get('/api/isolated/setup')))
+  contract('rest-isolated-setup-confirm', await refused(call('PUT', '/api/isolated/setup', { field: 'isolated', setTo: true }), 403))
+  contract('rest-isolated-setup-wrong', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedHostPorts', setTo: [0] }), 400))
+  try {
+    contract('rest-isolated-setup-ports', await ok(call('PUT', '/api/isolated/setup', { field: 'isolatedHostPorts', setTo: [8123, 1883], sure: true })))
+    contract('rest-isolated-image-source', await refused(post('/api/isolated/image', { sure: true }), 409))
+    // A start with the image there but no sign-in token: refused before anything runs.
+    writeFileSync(join(isoDir, 'image.json'), JSON.stringify({ id: `sha256:${'a'.repeat(64)}`, builtTime: 1, from: '/opt/server' }))
+    s.isolated = true
+    contract('rest-sessions-isolated-token-missing', await refused(post('/api/chats', { prompt: 'Fix it', workspacePath: cwd, isIsolated: true, confirmIsolated: true }), 409))
+  } finally {
+    delete s.isolated
+    delete s.isolatedHostPorts
+    rmSync(join(isoDir, 'image.json'), { force: true })
+  }
+  // An end check as the server keeps it, with two files moved out.
+  const app = join(place.home, 'Projects', 'app')
+  const q = join(isoDir, 'quarantine', 'k3vq81xz0p', '0')
+  mkdirSync(join(q, '.claude', 'skills', 'tidy'), { recursive: true })
+  mkdirSync(join(app, '.claude'), { recursive: true })
+  writeFileSync(join(q, '.mcp.json'), '{"mcpServers":{}}\n')
+  writeFileSync(join(q, '.claude', 'skills', 'tidy', 'SKILL.md'), '---\nname: tidy\n---\n')
+  writeFileSync(join(isoDir, 'checks.json'), JSON.stringify([{
+    ref: 'k3vq81xz0p', sessionIds: [ISOLATED], endedTime: 1793476377000, why: 'ended',
+    folders: [{ path: app, quarantine: q, quarantined: [{ path: '.mcp.json', what: 'changed' }, { path: '.claude/skills/tidy/SKILL.md', what: 'new' }],
+      restored: ['.mcp.json'], stripped: ['bin/run'], outsideLinks: ['notes-link'], specials: [], watchedChanges: [{ path: 'Dockerfile', what: 'changed' }],
+      claudeMdChanges: [{ path: 'CLAUDE.md', what: 'changed' }], cut: false }],
+  }]))
+  contract('rest-isolated-checks', await ok(get(`/api/chats/${ISOLATED}/isolated-checks`)))
+  const at = `/api/chats/${ISOLATED}/isolated-checks/k3vq81xz0p/restore`
+  contract('rest-isolated-restore-confirm', await refused(post(at, { directory: app, location: '.claude/skills/tidy/SKILL.md' }), 403))
+  contract('rest-isolated-restore', await ok(post(at, { directory: app, location: '.claude/skills/tidy/SKILL.md', sure: true })))
+  contract('rest-isolated-restore-refused', await refused(post(at, { directory: app, location: '.claude/skills/tidy/SKILL.md', sure: true }), 409))
+  contract('rest-isolated-check-missing', await refused(post(`/api/chats/${ISOLATED}/isolated-checks/nothere000/restore`, { directory: app, location: '.mcp.json', sure: true }), 404))
+  rmSync(join(isoDir, 'checks.json'), { force: true })
 })
 
 test('every fixture is one this file checks (none left over from a message that went)', (t) => {

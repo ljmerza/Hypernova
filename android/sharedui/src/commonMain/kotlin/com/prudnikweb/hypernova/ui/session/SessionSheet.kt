@@ -219,6 +219,11 @@ internal fun ColumnScope.SessionSheetBody(
                         GitPart(hub, session) { SheetSeam(stringResource(Str.session_sheet_git)) }
                         SheetSeam(stringResource(Str.session_sheet_where))
                         WherePart(hub, session, onDismiss)
+                        // An isolated session: its container, network and folders, then its end checks (IsolatedPart.kt).
+                        session.isolation?.let { iso ->
+                            SheetSeam(stringResource(Str.iso_sheet_seam))
+                            IsolatedPart(hub, session.ref, iso)
+                        }
                         // The Home card's long-press menu.
                         if (MenuOffer.of(session).any) {
                             SheetSeam(stringResource(Str.session_sheet_actions))

@@ -352,4 +352,26 @@ class DataTypesSessionTest {
         assertFalse(chats[1].occupied)
         assertTrue(chats[2].endedByRestart)
     }
+
+    // ── Change 10: isolation ──
+
+    private val lanBox = Isolation(Isolation.LAN, listOf(IsolatedFolder("/p", true), IsolatedFolder("/x", false)))
+
+    @Test fun `change 10, a chat built without it has a null isolation`() {
+        assertNull(s().isolation)
+        assertNull(Chat("h", "id", "n", "p", ChatState.Busy, "m", "mode", "act", 5L, reviewPrs = 2).isolation)
+    }
+
+    @Test fun `change 10, isolation is kept, copied and part of equality`() {
+        val boxed = Chat("h", "id", "n", "p", ChatState.Resting, "m", "mode", "act", 1000L, isolation = lanBox)
+        assertEquals(lanBox, boxed.isolation)
+        assertEquals(lanBox, boxed.copy(name = "other").isolation)
+        assertEquals(boxed, boxed.copy())
+        val plain = s()
+        assertEquals(plain.copy(isolation = lanBox), boxed)
+        assertFalse(plain == boxed)
+        assertFalse(boxed == boxed.copy(isolation = Isolation(Isolation.INTERNET, lanBox.directories)))
+        assertEquals(plain, boxed.copy(isolation = null))
+        assertEquals(plain.hashCode(), boxed.copy(isolation = null).hashCode())
+    }
 }

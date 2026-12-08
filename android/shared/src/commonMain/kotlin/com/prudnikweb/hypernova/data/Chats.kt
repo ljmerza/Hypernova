@@ -79,6 +79,8 @@ data class Chat(
     val verb: String? = null,
     /** How many of this background job's pull requests wait for the owner's review (0: none); plain data. */
     val reviewPrs: Int = 0,
+    /** The session runs in a container, with this network and these folders; null for any other session. */
+    val isolation: Isolation? = null,
 ) {
     /** Runs on Codex rather than Claude. */
     val codex: Boolean get() = engine == EngineKind.CODEX

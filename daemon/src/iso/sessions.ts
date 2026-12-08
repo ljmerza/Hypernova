@@ -11,7 +11,7 @@ import { execFile } from 'node:child_process'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { freshToken, loadJson, locateClaude, storeJson, workspaceSlug, HOME, CLAUDE_DIR, STATE_DIR, JOURNAL_DIR } from '../util.ts'
 import { claudeConfigFile } from '../agent-settings.ts'
-import { CHECKS_FILE, ISO_DIR, QUARANTINE_DIR, RUNS_DIR, STICKY_FILE, TOKEN_FILE, containerName, labelArgs, ownFilter, volumeName, LABEL_RUN } from './paths.ts'
+import { CHECKS_FILE, HOME_ADDRESS_FILE, ISO_DIR, QUARANTINE_DIR, RUNS_DIR, STICKY_FILE, TOKEN_FILE, containerName, labelArgs, ownFilter, volumeName, LABEL_RUN } from './paths.ts'
 import { prepareHome, seedTranscripts, type PreparedHome } from './home.ts'
 import { docker, execArgs, mountProblems, overlayVolumeArgs, runArgs, waitReady, CLAUDE_IN, type DockerRun, type Folder, type Network, type RunSpec } from './container.ts'
 import { openHookSocket, type HookSocket } from './hooksock.ts'
@@ -20,7 +20,10 @@ import { limitsFromEnv, startWatch } from './watch.ts'
 import { listRealDir, openRecordFile, readAt, readSmall, splitCapped, LINE_MAX } from './guard.ts'
 import { recordedImage } from './image.ts'
 import { checkFolder, readMountinfo, type FolderContext } from './folders.ts'
-import { hostAddresses, homePublicAddresses } from './net.ts'
+import { hostAddresses, homePublic, ADDRESS_SERVICE } from './net.ts'
+import { hasToken } from './token.ts'
+import { addEndCheck, foundIn, noticeWords, type CheckFolder, type CheckRecord } from './checks.ts'
+import { admits, noteEvent, CHILD_HEAD_MAX, type AdmitState } from './admit.ts'
 import { Refusal } from '../http/kit.ts'
 const IsoRefusal = Refusal
 
@@ -69,6 +72,8 @@ export type IsoHost = {
   held(id: string): boolean
   setting(name: string): unknown
   log(...parts: unknown[]): void
+  /** Raises one notice for the owner (an end check that found something). */
+  notify?(content: string): void
 }
 let host: IsoHost | null = null
 export function connectIso(h: IsoHost): void {
@@ -106,6 +111,8 @@ type Run = {
   stoppedFor: string | null
   /** The home's public addresses its firewall refuses now; null when not known (a run adopted after a restart). */
   homePublic: string[] | null
+  /** Which new session ids its hook socket may take (iso/admit.ts). */
+  admit: AdmitState
 }
 const runs = new Map<string, Run>()
 const runBySession = new Map<string, Run>()
@@ -177,7 +184,7 @@ function beginRun(cwd: string, network: Network, folders: Folder[]): Run {
   const r: Run = {
     ref, name: containerName(ref), dir, cwd, slug: workspaceSlug(cwd), network, folders, secret: freshToken(24), ids: new Set(), bound: false,
     image: '', ready: Promise.resolve(), sock: null, volumes: [], overlays: [], stopWatch: null, startedTime: Date.now(), lastHeld: Date.now(),
-    ending: false, offsets: new Map(), stoppedFor: null, homePublic: null,
+    ending: false, offsets: new Map(), stoppedFor: null, homePublic: null, admit: { clearedFrom: null },
   }
   runs.set(ref, r)
   return r
@@ -220,6 +227,12 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
   r.image = image.id
   const claude = locateClaude()
   if (!claude) throw new IsoRefusal(409, 'claude_missing','Claude Code isn’t installed on this server.')
+  if (!hasToken()) throw new IsoRefusal(409, 'isolated_token_missing', 'Isolated sessions have no sign-in yet. Run hypernova isolated token on the server.')
+  // The home's public address, refused by its firewall: never started without it (iso/net.ts).
+  const home_ = await homePublic(h.setting('isolatedHomeAddresses'), { file: HOME_ADDRESS_FILE, url: addressService() })
+  if (!home_.known) {
+    throw new IsoRefusal(503, 'isolated_address_unknown', 'The server couldn’t learn this home’s public address, so it can’t keep an isolated session off it. Try again, or set isolatedHomeAddresses on the server.')
+  }
   const claudeBin = realpathSync(claude)
   const { uid, gid } = uidGid()
   let home: PreparedHome
@@ -229,11 +242,15 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
   r.sock = await openHookSocket({
     path: join(r.dir, 'h', 'run', 'hooks.sock'), secret: r.secret, firstId: null,
     knownElsewhere: (id) => !r.ids.has(id) && (h.knownSession(id) || isIsolated(id)),
+    admit: (id, ev) => admitsFor(r, id, ev),
     newId: (id) => bind(r, id),
     facts: (id) => ({ cwd: r.cwd, transcriptPath: mirrorPathFor(r.cwd, id) }),
     handle: (ev, req, res) => {
       const id = typeof ev.session_id === 'string' ? ev.session_id : ''
-      if (id) syncRun(r)
+      if (id) {
+        noteEvent(r.admit, id, ev, r.ids, Date.now())
+        syncRun(r)
+      }
       return h.handleHook(ev, req, res)
     },
     refused: (why) => h.log('isolated hook refused', r.ref, why),
@@ -262,7 +279,7 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
   const spec: RunSpec = {
     name: r.name, image: r.image, run: r.ref, session: [...r.ids][0] ?? '', home: HOME, cwd: r.cwd, uid, gid, network: r.network,
     hostAddrs: hostAddresses(), hostPorts: Array.isArray(ports) ? ports.filter((p): p is number => Number.isInteger(p) && p > 0 && p < 65536) : [8123],
-    homePublic: await homePublicAddresses(h.setting('isolatedHomeAddresses')),
+    homePublic: home_.addresses,
     claudeBin, codexBin: null, homeMounts: home.mounts, volumes, folders: r.folders, gitGuards,
   }
   r.homePublic = spec.homePublic
@@ -307,6 +324,27 @@ function bind(r: Run, id: string): void {
   runBySession.set(id, r)
   if (!isIsolated(id)) markSticky(id, { cwd: r.cwd, network: r.network, folders: r.folders, madeTime: Date.now() })
   if (existsSync(join(r.dir, 'state.json'))) saveState(r)
+}
+
+/** Whether run [r]'s socket may take the new id [id] (iso/admit.ts): its Claude Code moved to it. */
+function admitsFor(r: Run, id: string, ev: Record<string, unknown>): boolean {
+  // One the server bound itself (the session it started or resumed, bound before its socket opened).
+  if (r.ids.has(id)) return true
+  const ok = admits(r.admit, id, ev, { ids: r.ids, readChild: (child) => childHead(r, child), now: Date.now() })
+  if (!ok) host?.log('isolated hook: a new id not admitted', r.ref, String(ev.hook_event_name ?? '').slice(0, 40))
+  return ok
+}
+
+/** The start of the run's own transcript for [id], through the guard; null when there's none. */
+function childHead(r: Run, id: string): Buffer | null {
+  if (!UUID.test(id)) return null
+  const f = openRecordFile(join(r.dir, 'h', 'rec'), ['projects', r.slug], `${id}.jsonl`)
+  if (!('fd' in f)) return null
+  try {
+    return readAt(f.fd, 0, Math.min(f.size, CHILD_HEAD_MAX))
+  } finally {
+    closeSync(f.fd)
+  }
 }
 
 // ── Starting ───────────────────────────────────────────────────────────────────────────────────
@@ -542,6 +580,9 @@ function tick(): void {
   }
 }
 
+/** The what's-my-IP service (iso/net.ts); a test server names a stand-in on its own loopback. */
+const addressService = (): string => process.env.HYPERNOVA_ISO_ADDRESS_URL || ADDRESS_SERVICE
+
 /** How often the home's public addresses are looked up again and pushed into running sessions' firewalls. */
 const PUBLIC_EVERY_MS = 10 * 60_000
 let publicCheckedTime = Date.now()
@@ -550,9 +591,19 @@ let publicCheckedTime = Date.now()
 export async function refreshHomePublic(): Promise<number> {
   const h = host
   if (!h) return 0
-  const now = await homePublicAddresses(h.setting('isolatedHomeAddresses'))
+  // Asked again now; a failed lookup keeps the last address, so nothing changes in the firewalls.
+  const found = await homePublic(h.setting('isolatedHomeAddresses'), { file: HOME_ADDRESS_FILE, url: addressService(), fresh: true })
+  const now = found.addresses
   let pushed = 0
   for (const r of runs.values()) {
+    if (r.ending) continue
+    if (!found.known) {
+      // Never learnt (nothing kept, nothing set): fail closed.
+      h.log('isolated firewall: the home’s public address isn’t known', r.ref, '- stopping it')
+      r.stoppedFor = 'firewall_stale'
+      void endRun(r, 'firewall_stale')
+      continue
+    }
     if (r.ending || (r.homePublic && r.homePublic.join(',') === now.join(','))) continue
     const done = await run_(['exec', '-u', '0', r.name, '/iso-image/firewall.sh', 'public', now.join(',')], { timeoutMs: 30_000 })
     if (done.code === 0) {
@@ -580,17 +631,7 @@ export function stopTicking(): void {
 
 // ── Ending ─────────────────────────────────────────────────────────────────────────────────────
 
-export type CheckRecord = {
-  ref: string
-  sessionIds: string[]
-  endedTime: number
-  why: string
-  folders: (FolderResult & { quarantine: string })[]
-}
-
-export function endChecks(): CheckRecord[] {
-  return loadJson<CheckRecord[]>(CHECKS_FILE, [])
-}
+export { endChecks, type CheckRecord } from './checks.ts'
 
 /** Ends run [r]: the container stopped, the end check, every object and folder of it removed. Never throws. */
 export async function endRun(r: Run, why: string): Promise<void> {
@@ -607,7 +648,7 @@ export async function endRun(r: Run, why: string): Promise<void> {
   try {
     if (r.bound) syncRun(r)
   } catch {}
-  const results: CheckRecord['folders'] = []
+  const results: CheckFolder[] = []
   for (const [i, f] of r.folders.entries()) {
     const snapDir = join(r.dir, 'snap', `${i}`)
     if (!f.writable || !existsSync(join(snapDir, 'snapshot.json'))) continue
@@ -620,9 +661,15 @@ export async function endRun(r: Run, why: string): Promise<void> {
   }
   if (results.length > 0) {
     const rec: CheckRecord = { ref: r.ref, sessionIds: [...r.ids], endedTime: Date.now(), why, folders: results }
-    storeJson(CHECKS_FILE, [...endChecks(), rec].slice(-500))
-    const found = results.reduce((n, f) => n + f.quarantined.length + f.stripped.length, 0)
-    if (found > 0) h?.log('isolated end check', r.ref, 'moved or stripped', found, 'file(s)')
+    addEndCheck(rec)
+    const found = foundIn(results)
+    if (found > 0) {
+      h?.log('isolated end check', r.ref, 'found', found, 'thing(s)')
+      // One notice for the whole check (the owner's choice, 2026-12-08): the session holds the list.
+      try {
+        h?.notify?.(noticeWords(results, h.heading([...r.ids][0] ?? '')))
+      } catch {}
+    }
   }
   for (const v of r.volumes) await run_(['volume', 'rm', '-f', v], { timeoutMs: 60_000 }).catch(() => null)
   await removeRunDir(r.dir, r.image, r.ref)
@@ -714,7 +761,7 @@ function fromState(ref: string, st: Record<string, any>): Run | null {
     folders: st.folders, secret: st.secret, ids: new Set(Array.isArray(st.ids) ? st.ids : []), bound: Array.isArray(st.ids) && st.ids.length > 0,
     image: typeof st.image === 'string' ? st.image : '', ready: Promise.resolve(), sock: null, volumes: Array.isArray(st.volumes) ? st.volumes : [],
     overlays: Array.isArray(st.overlays) ? st.overlays : [], stopWatch: null, startedTime: Number(st.startedTime) || Date.now(), lastHeld: Date.now(),
-    ending: false, offsets: new Map(Object.entries(st.offsets ?? {}).map(([k, v]) => [k, Number(v) || 0])), stoppedFor: null, homePublic: null,
+    ending: false, offsets: new Map(Object.entries(st.offsets ?? {}).map(([k, v]) => [k, Number(v) || 0])), stoppedFor: null, homePublic: null, admit: { clearedFrom: null },
   }
   return r
 }
@@ -729,9 +776,12 @@ function readopt(ref: string, st: Record<string, any>): Run | null {
   void openHookSocket({
     path: join(r.dir, 'h', 'run', 'hooks.sock'), secret: r.secret, firstId: null,
     knownElsewhere: (id) => !r.ids.has(id) && (h.knownSession(id) || isIsolated(id)),
+    admit: (id, ev) => admitsFor(r, id, ev),
     newId: (id) => bind(r, id),
     facts: (id) => ({ cwd: r.cwd, transcriptPath: mirrorPathFor(r.cwd, id) }),
     handle: (ev, req, res) => {
+      const id = typeof ev.session_id === 'string' ? ev.session_id : ''
+      if (id) noteEvent(r.admit, id, ev, r.ids, Date.now())
       syncRun(r)
       return h.handleHook(ev, req, res)
     },

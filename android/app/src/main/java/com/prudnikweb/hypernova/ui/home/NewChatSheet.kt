@@ -152,6 +152,10 @@ import com.prudnikweb.hypernova.data.storage
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.data.FolderTrustAsked
+import com.prudnikweb.hypernova.data.IsolatedAsk
+import com.prudnikweb.hypernova.ui.home.IsolatedConfirm
+import com.prudnikweb.hypernova.ui.home.IsolatedStartPart
+import com.prudnikweb.hypernova.ui.home.rememberIsolatedReadiness
 
 /** What the project choice holds, in place of a path, when a new folder is to be named rather than an existing one picked. */
 internal const val NEW_WORKSPACE = "\u0000new"
@@ -188,6 +192,7 @@ private const val PICK_MODEL = 2
 private const val PICK_MODE = 3
 private const val PICK_EFFORT = 4
 private const val PICK_LATER = 5
+private const val PICK_EXTRA_FOLDER = 6
 
 private const val SLASH = "/"
 private const val TILDE = "~"
@@ -254,6 +259,10 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var filesSeen by remember { mutableIntStateOf(0) }
+    // The isolated ask (null while off), kept while the sheet is open, and whether the server can start one.
+    var isolatedAsk by remember { mutableStateOf<IsolatedAsk?>(null) }
+    val isolatedReadiness = rememberIsolatedReadiness(hub)
+    var confirmingIsolated by remember { mutableStateOf(false) }
 
     // ── What follows from it ──
     val ready = AgentReady.of(claude, codex, account, providers, opened)
@@ -264,6 +273,8 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
     val codexMode = codexModePicked ?: ChatDefaults.startsIn(EngineKind.CODEX, hub, remembered)
     val mode = if (onCodex) codexMode else claudeMode
     val away = computerAway(hub)
+    // On Codex the ask counts as off (it's kept for Claude Code).
+    val ask = if (onCodex) null else isolatedAsk
 
     // A project that went away.
     LaunchedEffect(projects, project, browsed) {
@@ -337,7 +348,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
     val canStart = canStartNow()
     val readyNow by rememberUpdatedState(ready)
     val state by rememberUpdatedState(
-        NsxStart(agent, provider, choice?.setTo, claudeMode, codexMode, effort, codexModel, codexEffort, project, newName, root),
+        NsxStart(agent, provider, choice?.setTo, claudeMode, codexMode, effort, codexModel, codexEffort, project, newName, root, ask),
     )
 
     // Claude Code's trust question, as a refused start asked it, with the request that start sent.
@@ -350,7 +361,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
             val result = hub.begin(req)
             result.fold(
                 onSuccess = { id ->
-                    val where = if (s.project == NEW_WORKSPACE) (s.root ?: TILDE).trimEnd('/') + SLASH + s.newName.trim() else s.project
+                    val where = nsxWhere(s.project, s.newName, s.root)
                     if (s.agent == EngineKind.CODEX) ChatDefaults.storeCodex(storage, where, s.codexModel, s.codexEffort, s.codexMode)
                     else ChatDefaults.store(storage, where, s.provider?.ref, s.model, s.effort)
                     words = ""
@@ -378,7 +389,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
         }
     }
 
-    val start: () -> Unit = start@{
+    val begin: () -> Unit = start@{
         if (!canStartNow() || busy || !readyNow.any) return@start
         busy = true
         error = null
@@ -405,9 +416,20 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                 documents = taken.mapNotNull { it.upload },
                 engine = if (codexRun) EngineKind.CODEX else EngineKind.CLAUDE,
                 depth = if (codexRun) s.codexEffort else s.effort?.takeIf { ClaudeEffort.offered(s.provider) },
+                isolated = if (codexRun) null else s.isolated,
             )
             send(req, s, taken)
         }
+    }
+
+    // Start (and the Enter key): with the isolated ask on, the confirm first; its Yes goes on as Start does.
+    val start: () -> Unit = start@{
+        if (!canStartNow() || busy || !readyNow.any) return@start
+        if (state.isolated != null) {
+            confirmingIsolated = true
+            return@start
+        }
+        begin()
     }
 
     // Yes to Claude Code's trust question: the refused request again, trusting its folder, with the box's files claimed anew.
@@ -448,7 +470,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
     }
     val closePicker = { picker = PICK_NONE }
 
-    val canLater = canStart && !away && !busy
+    val canLater = canStart && !away && !busy && ask == null
     val later: () -> Unit = {
         voice.finishThen { if (words.isNotBlank() || attach.documents.isNotEmpty()) picker = PICK_LATER }
     }
@@ -549,8 +571,17 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                         projects = projects, project = project, browsed = browsed, newName = newName, root = root,
                         onCodex = onCodex, provider = provider, options = options, choice = choice,
                         codexModels = codexModels, codexModel = codexModel, codexEffort = codexEffort,
-                        effort = effort, mode = mode, open = openPicker,
+                        effort = effort, mode = mode, isolated = ask != null, open = openPicker,
                     )
+
+                    if (!onCodex) {
+                        IsolatedStartPart(
+                            ask = isolatedAsk,
+                            readiness = isolatedReadiness,
+                            onAsk = { isolatedAsk = it; error = null },
+                            onAddFolder = { openPicker(PICK_EXTRA_FOLDER) },
+                        )
+                    }
 
                     if (project == NEW_WORKSPACE && newName.isNotBlank()) {
                         Prose(
@@ -612,6 +643,13 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                     onDismiss = closePicker,
                     folders = { p, h -> hub.folders(p, h) },
                 )
+                PICK_EXTRA_FOLDER -> WorkspacePicker(
+                    projects = projects, root = root, selected = null, newName = "", now = opened,
+                    onPick = { folder -> isolatedAsk = isolatedAsk?.withFolder(folder); closePicker() },
+                    onNew = { closePicker() },
+                    onDismiss = closePicker,
+                    folders = { p, h -> hub.folders(p, h) },
+                )
                 PICK_MODEL -> if (onCodex) {
                     CodexLlmSheet(
                         codexModels, codexNote, codexModel, codexEffort, withEffort = true,
@@ -668,6 +706,17 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                 else -> {}
             }
 
+            // The isolated start's confirm, which the server requires.
+            LaunchedEffect(ask == null) { if (ask == null) confirmingIsolated = false }
+            if (confirmingIsolated && ask != null) {
+                IsolatedConfirm(
+                    folder = nsxWhere(project, newName, root),
+                    ask = ask,
+                    onYes = { confirmingIsolated = false; begin() },
+                    onNo = { confirmingIsolated = false },
+                )
+            }
+
             // Claude Code's trust question, asked by a refused start.
             trust?.let { asked ->
                 FolderTrustCard(asked.question.folder, asked.question.words, onYes = trustYes, onNo = { trust = null })
@@ -692,7 +741,13 @@ private data class NsxStart(
     val project: String,
     val newName: String,
     val root: String?,
+    /** The isolated ask while it's on (Claude Code only), else null. */
+    val isolated: IsolatedAsk?,
 )
+
+/** Where a start runs and is remembered: the project's path, or for a new one the projects folder, `/` and its name. */
+private fun nsxWhere(project: String, newName: String, root: String?): String =
+    if (project == NEW_WORKSPACE) (root ?: TILDE).trimEnd('/') + SLASH + newName.trim() else project
 
 /** Why the subscription can't start a session now, in words. */
 private fun nsxWhy(context: Context, account: Identity, server: String, now: Long): String = when (account.condition) {
@@ -818,6 +873,7 @@ private fun NsxChips(
     codexEffort: String?,
     effort: String?,
     mode: String,
+    isolated: Boolean,
     open: (Int) -> Unit,
 ) {
     // The project.
@@ -897,7 +953,8 @@ private fun NsxChips(
     TagLine(
         project = projectChip,
         model = modelVariants,
-        mode = listOf({ modeChip(true) }, { modeChip(false) }),
+        // An isolated session runs in Bypass inside its container, and nothing else: no mode to choose.
+        mode = if (isolated) emptyList() else listOf({ modeChip(true) }, { modeChip(false) }),
         modifier = Modifier.fillMaxWidth(),
         effort = effortVariants,
     )

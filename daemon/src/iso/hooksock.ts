@@ -1,7 +1,8 @@
 // An isolated session's hook channel (docs/SECURITY-MODEL.md, "Isolated sessions"): one unix socket per container,
 // in a folder mounted read-only inside it, served here and never by the local request handler. Only the exact path
-// with this socket's secret; only this socket's session ids (the one it was opened for, or new ones it introduces,
-// at most 16, never an id the server knows from anywhere else); the body's cwd and transcript_path replaced by the
+// with this socket's secret; only this socket's session ids (the one it was opened for, or a new one the server admits
+// because its own Claude Code moved to it, at most 16, never an id the server knows from anywhere else: a hook alone
+// never makes a session); the body's cwd and transcript_path replaced by the
 // server's own; small bodies, few connections, short timeouts, at most two permission asks in flight.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { timingSafeEqual } from 'node:crypto'
@@ -19,7 +20,12 @@ export type HookSocketOptions = {
   firstId: string | null
   /** Whether the server knows [id] as a session that isn't this socket's. */
   knownElsewhere: (id: string) => boolean
-  /** A new id this socket introduced (a /clear, say). */
+  /**
+   * Whether a new id may be taken, given the event that names it: true only when the server can tell its Claude Code
+   * started it (a /clear, a branch). Absent: no new id is ever taken.
+   */
+  admit?: (id: string, ev: Record<string, unknown>) => boolean
+  /** A new id this socket took. */
   newId?: (id: string) => void
   /** The server's own cwd and transcript path for [id]. */
   facts: (id: string) => { cwd: string; transcriptPath: string }
@@ -76,7 +82,7 @@ export function openHookSocket(o: HookSocketOptions): Promise<HookSocket> {
       }
       const id = typeof ev.session_id === 'string' ? ev.session_id : ''
       if (!ids.has(id)) {
-        if (!UUID.test(id) || ids.size >= IDS_MAX || o.knownElsewhere(id)) return refuse(res, 403, 'session')
+        if (!UUID.test(id) || ids.size >= IDS_MAX || o.knownElsewhere(id) || !o.admit?.(id, ev)) return refuse(res, 403, 'session')
         ids.add(id)
         o.newId?.(id)
       }

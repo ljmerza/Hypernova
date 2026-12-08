@@ -299,4 +299,51 @@ class StateSessionListTest {
         h.msg("""{"topic":"chat.changed","chat":$later}""")
         assertEquals(blockedLine(h, later), h.state.session("s")!!.busyWith)
     }
+
+    /** Change 9: an isolated session's network and folders, as sent. */
+    private val isolated = obj(
+        "network" to "lan",
+        "directories" to arr(
+            obj("location" to "/home/me/Projects/app", "isWritable" to true),
+            obj("location" to "/home/me/shared", "isWritable" to false),
+        ),
+    )
+
+    @Test fun `change 9- a snapshot's isolated session carries its isolation, and one without has null`() {
+        val sentWith = session("i", "resting", "isolation" to isolated)
+        val sentWithout = session("p", "resting")
+        val h = StateHarness()
+        h.snap(snapshot(listOf(sentWith, sentWithout)))
+        val expected = Decode.chat(sentWith).isolation
+        assertNotNull(expected)
+        assertEquals(
+            Isolation(Isolation.LAN, listOf(IsolatedFolder("/home/me/Projects/app", true), IsolatedFolder("/home/me/shared", false))),
+            expected,
+        )
+        assertEquals(expected, h.state.session("i")!!.isolation)
+        assertNull(Decode.chat(sentWithout).isolation)
+        assertNull(h.state.session("p")!!.isolation)
+    }
+
+    @Test fun `change 9- a session change adding isolation gives it, and one dropping it gives null`() {
+        val h = StateHarness()
+        val plain = session("s", "resting", "latestWords" to "done")
+        h.snap(snapshot(listOf(plain)))
+        val first = h.state.session("s")!!
+        assertNull(first.isolation)
+
+        val addedSent = session("s", "resting", "latestWords" to "done", "isolation" to isolated)
+        h.msg("""{"topic":"chat.changed","chat":$addedSent}""")
+        val added = h.state.session("s")!!
+        val expected = Decode.chat(addedSent).isolation
+        assertNotNull(expected)
+        assertEquals(expected, added.isolation)
+        // Nothing else about it changes.
+        assertEquals(first.copy(isolation = expected), added)
+
+        h.msg("""{"topic":"chat.changed","chat":$plain}""")
+        val dropped = h.state.session("s")!!
+        assertNull(dropped.isolation)
+        assertEquals(first, dropped)
+    }
 }

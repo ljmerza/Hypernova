@@ -4257,8 +4257,9 @@ A Claude Code session that runs in a hardened container on the server, so it can
 permission ask skipped without reaching the rest of the machine (`daemon/src/iso/`; what holds and what
 doesn't: docs/SECURITY-MODEL.md, "Isolated sessions"). Off unless the owner turns it on on the server
 (`hypernova isolated on`, the setting `isolated`); the image is built with `hypernova isolated image` and
-the sign-in token stored with `hypernova isolated token` (docs/LINUX.md). Stage 1: only the server has it,
-and no client sends it yet.
+the sign-in token stored with `hypernova isolated token` (docs/LINUX.md). The apps start one from New
+session, mark it on Home and in the session sheet, show its end checks with Restore, and draw its
+settings (below, "From the apps").
 
 - **Starting one:** `POST /api/chats` with `isIsolated: true` and `confirmIsolated: true` (exactly; the
   client's one-tap confirm, which says the session runs with every ask skipped in its container). The
@@ -4273,7 +4274,21 @@ and no client sends it yet.
   `~/.local/bin`, `~/.local/share/claude`, `~/.config/systemd`, `~/.config/autostart` and the folder
   the image was built from are refused as writable. Only Claude Code; `createWorkspace`, `uploads` and
   `trustWorkspace` aren't offered with it yet (400 `isolated_unsupported`). It always runs in a shared
-  terminal, never through the SDK or as a `claude agents` job.
+  terminal, never through the SDK or as a `claude agents` job. Also refused at the start: no sign-in
+  token (409 `isolated_token_missing`), and the home's public address never learnt (503
+  `isolated_address_unknown`, below).
+- **The home's public address:** the firewall refuses it, so a router's hairpin can't turn it into a
+  LAN address. The server learns it itself: one plain HTTPS GET to `https://api.ipify.org/` with a
+  generic user agent and nothing else, kept in `<support>/iso/home-address.json`, asked again every ten
+  minutes while a session runs and pushed into each firewall when it changes. A failed lookup keeps the
+  last address; with none ever learnt a start is refused and running sessions stop (`firewall_stale`).
+  The setting `isolatedHomeAddresses` (addresses, or names resolved on the server) overrides it, and
+  then nothing is asked.
+- **Its hooks:** only ids its own Claude Code started are taken: the session the server started or
+  resumed, the next one after a `/clear` (its `SessionEnd` with `reason: "clear"`, then within 60
+  seconds one `SessionStart` with `source: "clear"`), and a branch whose transcript in the container's
+  own records is `forkedFrom` one of its ids. Subagents' and fork subagents' hooks carry the session's
+  own id. Any other id gets 403 and never becomes a chat.
 - **In the container:** Claude Code runs with `--dangerously-skip-permissions` (there only) and
   `--add-dir` for each extra folder, as the server's user, from the server's own Claude Code mounted
   read-only. Its `~/.claude` is the owner's `CLAUDE.md`, `settings.json` (with the server's hooks, the
@@ -4288,13 +4303,43 @@ and no client sends it yet.
   container; switching agents is refused (409 `isolated_unsupported`).
 - **At the end:** the container and everything of it are removed. The end check looks at the files of
   each writable folder that make the owner's own tools run something without being asked
-  (`.claude/settings*.json`, `.claude/hooks/*`, `.mcp.json`, `.envrc`, `.npmrc`, `.gitattributes`,
+  (`.claude/settings*.json`, `.claude/hooks/*`, `.claude/skills/*`, `.claude/commands/*` and
+  `.claude/agents/*`, in the folder and in any folder inside it, `.mcp.json`, `.envrc`, `.npmrc`, `.gitattributes`,
   `.gitmodules`, `.git/config`, `.git/hooks/*`, `.git/info/attributes`, `.vscode` tasks, settings and
   launch, `.devcontainer/*`, `.idea` workspace and run configurations): one changed or new since the
   start is moved to `<support>/iso/quarantine/` and the original put back. Setuid and setgid bits are
   stripped; links leading outside, fifos and devices, and changes to compose files, Dockerfiles,
-  services, workflows and `bin/*` are reported. The results are kept in `<support>/iso/checks.json`;
-  stage 2 lists them on the phone.
+  services, workflows and `bin/*` are reported, and so are changes to `CLAUDE.md`, `CLAUDE.local.md`
+  and `.claude/CLAUDE.md` anywhere in the folder (left as the session wrote them). The results are kept
+  in `<support>/iso/checks.json`. A check that found anything raises one `notice.raised` (handle
+  "Isolated session").
+
+#### From the apps
+
+- **Settings:** `GET /api/isolated/setup` answers `{isReady, obstacle, guidance, fields}`: whether a
+  start can go now, the code that would refuse it (`isolated_off`, `claude_missing`,
+  `isolated_image_missing`, `isolated_token_missing`, or null) and what to do, in words. `fields` are
+  the settings as data, each `{field, heading, about, widget, …}`: `isolated` (`widget: "toggle"`,
+  `setTo`), `token` (`"status"`, `condition` `stored` or `absent`, `invocation` the server command; never
+  its value), `image` (`"status"`, `condition` `built`, `building`, `build_failed` or `absent`,
+  `canBuild`) and `isolatedHostPorts` (`"ports"`, `setTo` a list). `wantsConfirm` marks the ones whose
+  turning on or adding asks first. `PUT /api/isolated/setup {field, setTo, sure?}` changes `isolated` or
+  `isolatedHostPorts` and answers the same; turning on, or adding a port, without `sure: true` is 403
+  `confirm_needed` with what it does; a bad value is 400 `setting_wrong`. `POST /api/isolated/image
+  {sure: true}` starts a build from the installed server (202, the setup again); 409
+  `isolated_image_source` when the server runs from a git checkout.
+- **End checks:** `GET /api/chats/{chat}/isolated-checks` answers `{checks}`, oldest first, each
+  `{ref, endedTime, cause, directories}`; `cause` is `closed`, or the server's code (`firewall_stale`,
+  `too_much_disk`, `server_restarted`, …). Each directory is `{location, quarantined, putBack, stripped,
+  outsideLinks, specials, watchedChanges, claudeMdChanges, isCut}`: `quarantined` items are `{location,
+  edit, restoredTime}` (`edit` `changed`, `new` or `removed`; `restoredTime` null until put back), the
+  two change lists `{location, edit}`, the rest paths inside the folder. The server's quarantine folder
+  never leaves it.
+- **Restore:** `POST /api/chats/{chat}/isolated-checks/{check}/restore {directory, location, sure}` puts
+  one quarantined file back and answers `{checks}`. Without `sure: true`, 403 `confirm_needed` (it says
+  the owner's tools may run code from it); 404 `check_missing`; 409 `isolated_running` while the session
+  runs again; 409 `restore_refused` when it's already back, isn't in that check, or the way back isn't a
+  plain folder.
 
 ### Held prompts
 

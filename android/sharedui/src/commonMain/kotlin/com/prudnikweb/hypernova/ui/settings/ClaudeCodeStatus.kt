@@ -93,29 +93,33 @@ fun ClaudeCodeSection(hub: Station, modifier: Modifier = Modifier) {
     val readAgain = {
         if (entry?.loading != true) scope.launch { ClaudeStatusBook.look(hub, fresh = true, now = ClaudeStatusClock.now(), failed = failed) }
     }
-    Section(stringResource(Str.ccs_title), modifier) {
-        when {
-            entry?.tooOld == true -> Banner(BannerKind.Info, stringResource(Str.ccs_too_old))
-            status == null && entry?.failure != null -> Banner(
-                BannerKind.Error, stringResource(Str.ccs_failed_title), body = entry.failure,
-                action = stringResource(Str.ccs_read_again), onAction = { readAgain() },
-            )
-            status == null -> BusyLine(stringResource(Str.ccs_reading))
-            !status.installed -> Panel { StateLine(stringResource(Str.ccs_tag_none), kitLook().muted, stringResource(Str.ccs_not_installed), filled = false) }
-            !status.read -> {
-                if (status.error != null) Banner(BannerKind.Error, stringResource(Str.ccs_failed_title), body = status.error)
-                else BusyLine(stringResource(Str.ccs_reading))
-                ReadAgainRow(status, entry.loading, strings, readAgain)
-            }
-            else -> {
-                StatusProblems(status)
-                StatusFacts(status)
-                if (status.error != null || entry.failure != null) {
-                    Banner(BannerKind.Warning, stringResource(Str.ccs_failed_again), body = entry.failure ?: status.error)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Section(stringResource(Str.ccs_title)) {
+            when {
+                entry?.tooOld == true -> Banner(BannerKind.Info, stringResource(Str.ccs_too_old))
+                status == null && entry?.failure != null -> Banner(
+                    BannerKind.Error, stringResource(Str.ccs_failed_title), body = entry.failure,
+                    action = stringResource(Str.ccs_read_again), onAction = { readAgain() },
+                )
+                status == null -> BusyLine(stringResource(Str.ccs_reading))
+                !status.installed -> Panel { StateLine(stringResource(Str.ccs_tag_none), kitLook().muted, stringResource(Str.ccs_not_installed), filled = false) }
+                !status.read -> {
+                    if (status.error != null) Banner(BannerKind.Error, stringResource(Str.ccs_failed_title), body = status.error)
+                    else BusyLine(stringResource(Str.ccs_reading))
+                    ReadAgainRow(status, entry.loading, strings, readAgain)
                 }
-                ReadAgainRow(status, entry.loading, strings, readAgain)
+                else -> {
+                    StatusProblems(status)
+                    StatusFacts(status)
+                    if (status.error != null || entry.failure != null) {
+                        Banner(BannerKind.Warning, stringResource(Str.ccs_failed_again), body = entry.failure ?: status.error)
+                    }
+                    ReadAgainRow(status, entry.loading, strings, readAgain)
+                }
             }
         }
+        // Isolated sessions' settings, as the server describes them (IsolatedSettings.kt); nothing on a server without them.
+        IsolatedSettings(hub)
     }
 }
 

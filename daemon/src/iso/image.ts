@@ -28,6 +28,13 @@ function inCheckout(dir: string): boolean {
   }
 }
 
+let installed: boolean | null = null
+/** Whether the image can be built from here without asking: the server runs from an installed copy, not a checkout. */
+export function canBuildHere(): boolean {
+  installed ??= !inCheckout(IMAGE_SOURCE)
+  return installed
+}
+
 /** Builds the image; [fromCheckout] allows a git checkout as the source (tests, development). */
 export async function buildImage(o: { fromCheckout?: boolean; run?: DockerRun; say?: (line: string) => void } = {}): Promise<ImageRecord> {
   const run = o.run ?? docker

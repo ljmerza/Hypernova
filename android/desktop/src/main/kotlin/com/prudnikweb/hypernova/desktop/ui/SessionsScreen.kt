@@ -115,6 +115,7 @@ import com.prudnikweb.hypernova.desktop.rowHasChip
 import com.prudnikweb.hypernova.desktop.rowLine
 import com.prudnikweb.hypernova.desktop.shellMark
 import com.prudnikweb.hypernova.desktop.reviewMark
+import com.prudnikweb.hypernova.ui.session.isolatedTag
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -561,6 +562,10 @@ private fun SessionRow(hub: Station, s: Chat, chosen: Boolean, marked: Boolean, 
                 trailContent = {
                     // On the line that's always there, so a row is no taller with it.
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (s.isolation != null) {
+                            Prose(isolatedTag(), style = Lettering.codeSmall, color = Hue.caution, maxLines = 1)
+                            Spacer(Modifier.width(8.dp))
+                        }
                         reviewMark(s)?.let {
                             Prose(it, style = Lettering.codeSmall, color = Hue.highlight, maxLines = 1)
                             Spacer(Modifier.width(8.dp))

@@ -532,6 +532,7 @@ class HubState(
             turn = w.turn,
             verb = w.verb,
             reviewPrs = w.reviewPrs,
+            isolation = w.isolation,
         )
     }
 

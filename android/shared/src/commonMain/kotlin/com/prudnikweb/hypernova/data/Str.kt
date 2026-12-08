@@ -1008,6 +1008,19 @@ enum class Str {
     gap_tag, gap_server_title, gap_server_body, gap_server_step_auto, gap_server_step_now, gap_app_title, gap_app_body, gap_app_get,
     // New session in a folder Claude Code hasn't trusted: its question, asked on the client (owner, 2026-12-07).
     trust_eyebrow, trust_title, trust_does, trust_yes, trust_no,
+    // Isolated sessions on the apps: the switch and its confirm, the mark, the end checks, the settings (owner, 2026-12-08).
+    iso_switch, iso_switch_about, iso_switch_on, iso_too_old, iso_not_ready, iso_checking, iso_network,
+    iso_net_internet, iso_net_internet_does, iso_net_lan, iso_net_lan_does, iso_net_internet_short, iso_net_lan_short,
+    iso_folders, iso_folders_none, iso_folder_add, iso_folder_remove, iso_writable, iso_rw, iso_ro, iso_read_only, iso_eyebrow,
+    iso_confirm_title, iso_confirm_words, iso_confirm_net, iso_confirm_yes, iso_confirm_no, iso_tag, iso_sheet_seam,
+    iso_runs_in, iso_runs_container, iso_project_folder, iso_extra_folder, iso_checks_tag, iso_checks_reading,
+    iso_checks_failed, iso_checks_none, iso_check_clean, iso_check_found, iso_cause_closed, iso_cause_firewall,
+    iso_cause_disk, iso_cause_server, iso_cause_other, iso_folder_clean, iso_edit_changed, iso_edit_new,
+    iso_edit_removed, iso_restored, iso_restore, iso_put_back, iso_stripped, iso_outside_links, iso_specials,
+    iso_watched, iso_claude_md, iso_cut, iso_restore_title, iso_restore_yes, iso_restore_failed, iso_settings_title,
+    iso_settings_failed, iso_ready, iso_settings_confirm_title, iso_settings_confirm_yes, iso_on_server,
+    iso_build_image, iso_cond_stored, iso_cond_built, iso_cond_building, iso_cond_failed, iso_cond_absent,
+    iso_ports_save, iso_ports_wrong,
 }
 
 enum class Plural {

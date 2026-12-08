@@ -1,0 +1,42 @@
+{
+  "isReady": false,
+  "obstacle": "isolated_off",
+  "guidance": "Isolated sessions are off on this server. Turn them on in Settings, under Claude Code, or run hypernova isolated on there.",
+  "fields": [
+    {
+      "field": "isolated",
+      "heading": "Isolated sessions",
+      "widget": "toggle",
+      "setTo": false,
+      "wantsConfirm": true,
+      "about": "Lets a new session run Claude Code in Bypass inside its own container on this server, with only its folders."
+    },
+    {
+      "field": "token",
+      "heading": "Sign-in",
+      "widget": "status",
+      "condition": "absent",
+      "invocation": "hypernova isolated token",
+      "about": "A token from claude setup-token, kept on the server. Set or change it there; its value never leaves it."
+    },
+    {
+      "field": "image",
+      "heading": "Image",
+      "widget": "status",
+      "invocation": "hypernova isolated image",
+      "canBuild": false,
+      "condition": "absent",
+      "about": "The container image isolated sessions run in, built on the server with Docker."
+    },
+    {
+      "field": "isolatedHostPorts",
+      "heading": "Server ports for “Allow my network”",
+      "widget": "ports",
+      "setTo": [
+        8123
+      ],
+      "wantsConfirm": true,
+      "about": "The ports of this server a session with “Allow my network” can reach. Every other port of the server stays closed to it."
+    }
+  ]
+}

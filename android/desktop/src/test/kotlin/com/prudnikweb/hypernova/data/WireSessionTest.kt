@@ -461,4 +461,67 @@ class WireSessionTest {
         assertEquals(0, b.reviewPrs)
         assertEquals(b, a.copy(reviewPrs = 0))
     }
+
+    // ── Change 14: a session that runs isolated ──
+
+    private val isolationLan =
+        """{"network":"lan","directories":[{"location":"/Users/me/code/app","isWritable":true},{"location":"/Users/me/data","isWritable":false}]}"""
+
+    /** A session with several fields set, so "every other field equal" means something. */
+    private val isoBase =
+        """{"ref":"iso-1","heading":"Isolated run","workFolder":"/Users/me/code/app","condition":"working","madeTime":1800000000000,""" +
+            """"recentTime":1800000005000,"llm":"opus","openPermitRefs":["p1"],"waitingCount":2,"verb":"Pondering","reviewPrCount":3}"""
+
+    private fun isoWith(value: String?) =
+        Decode.chat(j(isoBase).apply { if (value != null) put("isolation", JSONObject("""{"v":$value}""").opt("v")) })
+
+    @Test fun change14IsolationLanTwoFolders() {
+        val c = isoWith(isolationLan)
+        val expected = Isolation(
+            "lan",
+            listOf(IsolatedFolder("/Users/me/code/app", true), IsolatedFolder("/Users/me/data", false)),
+        )
+        assertEquals(expected, c.isolation)
+        assertEquals(Isolation.read(j(isolationLan)), c.isolation)
+        assertEquals(listOf("/Users/me/code/app", "/Users/me/data"), c.isolation!!.directories.map { it.location })
+        assertEquals(listOf(true, false), c.isolation!!.directories.map { it.isWritable })
+        // Every other field is as without the key.
+        assertEquals(isoWith(null), c.copy(isolation = null))
+    }
+
+    @Test fun change14IsolationAbsentOrNotOne() {
+        val without = isoWith(null)
+        assertNull(without.isolation)
+        assertEquals("iso-1", without.ref)
+        assertEquals(3, without.reviewPrs)
+        assertEquals("Pondering", without.verb)
+        for (v in listOf("null", "\"lan\"", """{"network":"moon","directories":[{"location":"/a","isWritable":true}]}""")) {
+            val c = isoWith(v)
+            assertNull(c.isolation, v)
+            assertEquals(without, c, v)
+        }
+    }
+
+    @Test fun change14FixtureSessionsWithoutIsolation() {
+        for (text in listOf(sessReview, sessJob)) {
+            val o = j(text)
+            assertFalse(o.has("isolation"))
+            val c = Decode.chat(o)
+            assertNull(c.isolation)
+            // Reads as before: the fields Change 10 checked, and the same record with the key present but not an isolation.
+            assertEquals(c, Decode.chat(j(text).put("isolation", JSONObject.NULL)))
+        }
+        assertEquals(1, Decode.chat(j(sessReview)).reviewPrs)
+        assertEquals("sess-review", Decode.chat(j(sessReview)).ref)
+        val o = Decode.overview(j("""{"chats":[$sessReview,$sessJob]}"""))
+        assertEquals(listOf(null, null), o.chats.map { it.isolation })
+    }
+
+    @Test fun change14ConstructorDefault() {
+        val c = ChatRecord(
+            "s", "", "", "~", "this_app", "resting", null, null, "default", 0, 0, null, null,
+            emptyList(), false, null, null, 0,
+        )
+        assertNull(c.isolation)
+    }
 }

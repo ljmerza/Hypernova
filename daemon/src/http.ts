@@ -58,6 +58,8 @@ import { searchHistory } from './search.ts'
 import { backtrackTo } from './rewind.ts'
 import * as iso from './iso/sessions.ts'
 import { isolatedChatRoute, isolatedStartRoute } from './iso/route.ts'
+import { isolatedSetupRoute } from './iso/setup.ts'
+import { isolatedChecksRoute } from './iso/checks.ts'
 import { recordedImage } from './iso/image.ts'
 import { RUNS_DIR } from './iso/paths.ts'
 import { hasToken } from './iso/token.ts'
@@ -541,7 +543,7 @@ const servers = openServers({
   wasReplaced: (id) => !!replacedOf(id),
   replacement: (id) => wentOn(id),
   openRoutes: [pairing.open],
-  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), sending.routes, sessionRoutes],
+  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), isolatedSetupRoute, isolatedChecksRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)) }), sending.routes, sessionRoutes],
   localRoutes: [pairing.local, settingsPiece.local, isolatedLocalRoute],
   servePreview: (req, res, token, rest, setCookie) => servePeek(req, res, token, rest, setCookie),
   hookPathOk: (path) => hookSecretOk(path),
@@ -609,6 +611,7 @@ function connectIsolated(): void {
     held: (id) => !!terms.ttyOf(id),
     setting: (name) => (store.settings as Record<string, unknown>)[name],
     log: (...parts) => log(...parts),
+    notify: (content) => hub.fanOut({ topic: 'notice.raised', notice: { ref: `no_${crypto.randomUUID()}`, routineRef: null, executionRef: null, handle: 'Isolated session', content, toward: 'handset', moment: Date.now(), checkFirst: null } }),
   })
 }
 

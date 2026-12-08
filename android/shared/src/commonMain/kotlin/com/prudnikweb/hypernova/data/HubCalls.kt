@@ -341,6 +341,7 @@ class HubCalls(
         if (req.documents.isNotEmpty()) b.put("uploads", JSONArray(req.documents.map { it.location }))
         val trust = req.trustWorkspace
         if (trust != null) b.put("trustWorkspace", trust).put("confirmRun", true)
+        req.isolated?.putInto(b) // Change 12: once, after everything else
         (state.sessionFrom(api.send("/api/chats", b)) ?: missing()).ref
     }
 

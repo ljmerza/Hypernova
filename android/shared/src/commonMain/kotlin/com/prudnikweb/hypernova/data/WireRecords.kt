@@ -54,7 +54,8 @@ data class ComputerFacts(
  * [agentOutdated], [died]), the open [question], the live progress of the current turn ([todo], [turn]),
  * the word the agent's terminal shows for that turn ([verb], e.g. `Pondering`; `null` from older servers),
  * and, for a background job in the "Ready for review" group, how many of its pull requests want the owner
- * ([reviewPrs]; 0 when not sent).
+ * ([reviewPrs]; 0 when not sent), and, for a session that runs in its own container, its network and folders
+ * ([isolation]; `null` for any other session).
  */
 @Immutable
 data class ChatRecord(
@@ -93,6 +94,7 @@ data class ChatRecord(
     val turn: TurnNow? = null,
     val verb: String? = null,
     val reviewPrs: Int = 0,
+    val isolation: Isolation? = null,
 )
 
 /** A sub-agent a session started (possibly inside a workflow [stage]); [progress] is kept as sent. */
@@ -614,6 +616,7 @@ object Decode {
             turn = o.child("round")?.let(::turn),
             verb = verb(o.opt("verb")),
             reviewPrs = reviewPrs(o.opt("reviewPrCount")),
+            isolation = Isolation.read(o.opt("isolation")),
         )
     }
 

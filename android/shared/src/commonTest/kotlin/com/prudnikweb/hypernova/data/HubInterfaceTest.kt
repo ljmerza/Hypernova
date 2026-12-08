@@ -399,6 +399,52 @@ class HubInterfaceTest {
     }
 
     @Test
+    fun `change 13 - an order built without isolated has null and equals the order as built before`() {
+        val file = Enclosure("/up/a.png", "a.png", "image/png", 3L)
+        // Built as every caller built it before change 13: positionally with every earlier property, and by name.
+        val positional = ChatOrder("/p", null, "go", "prov", "opus", "plan", listOf(file), "codex", "high", "/p")
+        val named = ChatOrder(
+            workspacePath = "/p",
+            createWorkspace = null,
+            firstWords = "go",
+            backendRef = "prov",
+            llm = "opus",
+            askMode = "plan",
+            documents = listOf(file),
+            engine = "codex",
+            depth = "high",
+            trustWorkspace = "/p",
+        )
+        assertNull(positional.isolated)
+        assertNull(named.isolated)
+        assertEquals(positional, named)
+        assertEquals(positional.hashCode(), named.hashCode())
+        assertEquals(named, ChatOrder("/p", null, "go", "prov", "opus", "plan", listOf(file), "codex", "high", "/p", null))
+        // The shortest form callers use still compiles and leaves it null.
+        assertNull(ChatOrder("/p", null, "go", null, null, "default").isolated)
+    }
+
+    @Test
+    fun `change 13 - an order built with an IsolatedAsk keeps it, a copy keeps it, and it counts for equality`() {
+        val ask = IsolatedAsk(Isolation.LAN, listOf(IsolatedFolder("/data/shared", true), IsolatedFolder("/data/ref", false)))
+        val plain = ChatOrder("/p", null, "go", null, null, "default")
+        val isolated = ChatOrder("/p", null, "go", null, null, "default", isolated = ask)
+        assertEquals(ask, isolated.isolated)
+        assertEquals(ask, ChatOrder("/p", null, "go", null, null, "default", emptyList(), "claude", null, null, ask).isolated)
+        // A copy keeps it, whatever else it changes.
+        assertEquals(ask, isolated.copy().isolated)
+        assertEquals(ask, isolated.copy(firstWords = "again", trustWorkspace = "/p").isolated)
+        assertEquals(isolated, isolated.copy())
+        // Orders that differ only in it aren't equal.
+        assertFalse(plain == isolated)
+        assertFalse(isolated == plain.copy(isolated = IsolatedAsk()))
+        assertFalse(isolated == plain.copy(isolated = ask.copy(network = Isolation.INTERNET)))
+        assertEquals(isolated, plain.copy(isolated = ask))
+        assertNull(isolated.copy(isolated = null).isolated)
+        assertEquals(plain, isolated.copy(isolated = null))
+    }
+
+    @Test
     fun theSmallTypes() {
         assertEquals(ReachState.entries.map { it.name }, listOf("Opening", "Open", "Reopening", "Cut", "Unenrolled"))
         assertEquals(Reach(ReachState.Cut, null, null, false, null, null, null), Reach(ReachState.Cut))

@@ -25,7 +25,7 @@ function call(sock: string, path: string, body: unknown, method = 'POST'): Promi
   })
 }
 
-async function open(hold = 0) {
+async function open(hold = 0, admit?: (id: string, ev: Record<string, unknown>) => boolean) {
   const dir = mkdtempSync(join(tmpdir(), 'iso-sock-'))
   const path = join(dir, 'hooks.sock')
   const seen: Record<string, unknown>[] = []
@@ -33,6 +33,7 @@ async function open(hold = 0) {
   const s = await openHookSocket({
     path, secret: SECRET, firstId: FIRST,
     knownElsewhere: (id) => id === ELSEWHERE,
+    admit,
     facts: (id) => ({ cwd: '/real/project', transcriptPath: `/mirror/${id}.jsonl` }),
     handle: async (ev) => {
       seen.push(ev)
@@ -65,16 +66,35 @@ test('wrong path, wrong method, a path that only normalises to it: 404, nothing 
   await s.close()
 })
 
-test('a session the server knows elsewhere is refused; new ids are capped', async () => {
+test('a new id on its own is refused: no forged session reaches the handler', async () => {
   const { s, path, seen } = await open()
   assert.equal((await call(path, `/hooks/${SECRET}`, { session_id: ELSEWHERE, hook_event_name: 'Stop' })).status, 403)
   assert.equal((await call(path, `/hooks/${SECRET}`, { session_id: 'not-a-uuid', hook_event_name: 'Stop' })).status, 403)
   let ok = 0
   for (let i = 0; i < 20; i++) {
     const id = `0f1e2d3c-4b5a-4968-8778-${String(i).padStart(12, '0')}`
-    if ((await call(path, `/hooks/${SECRET}`, { session_id: id, hook_event_name: 'Stop' })).status === 200) ok++
+    if ((await call(path, `/hooks/${SECRET}`, { session_id: id, hook_event_name: 'SessionStart', source: 'startup' })).status === 200) ok++
   }
-  assert.equal(ok, 15, 'the first id plus 15 new ones')
+  assert.equal(ok, 0, 'red team B’s forge: none taken')
+  assert.deepEqual(seen.map((e) => e.session_id), [])
+  assert.equal((await call(path, `/hooks/${SECRET}`, { session_id: FIRST, hook_event_name: 'Stop' })).status, 200, 'its own id still is')
+  await s.close()
+})
+
+test('an id the server admits (its Claude Code moved to it) is taken; still never one known elsewhere, and capped', async () => {
+  const asked: string[] = []
+  const { s, path, seen } = await open(0, (id, ev) => {
+    asked.push(`${id.slice(-2)}:${ev.hook_event_name}`)
+    return true
+  })
+  assert.equal((await call(path, `/hooks/${SECRET}`, { session_id: ELSEWHERE, hook_event_name: 'SessionStart' })).status, 403)
+  let ok = 0
+  for (let i = 0; i < 20; i++) {
+    const id = `0f1e2d3c-4b5a-4968-8778-${String(i).padStart(12, '0')}`
+    if ((await call(path, `/hooks/${SECRET}`, { session_id: id, hook_event_name: 'SessionStart', source: 'clear' })).status === 200) ok++
+  }
+  assert.equal(ok, 15, 'the first id plus 15 more')
+  assert.equal(asked[0], '00:SessionStart', 'asked with the event')
   assert.ok(!seen.some((e) => e.session_id === ELSEWHERE))
   await s.close()
 })
