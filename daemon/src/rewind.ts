@@ -10,6 +10,7 @@ import { managedFor, getBackend, runsInSdk, storeManaged, settings } from './sto
 import { endTtyAndWait, ttyChildPid, ttyOf } from './terms.ts'
 import { log } from './util.ts'
 import { loadSdk } from './sdk.ts'
+import { forkIsolated, isIsolated } from './iso/sessions.ts'
 import { openRewind, type RewindHost, type RewindSession } from './rewind/rewind.ts'
 import type { RewindResult } from './rewind/contract.ts'
 import { ownView, patchIn, recordOf } from './own-names.ts'
@@ -39,7 +40,11 @@ function hostWith(stops: Stops): RewindHost {
       wholeTranscript(transcript).events.flatMap((e) => (e.kind === 'user' ? [{ id: e.id, text: e.text }] : [])),
     sameWords: (a, b) => squash(a) === squash(b),
     transcriptPathFor: (cwd, id) => transcriptFile(cwd, id),
-    loadFork: async () => (await loadSdk()).forkSession,
+    // An isolated session is copied by the isolated part, from the server's own copy of it, and stays isolated.
+    loadFork: async () => {
+      const sdkFork = (await loadSdk()).forkSession
+      return ((id: string, o: Record<string, unknown>) => (isIsolated(id) ? forkIsolated(id, o ?? {}) : sdkFork(id, o as never))) as typeof sdkFork
+    },
     managedOf: (id) => managedFor(id) ?? null,
     isBuiltInProvider: (id) => getBackend(id).builtIn === true,
     saveManaged: (record) => storeManaged(record),

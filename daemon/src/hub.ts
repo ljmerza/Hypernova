@@ -358,7 +358,8 @@ export function isCodexChat(r: { engine?: string }): boolean {
   return r.engine === 'codex'
 }
 export function transcriptFile(cwd: string, id: string): string {
-  return records.transcriptPathFor(cwd, id)
+  // An isolated session's transcript is the server's own copy (iso/sessions.ts), never one in Claude Code's folder.
+  return stickyOf(id) ? mirrorPathFor(cwd, id) : records.transcriptPathFor(cwd, id)
 }
 export function view(r: ChatRecord): Chat {
   return withIsolation(records.view(raw(r)) as unknown as Chat)
