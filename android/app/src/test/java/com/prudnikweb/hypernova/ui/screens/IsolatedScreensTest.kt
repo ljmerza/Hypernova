@@ -15,6 +15,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -30,6 +31,9 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AgentSettingRefused
 import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.ChatOrder
+import com.prudnikweb.hypernova.data.DraftDocument
+import com.prudnikweb.hypernova.data.EncloseDrafts
+import com.prudnikweb.hypernova.data.Enclosure
 import com.prudnikweb.hypernova.data.IsolatedCalls
 import com.prudnikweb.hypernova.data.IsolatedFolder
 import com.prudnikweb.hypernova.data.Isolation
@@ -39,6 +43,7 @@ import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.home.NewChatSheet
 import com.prudnikweb.hypernova.ui.home.Pane
 import com.prudnikweb.hypernova.ui.home.StartScreen
+import com.prudnikweb.hypernova.ui.home.UNSENT_TEXT
 import com.prudnikweb.hypernova.ui.session.SessionSheet
 import com.prudnikweb.hypernova.ui.settings.IsolatedSettings
 import org.json.JSONObject
@@ -256,6 +261,109 @@ class IsolatedScreensTest {
         val b = hub.bodies.last()!!
         assertEquals(".claude/skills/tidy/SKILL.md", b.getString("location"))
         assertEquals("/home/me/Projects/app", b.getString("directory"))
+    }
+
+    // ─── What the server refuses with an isolated start isn't offered (owner, 2026-12-08) ───
+
+    private val attachKeys = listOf(R.string.enclose_images, R.string.enclose_lens, R.string.enclose_documents)
+
+    /** How many of the sheet's three attach keys are on screen. */
+    private fun attachKeysShown(): Int = attachKeys.sumOf { id ->
+        rule.onAllNodes((hasText(str(id)) or hasContentDescription(str(id))) and isPlaced()).fetchSemanticsNodes().size
+    }
+
+    /** How many "Create project" rows the open picker shows. */
+    private fun newProjectRows(): Int = rule.onAllNodes(hasText(str(R.string.fresh_workspace)), useUnmergedTree = true).fetchSemanticsNodes().size
+
+    private fun openProjectPicker() {
+        rule.onNode(hasContentDescription(str(R.string.starter_workspace_spoken, "\u0000", "").substringBefore("\u0000"), substring = true) and isPlaced())
+            .near().performClick()
+        rule.waitForIdle()
+    }
+
+    /** Picks a listed project by its name, which closes the picker. */
+    private fun pickProject(name: String) {
+        rule.onAllNodes(hasText(name) or hasContentDescription(name, substring = true)).onFirst().performClick()
+        rule.waitForIdle()
+    }
+
+    @Test fun whileIsolatedTheAttachKeysAndNewProjectAreHiddenAndComeBackWhenOff() {
+        val hub = IsoHub()
+        sheet(hub)
+        rule.waitUntil(3_000) { hub.calls.contains("GET ${IsolatedCalls.SETUP}") }
+        assertEquals("the three attach keys while off", 3, attachKeysShown())
+        openProjectPicker()
+        assertEquals("Create project while off", 1, newProjectRows())
+        pickProject("infra")
+
+        switchOn()
+        assertEquals("no attach keys while isolated", 0, attachKeysShown())
+        openProjectPicker()
+        assertEquals("no Create project while isolated", 0, newProjectRows())
+        pickProject("hypernova")
+        // The extra folders' picker offers none either.
+        tap(str(R.string.iso_folder_add))
+        assertEquals("no Create project for an extra folder", 0, newProjectRows())
+        pickProject("notes")
+
+        switchOn()
+        assertEquals("the attach keys back when off", 3, attachKeysShown())
+        openProjectPicker()
+        assertEquals("Create project back when off", 1, newProjectRows())
+    }
+
+    @Test fun filesAlreadyInTheBoxStayAndStartWaitsUntilTheyreGone() {
+        val file = DraftDocument(EncloseDrafts.freshId(), "notes.pdf", false).also {
+            it.upload = Enclosure("/srv/attachments/notes.pdf", "notes.pdf", "application/pdf", 12)
+        }
+        EncloseDrafts.put(UNSENT_TEXT, file)
+        try {
+            val hub = IsoHub()
+            sheet(hub)
+            rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
+            switchOn()
+            rule.onNodeWithText(str(R.string.iso_left_files)).near().assertExists()
+            rule.onAllNodes(hasText("notes.pdf", substring = true) or hasContentDescription("notes.pdf", substring = true)).onFirst().assertExists()
+            rule.onNodeWithText(str(R.string.begin)).assertIsNotEnabled()
+            rule.snap("iso_new_session_files_kept")
+            // Off again: it starts as before, with the file.
+            switchOn()
+            rule.onAllNodesWithText(str(R.string.iso_left_files)).assertCountEquals(0)
+            tap(str(R.string.begin))
+            rule.waitUntil(3_000) { hub.orders.isNotEmpty() }
+            assertNull(hub.orders.single().isolated)
+            assertEquals(listOf("/srv/attachments/notes.pdf"), hub.orders.single().documents.map { it.location })
+        } finally {
+            EncloseDrafts.claim(UNSENT_TEXT)
+        }
+    }
+
+    @Test fun aNewProjectAlreadyNamedStaysAndStartWaitsForAFolderThatsThere() {
+        val hub = IsoHub()
+        sheet(hub)
+        rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
+        openProjectPicker()
+        // Its Create project row, then the name form.
+        rule.onNode(hasContentDescription(str(R.string.fresh_workspace), substring = true) and hasClickAction()).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction() and hasContentDescription(str(R.string.fresh_workspace), substring = true)).performTextInput("fresh-thing")
+        rule.waitForIdle()
+        tap(str(R.string.starter_employ_naming))
+        // The chip now names the new project.
+        rule.onNode(hasContentDescription("fresh-thing", substring = true) and isPlaced()).assertExists()
+        switchOn()
+        rule.onNodeWithText(str(R.string.iso_left_new)).near().assertExists()
+        rule.onAllNodes(hasText("fresh-thing", substring = true) or hasContentDescription("fresh-thing", substring = true)).onFirst().assertExists()
+        rule.onNodeWithText(str(R.string.begin)).assertIsNotEnabled()
+        // A folder that's there: Start lights, and goes through the confirm. The chip now names the new project.
+        rule.onNode(hasContentDescription("fresh-thing", substring = true) and isPlaced()).near().performClick()
+        rule.waitForIdle()
+        assertEquals("no Create project while isolated", 0, newProjectRows())
+        pickProject("infra")
+        rule.onAllNodesWithText(str(R.string.iso_left_new)).assertCountEquals(0)
+        tap(str(R.string.begin))
+        rule.onNode(isDialog()).assertExists()
+        assertTrue(hub.orders.isEmpty())
     }
 
     @Test fun theSettingsAreDrawnFromTheServersDescriptionAndTurningOnAsksFirst() {

@@ -1260,6 +1260,8 @@ val Str.id: Int
         Str.iso_cond_absent -> R.string.iso_cond_absent
         Str.iso_ports_save -> R.string.iso_ports_save
         Str.iso_ports_wrong -> R.string.iso_ports_wrong
+        Str.iso_left_files -> R.string.iso_left_files
+        Str.iso_left_new -> R.string.iso_left_new
     }
 
 /** The plurals resource behind a [Plural]. */

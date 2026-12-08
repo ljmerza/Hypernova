@@ -181,8 +181,10 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
         if (p == NEW || p == browserFolder || hub.workspaces.any { it.location == p }) return p
         return WorkspacePick.firstPick(hub.workspaces, null, null) ?: NEW
     }
+    /** Whether the isolated ask that counts (if any) can take the start as it stands: no new project with it. */
+    fun isolatedTakes(): Boolean = isolatedNow()?.takes(hasFiles = false, isNewProject = project() == NEW) != false
     fun canStart(): Boolean = !busy && ready().any && box.text.isNotBlank() &&
-        (project() != NEW || WorkspacePick.nameAllowed(newName)) && !away()
+        (project() != NEW || WorkspacePick.nameAllowed(newName)) && !away() && isolatedTakes()
 
     /**
      * Sends [req] as a start: busy, the words on their way, and what success and failure do. On success the choices
@@ -305,6 +307,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                 hub = hub,
                 project = project(),
                 newName = newName,
+                offersNew = page == PageFor.Project && isolatedNow() == null,
                 onPick = { path ->
                     if (page == PageFor.ExtraFolder) {
                         isolatedAsk = isolatedAsk?.withFolder(path)
@@ -406,6 +409,8 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                                     error = null
                                 },
                                 onAddFolder = { pageFor = PageFor.ExtraFolder },
+                                hasFiles = false,
+                                isNewProject = project == NEW,
                             )
                         }
                         if (!isolatedOn) Titled(Ui.level.text()) {
@@ -591,7 +596,7 @@ private fun ThinkTwice(a: DeskIncidents.Asked, onUse: () -> Unit, onKeep: () -> 
 // ─── The folder page ────────────────────────────────────────────────────────
 
 @Composable
-private fun FolderPage(hub: Station, project: String, newName: String, onPick: (String) -> Unit, onName: (String) -> Unit, onBack: () -> Unit) {
+private fun FolderPage(hub: Station, project: String, newName: String, offersNew: Boolean, onPick: (String) -> Unit, onName: (String) -> Unit, onBack: () -> Unit) {
     var browserAt by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().widthIn(max = PANE_MAX).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
@@ -600,7 +605,7 @@ private fun FolderPage(hub: Station, project: String, newName: String, onPick: (
             at != null -> FolderBrowser(hub, at, project, onPick, onBack = { browserAt = null })
             naming -> NewWorkspaceForm(hub.workspacesRoot, newName, onName, onBack = { naming = false })
             else -> ProjectList(
-                hub, project, onPick, onName,
+                hub, project, offersNew, onPick, onName,
                 onNaming = { naming = true },
                 onBrowse = { browserAt = it },
                 onBack = onBack,
@@ -630,15 +635,17 @@ private sealed class Leading(val key: String) {
 
 /**
  * The rows before the projects for the search words [query], given what the search [hits].
- * [current] is the form's project (or [NEW]); [root] the projects folder.
+ * [current] is the form's project (or [NEW]); [root] the projects folder. Without [offersNew] there's no New project row.
  */
-private fun leadingRows(query: String, hits: List<Workspace>, projects: List<Workspace>, root: String?, current: String): List<Leading> {
+private fun leadingRows(
+    query: String, hits: List<Workspace>, projects: List<Workspace>, root: String?, current: String, offersNew: Boolean,
+): List<Leading> {
     val asked = query.trim()
     val nothingAsked = asked.isEmpty()
     val pathLike = asked.startsWith("/") || asked.startsWith("~")
     val out = ArrayList<Leading>(2)
 
-    if (nothingAsked || hits.isEmpty()) {
+    if (offersNew && (nothingAsked || hits.isEmpty())) {
         val shownRoot = rootShort(root)
         val asFolder = WorkspacePick.toName(query)
         val free = asFolder.isNotEmpty() && WorkspacePick.nameAllowed(asFolder) &&
@@ -658,7 +665,7 @@ private fun leadingRows(query: String, hits: List<Workspace>, projects: List<Wor
 
 @Composable
 private fun ColumnScope.ProjectList(
-    hub: Station, project: String, onPick: (String) -> Unit, onName: (String) -> Unit,
+    hub: Station, project: String, offersNew: Boolean, onPick: (String) -> Unit, onName: (String) -> Unit,
     onNaming: () -> Unit, onBrowse: (String) -> Unit, onBack: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -669,7 +676,7 @@ private fun ColumnScope.ProjectList(
     val projects = hub.workspaces
     val searching = query.isNotBlank()
     val hits = if (searching) WorkspacePick.seek(projects, query) else emptyList()
-    val leading = leadingRows(query, hits, projects, hub.workspacesRoot, project)
+    val leading = leadingRows(query, hits, projects, hub.workspacesRoot, project, offersNew)
 
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 8.dp)) {
         for (row in leading) {

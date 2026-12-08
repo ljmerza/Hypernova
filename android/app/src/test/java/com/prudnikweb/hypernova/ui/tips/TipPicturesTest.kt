@@ -21,7 +21,13 @@ import javax.imageio.ImageIO
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class TipPicturesTest {
-    private class Cut(val name: String, val from: String, val crop: IntArray, val sha256: String?)
+    /** A picture's cut: [crop] of [from], less the rows of [skip] (top until bottom) when it has one. */
+    private class Cut(val name: String, val from: String, val crop: IntArray, val sha256: String?, val skip: IntArray? = null) {
+        val width: Int get() = crop[2] - crop[0]
+        val height: Int get() = crop[3] - crop[1] - (skip?.let { it[1] - it[0] } ?: 0)
+
+        fun keeps(y: Int): Boolean = skip == null || y < skip[0] || y >= skip[1]
+    }
 
     private val cuts: List<Cut> by lazy {
         val doc = JSONObject(File("src/test/tips-pictures.json").readText())
@@ -29,7 +35,8 @@ class TipPicturesTest {
         (0 until list.length()).map { i ->
             val o = list.getJSONObject(i)
             val c = o.getJSONArray("crop")
-            Cut(o.getString("name"), o.getString("from"), IntArray(4) { c.getInt(it) }, o.optString("sha256").ifEmpty { null })
+            val skip = o.optJSONArray("skip")?.let { s -> IntArray(2) { s.getInt(it) } }
+            Cut(o.getString("name"), o.getString("from"), IntArray(4) { c.getInt(it) }, o.optString("sha256").ifEmpty { null }, skip)
         }
     }
 
@@ -55,7 +62,7 @@ class TipPicturesTest {
             val f = File("src/main/res/drawable-nodpi/${c.name}.webp")
             assertTrue("${f.path} is there", f.isFile)
             total += f.length()
-            assertEquals("${c.name}'s size", c.crop[2] - c.crop[0] to c.crop[3] - c.crop[1], webpSize(f.readBytes()))
+            assertEquals("${c.name}'s size", c.width to c.height, webpSize(f.readBytes()))
         }
         assertTrue("the pictures together stay under 150 KB (now $total bytes)", total < 150_000)
     }
@@ -63,8 +70,8 @@ class TipPicturesTest {
     @Test fun everyOutlineIsInsideItsPicture() {
         for (t in Tips.all) {
             val c = cuts.first { it.name == t.picture.file }
-            val w = c.crop[2] - c.crop[0]
-            val h = c.crop[3] - c.crop[1]
+            val w = c.width
+            val h = c.height
             val m = t.mark
             assertTrue("${t.id}'s outline $m inside ${w}x$h", m.left in 0 until m.right && m.right <= w && m.top in 0 until m.bottom && m.bottom <= h)
         }
@@ -76,6 +83,7 @@ class TipPicturesTest {
         val d = MessageDigest.getInstance("SHA-256")
         val row = ByteArray((c.crop[2] - c.crop[0]) * 4)
         for (y in c.crop[1] until c.crop[3]) {
+            if (!c.keeps(y)) continue
             var i = 0
             for (x in c.crop[0] until c.crop[2]) {
                 val argb = img.getRGB(x, y)

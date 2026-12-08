@@ -62,6 +62,12 @@ data class IsolatedAsk(val network: String = Isolation.INTERNET, val folders: Li
 
     val canAddFolder: Boolean get() = folders.size < FOLDERS_MAX
 
+    /**
+     * Whether a start with this ask can take the draft as it stands: the server takes no attachments and no new project
+     * with an isolated session (docs/PROTOCOL.md, "Isolated sessions": 400 `isolated_unsupported`).
+     */
+    fun takes(hasFiles: Boolean, isNewProject: Boolean): Boolean = !hasFiles && !isNewProject
+
     companion object {
         /** The most extra folders the server takes. */
         const val FOLDERS_MAX = 8

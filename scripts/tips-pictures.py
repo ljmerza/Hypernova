@@ -2,9 +2,10 @@
 """Cuts the pictures of Settings > Hidden gestures from the phone's screenshot tests, or checks they're current.
 
 The list is android/app/src/test/tips-pictures.json: for each picture, the screenshot it comes from (a baseline in
-android/app/src/test/snapshots), the part cut out (left, top, right, bottom, in that screenshot's pixels) and the SHA-256
-of that part's pixels when it was last cut. TipPicturesTest checks the same hashes on every build, so a screen change
-that makes a picture stale fails until it's cut again.
+android/app/src/test/snapshots), the part cut out (left, top, right, bottom, in that screenshot's pixels), optionally a
+band of rows left out of it ("skip": top, bottom: what a tip doesn't need, such as a row between the parts it shows) and
+the SHA-256 of that part's pixels when it was last cut. TipPicturesTest checks the same hashes on every build, so a
+screen change that makes a picture stale fails until it's cut again.
 
   python3 -I scripts/tips-pictures.py cut      cut every picture to android/app/src/main/res/drawable-nodpi/<name>.webp
                                                and write the hashes back to the list
@@ -29,7 +30,17 @@ OUT = os.path.join(APP, 'src', 'main', 'res', 'drawable-nodpi')
 
 def part(p):
     shot = Image.open(os.path.join(SHOTS, p['from'])).convert('RGBA')
-    return shot.crop(tuple(p['crop']))
+    left, top, right, bottom = p['crop']
+    skip = p.get('skip')
+    if not skip:
+        return shot.crop((left, top, right, bottom))
+    # The rows above the band, then the rows below it.
+    above = shot.crop((left, top, right, skip[0]))
+    below = shot.crop((left, skip[1], right, bottom))
+    img = Image.new('RGBA', (right - left, above.height + below.height))
+    img.paste(above, (0, 0))
+    img.paste(below, (0, above.height))
+    return img
 
 
 def digest(img):

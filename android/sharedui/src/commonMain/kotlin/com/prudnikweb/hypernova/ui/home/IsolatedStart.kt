@@ -68,6 +68,10 @@ fun rememberIsolatedReadiness(hub: Station): IsolatedReadiness {
  * While the server can't start one, the switch is off and says why and how to fix it, in the server's words. [onAddFolder]
  * opens the host's folder picker, whose pick the host adds with [IsolatedAsk.withFolder]. The phone's new-session sheet and
  * the desktop's new-session pane use it.
+ *
+ * The host offers no attachments and no new project while it's on (owner, 2026-12-08), and keeps a draft that already has
+ * them: then, while it's on, this says under the switch that [hasFiles]' files or [isNewProject]'s new project can't go
+ * with an isolated session, and the host's Start waits ([IsolatedAsk.takes]).
  */
 @Composable
 fun IsolatedStartPart(
@@ -76,6 +80,8 @@ fun IsolatedStartPart(
     onAsk: (IsolatedAsk?) -> Unit,
     onAddFolder: () -> Unit,
     modifier: Modifier = Modifier,
+    hasFiles: Boolean = false,
+    isNewProject: Boolean = false,
 ) {
     val on = ask != null
     val why = when {
@@ -92,6 +98,9 @@ fun IsolatedStartPart(
             Modifier.fillMaxWidth(), detail = why, enabled = on || readiness.isReady,
         )
         if (ask == null) return@Column
+        val caution = kitLook().body.copy(color = Hue.caution)
+        if (hasFiles) BasicText(AnnotatedString(stringResource(Str.iso_left_files)), Modifier.fillMaxWidth(), style = caution)
+        if (isNewProject) BasicText(AnnotatedString(stringResource(Str.iso_left_new)), Modifier.fillMaxWidth(), style = caution)
         EntryCaption(stringResource(Str.iso_network))
         RadioRow(
             stringResource(Str.iso_net_internet), ask.network == Isolation.INTERNET, { onAsk(ask.copy(network = Isolation.INTERNET)) },
