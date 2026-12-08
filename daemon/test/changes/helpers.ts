@@ -22,6 +22,8 @@ export type Scenario = {
   refs?: Record<string, string>
   hang?: string[]
   flood?: string
+  /** Change 5: the configuration keys `config --get-regexp` answers with (names only). */
+  config?: string[]
 }
 
 export type LogEntry = {

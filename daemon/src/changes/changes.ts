@@ -2,10 +2,10 @@
 // and the branch line. Read-only: everything goes through `git` (see git.ts) and plain reads.
 import { promises as fs, constants as fsc } from 'node:fs'
 import path from 'node:path'
-import type { ChangedDocument, Edits, ChangesHost, DocumentDiff } from './contract.ts'
+import type { ChangedDocument, Edits, ChangesHost, DocumentDiff, GitPlace } from './contract.ts'
 import { runGit, type GitResult } from './git.ts'
 
-export type { ChangedDocument as ChangedFile, Edits as Changes, ChangesHost, DocumentDiff as FileDiff } from './contract.ts'
+export type { ChangedDocument as ChangedFile, Edits as Changes, ChangesHost, DocumentDiff as FileDiff, GitPlace } from './contract.ts'
 
 export const PATCH_CAP = 256 * 1024
 export const gitLineTimeout = { ms: 3000 }
@@ -35,6 +35,23 @@ const DIFF_FLAGS = ['--no-color', '--no-ext-diff', '--no-textconv']
 /** A user's `diff.relative` would make diff paths relative to the folder instead of the top. */
 const DIFF_GLOBALS = ['-c', 'diff.relative=false']
 
+/** Change 5: the names of every configuration key that may name a filter, diff or merge driver. */
+const DRIVER_LOOKUP = ['config', '--includes', '-z', '--name-only', '--get-regexp', '^(filter|diff|merge)\\.']
+const DRIVER_LOOKUP_MAX_OUT = 64 * 1024
+const MAX_DRIVERS = 64
+/** What each kind of driver has that could run a command, and the value that stops it. */
+const DRIVER_KEYS: Record<string, [string, string][]> = {
+  filter: [['clean', ''], ['smudge', ''], ['process', ''], ['required', 'false']],
+  diff: [['command', ''], ['textconv', '']],
+  merge: [['driver', '']],
+}
+
+/**
+ * Change 5: how every git of one listing or diff runs: where (a place, or this machine), and the settings that
+ * empty the drivers the configuration names. `broken`: the host's place couldn't be told; git can't start.
+ */
+type Run = { place: GitPlace | null; drivers: readonly string[]; broken: boolean }
+
 type Line = { upstream: string | null; ahead: number | null; behind: number | null; worktree: string | null }
 const NO_LINE: Line = { upstream: null, ahead: null, behind: null, worktree: null }
 
@@ -48,13 +65,50 @@ function emptyChanges(): Edits {
   }
 }
 
-function git(cwd: string, args: readonly string[], extra?: { maxBytes?: number; globals?: readonly string[]; env?: Record<string, string> }): Promise<GitResult> {
-  return runGit(cwd, args, {
+const NOT_STARTED: GitResult = { started: false, code: null, out: Buffer.alloc(0), limited: false, timedOut: false }
+
+/** Every git of a listing or diff: through its place, with its drivers emptied before the subcommand. */
+function runIn(run: Run, cwd: string, args: readonly string[], opts: { timeoutMs: number; maxBytes: number; globals?: readonly string[]; env?: Record<string, string> }): Promise<GitResult> {
+  if (run.broken) return Promise.resolve(NOT_STARTED)
+  return runGit(cwd, args, { ...opts, globals: [...run.drivers, ...(opts.globals ?? [])], place: run.place })
+}
+
+function git(run: Run, cwd: string, args: readonly string[], extra?: { maxBytes?: number; globals?: readonly string[]; env?: Record<string, string> }): Promise<GitResult> {
+  return runIn(run, cwd, args, {
     timeoutMs: GIT_TIMEOUT_MS,
     maxBytes: extra?.maxBytes ?? GIT_MAX_OUT,
     globals: extra?.globals,
     env: extra?.env,
   })
+}
+
+/**
+ * Change 5: the `-c` settings that empty every driver the configuration names, asked of git in the folder once.
+ * The lookup failing (no repository, no keys, a limit) means no names. Null: a name git couldn't take back in a
+ * setting, or more than MAX_DRIVERS drivers; the listing or diff must fail rather than run git without them.
+ */
+async function driversOf(run: Run, folder: string): Promise<string[] | null> {
+  const r = await runIn(run, folder, DRIVER_LOOKUP, { timeoutMs: gitLineTimeout.ms, maxBytes: DRIVER_LOOKUP_MAX_OUT })
+  if (!ok(r) || r.limited || r.timedOut) return []
+  const keys = r.out.toString('utf8').split('\0')
+  keys.pop()
+  const found = new Map<string, [string, string]>()
+  for (const key of keys) {
+    const first = key.indexOf('.')
+    const last = key.lastIndexOf('.')
+    if (first < 0 || first === last) continue // `diff.renames` and the like: no driver
+    const kind = key.slice(0, first).toLowerCase()
+    if (!(kind in DRIVER_KEYS)) continue
+    const name = key.slice(first + 1, last)
+    if (/[\n\r=]/.test(name)) return null
+    found.set(`${kind}\0${name}`, [kind, name])
+  }
+  if (found.size > MAX_DRIVERS) return null
+  const settings: string[] = []
+  for (const [kind, name] of found.values()) {
+    for (const [k, v] of DRIVER_KEYS[kind]!) settings.push('-c', `${kind}.${name}.${k}=${v}`)
+  }
+  return settings
 }
 
 const ok = (r: GitResult) => r.started && r.code === 0
@@ -224,11 +278,31 @@ export function openChanges(host: ChangesHost): {
     return false
   }
 
+  /** Change 5: where git runs for this folder, as the host says; a host that throws: git can't start. */
+  function placeOf(cwd: string): Run {
+    if (!host.gitPlace) return { place: null, drivers: [], broken: false }
+    try {
+      const p = host.gitPlace(cwd)
+      if (p === null || p === undefined) return { place: null, drivers: [], broken: false }
+      return { place: { program: p.program, args: [...p.args] }, drivers: [], broken: false }
+    } catch {
+      return { place: null, drivers: [], broken: true }
+    }
+  }
+
+  /** The place, then the drivers looked up through it; null when they can't be emptied. */
+  async function prepare(folder: string, cwd: string): Promise<Run | null> {
+    const run = placeOf(cwd)
+    const drivers = await driversOf(run, folder)
+    return drivers === null ? null : { ...run, drivers }
+  }
+
   /** The branch line, each part bounded by gitLineTimeout.ms, kept 5 s per folder and branch. */
-  function branchLine(folder: string, branch: string | null): Promise<Line> {
+  function branchLine(run: Run, folder: string, branch: string | null): Promise<Line> {
     const now = Date.now()
     for (const [k, v] of lineKept) if (now - v.at >= LINE_KEEP_MS) lineKept.delete(k)
-    const key = `${folder}\0${branch ?? ''}`
+    const where = run.place ? JSON.stringify([run.place.program, ...run.place.args]) : ''
+    const key = `${folder}\0${branch ?? ''}\0${where}`
     const kept = lineKept.get(key)
     if (kept) return kept.line
     const ms = gitLineTimeout.ms
@@ -237,8 +311,8 @@ export function openChanges(host: ChangesHost): {
       const [track, dirs] = await Promise.all([
         branch === null
           ? null
-          : runGit(folder, ['for-each-ref', '--format=%(upstream:short)%00%(upstream:track)', `refs/heads/${branch}`], limits),
-        runGit(folder, ['rev-parse', '--git-dir', '--git-common-dir'], limits),
+          : runIn(run, folder, ['for-each-ref', '--format=%(upstream:short)%00%(upstream:track)', `refs/heads/${branch}`], limits),
+        runIn(run, folder, ['rev-parse', '--git-dir', '--git-common-dir'], limits),
       ])
       const up = track === null ? { upstream: null, ahead: null, behind: null } : parseTrack(track)
       return { ...up, worktree: await worktreeOf(folder, dirs) }
@@ -248,8 +322,8 @@ export function openChanges(host: ChangesHost): {
   }
 
   /** The repository's top (real path), or why there's none. */
-  async function topOf(folder: string): Promise<{ top: string } | { failed: 'start' | 'no_git' }> {
-    const r = await git(folder, ['rev-parse', '--show-toplevel'], { maxBytes: 64 * 1024 })
+  async function topOf(run: Run, folder: string): Promise<{ top: string } | { failed: 'start' | 'no_git' }> {
+    const r = await git(run, folder, ['rev-parse', '--show-toplevel'], { maxBytes: 64 * 1024 })
     if (!r.started) return { failed: 'start' }
     if (r.code !== 0) return { failed: 'no_git' }
     const raw = topLine(r)
@@ -257,8 +331,8 @@ export function openChanges(host: ChangesHost): {
     return { top: (await realOf(raw)) ?? raw }
   }
 
-  async function baseOf(folder: string): Promise<string> {
-    const r = await git(folder, ['rev-parse', '--verify', '-q', 'HEAD'], { maxBytes: 4096 })
+  async function baseOf(run: Run, folder: string): Promise<string> {
+    const r = await git(run, folder, ['rev-parse', '--verify', '-q', 'HEAD'], { maxBytes: 4096 })
     const hash = ok(r) ? topLine(r).trim() : ''
     return /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(hash) ? hash : ok(r) ? 'HEAD' : BLANK_TREE
   }
@@ -282,19 +356,21 @@ export function openChanges(host: ChangesHost): {
   async function changesOf(cwd: string, touchedPaths: Iterable<string>, all = false): Promise<Edits> {
     const folder = await realFolder(cwd)
     if (folder === null) return emptyChanges()
-    const found = await topOf(folder)
+    const run = await prepare(folder, cwd)
+    if (run === null) throw new EditsError(500, 'git_broke', 'Could not read the changes.')
+    const found = await topOf(run, folder)
     if (!('top' in found)) return emptyChanges()
     const { top } = found
 
-    const statusP = git(folder, STATUS_ARGS)
-    const baseP = baseOf(folder)
-    const branchP = git(folder, ['symbolic-ref', '--short', '-q', 'HEAD'], { maxBytes: 64 * 1024 }).then((r) => {
+    const statusP = git(run, folder, STATUS_ARGS)
+    const baseP = baseOf(run, folder)
+    const branchP = git(run, folder, ['symbolic-ref', '--short', '-q', 'HEAD'], { maxBytes: 64 * 1024 }).then((r) => {
       const b = ok(r) ? topLine(r).trim() : ''
       return b === '' ? null : b
     })
-    const lineP = branchP.then((b) => branchLine(folder, b))
+    const lineP = branchP.then((b) => branchLine(run, folder, b))
     const numstatP = baseP.then((base) =>
-      git(folder, ['diff', base, '--numstat', '-z', '--no-renames', ...DIFF_FLAGS, '--', '.'], { globals: DIFF_GLOBALS }))
+      git(run, folder, ['diff', base, '--numstat', '-z', '--no-renames', ...DIFF_FLAGS, '--', '.'], { globals: DIFF_GLOBALS }))
 
     // Touched paths, by real path (as given when there's none), relative to the folder.
     let anyTouched = false
@@ -390,14 +466,16 @@ export function openChanges(host: ChangesHost): {
     }
 
     const failed = () => new EditsError(500, 'git_broke', 'Could not read the changes.')
-    const found = await topOf(folder)
+    const run = await prepare(folder, cwd)
+    if (run === null) throw failed()
+    const found = await topOf(run, folder)
     if (!('top' in found)) {
       if (found.failed === 'start') throw failed()
       throw new EditsError(404, 'not_a_repo', 'This folder is not a git repository.')
     }
     const { top } = found
 
-    const [status, base] = await Promise.all([git(folder, STATUS_ARGS), baseOf(folder)])
+    const [status, base] = await Promise.all([git(run, folder, STATUS_ARGS), baseOf(run, folder)])
     if (!status.started) throw failed()
     if (!ok(status) && !status.limited) throw failed()
     const wanted = toSlash(path.relative(top, abs))
@@ -421,7 +499,7 @@ export function openChanges(host: ChangesHost): {
       } else if (!st.isFile()) {
         out = Buffer.alloc(0)
       } else {
-        const r = await git(folder, ['diff', '--no-index', ...DIFF_FLAGS, '-U3', '--', '/dev/null', relPosix],
+        const r = await git(run, folder, ['diff', '--no-index', ...DIFF_FLAGS, '-U3', '--', '/dev/null', relPosix],
           { maxBytes: PATCH_CAP + 1 })
         if (!r.started) throw failed()
         if (!r.limited && !r.timedOut && r.code !== 0 && r.code !== 1) throw failed()
@@ -429,7 +507,7 @@ export function openChanges(host: ChangesHost): {
         truncated = r.limited || r.timedOut
       }
     } else {
-      const r = await git(folder, ['diff', base, ...DIFF_FLAGS, '--no-renames', '-U3', '--', relPosix],
+      const r = await git(run, folder, ['diff', base, ...DIFF_FLAGS, '--no-renames', '-U3', '--', relPosix],
         { maxBytes: PATCH_CAP + 1, globals: DIFF_GLOBALS, env: { GIT_LITERAL_PATHSPECS: '1' } })
       if (!r.started) throw failed()
       if (!r.limited && !r.timedOut && r.code !== 0 && r.code !== 1) throw failed()
