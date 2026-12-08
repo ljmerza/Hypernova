@@ -1,0 +1,7 @@
+{
+  "status": 403,
+  "refusal": {
+    "cause": "confirm_needed",
+    "sentence": "Puts .claude/skills/tidy/SKILL.md back into /home/me/Projects/app. Your own tools may run code from it the next time they open the folder."
+  }
+}

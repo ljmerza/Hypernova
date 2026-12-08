@@ -1,0 +1,49 @@
+{
+  "checks": [
+    {
+      "ref": "k3vq81xz0p",
+      "endedTime": 1793476377000,
+      "cause": "closed",
+      "directories": [
+        {
+          "location": "/home/me/Projects/app",
+          "quarantined": [
+            {
+              "location": ".mcp.json",
+              "edit": "changed",
+              "restoredTime": null
+            },
+            {
+              "location": ".claude/skills/tidy/SKILL.md",
+              "edit": "new",
+              "restoredTime": 1800000000000
+            }
+          ],
+          "putBack": [
+            ".mcp.json"
+          ],
+          "stripped": [
+            "bin/run"
+          ],
+          "outsideLinks": [
+            "notes-link"
+          ],
+          "specials": [],
+          "watchedChanges": [
+            {
+              "location": "Dockerfile",
+              "edit": "changed"
+            }
+          ],
+          "claudeMdChanges": [
+            {
+              "location": "CLAUDE.md",
+              "edit": "changed"
+            }
+          ],
+          "isCut": false
+        }
+      ]
+    }
+  ]
+}

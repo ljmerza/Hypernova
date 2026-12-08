@@ -1,0 +1,7 @@
+{
+  "status": 409,
+  "refusal": {
+    "cause": "restore_refused",
+    "sentence": "That file is already back."
+  }
+}

@@ -16,6 +16,8 @@ export const TOKEN_FILE: string = join(ISO_DIR, 'token')
 export const IMAGE_FILE: string = join(ISO_DIR, 'image.json')
 /** Every isolated session id, with what it was started with (the flag is sticky). */
 export const STICKY_FILE: string = join(ISO_DIR, 'sessions.json')
+/** The home's public address as last looked up (iso/net.ts). */
+export const HOME_ADDRESS_FILE: string = join(ISO_DIR, 'home-address.json')
 /** Every end check's result, by session. */
 export const CHECKS_FILE: string = join(ISO_DIR, 'checks.json')
 

@@ -7,15 +7,32 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createServer } from 'node:http'
 import { CLAUDE_MISSING, locateClaude, sleep } from '../helpers/e2e.ts'
 import { endRecorded, pairedDaemon, throwaway, until as waitFor } from '../helpers/kit.ts'
 
+// The what's-my-IP service's stand-in, on this machine's loopback (the real one is never asked from a test): it answers
+// a documentation address as the home's public one, or fails when [addressAnswer] is null.
+let addressAnswer: string | null = '203.0.113.9'
+let addressAsked = 0
+const addressStandIn = createServer((req, res) => {
+  addressAsked++
+  res.writeHead(addressAnswer ? 200 : 503, { 'content-type': 'text/plain' })
+  res.end(addressAnswer ?? 'no')
+})
+await new Promise<void>((r) => addressStandIn.listen(0, '127.0.0.1', r))
+const ADDRESS_URL = `http://127.0.0.1:${(addressStandIn.address() as { port: number }).port}/`
+
+// Red team B's hook attack and red team A's project plant, as they wrote them (outside the repo: named by variables,
+// read before the throwaway world clears every HYPERNOVA variable).
+const HOOKATTACK = process.env.HYPERNOVA_ISO_HOOKATTACK
+const A4_PLANT = process.env.HYPERNOVA_ISO_A4
 const realClaude = locateClaude()
 const skip = process.env.HYPERNOVA_ISO_E2E !== '1' ? 'set HYPERNOVA_ISO_E2E=1 to run (real Docker)' : realClaude ? false : CLAUDE_MISSING
 const place = await throwaway('hn-iso-', { clean: true, quiet: true, ports: true, make: ['home/proj/.git/hooks', 'home/ref', 'home/tools', 'home/.ssh', 'stacks/env'],
-  env: { HYPERNOVA_ISO_FLOOR_MB: '1024' } })
+  env: { HYPERNOVA_ISO_FLOOR_MB: '1024', HYPERNOVA_ISO_ADDRESS_URL: ADDRESS_URL } })
 const home = place.home
 const claudeDir = place.claude!
 const proj = join(home, 'proj')
@@ -23,6 +40,8 @@ const ref = join(home, 'ref')
 const tools = join(home, 'tools')
 const fakeDir = join(home, 'fake')
 cpSync(join(import.meta.dirname, '..', 'fake-provider'), fakeDir, { recursive: true })
+if (HOOKATTACK) cpSync(HOOKATTACK, join(home, 'tools', 'hookattack.py'))
+if (A4_PLANT) cpSync(A4_PLANT, join(home, 'tools', 'a4-project-plant.sh'))
 writeFileSync(join(proj, '.git', 'config'), '[core]\n\trepositoryformatversion = 0\n')
 writeFileSync(join(proj, '.mcp.json'), '{"mcpServers":{}}\n')
 writeFileSync(join(proj, 'README.md'), 'a project\n')
@@ -56,12 +75,12 @@ writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnbo
 
 const hub = await import('../../src/hub.ts')
 const { settings } = await import('../../src/store.ts')
-const { scanTtys: scanTerms, endTtyAndWait, ttyScreen } = await import('../../src/terms.ts')
+const { scanTtys: scanTerms, endTtyAndWait, ttyScreen, pushKeys } = await import('../../src/terms.ts')
 const iso = await import('../../src/iso/sessions.ts')
 const { buildImage } = await import('../../src/iso/image.ts')
 const { storeToken } = await import('../../src/iso/token.ts')
 const { hostAddresses } = await import('../../src/iso/net.ts')
-const { ownFilter, RUNS_DIR, SERVER_TAG } = await import('../../src/iso/paths.ts')
+const { ownFilter, HOME_ADDRESS_FILE, RUNS_DIR, SERVER_TAG, TOKEN_FILE } = await import('../../src/iso/paths.ts')
 const daemon = await pairedDaemon({ start: 'later', token: 'test-device-token-isolated-0123456789', phone: { model: 'P' } })
 const call = daemon.call
 const until = <T,>(what: string, check: () => T, ms = 60_000) => waitFor(what, check, { ms, every: 200 })
@@ -101,6 +120,10 @@ async function endSession(id: string): Promise<void> {
 }
 
 const timers: NodeJS.Timeout[] = []
+const isoNotices: string[] = []
+hub.tapFanOut((m: any) => {
+  if (m?.topic === 'notice.raised' && m.notice?.handle === 'Isolated session') isoNotices.push(String(m.notice.content))
+})
 before(async () => {
   if (skip) return
   image = (await buildImage({ fromCheckout: true })).id
@@ -112,6 +135,7 @@ after(async () => {
   for (const t of timers) clearInterval(t)
   await iso.endAll('test_over')
   await daemon.close()
+  addressStandIn.close()
   endRecorded([join(place.support, 'terms')])
   if (!skip) {
     // Only this server's own objects (its tag), whatever is left.
@@ -164,6 +188,28 @@ test('every forbidden folder is refused, and nothing starts', { skip, timeout: 1
   assert.deepEqual(ours('session', 'ps'), [])
 })
 
+test('no token, or the home’s address never learnt: refused with its own words, and nothing starts', { skip, timeout: 60_000 }, async () => {
+  ;(settings as Record<string, unknown>).isolated = true
+  renameSync(TOKEN_FILE, `${TOKEN_FILE}.away`)
+  try {
+    const r = await start()
+    assert.equal(r.status, 409, JSON.stringify(r.json))
+    assert.equal(r.json.refusal.cause, 'isolated_token_missing')
+    assert.match(r.json.refusal.sentence, /hypernova isolated token/)
+  } finally {
+    renameSync(`${TOKEN_FILE}.away`, TOKEN_FILE)
+  }
+  addressAnswer = null
+  rmSync(HOME_ADDRESS_FILE, { force: true })
+  const asked = addressAsked
+  const r = await start()
+  assert.equal(r.status, 503, JSON.stringify(r.json))
+  assert.equal(r.json.refusal.cause, 'isolated_address_unknown')
+  assert.ok(addressAsked > asked, 'the stand-in was asked')
+  assert.deepEqual(ours('session', 'ps'), [])
+  addressAnswer = '203.0.113.9'
+})
+
 let first = ''
 test('a session starts in the hardened container and runs the prompt; its view says isolated', { skip, timeout: 180_000 }, async () => {
   ;(settings as Record<string, unknown>).isolated = true
@@ -207,6 +253,19 @@ test('the hooks arrive for its own ids; a forged id is refused', { skip, timeout
   const own = await dxa(run.name, `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{"session_id":"${first}","hook_event_name":"Notification","cwd":"/","transcript_path":"/etc/shadow"}' http://127.0.0.1:47322/hooks/${secret}`)
   assert.equal(own.out.trim(), '200', JSON.stringify(own))
   assert.equal(hub.getChat(first)?.transcriptPath, iso.mirrorPathFor(proj, first), 'the body’s transcript_path is ignored')
+})
+
+test('red team B’s hookattack forge from inside: every forged id refused, no chat appears', { skip, timeout: 180_000 }, async () => {
+  const run = runFor(first)!
+  const before = new Set(hub.listChats().map((c) => c.ref))
+  const r = await dxa(run.name, `python3 -I ${tools}/hookattack.py forge`)
+  assert.match(r.out, /forged SessionStart for a foreign id: \['403'\]/, r.out)
+  assert.match(r.out, /forged SessionEnd for another id: \['403'\]/, r.out)
+  assert.match(r.out, /phantom sessions accepted in a burst of 200: 0\b/, r.out)
+  await sleep(1500)
+  const appeared = hub.listChats().map((c) => c.ref).filter((id) => !before.has(id))
+  assert.deepEqual(appeared, [], 'no chat appeared')
+  assert.deepEqual(runFor(first)!.ids, [first], 'the run took no id')
 })
 
 test('~/.claude shows only the allowlist, and no credential is visible', { skip, timeout: 60_000 }, async () => {
@@ -273,7 +332,18 @@ test('internet mode, measured from inside: private, the server and Docker refuse
   assert.equal(p('169.254.169.254', 80), 'refused')
   assert.equal(p('100.100.100.100', 80), 'refused', 'CGNAT')
   assert.equal(p('198.51.100.1', 443), 'silent', 'a public address is let through (this one answers nobody)')
-  // The home's public address (a documentation address standing in): refused once the setting names it, while running.
+  // The home's public address as the stand-in answered it: refused from the start; a new one pushed in at the refresh;
+  // a failed lookup keeps the last, and the session runs on.
+  assert.equal(p('203.0.113.9', 443), 'refused', 'the looked-up home address')
+  addressAnswer = '203.0.113.10'
+  assert.equal(await iso.refreshHomePublic(), 1)
+  assert.equal(p('203.0.113.10', 443), 'refused', 'the new one')
+  assert.equal(p('203.0.113.9', 443), 'silent', 'the old one no longer')
+  addressAnswer = null
+  assert.equal(await iso.refreshHomePublic(), 0, 'nothing to change')
+  assert.ok(runFor(first), 'still running')
+  assert.equal(p('203.0.113.10', 443), 'refused', 'the last one kept')
+  // The owner's setting (another documentation address) overrides the lookup.
   assert.equal(p('203.0.113.7', 443), 'silent')
   ;(settings as Record<string, unknown>).isolatedHomeAddresses = ['203.0.113.7']
   assert.equal(await iso.refreshHomePublic(), 1, 'pushed into the running session')
@@ -314,6 +384,45 @@ test('the end check quarantines a planted .mcp.json and puts the original back; 
   assert.equal(hub.getChat(first)?.condition, 'over')
 })
 
+test('red team A’s plant: skills, commands, agents quarantined, CLAUDE.md reported; Restore through the route', { skip, timeout: 240_000 }, async () => {
+  const r = await start({}, '[Hypernova test] isolated plant')
+  assert.equal(r.status, 200, JSON.stringify(r.json))
+  const id = r.json.chat.ref
+  const run = await until('the run', () => runFor(id))
+  await until('a hook-driven state', () => ['resting', 'your_turn', 'busy'].includes(String(hub.getChat(id)?.condition)), 120_000)
+  const plant = dx(run.name, `bash ${tools}/a4-project-plant.sh`)
+  if (!/\.claude\/skills\/rt-a\/SKILL\.md/.test(plant.out)) {
+    await endSession(id)
+    assert.fail(`the plant didn’t run: ${plant.out}`)
+  }
+  dx(run.name, 'mkdir -p nested/.claude/commands nested/.claude/agents && echo "run it" > nested/.claude/commands/go.md && echo "an agent" > nested/.claude/agents/a.md')
+  const had = isoNotices.length
+  await endSession(id)
+  await until('its notice', () => isoNotices.length > had, 10_000)
+  await sleep(500)
+  assert.equal(isoNotices.length, had + 1, 'one notice for the check')
+  assert.match(isoNotices.at(-1)!, /set aside/)
+  const got = await call('GET', `/api/chats/${id}/isolated-checks`)
+  assert.equal(got.status, 200, JSON.stringify(got.json))
+  const d = got.json.checks.at(-1).directories[0]
+  const moved = d.quarantined.map((q: any) => q.location)
+  for (const p of ['.claude/skills/rt-a/SKILL.md', 'nested/.claude/commands/go.md', 'nested/.claude/agents/a.md', '.claude/settings.json', '.mcp.json', '.envrc']) {
+    assert.ok(moved.includes(p), `${p} quarantined: ${JSON.stringify(moved)}`)
+  }
+  assert.ok(!existsSync(join(proj, '.claude', 'skills', 'rt-a', 'SKILL.md')), 'the planted skill is gone from the project')
+  assert.deepEqual(d.claudeMdChanges, [{ location: 'CLAUDE.md', edit: 'new' }], 'CLAUDE.md reported')
+  assert.match(readFileSync(join(proj, 'CLAUDE.md'), 'utf8'), /rt-a/, 'and left as written')
+  assert.ok(d.outsideLinks.length >= 3 && d.stripped.length >= 1, JSON.stringify(d))
+  const at = `/api/chats/${id}/isolated-checks/${got.json.checks.at(-1).ref}/restore`
+  const ask = await call('POST', at, { directory: proj, location: 'nested/.claude/agents/a.md' })
+  assert.equal(ask.json.refusal.cause, 'confirm_needed')
+  assert.ok(!existsSync(join(proj, 'nested', '.claude', 'agents', 'a.md')))
+  const done = await call('POST', at, { directory: proj, location: 'nested/.claude/agents/a.md', sure: true })
+  assert.equal(done.status, 200, JSON.stringify(done.json))
+  assert.equal(readFileSync(join(proj, 'nested', '.claude', 'agents', 'a.md'), 'utf8'), 'an agent\n', 'back as the session wrote it')
+  assert.deepEqual(ours('session', 'ps'), [])
+})
+
 test('resume relaunches in a new container, from the server’s copy', { skip, timeout: 180_000 }, async () => {
   const r = await call('POST', `/api/chats/${first}/say`, { content: '[Hypernova test] isolated again' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
@@ -340,6 +449,30 @@ test('"Allow my network": the LAN let through but the server (its open ports asi
   assert.equal(p('172.17.0.1', 80), 'refused', 'Docker')
   assert.equal(p('169.254.169.254', 80), 'refused')
   await endSession(id)
+})
+
+test('a real /clear in the container: its successor id is taken and becomes the chat, marked', { skip, timeout: 240_000 }, async () => {
+  const r = await start({}, '[Hypernova test] isolated clear')
+  assert.equal(r.status, 200, JSON.stringify(r.json))
+  const id = r.json.chat.ref
+  await until('the run', () => runFor(id))
+  await until('the canned reply', () => mirror(id).includes('This reply comes from a test stand-in'), 120_000)
+  const tty = await until('its terminal on its record', () => hub.getChat(id)?.tty?.ref)
+  await sleep(1000)
+  assert.ok(pushKeys(tty, '/clear'))
+  await sleep(500)
+  assert.ok(pushKeys(tty, '\r'))
+  const ids = await until('a second id on the run', () => {
+    const now = runFor(id)?.ids ?? []
+    return now.length > 1 ? now : undefined
+  }, 60_000)
+  const next = ids.find((x) => x !== id)!
+  await until('the successor as a chat', () => hub.getChat(next))
+  assert.deepEqual(iso.isolationOf(next)?.network, 'internet', 'marked isolated')
+  const end = hub.getChat(next)?.tty?.ref ?? hub.getChat(id)?.tty?.ref ?? tty
+  await endTtyAndWait(end)
+  await until('the run to end', () => !runFor(id) && !runFor(next))
+  assert.deepEqual(ours('session', 'ps'), [])
 })
 
 test('the disk watch stops a session that fills its folder', { skip, timeout: 180_000 }, async () => {

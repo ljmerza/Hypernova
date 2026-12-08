@@ -1,0 +1,7 @@
+{
+  "status": 409,
+  "refusal": {
+    "cause": "isolated_image_source",
+    "sentence": "This server runs from a git checkout, so its image is built only with hypernova isolated image there."
+  }
+}

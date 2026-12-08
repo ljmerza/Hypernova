@@ -1,0 +1,7 @@
+{
+  "status": 409,
+  "refusal": {
+    "cause": "isolated_token_missing",
+    "sentence": "Isolated sessions have no sign-in yet. Run hypernova isolated token on the server."
+  }
+}
