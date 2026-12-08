@@ -7,7 +7,7 @@ import path from 'node:path'
 const bin = path.dirname(process.argv[1])
 const sc = JSON.parse(fs.readFileSync(path.join(bin, 'scenario.json'), 'utf8'))
 const argv = process.argv.slice(2)
-const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+const BLANK_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 const GLOBALS = ['--no-optional-locks', '-c', 'core.quotepath=off', '-c', 'core.fsmonitor=false']
 
 let stdin
@@ -54,6 +54,13 @@ function main() {
     pump()
     setInterval(() => {}, 60_000)
     return
+  }
+
+  // Change 5: the driver lookup. Read outside a repository too (as git reads the user's own configuration).
+  if (a[0] === 'config') {
+    if (line !== 'config --includes -z --name-only --get-regexp ^(filter|diff|merge)\\.') return fail(129, 'stand-in: unexpected config')
+    const keys = sc.config ?? []
+    return keys.length ? say(keys.map((k) => k + '\0').join('')) : fail(1)
   }
 
   const top = sc.top
@@ -107,7 +114,7 @@ function main() {
   }
   if (a[0] === 'diff') {
     const base = a[1]
-    if (base !== (sc.head ?? EMPTY_TREE)) return fail(128, `fatal: bad revision '${base}'`)
+    if (base !== (sc.head ?? BLANK_TREE)) return fail(128, `fatal: bad revision '${base}'`)
     const dd = a.indexOf('--')
     const specs = a.slice(dd + 1)
     if (a.includes('--numstat')) {

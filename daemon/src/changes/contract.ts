@@ -33,4 +33,12 @@ export type ChangesHost = {
   isSecretFile(absolutePath: string): boolean
   /** The word for this computer in messages: "Mac", "server". */
   machine: string
+  /**
+   * Change 5: where to run git for a session's folder (given as the module was given it). Nothing (undefined or
+   * null): git runs on this machine. Else `program` is started instead of `git`, with `args` before git's own.
+   */
+  gitPlace?(folder: string): GitPlace | null | undefined
 }
+
+/** A place to run git: a program and the arguments that come before git's own. */
+export type GitPlace = { program: string; args: readonly string[] }

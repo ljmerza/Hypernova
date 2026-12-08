@@ -1,0 +1,49 @@
+{
+  "topic": "chat.changed",
+  "chat": {
+    "ref": "00000000-0000-4000-8000-000000000001",
+    "heading": "Tidy the parser",
+    "workFolder": "/home/me/Projects/app",
+    "workspaceName": "app",
+    "startedIn": "this_app",
+    "condition": "resting",
+    "backendRef": "anthropic",
+    "llm": null,
+    "depth": null,
+    "askMode": "default",
+    "canSkipAsking": false,
+    "madeTime": 1800000000000,
+    "recentTime": 1800000000000,
+    "roundLaunchTime": null,
+    "latestWords": null,
+    "busyWith": null,
+    "todo": null,
+    "openPermitRefs": [],
+    "pausedAway": false,
+    "contextUsedPercent": null,
+    "dollars": null,
+    "upcoming": [],
+    "waitingCount": 0,
+    "tty": null,
+    "dialog": null,
+    "busyWorkerCount": 0,
+    "heldUp": null,
+    "closedBy": null,
+    "canOpenFolder": true,
+    "beyondWorkspaces": false,
+    "blockedCalls": 0,
+    "isolation": {
+      "network": "lan",
+      "directories": [
+        {
+          "location": "/home/me/Projects/app",
+          "isWritable": true
+        },
+        {
+          "location": "/home/me/Projects/notes",
+          "isWritable": false
+        }
+      ]
+    }
+  }
+}

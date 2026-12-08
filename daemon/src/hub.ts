@@ -27,6 +27,7 @@ import { endedByRestart, predatesBoot, rememberOpen, restartsOnBoot, beginAfterB
 import { bringBack, replacedOf, setReplaced, stoppedProcess } from './rewound.ts'
 import { deletedOf, setDeleted, undelete } from './deleted.ts'
 import { offeredByResume } from './resume-offer.ts'
+import { isolationOf, mirrorPathFor, stickyOf } from './iso/sessions.ts'
 import { getIdentity, noteObstacle, noteBackendFine, noteCapAlert, noteSignin, stillObstructs, allowanceStale } from './account.ts'
 import { folderAccess } from './files.ts'
 import { bypassRefusedForRoot } from './platform.ts'
@@ -150,6 +151,25 @@ const records = openRecords({
   stillBlocks: (b, providerId, at) => stillObstructs(blockOf(b)!, providerId, at),
   dbg: (_area, event, fields) => sessionDebug(event, fields),
   log: (...parts) => log(...parts),
+})
+
+// Isolated sessions (iso/sessions.ts) are read from the server's own copy of their transcript, never from a file the
+// session can write: every change to one of their records keeps that path. Their views carry `isolation`.
+const upsertRecord = records.upsertSession
+records.upsertSession = ((id: string, patch: Record<string, unknown>) => {
+  const e = stickyOf(id)
+  return upsertRecord(id, (e ? { ...patch, transcriptPath: mirrorPathFor(e.cwd, id) } : patch) as never)
+}) as typeof records.upsertSession
+/** [v] (a session's view) with its isolation, when it ran isolated. */
+function withIsolation<T>(v: T): T {
+  const ref = (v as { ref?: unknown } | null)?.ref
+  const iso = typeof ref === 'string' ? isolationOf(ref) : null
+  if (iso) (v as Record<string, unknown>).isolation = iso
+  return v
+}
+records.tapBroadcast((msg) => {
+  const m = msg as { topic?: string; chat?: unknown }
+  if (m.topic === 'chat.changed' && m.chat) withIsolation(m.chat)
 })
 
 const logReader = openTranscripts({
@@ -338,10 +358,11 @@ export function isCodexChat(r: { engine?: string }): boolean {
   return r.engine === 'codex'
 }
 export function transcriptFile(cwd: string, id: string): string {
-  return records.transcriptPathFor(cwd, id)
+  // An isolated session's transcript is the server's own copy (iso/sessions.ts), never one in Claude Code's folder.
+  return stickyOf(id) ? mirrorPathFor(cwd, id) : records.transcriptPathFor(cwd, id)
 }
 export function view(r: ChatRecord): Chat {
-  return records.view(raw(r)) as unknown as Chat
+  return withIsolation(records.view(raw(r)) as unknown as Chat)
 }
 export function getChat(id: string): ChatRecord | undefined {
   const r = records.getSession(id)
@@ -351,7 +372,7 @@ export function listChatRecs(): ChatRecord[] {
   return records.listSessionRecs().map(asRec)
 }
 export function listChats(): Chat[] {
-  return records.listSessions() as unknown as Chat[]
+  return (records.listSessions() as unknown as Chat[]).map(withIsolation)
 }
 export function upsertChat(id: string, patch: Partial<ChatRecord> & { workFolder?: string }): ChatRecord {
   return asRec(records.upsertSession(id, patch as never))

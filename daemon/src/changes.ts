@@ -4,11 +4,13 @@
 import { isSecretFile } from './secretfiles.ts'
 import { MACHINE } from './platform.ts'
 import { openChanges } from './changes/changes.ts'
+import { gitPlaceFor } from './iso/sessions.ts'
 
 export { EditsError as ChangeError, PATCH_CAP as MAX_DIFF, gitLineTimeout } from './changes/changes.ts'
 export type { ChangedDocument as ChangedFile, Edits as Changes, DocumentDiff as FileDiff } from './changes/contract.ts'
 
-const changes = openChanges({ isSecretFile: (p) => isSecretFile(p), machine: MACHINE })
+// A folder a running isolated session can write has its git run inside that session's container (iso/sessions.ts).
+const changes = openChanges({ isSecretFile: (p) => isSecretFile(p), machine: MACHINE, gitPlace: (folder) => gitPlaceFor(folder) })
 
 export const editsOf = changes.changesOf
 export const patchOf = changes.diffOf

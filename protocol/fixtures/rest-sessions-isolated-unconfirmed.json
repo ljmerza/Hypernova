@@ -1,0 +1,7 @@
+{
+  "status": 403,
+  "refusal": {
+    "cause": "confirm_isolated",
+    "sentence": "An isolated session runs with every permission ask skipped inside its container. Confirm to start it."
+  }
+}

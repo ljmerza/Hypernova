@@ -9,7 +9,7 @@ let sb: Sandbox | undefined
 afterEach(() => { sb?.dispose(); sb = undefined })
 
 const GLOBALS = ['--no-optional-locks', '-c', 'core.quotepath=off', '-c', 'core.fsmonitor=false']
-const READ_ONLY = new Set(['rev-parse', 'symbolic-ref', 'status', 'diff', 'for-each-ref'])
+const READ_ONLY = new Set(['rev-parse', 'symbolic-ref', 'status', 'diff', 'for-each-ref', 'config'])
 
 function subcommand(e: LogEntry): string {
   let i = 0
@@ -36,6 +36,8 @@ test('every git run: the global options, the environment, closed input, read-onl
     assert.equal(e.env.GIT_OPTIONAL_LOCKS, '0')
     assert.ok(e.stdin === '/dev/null' || e.stdin === 'closed', e.stdin)
     assert.ok(READ_ONLY.has(subcommand(e)), subcommand(e))
+    // Change 5: `config` only as the driver lookup, which reads names and writes nothing.
+    if (subcommand(e) === 'config') assert.deepEqual(e.argv.slice(-6), ['config', '--includes', '-z', '--name-only', '--get-regexp', '^(filter|diff|merge)\\.'])
   }
   for (const e of log.filter((x) => subcommand(x) === 'diff')) {
     for (const f of ['--no-color', '--no-ext-diff', '--no-textconv']) assert.ok(e.argv.includes(f), `${f}: ${e.argv.join(' ')}`)

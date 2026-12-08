@@ -1,0 +1,7 @@
+{
+  "status": 403,
+  "refusal": {
+    "cause": "isolated_off",
+    "sentence": "Isolated sessions are off on this server. Turn them on with hypernova isolated on."
+  }
+}

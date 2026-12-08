@@ -1,0 +1,33 @@
+# The image an isolated session runs in (docs/PROTOCOL.md, "Isolated sessions"). Built by `hypernova isolated
+# image` from the installed server's own copy of this folder, never from a folder a session can write.
+# Claude Code (and Codex, when installed) come from the server, mounted read-only at /opt/claude and /opt/codex.
+FROM ubuntu:24.04@sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8
+
+ARG ISO_UID=1000
+ARG ISO_GID=1000
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl git iptables ipset iproute2 python3 python3-pip \
+      procps less unzip xz-utils nodejs npm ripgrep util-linux \
+ && rm -rf /var/lib/apt/lists/*
+
+# uv/uvx and bun, root-owned under /usr/local.
+RUN pip install --no-cache-dir --break-system-packages uv \
+ && npm install -g --no-fund --no-audit bun \
+ && npm cache clean --force
+
+# The session's user has the server user's ids, so files it makes in the project stay the owner's.
+RUN if getent passwd "$ISO_UID" >/dev/null; then userdel -r "$(getent passwd "$ISO_UID" | cut -d: -f1)"; fi \
+ && if getent group "$ISO_GID" >/dev/null; then groupdel "$(getent group "$ISO_GID" | cut -d: -f1)" || true; fi \
+ && groupadd -g "$ISO_GID" iso && useradd -u "$ISO_UID" -g "$ISO_GID" -M -d /nonexistent -s /bin/bash iso
+
+COPY entry.sh firewall.sh setup.py fwd.py /iso-image/
+
+# No setuid or setgid program anywhere; every tool folder and our own scripts root's alone;
+# /host-claude (the session's MCP list) reachable by root only.
+RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
+ && chown -R root:root /iso-image /usr/local && chmod -R go-w /iso-image /usr/local \
+ && chmod 0755 /iso-image/entry.sh /iso-image/firewall.sh \
+ && mkdir -p /host-claude /opt/claude /opt/codex /run/hn \
+ && chmod 0700 /host-claude && chmod 0755 /opt/claude /opt/codex

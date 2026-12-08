@@ -6,6 +6,11 @@ export const GIT_GLOBAL_ARGS: readonly string[] = [
   '--no-optional-locks',
   '-c', 'core.quotepath=off',
   '-c', 'core.fsmonitor=false',
+  // Change 5: no hook, no external diff from the configuration, never into a submodule.
+  '-c', 'core.hooksPath=/dev/null',
+  '-c', 'diff.external=',
+  '-c', 'diff.ignoreSubmodules=all',
+  '-c', 'status.submoduleSummary=false',
 ]
 
 export type GitResult = {
@@ -27,6 +32,8 @@ export type GitOptions = {
   globals?: readonly string[]
   /** Extra environment entries. */
   env?: Record<string, string>
+  /** Change 5: start this program, with its arguments first, instead of `git`. */
+  place?: { program: string; args: readonly string[] } | null
 }
 
 /** The environment git runs with; built at each call so the current PATH is used. */
@@ -61,7 +68,9 @@ export function runGit(cwd: string, args: readonly string[], opts: GitOptions): 
 
     let child
     try {
-      child = spawn('git', [...GIT_GLOBAL_ARGS, ...(opts.globals ?? []), ...args], {
+      const gitArgs = [...GIT_GLOBAL_ARGS, ...(opts.globals ?? []), ...args]
+      const place = opts.place ?? null
+      child = spawn(place ? place.program : 'git', place ? [...place.args, ...gitArgs] : gitArgs, {
         cwd,
         env: gitEnv(opts.env),
         stdio: ['ignore', 'pipe', 'ignore'],

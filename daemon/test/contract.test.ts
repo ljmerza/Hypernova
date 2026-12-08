@@ -116,6 +116,11 @@ const apkDir = place.at('support', 'android')
 mkdirSync(apkDir, { recursive: true })
 writeFileSync(join(apkDir, 'hypernova.apk'), 'not really an apk')
 writeFileSync(join(apkDir, 'hypernova.json'), JSON.stringify({ versionCode: 4200, versionName: '0.42.0' }))
+// One session that ran isolated (docs/PROTOCOL.md, "Isolated sessions"), as the server's own book has it: Session.isolation.
+const ISOLATED = '9e1c0a52-4d3b-4f6a-8c21-7b5e9d0f3a14'
+mkdirSync(place.at('support', 'iso'), { recursive: true })
+writeFileSync(place.at('support', 'iso', 'sessions.json'), JSON.stringify({ [ISOLATED]: { cwd: join(place.home, 'Projects', 'app'), network: 'lan', madeTime: 1,
+  folders: [{ path: join(place.home, 'Projects', 'app'), writable: true }, { path: join(place.home, 'Projects', 'notes'), writable: false }] } }))
 
 const store = await import('../src/store.ts')
 const { storePhone: addDevice, settings } = store
@@ -1998,6 +2003,22 @@ test('POST …/btw with a dialog in the terminal: refused, naming its question a
   job('sess-btw-menu', 'btwmenu1', 'waiting', { name: 'Mine' })
   hub.scanRegistry()
   contract('rest-btw-refused-menu', await refused(post('/api/chats/sess-btw-menu/aside', { inquiry: 'Why does the build take so long?' }), 409))
+})
+
+// Last, so the session it adds is in no other fixture's lists.
+test('POST /v1/sessions isolated: off by default, the confirm, a folder refused; an isolated session as phones hear it', async () => {
+  const ask = { prompt: 'Fix it', workspacePath: cwd, isIsolated: true }
+  contract('rest-sessions-isolated-off', await refused(post('/api/chats', { ...ask, confirmIsolated: true }), 403))
+  const s = settings as Record<string, unknown>
+  s.isolated = true
+  try {
+    contract('rest-sessions-isolated-unconfirmed', await refused(post('/api/chats', ask), 403))
+    contract('rest-sessions-isolated-folder-refused', await refused(post('/api/chats', { ...ask, confirmIsolated: true, isolatedFolders: [{ location: HOME, isWritable: false }] }), 400))
+  } finally {
+    delete s.isolated
+  }
+  hub.upsertChat(ISOLATED, { workFolder: repo, startedIn: 'this_app', heading: 'Tidy the parser', condition: 'resting' })
+  contract('ws-session-isolated', heard('chat.changed', (m) => m.chat.ref === ISOLATED))
 })
 
 test('every fixture is one this file checks (none left over from a message that went)', (t) => {
