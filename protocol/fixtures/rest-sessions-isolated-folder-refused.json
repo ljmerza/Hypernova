@@ -1,0 +1,9 @@
+{
+  "status": 400,
+  "refusal": {
+    "cause": "isolated_folder_refused",
+    "sentence": "/home/me can’t go into an isolated session: it’s the home folder, or holds it.",
+    "location": "/home/me",
+    "obstacle": "home"
+  }
+}

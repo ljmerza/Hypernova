@@ -556,6 +556,19 @@ class ContractTest {
             refusal(o, 403, "confirm_run")
             assertNull(FolderTrustAsked.of(Caller.refusalOf(403, o.toString())))
         },
+        // Isolated sessions (stage 1: the server only; no client sends them yet). Their refusals read as any other,
+        // in the daemon's words, and an isolated session reads as a session.
+        "rest-sessions-isolated-off" to { o -> refusal(o, 403, "isolated_off") },
+        "rest-sessions-isolated-unconfirmed" to { o -> refusal(o, 403, "confirm_isolated") },
+        "rest-sessions-isolated-folder-refused" to { o ->
+            refusal(o, 400, "isolated_folder_refused")
+            assertTrue(Caller.refusalOf(400, o.toString()).sentence!!.startsWith("/home/me can’t go into an isolated session"))
+        },
+        "ws-session-isolated" to { o ->
+            val s = Decode.chat(ws(o, "chat.changed").child("chat")!!)
+            assertEquals("9e1c0a52-4d3b-4f6a-8c21-7b5e9d0f3a14", s.ref)
+            assertEquals("Tidy the parser", s.heading)
+        },
         "rest-projects" to { o ->
             val p = o.list("workspaces").eachChild(Decode::workspace)
             assertEquals(listOf("app", "app-parser-fix", "demo", "sketchpad"), p.map { it.name })
