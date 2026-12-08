@@ -491,6 +491,47 @@ class CallsSessionsTest {
         assertEquals("Couldn't trust that folder", e.message)
     }
 
+    @Test
+    fun change12AnIsolatedStartSendsTodaysBodyPlusTheIsolatedKeys() = callsTest { rig ->
+        rig.answer(withSession("s9"))
+        val ask = IsolatedAsk(Isolation.LAN, listOf(IsolatedFolder("/srv/data", false), IsolatedFolder("/srv/out", true)))
+        val req = ChatOrder("/p", null, " hi ", "p1", "opus", "default", depth = "high", isolated = ask)
+        assertEquals("s9", rig.calls.start(req).getOrThrow())
+        callsAssertRequest(
+            rig.take(), "POST", "/api/chats",
+            """{"prompt":"hi","askMode":"default","workspacePath":"/p","backendRef":"p1","depth":"high","llm":"opus",""" +
+                """"isIsolated":true,"isolatedNetwork":"lan","isolatedFolders":[""" +
+                """{"location":"/srv/data","isWritable":false},{"location":"/srv/out","isWritable":true}],""" +
+                """"confirmIsolated":true}""",
+        )
+    }
+
+    @Test
+    fun change12AStartWithoutAnIsolatedAskSendsExactlyTodaysBody() = callsTest { rig ->
+        rig.answer(withSession("s9"))
+        rig.calls.start(ChatOrder("/p", null, "hi", "p1", "opus", "default", depth = "high")).getOrThrow()
+        val r = rig.take()
+        val body = JSONObject(r.body.clone().readUtf8())
+        callsAssertRequest(
+            r, "POST", "/api/chats",
+            """{"prompt":"hi","askMode":"default","workspacePath":"/p","backendRef":"p1","depth":"high","llm":"opus"}""",
+        )
+        for (key in listOf("isIsolated", "isolatedNetwork", "isolatedFolders", "confirmIsolated")) {
+            assertFalse(key, body.has(key))
+        }
+    }
+
+    @Test
+    fun change12AnIsolatedStartTheServerRefusesFailsWithTheServersSentence() = callsTest { rig ->
+        rig.refuse(409, "isolated_token_missing", "Sign in on the server before starting an isolated session")
+        val req = ChatOrder("/p", null, "hi", null, null, "default", isolated = IsolatedAsk())
+        val e = callsFailure(rig.calls.start(req))
+        assertFalse(e is FolderTrustAsked)
+        assertTrue(e is StationException)
+        assertEquals("Sign in on the server before starting an isolated session", e.message)
+        assertEquals(0, rig.unpaired)
+    }
+
     // ── terminal and open ──
 
     @Test
