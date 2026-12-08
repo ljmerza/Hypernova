@@ -44,6 +44,8 @@ Each command's flags are in the rows under it.
 | **`hypernova lan on\|off`** | Turns the local route on or off, at once, and keeps it that way ([Ports](#ports)). |
 | **`hypernova auto-update [on\|off]`** | The server installing newer releases by itself ([Updating](#updating)). Without a word: on or off, whether this install can and why not, what it's doing, a try that failed, the last update. `on` also looks for a release at once. |
 | **`hypernova codex [on\|off]`** | OpenAI's Codex for Hypernova. Without a word: its path, its version against the minimum (0.163.0), on or off, signed in. `on` connects the daemon to Codex's own app server and adds a `codex` shell function; it refuses when Codex is missing or too old. Never installs or signs in Codex ([INSTALL.md, "Codex (optional)"](https://github.com/ljmerza/Hypernova/blob/main/docs/INSTALL.md#codex-optional)). |
+| **`hypernova isolated image\|token\|on\|off\|status`** | Isolated sessions: Claude Code in a hardened container, with every ask skipped there only ([PROTOCOL.md](PROTOCOL.md), "Isolated sessions"). Docker is needed. `image` builds the image from this installed server (it fetches Ubuntu's base image and the image's packages; a git checkout is refused). `token` stores the sign-in token from `claude setup-token`, read from stdin and never shown, 0600 in `iso/token`. `on` and `off` let them start or not: off unless turned on. `status` says which, and whether the image and the token are there. |
+| `--from-checkout` | With `image`: build from a git checkout (development). |
 | **`hypernova uninstall`** | Removes the integration, the service, the command, the daemon and the Node.js it downloaded. Keeps paired phones, settings and logs, Claude Code, Codex and their logins, and lingering (it says how to turn that off). Open shared sessions keep running. Asks first; with no terminal it refuses without `--yes`. |
 | `--purge` | Paired phones, settings and logs too. |
 | `--yes` | Don't ask. |
@@ -167,6 +169,7 @@ Inside `<state>`:
 | `hn`, the status line script | `bin/` |
 | The app, downloaded from the latest release for the phones | `android/` |
 | The server's own update | `updates/`, `server-update.json` |
+| Isolated sessions: the image's id, the sign-in token (0600), each running one's folder, the server's copy of their transcripts, which sessions ran isolated, the end checks' results and what they moved out | `iso/image.json`, `iso/token`, `iso/runs/`, `iso/cfg/`, `iso/sessions.json`, `iso/checks.json`, `iso/quarantine/` |
 
 <a id="security"></a>
 ## Ports
@@ -240,6 +243,7 @@ The rest are read where they're set. For the service, that means a systemd drop-
 | `HYPERNOVA_WSL` | `1` or `0`: this is, or isn't, WSL. |
 | `HYPERNOVA_WSL_NETWORKING` | WSL's networking mode, instead of asking `wslinfo`. |
 | `CLAUDE_BIN` | The Claude Code program, instead of looking for it. |
+| `HYPERNOVA_ISO_DISK_MB`, `HYPERNOVA_ISO_INODES`, `HYPERNOVA_ISO_FLOOR_MB` | Isolated sessions' disk watch: the most a session's own folder may hold (4096 MB, 200,000 files), and the free space every writable file system must keep (51,200 MB). |
 
 Hypernova sets `HYPERNOVA_TERM`, `HYPERNOVA_CLAUDE` and `HYPERNOVA_MANAGED` for its own sessions.
 These are stand-ins for tests:

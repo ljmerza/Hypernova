@@ -42,7 +42,7 @@ the Android app's own.
 4. [WebSocket messages](#websocket-messages): the [live feed](#live-feed) and the [terminal
    socket](#terminal-socket)
 5. [Behaviours](#behaviours)
-   - Terminals and prompts: [Shared terminals](#shared-terminals), [A folder Claude Code hasn't trusted](#a-folder-claude-code-hasnt-trusted), [Held prompts](#held-prompts)
+   - Terminals and prompts: [Shared terminals](#shared-terminals), [A folder Claude Code hasn't trusted](#a-folder-claude-code-hasnt-trusted), [Isolated sessions](#isolated-sessions), [Held prompts](#held-prompts)
    - Asks: [Approvals](#approvals), [Blocked calls](#blocked-calls), [Rules in
      effect](#rules-in-effect), [Side questions](#side-questions), [Working words](#working-words)
    - Doing work: [Agents and workflows](#agents-and-workflows), [Background
@@ -568,6 +568,9 @@ Session = {
   movedFrom?: string,      // when this conversation changed agent: movedFrom is the session it
   movedTo?: string,        // came from, movedTo the one it went on in (see Switching agents);
                            // both missing on every other session
+  isolation?: {network: "internet" | "lan", directories: {location: string, isWritable: boolean}[]},
+                           // a session that runs in a container (see Isolated sessions): its network and
+                           // folders, the project folder first; missing on every other session
   heading: string,              // the custom title, else the AI title, else the first prompt; keys masked
                               // (see Reading transcripts)
   workFolder: string,
@@ -1124,7 +1127,12 @@ NewSession = {
   sendRef?: string,          // the first send's name
   trustWorkspace?: string,   // Yes to Claude Code's trust question (409 folder_untrusted): the session's own folder,
                               // trusted first. Only with confirmRun: true (see A folder Claude Code hasn't trusted)
-  confirmRun?: boolean       // the client's one-tap confirm for trustWorkspace
+  confirmRun?: boolean,      // the client's one-tap confirm for trustWorkspace
+  isIsolated?: boolean,      // run it in a container (see Isolated sessions); only with settings.isolated on
+  isolatedNetwork?: "internet" | "lan",                 // isolated only; absent: internet
+  isolatedFolders?: {location: string, isWritable?: boolean}[],  // isolated only: extra folders, read-only
+                              // unless isWritable is true; at most 8
+  confirmIsolated?: boolean  // isolated only: the client's one-tap confirm, exactly true
 }
 ```
 
@@ -2164,7 +2172,10 @@ daemon doesn't know.
   `codex_unreachable` (see Codex). For a folder Claude Code hasn't trusted, or with `trustWorkspace`:
   409 `folder_untrusted` (with `directory` and `caution`), `trust_refused`, `trust_failed`,
   `engine_cannot` (Codex), `claude_missing`; 403 `confirm_run`; 400 `trust_elsewhere`. See A folder
-  Claude Code hasn't trusted
+  Claude Code hasn't trusted. With `isIsolated`: 403 `isolated_off`, `confirm_isolated`; 400
+  `isolated_fields_alone`, `isolated_network_unknown`, `isolated_folders_wrong`, `isolated_unsupported`,
+  `isolated_folder_refused` (with `location`, and `obstacle`: why); 409 `isolated_image_missing`, `claude_missing`; 500
+  `isolated_failed`. See Isolated sessions
 - **Rules:** `engine` absent means Claude Code, or Codex on a computer without Claude Code and with a
   Codex that works. `createWorkspace` is created first (see `POST /api/workspaces` for its name). A Claude
   Code session runs in a shared terminal when the server can, else through the Agent SDK; with
@@ -4239,6 +4250,51 @@ home). The server reads that, and the client asks the question instead (2026-12-
 
 Two Yes for the same folder at once run one one-off. daemon.log says "trust:" with the folder, never the
 screen.
+
+### Isolated sessions
+
+A Claude Code session that runs in a hardened container on the server, so it can run with every
+permission ask skipped without reaching the rest of the machine (`daemon/src/iso/`; what holds and what
+doesn't: docs/SECURITY-MODEL.md, "Isolated sessions"). Off unless the owner turns it on on the server
+(`hypernova isolated on`, the setting `isolated`); the image is built with `hypernova isolated image` and
+the sign-in token stored with `hypernova isolated token` (docs/LINUX.md). Stage 1: only the server has it,
+and no client sends it yet.
+
+- **Starting one:** `POST /api/chats` with `isIsolated: true` and `confirmIsolated: true` (exactly; the
+  client's one-tap confirm, which says the session runs with every ask skipped in its container). The
+  network is `internet` (the default: public addresses only) or `lan` ("Allow my network": the LAN too,
+  but the server itself, except the ports in `isolatedHostPorts`, and file sharing). `workspacePath` is
+  the project folder, writable; `isolatedFolders` are extra folders, read-only unless `isWritable`.
+  Every folder is checked by its real path: a link on the way, the home folder or a folder holding it,
+  Claude Code's and the server's folders, key places, system folders, a compose stacks folder (compose
+  files beside `env/` or `volumes/`) and anything in its `env/` or `volumes/`, a network file system,
+  the owner's `isolatedRefusedFolders`, and a folder overlapping another running isolated session's
+  writable one are refused (`isolated_folder_refused`, its `obstacle`); folders on the server's PATH,
+  `~/.local/bin`, `~/.local/share/claude`, `~/.config/systemd`, `~/.config/autostart` and the folder
+  the image was built from are refused as writable. Only Claude Code; `createWorkspace`, `uploads` and
+  `trustWorkspace` aren't offered with it yet (400 `isolated_unsupported`). It always runs in a shared
+  terminal, never through the SDK or as a `claude agents` job.
+- **In the container:** Claude Code runs with `--dangerously-skip-permissions` (there only) and
+  `--add-dir` for each extra folder, as the server's user, from the server's own Claude Code mounted
+  read-only. Its `~/.claude` is the owner's `CLAUDE.md`, `settings.json` (with the server's hooks, the
+  status line, helper commands and every variable whose name looks like a secret taken out) and
+  `keybindings.json`, plus the owner's skills, plugins, agents, commands, hooks, lib, writing_style,
+  output-styles and rules folders through overlays (what the session changes there is thrown away),
+  `plugins/data` hidden, and this project's memory. `~/.claude.json` is a fresh one with only the
+  owner's user MCP servers and this folder's.
+- **The session on the wire:** in every list like any other, with `Session.isolation`. Its transcript is
+  read from the server's own copy, made through a guard, never from the file the session writes. The
+  flag is sticky: a resume, a fork, a Rewind's copy and a send to an ended one all come back in a new
+  container; switching agents is refused (409 `isolated_unsupported`).
+- **At the end:** the container and everything of it are removed. The end check looks at the files of
+  each writable folder that make the owner's own tools run something without being asked
+  (`.claude/settings*.json`, `.claude/hooks/*`, `.mcp.json`, `.envrc`, `.npmrc`, `.gitattributes`,
+  `.gitmodules`, `.git/config`, `.git/hooks/*`, `.git/info/attributes`, `.vscode` tasks, settings and
+  launch, `.devcontainer/*`, `.idea` workspace and run configurations): one changed or new since the
+  start is moved to `<support>/iso/quarantine/` and the original put back. Setuid and setgid bits are
+  stripped; links leading outside, fifos and devices, and changes to compose files, Dockerfiles,
+  services, workflows and `bin/*` are reported. The results are kept in `<support>/iso/checks.json`;
+  stage 2 lists them on the phone.
 
 ### Held prompts
 
