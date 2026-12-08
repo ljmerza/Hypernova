@@ -3,7 +3,7 @@
 // path is refused rather than followed, and the real path is what reaches Docker.
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
-import { holdsKeys, keyPlaceList, keyPlacePathsUnder } from '../files/keep-back.ts'
+import { holdsKeys, keyPlacePathsUnder } from '../files/keep-back.ts'
 
 export type FolderContext = {
   home: string
@@ -32,8 +32,11 @@ const SYSTEM_EXACT = ['/tmp', '/var/tmp', '/home', '/media', '/mnt']
 /** File systems that aren't this machine's own disks, or that join several. */
 const REMOTE_FS = /^(nfs|nfs4|cifs|smb3|smbfs|9p|fuse\.mergerfs|fuse\.sshfs|fuse\.rclone|afs|ceph|glusterfs|fuse\.glusterfs)$/
 const COMPOSE_FILE = /^(docker-)?compose([.-][A-Za-z0-9_.-]*)?\.ya?ml$/
-/** The names that mark a key place when seen inside a folder. */
-const KEY_NAMES = new Set(keyPlaceList.filter((p) => !p.includes('/')).concat(['.claude']))
+/**
+ * The names that mark a home folder's keys when seen inside a folder (a copy of a home, a folder holding homes). Only
+ * the ones a project never has of its own: a project's own `.claude`, `.docker`, `.codex` or `.wrangler` is normal.
+ */
+const KEY_NAMES = new Set(['.ssh', '.gnupg', '.aws', '.kube', '.password-store', '.vault-token', '.claude.json', '.netrc'])
 
 export const inside = (a: string, b: string): boolean => a === b || a.startsWith(b === '/' ? '/' : `${b}/`)
 export const overlaps = (a: string, b: string): boolean => inside(a, b) || inside(b, a)
@@ -103,7 +106,7 @@ function stacksHere(dir: string): boolean {
 }
 
 function keyHere(dir: string): boolean {
-  return names(dir).some((n) => KEY_NAMES.has(n) || n === '.claude.json')
+  return names(dir).some((n) => KEY_NAMES.has(n))
 }
 
 /** [real] is a stacks folder's env/ or volumes/, or inside one. */

@@ -60,6 +60,8 @@ export function runArgs(s: RunSpec): string[] {
   const env: Record<string, string> = {
     ISO_HOME: s.home, ISO_CWD: s.cwd, ISO_UID: `${s.uid}`, ISO_GID: `${s.gid}`, ISO_NETWORK: s.network,
     ISO_HOST_ADDRS: s.hostAddrs.join(','), ISO_HOST_PORTS: s.hostPorts.join(','), ISO_HOME_PUBLIC: s.homePublic.join(','),
+    // Every folder the session gets, trusted in its ~/.claude.json (setup.py), so --add-dir asks nothing.
+    ISO_FOLDERS: JSON.stringify(s.folders.map((f) => f.path)),
   }
   for (const [k, v] of Object.entries(env)) a.push('-e', `${k}=${v}`)
   a.push('--mount', mountArg('bind', s.claudeBin, CLAUDE_IN, true))
@@ -123,6 +125,11 @@ export function execArgs(o: { name: string; uid: number; gid: number; cwd: strin
   for (const n of o.envNames) a.push('-e', n)
   a.push(o.name, o.program, ...o.args)
   return a
+}
+
+/** What a terminal typed, less NUL: the detach key `execArgs` sets, so nothing typed can detach Claude Code. */
+export function withoutDetach(d: Buffer): Buffer {
+  return d.includes(0) ? Buffer.from(d.filter((b) => b !== 0)) : d
 }
 
 /** `docker volume create` for one overlay of ~/.claude. */

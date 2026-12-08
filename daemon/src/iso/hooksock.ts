@@ -15,7 +15,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export type HookSocketOptions = {
   path: string
   secret: string
-  firstId: string
+  /** The session it's opened for; null when that's known only later (added to `ids`). */
+  firstId: string | null
   /** Whether the server knows [id] as a session that isn't this socket's. */
   knownElsewhere: (id: string) => boolean
   /** A new id this socket introduced (a /clear, say). */
@@ -37,7 +38,7 @@ function samePath(got: string | undefined, want: string): boolean {
 }
 
 export function openHookSocket(o: HookSocketOptions): Promise<HookSocket> {
-  const ids = new Set([o.firstId])
+  const ids = new Set<string>(o.firstId ? [o.firstId] : [])
   const want = `/hooks/${o.secret}`
   let asks = 0
   const refuse = (res: ServerResponse, status: number, why: string): void => {

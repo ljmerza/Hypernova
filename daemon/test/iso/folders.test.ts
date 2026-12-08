@@ -32,6 +32,11 @@ test('a plain project folder and its sub-folders are allowed, as their real path
   assert.equal(reason(at('stacks', 'projects', 'p'), true), 'ok', 'a project inside a stacks folder is its own folder')
 })
 
+test('a project’s own .claude, .docker or .codex folder is its own, not a key place', () => {
+  for (const d of ['.claude', '.docker', '.codex', '.wrangler']) mkdirSync(at('home', 'code', 'app', d), { recursive: true })
+  assert.equal(reason(at('home', 'code', 'app'), true), 'ok')
+})
+
 test('a link anywhere in the path is refused, not followed', () => {
   assert.equal(reason(at('home', 'code', 'linked'), false), 'link_in_path')
   assert.equal(reason(at('home', 'code', 'linked', 'sub'), true), 'link_in_path')

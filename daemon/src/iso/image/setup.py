@@ -43,8 +43,18 @@ def main():
     local = picked.get("local") if isinstance(picked.get("local"), dict) else {}
     project = {"mcpServers": local, "hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True,
                "projectOnboardingSeenCount": 1}
+    projects = {}
+    # The extra folders (--add-dir) are trusted too, with nothing else of theirs: no MCP servers of their own.
+    try:
+        extra = json.loads(os.environ.get("ISO_FOLDERS", "[]"))
+    except ValueError:
+        extra = []
+    for p in extra if isinstance(extra, list) else []:
+        if isinstance(p, str) and p.startswith("/"):
+            projects[p] = {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True, "projectOnboardingSeenCount": 1}
+    projects[cwd] = project
     config = {"hasCompletedOnboarding": True, "installMethod": "native", "autoUpdates": False,
-              "bypassPermissionsModeAccepted": True, "mcpServers": user, "projects": {cwd: project}}
+              "bypassPermissionsModeAccepted": True, "mcpServers": user, "projects": projects}
     fd, tmp = tempfile.mkstemp(dir=home, prefix=".iso-")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(config, f, indent=2)
