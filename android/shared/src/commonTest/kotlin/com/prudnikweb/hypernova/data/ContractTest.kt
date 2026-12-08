@@ -566,7 +566,7 @@ class ContractTest {
         },
         "ws-session-isolated" to { o ->
             val s = Decode.chat(ws(o, "chat.changed").child("chat")!!)
-            assertEquals("9e1c0a52-4d3b-4f6a-8c21-7b5e9d0f3a14", s.ref)
+            assertEquals("00000000-0000-4000-8000-000000000001", s.ref)
             assertEquals("Tidy the parser", s.heading)
         },
         "rest-projects" to { o ->
