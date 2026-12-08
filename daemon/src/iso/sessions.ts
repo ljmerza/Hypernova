@@ -351,6 +351,31 @@ export async function duringIsolatedSend<T>(f: () => Promise<T>): Promise<T> {
 /** Whether a request about an isolated session is being handled now: it goes on in a shared terminal. */
 export const isolatedSendOn = (): boolean => sendingIsolated > 0
 
+/** The environment entries git is given (changes/git.ts), passed into the container by name. */
+const GIT_ENV_NAMES = ['GIT_TERMINAL_PROMPT', 'GIT_PAGER', 'PAGER', 'GIT_EXTERNAL_DIFF', 'LC_ALL', 'GIT_OPTIONAL_LOCKS', 'GIT_LITERAL_PATHSPECS']
+
+/**
+ * Where "What changed" runs git for [folder]: inside the container of the running isolated session that can write it
+ * (its files there are the session's to plant), as the session's user. Null when no running session can: git runs here,
+ * with the backstop of changes/git.ts.
+ */
+export function gitPlaceFor(folder: string): { program: string; args: string[] } | null {
+  let real: string
+  try {
+    real = realpathSync(folder)
+  } catch {
+    return null
+  }
+  for (const r of runs.values()) {
+    if (r.ending || !r.bound) continue
+    if (!r.folders.some((f) => f.writable && (real === f.path || real.startsWith(`${f.path}/`)))) continue
+    const { uid, gid } = uidGid()
+    const env = GIT_ENV_NAMES.flatMap((n) => ['-e', n])
+    return { program: 'docker', args: ['exec', '-u', `${uid}:${gid}`, '-w', real, ...env, r.name, 'git'] }
+  }
+  return null
+}
+
 export type TermStart = { sessionId: string; cwd: string; args: string[]; env?: Record<string, string> }
 
 /** The id a start resumes or forks from, from Claude Code's arguments. */

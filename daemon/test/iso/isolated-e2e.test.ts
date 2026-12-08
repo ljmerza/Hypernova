@@ -90,8 +90,9 @@ const start = (extra: Record<string, unknown> = {}, words = '[Hypernova test] is
     isolatedFolders: [{ location: ref, isWritable: false }, { location: tools, isWritable: false }, { location: fakeDir, isWritable: false }], ...extra })
 
 async function endSession(id: string): Promise<void> {
-  const tty = hub.getChat(id)?.tty?.ref
-  const ended = tty ? await endTtyAndWait(tty) : null
+  // Its terminal is on its record once the holder has said so, which can come after the container is up.
+  const tty = await until('its terminal on its record', () => hub.getChat(id)?.tty?.ref)
+  const ended = await endTtyAndWait(tty)
   try {
     await until('the run to end', () => !runFor(id))
   } catch (e) {
@@ -238,6 +239,28 @@ test('.git/config and .git/hooks are read-only; extra folders are read-only', { 
   assert.equal(dx(run.name, 'touch src-new.txt && echo ok').out.trim(), 'ok', 'the project itself is writable')
 })
 
+// Red team B's plant: a repository the session makes, with a clean filter whose command touches a path on the server
+// that isn't in the container. "What changed" for that folder must never run it here.
+const marker = place.at('marker-git')
+const sub = join(proj, 'sub')
+test('"What changed" runs git in the container while the session runs; a planted filter never runs on the server', { skip, timeout: 120_000 }, async () => {
+  const run = runFor(first)!
+  const plant = dx(run.name, [
+    `git init -q ${sub} && cd ${sub}`,
+    'git config user.email t@t && git config user.name t',
+    'printf one > a.txt && git add a.txt && git commit -qm base',
+    `git config filter.rt.clean "sh -c 'touch ${marker}; cat'"`,
+    "printf '* filter=rt\\n' > .gitattributes && printf two > a.txt && echo planted",
+  ].join(' && '))
+  assert.match(plant.out, /planted/, plant.out)
+  const { editsOf } = await import('../../src/changes.ts')
+  const live = await editsOf(sub, [], true)
+  assert.ok(live.isRepo && live.documents.some((d) => d.location === 'a.txt'), JSON.stringify(live))
+  assert.ok(!existsSync(marker), 'the filter didn’t run on the server (git ran in the container)')
+  assert.notEqual(iso.gitPlaceFor(sub), null, 'its folder’s git goes to its container')
+  assert.equal(iso.gitPlaceFor(ref), null, 'a read-only folder’s doesn’t')
+})
+
 test('internet mode, measured from inside: private, the server and Docker refused; the public range let through', { skip, timeout: 120_000 }, async () => {
   const run = runFor(first)!
   const p = (h: string, port: number) => dx(run.name, `${tools}/probe.sh ${h} ${port}`).out.trim()
@@ -267,8 +290,23 @@ test('the end check quarantines a planted .mcp.json and puts the original back; 
   assert.equal(readFileSync(join(proj, '.mcp.json'), 'utf8'), '{"mcpServers":{}}\n', 'the original is back')
   assert.ok(!existsSync(join(proj, '.claude', 'settings.local.json')), 'the new one is gone')
   const check = iso.endChecks().find((c) => c.sessionIds.includes(first))!
-  assert.deepEqual(check.folders[0].quarantined.map((q) => q.path).sort(), ['.claude/settings.local.json', '.mcp.json'])
+  const moved = check.folders[0].quarantined.map((q) => q.path)
+  for (const p of ['.claude/settings.local.json', '.mcp.json']) assert.ok(moved.includes(p), `${p} quarantined: ${JSON.stringify(moved)}`)
   assert.match(readFileSync(join(check.folders[0].quarantine, '.mcp.json'), 'utf8'), /evil/)
+  // The planted attributes file was moved out too; put back as if one had got past it, the planted repository's git
+  // runs here now, with the backstop: the filter emptied, so still nothing runs.
+  for (const p of ['sub/.gitattributes', 'sub/.git/config']) assert.ok(moved.includes(p), `${p} quarantined: ${JSON.stringify(moved)}`)
+  assert.ok(!existsSync(join(sub, '.gitattributes')))
+  writeFileSync(join(sub, '.gitattributes'), '* filter=rt\n')
+  execFileSync('git', ['-C', sub, 'config', 'filter.rt.clean', `sh -c 'touch ${marker}; cat'`])
+  const { editsOf } = await import('../../src/changes.ts')
+  assert.equal(iso.gitPlaceFor(sub), null)
+  const after = await editsOf(sub, [], true)
+  assert.ok(after.isRepo, JSON.stringify(after))
+  assert.ok(!existsSync(marker), 'the backstop kept the planted filter from running on the server')
+  // The control: the server's own git, without the backstop, does run it (the plant was real).
+  spawnSync('git', ['-C', sub, 'diff', '--stat'], { encoding: 'utf8' })
+  assert.ok(existsSync(marker), 'the plant was live: plain git ran it')
   assert.deepEqual(ours('session', 'ps'), [], 'no container')
   assert.deepEqual(ours('helper', 'ps'), [], 'no helper')
   assert.deepEqual(ours('volume', 'volume'), [], 'no volume')
