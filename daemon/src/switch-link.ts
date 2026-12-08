@@ -6,7 +6,8 @@ import { createSharedChat, moveTty, openCodexTty, startedTty, stopTty, ttyOf, sw
 import { addHop, hopsBefore, hopOf } from './switch-book.ts'
 import { workspaceNameOf } from './util.ts'
 import { codexExecutable, createCodexChat, loadCodexPast, followTty, codexKnows, isCodexSandbox, leave } from './codex-link.ts'
-import { openSwitching, type EngineKind } from './codex/switchover.ts'
+import { openSwitching, SwitchRefused, type EngineKind } from './codex/switchover.ts'
+import { isIsolated } from './iso/sessions.ts'
 import type { SwitchHost } from './codex/contract.ts'
 import { ownView, patchIn, readableView } from './own-names.ts'
 
@@ -52,5 +53,19 @@ const host: SwitchHost = {
 }
 
 const mover = openSwitching(host)
-export const dryRunMove = mover.preview
-export const commitMove = mover.commit
+/** An isolated session stays in its container: it isn't switched to another agent (iso/sessions.ts). */
+function notIsolated(id: string): void {
+  if (isIsolated(id)) throw new SwitchRefused(409, 'isolated_unsupported', 'An isolated session can’t switch agents.')
+}
+export const dryRunMove: typeof mover.preview = async (id, to, choice) => {
+  notIsolated(id)
+  return mover.preview(id, to, choice)
+}
+export const commitMove: typeof mover.commit = (id, body) => {
+  try {
+    notIsolated(id)
+  } catch (e) {
+    return Promise.reject(e)
+  }
+  return mover.commit(id, body)
+}

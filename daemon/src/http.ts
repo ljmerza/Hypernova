@@ -56,6 +56,12 @@ import { chatSpend } from './session-usage.ts'
 import { tasksOf } from './todos.ts'
 import { searchHistory } from './search.ts'
 import { backtrackTo } from './rewind.ts'
+import * as iso from './iso/sessions.ts'
+import { isolatedChatRoute, isolatedStartRoute } from './iso/route.ts'
+import { recordedImage } from './iso/image.ts'
+import { RUNS_DIR } from './iso/paths.ts'
+import { hasToken } from './iso/token.ts'
+import { Refusal, answer, type Exchange } from './http/kit.ts'
 import { replacedOf, replacedSessions, wentOn } from './rewound.ts'
 import { loadSdk, sdkPresence } from './sdk.ts'
 import { MACHINE, THIS_OS, DOWNLOAD_PAGE, MISSING_HERE, bypassRefusedForRoot, has, missingError } from './platform.ts'
@@ -304,7 +310,8 @@ const sending = openSending({
   get machine() {
     return MACHINE
   },
-  claudeAgentsOn: () => store.settings.claudeAgents === true,
+  // An isolated start never runs as a `claude agents` job or through the SDK: always a shared terminal, in its container.
+  claudeAgentsOn: () => !iso.startArmed() && !iso.isolatedSendOn() && store.settings.claudeAgents === true,
   exists: (p) => existsSync(p),
   isDir: (p) => isDir(p),
   getSession: (id) => as(hub.getChat(id)),
@@ -328,13 +335,21 @@ const sending = openSending({
   saveManaged: (m) => store.storeManaged(as(m)),
   setManagedProvider: (id, providerId) => store.setManagedBackend(id, providerId),
   needSdk: async () => void (await loadSdk()),
-  runPrompt: (id, text, clientId) => runner.deliverPrompt(id, text, undefined, clientId),
-  createRun: (o) => runner.createChat(as(o)),
+  runPrompt: (id, text, clientId) => {
+    // The backstop: an isolated session never runs on this machine through the SDK, however it got here.
+    if (iso.isIsolated(id)) throw new Refusal(409, 'isolated_unsupported', 'An isolated session runs only in its container.')
+    return runner.deliverPrompt(id, text, undefined, clientId)
+  },
+  createRun: (o) => (iso.startArmed() || iso.isIsolated(o.forkFrom) ? terms.createSharedChat(o) : runner.createChat(as(o))),
   runIsBusy: (id) => runner.busyNow(id),
   setRunEffort: (id, effort) => runner.setEffort(id, as(effort)),
-  prepareFork: (id, cwd, providerId, title) => runner.readyFork(id, cwd, providerId, as(title)),
+  prepareFork: (id, cwd, providerId, title) => {
+    if (iso.isIsolated(id)) throw new Refusal(409, 'isolated_unsupported', 'An isolated session can’t be forked to run outside its container.')
+    return runner.readyFork(id, cwd, providerId, as(title))
+  },
   sharedTerminalsAvailable: () => terms.sharedTtysReady(),
-  hooksInstalled: () => hookSetupStatus().hooks.installed,
+  // An isolated session's hooks come over its own socket, so the server's hooks in ~/.claude aren't needed for it.
+  hooksInstalled: () => iso.startArmed() || iso.isolatedSendOn() || hookSetupStatus().hooks.installed,
   termOf: (id) => terms.ttyOf(id),
   attachDrifted: (term, id) => terms.attachDrifted(term, id),
   agentJobOf: (id) => hub.agentJobOf(id),
@@ -526,8 +541,8 @@ const servers = openServers({
   wasReplaced: (id) => !!replacedOf(id),
   replacement: (id) => wentOn(id),
   openRoutes: [pairing.open],
-  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, sending.routes, sessionRoutes],
-  localRoutes: [pairing.local, settingsPiece.local],
+  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), sending.routes, sessionRoutes],
+  localRoutes: [pairing.local, settingsPiece.local, isolatedLocalRoute],
   servePreview: (req, res, token, rest, setCookie) => servePeek(req, res, token, rest, setCookie),
   hookPathOk: (path) => hookSecretOk(path),
   handleHook: (ev, req, res) => onHookCall(ev, req, res),
@@ -566,7 +581,59 @@ hub.tapFanOut((msg) => sending.onBroadcast(msg))
 /** Starts the listeners (the local-network one too); the function returned closes them. */
 export function openListeners(): () => Promise<void> {
   const started = servers.start()
-  return () => started.close()
+  // Isolated sessions: what outlived a restart is taken back or swept, then the runs are followed.
+  connectIsolated()
+  // Only where isolated sessions are on or have run: no docker command otherwise.
+  if (isolatedOn() || existsSync(RUNS_DIR)) setTimeout(() => {
+    void iso.adoptOrSweep().then(
+      (r) => (r.adopted + r.swept > 0 ? log('isolated sessions at start: taken back', r.adopted, 'swept', r.swept) : undefined),
+      (e) => log('isolated sweep failed', e instanceof Error ? e.message : e),
+    )
+  }, 3000).unref()
+  iso.startTicking()
+  return async () => {
+    iso.stopTicking()
+    await started.close()
+  }
+}
+
+/** What isolated sessions need of the rest of the server (iso/sessions.ts). */
+function connectIsolated(): void {
+  iso.connectIso({
+    knownSession: (id) => !!hub.getChat(id),
+    handleHook: (ev, req, res) => onHookCall(ev, req, res),
+    update: (id, patch) => void hub.upsertChat(id, as(patch)),
+    condition: (id) => hub.getChat(id)?.condition ?? null,
+    heading: (id) => hub.getChat(id)?.heading ?? null,
+    hasPending: (id) => hub.pendingPermits().some((a) => a.chatRef === id),
+    held: (id) => !!terms.ttyOf(id),
+    setting: (name) => (store.settings as Record<string, unknown>)[name],
+    log: (...parts) => log(...parts),
+  })
+}
+
+/** The server setting that lets isolated sessions start (off unless the owner turns it on). */
+const isolatedOn = (): boolean => (store.settings as Record<string, unknown>).isolated === true
+
+/** The local API's `isolated` routes, for the `hypernova isolated` command (admin token only). */
+async function isolatedLocalRoute(call: Exchange): Promise<boolean> {
+  if (call.path !== '/api/isolated') return false
+  if (!call.admin) throw new Refusal(401, 'admin_only', 'Only the server’s own command can do this.')
+  if (call.method === 'GET') {
+    answer(call.res, 200, isolatedStatus())
+    return true
+  }
+  if (call.method !== 'POST') return false
+  const b = await call.body()
+  if (b?.isOn !== true && b?.isOn !== false) throw new Refusal(400, 'bad_body', 'isOn is true or false.')
+  ;(store.settings as Record<string, unknown>).isolated = b.isOn
+  store.storeSettings()
+  answer(call.res, 200, isolatedStatus())
+  return true
+}
+
+function isolatedStatus(): Record<string, unknown> {
+  return { isOn: isolatedOn(), hasImage: !!recordedImage(), hasToken: hasToken(), runCount: iso.liveRuns().length }
 }
 export { wsTiming, spacedHex as groupedHex, RESEND_GUARD_MS as DEDUP_WINDOW_MS }
 export const { startPairing: startEnrolment, cancelPairing: cancelEnrolment, downloadUrl: appUrl, downloadTarget: appTarget, appInfo: appFacts, announceApp, apkInfo: apkFacts } = pairing

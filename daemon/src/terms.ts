@@ -31,6 +31,7 @@ import { openWindows } from './terms/window/window.ts'
 import { openSessions, type LiveSession, type Managed } from './terms/sessions/sessions.ts'
 import { noteScreen } from './spinner-link.ts'
 import { untrustedStart } from './folder-trust.ts'
+import { isIsolated, isoStart, startArmed } from './iso/sessions.ts'
 
 export type { KeysSent as Typed, LoginMethod } from './terms/holders/holders.ts'
 /** What a session's record says of its shared terminal (hub.ts sends it as `term`). */
@@ -100,10 +101,24 @@ const windows = openWindows({
   log: (...parts) => log(...parts),
 })
 
+/**
+ * Every Claude Code start in a shared terminal passes here: one that must run isolated (a client's isolated start, or
+ * any start of a session that ran isolated, resumed or forked) runs its container's relay instead (iso/sessions.ts).
+ */
+function startClaudeTerm(o: { sessionId: string; cwd: string; args: string[]; env?: Record<string, string>; origin: 'terminal' | 'hypernova' }): string {
+  const iso = isoStart(o)
+  if (!iso) return holders.startTermSession(o)
+  const env = { ...(o.env ?? {}), HN_ISO_ENV_NAMES: iso.envNames.join(',') }
+  const { id } = holders.startHolder({ file: iso.file, cwd: o.cwd, args: iso.args, env, cols: 100, rows: 34, origin: o.origin, sessionId: o.sessionId, autoTrust: false })
+  log('started isolated terminal', id, 'for', o.sessionId.slice(0, 8), 'in', o.cwd)
+  return id
+}
+
 const sessions = openSessions({
   // Every screen the sessions piece reads also gives the session its spinner's word (spinner-link.ts).
   holders: {
     ...holders,
+    startTermSession: (o) => startClaudeTerm(o),
     screen: async (id: string) => {
       const text = await holders.screen(id)
       if (text != null) noteScreen(id, text, (sessionId) => sessions.attachDrifted(id, sessionId))
@@ -188,7 +203,7 @@ export const endTty = (id: string): boolean => holders.endTerm(id)
 export const moveTty = (from: string, to: string | null, text?: string): boolean => holders.moveTerm(from, to, text)
 export const stopTty = (id: string, pid: number | null): void => holders.stopTerm(id, pid)
 export const endTtyAndWait = (id: string, ms?: number): Promise<boolean> => holders.endTermAndWait(id, ms)
-export const startTtyChat = (o: { sessionId: string; cwd: string; args: string[]; env: Record<string, string>; origin: 'terminal' | 'hypernova' }): string => holders.startTermSession(o)
+export const startTtyChat = (o: { sessionId: string; cwd: string; args: string[]; env: Record<string, string>; origin: 'terminal' | 'hypernova' }): string => startClaudeTerm(o)
 export const startSigninTty = (method: 'subscription' | 'console') => holders.startLoginTerm(method)
 export const endSigninTtys = (): void => holders.endLoginTerms()
 export const startCodexTty = (o: { sessionId: string | null; cwd: string; args: string[]; origin: 'terminal' | 'hypernova'; autoTrust: boolean; env?: Record<string, string> }): string => holders.startCodexTerm(o)
@@ -225,6 +240,10 @@ export const attachDrifted = (termId: string, sessionId: string): boolean => ses
 export const attachAgentsTerm = (sessionId: string, cwd: string, job: string, ms?: number): Promise<string | null> => sessions.attachAgentsTerm(sessionId, cwd, job, ms)
 export const watchHandedBack = (sessionId: string): Promise<void> => sessions.watchHandedBack(sessionId)
 export const attachWaitingJobs = (): void => sessions.attachWaitingJobs()
-export const createAgentsSession = (o: Parameters<typeof sessions.createAgentsSession>[0]): Promise<string> => sessions.createAgentsSession(o)
+// An isolated session never runs as a `claude agents` job on the server: it comes back in its container instead.
+export const createAgentsSession = (o: Parameters<typeof sessions.createAgentsSession>[0]): Promise<string> =>
+  startArmed() || isIsolated(o.resume)
+    ? Promise.resolve(sessions.createSharedSession({ cwd: o.cwd, prompt: o.prompt, resume: o.resume, model: o.model, permissionMode: o.permissionMode, effort: o.effort }))
+    : sessions.createAgentsSession(o)
 export const createSharedChat = (o: Parameters<typeof sessions.createSharedSession>[0]): string => sessions.createSharedSession(o)
 export const startedTty = (sessionId: string): string | null => sessions.startedTerm(sessionId)
