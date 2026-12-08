@@ -24,7 +24,6 @@ import com.prudnikweb.hypernova.ui.LocalLifeScope
 import com.prudnikweb.hypernova.ui.components.TextInput
 import com.prudnikweb.hypernova.ui.components.Banner
 import com.prudnikweb.hypernova.ui.components.BannerKind
-import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.ui.components.DetailRow
@@ -86,12 +85,12 @@ fun IsolatedSettings(hub: Station, modifier: Modifier = Modifier) {
             }
         }
     }
-    if (view.tooOld) return
+    // Nothing until the server answers, and nothing from one without isolated sessions.
+    if (view.tooOld || (view.setup == null && view.failure == null)) return
     Section(stringResource(Str.iso_settings_title), modifier) {
         val s = view.setup
         when {
-            s == null && view.failure != null -> Banner(BannerKind.Error, stringResource(Str.iso_settings_failed), body = view.failure)
-            s == null -> BusyLine(stringResource(Str.iso_checking))
+            s == null -> Banner(BannerKind.Error, stringResource(Str.iso_settings_failed), body = view.failure)
             else -> {
                 if (!s.isReady) s.guidance?.let { Banner(BannerKind.Info, stringResource(Str.iso_not_ready), body = it) }
                 else Panel { StateLine(stringResource(Str.iso_tag), kitLook().live, stringResource(Str.iso_ready)) }
