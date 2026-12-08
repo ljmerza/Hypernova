@@ -7039,7 +7039,10 @@ server again.".
 
 `GET /api/chats/{chat}/git-status` gives the files that differ from the latest commit, within the
 session's folder only. It works this out with `git status` and `git diff` limited to that folder,
-and never writes anything (`daemon/src/changes.ts`).
+and never writes anything (`daemon/src/changes.ts`). Git runs with hooks pointed at nothing, submodules
+ignored, and every filter, diff and merge driver the folder's configuration names emptied, so nothing a
+folder's own files name is run. For a folder a running isolated session can write, git runs inside that
+session's container (see Isolated sessions).
 
 - `reach: "chat"`: only files written by the session's own edit tools (Edit, Write…), with
   `elsewhereCount` giving the number of the rest; `everything=1` includes those. `"whole_folder"`:
