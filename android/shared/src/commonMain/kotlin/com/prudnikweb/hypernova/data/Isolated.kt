@@ -1,0 +1,244 @@
+package com.prudnikweb.hypernova.data
+
+import androidx.compose.runtime.Immutable
+import org.json.JSONArray
+import org.json.JSONObject
+
+// Isolated sessions on the client's side (docs/PROTOCOL.md, "Isolated sessions"): what a session says of its container
+// (Session.isolation), what a new one asks for, the server's isolated settings as data, and a session's end checks with
+// Restore. The calls go through Station.agentExt, so a refusal arrives as AgentSettingRefused with the server's words.
+
+/** One folder an isolated session has: the project folder first, then the extra ones. */
+@Immutable
+data class IsolatedFolder(val location: String, val isWritable: Boolean)
+
+/** A session that runs in a container: its [network] ([INTERNET] or [LAN]) and its folders. */
+@Immutable
+data class Isolation(val network: String, val directories: List<IsolatedFolder>) {
+    val isLan: Boolean get() = network == LAN
+
+    /** The extra folders (all but the project folder). */
+    val extras: List<IsolatedFolder> get() = directories.drop(1)
+
+    companion object {
+        const val INTERNET = "internet"
+        const val LAN = "lan"
+
+        /** Session.isolation as sent; null when it's absent or not one. */
+        fun read(v: Any?): Isolation? {
+            val o = v as? JSONObject ?: return null
+            val network = (o.opt("network") as? String)?.takeIf { it == INTERNET || it == LAN } ?: return null
+            val list = o.optJSONArray("directories") ?: JSONArray()
+            val dirs = (0 until list.length()).mapNotNull { i ->
+                val d = list.opt(i) as? JSONObject ?: return@mapNotNull null
+                val at = (d.opt("location") as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                IsolatedFolder(at, d.opt("isWritable") == true)
+            }
+            return Isolation(network, dirs)
+        }
+    }
+}
+
+/** What a new isolated session asks for: its network and extra folders (read-only unless chosen writable). */
+@Immutable
+data class IsolatedAsk(val network: String = Isolation.INTERNET, val folders: List<IsolatedFolder> = emptyList()) {
+    /** The start's added keys: isIsolated, isolatedNetwork, isolatedFolders and the person's confirm, exactly true. */
+    fun putInto(body: JSONObject) {
+        body.put("isIsolated", true)
+        body.put("isolatedNetwork", network)
+        val list = JSONArray()
+        for (f in folders) list.put(JSONObject().put("location", f.location).put("isWritable", f.isWritable))
+        body.put("isolatedFolders", list)
+        body.put("confirmIsolated", true)
+    }
+
+    fun withFolder(location: String): IsolatedAsk =
+        if (folders.any { it.location == location }) this else copy(folders = (folders + IsolatedFolder(location, false)).take(FOLDERS_MAX))
+
+    fun withoutFolder(location: String): IsolatedAsk = copy(folders = folders.filterNot { it.location == location })
+
+    fun writable(location: String, on: Boolean): IsolatedAsk =
+        copy(folders = folders.map { if (it.location == location) it.copy(isWritable = on) else it })
+
+    val canAddFolder: Boolean get() = folders.size < FOLDERS_MAX
+
+    companion object {
+        /** The most extra folders the server takes. */
+        const val FOLDERS_MAX = 8
+    }
+}
+
+/** One of the server's isolated settings, described as data. */
+@Immutable
+data class SetupField(
+    val field: String,
+    val heading: String,
+    val about: String,
+    val widget: String,
+    val isOn: Boolean = false,
+    val ports: List<Int> = emptyList(),
+    val condition: String? = null,
+    val invocation: String? = null,
+    val canBuild: Boolean = false,
+    val wantsConfirm: Boolean = false,
+) {
+    companion object {
+        const val ISOLATED = "isolated"
+        const val TOKEN = "token"
+        const val IMAGE = "image"
+        const val HOST_PORTS = "isolatedHostPorts"
+        const val TOGGLE = "toggle"
+        const val STATUS = "status"
+        const val PORTS = "ports"
+    }
+}
+
+/** Whether an isolated session can start on the server now, why not, and its settings. */
+@Immutable
+data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidance: String?, val fields: List<SetupField>) {
+    fun field(name: String): SetupField? = fields.firstOrNull { it.field == name }
+
+    companion object {
+        fun read(o: JSONObject): IsolatedSetup {
+            val list = o.optJSONArray("fields") ?: JSONArray()
+            val fields = (0 until list.length()).mapNotNull { i ->
+                val f = list.opt(i) as? JSONObject ?: return@mapNotNull null
+                val name = f.opt("field") as? String ?: return@mapNotNull null
+                val setTo = f.opt("setTo")
+                SetupField(
+                    field = name,
+                    heading = f.optString("heading", name),
+                    about = f.optString("about", ""),
+                    widget = f.optString("widget", SetupField.STATUS),
+                    isOn = setTo == true,
+                    ports = (setTo as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull { (a.opt(it) as? Number)?.toInt() } } ?: emptyList(),
+                    condition = f.opt("condition") as? String,
+                    invocation = f.opt("invocation") as? String,
+                    canBuild = f.opt("canBuild") == true,
+                    wantsConfirm = f.opt("wantsConfirm") == true,
+                )
+            }
+            return IsolatedSetup(o.opt("isReady") == true, o.opt("obstacle") as? String, o.opt("guidance") as? String, fields)
+        }
+    }
+}
+
+/** A file the end check touched or saw, inside its folder: [edit] is changed, new or removed. */
+@Immutable
+data class FileEdit(val location: String, val edit: String)
+
+/** A file the end check moved out, and when it was put back (null until then). */
+@Immutable
+data class SetAside(val location: String, val edit: String, val restoredTime: Long?)
+
+/** One writable folder's end check. */
+@Immutable
+data class CheckedFolder(
+    val location: String,
+    val quarantined: List<SetAside>,
+    val putBack: List<String>,
+    val stripped: List<String>,
+    val outsideLinks: List<String>,
+    val specials: List<String>,
+    val watchedChanges: List<FileEdit>,
+    val claudeMdChanges: List<FileEdit>,
+    val isCut: Boolean,
+) {
+    val isEmpty: Boolean
+        get() = quarantined.isEmpty() && stripped.isEmpty() && outsideLinks.isEmpty() && specials.isEmpty() &&
+            watchedChanges.isEmpty() && claudeMdChanges.isEmpty() && !isCut
+}
+
+/** What one isolated run's end check found. */
+@Immutable
+data class EndCheck(val ref: String, val endedTime: Long, val cause: String, val directories: List<CheckedFolder>) {
+    val isEmpty: Boolean get() = directories.all { it.isEmpty }
+
+    companion object {
+        fun readAll(o: JSONObject): List<EndCheck> {
+            val list = o.optJSONArray("checks") ?: return emptyList()
+            return (0 until list.length()).mapNotNull { i -> (list.opt(i) as? JSONObject)?.let(::read) }
+        }
+
+        fun read(o: JSONObject): EndCheck? {
+            val ref = (o.opt("ref") as? String)?.takeIf { it.isNotBlank() } ?: return null
+            val dirs = o.optJSONArray("directories") ?: JSONArray()
+            return EndCheck(ref, (o.opt("endedTime") as? Number)?.toLong() ?: 0L, o.optString("cause", ""),
+                (0 until dirs.length()).mapNotNull { (dirs.opt(it) as? JSONObject)?.let(::folder) })
+        }
+
+        private fun folder(o: JSONObject): CheckedFolder? {
+            val at = (o.opt("location") as? String)?.takeIf { it.isNotBlank() } ?: return null
+            return CheckedFolder(
+                location = at,
+                quarantined = objects(o, "quarantined").mapNotNull { q ->
+                    val l = q.opt("location") as? String ?: return@mapNotNull null
+                    SetAside(l, q.optString("edit", ""), (q.opt("restoredTime") as? Number)?.toLong())
+                },
+                putBack = texts(o, "putBack"),
+                stripped = texts(o, "stripped"),
+                outsideLinks = texts(o, "outsideLinks"),
+                specials = texts(o, "specials"),
+                watchedChanges = edits(o, "watchedChanges"),
+                claudeMdChanges = edits(o, "claudeMdChanges"),
+                isCut = o.opt("isCut") == true,
+            )
+        }
+
+        private fun objects(o: JSONObject, key: String): List<JSONObject> {
+            val a = o.optJSONArray(key) ?: return emptyList()
+            return (0 until a.length()).mapNotNull { a.opt(it) as? JSONObject }
+        }
+
+        private fun texts(o: JSONObject, key: String): List<String> {
+            val a = o.optJSONArray(key) ?: return emptyList()
+            return (0 until a.length()).mapNotNull { a.opt(it) as? String }
+        }
+
+        private fun edits(o: JSONObject, key: String): List<FileEdit> =
+            objects(o, key).mapNotNull { e -> (e.opt("location") as? String)?.let { FileEdit(it, e.optString("edit", "")) } }
+    }
+}
+
+/** A call the server wants confirmed first: [words] are its own, to show on the confirm. */
+class IsolatedConfirmAsked(val words: String) : StationException(words)
+
+/** The isolated calls, over [station]'s generic call. Each `sure: false` call that the server wants confirmed fails with [IsolatedConfirmAsked]. */
+class IsolatedCalls(private val station: Station) {
+    suspend fun setup(): Result<IsolatedSetup> = station.agentExt("GET", SETUP).map(IsolatedSetup::read)
+
+    suspend fun turnOn(on: Boolean, sure: Boolean = false): Result<IsolatedSetup> =
+        change(JSONObject().put("field", SetupField.ISOLATED).put("setTo", on), sure)
+
+    suspend fun setPorts(ports: List<Int>, sure: Boolean = false): Result<IsolatedSetup> =
+        change(JSONObject().put("field", SetupField.HOST_PORTS).put("setTo", JSONArray().also { a -> ports.forEach { a.put(it) } }), sure)
+
+    suspend fun buildImage(sure: Boolean = false): Result<IsolatedSetup> =
+        station.agentExt("POST", IMAGE, JSONObject().put("sure", sure)).map(IsolatedSetup::read).asked()
+
+    suspend fun checks(chat: String): Result<List<EndCheck>> = station.agentExt("GET", checksPath(chat)).map(EndCheck::readAll)
+
+    suspend fun restore(chat: String, check: String, directory: String, location: String, sure: Boolean = false): Result<List<EndCheck>> =
+        station.agentExt("POST", "${checksPath(chat)}/${check.encodePath()}/restore",
+            JSONObject().put("directory", directory).put("location", location).put("sure", sure)).map(EndCheck::readAll).asked()
+
+    private suspend fun change(body: JSONObject, sure: Boolean): Result<IsolatedSetup> =
+        station.agentExt("PUT", SETUP, body.put("sure", sure)).map(IsolatedSetup::read).asked()
+
+    private fun <T> Result<T>.asked(): Result<T> {
+        val e = exceptionOrNull() as? AgentSettingRefused ?: return this
+        return if (e.code == CONFIRM_NEEDED) Result.failure(IsolatedConfirmAsked(e.message ?: "")) else this
+    }
+
+    companion object {
+        const val SETUP = "/api/isolated/setup"
+        const val IMAGE = "/api/isolated/image"
+        const val CONFIRM_NEEDED = "confirm_needed"
+
+        fun checksPath(chat: String) = "/api/chats/${chat.encodePath()}/isolated-checks"
+
+        private fun String.encodePath(): String = buildString {
+            for (c in this@encodePath) if (c.isLetterOrDigit() || c == '-' || c == '_') append(c) else append('%').append(c.code.toString(16).padStart(2, '0'))
+        }
+    }
+}

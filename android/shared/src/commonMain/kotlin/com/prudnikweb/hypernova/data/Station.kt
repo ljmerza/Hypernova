@@ -50,6 +50,8 @@ data class ChatOrder(
     val depth: String? = null,
     /** The folder the server is to trust before it starts the session (the person's Yes to Claude Code's trust question); null otherwise. */
     val trustWorkspace: String? = null,
+    /** The session is to run isolated, with this network and these extra folders, the person having confirmed it; null for any other session. */
+    val isolated: IsolatedAsk? = null,
 )
 
 interface Station {
