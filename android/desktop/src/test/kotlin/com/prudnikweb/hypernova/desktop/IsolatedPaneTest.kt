@@ -8,6 +8,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -172,6 +173,61 @@ class IsolatedPaneTest {
         until("the refusal") { runCatching { inPane(refuse!!).assertExists() }.isSuccess }
         box().assert(hasText("[Hypernova test] Fix the export"))
         assertFalse(Kernel.running?.chat("n1") != null)
+    }
+
+    // ─── What the server refuses with an isolated start isn't offered (owner, 2026-12-08) ───
+    // The pane has no attach keys; its folder page's "Create project" is what an isolated start can't take.
+
+    private fun ComposeUiTest.press(word: String) {
+        inPane(word).performClick()
+        waitForIdle()
+    }
+
+    /** How many "Create project" rows the folder page shows. */
+    private fun ComposeUiTest.newProjectRows(): Int =
+        onAllNodes(hasText(Ui.fresh_workspace.text()) and hasAnyAncestor(hasTestTag(PANE_TAG))).fetchSemanticsNodes().size
+
+    @Test fun whileIsolatedNewProjectIsHiddenAndComesBackWhenOff() = runDesktopComposeUiTest(1200, 1000) {
+        up()
+        newSession()
+        press(Ui.starter_alter.text())
+        assertEquals("Create project while off", 1, newProjectRows())
+        press(Ui.go_previous.text())
+
+        switchOn()
+        press(Ui.starter_alter.text())
+        assertEquals("no Create project while isolated", 0, newProjectRows())
+        press(Ui.go_previous.text())
+        // The extra folders' page offers none either.
+        press(word(Str.iso_folder_add))
+        assertEquals("no Create project for an extra folder", 0, newProjectRows())
+        press(Ui.go_previous.text())
+
+        switchOn()
+        press(Ui.starter_alter.text())
+        assertEquals("Create project back when off", 1, newProjectRows())
+    }
+
+    @Test fun aNewProjectAlreadyNamedStaysAndStartWaitsForAFolderThatsThere() = runDesktopComposeUiTest(1200, 1000) {
+        up()
+        newSession()
+        press(Ui.starter_alter.text())
+        press(Ui.fresh_workspace.text())
+        box().performTextInput("ledger")
+        waitForIdle()
+        press(Ui.starter_employ_naming.text())
+        switchOn()
+        inPane(word(Str.iso_left_new)).assertExists()
+        inPane(Ui.fresh_workspace_creates.format("~/ledger").substringBefore("~"), substring = true).assertExists()
+        inPane(Ui.begin.text()).assertIsNotEnabled()
+        picture("73-isolated-new-project-kept")
+        // A folder that's there: Start lights, and goes through the confirm.
+        press(Ui.starter_alter.text())
+        press("invoices")
+        assertEquals(0, onAllNodes(hasText(word(Str.iso_left_new))).fetchSemanticsNodes().size)
+        inPane(Ui.begin.text()).performClick()
+        until("the confirm") { runCatching { onNodeWithText(words).assertExists() }.isSuccess }
+        assertEquals(0, d.count("POST", "/api/chats"))
     }
 
     @Test fun aRowAndThePaneMarkAnIsolatedSession() = runDesktopComposeUiTest(1200, 900) {

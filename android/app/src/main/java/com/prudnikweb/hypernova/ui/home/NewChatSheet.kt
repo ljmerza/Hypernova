@@ -342,9 +342,11 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
 
     val nameValid = WorkspacePick.nameAllowed(newName)
     // An open microphone counts as words: what it hears reaches the box only when it stops.
+    // With the isolated ask on, a draft it can't take (files, a new project) can't start: it waits, kept as it is.
     fun canStartNow(): Boolean =
         !busy && ready.any && (words.isNotBlank() || attach.documents.isNotEmpty() || voice.micOpen) && attach.allSet &&
-            (if (project == NEW_WORKSPACE) WorkspacePick.nameAllowed(newName) else true)
+            (if (project == NEW_WORKSPACE) WorkspacePick.nameAllowed(newName) else true) &&
+            (ask?.takes(hasFiles = attach.documents.isNotEmpty(), isNewProject = project == NEW_WORKSPACE) ?: true)
     val canStart = canStartNow()
     val readyNow by rememberUpdatedState(ready)
     val state by rememberUpdatedState(
@@ -580,6 +582,8 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                             readiness = isolatedReadiness,
                             onAsk = { isolatedAsk = it; error = null },
                             onAddFolder = { openPicker(PICK_EXTRA_FOLDER) },
+                            hasFiles = files.isNotEmpty(),
+                            isNewProject = project == NEW_WORKSPACE,
                         )
                     }
 
@@ -612,9 +616,12 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                     Modifier.fillMaxWidth().barSides(startInset = TargetInset).padding(top = 8.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MarkButton(Mark.Picture, stringResource(R.string.enclose_images), attachPickers.gallery, color = Hue.textMuted)
-                    MarkButton(Mark.Photo, stringResource(R.string.enclose_lens), attachPickers.photo, color = Hue.textMuted)
-                    MarkButton(Mark.Document, stringResource(R.string.enclose_documents), attachPickers.documents, color = Hue.textMuted)
+                    // An isolated start takes no files: while the ask is on, nothing offers to attach one.
+                    if (ask == null) {
+                        MarkButton(Mark.Picture, stringResource(R.string.enclose_images), attachPickers.gallery, color = Hue.textMuted)
+                        MarkButton(Mark.Photo, stringResource(R.string.enclose_lens), attachPickers.photo, color = Hue.textMuted)
+                        MarkButton(Mark.Document, stringResource(R.string.enclose_documents), attachPickers.documents, color = Hue.textMuted)
+                    }
                     Spacer(Modifier.weight(1f))
                     if (voice.speechAvailable || voice.micOpen) {
                         VoiceKey(voiceBox, send = false, canSend = false, square = true)
@@ -642,6 +649,8 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                     onNew = { newName = it; project = NEW_WORKSPACE; closePicker() },
                     onDismiss = closePicker,
                     folders = { p, h -> hub.folders(p, h) },
+                    // An isolated start can't make a new project: not offered while the ask is on.
+                    offerNew = ask == null,
                 )
                 PICK_EXTRA_FOLDER -> WorkspacePicker(
                     projects = projects, root = root, selected = null, newName = "", now = opened,
@@ -649,6 +658,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                     onNew = { closePicker() },
                     onDismiss = closePicker,
                     folders = { p, h -> hub.folders(p, h) },
+                    offerNew = false,
                 )
                 PICK_MODEL -> if (onCodex) {
                     CodexLlmSheet(

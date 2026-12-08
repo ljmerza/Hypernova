@@ -1021,6 +1021,8 @@ enum class Str {
     iso_settings_failed, iso_ready, iso_settings_confirm_title, iso_settings_confirm_yes, iso_on_server,
     iso_build_image, iso_cond_stored, iso_cond_built, iso_cond_building, iso_cond_failed, iso_cond_absent,
     iso_ports_save, iso_ports_wrong,
+    // What an isolated start can't take, kept in the draft while the switch is on (owner, 2026-12-08).
+    iso_left_files, iso_left_new,
 }
 
 enum class Plural {

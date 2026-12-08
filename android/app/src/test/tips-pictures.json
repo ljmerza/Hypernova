@@ -1,5 +1,5 @@
 {
-  "about": "The pictures of Settings > Hidden gestures (ui/tips/Tips.kt): each cut from a screenshot test's baseline in snapshots/. scripts/tips-pictures.py cuts them and writes sha256; TipPicturesTest fails when a baseline under a picture changed since.",
+  "about": "The pictures of Settings > Hidden gestures (ui/tips/Tips.kt): each cut from a screenshot test's baseline in snapshots/, less a band of rows when it has 'skip' (top, bottom). scripts/tips-pictures.py cuts them and writes sha256; TipPicturesTest fails when a baseline under a picture changed since.",
   "pictures": [
     {
       "name": "tip_home_bar",
@@ -138,11 +138,15 @@
       "from": "new_session_sheet.png",
       "crop": [
         0,
-        1020,
+        912,
         588,
         1224
       ],
-      "sha256": "79e1eac4429324b2ecc7cf7b8fb4751cc01a6f1c4e37ca13ebc2219465c85fd2"
+      "sha256": "ca0bef7d23a650b3828e5ffef8efb354752453feff9e65439eeb3db649c1e8a1",
+      "skip": [
+        1020,
+        1128
+      ]
     },
     {
       "name": "tip_viewer",

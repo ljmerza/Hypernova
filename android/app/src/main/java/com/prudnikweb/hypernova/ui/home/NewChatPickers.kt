@@ -232,7 +232,10 @@ private const val KEY_TRUNCATED = 8
 
 // ─── Part 2: the project picker ──────────────────────────────────────────────
 
-/** Where a new session runs: a project, a new project's name, or any folder through the browser. */
+/**
+ * Where a new session runs: a project, a new project's name, or any folder through the browser. With [offerNew] false,
+ * neither the New project row nor its naming form is ever shown, whatever is typed; everything else is the same.
+ */
 @Composable
 internal fun WorkspacePicker(
     projects: List<Workspace>,
@@ -244,6 +247,7 @@ internal fun WorkspacePicker(
     onNew: (String) -> Unit,
     onDismiss: () -> Unit,
     folders: suspend (path: String, hidden: Boolean) -> Result<Folders>,
+    offerNew: Boolean = true,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var formOpen by rememberSaveable { mutableStateOf(selected == NEW_WORKSPACE && newName.isEmpty()) }
@@ -257,7 +261,9 @@ internal fun WorkspacePicker(
             return@ChatDrawer
         }
         Prose(stringResource(R.string.workspace), Modifier.padding(bottom = 10.dp), style = Lettering.banner, color = Hue.text)
-        if (!formOpen) {
+        // Without the new-project offer the form never shows (a saved one included).
+        val form = formOpen && offerNew
+        if (!form) {
             FindBox(query, { query = it }, stringResource(R.string.starter_find_workspaces))
             Spacer(Modifier.height(8.dp))
         }
@@ -275,7 +281,8 @@ internal fun WorkspacePicker(
 
         // Where it opens: the selected project's place as the list is drawn with nothing searched.
         val startIndex = remember {
-            var i = 2
+            // The rows before the groups: New project (when offered) and Choose a folder.
+            var i = if (offerNew) 2 else 1
             var place = -1
             for (g in groups) {
                 i++
@@ -284,7 +291,7 @@ internal fun WorkspacePicker(
                     i++
                 }
             }
-            if (formOpen || place <= 3 + WorkspacePick.LATEST) 0 else place - 1
+            if (form || place <= 3 + WorkspacePick.LATEST) 0 else place - 1
         }
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = startIndex)
         val firstQuery = remember { arrayOf(query) }
@@ -311,7 +318,7 @@ internal fun WorkspacePicker(
         val noMatch = stringResource(R.string.starter_no_match, trimmed)
 
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = listFoot(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (formOpen) {
+            if (form) {
                 item(key = KEY_FORM) {
                     NspNameForm(
                         start = newName.ifEmpty { w },
@@ -323,7 +330,7 @@ internal fun WorkspacePicker(
                 return@LazyColumn
             }
             val newRow: LazyListScope.() -> Unit = {
-                item(key = KEY_NEW) { NspOfferRow(Mark.Add, newTitle, newSecond, chosen = selected == NEW_WORKSPACE, onClick = onNewRow) }
+                if (offerNew) item(key = KEY_NEW) { NspOfferRow(Mark.Add, newTitle, newSecond, chosen = selected == NEW_WORKSPACE, onClick = onNewRow) }
             }
             val browseRow: LazyListScope.() -> Unit = {
                 item(key = KEY_BROWSE) { NspOfferRow(Mark.Directory, browseTitle, browseSecond, chosen = null, onClick = onBrowseRow) }
