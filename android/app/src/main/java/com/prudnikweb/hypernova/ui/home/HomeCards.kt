@@ -95,6 +95,9 @@ import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import com.prudnikweb.hypernova.ui.fx.rememberGarbled
 import com.prudnikweb.hypernova.ui.components.chatSaid
 import androidx.compose.ui.res.stringResource
+import com.prudnikweb.hypernova.ui.session.isolatedMarkWords
+import com.prudnikweb.hypernova.ui.session.isolatedTag
+import com.prudnikweb.hypernova.data.Isolation
 
 // ─── The completed card's stamp ─────────────────────────────────────────────
 
@@ -258,6 +261,10 @@ fun ChatCard(
             Answers(L, ask, onAnswer, onClick)
         }
         Spacer(Modifier.height(8.dp))
+        s.isolation?.let {
+            IsolatedLine(L, it)
+            Spacer(Modifier.height(4.dp))
+        }
         LastLine(L, res, s, now, waiting, codex, ask, held, completed, defaultModel)
     }
     if (menuOpen && menu != null) menu { menuOpen = false }
@@ -533,6 +540,22 @@ private fun IntrinsicMeasureScope.allowHeight(measurer: TextMeasurer, allow: Str
     )
     val content = maxOf(mark, t.size.height) + 2 * 4.dp.roundToPx()
     return maxOf(48.dp.roundToPx(), content)
+}
+
+/**
+ * Change 11: an isolated session's mark on a line of its own, above the last line: the kit's wrapping pairs with the one
+ * pair (key [isolatedTag], value [isolatedMarkWords]), so long words wrap rather than being cut. Heard as one item: the
+ * key, the value, then a full stop.
+ */
+@Composable
+private fun IsolatedLine(L: ConsoleLook, isolation: Isolation) {
+    val key = isolatedTag()
+    val value = isolatedMarkWords(isolation)
+    val spoken = "$key $value."
+    ConsolePairs(
+        listOf(ConsolePair(key, value)), L,
+        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
+    )
 }
 
 /** The facts on one line, the age and the mode's glyph at its end, heard as one sentence. */
