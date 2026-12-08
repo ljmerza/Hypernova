@@ -103,6 +103,10 @@ import com.prudnikweb.hypernova.desktop.paneModeTitle
 import com.prudnikweb.hypernova.desktop.whyWords
 import com.prudnikweb.hypernova.data.FolderTrustAsked
 import com.prudnikweb.hypernova.ui.home.FolderTrustCard
+import com.prudnikweb.hypernova.data.IsolatedAsk
+import com.prudnikweb.hypernova.ui.home.IsolatedConfirm
+import com.prudnikweb.hypernova.ui.home.IsolatedStartPart
+import com.prudnikweb.hypernova.ui.home.rememberIsolatedReadiness
 
 /** The marker for a new project (no path yet). */
 private const val NEW = "\u0000new"
@@ -120,6 +124,9 @@ private class FormLife {
     var open = true
     var onTheirWay: String? = null
 }
+
+/** What the folder page was opened for: the project, or an extra folder for the isolated ask. */
+private enum class PageFor { Project, ExtraFolder }
 
 private fun isEnter(e: KeyEvent): Boolean = e.key == Key.Enter || e.key == Key.NumPadEnter
 
@@ -151,10 +158,13 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
     }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var pageOpen by remember { mutableStateOf(false) }
+    var pageFor by remember { mutableStateOf<PageFor?>(null) }
     var asked by remember { mutableStateOf<DeskIncidents.Asked?>(null) }
     var laterWords by remember { mutableStateOf<String?>(null) }
     var trustAsk by remember { mutableStateOf<TrustAsk?>(null) }
+    var isolatedAsk by remember { mutableStateOf<IsolatedAsk?>(null) }
+    var confirmingIsolated by remember { mutableStateOf(false) }
+    val isolatedReadiness = rememberIsolatedReadiness(hub)
 
     // Everything below reads the states at the moment it's called.
     fun provider(): BackendInfo? = hub.backends.firstOrNull { it.ref == fixedProvider } ?: hub.backends.firstOrNull()
@@ -163,6 +173,8 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
     fun claudeMode(): String = claudePicked ?: ChatDefaults.startsIn(EngineKind.CLAUDE, hub, remembered)
     fun codexMode(): String = codexPicked ?: ChatDefaults.startsIn(EngineKind.CODEX, hub, remembered)
     fun modeNow(): String = if (onCodex()) codexMode() else claudeMode()
+    /** The isolated ask that counts now: the person's, on Claude Code only. */
+    fun isolatedNow(): IsolatedAsk? = if (onCodex()) null else isolatedAsk
     fun away(): Boolean = hub.reach.condition.let { it != ReachState.Open && it != ReachState.Unenrolled }
     fun project(): String {
         val p = chosenProject
@@ -208,7 +220,14 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
         }
     }
 
-    fun start() {
+    /** Where the start's folder is or would be: the project's path, or for a new one the path it would get. */
+    fun whereNow(): String {
+        val proj = project()
+        return if (proj == NEW) (hub.workspacesRoot ?: "~").trimEnd('/') + "/" + newName.trim() else proj
+    }
+
+    /** Sends the start as the form stands, with [isolated] as the order's isolated ask. */
+    fun sendNow(isolated: IsolatedAsk?) {
         if (!canStart() || busy) return
         val codex = onCodex()
         val proj = project()
@@ -223,9 +242,22 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
             documents = emptyList(),
             engine = if (codex) EngineKind.CODEX else EngineKind.CLAUDE,
             depth = null,
+            isolated = if (codex) null else isolated,
         )
-        val where = if (proj == NEW) (hub.workspacesRoot ?: "~").trimEnd('/') + "/" + name else proj
-        send(req, where)
+        send(req, whereNow())
+    }
+
+    /** Start and Enter: with the isolated ask on, the confirm first; else the start as today. */
+    fun start() {
+        if (!canStart() || busy) return
+        if (isolatedNow() != null) confirmingIsolated = true else sendNow(null)
+    }
+
+    /** Yes on the isolated confirm: the start as Start sends it, with the ask. */
+    fun startIsolated() {
+        confirmingIsolated = false
+        val ask = isolatedNow() ?: return
+        sendNow(ask)
     }
 
     /** Yes to the trust question: the asked request again, trusting the folder first. */
@@ -259,30 +291,37 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
     }
 
     val boxFocus = remember { FocusRequester() }
-    LaunchedEffect(pageOpen) {
-        if (!pageOpen) {
+    LaunchedEffect(pageFor) {
+        if (pageFor == null) {
             delay(50)
             runCatching { boxFocus.requestFocus() }
         }
     }
 
     Box(modifier.testTag(PANE_TAG)) {
-        if (pageOpen) {
+        val page = pageFor
+        if (page != null) {
             FolderPage(
                 hub = hub,
                 project = project(),
                 newName = newName,
                 onPick = { path ->
-                    chosenProject = path
-                    browserFolder = path
-                    pageOpen = false
+                    if (page == PageFor.ExtraFolder) {
+                        isolatedAsk = isolatedAsk?.withFolder(path)
+                    } else {
+                        chosenProject = path
+                        browserFolder = path
+                    }
+                    pageFor = null
                 },
                 onName = { name ->
-                    newName = name
-                    chosenProject = NEW
-                    pageOpen = false
+                    if (page == PageFor.Project) {
+                        newName = name
+                        chosenProject = NEW
+                    }
+                    pageFor = null
                 },
-                onBack = { pageOpen = false },
+                onBack = { pageFor = null },
             )
         } else {
             val ready = ready()
@@ -292,6 +331,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
             val project = project()
             val can = canStart()
             val mode = modeNow()
+            val isolatedOn = isolatedNow() != null
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -347,7 +387,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                                 }
                                 Prose(shown, Modifier.weight(1f), style = Lettering.codeSmall, color = Hue.text, maxLines = 2)
                                 Spacer(Modifier.width(8.dp))
-                                Capsule(Ui.starter_alter.text(), { pageOpen = true }, kind = CapsuleKind.Faint, height = 30.dp)
+                                Capsule(Ui.starter_alter.text(), { pageFor = PageFor.Project }, kind = CapsuleKind.Faint, height = 30.dp)
                             }
                             if (project == NEW && newName.isNotBlank()) {
                                 Spacer(Modifier.height(4.dp))
@@ -357,7 +397,18 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                                 )
                             }
                         }
-                        Titled(Ui.level.text()) {
+                        if (!codex) {
+                            IsolatedStartPart(
+                                ask = isolatedAsk,
+                                readiness = isolatedReadiness,
+                                onAsk = {
+                                    isolatedAsk = it
+                                    error = null
+                                },
+                                onAddFolder = { pageFor = PageFor.ExtraFolder },
+                            )
+                        }
+                        if (!isolatedOn) Titled(Ui.level.text()) {
                             val modes = if (codex) EngineKind.CODEX_SANDBOXES else ChatDefaults.START_MODES + BYPASS
                             Flow {
                                 for (m in modes) WordPill(paneModeTitle(m), chosen = m == mode, enabled = true) { pickMode(m) }
@@ -394,7 +445,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                             Capsule(
                                 (if (busy) Ui.booting else Ui.begin).text(),
                                 { start() },
-                                modifier = if (can) SharedUi.platform.input.messageMenu(Modifier, LaterWords.startLater(), {}, { laterWords = box.text })
+                                modifier = if (can && !isolatedOn) SharedUi.platform.input.messageMenu(Modifier, LaterWords.startLater(), {}, { laterWords = box.text })
                                 else Modifier,
                                 kind = CapsuleKind.Main,
                                 enabled = can || busy,
@@ -414,6 +465,12 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                 },
                 onKeep = { asked = null },
             )
+        }
+
+        if (confirmingIsolated) {
+            isolatedNow()?.let { ask ->
+                IsolatedConfirm(whereNow(), ask, onYes = { startIsolated() }, onNo = { confirmingIsolated = false })
+            }
         }
 
         trustAsk?.let { t ->

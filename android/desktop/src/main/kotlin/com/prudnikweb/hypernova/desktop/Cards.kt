@@ -25,6 +25,7 @@ import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.data.WorkingWord
 import com.prudnikweb.hypernova.data.inHistory
 import com.prudnikweb.hypernova.ui.fx.durationWords
+import com.prudnikweb.hypernova.ui.session.isolatedFacts
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -233,7 +234,10 @@ fun factsOf(s: Chat, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Fac
         s.startedIn == "this_app" -> Ui.session_sheet_runs_mac
         else -> Ui.session_sheet_runs_watched
     }
-    add(Fact(Ui.session_sheet_runs_in.text(), runs.text()))
+    val isolation = s.isolation
+    // An isolated session runs in its own container: that, its network and its folders, in the sheet's words.
+    if (isolation == null) add(Fact(Ui.session_sheet_runs_in.text(), runs.text()))
+    else isolatedFacts(isolation, DesktopStrings).forEach { (label, value) -> add(Fact(label, value)) }
     add(Fact(Ui.session_sheet_agent.text(), if (s.codex) Ui.engine_worker_codex.text() else Ui.anthropic_agent.text()))
     if (s.busyWorkerCount > 0 && s.stage != ChatStage.Over) add(Fact(Ui.session_sheet_agents.text(), Ui.workers_live.format(s.busyWorkerCount)))
     if (s.waitingCount > 0) add(Fact(Ui.upcoming_caption.text(), Ui.upcoming.format(s.waitingCount)))
