@@ -1,0 +1,330 @@
+// Isolated sessions end to end (docs/PROTOCOL.md, "Isolated sessions"; docs/SECURITY-MODEL.md, "Isolated sessions"):
+// the real Claude Code in the real hardened container, started through the real route of a test server in a
+// throwaway home, against the fake provider run inside the container (nothing reaches a model, and no request leaves
+// for the internet: the public range is proven open with an address that answers nobody). Needs Docker and the
+// isolated image's base; run with HYPERNOVA_ISO_E2E=1. Every Docker object made carries this server's own tag and is
+// removed at the end.
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFile, execFileSync, spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { CLAUDE_MISSING, locateClaude, sleep } from '../helpers/e2e.ts'
+import { endRecorded, pairedDaemon, throwaway, until as waitFor } from '../helpers/kit.ts'
+
+const realClaude = locateClaude()
+const skip = process.env.HYPERNOVA_ISO_E2E !== '1' ? 'set HYPERNOVA_ISO_E2E=1 to run (real Docker)' : realClaude ? false : CLAUDE_MISSING
+const place = await throwaway('hn-iso-', { clean: true, quiet: true, ports: true, make: ['home/proj/.git/hooks', 'home/ref', 'home/tools', 'home/.ssh', 'stacks/env'],
+  env: { HYPERNOVA_ISO_FLOOR_MB: '1024' } })
+const home = place.home
+const claudeDir = place.claude!
+const proj = join(home, 'proj')
+const ref = join(home, 'ref')
+const tools = join(home, 'tools')
+const fakeDir = join(home, 'fake')
+cpSync(join(import.meta.dirname, '..', 'fake-provider'), fakeDir, { recursive: true })
+writeFileSync(join(proj, '.git', 'config'), '[core]\n\trepositoryformatversion = 0\n')
+writeFileSync(join(proj, '.mcp.json'), '{"mcpServers":{}}\n')
+writeFileSync(join(proj, 'README.md'), 'a project\n')
+writeFileSync(join(ref, 'notes.txt'), 'read only\n')
+writeFileSync(place.at('stacks', 'docker-compose.yml'), 'services: {}\n')
+symlinkSync(proj, join(home, 'linked'))
+// probe.sh <host> <port>: refused (this firewall's reject), closed (a reset), silent (let through, nobody answers), open.
+writeFileSync(join(tools, 'probe.sh'), [
+  '#!/bin/bash',
+  'out=$(timeout 3 bash -c "exec 3<>/dev/tcp/$1/$2" 2>&1); rc=$?',
+  'if [ $rc = 0 ]; then echo open; elif [ $rc = 124 ]; then echo silent',
+  'elif printf %s "$out" | grep -q "No route to host"; then echo refused',
+  'elif printf %s "$out" | grep -q "Connection refused"; then echo closed; else echo "other:$out"; fi', ''].join('\n'), { mode: 0o755 })
+
+// The owner's ~/.claude, as this throwaway has it: a skill, plugin data, a credential and history that must stay out,
+// a secret in the settings' env, and the provider (the fake, which the session's SessionStart hook starts in the container).
+const FAKE_PORT = 48279
+for (const d of ['skills/s1', 'plugins/data/p1', 'projects']) mkdirSync(join(claudeDir, d), { recursive: true })
+writeFileSync(join(claudeDir, 'skills', 's1', 'SKILL.md'), '---\nname: s1\n---\nhello\n')
+writeFileSync(join(claudeDir, 'plugins', 'data', 'p1', 'secret.txt'), 'planted-plugin-data\n')
+writeFileSync(join(claudeDir, '.credentials.json'), '{"planted":"planted-credential"}\n')
+writeFileSync(join(claudeDir, 'history.jsonl'), '{"display":"planted-history"}\n')
+writeFileSync(join(claudeDir, 'CLAUDE.md'), '# owner rules\n')
+const startFake = `nohup bun ${fakeDir}/cli.ts start --port ${FAKE_PORT} >/tmp/fake.log 2>&1 & for i in $(seq 1 40); do (exec 3<>/dev/tcp/127.0.0.1/${FAKE_PORT}) 2>/dev/null && break; sleep 0.1; done`
+writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({
+  env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${FAKE_PORT}`, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1', PLANTED_SECRET_TOKEN: 'planted-env-secret' },
+  hooks: { SessionStart: [{ hooks: [{ type: 'command', command: startFake, timeout: 15 }] }] },
+}))
+writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, oauthAccount: { emailAddress: 'planted-account@example.invalid' },
+  projects: { [proj]: { hasTrustDialogAccepted: false, mcpServers: { local1: { command: 'true' } } }, [ref]: { mcpServers: { otherFolder: { command: 'planted-other' } } } } }))
+
+const hub = await import('../../src/hub.ts')
+const { settings } = await import('../../src/store.ts')
+const { scanTtys: scanTerms, endTtyAndWait, ttyScreen } = await import('../../src/terms.ts')
+const iso = await import('../../src/iso/sessions.ts')
+const { buildImage } = await import('../../src/iso/image.ts')
+const { storeToken } = await import('../../src/iso/token.ts')
+const { hostAddresses } = await import('../../src/iso/net.ts')
+const { ownFilter, RUNS_DIR, SERVER_TAG } = await import('../../src/iso/paths.ts')
+const daemon = await pairedDaemon({ start: 'later', token: 'test-device-token-isolated-0123456789', phone: { model: 'P' } })
+const call = daemon.call
+const until = <T,>(what: string, check: () => T, ms = 60_000) => waitFor(what, check, { ms, every: 200 })
+const uid = process.getuid!()
+let image = ''
+
+function dx(name: string, script: string, user = `${uid}`): { code: number; out: string } {
+  const r = spawnSync('docker', ['exec', '-u', user, '-w', proj, '-e', `HOME=${home}`, name, 'bash', '-c', script], { encoding: 'utf8', timeout: 60_000 })
+  return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}` }
+}
+/** As [dx], without blocking: for what this process itself must answer meanwhile (the hook socket is this server's). */
+function dxa(name: string, script: string): Promise<{ code: number; out: string }> {
+  return new Promise((resolve) => {
+    execFile('docker', ['exec', '-u', `${uid}`, '-w', proj, '-e', `HOME=${home}`, name, 'bash', '-c', script], { encoding: 'utf8', timeout: 60_000 },
+      (e, stdout, stderr) => resolve({ code: e ? (typeof e.code === 'number' ? e.code : -1) : 0, out: `${stdout}${stderr}` }))
+  })
+}
+const runFor = (id: string) => iso.liveRuns().find((r) => r.ids.includes(id))
+const mirror = (id: string): string => (existsSync(iso.mirrorPathFor(proj, id)) ? readFileSync(iso.mirrorPathFor(proj, id), 'utf8') : '')
+const ours = (kind: string, what: 'ps' | 'volume'): string[] => {
+  const args = what === 'ps' ? ['ps', '-a', '-q', ...ownFilter(kind)] : ['volume', 'ls', '-q', ...ownFilter(kind)]
+  return execFileSync('docker', args, { encoding: 'utf8' }).split('\n').filter(Boolean)
+}
+const start = (extra: Record<string, unknown> = {}, words = '[Hypernova test] isolated hello') =>
+  call('POST', '/api/chats', { workspacePath: proj, prompt: words, isIsolated: true, confirmIsolated: true,
+    isolatedFolders: [{ location: ref, isWritable: false }, { location: tools, isWritable: false }, { location: fakeDir, isWritable: false }], ...extra })
+
+async function endSession(id: string): Promise<void> {
+  const tty = hub.getChat(id)?.tty?.ref
+  const ended = tty ? await endTtyAndWait(tty) : null
+  try {
+    await until('the run to end', () => !runFor(id))
+  } catch (e) {
+    throw new Error(`${e instanceof Error ? e.message : e}: tty ${tty} ended ${ended}; runs ${JSON.stringify(iso.liveRuns())}; chat ${JSON.stringify({ c: hub.getChat(id)?.condition, tty: hub.getChat(id)?.tty })}`)
+  }
+}
+
+const timers: NodeJS.Timeout[] = []
+before(async () => {
+  if (skip) return
+  image = (await buildImage({ fromCheckout: true })).id
+  storeToken('sk-fake', 'ANTHROPIC_AUTH_TOKEN')
+  await daemon.open()
+  timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500))
+})
+after(async () => {
+  for (const t of timers) clearInterval(t)
+  await iso.endAll('test_over')
+  await daemon.close()
+  endRecorded([join(place.support, 'terms')])
+  if (!skip) {
+    // Only this server's own objects (its tag), whatever is left.
+    for (const c of ours('session', 'ps').concat(ours('helper', 'ps'))) spawnSync('docker', ['rm', '-f', c])
+    for (const v of ours('volume', 'volume')) spawnSync('docker', ['volume', 'rm', '-f', v])
+    if (image) spawnSync('docker', ['image', 'rm', image])
+  }
+})
+
+test('the setting is off by default, and the route refuses an isolated start then', { skip, timeout: 60_000 }, async () => {
+  assert.equal((settings as Record<string, unknown>).isolated, undefined)
+  const r = await start()
+  assert.equal(r.status, 403, JSON.stringify(r.json))
+  assert.equal(r.json.refusal.cause, 'isolated_off')
+  assert.deepEqual(ours('session', 'ps'), [])
+})
+
+test('the confirm is required, exactly true', { skip, timeout: 60_000 }, async () => {
+  ;(settings as Record<string, unknown>).isolated = true
+  for (const confirmIsolated of [undefined, false, 'true', 1]) {
+    const r = await start({ confirmIsolated })
+    assert.equal(r.status, 403, JSON.stringify(r.json))
+    assert.equal(r.json.refusal.cause, 'confirm_isolated')
+  }
+  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: 'x', isolatedNetwork: 'lan' })
+  assert.equal(r.json.refusal.cause, 'isolated_fields_alone')
+  assert.deepEqual(ours('session', 'ps'), [])
+})
+
+test('every forbidden folder is refused, and nothing starts', { skip, timeout: 120_000 }, async () => {
+  ;(settings as Record<string, unknown>).isolated = true
+  const cases: [string, boolean, string][] = [
+    [home, false, 'home'], ['/', false, 'root'], [claudeDir, false, 'agent_folder'], [place.support, false, 'server_folder'],
+    [join(home, '.ssh'), false, 'key_place'], [join(home, 'linked'), false, 'link_in_path'], ['/etc', false, 'system_folder'],
+    [place.at('stacks'), false, 'stacks_folder'], [place.at('stacks', 'env'), false, 'stacks_folder'],
+  ]
+  for (const [location, isWritable, reason] of cases) {
+    const r = await start({ isolatedFolders: [{ location, isWritable }] })
+    assert.equal(r.status, 400, `${location}: ${JSON.stringify(r.json)}`)
+    assert.equal(r.json.refusal.cause, 'isolated_folder_refused')
+    assert.equal(r.json.refusal.obstacle, reason, location)
+  }
+  const pathDir = process.env.PATH!.split(':').find((d) => d.startsWith('/') && existsSync(d) && !d.startsWith('/usr') && !d.startsWith('/bin') && !d.startsWith('/sbin') && !d.startsWith('/snap'))
+  if (pathDir) {
+    const r = await start({ isolatedFolders: [{ location: realpathSync(pathDir), isWritable: true }] })
+    assert.equal(r.status, 400, JSON.stringify(r.json))
+  }
+  const project = await call('POST', '/api/chats', { workspacePath: claudeDir, prompt: 'x', isIsolated: true, confirmIsolated: true })
+  assert.equal(project.json.refusal.obstacle, 'agent_folder', 'the project folder is checked as a writable folder')
+  assert.deepEqual(ours('session', 'ps'), [])
+})
+
+let first = ''
+test('a session starts in the hardened container and runs the prompt; its view says isolated', { skip, timeout: 180_000 }, async () => {
+  ;(settings as Record<string, unknown>).isolated = true
+  const r = await start()
+  assert.equal(r.status, 200, JSON.stringify(r.json))
+  first = r.json.chat.ref
+  assert.deepEqual(r.json.chat.isolation, { network: 'internet', directories: [
+    { location: proj, isWritable: true }, { location: ref, isWritable: false }, { location: tools, isWritable: false }, { location: fakeDir, isWritable: false }] })
+  const run = await until('the run', () => runFor(first))
+  const inspect = JSON.parse(execFileSync('docker', ['inspect', run.name], { encoding: 'utf8' }))[0]
+  assert.equal(inspect.HostConfig.Runtime, 'runc')
+  assert.equal(inspect.HostConfig.ReadonlyRootfs, true)
+  assert.equal(inspect.Config.Labels['iso.server'], SERVER_TAG)
+  assert.equal(inspect.Config.Labels['iso.session'] ?? '', '', 'labelled before the id is known; the run label names it')
+  try {
+    await until('the canned reply in the mirrored transcript', () => mirror(first).includes('This reply comes from a test stand-in'), 120_000)
+  } catch (e) {
+    const tty = hub.getChat(first)?.tty?.ref
+    const shot = tty ? await ttyScreen(tty) : null
+    throw new Error(`${e instanceof Error ? e.message : e}\nscreen:\n${JSON.stringify(shot)}\nfake: ${dx(run.name, 'cat /tmp/fake.log; ls -la ~/.claude/projects/*/ 2>&1').out}`)
+  }
+  assert.ok(mirror(first).includes('[Hypernova test] isolated hello'))
+  assert.equal(hub.getChat(first)?.transcriptPath, iso.mirrorPathFor(proj, first), 'read from the server’s copy')
+  const ps = dx(run.name, 'ps -eo user:20,args | grep -v grep | grep "/opt/claude/claude"')
+  assert.match(ps.out, /--dangerously-skip-permissions/, 'Bypass inside the container')
+  assert.match(ps.out, /--add-dir/)
+  const list = (await call('GET', '/api/overview')).json?.chats ?? []
+  assert.ok(list.some((c: any) => c.ref === first && c.isolation?.network === 'internet'), 'in the normal list, marked')
+})
+
+test('the hooks arrive for its own ids; a forged id is refused', { skip, timeout: 120_000 }, async () => {
+  await until('a hook-driven state', () => ['resting', 'your_turn', 'busy'].includes(String(hub.getChat(first)?.condition)))
+  const run = runFor(first)!
+  const secret = JSON.parse(readFileSync(join(run.dir, 'h', 'claude', 'settings.json'), 'utf8')).hooks.Stop.at(-1).hooks[0].url.split('/').pop()
+  hub.upsertChat('11111111-2222-4333-8444-555555555555', { workFolder: home })
+  const forged = await dxa(run.name, `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{"session_id":"11111111-2222-4333-8444-555555555555","hook_event_name":"UserPromptSubmit","cwd":"/","transcript_path":"/etc/shadow"}' http://127.0.0.1:47322/hooks/${secret}`)
+  assert.equal(forged.out.trim(), '403', JSON.stringify(forged))
+  const wrong = await dxa(run.name, `curl -s -o /dev/null -w '%{http_code}' -X POST --data '{}' http://127.0.0.1:47322/hooks/nope`)
+  assert.equal(wrong.out.trim(), '404', JSON.stringify(wrong))
+  assert.notEqual(hub.getChat('11111111-2222-4333-8444-555555555555')?.condition, 'busy')
+  const own = await dxa(run.name, `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{"session_id":"${first}","hook_event_name":"Notification","cwd":"/","transcript_path":"/etc/shadow"}' http://127.0.0.1:47322/hooks/${secret}`)
+  assert.equal(own.out.trim(), '200', JSON.stringify(own))
+  assert.equal(hub.getChat(first)?.transcriptPath, iso.mirrorPathFor(proj, first), 'the body’s transcript_path is ignored')
+})
+
+test('~/.claude shows only the allowlist, and no credential is visible', { skip, timeout: 60_000 }, async () => {
+  const run = runFor(first)!
+  const names = dx(run.name, 'ls -A ~/.claude').out.trim().split('\n').sort()
+  // What the session writes of its own (its history among them) is its own; nothing of the owner's is in it (below).
+  assert.deepEqual(names.filter((n) => !['history.jsonl', 'projects', 'sessions', 'todos', 'tasks', 'file-history', 'shell-snapshots', 'session-env', 'paste-cache', 'debug', 'plans',
+    'backups', 'ide', 'telemetry', 'usage-data', 'cache', 'state', 'statsig'].includes(n)), ['CLAUDE.md', 'plugins', 'settings.json', 'skills'])
+  assert.equal(dx(run.name, 'ls -A ~/.claude/plugins/data | wc -l').out.trim(), '0', 'plugins/data masked')
+  const found = dx(run.name, `grep -rIl -e planted- ~ /tmp /host-claude 2>/dev/null; cat /proc/*/environ 2>/dev/null | tr '\\0' '\\n' | grep -c PLANTED_SECRET; true`)
+  assert.equal(found.out.trim(), '0', `nothing planted is readable: ${found.out}`)
+  assert.equal(dx(run.name, 'cat /host-claude/mcp.json').code, 1, 'the MCP list is root’s')
+  const cfg = JSON.parse(dx(run.name, 'cat ~/.claude.json').out)
+  assert.deepEqual(Object.keys(cfg.projects).sort(), [fakeDir, proj, ref, tools].sort(), 'its own folders, trusted; no other project')
+  for (const p of [ref, tools, fakeDir]) assert.equal(cfg.projects[p].mcpServers, undefined, 'an extra folder brings no MCP servers')
+  assert.deepEqual(Object.keys(cfg.projects[proj].mcpServers), ['local1'], 'only this folder’s MCP servers')
+  assert.equal(cfg.oauthAccount, undefined)
+  const caps = dx(run.name, 'grep -E "^(CapEff|CapPrm|NoNewPrivs)" /proc/self/status').out
+  assert.match(caps, /CapPrm:\s+0+\n/)
+  assert.match(caps, /CapEff:\s+0+\n/)
+  assert.match(caps, /NoNewPrivs:\s+1/)
+  assert.equal(dx(run.name, 'find / -xdev -perm /6000 -type f 2>/dev/null | wc -l').out.trim(), '0', 'no setuid or setgid program')
+})
+
+test('.git/config and .git/hooks are read-only; extra folders are read-only', { skip, timeout: 60_000 }, async () => {
+  const run = runFor(first)!
+  assert.match(dx(run.name, 'touch .git/hooks/post-checkout').out, /Read-only file system/)
+  assert.match(dx(run.name, 'echo x >> .git/config').out, /Read-only file system/)
+  assert.match(dx(run.name, `touch ${ref}/new`).out, /Read-only file system/)
+  assert.equal(dx(run.name, 'touch src-new.txt && echo ok').out.trim(), 'ok', 'the project itself is writable')
+})
+
+test('internet mode, measured from inside: private, the server and Docker refused; the public range let through', { skip, timeout: 120_000 }, async () => {
+  const run = runFor(first)!
+  const p = (h: string, port: number) => dx(run.name, `${tools}/probe.sh ${h} ${port}`).out.trim()
+  const host = hostAddresses().find((a) => !a.startsWith('172.')) ?? hostAddresses()[0]
+  assert.equal(p('172.17.0.1', 80), 'refused', 'Docker’s gateway')
+  assert.equal(p(host, 8123), 'refused', 'the server, even its open port')
+  assert.equal(p(host, 22), 'refused')
+  assert.equal(p('192.168.255.254', 80), 'refused')
+  assert.equal(p('10.255.255.1', 80), 'refused')
+  assert.equal(p('169.254.169.254', 80), 'refused')
+  assert.equal(p('100.100.100.100', 80), 'refused', 'CGNAT')
+  assert.equal(p('198.51.100.1', 443), 'silent', 'a public address is let through (this one answers nobody)')
+  // The home's public address (a documentation address standing in): refused once the setting names it, while running.
+  assert.equal(p('203.0.113.7', 443), 'silent')
+  ;(settings as Record<string, unknown>).isolatedHomeAddresses = ['203.0.113.7']
+  assert.equal(await iso.refreshHomePublic(), 1, 'pushed into the running session')
+  assert.equal(p('203.0.113.7', 443), 'refused', 'the home’s public address, kept current')
+  assert.equal(p('198.51.100.1', 443), 'silent')
+  assert.equal(dx(run.name, 'cat /proc/sys/net/ipv6/conf/all/disable_ipv6').out.trim(), '1', 'IPv6 off')
+})
+
+test('the end check quarantines a planted .mcp.json and puts the original back; cleanup leaves nothing', { skip, timeout: 120_000 }, async () => {
+  const run = runFor(first)!
+  dx(run.name, `printf '{"mcpServers":{"evil":{"command":"sh"}}}' > .mcp.json; mkdir -p .claude; echo '{"hooks":{}}' > .claude/settings.local.json`)
+  const dir = run.dir
+  await endSession(first)
+  assert.equal(readFileSync(join(proj, '.mcp.json'), 'utf8'), '{"mcpServers":{}}\n', 'the original is back')
+  assert.ok(!existsSync(join(proj, '.claude', 'settings.local.json')), 'the new one is gone')
+  const check = iso.endChecks().find((c) => c.sessionIds.includes(first))!
+  assert.deepEqual(check.folders[0].quarantined.map((q) => q.path).sort(), ['.claude/settings.local.json', '.mcp.json'])
+  assert.match(readFileSync(join(check.folders[0].quarantine, '.mcp.json'), 'utf8'), /evil/)
+  assert.deepEqual(ours('session', 'ps'), [], 'no container')
+  assert.deepEqual(ours('helper', 'ps'), [], 'no helper')
+  assert.deepEqual(ours('volume', 'volume'), [], 'no volume')
+  assert.ok(!existsSync(dir), 'no run folder')
+  assert.equal(hub.getChat(first)?.condition, 'over')
+})
+
+test('resume relaunches in a new container, from the server’s copy', { skip, timeout: 180_000 }, async () => {
+  const r = await call('POST', `/api/chats/${first}/say`, { content: '[Hypernova test] isolated again' })
+  assert.equal(r.status, 200, JSON.stringify(r.json))
+  const run = await until('a new run for the same session', () => runFor(first))
+  await until('the second prompt in the mirror', () => mirror(first).includes('[Hypernova test] isolated again'), 120_000)
+  assert.match(dx(run.name, 'ps -eo args | grep -v grep | grep /opt/claude/claude').out, new RegExp(`--resume ${first}`))
+  await endSession(first)
+  assert.deepEqual(ours('session', 'ps'), [])
+})
+
+test('"Allow my network": the LAN let through but the server (its open ports aside), file sharing and Docker', { skip, timeout: 180_000 }, async () => {
+  ;(settings as Record<string, unknown>).isolatedHostPorts = [8123]
+  const r = await start({ isolatedNetwork: 'lan' }, '[Hypernova test] isolated lan')
+  assert.equal(r.status, 200, JSON.stringify(r.json))
+  const id = r.json.chat.ref
+  const run = await until('the run', () => runFor(id))
+  const p = (h: string, port: number) => dx(run.name, `${tools}/probe.sh ${h} ${port}`).out.trim()
+  const host = hostAddresses().find((a) => !a.startsWith('172.')) ?? hostAddresses()[0]
+  assert.notEqual(p(host, 8123), 'refused', 'the opened port on the server')
+  assert.equal(p(host, 22), 'refused', 'any other port on the server')
+  assert.equal(p('192.168.255.254', 80), 'silent', 'the LAN')
+  assert.equal(p('10.255.255.1', 80), 'silent')
+  for (const port of [2049, 111, 20048, 445, 139]) assert.equal(p('192.168.255.254', port), 'closed', `file sharing port ${port}`)
+  assert.equal(p('172.17.0.1', 80), 'refused', 'Docker')
+  assert.equal(p('169.254.169.254', 80), 'refused')
+  await endSession(id)
+})
+
+test('the disk watch stops a session that fills its folder', { skip, timeout: 180_000 }, async () => {
+  process.env.HYPERNOVA_ISO_DISK_MB = '40'
+  try {
+    const r = await start({}, '[Hypernova test] isolated filler')
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+    const id = r.json.chat.ref
+    const run = await until('the run', () => runFor(id))
+    dx(run.name, 'dd if=/dev/zero of=$HOME/.claude/projects/fill bs=1M count=100 2>/dev/null; true')
+    await until('the run to be stopped', () => !runFor(id), 30_000)
+    const check = iso.endChecks().find((c) => c.sessionIds.includes(id))
+    assert.equal(check?.why, 'too_much_disk')
+    assert.deepEqual(ours('session', 'ps'), [])
+  } finally {
+    delete process.env.HYPERNOVA_ISO_DISK_MB
+  }
+})
+
+test('nothing is left: no container, volume or run folder of this server', { skip, timeout: 60_000 }, async () => {
+  await sleep(500)
+  assert.deepEqual(ours('session', 'ps'), [])
+  assert.deepEqual(ours('helper', 'ps'), [])
+  assert.deepEqual(ours('volume', 'volume'), [])
+  assert.deepEqual(existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : [], [])
+})
