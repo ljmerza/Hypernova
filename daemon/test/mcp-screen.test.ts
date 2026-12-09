@@ -307,3 +307,124 @@ test('2.1.329’s message is masked: a token Claude Code left in it, at any widt
   // Claude Code's own "[redacted]" for a bearer stays as it drew it.
   assert.equal(readMcpPage(screen('v329-page-message-bearer'))!.message, 'Bad header Authorization: Bearer [redacted]')
 })
+
+// 2.1.341 (v341-*): the same screens with their key hints in lower case, "enter to view · esc to close" and "esc to go back".
+const V341 = ['v341-list', 'v341-list-one', 'v341-page-connected', 'v341-page-failed', 'v341-page-message', 'v341-page-one', 'v341-tools', 'v341-tool-detail']
+
+test('2.1.341’s list in lower case: its rows, and a list of one server, which has no “to navigate”', () => {
+  const l = readMcpList(screen('v341-list'))!
+  assert.ok(l, 'read as the list')
+  assert.equal(l.total, 3)
+  assert.deepEqual(
+    l.rows.map((r) => [r.name, r.status, r.source, r.toolCount, r.cursor]),
+    [
+      ['broken', 'failed', 'local', null, true],
+      ['gate', 'needs-auth', 'local', null, false],
+      ['tiny', 'connected', 'local', 2, false],
+    ],
+  )
+  assert.ok(!screen('v341-list-one').includes('to navigate'))
+  const one = readMcpList(screen('v341-list-one'))!
+  assert.ok(one, 'a list of one read as the list')
+  assert.equal(one.total, 1)
+  assert.deepEqual(one.rows.map((r) => [r.name, r.status, r.toolCount, r.cursor]), [['tiny', 'connected', 2, true]])
+})
+
+test('2.1.341’s pages in lower case: status, options and the server’s message, still nothing of its command, URL or file', () => {
+  assert.deepEqual(readMcpPage(screen('v341-page-connected')), { status: 'connected', options: ['View tools', 'Reconnect', 'Disable in this project', 'Back'], cursor: 0 })
+  assert.deepEqual(readMcpPage(screen('v341-page-one')), { status: 'connected', options: ['View tools', 'Reconnect', 'Disable in this project', 'Back'], cursor: 0 })
+  assert.deepEqual(readMcpPage(screen('v341-page-failed')), { status: 'failed', options: ['Reconnect', 'Disable in this project', 'Back'], cursor: 0 })
+  assert.deepEqual(readMcpPage(screen('v341-page-message')), {
+    status: 'needs-auth',
+    options: ['Authenticate', 'Disable in this project', 'Back'],
+    cursor: 0,
+    message: 'Access denied for this client',
+  })
+  for (const s of ['v341-page-connected', 'v341-page-one', 'v341-page-failed', 'v341-page-message']) {
+    const read = JSON.stringify(readMcpPage(screen(s)))
+    for (const never of ['tiny.mjs', '.claude.json', '127.0.0.1', 'testrig', 'mcp-logs']) assert.ok(!read.includes(never), `${s}: ${read}`)
+    assert.equal(readMcpList(screen(s)), null, s)
+    assert.equal(readMcpTools(screen(s)), null, s)
+  }
+})
+
+test('2.1.341’s tools and tool detail in lower case', () => {
+  const t = readMcpTools(screen('v341-tools'))!
+  assert.ok(t, 'read as the tools')
+  assert.equal(t.total, 2)
+  assert.deepEqual(t.tools, [
+    { name: 'echo', cut: false, cursor: true, readOnly: true },
+    { name: 'wipe', cut: false, cursor: false, destructive: true },
+  ])
+  assert.ok(screen('v341-tool-detail').includes('esc to go back'))
+  for (const s of V341) assert.equal(showsMcpDialog(screen(s)), true, s)
+  assert.equal(showsMcpDialog(screen('v341-idle')), false)
+})
+
+test('mcpOwnMenu: 2.1.341’s list, pages and tools aren’t offered to the phones', async () => {
+  const { mcpOwnMenu } = await import('../src/mcp-screen.ts')
+  const { dialogOf: menuOf } = await import('../src/term-link.ts')
+  for (const s of V341.filter((s) => s !== 'v341-tool-detail')) {
+    const lines = screen(s).split('\n')
+    assert.ok(menuOf(lines), `${s} is read as a menu`)
+    assert.ok(mcpOwnMenu(menuOf(lines), lines), `${s} is /mcp’s own`)
+  }
+})
+
+// The net: a menu with /mcp's own page, tools or list shape is held back by its words alone, so a future change to the key
+// hints shows as an MCP tab that can't read the terminal, never as a server's command line on the phones.
+const OTHER_FOOTERS = ['  enter to select · esc to leave', '  ↑/↓ to navigate · enter to select']
+const reworded = (s: string, footer: string) => screen(s).replace(/^.*\b(?:[Ee]nter|[Ee]sc) to\b.*$/m, footer)
+
+test('mcpOwnMenu’s net: /mcp’s pages, tools and list are held back whatever their key hints say', async () => {
+  const { mcpOwnMenu } = await import('../src/mcp-screen.ts')
+  const { dialogOf: menuOf } = await import('../src/term-link.ts')
+  const pages = ['v341-page-connected', 'v341-page-failed', 'v341-page-message', 'v341-page-one', 'v329-page-connected', 'v329-page-message', 'v327-page-connected', 'v327-page-disabled']
+  for (const footer of OTHER_FOOTERS) {
+    for (const s of [...pages, 'v341-tools', 'v327-tools', 'v341-list-one']) {
+      const text = reworded(s, footer)
+      assert.notEqual(text, screen(s), `${s}: its hint line was replaced`)
+      const lines = text.split('\n')
+      const menu = menuOf(lines)
+      assert.ok(menu, `${s} with “${footer.trim()}” is still a menu, which would reach the phones`)
+      assert.ok(mcpOwnMenu(menu, lines), `${s} with “${footer.trim()}” is held back`)
+    }
+    // The readers don't know these footers: only the net holds the pages and the tools back.
+    for (const s of [...pages, 'v341-tools', 'v327-tools']) assert.equal(showsMcpDialog(reworded(s, footer)), false, `${s} with “${footer.trim()}”`)
+  }
+  assert.equal(showsMcpDialog(reworded('v341-list-one', OTHER_FOOTERS[0]!)), false)
+})
+
+test('mcpOwnMenu’s net catches nothing else: every other recorded screen, and menus that say “Status:” or “MCP server”', async () => {
+  const { mcpOwnMenu } = await import('../src/mcp-screen.ts')
+  const { dialogOf: menuOf } = await import('../src/term-link.ts')
+  const { readFileSync, readdirSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const dir = join(import.meta.dirname, 'fixtures')
+  let menus = 0
+  for (const sub of readdirSync(dir).filter((d) => d.endsWith('-screens') && d !== 'mcp-screens')) {
+    for (const f of readdirSync(join(dir, sub)).filter((f) => f.endsWith('.txt'))) {
+      const lines = readFileSync(join(dir, sub, f), 'utf8').split('\n')
+      const menu = menuOf(lines)
+      if (menu) menus++
+      assert.equal(mcpOwnMenu(menu, lines), false, `${sub}/${f}`)
+    }
+  }
+  assert.ok(menus > 20, `only ${menus} menus among the other screens`)
+  // A question whose words say "Status:", "Command:", "MCP server" or "Tools for", in the wrong place for /mcp's own.
+  const menu = (heading: string | null, mainText: string[], o: object = {}) => ({ permission: null, submit: null, heading, mainText, ...o })
+  const own = (m: ReturnType<typeof menu>) => mcpOwnMenu(m, [])
+  assert.equal(own(menu('Deploy', ['Which server should get it?', 'Status: green', 'Command: make deploy', 'Config location: /etc/app.json'])), false)
+  assert.equal(own(menu('MCP server', ['Which one should I add?', 'Status: none yet'])), false)
+  assert.equal(own(menu('Setup', ['MCP server', 'Which should I add?'])), false, 'no labelled row')
+  assert.equal(own(menu('Tools for the job', ['Which should I use?'])), false, 'no tool count')
+  assert.equal(own(menu('MCP servers', ['Which should I add?'])), false, 'no server count')
+  // A permission dialog or a checklist is never /mcp's own, whatever its words.
+  assert.equal(own(menu('tiny', ['MCP server', 'Status: ✔ connected'], { permission: { function: 'Bash' } })), false)
+  assert.equal(own(menu('Tools for tiny', ['2 tools'], { submit: 2 })), false)
+  // The page's own shape is held back on its words alone.
+  assert.equal(own(menu('tiny', ['MCP server', 'Status: ✔ connected', 'Command: /usr/bin/node /srv/tiny.mjs --token •••'])), true)
+  assert.equal(own(menu('gate', ['MCP server', 'Status: ⚠ needs sign-in', 'URL: http://127.0.0.1:1/mcp'])), true)
+  assert.equal(own(menu('Tools for two words', ['1 tool'])), true)
+  assert.equal(own(menu('MCP servers', ['1 server'])), true)
+})

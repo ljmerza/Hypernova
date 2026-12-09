@@ -646,3 +646,44 @@ test('2.1.329: what’s read back after an action carries the message too; a too
   assert.deepEqual(none.pressed, ['\x1b'])
 })
 
+// 2.1.341 (v341-*): the same screens with their key hints in lower case.
+const v341 = (o: Parameters<typeof playedTerm>[0] = {}) => playedTerm({ list: 'v341-list', page: 'v341-page-failed', pages: { 1: 'v341-page-message', 2: 'v341-page-connected' }, tools: 'v341-tools', box: 'v341-idle', ...o })
+
+test('2.1.341: a terminal read from its list, the refusing server’s message off its page, and closed again', async () => {
+  const p = v341()
+  useTermOps(p)
+  terminal('s-341-read')
+  const r = await sessionMcpLive('s-341-read')
+  assert.equal(r.missedNote, undefined, JSON.stringify(r.missedNote))
+  assert.equal(row(r, 'tiny').standing, 'linked')
+  assert.equal(row(r, 'tiny').toolCount, 2)
+  assert.deepEqual(row(r, 'tiny').actions, ['reconnect', 'switch_off'])
+  assert.equal(row(r, 'broken').standing, 'broke')
+  assert.equal(row(r, 'gate').standing, 'needs-auth')
+  assert.equal(row(r, 'gate').serverMessage, 'Access denied for this client')
+  assert.deepEqual(p.opened, [1], 'only the page of the server needing sign-in')
+  assert.equal(p.shown(), 'box', 'left open')
+  for (const never of ['tiny.mjs', '.claude.json', '127.0.0.1']) assert.ok(!JSON.stringify(r).includes(never), never)
+})
+
+test('2.1.341: a list of one server, which has no “to navigate”, is read and closed', async () => {
+  const p = v341({ list: 'v341-list-one', page: 'v341-page-one', pages: {} })
+  useTermOps(p)
+  terminal('s-341-one')
+  const r = await sessionMcpLive('s-341-one')
+  assert.equal(r.missedNote, undefined, JSON.stringify(r.missedNote))
+  assert.deepEqual(r.connections.filter((s) => s.handle === 'tiny').map((s) => [s.standing, s.toolCount]), [['linked', 2]])
+  assert.deepEqual(p.pressed, ['\x1b'])
+  assert.equal(p.shown(), 'box')
+})
+
+test('2.1.341: a server’s tools through its page, and back out to the box', async () => {
+  const p = v341()
+  useTermOps(p)
+  terminal('s-341-tools')
+  const t = await sessionMcpTools('s-341-tools', 'tiny')
+  assert.deepEqual(t.functions, [{ handle: 'echo', sideEffectFree: true }, { handle: 'wipe', destructive: true }])
+  assert.deepEqual(p.opened, [2])
+  assert.equal(p.shown(), 'box')
+})
+

@@ -201,7 +201,9 @@ test('a person’s own /mcp: the server page’s command line never reaches the 
   const listMenu = hub.getChat(id)?.dialog ?? null
   note('session menu while the list shows', listMenu)
   pressKeys(tid, '\r')
-  await until('tiny’s page', async () => !!readMcpPage(await screen(id)))
+  // Waited for by its own lines, not by readMcpPage: when Claude Code rewords the page, the checks below still run, and a
+  // page offered to the phones fails as that (2.1.341 lower-cased its key hints and this wait timed out first).
+  await until('tiny’s page', async () => /^\s*MCP server\s*$/m.test(await screen(id)) && /^\s*Status:\s+✔ connected\b/m.test(await screen(id)))
   const page = await screen(id)
   assert.ok(page.replace(/\s+/g, '').includes(SECRET), 'the page shows the made-up token, as Claude Code prints the command line')
   // Several looks of watchMenus.
@@ -213,11 +215,15 @@ test('a person’s own /mcp: the server page’s command line never reaches the 
   assert.deepEqual(found, {}, `the token reached: ${JSON.stringify(found, null, 1)}`)
   assert.equal(hub.getChat(id)?.dialog ?? null, null, '/mcp’s page isn’t offered to the phones')
   assert.equal(listMenu, null, '/mcp’s list isn’t offered to the phones')
-  // Back to the box, as the person would.
+  // And, after the guard's checks, the readers still know both screens.
+  assert.ok(readMcpList(listed), 'readMcpList reads the list')
+  assert.ok(readMcpPage(page), 'readMcpPage reads the page')
+  // Back to the box, as the person would: no menu on the screen, by the screen reader alone.
   pressKeys(tid, '\x1b')
   await sleep(500)
   pressKeys(tid, '\x1b')
-  await until('the box again', async () => !showsMcpDialog(await screen(id)))
+  await box(id)
+  assert.equal(showsMcpDialog(await screen(id)), false)
 })
 
 for (const [prompt, kind] of [['[Hypernova test] bash ask', 'Bash'], ['[Hypernova test] mcp ask', 'MCP tool']] as const) {
