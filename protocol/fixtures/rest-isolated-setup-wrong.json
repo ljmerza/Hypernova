@@ -2,6 +2,6 @@
   "status": 400,
   "refusal": {
     "cause": "setting_wrong",
-    "sentence": "The ports are a list of at most 16 whole numbers from 1 to 65535."
+    "sentence": "Allow local network is on (true) or off (false)."
   }
 }

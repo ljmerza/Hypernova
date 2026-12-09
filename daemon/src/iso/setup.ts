@@ -1,7 +1,7 @@
 // Isolated sessions' settings for the apps (docs/PROTOCOL.md, "Isolated sessions", "From the apps"): described as data,
 // so a client draws them without knowing them (GET /api/isolated/setup), changed field by field (PUT), the image built
 // from here when the server can do that from its installed copy (POST /api/isolated/image). Turning isolated sessions
-// on, opening another port of the server to "Allow my network" and building the image each need the server's own
+// on, allowing them the local network and building the image each need the server's own
 // confirm (`sure`, else 403 confirm_needed with what it does). The token is said to be there or not, never shown.
 import type { Exchange, Route } from '../http/kit.ts'
 import { Refusal, answer } from '../http/kit.ts'
@@ -10,8 +10,6 @@ import { locateClaude } from '../util.ts'
 import { hasToken } from './token.ts'
 import { buildImage, canBuildHere, recordedImage } from './image.ts'
 
-export const PORTS_MAX = 16
-export const DEFAULT_HOST_PORTS = [8123]
 const TOKEN_COMMAND = 'hypernova isolated token --setup'
 const IMAGE_COMMAND = 'hypernova isolated image'
 
@@ -27,11 +25,13 @@ let buildFailed: string | null = null
 
 const S = (): Record<string, unknown> => settings as Record<string, unknown>
 export const isolatedOn = (): boolean => S().isolated === true
+/** "Allow local network": whether a session may reach this server's network, and the server like any machine on it. */
+export const localNetworkOn = (): boolean => S().isolatedLocalNetwork === true
 
-/** The ports of this server "Allow my network" reaches: the owner's list, else Home Assistant's. */
-export function hostPorts(): number[] {
-  const v = S().isolatedHostPorts
-  return Array.isArray(v) ? v.filter((p): p is number => Number.isInteger(p) && p > 0 && p < 65536) : DEFAULT_HOST_PORTS
+/** Settings an older server kept and this one doesn't read. Dropped from memory at start, so the next save leaves them out. */
+const RETIRED = ['isolatedHostPorts']
+export function dropRetiredSettings(): void {
+  for (const k of RETIRED) delete S()[k]
 }
 
 export type Obstacle = 'isolated_off' | 'claude_missing' | 'isolated_image_missing' | 'isolated_token_missing'
@@ -86,8 +86,8 @@ export function setupView(): Record<string, unknown> {
         about: buildFailed && !image && !building ? `The last build failed: ${buildFailed}` : 'The container image isolated sessions run in, built on the server with Docker.',
       },
       {
-        field: 'isolatedHostPorts', heading: 'Server ports for “Allow my network”', widget: 'ports', setTo: hostPorts(), wantsConfirm: true,
-        about: 'The ports of this server a session with “Allow my network” can reach. Every other port of the server stays closed to it.',
+        field: 'isolatedLocalNetwork', heading: 'Allow local network', widget: 'toggle', setTo: localNetworkOn(), wantsConfirm: true,
+        about: 'Lets a session reach other machines on this server’s network, and this server like any of them. Hypernova itself and file sharing stay closed.',
       },
     ],
   }
@@ -106,17 +106,15 @@ function change(b: Record<string, unknown>): void {
       throw new Refusal(403, 'confirm_needed', 'Isolated sessions run Claude Code with every permission ask skipped inside a container on this server. It can change anything in the folders a session is given and reach the internet without asking. Turn them on?')
     }
     S().isolated = b.setTo
+  } else if (b.field === 'isolatedLocalNetwork') {
+    if (typeof b.setTo !== 'boolean') wrong('Allow local network is on (true) or off (false).')
+    if (b.setTo && !localNetworkOn() && !sure) {
+      throw new Refusal(403, 'confirm_needed', 'With this on, an isolated session can reach every machine on this server’s network, this server included, on any port but Hypernova’s own and file sharing, without asking. Allow it?')
+    }
+    S().isolatedLocalNetwork = b.setTo
   } else if (b.field === 'isolatedHostPorts') {
-    const v = b.setTo
-    if (!Array.isArray(v) || v.length > PORTS_MAX || !v.every((p) => Number.isInteger(p) && p > 0 && p < 65536)) {
-      wrong(`The ports are a list of at most ${PORTS_MAX} whole numbers from 1 to 65535.`)
-    }
-    const ports = [...new Set(v as number[])]
-    const added = ports.filter((p) => !hostPorts().includes(p))
-    if (added.length > 0 && !sure) {
-      throw new Refusal(403, 'confirm_needed', `A session with “Allow my network” will reach this server on port ${added.join(', ')}. Open it?`)
-    }
-    S().isolatedHostPorts = ports
+    // An older app's port list: there's none any more.
+    wrong('Server ports are gone. An isolated session reaches this server like any machine on its network while Allow local network is on.')
   } else wrong('That isn’t a field that can be changed from here.')
   storeSettings()
 }

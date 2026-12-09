@@ -1,7 +1,8 @@
 // A new isolated session (docs/PROTOCOL.md, "Isolated sessions"): POST /api/chats with `isIsolated: true`. Checked
 // here, before the sending piece sees it: the server setting `isolated` must be on, the confirm must be exactly
-// true, the network one of two words, every folder allowed. Then the container is prepared and the same request is
-// handed to the sending piece, whose shared-terminal start becomes the container's (iso/sessions.ts, isoStart).
+// true, the network one of two words (`lan` only while the server's "Allow local network" is on), every folder
+// allowed. Then the container is prepared and the same request is handed to the sending piece, whose shared-terminal
+// start becomes the container's (iso/sessions.ts, isoStart).
 import type { Exchange, Route } from '../http/kit.ts'
 import { Refusal } from '../http/kit.ts'
 import { duringIsolatedSend, isIsolated, startNew } from './sessions.ts'
@@ -13,7 +14,7 @@ export const FOLDERS_MAX = 8
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** The isolated fields of a NewSession body, checked; null when the body asks for no isolated session. */
-export function isolatedAsk(b: Record<string, unknown>, on: boolean): { network: Network; folders: Folder[] } | null {
+export function isolatedAsk(b: Record<string, unknown>, on: boolean, localNetwork = false): { network: Network; folders: Folder[] } | null {
   const given = ISO_FIELDS.filter((k) => b[k] !== undefined && b[k] !== null)
   if (given.length === 0) return null
   if (b.isIsolated !== true) {
@@ -26,6 +27,9 @@ export function isolatedAsk(b: Record<string, unknown>, on: boolean): { network:
   }
   const network = b.isolatedNetwork === undefined || b.isolatedNetwork === null ? 'internet' : b.isolatedNetwork
   if (network !== 'internet' && network !== 'lan') throw new Refusal(400, 'isolated_network_unknown', 'The network is internet or lan.')
+  if (network === 'lan' && !localNetwork) {
+    throw new Refusal(403, 'isolated_network_off', 'This server keeps isolated sessions off its local network. Turn on Allow local network in Settings, under Claude Code, or start one with the internet only.')
+  }
   const raw = b.isolatedFolders === undefined || b.isolatedFolders === null ? [] : b.isolatedFolders
   if (!Array.isArray(raw) || raw.length > FOLDERS_MAX) throw new Refusal(400, 'isolated_folders_wrong', `Extra folders are a list of at most ${FOLDERS_MAX}.`)
   const folders: Folder[] = raw.map((f) => {
@@ -63,12 +67,12 @@ export function isolatedChatRoute(o: { next: Route[] }): Route {
   }
 }
 
-export function isolatedStartRoute(o: { next: Route; on: () => boolean }): Route {
+export function isolatedStartRoute(o: { next: Route; on: () => boolean; localNetwork: () => boolean }): Route {
   return async (call: Exchange) => {
     if (call.method !== 'POST' || call.path !== '/api/chats') return false
     const body = await call.body()
     const b = isObj(body) ? body : {}
-    const ask = isolatedAsk(b, o.on())
+    const ask = isolatedAsk(b, o.on(), o.localNetwork())
     if (!ask) return false
     if (typeof b.workspacePath !== 'string' || b.workspacePath === '') throw new Refusal(400, 'isolated_folders_wrong', 'An isolated session needs its project folder.')
     let handled = false

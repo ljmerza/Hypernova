@@ -27,11 +27,11 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.CapsuleKind
+import com.prudnikweb.hypernova.ui.components.DetailRow
 import com.prudnikweb.hypernova.ui.components.EntryCaption
 import com.prudnikweb.hypernova.ui.components.IconKey
 import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.PopupDialog
-import com.prudnikweb.hypernova.ui.components.RadioRow
 import com.prudnikweb.hypernova.ui.components.SheetButton
 import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.components.kitLook
@@ -64,8 +64,9 @@ fun rememberIsolatedReadiness(hub: Station): IsolatedReadiness {
 }
 
 /**
- * The new session's Isolated part (owner, 2026-12-08): its switch, and while it's on ([ask] not null) the network choice
- * (Internet by default, or "Allow my network") and the extra folders, each read-only unless its switch says writable.
+ * The new session's Isolated part (owner, 2026-12-08): its switch, and while it's on ([ask] not null) its network line
+ * (Local network or Internet only, as the server's "Allow local network" sets it; owner, 2026-12-09) and the extra folders,
+ * each read-only unless its switch says writable.
  * While the server can't start one, the switch is off and says why and how to fix it, in the server's words; when the
  * token is what's missing, the command that stores it follows, with Copy ([IsolatedTokenCommand]). [onAddFolder]
  * opens the host's folder picker, whose pick the host adds with [IsolatedAsk.withFolder]. The phone's new-session sheet and
@@ -96,7 +97,7 @@ fun IsolatedStartPart(
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SwitchRow(
-            stringResource(Str.iso_switch), on, { want -> onAsk(if (want) IsolatedAsk() else null) },
+            stringResource(Str.iso_switch), on, { want -> onAsk(if (want) IsolatedAsk(network = readiness.setup?.askNetwork ?: Isolation.INTERNET) else null) },
             Modifier.fillMaxWidth(), detail = why, enabled = on || readiness.isReady,
         )
         // Not ready for want of the token: the command that fixes it, to copy and run on the server.
@@ -105,14 +106,12 @@ fun IsolatedStartPart(
         val caution = kitLook().body.copy(color = Hue.caution)
         if (hasFiles) BasicText(AnnotatedString(stringResource(Str.iso_left_files)), Modifier.fillMaxWidth(), style = caution)
         if (isNewProject) BasicText(AnnotatedString(stringResource(Str.iso_left_new)), Modifier.fillMaxWidth(), style = caution)
-        EntryCaption(stringResource(Str.iso_network))
-        RadioRow(
-            stringResource(Str.iso_net_internet), ask.network == Isolation.INTERNET, { onAsk(ask.copy(network = Isolation.INTERNET)) },
-            Modifier.fillMaxWidth(), detail = stringResource(Str.iso_net_internet_does), glyph = Mark.World,
-        )
-        RadioRow(
-            stringResource(Str.iso_net_lan), ask.network == Isolation.LAN, { onAsk(ask.copy(network = Isolation.LAN)) },
-            Modifier.fillMaxWidth(), detail = stringResource(Str.iso_net_lan_does), glyph = Mark.Localnet,
+        // The network isn't chosen here: the server's "Allow local network" sets it, and this line says which.
+        val lan = ask.network == Isolation.LAN
+        DetailRow(stringResource(Str.iso_network), stringResource(if (lan) Str.iso_net_lan_short else Str.iso_net_internet_short))
+        BasicText(
+            AnnotatedString("${stringResource(if (lan) Str.iso_net_lan_does else Str.iso_net_internet_does)} ${stringResource(Str.iso_net_where)}"),
+            Modifier.fillMaxWidth(), style = kitLook().body.copy(color = Hue.textMuted), softWrap = true,
         )
         EntryCaption(stringResource(Str.iso_folders))
         for (f in ask.folders) {
@@ -148,7 +147,7 @@ fun IsolatedConfirm(folder: String, ask: IsolatedAsk, onYes: () -> Unit, onNo: (
         val look = kitLook()
         BasicText(AnnotatedString(stringResource(Str.iso_confirm_words, folder)), Modifier.fillMaxWidth(), style = look.body.copy(color = look.ink), softWrap = true)
         Spacer(Modifier.height(10.dp))
-        val net = stringResource(if (ask.network == Isolation.LAN) Str.iso_net_lan else Str.iso_net_internet)
+        val net = stringResource(if (ask.network == Isolation.LAN) Str.iso_net_lan_short else Str.iso_net_internet_short)
         BasicText(AnnotatedString(stringResource(Str.iso_confirm_net, net)), Modifier.fillMaxWidth(), style = look.body.copy(color = look.muted), softWrap = true)
         for (f in ask.folders) {
             val how = stringResource(if (f.isWritable) Str.iso_writable else Str.iso_read_only)

@@ -71,6 +71,8 @@ export type IsoHost = {
   /** Whether a terminal holds [id] now. */
   held(id: string): boolean
   setting(name: string): unknown
+  /** The TCP ports this server listens on now, kept closed to every session (iso/image/firewall.sh). */
+  ownPorts(): number[]
   log(...parts: unknown[]): void
   /** Raises one notice for the owner (an end check that found something). */
   notify?(content: string): void
@@ -79,6 +81,18 @@ let host: IsoHost | null = null
 export function connectIso(h: IsoHost): void {
   host = h
 }
+
+/** The ports this server listens on now, each a real port and each once: closed to every session. */
+export function ownPorts(): number[] {
+  const all = host?.ownPorts() ?? []
+  return [...new Set(all.filter((p) => Number.isInteger(p) && p > 0 && p < 65536))].sort((a, b) => a - b)
+}
+
+/** The network a run gets: the local network only when it was asked for and "Allow local network" is on now. */
+export function runNetwork(asked: Network, allowed: boolean): Network {
+  return asked === 'lan' && allowed ? 'lan' : 'internet'
+}
+const localNetworkAllowed = (): boolean => host?.setting('isolatedLocalNetwork') === true
 let run_: DockerRun = docker
 /** Tests: a stand-in for the docker command. */
 export function useDocker(d: DockerRun): void {
@@ -275,10 +289,9 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
       } catch {}
     }
   }
-  const ports = h.setting('isolatedHostPorts')
   const spec: RunSpec = {
     name: r.name, image: r.image, run: r.ref, session: [...r.ids][0] ?? '', home: HOME, cwd: r.cwd, uid, gid, network: r.network,
-    hostAddrs: hostAddresses(), hostPorts: Array.isArray(ports) ? ports.filter((p): p is number => Number.isInteger(p) && p > 0 && p < 65536) : [8123],
+    hostAddrs: hostAddresses(), ownPorts: ownPorts(),
     homePublic: home_.addresses,
     claudeBin, codexBin: null, homeMounts: home.mounts, volumes, folders: r.folders, gitGuards,
   }
@@ -458,9 +471,13 @@ export function isoStart(o: TermStart): { file: string; args: string[]; envNames
     r = armed
     bind(r, o.sessionId)
   } else {
-    const e = stickyOf(o.sessionId) ?? (from ? stickyOf(from) : null)
-    if (!e) return null
-    if (!isIsolated(o.sessionId)) markSticky(o.sessionId, { ...e, madeTime: Date.now() })
+    const was = stickyOf(o.sessionId) ?? (from ? stickyOf(from) : null)
+    if (!was) return null
+    // The local network only while the server still allows it; a session that loses it keeps the internet only.
+    const e = { ...was, network: runNetwork(was.network, localNetworkAllowed()) }
+    const own = stickyOf(o.sessionId)
+    if (!own) markSticky(o.sessionId, { ...e, madeTime: Date.now() })
+    else if (own.network !== e.network) markSticky(o.sessionId, { ...own, network: e.network })
     // The folders were checked when it first started; they're checked again, as things may have changed since.
     let folders: Folder[]
     try {

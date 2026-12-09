@@ -1,7 +1,5 @@
 package com.prudnikweb.hypernova.ui.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -12,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.AgentSettingsTooOld
 import com.prudnikweb.hypernova.data.IsolatedCalls
 import com.prudnikweb.hypernova.data.IsolatedConfirmAsked
@@ -21,7 +18,6 @@ import com.prudnikweb.hypernova.data.SetupField
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.LocalLifeScope
-import com.prudnikweb.hypernova.ui.components.TextInput
 import com.prudnikweb.hypernova.ui.components.Banner
 import com.prudnikweb.hypernova.ui.components.BannerKind
 import com.prudnikweb.hypernova.ui.components.Button
@@ -46,18 +42,11 @@ private data class SetupView(val setup: IsolatedSetup? = null, val failure: Stri
 /** A change waiting for the person's yes, with the server's own words for it. */
 private class Pending(val words: String, val go: suspend () -> Result<IsolatedSetup>)
 
-/** Ports as typed ("8123, 1883") to numbers; null when one isn't a port. */
-fun parsePorts(text: String): List<Int>? {
-    val parts = text.split(',', ' ', ';').map { it.trim() }.filter { it.isNotEmpty() }
-    val out = parts.map { it.toIntOrNull()?.takeIf { p -> p in 1..65535 } ?: return null }
-    return out.distinct()
-}
-
 /**
  * Isolated sessions' settings on a server's page, under Claude Code (owner, 2026-12-08): the server's fields drawn from
  * their description (docs/PROTOCOL.md, "Isolated sessions", "From the apps"): a toggle, a state with the server command
  * that changes it (the token's value is never shown, only whether it's set), the image with Build when the server can build
- * it from here, and the ports "Allow my network" reaches. Turning on, adding a port and building ask the server's confirm.
+ * it from here, and "Allow local network". Turning either switch on, and building, ask the server's confirm.
  */
 @Composable
 fun IsolatedSettings(hub: Station, modifier: Modifier = Modifier) {
@@ -113,6 +102,9 @@ fun IsolatedSettings(hub: Station, modifier: Modifier = Modifier) {
     }
 }
 
+/** The switches this app can change; another server's toggle is shown as it is. */
+private val SWITCHES = setOf(SetupField.ISOLATED, SetupField.LOCAL_NETWORK)
+
 @Composable
 private fun FieldPart(
     f: SetupField,
@@ -125,11 +117,13 @@ private fun FieldPart(
         SetupField.TOGGLE -> SwitchRow(
             f.heading, f.isOn,
             { want ->
-                if (f.field == SetupField.ISOLATED) run({ calls.turnOn(want) }, { calls.turnOn(want, sure = true) })
+                when (f.field) {
+                    SetupField.ISOLATED -> run({ calls.turnOn(want) }, { calls.turnOn(want, sure = true) })
+                    SetupField.LOCAL_NETWORK -> run({ calls.allowLocalNetwork(want) }, { calls.allowLocalNetwork(want, sure = true) })
+                }
             },
-            Modifier.fillMaxWidth(), detail = f.about, enabled = !busy && f.field == SetupField.ISOLATED,
+            Modifier.fillMaxWidth(), detail = f.about, enabled = !busy && f.field in SWITCHES,
         )
-        SetupField.PORTS -> PortsPart(f, busy) { ports -> run({ calls.setPorts(ports) }, { calls.setPorts(ports, sure = true) }) }
         else -> Panel {
             val (tag, tone) = conditionLook(f.condition)
             StateLine(tag, tone, f.heading)
@@ -152,19 +146,5 @@ private fun conditionLook(c: String?): Pair<String, androidx.compose.ui.graphics
         "building" -> stringResource(Str.iso_cond_building) to look.ink
         "build_failed" -> stringResource(Str.iso_cond_failed) to look.stop
         else -> stringResource(Str.iso_cond_absent) to look.ask
-    }
-}
-
-@Composable
-private fun PortsPart(f: SetupField, busy: Boolean, onSave: (List<Int>) -> Unit) {
-    val shown = f.ports.joinToString(", ")
-    var text by remember(shown) { mutableStateOf(shown) }
-    val parsed = parsePorts(text)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextInput(
-            text, { text = it }, Modifier.fillMaxWidth(), label = f.heading, help = f.about, code = true,
-            error = if (parsed == null) stringResource(Str.iso_ports_wrong) else null,
-        )
-        Button(stringResource(Str.iso_ports_save), { parsed?.let(onSave) }, enabled = !busy && parsed != null && text != shown)
     }
 }

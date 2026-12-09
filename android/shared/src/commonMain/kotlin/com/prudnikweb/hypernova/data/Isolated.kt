@@ -39,7 +39,11 @@ data class Isolation(val network: String, val directories: List<IsolatedFolder>)
     }
 }
 
-/** What a new isolated session asks for: its network and extra folders (read-only unless chosen writable). */
+/**
+ * What a new isolated session asks for: its network and extra folders (read-only unless chosen writable). The network is the
+ * server's "Allow local network" as the app last read it ([IsolatedSetup.askNetwork]): the server refuses [Isolation.LAN]
+ * while that's off, and never widens [Isolation.INTERNET].
+ */
 @Immutable
 data class IsolatedAsk(val network: String = Isolation.INTERNET, val folders: List<IsolatedFolder> = emptyList()) {
     /** The start's added keys: isIsolated, isolatedNetwork, isolatedFolders and the person's confirm, exactly true. */
@@ -82,7 +86,6 @@ data class SetupField(
     val about: String,
     val widget: String,
     val isOn: Boolean = false,
-    val ports: List<Int> = emptyList(),
     val condition: String? = null,
     val invocation: String? = null,
     val canBuild: Boolean = false,
@@ -92,10 +95,9 @@ data class SetupField(
         const val ISOLATED = "isolated"
         const val TOKEN = "token"
         const val IMAGE = "image"
-        const val HOST_PORTS = "isolatedHostPorts"
+        const val LOCAL_NETWORK = "isolatedLocalNetwork"
         const val TOGGLE = "toggle"
         const val STATUS = "status"
-        const val PORTS = "ports"
     }
 }
 
@@ -106,6 +108,12 @@ data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidan
 
     /** The server's command that signs isolated sessions in, while no token is stored there; null once one is. */
     val tokenCommand: String? get() = field(SetupField.TOKEN)?.takeIf { it.condition != "stored" }?.invocation
+
+    /** Whether the server's "Allow local network" is on: its isolated sessions reach its network, and it like any machine there. */
+    val localNetwork: Boolean get() = field(SetupField.LOCAL_NETWORK)?.isOn == true
+
+    /** The network a new session asks for: the local network while the server allows it, else the internet only. */
+    val askNetwork: String get() = if (localNetwork) Isolation.LAN else Isolation.INTERNET
 
     /** Whether the token is what keeps a start from going now, with the command that fixes it. */
     val needsToken: Boolean get() = obstacle == TOKEN_MISSING && tokenCommand != null
@@ -126,7 +134,6 @@ data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidan
                     about = f.optString("about", ""),
                     widget = f.optString("widget", SetupField.STATUS),
                     isOn = setTo == true,
-                    ports = (setTo as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull { (a.opt(it) as? Number)?.toInt() } } ?: emptyList(),
                     condition = f.opt("condition") as? String,
                     invocation = f.opt("invocation") as? String,
                     canBuild = f.opt("canBuild") == true,
@@ -225,8 +232,8 @@ class IsolatedCalls(private val station: Station) {
     suspend fun turnOn(on: Boolean, sure: Boolean = false): Result<IsolatedSetup> =
         change(JSONObject().put("field", SetupField.ISOLATED).put("setTo", on), sure)
 
-    suspend fun setPorts(ports: List<Int>, sure: Boolean = false): Result<IsolatedSetup> =
-        change(JSONObject().put("field", SetupField.HOST_PORTS).put("setTo", JSONArray().also { a -> ports.forEach { a.put(it) } }), sure)
+    suspend fun allowLocalNetwork(on: Boolean, sure: Boolean = false): Result<IsolatedSetup> =
+        change(JSONObject().put("field", SetupField.LOCAL_NETWORK).put("setTo", on), sure)
 
     suspend fun buildImage(sure: Boolean = false): Result<IsolatedSetup> =
         station.agentExt("POST", IMAGE, JSONObject().put("sure", sure)).map(IsolatedSetup::read).asked()

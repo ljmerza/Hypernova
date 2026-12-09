@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
@@ -37,6 +38,7 @@ import com.prudnikweb.hypernova.data.Enclosure
 import com.prudnikweb.hypernova.data.IsolatedCalls
 import com.prudnikweb.hypernova.data.IsolatedFolder
 import com.prudnikweb.hypernova.data.Isolation
+import com.prudnikweb.hypernova.data.SetupField
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.StationException
 import com.prudnikweb.hypernova.ui.components.KitScreen
@@ -92,13 +94,22 @@ class IsolatedScreensTest {
             val sure = body?.optBoolean("sure") == true
             return when {
                 path == IsolatedCalls.SETUP && method == "GET" -> Result.success(setup)
+                path == IsolatedCalls.SETUP && !sure && body?.optString("field") == SetupField.LOCAL_NETWORK -> refused("rest-isolated-setup-local-network-confirm")
                 path == IsolatedCalls.SETUP && !sure -> refused("rest-isolated-setup-confirm")
-                path == IsolatedCalls.SETUP -> Result.success(setup.also { s -> s.getJSONArray("fields").getJSONObject(0).put("setTo", true) })
+                path == IsolatedCalls.SETUP -> Result.success(setup.also { s -> fieldOf(s, body!!.getString("field")).put("setTo", body.get("setTo")) })
                 path.endsWith("/restore") && !sure -> refused("rest-isolated-restore-confirm")
                 path.endsWith("/restore") -> Result.success(ScreenFixtures.json("rest-isolated-restore").also { checks = it })
                 path.endsWith("/isolated-checks") -> Result.success(checks)
                 else -> Result.failure(UnsupportedOperationException(path))
             }
+        }
+
+        /** Turns the server's "Allow local network" on in what it answers. */
+        fun allowLocalNetwork(): IsoHub = apply { fieldOf(setup, SetupField.LOCAL_NETWORK).put("setTo", true) }
+
+        private fun fieldOf(s: JSONObject, name: String): JSONObject {
+            val a = s.getJSONArray("fields")
+            return (0 until a.length()).map { a.getJSONObject(it) }.first { it.getString("field") == name }
         }
 
         private fun refused(name: String): Result<JSONObject> {
@@ -144,10 +155,12 @@ class IsolatedScreensTest {
         sheet(hub)
         rule.waitUntil(3_000) { hub.calls.contains("GET ${IsolatedCalls.SETUP}") }
         switchOn()
-        rule.onNodeWithText(str(R.string.iso_net_internet)).assertExists()
+        // The server's "Allow local network" is off: the network is a line, the internet only, with no choice to make.
+        rule.onNodeWithText(str(R.string.iso_net_internet_short), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(str(R.string.iso_net_internet_does), substring = true).assertExists()
+        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertCountEquals(0)
         rule.onNodeWithText(str(R.string.iso_folders_none)).assertExists()
         rule.snap("iso_new_session_switch")
-        tap(str(R.string.iso_net_lan))
         tap(str(R.string.iso_folder_add))
         // The project picker, opened for an extra folder.
         rule.onAllNodes(hasText("notes") or hasContentDescription("notes", substring = true)).onFirst().performClick()
@@ -171,10 +184,26 @@ class IsolatedScreensTest {
         rule.waitUntil(3_000) { hub.orders.isNotEmpty() }
         rule.waitForIdle()
         val ask = hub.orders.single().isolated!!
-        assertEquals(Isolation.LAN, ask.network)
+        assertEquals(Isolation.INTERNET, ask.network)
         assertEquals(listOf(IsolatedFolder("/home/owner/projects/notes", true)), ask.folders)
         assertEquals(folder, hub.orders.single().workspacePath)
         assertEquals(listOf("new-session"), started)
+    }
+
+    @Test fun withTheLocalNetworkAllowedTheLineSaysSoAndTheStartAsksForIt() {
+        val hub = IsoHub().allowLocalNetwork()
+        sheet(hub)
+        rule.waitUntil(3_000) { hub.calls.contains("GET ${IsolatedCalls.SETUP}") }
+        switchOn()
+        rule.onNodeWithText(str(R.string.iso_net_lan_short), useUnmergedTree = true).near().assertExists()
+        rule.onNodeWithText(str(R.string.iso_net_lan_does), substring = true).near().assertExists()
+        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertCountEquals(0)
+        rule.snap("iso_new_session_local_network")
+        tap(str(R.string.begin))
+        rule.onNodeWithText(context.getString(R.string.iso_confirm_net, str(R.string.iso_net_lan_short))).assertExists()
+        tap(str(R.string.iso_confirm_yes))
+        rule.waitUntil(3_000) { hub.orders.isNotEmpty() }
+        assertEquals(Isolation.LAN, hub.orders.single().isolated!!.network)
     }
 
     @Test fun cancelSendsNothingAndOffSendsAPlainStart() {
@@ -252,7 +281,7 @@ class IsolatedScreensTest {
             }
         }
         rule.waitForIdle()
-        rule.onNodeWithText("My network · notes ro", substring = true, useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Local network · notes ro", substring = true, useUnmergedTree = true).assertExists()
         rule.onNodeWithText(str(R.string.iso_tag), substring = true, useUnmergedTree = true).assertExists()
         rule.snap("iso_home_mark")
     }
@@ -399,7 +428,10 @@ class IsolatedScreensTest {
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
         rule.waitForIdle()
         rule.onNodeWithText("hypernova isolated token", substring = true, useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("8123", substring = true, useUnmergedTree = true).assertExists()
+        // One switch for the network, off; no port list to type.
+        rule.onNode(hasText("Allow local network") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).near().assertExists()
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        rule.onAllNodesWithText("port", substring = true, ignoreCase = true, useUnmergedTree = true).assertCountEquals(0)
         rule.snap("iso_settings")
         rule.onNode(hasText("Isolated sessions") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).performClick()
         rule.waitForIdle()
@@ -408,6 +440,26 @@ class IsolatedScreensTest {
         rule.waitUntil(3_000) { hub.bodies.lastOrNull()?.optBoolean("sure") == true }
         assertEquals("isolated", hub.bodies.last()!!.getString("field"))
         assertEquals(true, hub.bodies.last()!!.getBoolean("setTo"))
+    }
+
+    @Test fun allowingTheLocalNetworkAsksTheServersConfirmFirst() {
+        val hub = IsoHub()
+        settings(hub)
+        val theSwitch = hasText("Allow local network") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+        rule.onNode(theSwitch).near().performClick()
+        rule.waitForIdle()
+        val words = ScreenFixtures.json("rest-isolated-setup-local-network-confirm").getJSONObject("refusal").getString("sentence")
+        assertTrue(words, words.contains("this server included"))
+        rule.onNodeWithText(words).assertExists()
+        assertEquals(false, hub.bodies.last()!!.getBoolean("sure"))
+        rule.snap("iso_settings_local_network_confirm")
+        rule.onNodeWithText(str(R.string.iso_settings_confirm_yes)).performClick()
+        rule.waitUntil(3_000) { hub.bodies.lastOrNull()?.optBoolean("sure") == true }
+        val b = hub.bodies.last()!!
+        assertEquals(SetupField.LOCAL_NETWORK, b.getString("field"))
+        assertEquals(true, b.getBoolean("setTo"))
+        rule.waitForIdle()
+        rule.onNode(theSwitch).assertIsOn()
     }
 
     private fun settings(hub: IsoHub) {

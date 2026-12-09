@@ -9,6 +9,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -58,6 +61,12 @@ class IsolatedPaneTest {
     private val path = "/home/dev/invoices"
     private val starts = mutableListOf<JSONObject>()
     private var refuse: String? = null
+    private lateinit var ready: JSONObject
+
+    private fun fieldOf(name: String): JSONObject {
+        val a = ready.getJSONArray("fields")
+        return (0 until a.length()).map { a.getJSONObject(it) }.first { it.getString("field") == name }
+    }
 
     private fun word(s: Str) = DesktopStrings.text(s)
 
@@ -66,6 +75,7 @@ class IsolatedPaneTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
+        shell.settings = false
         ChatDefaults.typed = ""
         platform.storage.prefs("hypernova").edit().clear().apply()
         d = FakeDaemon("z2", lan = true)
@@ -84,10 +94,21 @@ class IsolatedPaneTest {
             put("workspaces", JSONArray().put(JSONObject().put("location", path).put("handle", "invoices").put("recentTime", 2_000).put("chatCount", 1)))
             put("workspacesBase", "/home/dev")
         }
-        val ready = fixture("rest-isolated-setup").put("isReady", true)
+        ready = fixture("rest-isolated-setup").put("isReady", true)
         ready.remove("obstacle")
         ready.remove("guidance")
         d.on("GET", IsolatedCalls.SETUP) { json(200, ready) }
+        // A change: the server's own confirm first, as the fixture has it; with sure, the field as asked.
+        d.on("PUT", IsolatedCalls.SETUP) { req ->
+            val b = req.json
+            if (!b.optBoolean("sure")) {
+                val r = fixture("rest-isolated-setup-local-network-confirm").getJSONObject("refusal")
+                FakeDaemon.refusal(403, r.getString("cause"), r.getString("sentence"))
+            } else {
+                fieldOf(b.getString("field")).put("setTo", b.get("setTo"))
+                json(200, ready)
+            }
+        }
         d.on("GET", IsolatedCalls.checksPath("s2")) { json(200, fixture("rest-isolated-checks")) }
         d.on("POST", "/api/chats") { req ->
             starts += req.json
@@ -98,6 +119,7 @@ class IsolatedPaneTest {
 
     @After fun tearDown() {
         DesktopRig.reset()
+        shell.settings = false
         d.close()
     }
 
@@ -139,21 +161,62 @@ class IsolatedPaneTest {
         switchOn()
         // Isolated runs in Bypass in its container and nothing else: the level's pills go.
         onAllNodes(hasText(Ui.level.text())).fetchSemanticsNodes().let { assertTrue("no level while isolated: $it", it.isEmpty()) }
-        inPane(word(Str.iso_net_lan)).performClick()
-        waitForIdle()
+        // "Allow local network" off on the server: a line, the internet only, and nothing to choose.
+        inPane(word(Str.iso_net_internet_short)).assertExists()
+        assertEquals(0, onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).fetchSemanticsNodes().size)
         picture("70-isolated-new-session")
         inPane(Ui.begin.text()).performClick()
         until("the confirm") { runCatching { onNodeWithText(words).assertExists() }.isSuccess }
         assertEquals(0, d.count("POST", "/api/chats"))
         picture("71-isolated-confirm")
         onNodeWithText(word(Str.iso_confirm_yes)).performClick()
-        until("it started") { d.count("POST", "/api/chats") == 1 }
+        // The fake counts a call before its handler records the body: wait for the body.
+        until("it started") { d.count("POST", "/api/chats") == 1 && starts.size == 1 }
         val b = starts.single()
         assertTrue(b.getBoolean("isIsolated"))
         assertTrue(b.getBoolean("confirmIsolated"))
-        assertEquals("lan", b.getString("isolatedNetwork"))
+        assertEquals("internet", b.getString("isolatedNetwork"))
         assertEquals(0, b.getJSONArray("isolatedFolders").length())
         assertEquals(path, b.getString("workspacePath"))
+    }
+
+    @Test fun withTheLocalNetworkAllowedTheLineSaysSoAndTheStartAsksForIt() = runDesktopComposeUiTest(1200, 1000) {
+        fieldOf("isolatedLocalNetwork").put("setTo", true)
+        up()
+        newSession()
+        switchOn()
+        inPane(word(Str.iso_net_lan_short)).assertExists()
+        inPane(word(Str.iso_net_lan_does), substring = true).assertExists()
+        picture("75-isolated-local-network")
+        inPane(Ui.begin.text()).performClick()
+        until("the confirm") { runCatching { onNodeWithText(words).assertExists() }.isSuccess }
+        onNodeWithText(word(Str.iso_confirm_yes)).performClick()
+        until("it started") { d.count("POST", "/api/chats") == 1 && starts.size == 1 }
+        assertEquals("lan", starts.single().getString("isolatedNetwork"))
+    }
+
+    @Test fun settingsHaveOneLocalNetworkSwitchWithTheServersConfirmAndNoPorts() = runDesktopComposeUiTest(1200, 1000) {
+        up()
+        onNodeWithText(Ui.desk_settings.text()).performClick()
+        waitForIdle()
+        val theSwitch = hasText("Allow local network") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+        until("the switch") { onAllNodes(theSwitch).fetchSemanticsNodes().isNotEmpty() }
+        onNode(theSwitch).performScrollTo().assertIsOff()
+        // No port list: no word "port" anywhere on the settings ("Support" and the like aside).
+        val portWord = SemanticsMatcher("says port") { n ->
+            n.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().any { Regex("\\bports?\\b", RegexOption.IGNORE_CASE).containsMatchIn(it.text) }
+        }
+        assertEquals("no port list", 0, onAllNodes(portWord).fetchSemanticsNodes().size)
+        onNode(theSwitch).performClick()
+        val said = fixture("rest-isolated-setup-local-network-confirm").getJSONObject("refusal").getString("sentence")
+        until("the server's confirm") { runCatching { onNodeWithText(said).assertExists() }.isSuccess }
+        picture("76-isolated-local-network-confirm")
+        onNodeWithText(word(Str.iso_settings_confirm_yes)).performClick()
+        until("sent with sure") { d.calls("PUT", IsolatedCalls.SETUP).any { JSONObject(it.body).optBoolean("sure") } }
+        val b = JSONObject(d.calls("PUT", IsolatedCalls.SETUP).last().body)
+        assertEquals("isolatedLocalNetwork", b.getString("field"))
+        assertEquals(true, b.getBoolean("setTo"))
+        until("the switch on") { runCatching { onNode(theSwitch).assertIsOn() }.isSuccess }
     }
 
     @Test fun cancelSendsNothingAndARefusalKeepsTheWords() = runDesktopComposeUiTest(1200, 1000) {

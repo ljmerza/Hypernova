@@ -4,10 +4,12 @@
 #
 #   firewall.sh internet   public resolvers only; every private and special range refused, the server's own
 #                          addresses and the home's public addresses too.
-#   firewall.sh lan        "Allow my network": the LAN (10/8, 192.168/16) is open, except the server's own
-#                          addresses (ISO_HOST_ADDRS), where only the TCP ports in ISO_HOST_PORTS are let
-#                          through, and NFS, rpcbind, mountd and SMB, which are refused everywhere on the LAN.
-#                          Docker's ranges (172.16/12), loopback, link-local, CGNAT and multicast stay refused.
+#   firewall.sh lan        "Allow local network": the LAN (10/8, 192.168/16) is open, this server's own addresses
+#                          on it (ISO_HOST_ADDRS) too, like any machine there, but for Hypernova's own ports
+#                          (ISO_OWN_PORTS), refused on every address of the server, and NFS, rpcbind, mountd and
+#                          SMB, refused everywhere on the LAN. The server's addresses off the LAN, Docker's ranges
+#                          (172.16/12, the session's gateway among them), loopback, link-local, CGNAT and
+#                          multicast stay refused.
 #   firewall.sh public A,B replaces the home's public addresses (ISO_HOME_PUBLIC at start) while running.
 #
 # In both modes: the refused ranges are checked before DNS, nothing comes in, and IPv6 fails closed.
@@ -17,6 +19,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 MODE="${1:-internet}"
 LOCAL_SET=iso-local
 HOST_SET=iso-host
+SELF_SET=iso-self
 PUBLIC_SET=iso-public
 say() { echo "iso-fw: $*"; }
 die() { echo "iso-fw: $*" >&2; exit 1; }
@@ -40,7 +43,7 @@ case "$MODE" in internet|lan) ;; *) die "mode is internet or lan, not $MODE" ;; 
 
 iptables -P INPUT ACCEPT; iptables -P OUTPUT ACCEPT; iptables -P FORWARD ACCEPT
 iptables -F; iptables -X
-for s in "$LOCAL_SET" "$HOST_SET" "$PUBLIC_SET"; do ipset destroy "$s" 2>/dev/null || true; done
+for s in "$LOCAL_SET" "$HOST_SET" "$SELF_SET" "$PUBLIC_SET"; do ipset destroy "$s" 2>/dev/null || true; done
 
 is_private() {
   case "$1" in
@@ -87,9 +90,15 @@ for n in $gw $nets; do ipset add -exist "$LOCAL_SET" "$n"; done
 ipset create "$PUBLIC_SET" hash:net family inet
 for a in $(list "${ISO_HOME_PUBLIC:-}"); do add_to "$PUBLIC_SET" "$a"; done
 
-# The server's own addresses: refused in both modes, but for the ports the owner opened in "Allow my network".
+# The server's own addresses: every one in the self set, for Hypernova's own ports. The host set is refused whole:
+# all of them on the internet only; with the local network, those off the LAN (its LAN ones are open like any machine).
+on_lan() { case "$1" in 10.*|192.168.*) return 0 ;; esac; return 1; }
 ipset create "$HOST_SET" hash:ip family inet
-for a in $(list "${ISO_HOST_ADDRS:-}"); do add_to "$HOST_SET" "$a"; done
+ipset create "$SELF_SET" hash:ip family inet
+for a in $(list "${ISO_HOST_ADDRS:-}"); do
+  add_to "$SELF_SET" "$a"
+  if [ "$MODE" = internet ] || ! on_lan "$a"; then add_to "$HOST_SET" "$a"; fi
+done
 
 # DNS: the container's resolvers, public ones only in internet mode.
 dns=""
@@ -100,9 +109,13 @@ done
 [ -n "${dns// }" ] || die "no usable resolver"
 
 if [ "$MODE" = lan ]; then
-  for p in $(list "${ISO_HOST_PORTS:-}"); do
+  own=0
+  for p in $(list "${ISO_OWN_PORTS:-}"); do valid_port "$p" && own=1; done
+  [ "$own" = 1 ] || die "no own ports given: the server isn't opened without them"
+  for p in $(list "${ISO_OWN_PORTS:-}"); do
     valid_port "$p" || continue
-    iptables -A OUTPUT -p tcp -m set --match-set "$HOST_SET" dst --dport "$p" -j ACCEPT
+    iptables -A OUTPUT -p tcp -m set --match-set "$SELF_SET" dst --dport "$p" -j REJECT --reject-with icmp-admin-prohibited
+    iptables -A OUTPUT -p udp -m set --match-set "$SELF_SET" dst --dport "$p" -j REJECT --reject-with icmp-admin-prohibited
   done
   for p in 111 2049 20048 445 139; do
     iptables -A OUTPUT -p tcp -d 192.168.0.0/16 --dport "$p" -j REJECT --reject-with tcp-reset

@@ -29,14 +29,12 @@
       "about": "The container image isolated sessions run in, built on the server with Docker."
     },
     {
-      "field": "isolatedHostPorts",
-      "heading": "Server ports for “Allow my network”",
-      "widget": "ports",
-      "setTo": [
-        8123
-      ],
+      "field": "isolatedLocalNetwork",
+      "heading": "Allow local network",
+      "widget": "toggle",
+      "setTo": false,
       "wantsConfirm": true,
-      "about": "The ports of this server a session with “Allow my network” can reach. Every other port of the server stays closed to it."
+      "about": "Lets a session reach other machines on this server’s network, and this server like any of them. Hypernova itself and file sharing stay closed."
     }
   ]
 }

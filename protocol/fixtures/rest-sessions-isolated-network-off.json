@@ -1,0 +1,7 @@
+{
+  "status": 403,
+  "refusal": {
+    "cause": "isolated_network_off",
+    "sentence": "This server keeps isolated sessions off its local network. Turn on Allow local network in Settings, under Claude Code, or start one with the internet only."
+  }
+}

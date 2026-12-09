@@ -4,7 +4,7 @@
 # no_new_privs. Claude Code itself comes later, by `docker exec -u`. The server waits for /tmp/.iso-ready.
 #
 # Env (from the server): ISO_HOME, ISO_CWD, ISO_UID, ISO_GID, ISO_NETWORK (internet|lan), ISO_HOST_ADDRS,
-# ISO_HOST_PORTS, ISO_HOME_PUBLIC.
+# ISO_OWN_PORTS, ISO_HOME_PUBLIC.
 set -eu
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH

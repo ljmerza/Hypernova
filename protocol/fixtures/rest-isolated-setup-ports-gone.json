@@ -1,0 +1,7 @@
+{
+  "status": 400,
+  "refusal": {
+    "cause": "setting_wrong",
+    "sentence": "Server ports are gone. An isolated session reaches this server like any machine on its network while Allow local network is on."
+  }
+}

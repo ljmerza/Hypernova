@@ -1193,10 +1193,9 @@ val Str.id: Int
         Str.iso_not_ready -> R.string.iso_not_ready
         Str.iso_checking -> R.string.iso_checking
         Str.iso_network -> R.string.iso_network
-        Str.iso_net_internet -> R.string.iso_net_internet
         Str.iso_net_internet_does -> R.string.iso_net_internet_does
-        Str.iso_net_lan -> R.string.iso_net_lan
         Str.iso_net_lan_does -> R.string.iso_net_lan_does
+        Str.iso_net_where -> R.string.iso_net_where
         Str.iso_net_internet_short -> R.string.iso_net_internet_short
         Str.iso_net_lan_short -> R.string.iso_net_lan_short
         Str.iso_folders -> R.string.iso_folders
@@ -1258,8 +1257,6 @@ val Str.id: Int
         Str.iso_cond_building -> R.string.iso_cond_building
         Str.iso_cond_failed -> R.string.iso_cond_failed
         Str.iso_cond_absent -> R.string.iso_cond_absent
-        Str.iso_ports_save -> R.string.iso_ports_save
-        Str.iso_ports_wrong -> R.string.iso_ports_wrong
         Str.iso_left_files -> R.string.iso_left_files
         Str.iso_left_new -> R.string.iso_left_new
         Str.iso_token_does -> R.string.iso_token_does

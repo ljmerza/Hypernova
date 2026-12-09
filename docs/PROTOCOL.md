@@ -1131,7 +1131,8 @@ NewSession = {
                               // trusted first. Only with confirmRun: true (see A folder Claude Code hasn't trusted)
   confirmRun?: boolean,      // the client's one-tap confirm for trustWorkspace
   isIsolated?: boolean,      // run it in a container (see Isolated sessions); only with settings.isolated on
-  isolatedNetwork?: "internet" | "lan",                 // isolated only; absent: internet
+  isolatedNetwork?: "internet" | "lan",                 // isolated only; absent: internet. lan only while the
+                              // server's isolatedLocalNetwork is on (else 403 isolated_network_off)
   isolatedFolders?: {location: string, isWritable?: boolean}[],  // isolated only: extra folders, read-only
                               // unless isWritable is true; at most 8
   confirmIsolated?: boolean  // isolated only: the client's one-tap confirm, exactly true
@@ -4267,8 +4268,17 @@ settings (below, "From the apps").
 
 - **Starting one:** `POST /api/chats` with `isIsolated: true` and `confirmIsolated: true` (exactly; the
   client's one-tap confirm, which says the session runs with every ask skipped in its container). The
-  network is `internet` (the default: public addresses only) or `lan` ("Allow my network": the LAN too,
-  but the server itself, except the ports in `isolatedHostPorts`, and file sharing). `workspacePath` is
+  network is `internet` (the default: public addresses only) or `lan`, the local network, only while the
+  server's "Allow local network" (`isolatedLocalNetwork`) is on, else 403 `isolated_network_off`. With
+  `lan` the LAN is open (10/8 and 192.168/16), and this server like any machine on it, on its LAN addresses
+  and every port but those Hypernova itself listens on (its API, local API and local route, as bound now)
+  and file sharing (NFS, rpcbind, mountd, SMB), which stay closed; Docker's ranges (the session's gateway
+  among them), loopback, link-local (cloud metadata), CGNAT, multicast and the home's public address stay
+  closed too. The apps don't offer a choice: they send the network the server's setting gives, show it as
+  a line on New session and in the confirm ("Local network" or "Internet only"), and an older app's
+  `lan` is refused the same way while the setting is off. A resume, fork or Rewind's copy keeps `lan`
+  only while the setting is on, else it runs with the internet only and the session says so from then on.
+  `workspacePath` is
   the project folder, writable; `isolatedFolders` are extra folders, read-only unless `isWritable`.
   Every folder is checked by its real path: a link on the way, the home folder or a folder holding it,
   Claude Code's and the server's folders, key places, system folders, a compose stacks folder (compose
@@ -4326,10 +4336,14 @@ settings (below, "From the apps").
   the settings as data, each `{field, heading, about, widget, …}`: `isolated` (`widget: "toggle"`,
   `setTo`), `token` (`"status"`, `condition` `stored` or `absent`, `invocation` the server command,
   `hypernova isolated token --setup`, which the apps show with Copy while it's absent; never its value), `image` (`"status"`, `condition` `built`, `building`, `build_failed` or `absent`,
-  `canBuild`) and `isolatedHostPorts` (`"ports"`, `setTo` a list). `wantsConfirm` marks the ones whose
-  turning on or adding asks first. `PUT /api/isolated/setup {field, setTo, sure?}` changes `isolated` or
-  `isolatedHostPorts` and answers the same; turning on, or adding a port, without `sure: true` is 403
-  `confirm_needed` with what it does; a bad value is 400 `setting_wrong`. `POST /api/isolated/image
+  `canBuild`) and `isolatedLocalNetwork` (`"toggle"`, "Allow local network", off by default).
+  `wantsConfirm` marks the ones whose turning on asks first. `PUT /api/isolated/setup {field, setTo,
+  sure?}` changes `isolated` or `isolatedLocalNetwork` and answers the same; turning either on without
+  `sure: true` is 403 `confirm_needed` with what it does (for the local network: that a session can reach
+  every machine on the server's network, the server included); a bad value is 400 `setting_wrong`. An
+  older app's `isolatedHostPorts` (a list of server ports, gone) is 400 `setting_wrong` saying so, and
+  nothing is stored; a server that kept one in its settings drops it at its next start, so it's gone
+  from the file at the next save. `POST /api/isolated/image
   {sure: true}` starts a build from the installed server (202, the setup again); 409
   `isolated_image_source` when the server runs from a git checkout.
 - **End checks:** `GET /api/chats/{chat}/isolated-checks` answers `{checks}`, oldest first, each

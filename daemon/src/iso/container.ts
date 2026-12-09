@@ -19,7 +19,8 @@ export type RunSpec = {
   gid: number
   network: Network
   hostAddrs: string[]
-  hostPorts: number[]
+  /** The ports this server listens on, closed to the session on every one of its addresses. */
+  ownPorts: number[]
   homePublic: string[]
   claudeBin: string
   codexBin: string | null
@@ -59,7 +60,7 @@ export function runArgs(s: RunSpec): string[] {
   a.push('--entrypoint', '/iso-image/entry.sh')
   const env: Record<string, string> = {
     ISO_HOME: s.home, ISO_CWD: s.cwd, ISO_UID: `${s.uid}`, ISO_GID: `${s.gid}`, ISO_NETWORK: s.network,
-    ISO_HOST_ADDRS: s.hostAddrs.join(','), ISO_HOST_PORTS: s.hostPorts.join(','), ISO_HOME_PUBLIC: s.homePublic.join(','),
+    ISO_HOST_ADDRS: s.hostAddrs.join(','), ISO_OWN_PORTS: s.ownPorts.join(','), ISO_HOME_PUBLIC: s.homePublic.join(','),
     // Every folder the session gets, trusted in its ~/.claude.json (setup.py), so --add-dir asks nothing.
     ISO_FOLDERS: JSON.stringify(s.folders.map((f) => f.path)),
   }

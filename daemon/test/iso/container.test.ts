@@ -5,7 +5,7 @@ import { execArgs, expectedMounts, mountArg, mountProblems, overlayVolumeArgs, r
 
 const spec: RunSpec = {
   name: 'iso-t-r1', image: 'sha256:abc', run: 'r1', session: '0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e', home: '/home/u', cwd: '/home/u/p',
-  uid: 1000, gid: 1000, network: 'internet', hostAddrs: ['192.168.1.5'], hostPorts: [8123], homePublic: ['203.0.113.9'],
+  uid: 1000, gid: 1000, network: 'internet', hostAddrs: ['192.168.1.5'], ownPorts: [47321, 47322, 47323], homePublic: ['203.0.113.9'],
   claudeBin: '/home/u/.local/share/claude/versions/2.1.339', codexBin: null,
   homeMounts: [{ kind: 'bind', src: '/s/run/claude', dst: '/home/u/.claude', readonly: false }, { kind: 'bind', src: '/s/run/run', dst: '/run/hn', readonly: true }],
   volumes: [{ name: 'iso-t-r1-skills', dst: '/home/u/.claude/skills' }],
@@ -40,6 +40,10 @@ test('docker run carries every hardening flag', () => {
   assert.ok(mounts.includes('type=bind,src=/home/u/ref,dst=/home/u/ref,readonly'), 'an extra folder read-only')
   assert.ok(mounts.includes('type=bind,src=/home/u/p/.git/hooks,dst=/home/u/p/.git/hooks,readonly'), '.git/hooks read-only')
   assert.ok(!a.some((x) => /TOKEN|sk-/.test(x)), 'no credential on the command line')
+  const env = pairs(a, '-e')
+  assert.ok(env.includes('ISO_OWN_PORTS=47321,47322,47323'), 'the server’s own ports, for its firewall to keep closed')
+  assert.ok(env.includes('ISO_HOST_ADDRS=192.168.1.5'))
+  assert.ok(!env.some((e) => e.startsWith('ISO_HOST_PORTS=')), 'no list of opened ports')
 })
 
 test('a comma in a path is refused rather than passed to --mount', () => {
