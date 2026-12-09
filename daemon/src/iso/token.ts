@@ -1,5 +1,6 @@
 // The isolated sessions' sign-in: a token from `claude setup-token`, kept 0600 in the server's folder and handed to
-// `docker exec` by its variable's name only. It's stored by `hypernova isolated token`, read from stdin, never echoed.
+// `docker exec` by its variable's name only. It's stored by `hypernova isolated token`, read from stdin, never echoed,
+// or by `hypernova isolated token --setup`, read off `claude setup-token`'s screen (token-setup.ts).
 import { readFileSync } from 'node:fs'
 import { storeJson } from '../util.ts'
 import { TOKEN_FILE } from './paths.ts'

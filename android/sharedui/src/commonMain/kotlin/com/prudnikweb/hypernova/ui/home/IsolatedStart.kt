@@ -37,6 +37,7 @@ import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.platform.stringResource
+import com.prudnikweb.hypernova.ui.settings.IsolatedTokenCommand
 import com.prudnikweb.hypernova.ui.theme.Hue
 
 /**
@@ -65,7 +66,8 @@ fun rememberIsolatedReadiness(hub: Station): IsolatedReadiness {
 /**
  * The new session's Isolated part (owner, 2026-12-08): its switch, and while it's on ([ask] not null) the network choice
  * (Internet by default, or "Allow my network") and the extra folders, each read-only unless its switch says writable.
- * While the server can't start one, the switch is off and says why and how to fix it, in the server's words. [onAddFolder]
+ * While the server can't start one, the switch is off and says why and how to fix it, in the server's words; when the
+ * token is what's missing, the command that stores it follows, with Copy ([IsolatedTokenCommand]). [onAddFolder]
  * opens the host's folder picker, whose pick the host adds with [IsolatedAsk.withFolder]. The phone's new-session sheet and
  * the desktop's new-session pane use it.
  *
@@ -97,6 +99,8 @@ fun IsolatedStartPart(
             stringResource(Str.iso_switch), on, { want -> onAsk(if (want) IsolatedAsk() else null) },
             Modifier.fillMaxWidth(), detail = why, enabled = on || readiness.isReady,
         )
+        // Not ready for want of the token: the command that fixes it, to copy and run on the server.
+        if (!on && readiness.setup?.needsToken == true) readiness.setup.tokenCommand?.let { IsolatedTokenCommand(it) }
         if (ask == null) return@Column
         val caution = kitLook().body.copy(color = Hue.caution)
         if (hasFiles) BasicText(AnnotatedString(stringResource(Str.iso_left_files)), Modifier.fillMaxWidth(), style = caution)

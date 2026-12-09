@@ -12,7 +12,7 @@ import { buildImage, canBuildHere, recordedImage } from './image.ts'
 
 export const PORTS_MAX = 16
 export const DEFAULT_HOST_PORTS = [8123]
-const TOKEN_COMMAND = 'hypernova isolated token'
+const TOKEN_COMMAND = 'hypernova isolated token --setup'
 const IMAGE_COMMAND = 'hypernova isolated image'
 
 type Builder = { canBuild: () => boolean; build: () => Promise<unknown> }
@@ -57,7 +57,7 @@ function guidance(o: Obstacle | null): string | null {
         ? 'The isolated sessions’ image isn’t built yet. Build it in Settings, under Claude Code, or run hypernova isolated image on the server.'
         : 'The isolated sessions’ image isn’t built yet. Run hypernova isolated image on the server.'
     case 'isolated_token_missing':
-      return 'Isolated sessions have no sign-in yet. Run hypernova isolated token on the server.'
+      return 'Isolated sessions have no sign-in yet. Run hypernova isolated token --setup on the server.'
     default:
       return null
   }

@@ -46,6 +46,22 @@ class IsolatedTest {
         assertEquals(IsolatedAsk.FOLDERS_MAX - 1, a.withoutFolder("/a").folders.size)
     }
 
+    @Test fun theTokenCommandIsTheServersWhileNoTokenIsStoredAndNoneOnceItIs() {
+        fun setup(condition: String, obstacle: String?) = IsolatedSetup.read(
+            JSONObject().put("isReady", obstacle == null).put("obstacle", obstacle).put(
+                "fields",
+                org.json.JSONArray().put(JSONObject().put("field", "token").put("widget", "status").put("condition", condition).put("invocation", "hypernova isolated token --setup")),
+            ),
+        )
+        val missing = setup("absent", IsolatedSetup.TOKEN_MISSING)
+        assertEquals("hypernova isolated token --setup", missing.tokenCommand)
+        assertTrue(missing.needsToken)
+        assertEquals("hypernova isolated token --setup", setup("absent", "isolated_off").tokenCommand)
+        assertFalse(setup("absent", "isolated_off").needsToken)
+        assertNull(setup("stored", null).tokenCommand)
+        assertFalse(setup("stored", null).needsToken)
+    }
+
     @Test fun anEndCheckWithNothingFoundIsEmpty() {
         val c = EndCheck.read(JSONObject("""{"ref":"r","endedTime":5,"cause":"closed","directories":[{"location":"/p","quarantined":[],"putBack":[],"stripped":[],"outsideLinks":[],"specials":[],"watchedChanges":[],"claudeMdChanges":[],"isCut":false}]}"""))!!
         assertTrue(c.isEmpty)

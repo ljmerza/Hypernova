@@ -35,7 +35,7 @@ object IsolatedContracts {
             assertTrue(toggle.wantsConfirm)
             val token = s.field(SetupField.TOKEN)!!
             assertEquals("absent", token.condition)
-            assertEquals("hypernova isolated token", token.invocation)
+            assertEquals("hypernova isolated token --setup", token.invocation)
             val image = s.field(SetupField.IMAGE)!!
             assertEquals("absent", image.condition)
             assertFalse(image.canBuild)
@@ -71,6 +71,6 @@ object IsolatedContracts {
         },
         "rest-isolated-restore-refused" to { o -> refused(o, 409, "restore_refused") },
         "rest-isolated-check-missing" to { o -> refused(o, 404, "check_missing") },
-        "rest-sessions-isolated-token-missing" to { o -> assertTrue(refused(o, 409, "isolated_token_missing").contains("hypernova isolated token")) },
+        "rest-sessions-isolated-token-missing" to { o -> assertTrue(refused(o, 409, "isolated_token_missing").contains("hypernova isolated token --setup")) },
     )
 }

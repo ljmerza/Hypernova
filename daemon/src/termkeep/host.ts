@@ -20,3 +20,10 @@ export const isHiddenFolder: (cwd: string) => boolean = concealedCwd
 export const codexStartInfo = (args: string[]): { resume: string | null } | null => terminalStart(args)
 export const codexStateFile: string = join(STATE_DIR, 'codex-state.json')
 export const connectCodexSocket = (path: string) => connectToSocket(path)
+/** `hn isolated <words>`: the `hypernova isolated` command with [words], on this terminal; its exit code. */
+export async function isolatedCommand(words: string[]): Promise<number> {
+  const { runIsolated } = await import('../cli/isolated.ts')
+  const { openMachine } = await import('../cli/core/index.ts')
+  const { cliHost } = await import('../cli/host.ts')
+  return runIsolated(openMachine(cliHost), words)
+}

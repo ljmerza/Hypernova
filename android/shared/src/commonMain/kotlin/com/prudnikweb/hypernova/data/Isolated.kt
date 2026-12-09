@@ -104,7 +104,16 @@ data class SetupField(
 data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidance: String?, val fields: List<SetupField>) {
     fun field(name: String): SetupField? = fields.firstOrNull { it.field == name }
 
+    /** The server's command that signs isolated sessions in, while no token is stored there; null once one is. */
+    val tokenCommand: String? get() = field(SetupField.TOKEN)?.takeIf { it.condition != "stored" }?.invocation
+
+    /** Whether the token is what keeps a start from going now, with the command that fixes it. */
+    val needsToken: Boolean get() = obstacle == TOKEN_MISSING && tokenCommand != null
+
     companion object {
+        /** The obstacle while the server has no sign-in token for isolated sessions. */
+        const val TOKEN_MISSING = "isolated_token_missing"
+
         fun read(o: JSONObject): IsolatedSetup {
             val list = o.optJSONArray("fields") ?: JSONArray()
             val fields = (0 until list.length()).mapNotNull { i ->

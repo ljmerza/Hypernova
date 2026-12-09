@@ -43,7 +43,7 @@ async function main(): Promise<void> {
   for (const [k, v] of Object.entries(process.env)) if (typeof v === 'string') env[k] = v
   const names = (process.env.HN_ISO_ENV_NAMES ?? '').split(',').filter((n) => /^[A-Z_][A-Z0-9_]*$/.test(n))
   const token = typeof r.tokenFile === 'string' ? readToken(r.tokenFile) : null
-  if (!token) say('No sign-in token is stored for isolated sessions: hypernova isolated token.')
+  if (!token) say('No sign-in token is stored for isolated sessions: hypernova isolated token --setup.')
   if (token) {
     env[token.name] = token.value
     names.push(token.name)

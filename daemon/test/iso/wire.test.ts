@@ -34,7 +34,7 @@ test('setup: off by default, with why and how; the fields as data, no token valu
   assert.deepEqual(r.json.fields.map((f: any) => [f.field, f.widget]), [['isolated', 'toggle'], ['token', 'status'], ['image', 'status'], ['isolatedHostPorts', 'ports']])
   assert.equal(fieldOf(r.json, 'isolated').setTo, false)
   assert.equal(fieldOf(r.json, 'token').condition, 'absent')
-  assert.equal(fieldOf(r.json, 'token').invocation, 'hypernova isolated token')
+  assert.equal(fieldOf(r.json, 'token').invocation, 'hypernova isolated token --setup')
   assert.equal(fieldOf(r.json, 'image').condition, 'absent')
   assert.deepEqual(fieldOf(r.json, 'isolatedHostPorts').setTo, [8123])
   storeToken('sk-fake-wire-secret-value')
