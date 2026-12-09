@@ -6,6 +6,7 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { CLAUDE_MISSING, locateClaude, sleep } from './helpers/e2e.ts'
@@ -48,6 +49,7 @@ trustFolders(claudeDir, [proj])
 const hub = await import('../src/hub.ts')
 const { scanTtys: scanTerms, ttyOf: termOf, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const hooks = await import('../src/hooks.ts')
+const { storeManaged: saveManaged } = await import('../src/store.ts')
 const { notOlderThan: atLeast } = await import('../src/claude-status/view.ts')
 const TOKEN = 'test-device-token-stopby-0123456789'
 const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
@@ -116,7 +118,11 @@ test('the app\'s Stop (Esc in the session\'s terminal): one line, the turn\'s la
 test('claude -p told over stream-json that another session stopped it: the line says another session', { skip, timeout: 120_000 }, async () => {
   slowMs = 40_000
   const asked = slowAsked
-  const child = spawn(realClaude!, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'], { cwd: proj, env: process.env, stdio: ['pipe', 'pipe', 'ignore'] })
+  // A claude -p run the server didn't start is listed nowhere (headless.ts), so this one runs under an id the server
+  // has its own record of: only then does its real Interrupt hook reach a chat's line.
+  const own = randomUUID()
+  saveManaged({ id: own, cwd: proj, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
+  const child = spawn(realClaude!, ['-p', '--session-id', own, '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'], { cwd: proj, env: process.env, stdio: ['pipe', 'pipe', 'ignore'] })
   children.push(child)
   let sid: string | null = null
   let rest = ''
@@ -133,6 +139,7 @@ test('claude -p told over stream-json that another session stopped it: the line 
   })
   child.stdin!.write(JSON.stringify({ type: 'user', message: { role: 'user', content: '[Hypernova test] stopped from elsewhere' } }) + '\n')
   await until('the turn under way', () => sid !== null && slowAsked > asked)
+  assert.equal(sid, own)
   await sleep(1500)
   child.stdin!.write(JSON.stringify({ type: 'control_request', request_id: 'stop-1', request: { subtype: 'interrupt' }, interrupted_by: 'session' }) + '\n')
   await until('the stopped turn\'s line', async () => !!hub.getChat(sid!) && (await stopLines(sid!)).length > 0, 30_000)

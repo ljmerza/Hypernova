@@ -403,6 +403,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
   // ── Discovery ────────────────────────────────────────────────────────────────
 
   function addFromTranscript(id: string, path: string, mtime: number): boolean {
+    if (host.headlessTranscript(id, path)) return false
     const h = readHeadAndEnd(host, path)
     if (!h.cwd || host.isHiddenCwd(h.cwd)) return false
     const r = host.upsertSession(id, { workFolder: h.cwd, transcriptPath: path })

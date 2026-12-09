@@ -30,6 +30,7 @@ type RunningClaude = {
   startedAt: unknown
   name: unknown
   version: unknown
+  entrypoint: unknown
 }
 
 type Restart = { pid: number | null; until: number }
@@ -115,6 +116,7 @@ export function openRegistry(host: RegistryHost): Registry {
         startedAt: j.startedAt,
         name: j.name,
         version: j.version,
+        entrypoint: j.entrypoint,
       })
     }
     return out
@@ -359,6 +361,7 @@ export function openRegistry(host: RegistryHost): Registry {
       // 2. Passed over.
       if (e.kind !== 'interactive' && !jobProc) continue
       if (host.isSdk(id)) continue
+      if (host.headlessRun(id, e.entrypoint)) continue
       if (host.isHiddenCwd(e.cwd)) continue
       if (host.fromBeforeBoot(e.startedAt)) continue
       if (!host.processAlive(e.pid)) continue

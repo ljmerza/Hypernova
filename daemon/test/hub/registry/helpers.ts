@@ -28,6 +28,9 @@ export type FakeOptions = {
 
 export type ReviewCall = { state: Record<string, unknown>; status: string | null }
 
+/** Change 5: one `headlessRun` call's two arguments. */
+export type HeadlessCall = { id: string; entrypoint: unknown }
+
 export type Double = RegistryHost & {
   dir: string
   recs: Map<string, ChatRecord>
@@ -38,6 +41,10 @@ export type Double = RegistryHost & {
   opts: Required<Omit<FakeOptions, 'beforeBoot' | 'reviews'>> & { beforeBoot: (s: unknown) => boolean }
   lastSeen: Map<string, string>
   reviewCalls: ReviewCall[]
+  /** Change 5: every `headlessRun` call, kept apart from `calls`. */
+  headlessCalls: HeadlessCall[]
+  /** Change 5: what `headlessRun` answers (default false); a test may set it at any time. */
+  headlessRule: (id: string, entrypoint: unknown) => boolean
   called(fn: string): Recorded[]
   upserts(id?: string): Record<string, unknown>[]
   clearCalls(): void
@@ -62,6 +69,7 @@ export function makeFake(o: FakeOptions = {}): Double {
   const lastSeen = new Map<string, string>() // job → "alive" | "failed" | other
   const reviewCalls: ReviewCall[] = []
   const reviews = o.reviews ?? new Map<string, unknown>()
+  const headlessCalls: HeadlessCall[] = []
   const opts = {
     sdk: o.sdk ?? new Set<string>(),
     hiddenCwds: o.hiddenCwds ?? new Set<string>(),
@@ -91,6 +99,8 @@ export function makeFake(o: FakeOptions = {}): Double {
     opts,
     lastSeen,
     reviewCalls,
+    headlessCalls,
+    headlessRule: () => false,
     called: (fn) => calls.filter((c) => c.fn === fn),
     upserts: (id) =>
       calls.filter((c) => c.fn === 'upsertSession' && (id === undefined || c.args[0] === id)).map((c) => c.args[1] as Record<string, unknown>),
@@ -166,6 +176,10 @@ export function makeFake(o: FakeOptions = {}): Double {
     noteProcess: (id, s) => rec('noteProcess', id, s),
     // ── The rest
     isSdk: (id) => opts.sdk.has(id),
+    headlessRun(id, entrypoint) {
+      headlessCalls.push({ id, entrypoint })
+      return fake.headlessRule(id, entrypoint)
+    },
     managed: (id) => (opts.managed.has(id) ? {} : undefined),
     claudeAgentsOn: () => opts.agentsOn,
     removalOf: (id) => removals.get(id) ?? null,

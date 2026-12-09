@@ -6011,7 +6011,7 @@ that setting the daemon lists every job `claude agents --json --all` shows, fini
 (`resting`, on Home rather than History; one blocked on the owner is `your_turn`; one resumed with no prompt,
 which that list calls blocked, is `resting`), so Home has every row `claude agents` has but for what was
 removed here and a rewind's replaced original. Home also has what that list's screen doesn't: a plain
-`claude` in a terminal, a shared terminal's, the daemon's own, Codex's, one a restart cut short. `hypernova setup`
+`claude` in a terminal, a shared terminal's, the daemon's own, Codex's, one a restart cut short. Neither Home nor History lists a `claude -p` or Agent SDK run the server didn't start (`entrypoint` `sdk-cli`, `sdk-ts` or `sdk-py` in its registry entry, else its transcript; none, from an older Claude Code, is listed), and its hooks are answered `{}`, so it asks and notifies nothing (`daemon/src/headless.ts`). `hypernova setup`
 turns the setting on while settings.json doesn't say, never over a `false`, and a client turns it on
 or off (`POST /api/claude-engine {asJobs}`); the daemon takes it without a restart (each poll reads it).
 

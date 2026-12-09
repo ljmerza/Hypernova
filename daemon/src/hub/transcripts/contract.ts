@@ -90,6 +90,8 @@ export type TranscriptsHost = {
   log(...parts: unknown[]): void
   // The wire's shape of an event (the live feed's post), the host's own (Change 3).
   postOut(ev: Post): unknown
+  // A headless run the server didn't start (by its transcript): it is never a session (Change 5).
+  headlessTranscript(id: string, path: string): boolean
 }
 
 export type Transcripts = {

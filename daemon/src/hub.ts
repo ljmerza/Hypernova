@@ -27,6 +27,7 @@ import { endedByRestart, predatesBoot, rememberOpen, restartsOnBoot, beginAfterB
 import { bringBack, replacedOf, setReplaced, stoppedProcess } from './rewound.ts'
 import { deletedOf, setDeleted, undelete } from './deleted.ts'
 import { offeredByResume } from './resume-offer.ts'
+import { openHeadless } from './headless.ts'
 import { isolationOf, mirrorPathFor, stickyOf } from './iso/sessions.ts'
 import { getIdentity, noteObstacle, noteBackendFine, noteCapAlert, noteSignin, stillObstructs, allowanceStale } from './account.ts'
 import { folderAccess } from './files.ts'
@@ -105,6 +106,20 @@ export function quietChat(id: string, on: boolean): void {
 /** Whether [id] is one of the server's own one-off runs (quietChat). */
 export const isQuietChat = (id: string): boolean => quietChats.has(id)
 const notListed = (id: string): boolean => runsInSdk(id) || quietChats.has(id)
+/**
+ * `claude -p` and Agent SDK runs the server didn't start (headless.ts): the registry poll and History's reading at start
+ * pass them over, and their hooks are ignored. The server's own are known by its saved record or its quiet one-offs;
+ * one the person took off Home back when such runs were listed keeps its removal mark, and its place in History.
+ */
+const headless = openHeadless({
+  claudeDir: () => CLAUDE_DIR,
+  own: (id) => managedFor(id) !== undefined || quietChats.has(id) || deletedOf(id) != null,
+  listed: (id) => records.getSession(id) !== undefined,
+})
+/** Whether a hook for [id] comes from a `claude -p` or Agent SDK run the server didn't start: then it's ignored. */
+export function headlessHook(id: string): boolean {
+  return headless.fromHook(id)
+}
 
 /** The pieces reach each other only through these, so none is needed before all are open. */
 const asRec = (r: unknown): ChatRecord => r as ChatRecord
@@ -233,6 +248,7 @@ const logReader = openTranscripts({
   isDeleted: (id) => deletedOf(id) != null,
   isHiddenCwd: (cwd) => concealedCwd(cwd),
   offeredByResume: (path) => offeredByResume(path),
+  headlessTranscript: (id, path) => headless.fromTranscript(id, path),
   startAfterBoot: (lastActivity, termSessions) => void beginAfterBoot(lastActivity, termSessions),
   namingTitle: (title) => namingTitle(title),
   trimText: (s, max) => clipText(s, max),
@@ -285,6 +301,7 @@ const registry = openRegistry({
   endSessionAgents: (id) => endChatWorkers(id),
   noteProcess: (id, startedAt) => noteProcess(id, startedAt as never),
   isSdk: (id) => notListed(id),
+  headlessRun: (id, entrypoint) => headless.fromRegistry(id, entrypoint),
   managed: (id) => managedFor(id),
   claudeAgentsOn: () => settings.claudeAgents === true,
   removalOf: (id) => deletedOf(id),
