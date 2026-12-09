@@ -702,7 +702,9 @@ Session = {
   parked?: [{ref, content, documents?: Attachment[], moment, sendRef: string | null, openForChange?: true}],
                               // prompts held until Claude Code's input box is back, oldest first
                               // (see Held prompts); text whole, files apart; editing: the owner has it open
-                              // to change, and nothing sends it; absent when none
+                              // to change, and nothing sends it; absent when none. A waiting rename isn't one
+  pendingHeading?: string,    // the name a rename waits to give it once Claude Code's prompt is free (see Session
+                              // menu); absent when none waits, and from an older daemon
   tty: {ref, computerCols: number, handsetCols: number, unqueue?: true} | null,  // its shared terminal; mac, phone: how many have it open on
                               // the server (`hn`) and on phones; unqueue: its holder can take the queue out
   shellsRunning?: number,     // background commands it has running now, Monitors among them (see Background
@@ -2355,7 +2357,9 @@ daemon doesn't know.
 #### POST /api/chats/{chat}/retitle
 
 - **Body:** `{handle}`: spaces collapsed, trimmed, cut to 80 characters
-- **Answer:** `200 {chat}`; a Codex session's also has `persisted: "codex" | "this_app"`
+- **Answer:** `200 {chat}`; a Codex session's also has `persisted: "codex" | "this_app"`; one taken to type later
+  (an approval, a question or a menu open, or something held ahead of it) has `pending: true`, and its
+  `chat.pendingHeading` is the name
 - **Refusals:** 400 `handle_wrong`; 404 `chat_missing`; 409 `not_open` (an ended session that isn't a
   `claude agents` job: it would be resumed just for that), `tty_missing` (a session the daemon runs
   itself, or one Hypernova can't type into), and the prompt route's 409s; for Codex 502
@@ -4385,8 +4389,8 @@ input box is back, so a client's message box can always send (`daemon/src/held.t
   `notDelivered.cause: "discarded"`, naming them so a client takes their text back. A session that no
   longer exists drops them silently.
 - **Kept** in `<support>/held.json` (0600) across daemon restarts:
-  `{sessionId: [{id, prompt, at, clientId, editing?}]}`, `prompt` as Claude Code gets it (attachments as
-  @-mentions first).
+  `{sessionId: [{id, prompt, at, clientId, editing?, rename?}]}`, `prompt` as Claude Code gets it (attachments as
+  @-mentions first). `rename`: a waiting rename (see Session menu), its `prompt` the `/rename`; never in `parked`.
 - **Moved:** after `/clear` the line goes on under the next session, ahead of anything held there (After
   /clear). The held routes still answer under the old session's id.
 
@@ -6020,7 +6024,14 @@ are the ones Claude Code keeps in `<claude dir>/gh-pr-status-cache.json` (it fet
 carries `reviewPrCount`, re-read on each registry poll; an older app ignores it.
 
 - **Rename:** Claude Code's `/rename <name>`, typed into its terminal (a `claude agents` job through
-  `claude attach`, which wakes a stopped one).
+  `claude attach`, which wakes a stopped one). Asked for while an approval, a question or a menu is open, it's
+  taken at once (`pending: true`) and waits in the session's held line (Held prompts): typed once the prompt is free
+  by the held prompts' own rule, however the ask was answered, never into a dialog, and in the order asked among
+  held messages. A later rename replaces one still waiting, so only the newest name is typed. While it waits the
+  session has `pendingHeading`, and the apps show it with "renames after you answer" on the Home card and under
+  Rename in the menu and the session sheet. Kept across a daemon restart in `held.json`, as held prompts are. If the
+  session ends first, it goes after their 30 s grace with a notice (`notDelivered.cause: "discarded"`, no drafts: no
+  text goes back into a box). Typed but not sent: a `"handed_back"` notice, no drafts.
 - **End session:** the Android app offers it while the job works, waits on the owner, or idles with
   `engineBusy`; not for one done or stopped (`false`). An older daemon doesn't send
   `engineBusy`.

@@ -245,9 +245,23 @@ async function rename(host: SessionsHost, call: Exchange, rec: SessionRec, job: 
   if (host.isSdk(id)) throw refuse(409, 'tty_missing', W.renameNoTerminal)
   // An ended session would be resumed just to be renamed.
   if (!job && !host.termOf(id) && !host.isLiveTerminal(id)) throw refuse(409, 'not_open', W.notOpen)
-  // Never a fork: a session open in a terminal the server doesn't hold is the sending piece's 409.
-  await host.promptSession(id, `/rename ${name}`, { noFork: true })
-  host.upsertSession(id, { heading: name })
+  // Change 8: while an approval, a question or a menu is open (or the held line has something ahead), the rename
+  // waits; the host types it once the prompt is free. The view is read after the host call.
+  const hold = () => {
+    host.holdRename(id, name)
+    answer(call.res, 200, { chat: host.sessionView(id), pending: true })
+  }
+  if (host.renameWaits(id)) return hold()
+  try {
+    // Never a fork: a session open in a terminal the server doesn't hold is the sending piece's 409.
+    await host.promptSession(id, `/rename ${name}`, { noFork: true })
+  } catch (e) {
+    // Something opened in the meantime: kept waiting as above. Any other refusal passes through.
+    const code = (e as { code?: unknown } | null)?.code
+    if (code === 'permit_open' || code === 'dialog_open') return hold()
+    throw e
+  }
+  host.renamed(id, name)
   answer(call.res, 200, { chat: host.sessionView(id) })
 }
 

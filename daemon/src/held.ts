@@ -5,6 +5,9 @@
 // terminal, the 10-minute auto-deny). Kept in <support>/held.json, so a daemon restart keeps them.
 // What "ready" means and how a prompt is typed come from the prompt route (http.ts, useHeldOps):
 // this file only keeps the line and works through it.
+// A rename asked for while Claude waits on the owner waits in the same line, as `/rename <name>` (docs/PROTOCOL.md,
+// "Session menu"): in the order it was asked among held prompts, only the newest name, and not a held prompt to the
+// clients (`parked`) but the session's pending name.
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { STATE_DIR, log, loadJson, storeJson } from './util.ts'
@@ -14,8 +17,9 @@ import { splitEnclosures, withEnclosures, type Attachment } from './attachments.
  * One held prompt: the prompt as Claude Code gets it (attachments as @-mentions first), and the phone
  * send it came from. [editing]: the owner has it open to change: it's never sent, nor anything behind it,
  * until they save or cancel, however long that takes and whatever Claude does meanwhile.
+ * [rename]: a pending rename, its [prompt] the `/rename` that gives the session this name.
  */
-type HeldPrompt = { id: string; prompt: string; at: number; clientId: string | null; editing?: boolean }
+type HeldPrompt = { id: string; prompt: string; at: number; clientId: string | null; editing?: boolean; rename?: string }
 /**
  * As a session's `parked` shows it, under the wire's names: the text without its @-mentions, the files apart,
  * as the session's `upcoming` does. [Entry] keeps its own names: it is what held.json holds.
@@ -35,6 +39,8 @@ export type HeldOps = {
   changed: (sessionId: string) => void
   /** Prompts that won't be sent: the session's notice says so, and the phone takes their text back. */
   unsent: (sessionId: string, u: HeldUnsent) => void
+  /** A pending rename was typed: the session takes the name now, before Claude Code's own record of it is read. */
+  renamed?: (sessionId: string, name: string) => void
 }
 
 /** A session that ended keeps its held prompts this long (it may be resumed at once), then they go. */
@@ -62,7 +68,7 @@ function load(): Record<string, HeldPrompt[]> {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return out
   for (const [sid, list] of Object.entries(o)) {
     if (!Array.isArray(list)) continue
-    const ok = list.filter((e): e is HeldPrompt => !!e && typeof e.id === 'string' && typeof e.prompt === 'string').map((e) => ({ id: e.id, prompt: e.prompt, at: Number(e.at) || Date.now(), clientId: typeof e.clientId === 'string' ? e.clientId : null, ...(e.editing === true ? { editing: true } : {}) }))
+    const ok = list.filter((e): e is HeldPrompt => !!e && typeof e.id === 'string' && typeof e.prompt === 'string').map((e) => ({ id: e.id, prompt: e.prompt, at: Number(e.at) || Date.now(), clientId: typeof e.clientId === 'string' ? e.clientId : null, ...(e.editing === true ? { editing: true } : {}), ...(typeof e.rename === 'string' ? { rename: e.rename } : {}) }))
     if (ok.length) out[sid] = ok
   }
   return out
@@ -81,7 +87,7 @@ export const heldOf = (sessionId: string): readonly HeldPrompt[] => held[session
 
 /** A session's `parked`, only when something is held: a session with none looks as it did before. */
 export function heldView(sessionId: string): { held?: HeldView[] } {
-  const list = held[sessionId]
+  const list = held[sessionId]?.filter((e) => e.rename === undefined)
   if (!list?.length) return {}
   return {
     held: list.map((e) => {
@@ -105,6 +111,35 @@ export function hold(sessionId: string, prompt: string, clientId: string | null)
   ops?.changed(sessionId)
   tickSoon()
   return e
+}
+
+/**
+ * Rename session [sessionId] to [name] once it's ready: behind anything held before it, in place of a rename
+ * still pending (only the newest name is typed). One being typed right now can't be called back, so this goes after it.
+ */
+export function holdRename(sessionId: string, name: string): void {
+  const typing = sending.get(sessionId)
+  const others = (held[sessionId] ?? []).filter((e) => e.rename === undefined || e.id === typing)
+  held[sessionId] = [...others, { id: randomUUID(), prompt: `/rename ${name}`, at: Date.now(), clientId: null, rename: name }]
+  save()
+  ops?.changed(sessionId)
+  tickSoon()
+  kickHeld(sessionId)
+}
+
+/** The name session [sessionId] takes once it's ready; null when no rename is pending. */
+export function pendingName(sessionId: string): string | null {
+  const list = held[sessionId] ?? []
+  for (let i = list.length - 1; i >= 0; i--) if (list[i]!.rename !== undefined && list[i]!.id !== sending.get(sessionId)) return list[i]!.rename!
+  return null
+}
+
+/** The session took a name at once: a rename still pending from before would undo it, so it goes, unsent. */
+export function forgetRename(sessionId: string): void {
+  const stale = (held[sessionId] ?? []).filter((e) => e.rename !== undefined && e.id !== sending.get(sessionId)).map((e) => e.id)
+  if (!stale.length) return
+  take(sessionId, stale)
+  ops?.changed(sessionId)
 }
 
 /**
@@ -141,7 +176,7 @@ export const holdsIt = (sessionId: string, heldId: string): boolean => !!held[se
 /** New words for a held prompt, its files kept, and no longer being edited. `gone`: no such prompt (sent, or removed); `sending`: being typed now. */
 export function editHeld(sessionId: string, heldId: string, text: string): 'ok' | 'gone' | 'sending' {
   const e = held[sessionId]?.find((x) => x.id === heldId)
-  if (!e) return 'gone'
+  if (!e || e.rename !== undefined) return 'gone'
   if (sending.get(sessionId) === heldId) return 'sending'
   e.prompt = withEnclosures(text, splitEnclosures(e.prompt).files.map((f) => f.location))
   delete e.editing
@@ -157,7 +192,7 @@ export function editHeld(sessionId: string, heldId: string, text: string): 'ok' 
  */
 export function setHeldEditing(sessionId: string, heldId: string, on: boolean): 'ok' | 'gone' | 'sending' {
   const e = held[sessionId]?.find((x) => x.id === heldId)
-  if (!e) return 'gone'
+  if (!e || e.rename !== undefined) return 'gone'
   if (sending.get(sessionId) === heldId) return on ? 'sending' : 'gone'
   if (on) e.editing = true
   else delete e.editing
@@ -229,17 +264,23 @@ export function tick(now = Date.now()): void {
 
 /** Every prompt held for [sessionId] goes, unsent: the notice names them so the phone takes their text back. */
 function drop(sessionId: string, why: string): void {
-  const list = held[sessionId] ?? []
-  if (!list.length) return
-  take(sessionId, list.map((e) => e.id))
+  const all = held[sessionId] ?? []
+  if (!all.length) return
+  take(sessionId, all.map((e) => e.id))
   ops?.changed(sessionId)
+  const list = all.filter((e) => e.rename === undefined)
   const n = list.length
   log('held prompts dropped:', why, sessionId.slice(0, 8), n)
-  ops?.unsent(sessionId, {
-    reason: 'dropped',
-    text: `${why}, so ${n === 1 ? 'a held message wasn’t' : `${n} held messages weren’t`} sent.`,
-    prompts: list.map((e) => ({ text: splitEnclosures(e.prompt).text, clientId: e.clientId })),
-  })
+  if (n) {
+    ops?.unsent(sessionId, {
+      reason: 'dropped',
+      text: `${why}, so ${n === 1 ? 'a held message wasn’t' : `${n} held messages weren’t`} sent.`,
+      prompts: list.map((e) => ({ text: splitEnclosures(e.prompt).text, clientId: e.clientId })),
+    })
+  }
+  // A rename gives no text back: "/rename …" is no message for anyone's box.
+  const name = [...all].reverse().find((e) => e.rename !== undefined)?.rename
+  if (name !== undefined) ops?.unsent(sessionId, { reason: 'dropped', text: `${why}, so it wasn’t renamed “${name}”.`, prompts: [] })
 }
 
 /**
@@ -267,13 +308,15 @@ export async function drain(sessionId: string, now = Date.now): Promise<void> {
     if (code !== null) failedAt.set(sessionId, now())
     if (code === null) {
       take(sessionId, [e.id])
+      if (e.rename !== undefined) ops.renamed?.(sessionId, e.rename)
       ops.changed(sessionId)
       continue
     }
     if (code === 'unnoticed' || code === 'undelivered') {
       take(sessionId, [e.id])
       ops.changed(sessionId)
-      ops.unsent(sessionId, { reason: 'returned', text: 'A held message is in the terminal’s input box but wasn’t sent. Open the terminal to send it.', prompts: [{ text: splitEnclosures(e.prompt).text, clientId: e.clientId }] })
+      if (e.rename !== undefined) ops.unsent(sessionId, { reason: 'returned', text: `The rename to “${e.rename}” is in the terminal’s input box but wasn’t sent. Open the terminal to send it.`, prompts: [] })
+      else ops.unsent(sessionId, { reason: 'returned', text: 'A held message is in the terminal’s input box but wasn’t sent. Open the terminal to send it.', prompts: [{ text: splitEnclosures(e.prompt).text, clientId: e.clientId }] })
       return
     }
     if (code === 'moved_on') return drop(sessionId, 'This conversation went on in another session')

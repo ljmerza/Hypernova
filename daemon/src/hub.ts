@@ -33,7 +33,7 @@ import { folderAccess } from './files.ts'
 import { bypassRefusedForRoot } from './platform.ts'
 import { hopOf } from './switch-book.ts'
 import { blockedCount, forgetBlocked, noteBlocked, onBlockedChange, sawToolResult, takeRetryGrant } from './blocked.ts'
-import { heldView, moveHeld, type HeldView } from './held.ts'
+import { heldView, moveHeld, pendingName, type HeldView } from './held.ts'
 import { clearedFrom, linkCleared, namingTitle } from './cleared.ts'
 import { TODO_TOOLS, todoNow, type TodoNow } from './todos.ts'
 import { ruleString } from './always.ts'
@@ -71,6 +71,8 @@ export type Chat = Omit<RecordsSession, 'tty' | 'dialog' | 'heldUp' | 'parked' |
   heldUp: Blocked | null
   parked?: HeldView[]
   todo: TodoNow | null
+  /** The name a pending rename gives it (held.ts); absent when none waits. */
+  pendingHeading?: string
 }
 /** A session's record: what a client sees of it, its transcript as read so far, its process. */
 type ChatRecord = Omit<RecordsRec, 'tty' | 'dialog' | 'heldUp' | 'parked' | 'todo' | 'parse'> & Pick<Chat, 'tty' | 'dialog' | 'heldUp'> & { todo?: TodoNow | null; parse: ReadState | null }
@@ -160,11 +162,16 @@ records.upsertSession = ((id: string, patch: Record<string, unknown>) => {
   const e = stickyOf(id)
   return upsertRecord(id, (e ? { ...patch, transcriptPath: mirrorPathFor(e.cwd, id) } : patch) as never)
 }) as typeof records.upsertSession
-/** [v] (a session's view) with its isolation, when it ran isolated. */
+/**
+ * [v] (a session's view) with its isolation, when it ran isolated, and the name a pending rename gives it once Claude
+ * Code's prompt is free (`pendingHeading`, held.ts), when one waits.
+ */
 function withIsolation<T>(v: T): T {
   const ref = (v as { ref?: unknown } | null)?.ref
   const iso = typeof ref === 'string' ? isolationOf(ref) : null
   if (iso) (v as Record<string, unknown>).isolation = iso
+  const pending = typeof ref === 'string' ? pendingName(ref) : null
+  if (pending !== null) (v as Record<string, unknown>).pendingHeading = pending
   return v
 }
 records.tapBroadcast((msg) => {

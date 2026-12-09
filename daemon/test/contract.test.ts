@@ -811,6 +811,13 @@ test('POST …/rename on a claude agents job', async () => {
   contract('rest-session-rename', await ok(post('/api/chats/sess-rename/retitle', { handle: 'Parser fix' })))
 })
 
+test('POST …/retitle while an approval waits: taken as pending, and the session carries the name it waits to take', async () => {
+  job('sess-rename-later', 'eff00004', 'idle', { name: 'Mine' })
+  hub.scanRegistry()
+  void hub.requestPermit({ chatRef: 'sess-rename-later', category: 'call', function: 'Bash', gist: 'Bash: ls', toolArgs: { command: 'ls' }, cause: null, canRemember: false, inquiries: null, proposal: null }, 'toolu_rename', undefined, 'deny')
+  contract('rest-session-rename-pending', await ok(post('/api/chats/sess-rename-later/retitle', { handle: 'Parser fix, later' })))
+})
+
 test('POST and GET …/btw: a side question, asked, then answered', async () => {
   job('sess-btw', 'btw00001', 'busy', { name: 'Mine' })
   hub.scanRegistry()

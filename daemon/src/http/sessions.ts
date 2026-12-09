@@ -69,6 +69,12 @@ export type SessionsHost = {
   // From the sending piece
   promptSession(id: string, text: string, o?: { noFork?: boolean }): Promise<{ id: string; queued: boolean; forked?: boolean }>
   restartShared(id: string): Promise<void>
+  /** True when a rename must wait now: the prompt isn't free, or something already waits in the held line. */
+  renameWaits(id: string): boolean
+  /** Keeps the rename waiting; typed later as `/rename <name>`, replacing any rename still waiting. */
+  holdRename(id: string, name: string): void
+  /** The session was renamed now: its heading becomes the name and any older waiting rename is forgotten. */
+  renamed(id: string, name: string): void
   checkScheduledStart(ns: any, confirmed: boolean): any
   attachedFiles(body: any, known?: readonly string[]): string[]
   continuesIn(id: string): string

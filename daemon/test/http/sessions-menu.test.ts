@@ -37,7 +37,9 @@ test('retitle: the handle cleaned and cut; handle_wrong; Codex persisted; the se
   const want = ('a b ' + 'c'.repeat(100)).slice(0, 80)
   assert.equal(want.length, 80)
   assert.deepEqual(ok.body, { chat: view('s1', want) })
-  assert.equal(r.fake.sessions.get('s1')!['heading'], want)
+  // Change 8: the heading is the host's `renamed`, not an `upsertSession` of this piece's.
+  assert.deepEqual(r.fake.of('renamed'), [['s1', want]])
+  assert.deepEqual(r.fake.of('upsertSession'), [])
   assert.deepEqual(r.fake.of('promptSession'), [['s1', `/rename ${want}`, { noFork: true }]])
   r.fake.addSession({ ref: 'cx', backendRef: 'codex' })
   r.fake.set('renameCodex', async () => 'kept-it')
