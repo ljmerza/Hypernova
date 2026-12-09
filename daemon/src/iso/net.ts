@@ -1,5 +1,6 @@
-// The addresses an isolated session's firewall refuses beyond the fixed ranges: this server's own (refused in both
-// modes, but for the ports the owner opens in "Allow my network"), and the home's public addresses (a router's NAT
+// The addresses an isolated session's firewall treats apart from the fixed ranges: this server's own (refused on the
+// internet only; with the local network, open like any machine on it but for Hypernova's own ports and file sharing),
+// and the home's public addresses (a router's NAT
 // hairpin would turn a connection to them into one from the LAN). The public one is looked up by the server itself
 // (the owner's choice, 2026-12-08): one plain HTTPS GET to a well-known what's-my-IP service, ADDRESS_SERVICE, with a
 // generic user agent and nothing else of ours. It's kept on disk, asked again when older than ten minutes, and the last

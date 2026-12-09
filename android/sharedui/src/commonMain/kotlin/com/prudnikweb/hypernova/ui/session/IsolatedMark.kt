@@ -11,13 +11,13 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 /** A folder's last name, as a card has room for: "notes" for /home/me/notes. */
 fun folderName(location: String): String = location.trimEnd('/').substringAfterLast('/').ifEmpty { location }
 
-/** "Internet" or "My network": an isolated session's network, in words. */
+/** "Internet only" or "Local network": an isolated session's network, in words. */
 @Composable
 fun isolatedNetworkWords(i: Isolation): String = stringResource(if (i.isLan) Str.iso_net_lan_short else Str.iso_net_internet_short)
 
 /**
  * The isolated mark's words for a Home card or a list row (owner, 2026-12-08): its network, then each extra folder with
- * ro or rw, in the owner's words (2026-12-08), so a card's line has room: "Internet · notes ro, tools rw". Not shown in the chat itself.
+ * ro or rw, in the owner's words (2026-12-08), so a card's line has room: "Internet only · notes ro, tools rw". Not shown in the chat itself.
  */
 @Composable
 fun isolatedMarkWords(i: Isolation): String {

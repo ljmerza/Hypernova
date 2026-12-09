@@ -9,6 +9,9 @@ import { join } from 'node:path'
 import { pairedDaemon, throwaway } from '../helpers/kit.ts'
 
 const place = await throwaway('hn-iso-wire-', { real: true, ports: true, make: ['home/proj/.claude'] })
+// Settings an older server wrote: its list of server ports, which this one ignores and drops at the next save.
+mkdirSync(place.support, { recursive: true })
+writeFileSync(join(place.support, 'settings.json'), JSON.stringify({ isolatedHostPorts: [9000, 9001] }))
 const { settings } = await import('../../src/store.ts')
 const { CHECKS_FILE, QUARANTINE_DIR } = await import('../../src/iso/paths.ts')
 const setup = await import('../../src/iso/setup.ts')
@@ -31,12 +34,17 @@ test('setup: off by default, with why and how; the fields as data, no token valu
   assert.equal(r.json.isReady, false)
   assert.equal(r.json.obstacle, 'isolated_off')
   assert.match(r.json.guidance, /off/)
-  assert.deepEqual(r.json.fields.map((f: any) => [f.field, f.widget]), [['isolated', 'toggle'], ['token', 'status'], ['image', 'status'], ['isolatedHostPorts', 'ports']])
+  assert.deepEqual(r.json.fields.map((f: any) => [f.field, f.widget]), [['isolated', 'toggle'], ['token', 'status'], ['image', 'status'], ['isolatedLocalNetwork', 'toggle']])
   assert.equal(fieldOf(r.json, 'isolated').setTo, false)
   assert.equal(fieldOf(r.json, 'token').condition, 'absent')
   assert.equal(fieldOf(r.json, 'token').invocation, 'hypernova isolated token --setup')
   assert.equal(fieldOf(r.json, 'image').condition, 'absent')
-  assert.deepEqual(fieldOf(r.json, 'isolatedHostPorts').setTo, [8123])
+  const net = fieldOf(r.json, 'isolatedLocalNetwork')
+  assert.equal(net.heading, 'Allow local network')
+  assert.equal(net.setTo, false, 'off by default')
+  assert.equal(net.wantsConfirm, true)
+  assert.match(net.about, /this server like any of them/)
+  assert.ok(!JSON.stringify(r.json).includes('ports'), 'no port list anywhere')
   storeToken('sk-fake-wire-secret-value')
   const again = await call('GET', '/api/isolated/setup')
   assert.equal(fieldOf(again.json, 'token').condition, 'stored')
@@ -60,24 +68,84 @@ test('turning it on asks the server’s confirm; off doesn’t', async () => {
   assert.equal(S.isolated, false)
 })
 
-test('ports: a new one asks; taking one away doesn’t; bad lists and other fields refused', async () => {
-  delete S.isolatedHostPorts
-  const ask = await call('PUT', '/api/isolated/setup', { field: 'isolatedHostPorts', setTo: [8123, 1883] })
-  assert.equal(ask.status, 403)
+const savedSettings = (): Record<string, unknown> => JSON.parse(readFileSync(join(place.support, 'settings.json'), 'utf8'))
+
+test('the local network: turning it on asks the server’s confirm, naming every machine and this server; off doesn’t', async () => {
+  delete S.isolatedLocalNetwork
+  const ask = await call('PUT', '/api/isolated/setup', { field: 'isolatedLocalNetwork', setTo: true })
+  assert.equal(ask.status, 403, JSON.stringify(ask.json))
   assert.equal(ask.json.refusal.cause, 'confirm_needed')
-  assert.match(ask.json.refusal.sentence, /1883/)
-  assert.equal((await call('PUT', '/api/isolated/setup', { field: 'isolatedHostPorts', setTo: [8123, 1883], sure: true })).status, 200)
-  assert.deepEqual(S.isolatedHostPorts, [8123, 1883])
-  assert.equal((await call('PUT', '/api/isolated/setup', { field: 'isolatedHostPorts', setTo: [1883] })).status, 200, 'fewer: no confirm')
-  assert.deepEqual(S.isolatedHostPorts, [1883])
-  for (const setTo of [[0], [70000], ['80'], 'x', Array.from({ length: 17 }, (_, i) => i + 1)]) {
-    const r = await call('PUT', '/api/isolated/setup', { field: 'isolatedHostPorts', setTo, sure: true })
+  assert.match(ask.json.refusal.sentence, /every machine on this server’s network, this server included/)
+  assert.equal(S.isolatedLocalNetwork, undefined, 'nothing changed')
+  const on = await call('PUT', '/api/isolated/setup', { field: 'isolatedLocalNetwork', setTo: true, sure: true })
+  assert.equal(on.status, 200, JSON.stringify(on.json))
+  assert.equal(S.isolatedLocalNetwork, true)
+  assert.equal(savedSettings().isolatedLocalNetwork, true, 'saved')
+  assert.equal(fieldOf(on.json, 'isolatedLocalNetwork').setTo, true)
+  assert.equal((await call('PUT', '/api/isolated/setup', { field: 'isolatedLocalNetwork', setTo: true })).status, 200, 'on again: nothing to confirm')
+  const off = await call('PUT', '/api/isolated/setup', { field: 'isolatedLocalNetwork', setTo: false })
+  assert.equal(off.status, 200, 'off: no confirm')
+  assert.equal(S.isolatedLocalNetwork, false)
+  for (const setTo of ['yes', 1, null, [1883]]) {
+    const r = await call('PUT', '/api/isolated/setup', { field: 'isolatedLocalNetwork', setTo, sure: true })
     assert.equal(r.status, 400, JSON.stringify(setTo))
     assert.equal(r.json.refusal.cause, 'setting_wrong')
   }
+})
+
+test('an older server’s port list is ignored, and gone from the file at the next save', async () => {
+  assert.equal(S.isolatedHostPorts, undefined, 'not kept in the running server')
+  assert.ok(!JSON.stringify((await call('GET', '/api/isolated/setup')).json).includes('9000'))
+  assert.equal((await call('PUT', '/api/isolated/setup', { field: 'isolated', setTo: false })).status, 200)
+  assert.equal(savedSettings().isolatedHostPorts, undefined)
+})
+
+test('an older app setting ports is told they’re gone; other fields refused; nothing stored', async () => {
+  const r = await call('PUT', '/api/isolated/setup', { field: 'isolatedHostPorts', setTo: [1883], sure: true })
+  assert.equal(r.status, 400, JSON.stringify(r.json))
+  assert.equal(r.json.refusal.cause, 'setting_wrong')
+  assert.match(r.json.refusal.sentence, /Allow local network/)
+  assert.equal(S.isolatedHostPorts, undefined)
   for (const field of ['token', 'image', 'isolatedHomeAddresses', 'nope']) {
     assert.equal((await call('PUT', '/api/isolated/setup', { field, setTo: true, sure: true })).json.refusal.cause, 'setting_wrong', field)
   }
+})
+
+test('a start on the local network needs the switch on; an internet one doesn’t', async () => {
+  S.isolated = true
+  try {
+    S.isolatedLocalNetwork = false
+    const ask = { workspacePath: proj, prompt: 'x', isIsolated: true, confirmIsolated: true }
+    const off = await call('POST', '/api/chats', { ...ask, isolatedNetwork: 'lan' })
+    assert.equal(off.status, 403, JSON.stringify(off.json))
+    assert.equal(off.json.refusal.cause, 'isolated_network_off')
+    assert.match(off.json.refusal.sentence, /Allow local network/)
+    // Past the network: what stops it next is the missing image (no Docker here).
+    assert.equal((await call('POST', '/api/chats', { ...ask, isolatedNetwork: 'internet' })).json.refusal.cause, 'isolated_image_missing')
+    S.isolatedLocalNetwork = true
+    assert.equal((await call('POST', '/api/chats', { ...ask, isolatedNetwork: 'lan' })).json.refusal.cause, 'isolated_image_missing')
+  } finally {
+    delete S.isolated
+    delete S.isolatedLocalNetwork
+  }
+})
+
+test('the ports always closed to a session are the ones this server listens on now', async () => {
+  const iso = await import('../../src/iso/sessions.ts')
+  const { localnetInfo } = await import('../../src/lan.ts')
+  const own = iso.ownPorts()
+  assert.ok(own.includes(place.api!) && own.includes(place.local!), JSON.stringify({ own, api: place.api, local: place.local }))
+  const lan = localnetInfo()?.listenOn
+  if (lan) assert.ok(own.includes(lan), 'the local route’s bound port, not its default')
+  assert.ok(own.every((p) => Number.isInteger(p) && p > 0 && p < 65536))
+})
+
+test('a resumed session keeps the local network only while the switch is on', async () => {
+  const iso = await import('../../src/iso/sessions.ts')
+  assert.equal(iso.runNetwork('lan', true), 'lan')
+  assert.equal(iso.runNetwork('lan', false), 'internet')
+  assert.equal(iso.runNetwork('internet', true), 'internet', 'never widened')
+  assert.equal(iso.runNetwork('internet', false), 'internet')
 })
 
 test('the image: built from here only after the confirm, and never from a git checkout', async () => {

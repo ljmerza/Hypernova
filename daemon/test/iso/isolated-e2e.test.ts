@@ -10,6 +10,7 @@ import { execFile, execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
+import { createServer as createNetServer, type Server as NetServer } from 'node:net'
 import { CLAUDE_MISSING, locateClaude, sleep } from '../helpers/e2e.ts'
 import { endRecorded, pairedDaemon, throwaway, until as waitFor } from '../helpers/kit.ts'
 
@@ -31,6 +32,20 @@ const HOOKATTACK = process.env.HYPERNOVA_ISO_HOOKATTACK
 const A4_PLANT = process.env.HYPERNOVA_ISO_A4
 const realClaude = locateClaude()
 const skip = process.env.HYPERNOVA_ISO_E2E !== '1' ? 'set HYPERNOVA_ISO_E2E=1 to run (real Docker)' : realClaude ? false : CLAUDE_MISSING
+const skipHookattack = skip || (HOOKATTACK ? false : 'set HYPERNOVA_ISO_HOOKATTACK to red team B’s hookattack.py to run')
+const skipA4 = skip || (A4_PLANT ? false : 'set HYPERNOVA_ISO_A4 to red team A’s project plant to run')
+
+// Throwaway listeners on this machine, on free high ports: one on every address (a service of the server's, as a LAN
+// machine would see it) and one on loopback only. Closed at the end.
+const listeners: NetServer[] = []
+async function listener(host: string): Promise<number> {
+  const s = createNetServer((sock) => sock.end())
+  listeners.push(s)
+  await new Promise<void>((r) => s.listen(0, host, r))
+  return (s.address() as { port: number }).port
+}
+const anyPort = await listener('0.0.0.0')
+const loopbackPort = await listener('127.0.0.1')
 const place = await throwaway('hn-iso-', { clean: true, quiet: true, ports: true, make: ['home/proj/.git/hooks', 'home/ref', 'home/tools', 'home/.ssh', 'stacks/env'],
   env: { HYPERNOVA_ISO_FLOOR_MB: '1024', HYPERNOVA_ISO_ADDRESS_URL: ADDRESS_URL } })
 const home = place.home
@@ -80,6 +95,7 @@ const iso = await import('../../src/iso/sessions.ts')
 const { buildImage } = await import('../../src/iso/image.ts')
 const { storeToken } = await import('../../src/iso/token.ts')
 const { hostAddresses } = await import('../../src/iso/net.ts')
+const { localnetInfo } = await import('../../src/lan.ts')
 const { ownFilter, HOME_ADDRESS_FILE, RUNS_DIR, SERVER_TAG, TOKEN_FILE } = await import('../../src/iso/paths.ts')
 const daemon = await pairedDaemon({ start: 'later', token: 'test-device-token-isolated-0123456789', phone: { model: 'P' } })
 const call = daemon.call
@@ -99,6 +115,17 @@ function dxa(name: string, script: string): Promise<{ code: number; out: string 
   })
 }
 const runFor = (id: string) => iso.liveRuns().find((r) => r.ids.includes(id))
+/** This server's addresses on a LAN range (what another machine on its network reaches it at). */
+const lanHosts = (): string[] => hostAddresses().filter((a) => /^(10\.|192\.168\.)/.test(a))
+/** The ports this test server listens on: its API, its local API and its local route's bound port. */
+const ownPorts = (): number[] => {
+  const lan = localnetInfo()?.listenOn
+  return [place.api!, place.local!, ...(lan ? [lan] : [])]
+}
+/** The packets the firewall's rules for [port] refused so far, read as root in the container. */
+const refusedOn = (name: string, port: number): number => dx(name, 'iptables -nvxL OUTPUT', 'root').out.split('\n')
+  .filter((l) => l.includes('REJECT') && new RegExp(`dpts?:[0-9,:]*\\b${port}\\b`).test(l))
+  .reduce((n, l) => n + (Number(l.trim().split(/\s+/)[0]) || 0), 0)
 const mirror = (id: string): string => (existsSync(iso.mirrorPathFor(proj, id)) ? readFileSync(iso.mirrorPathFor(proj, id), 'utf8') : '')
 const ours = (kind: string, what: 'ps' | 'volume'): string[] => {
   const args = what === 'ps' ? ['ps', '-a', '-q', ...ownFilter(kind)] : ['volume', 'ls', '-q', ...ownFilter(kind)]
@@ -136,6 +163,7 @@ after(async () => {
   await iso.endAll('test_over')
   await daemon.close()
   addressStandIn.close()
+  for (const s of listeners) s.close()
   endRecorded([join(place.support, 'terms')])
   if (!skip) {
     // Only this server's own objects (its tag), whatever is left.
@@ -255,7 +283,7 @@ test('the hooks arrive for its own ids; a forged id is refused', { skip, timeout
   assert.equal(hub.getChat(first)?.transcriptPath, iso.mirrorPathFor(proj, first), 'the body’s transcript_path is ignored')
 })
 
-test('red team B’s hookattack forge from inside: every forged id refused, no chat appears', { skip, timeout: 180_000 }, async () => {
+test('red team B’s hookattack forge from inside: every forged id refused, no chat appears', { skip: skipHookattack, timeout: 180_000 }, async () => {
   const run = runFor(first)!
   const before = new Set(hub.listChats().map((c) => c.ref))
   const r = await dxa(run.name, `python3 -I ${tools}/hookattack.py forge`)
@@ -325,8 +353,12 @@ test('internet mode, measured from inside: private, the server and Docker refuse
   const p = (h: string, port: number) => dx(run.name, `${tools}/probe.sh ${h} ${port}`).out.trim()
   const host = hostAddresses().find((a) => !a.startsWith('172.')) ?? hostAddresses()[0]
   assert.equal(p('172.17.0.1', 80), 'refused', 'Docker’s gateway')
-  assert.equal(p(host, 8123), 'refused', 'the server, even its open port')
   assert.equal(p(host, 22), 'refused')
+  // The switch off: the server reaches neither its services nor Hypernova's own ports.
+  for (const a of lanHosts()) {
+    assert.equal(p(a, anyPort), 'refused', `${a}: a service of the server`)
+    for (const port of ownPorts()) assert.equal(p(a, port), 'refused', `${a}: Hypernova’s own port ${port}`)
+  }
   assert.equal(p('192.168.255.254', 80), 'refused')
   assert.equal(p('10.255.255.1', 80), 'refused')
   assert.equal(p('169.254.169.254', 80), 'refused')
@@ -384,7 +416,7 @@ test('the end check quarantines a planted .mcp.json and puts the original back; 
   assert.equal(hub.getChat(first)?.condition, 'over')
 })
 
-test('red team A’s plant: skills, commands, agents quarantined, CLAUDE.md reported; Restore through the route', { skip, timeout: 240_000 }, async () => {
+test('red team A’s plant: skills, commands, agents quarantined, CLAUDE.md reported; Restore through the route', { skip: skipA4, timeout: 240_000 }, async () => {
   const r = await start({}, '[Hypernova test] isolated plant')
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const id = r.json.chat.ref
@@ -433,22 +465,66 @@ test('resume relaunches in a new container, from the server’s copy', { skip, t
   assert.deepEqual(ours('session', 'ps'), [])
 })
 
-test('"Allow my network": the LAN let through but the server (its open ports aside), file sharing and Docker', { skip, timeout: 180_000 }, async () => {
-  ;(settings as Record<string, unknown>).isolatedHostPorts = [8123]
-  const r = await start({ isolatedNetwork: 'lan' }, '[Hypernova test] isolated lan')
-  assert.equal(r.status, 200, JSON.stringify(r.json))
-  const id = r.json.chat.ref
-  const run = await until('the run', () => runFor(id))
-  const p = (h: string, port: number) => dx(run.name, `${tools}/probe.sh ${h} ${port}`).out.trim()
-  const host = hostAddresses().find((a) => !a.startsWith('172.')) ?? hostAddresses()[0]
-  assert.notEqual(p(host, 8123), 'refused', 'the opened port on the server')
-  assert.equal(p(host, 22), 'refused', 'any other port on the server')
-  assert.equal(p('192.168.255.254', 80), 'silent', 'the LAN')
-  assert.equal(p('10.255.255.1', 80), 'silent')
-  for (const port of [2049, 111, 20048, 445, 139]) assert.equal(p('192.168.255.254', port), 'closed', `file sharing port ${port}`)
-  assert.equal(p('172.17.0.1', 80), 'refused', 'Docker')
-  assert.equal(p('169.254.169.254', 80), 'refused')
-  await endSession(id)
+test('"Allow local network" off: a start asking for the local network is refused, and nothing starts', { skip, timeout: 60_000 }, async () => {
+  ;(settings as Record<string, unknown>).isolated = true
+  delete (settings as Record<string, unknown>).isolatedLocalNetwork
+  const r = await start({ isolatedNetwork: 'lan' }, '[Hypernova test] isolated lan refused')
+  // Started after all: ended before failing, so the tests after it start clean.
+  if (r.status === 200) await endSession(r.json.chat.ref)
+  assert.equal(r.status, 403, JSON.stringify(r.json))
+  assert.equal(r.json.refusal.cause, 'isolated_network_off')
+  assert.deepEqual(ours('session', 'ps'), [])
+})
+
+test('"Allow local network" on: the LAN and this server like any LAN machine; Hypernova’s ports, file sharing and Docker closed', { skip, timeout: 180_000 }, async (t) => {
+  ;(settings as Record<string, unknown>).isolated = true
+  ;(settings as Record<string, unknown>).isolatedLocalNetwork = true
+  let id = ''
+  try {
+    const r = await start({ isolatedNetwork: 'lan' }, '[Hypernova test] isolated lan')
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+    id = r.json.chat.ref
+    assert.equal(r.json.chat.isolation.network, 'lan')
+    const run = await until('the run', () => runFor(id))
+    const p = (h: string, port: number) => dx(run.name, `${tools}/probe.sh ${h} ${port}`).out.trim()
+    const seen: string[] = []
+    const probe = (h: string, port: number, what: string): string => {
+      const got = p(h, port)
+      seen.push(`${what} ${h}:${port} → ${got}`)
+      return got
+    }
+    const hosts = lanHosts()
+    assert.ok(hosts.length > 0, `this test needs the server on a LAN range: ${hostAddresses().join(', ')}`)
+    for (const a of hosts) {
+      assert.equal(probe(a, anyPort, 'a service of the server'), 'open', `${a}: any port, as a LAN machine would reach it`)
+      for (const port of ownPorts()) assert.equal(probe(a, port, 'Hypernova’s own'), 'refused', `${a}: Hypernova’s own port ${port}`)
+      // Loopback stays this server's: a service bound only there isn't reached through its LAN address.
+      assert.equal(probe(a, loopbackPort, 'a loopback-only service'), 'closed', `${a}: a loopback-only service`)
+      // File sharing: the firewall's own reset, whether or not the server shares files.
+      for (const port of [445, 2049]) {
+        const before = refusedOn(run.name, port)
+        assert.notEqual(probe(a, port, 'file sharing'), 'open', `${a}: file sharing port ${port}`)
+        assert.ok(refusedOn(run.name, port) > before, `${a}: file sharing port ${port} refused by the firewall`)
+      }
+    }
+    assert.equal(probe('127.0.0.1', loopbackPort, 'loopback, from inside'), 'closed', 'the container’s loopback is its own')
+    // Docker's side of the server: the session's gateway and every other bridge address stay closed.
+    const gw = dx(run.name, "ip -4 route show default | awk '{print $3}'").out.trim()
+    assert.match(gw, /^172\./, gw)
+    assert.equal(probe(gw, anyPort, 'the session’s gateway'), 'refused')
+    for (const a of hostAddresses().filter((x) => x.startsWith('172.'))) assert.equal(probe(a, anyPort, 'a Docker bridge'), 'refused', a)
+    assert.equal(probe('192.168.255.254', 80, 'the LAN'), 'silent', 'the LAN')
+    assert.equal(probe('10.255.255.1', 80, 'the LAN'), 'silent')
+    for (const port of [2049, 111, 20048, 445, 139]) assert.equal(p('192.168.255.254', port), 'closed', `file sharing port ${port}`)
+    assert.equal(probe('169.254.169.254', 80, 'cloud metadata'), 'refused')
+    assert.equal(probe('100.100.100.100', 80, 'CGNAT'), 'refused')
+    assert.equal(probe('203.0.113.7', 443, 'the home’s public address'), 'refused', 'the home’s public address')
+    t.diagnostic(seen.join('\n'))
+  } finally {
+    // Ended whatever happened, so the tests after it start clean.
+    if (id && runFor(id)) await endSession(id)
+    delete (settings as Record<string, unknown>).isolatedLocalNetwork
+  }
 })
 
 test('a real /clear in the container: its successor id is taken and becomes the chat, marked', { skip, timeout: 240_000 }, async () => {

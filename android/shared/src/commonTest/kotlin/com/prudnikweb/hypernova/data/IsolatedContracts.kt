@@ -28,8 +28,8 @@ object IsolatedContracts {
             assertFalse(s.isReady)
             assertEquals("isolated_off", s.obstacle)
             assertTrue(s.guidance!!.contains("hypernova isolated on"))
-            assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.HOST_PORTS), s.fields.map { it.field })
-            assertEquals(listOf(SetupField.TOGGLE, SetupField.STATUS, SetupField.STATUS, SetupField.PORTS), s.fields.map { it.widget })
+            assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK), s.fields.map { it.field })
+            assertEquals(listOf(SetupField.TOGGLE, SetupField.STATUS, SetupField.STATUS, SetupField.TOGGLE), s.fields.map { it.widget })
             val toggle = s.field(SetupField.ISOLATED)!!
             assertFalse(toggle.isOn)
             assertTrue(toggle.wantsConfirm)
@@ -39,11 +39,20 @@ object IsolatedContracts {
             val image = s.field(SetupField.IMAGE)!!
             assertEquals("absent", image.condition)
             assertFalse(image.canBuild)
-            assertEquals(listOf(8123), s.field(SetupField.HOST_PORTS)!!.ports)
+            val net = s.field(SetupField.LOCAL_NETWORK)!!
+            assertEquals("Allow local network", net.heading)
+            assertFalse(net.isOn)
+            assertTrue(net.wantsConfirm)
+            assertFalse(s.localNetwork)
         },
-        "rest-isolated-setup-ports" to { o -> assertEquals(listOf(8123, 1883), IsolatedSetup.read(o).field(SetupField.HOST_PORTS)!!.ports) },
+        "rest-isolated-setup-local-network" to { o -> assertTrue(IsolatedSetup.read(o).localNetwork) },
+        "rest-isolated-setup-local-network-confirm" to { o ->
+            val words = refused(o, 403, "confirm_needed")
+            assertTrue(words, words.contains("every machine on this server’s network, this server included"))
+        },
+        "rest-isolated-setup-ports-gone" to { o -> assertTrue(refused(o, 400, "setting_wrong").contains("Allow local network")) },
         "rest-isolated-setup-confirm" to { o -> assertTrue(refused(o, 403, "confirm_needed").endsWith("Turn them on?")) },
-        "rest-isolated-setup-wrong" to { o -> assertTrue(refused(o, 400, "setting_wrong").contains("65535")) },
+        "rest-isolated-setup-wrong" to { o -> assertTrue(refused(o, 400, "setting_wrong").contains("on (true) or off (false)")) },
         "rest-isolated-image-source" to { o -> assertTrue(refused(o, 409, "isolated_image_source").contains("git checkout")) },
         "rest-isolated-checks" to { o ->
             val c = EndCheck.readAll(o).single()
@@ -71,6 +80,7 @@ object IsolatedContracts {
         },
         "rest-isolated-restore-refused" to { o -> refused(o, 409, "restore_refused") },
         "rest-isolated-check-missing" to { o -> refused(o, 404, "check_missing") },
+        "rest-sessions-isolated-network-off" to { o -> assertTrue(refused(o, 403, "isolated_network_off").contains("Allow local network")) },
         "rest-sessions-isolated-token-missing" to { o -> assertTrue(refused(o, 409, "isolated_token_missing").contains("hypernova isolated token --setup")) },
     )
 }

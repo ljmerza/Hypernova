@@ -2027,6 +2027,8 @@ test('POST /v1/sessions isolated: off by default, the confirm, a folder refused;
   try {
     contract('rest-sessions-isolated-unconfirmed', await refused(post('/api/chats', ask), 403))
     contract('rest-sessions-isolated-folder-refused', await refused(post('/api/chats', { ...ask, confirmIsolated: true, isolatedFolders: [{ location: HOME, isWritable: false }] }), 400))
+    // The local network asked for while the server's "Allow local network" is off (an older app's choice, too).
+    contract('rest-sessions-isolated-network-off', await refused(post('/api/chats', { ...ask, confirmIsolated: true, isolatedNetwork: 'lan' }), 403))
   } finally {
     delete s.isolated
   }
@@ -2041,9 +2043,12 @@ test('isolated sessions from the apps: setup, its confirms, end checks, Restore,
   const isoDir = place.at('support', 'iso')
   contract('rest-isolated-setup', await ok(get('/api/isolated/setup')))
   contract('rest-isolated-setup-confirm', await refused(call('PUT', '/api/isolated/setup', { field: 'isolated', setTo: true }), 403))
-  contract('rest-isolated-setup-wrong', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedHostPorts', setTo: [0] }), 400))
+  contract('rest-isolated-setup-wrong', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedLocalNetwork', setTo: 'yes' }), 400))
+  contract('rest-isolated-setup-local-network-confirm', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedLocalNetwork', setTo: true }), 403))
+  // An older app's port list: there's none any more, and nothing is stored.
+  contract('rest-isolated-setup-ports-gone', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedHostPorts', setTo: [1883], sure: true }), 400))
   try {
-    contract('rest-isolated-setup-ports', await ok(call('PUT', '/api/isolated/setup', { field: 'isolatedHostPorts', setTo: [8123, 1883], sure: true })))
+    contract('rest-isolated-setup-local-network', await ok(call('PUT', '/api/isolated/setup', { field: 'isolatedLocalNetwork', setTo: true, sure: true })))
     contract('rest-isolated-image-source', await refused(post('/api/isolated/image', { sure: true }), 409))
     // A start with the image there but no sign-in token: refused before anything runs.
     writeFileSync(join(isoDir, 'image.json'), JSON.stringify({ id: `sha256:${'a'.repeat(64)}`, builtTime: 1, from: '/opt/server' }))
@@ -2051,7 +2056,7 @@ test('isolated sessions from the apps: setup, its confirms, end checks, Restore,
     contract('rest-sessions-isolated-token-missing', await refused(post('/api/chats', { prompt: 'Fix it', workspacePath: cwd, isIsolated: true, confirmIsolated: true }), 409))
   } finally {
     delete s.isolated
-    delete s.isolatedHostPorts
+    delete s.isolatedLocalNetwork
     rmSync(join(isoDir, 'image.json'), { force: true })
   }
   // An end check as the server keeps it, with two files moved out.

@@ -54,11 +54,12 @@ class IsolatedCallsTest {
         assertFalse(s.isReady)
         assertEquals("isolated_off", s.obstacle)
         assertTrue(s.guidance!!.contains("off"))
-        assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.HOST_PORTS), s.fields.map { it.field })
+        assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK), s.fields.map { it.field })
         assertEquals("absent", s.field(SetupField.TOKEN)!!.condition)
         assertEquals("hypernova isolated token --setup", s.field(SetupField.TOKEN)!!.invocation)
         assertEquals("hypernova isolated token --setup", s.tokenCommand)
-        assertEquals(listOf(8123), s.field(SetupField.HOST_PORTS)!!.ports)
+        assertFalse(s.localNetwork)
+        assertEquals(SetupField.TOGGLE, s.field(SetupField.LOCAL_NETWORK)!!.widget)
         assertTrue(s.field(SetupField.ISOLATED)!!.wantsConfirm)
     }
 
@@ -69,7 +70,7 @@ class IsolatedCallsTest {
         assertTrue(e.toString(), e is IsolatedConfirmAsked)
         assertTrue((e as IsolatedConfirmAsked).words.contains("every permission ask skipped"))
         assertEquals(false, sent("PUT", IsolatedCalls.SETUP).getBoolean("sure"))
-        answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup-ports")
+        answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup-local-network")
         rig.call { iso.turnOn(true, sure = true) }.getOrThrow()
         val b = sent("PUT", IsolatedCalls.SETUP)
         assertEquals("isolated", b.getString("field"))
@@ -77,16 +78,24 @@ class IsolatedCallsTest {
         assertEquals(true, b.getBoolean("sure"))
     }
 
-    @Test fun portsAreSentAsAListAndAWrongOneKeepsTheServersWords() {
+    @Test fun allowingTheLocalNetworkAsksTheServersConfirmThenSendsSure() {
         connect()
-        answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup-ports")
-        val s = rig.call { iso.setPorts(listOf(8123, 1883), sure = true) }.getOrThrow()
-        assertEquals(listOf(8123, 1883), s.field(SetupField.HOST_PORTS)!!.ports)
-        assertEquals("[8123,1883]", sent("PUT", IsolatedCalls.SETUP).getJSONArray("setTo").toString())
+        answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup-local-network-confirm")
+        val e = rig.call { iso.allowLocalNetwork(true) }.exceptionOrNull()
+        assertTrue(e.toString(), e is IsolatedConfirmAsked)
+        assertTrue((e as IsolatedConfirmAsked).words.contains("this server included"))
+        assertEquals(false, sent("PUT", IsolatedCalls.SETUP).getBoolean("sure"))
+        answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup-local-network")
+        val s = rig.call { iso.allowLocalNetwork(true, sure = true) }.getOrThrow()
+        assertTrue(s.localNetwork)
+        val b = sent("PUT", IsolatedCalls.SETUP)
+        assertEquals(SetupField.LOCAL_NETWORK, b.getString("field"))
+        assertEquals(true, b.getBoolean("setTo"))
+        assertEquals(true, b.getBoolean("sure"))
         answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup-wrong")
-        val e = rig.call { iso.setPorts(listOf(0)) }.exceptionOrNull()
-        assertTrue(e is AgentSettingRefused)
-        assertEquals("setting_wrong", (e as AgentSettingRefused).code)
+        val wrong = rig.call { iso.allowLocalNetwork(false) }.exceptionOrNull()
+        assertTrue(wrong is AgentSettingRefused)
+        assertEquals("setting_wrong", (wrong as AgentSettingRefused).code)
     }
 
     @Test fun theImageFromACheckoutIsRefusedInTheServersWords() {

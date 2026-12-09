@@ -58,7 +58,7 @@ import { searchHistory } from './search.ts'
 import { backtrackTo } from './rewind.ts'
 import * as iso from './iso/sessions.ts'
 import { isolatedChatRoute, isolatedStartRoute } from './iso/route.ts'
-import { isolatedSetupRoute } from './iso/setup.ts'
+import { dropRetiredSettings, isolatedSetupRoute, localNetworkOn } from './iso/setup.ts'
 import { isolatedChecksRoute } from './iso/checks.ts'
 import { recordedImage } from './iso/image.ts'
 import { RUNS_DIR } from './iso/paths.ts'
@@ -556,7 +556,7 @@ const servers = openServers({
   wasReplaced: (id) => !!replacedOf(id),
   replacement: (id) => wentOn(id),
   openRoutes: [pairing.open],
-  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), isolatedSetupRoute, isolatedChecksRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)) }), sending.routes, sessionRoutes],
+  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn(), localNetwork: () => localNetworkOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), isolatedSetupRoute, isolatedChecksRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)) }), sending.routes, sessionRoutes],
   localRoutes: [pairing.local, settingsPiece.local, isolatedLocalRoute],
   servePreview: (req, res, token, rest, setCookie) => servePeek(req, res, token, rest, setCookie),
   hookPathOk: (path) => hookSecretOk(path),
@@ -598,7 +598,7 @@ hub.tapFanOut((msg) => sending.onBroadcast(msg))
 export function openListeners(): () => Promise<void> {
   const started = servers.start()
   // Isolated sessions: what outlived a restart is taken back or swept, then the runs are followed.
-  connectIsolated()
+  connectIsolated(started)
   // Only where isolated sessions are on or have run: no docker command otherwise.
   if (isolatedOn() || existsSync(RUNS_DIR)) setTimeout(() => {
     void iso.adoptOrSweep().then(
@@ -614,7 +614,8 @@ export function openListeners(): () => Promise<void> {
 }
 
 /** What isolated sessions need of the rest of the server (iso/sessions.ts). */
-function connectIsolated(): void {
+function connectIsolated(started: { apiPort: number; localPort: number }): void {
+  dropRetiredSettings()
   iso.connectIso({
     knownSession: (id) => !!hub.getChat(id),
     handleHook: (ev, req, res) => onHookCall(ev, req, res),
@@ -624,6 +625,15 @@ function connectIsolated(): void {
     hasPending: (id) => hub.pendingPermits().some((a) => a.chatRef === id),
     held: (id) => !!terms.ttyOf(id),
     setting: (name) => (store.settings as Record<string, unknown>)[name],
+    // What this server listens on now: its API, its local API and its local route (the bound port; a port given to
+    // HYPERNOVA_ADVERTISE belongs to another machine).
+    ownPorts: () => {
+      const ports = [started.apiPort, started.localPort]
+      if (lan.LOCALNET_PORT > 0) ports.push(lan.LOCALNET_PORT)
+      const info = lan.localnetInfo()
+      if (info && lan.advertised()?.port == null) ports.push(info.listenOn)
+      return ports
+    },
     log: (...parts) => log(...parts),
     notify: (content) => hub.fanOut({ topic: 'notice.raised', notice: { ref: `no_${crypto.randomUUID()}`, routineRef: null, executionRef: null, handle: 'Isolated session', content, toward: 'handset', moment: Date.now(), checkFirst: null } }),
   })
