@@ -7,24 +7,17 @@
 // counts as offered, as it does there. Nothing else in this file reads the disk but [offeredByResume].
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { entrypointIn, isSdkEntrypoint } from './headless.ts'
 
 const LITE = 64 * 1024
 /** How far /resume looks for a message when the head and tail have none. */
 const MESSAGE_SCAN = 16 * 1024 * 1024
 const MESSAGE = '"parentUuid":'
-const SDK_ENTRYPOINTS = new Set(['sdk-cli', 'sdk-ts', 'sdk-py'])
 
 /** The first value of string field [key], as a raw look at the text finds it. */
 function field(text: string, key: string): string | null {
   const m = new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`).exec(text)
   return m ? m[1]! : null
-}
-
-/** The last value of string field [key]. */
-function lastField(text: string, key: string): string | null {
-  let last: string | null = null
-  for (const m of text.matchAll(new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`, 'g'))) last = m[1]!
-  return last
 }
 
 /** The first thing the owner typed is /loop. */
@@ -70,7 +63,7 @@ export function offeredFromText(head: string, tail: string): boolean {
   const firstMessage = head.split('\n').find((l) => l.includes(MESSAGE)) ?? head
   const kind = field(firstMessage, 'sessionKind')
   if (kind === 'daemon' || kind === 'daemon-worker') return false
-  if (SDK_ENTRYPOINTS.has(field(head, 'entrypoint') ?? lastField(tail, 'entrypoint') ?? '')) return false
+  if (isSdkEntrypoint(entrypointIn(head, tail))) return false
   return !isLoop(head)
 }
 

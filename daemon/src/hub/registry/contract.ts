@@ -67,6 +67,7 @@ export type RegistryHost = {
   noteProcess(id: string, startedAt: unknown): void
   // ── The rest of the server
   isSdk(id: string): boolean
+  headlessRun(id: string, entrypoint: unknown): boolean // a headless run the server didn't start: it is never a session
   managed(id: string): object | undefined
   claudeAgentsOn(): boolean
   removalOf(id: string): RemovalMark | null

@@ -51,6 +51,7 @@ export type Stand = {
   upserts: { id: string; patch: Partial<ChatRecord>; quiet: boolean }[]
   logs: unknown[][]
   links: { id: string; links: AgentLink[]; quiet: boolean }[]
+  headless: { id: string; path: string }[]
   opts: Opts
   of(fn: string): unknown[][]
   rec(id: string, extra?: Partial<ChatRecord>): ChatRecord
@@ -69,6 +70,7 @@ export type Opts = {
   managed: Managed[]
   model: (r: ChatRecord, m: string | null) => string | null
   launchedBg: Set<string>
+  headless: (id: string, path: string) => boolean
 }
 
 export function makeHost(): Stand {
@@ -83,10 +85,12 @@ export function makeHost(): Stand {
   const upserts: Stand['upserts'] = []
   const logs: unknown[][] = []
   const links: Stand['links'] = []
+  const headless: Stand['headless'] = []
   let quiet = 0
   const opts: Opts = {
     busy: false, sdk: new Set(), deleted: new Set(), replaced: new Set(), hidden: new Set(), offered: new Set(),
     managed: [], model: (_r, m) => m, launchedBg: new Set(),
+    headless: () => false,
   }
   const note = (fn: string, ...args: unknown[]): void => {
     calls.push({ fn, args })
@@ -172,10 +176,15 @@ export function makeHost(): Stand {
       note('postOut', ev.id)
       return postOut(ev)
     },
+    // Kept apart from `calls`, so the exact call-list tests don't change (Change 5).
+    headlessTranscript: (id, path) => {
+      headless.push({ id, path })
+      return opts.headless(id, path)
+    },
   }
   const t = openTranscripts(host)
   const stand: Stand = {
-    host, t, root, claudeDir, tasksDir, recs, calls, sent, upserts, logs, links, opts,
+    host, t, root, claudeDir, tasksDir, recs, calls, sent, upserts, logs, links, headless, opts,
     of: (fn) => calls.filter((c) => c.fn === fn).map((c) => c.args),
     rec(id, extra = {}) {
       const r = host.upsertSession(id, extra)

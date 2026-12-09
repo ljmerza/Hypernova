@@ -1,0 +1,25 @@
+{
+  "pid": 424242,
+  "sessionId": "00000000-0000-4000-8000-0000000000c1",
+  "cwd": "/home/someone/project",
+  "startedAt": 1796840331944,
+  "procStart": "16150725",
+  "version": "2.1.340",
+  "peerProtocol": 1,
+  "peerFeatures": [
+    "notify_idle",
+    "reply_across_default_dirs",
+    "artifact_yield"
+  ],
+  "kind": "interactive",
+  "entrypoint": "sdk-cli",
+  "pidDomain": "linux:00000000000000000000000000000000:pid:[4026531836]",
+  "asksForConvertedSkills": null,
+  "messagingSocketPath": "/run/user/1000/cc-socks/424242.sock",
+  "name": "project-48",
+  "nameSource": "derived",
+  "nameSince": 1796840331945,
+  "status": "busy",
+  "updatedAt": 1796840331941,
+  "statusUpdatedAt": 1796840331941
+}
