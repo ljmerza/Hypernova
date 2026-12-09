@@ -344,6 +344,49 @@ class SessionActionsTest {
         inPane(resting).assertIsDisplayed()
     }
 
+    /**
+     * A rename while Claude Code asks (owner, 2026-12-08): Rename is offered beside the Allow/Deny, the server takes it
+     * as pending, and the new name shows with "renames after you answer" in the list and over the ask until the session
+     * says it's renamed. No refusal, no form left open.
+     */
+    @Test fun aRenameWhileItAsksIsPendingUntilTheSessionIsRenamed() = runDesktopComposeUiTest(1200, 900) {
+        val asks = "It asks to run ls"
+        val later = "Parser fix"
+        fun asking(more: JSONObject.() -> Unit = {}) = session("s9", state = "your_turn", title = asks) { put("tty", JSONObject().put("ref", "t9")); more() }
+        d.snapshot = snapshot("z2", sessions = sessions() + asking(), approvals = listOf(approval("a9", "s9")))
+        // As the server: the session carries the waiting name from then on, in the answer and in the overview.
+        d.on("POST", "/api/chats/s9/retitle") {
+            val waiting = asking { put("pendingHeading", later) }
+            d.snapshot = snapshot("z2", sessions = sessions() + waiting, approvals = listOf(approval("a9", "s9")))
+            FakeDaemon.json(200, JSONObject().put("chat", waiting).put("pending", true))
+        }
+        up()
+        choose(asks)
+        inPane(Ui.session_rename.text()).assertIsDisplayed()
+        onNode(hasText(DesktopStrings.text(Str.pending_name_note), substring = true)).assertDoesNotExist()
+        press(Ui.session_rename.text())
+        val field = onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text()))
+        field.performTextClearance()
+        field.performTextInput(later)
+        waitForIdle()
+        onNodeWithText(Ui.store.text()).assertIsEnabled().performClick()
+        until("the rename") { d.count("POST", "/api/chats/s9/retitle") == 1 }
+        until("pending") { Kernel.running?.chat("s9")?.pendingName == later }
+        waitForIdle()
+        onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text())).assertDoesNotExist()
+        row(asks).assertExists()
+        val said = DesktopStrings.getString(Str.pending_name_said, later)
+        onNode(hasContentDescription(said) and hasAnyAncestor(hasTestTag(com.prudnikweb.hypernova.desktop.ui.LIST_TAG))).assertExists()
+        inPane(Ui.refuse.text()).assertIsDisplayed()
+        render("53-rename-pending")
+
+        d.push(FakeDaemon.msg("chat.changed") { put("chat", session("s9", state = "busy", title = later) { put("tty", JSONObject().put("ref", "t9")) }) })
+        until("renamed") { Kernel.running?.chat("s9")?.let { it.name == later && it.pendingName == null } == true }
+        waitForIdle()
+        row(later).assertExists()
+        onAllNodes(hasContentDescription(said)).fetchSemanticsNodes().let { assertTrue("no waiting name left", it.isEmpty()) }
+    }
+
     // ─── Rule 3 ───
 
     /** Nothing here reaches Allow: it stays beside the whole command. */

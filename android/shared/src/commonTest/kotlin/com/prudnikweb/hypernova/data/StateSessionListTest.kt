@@ -346,4 +346,49 @@ class StateSessionListTest {
         assertNull(dropped.isolation)
         assertEquals(first, dropped)
     }
+
+    @Test fun `change 10- a snapshot's session carries its pending name, its name still its heading, and one without has null`() {
+        val sentWith = session("r", "your_turn", "heading" to "Old title", "pendingHeading" to "Parser fix")
+        val sentWithout = session("p", "your_turn", "heading" to "Other title")
+        val h = StateHarness()
+        h.snap(snapshot(listOf(sentWith, sentWithout)))
+        val expected = Decode.chat(sentWith).pendingHeading
+        assertEquals("Parser fix", expected)
+        val renamed = h.state.session("r")!!
+        assertEquals(expected, renamed.pendingName)
+        assertEquals("Old title", renamed.name)
+        assertNull(Decode.chat(sentWithout).pendingHeading)
+        val other = h.state.session("p")!!
+        assertNull(other.pendingName)
+        assertEquals("Other title", other.name)
+        // The pending name changes nothing else: the same session without it differs only in `pendingName`.
+        val bare = StateHarness()
+        bare.snap(snapshot(listOf(session("r", "your_turn", "heading" to "Old title"))))
+        assertEquals(bare.state.session("r")!!.copy(pendingName = expected), renamed)
+    }
+
+    @Test fun `change 10- a session change adding a pending name gives it, and one dropping it gives null`() {
+        val h = StateHarness()
+        val plain = session("s", "your_turn", "heading" to "Old title", "latestWords" to "done")
+        h.snap(snapshot(listOf(plain)))
+        val first = h.state.session("s")!!
+        assertNull(first.pendingName)
+        val order = h.state.sessions.map { it.ref }
+
+        val addedSent = session("s", "your_turn", "heading" to "Old title", "latestWords" to "done", "pendingHeading" to "Parser fix")
+        h.msg("""{"topic":"chat.changed","chat":$addedSent}""")
+        val added = h.state.session("s")!!
+        val expected = Decode.chat(addedSent).pendingHeading
+        assertNotNull(expected)
+        assertEquals(expected, added.pendingName)
+        assertEquals("Old title", added.name)
+        // Nothing else about it changes.
+        assertEquals(first.copy(pendingName = expected), added)
+        assertEquals(order, h.state.sessions.map { it.ref })
+
+        h.msg("""{"topic":"chat.changed","chat":$plain}""")
+        val dropped = h.state.session("s")!!
+        assertNull(dropped.pendingName)
+        assertEquals(first, dropped)
+    }
 }

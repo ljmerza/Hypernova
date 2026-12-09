@@ -49,6 +49,8 @@ export function makeFake(dir: string): Double {
   const sessions = new Map<string, SessionRec>()
   const evs = new Map<string, Post[]>()
   const deferredItems: Deferred[] = []
+  // Renames kept waiting for the session's prompt (Change 8), by session.
+  const waitingRenames = new Map<string, string>()
   let paused = false
   let nextDeferred = 1
 
@@ -88,7 +90,11 @@ export function makeFake(dir: string): Double {
     broadcast: () => {},
     getSession: id => sessions.get(id),
     listSessions: () => [...sessions.values()],
-    sessionView: id => ({ view: id, heading: sessions.get(id)?.['heading'] ?? null, askMode: sessions.get(id)?.askMode ?? null }),
+    sessionView: id => ({
+      view: id, heading: sessions.get(id)?.['heading'] ?? null, askMode: sessions.get(id)?.askMode ?? null,
+      // Only while a rename waits, so every other view keeps its shape.
+      ...(waitingRenames.has(id) ? { waitingName: waitingRenames.get(id) } : {}),
+    }),
     upsertSession: (id, patch) => {
       const rec = sessions.get(id)
       if (rec) Object.assign(rec, patch)
@@ -125,6 +131,13 @@ export function makeFake(dir: string): Double {
     codexSessionUsage: rec => ({ codex: rec.ref }),
     promptSession: async id => ({ id, queued: false }),
     restartShared: async () => {},
+    renameWaits: () => false,
+    holdRename: (id, name) => { waitingRenames.set(id, name) },
+    renamed: (id, name) => {
+      waitingRenames.delete(id)
+      const rec = sessions.get(id)
+      if (rec) rec['heading'] = name
+    },
     checkScheduledStart: ns => ({ checked: ns }),
     attachedFiles: () => [],
     continuesIn: id => id,

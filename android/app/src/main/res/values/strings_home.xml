@@ -60,6 +60,9 @@
     <string name="session_menu">Session menu</string>
     <string name="session_rename">Rename</string>
     <string name="session_name">Name</string>
+    <!-- A rename asked for while Claude Code waits on an approval, a question or a menu: typed once that's answered. -->
+    <string name="pending_name_note">renames after you answer</string>
+    <string name="pending_name_said">Renames to %1$s after you answer</string>
     <!-- The menu's Mode row (owner, 2026-11-13), over Model and Effort: the permission mode, as the session sheet changes it. -->
     <string name="session_menu_mode">Mode</string>
     <string name="session_stop">End session</string>

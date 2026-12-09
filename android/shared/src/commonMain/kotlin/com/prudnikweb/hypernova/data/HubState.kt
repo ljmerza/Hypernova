@@ -533,6 +533,7 @@ class HubState(
             verb = w.verb,
             reviewPrs = w.reviewPrs,
             isolation = w.isolation,
+            pendingName = w.pendingHeading,
         )
     }
 

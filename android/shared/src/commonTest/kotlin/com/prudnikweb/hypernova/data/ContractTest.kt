@@ -483,6 +483,12 @@ class ContractTest {
             assertNull(o.text("applies"))
         },
         "rest-session-rename" to { o -> assertEquals("Parser fix", Decode.chat(o.child("chat")!!).heading) },
+        "rest-session-rename-pending" to { o ->
+            assertTrue(o.flag("pending"))
+            val s = Decode.chat(o.child("chat")!!)
+            assertEquals("Mine", s.heading)
+            assertEquals("Parser fix, later", s.pendingHeading)
+        },
         "rest-btw-ask" to { o ->
             val a = AsideWire.of(o)!!
             assertTrue(a.asking)

@@ -1,0 +1,49 @@
+{
+  "chat": {
+    "ref": "sess-rename-later",
+    "heading": "Mine",
+    "workFolder": "/home/me/Projects/app-parser-fix",
+    "workspaceName": "app-parser-fix",
+    "startedIn": "tty",
+    "condition": "your_turn",
+    "backendRef": "anthropic",
+    "llm": null,
+    "depth": null,
+    "askMode": "default",
+    "canSkipAsking": false,
+    "madeTime": 1800000000000,
+    "recentTime": 1800000000000,
+    "roundLaunchTime": 1800000000000,
+    "round": {
+      "waitedMs": 0,
+      "waitingSince": 1800000000000,
+      "units": null,
+      "currentTool": null
+    },
+    "latestWords": null,
+    "busyWith": "Bash: ls",
+    "todo": null,
+    "openPermitRefs": [
+      "00000000-0000-4000-8000-000000000001"
+    ],
+    "pausedAway": false,
+    "contextUsedPercent": null,
+    "dollars": null,
+    "upcoming": [],
+    "waitingCount": 0,
+    "tty": null,
+    "dialog": null,
+    "busyWorkerCount": 0,
+    "heldUp": null,
+    "closedBy": null,
+    "canOpenFolder": true,
+    "beyondWorkspaces": false,
+    "runsAsJob": "eff00004",
+    "engineBusy": true,
+    "blockedCalls": 0,
+    "inquiry": null,
+    "upcomingEdit": true,
+    "pendingHeading": "Parser fix, later"
+  },
+  "pending": true
+}

@@ -67,7 +67,7 @@ import { Refusal, answer, type Exchange } from './http/kit.ts'
 import { replacedOf, replacedSessions, wentOn } from './rewound.ts'
 import { loadSdk, sdkPresence } from './sdk.ts'
 import { MACHINE, THIS_OS, DOWNLOAD_PAGE, MISSING_HERE, bypassRefusedForRoot, has, missingError } from './platform.ts'
-import { editHeld, heldOf, hold, holdsIt, kickHeld, removeHeld, setHeldEditing, useHeldOps } from './held.ts'
+import { editHeld, forgetRename, heldOf, hold, holdRename, holdsIt, kickHeld, removeHeld, setHeldEditing, useHeldOps } from './held.ts'
 import { clearedTo, noteCleared, unnoteCleared } from './cleared.ts'
 import { rebuildingQueue, takeFromQueue } from './queue-edit.ts'
 import { isImmediateCommand, listShortcuts, splitCommand, waitsInQueue } from './commands.ts'
@@ -449,6 +449,19 @@ const sessionRoutes = openSessionRoutes({
   setCodexMode: (id, mode) => codex.setCodexSandbox(id, as(mode)),
   codexSessionUsage: (rec) => codex.codexChatSpend(as(rec)),
   promptSession: (id, text, o) => sending.promptSession(id, text, o),
+  // A rename waits in the held line (held.ts) behind anything held, or while the prompt isn't free by the held
+  // prompts' own rule; not where only a terminal Hypernova doesn't hold is missing: the sending piece refuses that.
+  renameWaits: (id) => {
+    const ready = sending.heldReady(id, '/rename')
+    if (ready === 'ended') return false
+    if (heldOf(id).length > 0) return true
+    return ready === 'wait' && (terms.ttyOf(id) != null || hub.agentJobOf(id) != null)
+  },
+  holdRename: (id, name) => holdRename(id, name),
+  renamed: (id, name) => {
+    hub.upsertChat(id, { heading: name })
+    forgetRename(id)
+  },
   restartShared: (id) => sending.restartShared(id),
   // The routes hand over a scheduled start in the store's names; the sending piece checks it in the wire's.
   checkScheduledStart: (ns, confirmed) => {
@@ -575,7 +588,8 @@ const servers = openServers({
 
 // What a session's held prompts, a scheduled message and switching agents borrow from sending.
 swapShared(() => sending.sharedTerminals())
-useHeldOps(sending.heldOps)
+// A pending rename once typed: the session takes the name at once, as the rename route does for one typed now.
+useHeldOps({ ...sending.heldOps, renamed: (id, name) => void hub.upsertChat(id, { heading: name }) })
 useDeferredOps(sending.deferredOps)
 hub.tapFanOut((msg) => sending.onBroadcast(msg))
 

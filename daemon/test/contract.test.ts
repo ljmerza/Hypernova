@@ -132,7 +132,7 @@ const { onHookCall: handleHook, setupIntegration: installIntegration, hookSetupS
 const { openListeners: startServers, startEnrolment: startPairing, announceApp } = await import('../src/http.ts')
 const { dialogOf: menuOf } = await import('../src/term-link.ts')
 const { todoNow } = await import('../src/todos.ts')
-const { hold } = await import('../src/held.ts')
+const { hold, forgetRename } = await import('../src/held.ts')
 const agents = await import('../src/agents.ts')
 const { listWorkspaces: listProjects, createWorkspace: createProject } = await import('../src/services.ts')
 const { providerToWire } = await import('../src/http/settings-wire.ts')
@@ -809,6 +809,19 @@ test('POST …/rename on a claude agents job', async () => {
   job('sess-rename', 'eff00003', 'idle', { name: 'Mine' })
   hub.scanRegistry()
   contract('rest-session-rename', await ok(post('/api/chats/sess-rename/retitle', { handle: 'Parser fix' })))
+})
+
+test('POST …/retitle while an approval waits: taken as pending, and the session carries the name it waits to take', async () => {
+  job('sess-rename-later', 'eff00004', 'idle', { name: 'Mine' })
+  hub.scanRegistry()
+  void hub.requestPermit({ chatRef: 'sess-rename-later', category: 'call', function: 'Bash', gist: 'Bash: ls', toolArgs: { command: 'ls' }, cause: null, canRemember: false, inquiries: null, proposal: null }, 'toolu_rename', undefined, 'deny')
+  contract('rest-session-rename-pending', await ok(post('/api/chats/sess-rename-later/retitle', { handle: 'Parser fix, later' })))
+  // Only this fixture's: the rename, the ask and the job go, so the later fixtures' projects are as they were.
+  forgetRename('sess-rename-later')
+  hub.settleChatPermits('sess-rename-later')
+  listed.splice(listed.findIndex((j) => j.id === 'eff00004'), 1)
+  hub.applyAgentList([...listed])
+  hub.forgetSession('sess-rename-later')
 })
 
 test('POST and GET …/btw: a side question, asked, then answered', async () => {
