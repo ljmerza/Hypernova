@@ -29,7 +29,7 @@ fun pendingNameSaid(name: String): String = stringResource(Str.pending_name_said
 
 /** The waiting name, then its note, dim, in small type that wraps rather than being cut; heard as one sentence. */
 @Composable
-fun PendingNameLine(name: String, modifier: Modifier = Modifier) {
+fun WaitingNameLine(name: String, modifier: Modifier = Modifier) {
     val note = pendingNameNote()
     val said = pendingNameSaid(name)
     val words = buildAnnotatedString {

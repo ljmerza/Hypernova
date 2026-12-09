@@ -50,7 +50,7 @@ import com.prudnikweb.hypernova.ui.session.ChatMark
 import com.prudnikweb.hypernova.ui.session.EffortPicker
 import com.prudnikweb.hypernova.ui.session.ModeChangePart
 import com.prudnikweb.hypernova.ui.session.ModelPickerHost
-import com.prudnikweb.hypernova.ui.session.PendingNameLine
+import com.prudnikweb.hypernova.ui.session.WaitingNameLine
 import com.prudnikweb.hypernova.ui.session.DrawerAction
 import com.prudnikweb.hypernova.ui.session.canChangeMode
 import com.prudnikweb.hypernova.ui.session.canChangeModel
@@ -212,7 +212,7 @@ internal fun MenuActions(hub: Station, s: Chat, onPage: (MenuPage) -> Unit, onDi
     if (offer.restart && s.agentOutdated != null) restart()
     if (offer.rename) DrawerAction(ChatMark.Amend, stringResource(Str.session_rename), { onPage(MenuPage.Rename) })
     // A rename waiting for the session's prompt: the new name under Rename, as Restart's line sits under it.
-    if (offer.rename) s.pendingName?.let { PendingNameLine(it, Modifier.padding(start = 38.dp, end = 6.dp, bottom = 6.dp)) }
+    if (offer.rename) s.pendingName?.let { WaitingNameLine(it, Modifier.padding(start = 38.dp, end = 6.dp, bottom = 6.dp)) }
     if (change) ChangeRows(s, onPage)
     if (mcp && offer.mcp) DrawerAction(ChatMark.Servers, stringResource(Str.as_mcp), { onPage(MenuPage.Mcp) })
     if (offer.stop) {
@@ -262,7 +262,7 @@ private fun ChangeRows(s: Chat, onPage: (MenuPage) -> Unit) {
 /**
  * The new name, prefilled with the old one. It stays open while the Mac renames it, and says why when it can't. While
  * Claude Code waits on an approval, a question or a menu the server takes it at once and types it after the answer: it
- * closes as for any rename, and the name shows as waiting ([PendingNameLine]).
+ * closes as for any rename, and the name shows as waiting ([WaitingNameLine]).
  */
 @Composable
 private fun RenameSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {

@@ -79,7 +79,7 @@ import com.prudnikweb.hypernova.ui.components.popupFrost
 import com.prudnikweb.hypernova.ui.home.MenuPage
 import com.prudnikweb.hypernova.ui.home.SessionMenu
 import com.prudnikweb.hypernova.ui.session.ModelPickerHost
-import com.prudnikweb.hypernova.ui.session.PendingNameLine
+import com.prudnikweb.hypernova.ui.session.WaitingNameLine
 import com.prudnikweb.hypernova.ui.session.SessionSheet
 import com.prudnikweb.hypernova.ui.session.SessionSheetBody
 import com.prudnikweb.hypernova.data.EditsRepo
@@ -263,7 +263,7 @@ private fun PaneAsk(hub: Station, s: Chat, shell: Shell, askMax: Dp, modifier: M
             Spacer(Modifier.height(8.dp))
             Prose(s.name, Modifier.semantics { heading() }, style = Lettering.headline)
             // A rename waiting for this answer: the new name under the one it has (PendingName.kt).
-            s.pendingName?.let { PendingNameLine(it, Modifier.padding(top = 2.dp)) }
+            s.pendingName?.let { WaitingNameLine(it, Modifier.padding(top = 2.dp)) }
             Spacer(Modifier.height(4.dp))
             // The whole of what it asks, however long, and the pills stay in view under it: past a share of the window this scrolls.
             val askScroll = rememberScrollState()

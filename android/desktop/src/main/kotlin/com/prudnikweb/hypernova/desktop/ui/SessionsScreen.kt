@@ -115,7 +115,7 @@ import com.prudnikweb.hypernova.desktop.rowHasChip
 import com.prudnikweb.hypernova.desktop.rowLine
 import com.prudnikweb.hypernova.desktop.shellMark
 import com.prudnikweb.hypernova.desktop.reviewMark
-import com.prudnikweb.hypernova.ui.session.PendingNameLine
+import com.prudnikweb.hypernova.ui.session.WaitingNameLine
 import com.prudnikweb.hypernova.ui.session.isolatedTag
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -584,7 +584,7 @@ private fun SessionRow(hub: Station, s: Chat, chosen: Boolean, marked: Boolean, 
             // A rename waiting for the session's prompt: the new name under the one it has (PendingName.kt).
             s.pendingName?.let {
                 Spacer(Modifier.height(2.dp))
-                PendingNameLine(it)
+                WaitingNameLine(it)
             }
             if (line.text.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
