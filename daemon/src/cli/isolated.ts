@@ -3,9 +3,10 @@
 import { spawnSync } from 'node:child_process'
 import { daemonCall, type Machine } from './core/index.ts'
 
-const USAGE = `usage: hypernova isolated <image [--from-checkout] | token | on | off | status>
+const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--setup] | on | off | status>
   image    build the isolated sessions' image from this installed server (Docker needed)
   token    store the sign-in token from \`claude setup-token\`, read from stdin (never shown)
+           --setup: run \`claude setup-token\` here and store the token it prints, in one step
   on, off  let isolated sessions start, or not (off unless turned on)
   status   whether they're on, and whether the image and the token are there`
 
@@ -44,6 +45,10 @@ export async function runIsolated(m: Machine, words: string[]): Promise<number> 
       return 0
     }
     case 'token': {
+      if (rest.includes('--setup')) {
+        const { setupToken } = await import('../iso/token-setup.ts')
+        return setupToken()
+      }
       const { storeToken } = await import('../iso/token.ts')
       storeToken(await readSecret())
       out('Stored. Isolated sessions sign in with it.')

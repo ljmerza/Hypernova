@@ -1,0 +1,24 @@
+Welcome to Claude Code v2.1.340
+..........................................................
+
+     *                                       █████▓▓░
+                                 *         ███▓░     ░░
+            ░░░░░░                        ███▓░
+    ░░░   ░░░░░░░░░░                      ███▓░
+   ░░░░░░░░░░░░░░░░░░░    *                ██▓░░      ▓
+                                             ░▓▓███▓▓░
+ *                                 ░░░░
+                                 ░░░░░░░░
+                               ░░░░░░░░░░░░░░░░
+       █████████                                        *
+      ██▄█████▄██                        *
+       █████████      *
+.......█ █   █ █..........................................
+
+ This will guide you through long-lived (1-year) auth token setup for your Claude account. Claude
+ subscription required.
+
+ ✘ OAuth error: Couldn't get an answer from the sign-in service (EAI_AGAIN). Check your internet 
+   connection, then try again.
+
+ Press Enter to retry

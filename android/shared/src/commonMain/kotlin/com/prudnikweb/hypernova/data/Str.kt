@@ -1023,6 +1023,8 @@ enum class Str {
     iso_ports_save, iso_ports_wrong,
     // What an isolated start can't take, kept in the draft while the switch is on (owner, 2026-12-08).
     iso_left_files, iso_left_new,
+    // The one command that signs isolated sessions in, to copy where the token is missing (owner, 2026-12-08).
+    iso_token_does, iso_copy,
 }
 
 enum class Plural {

@@ -175,6 +175,19 @@ class IsolatedPaneTest {
         assertFalse(Kernel.running?.chat("n1") != null)
     }
 
+    @Test fun withoutATokenThePaneShowsTheCommandToCopy() = runDesktopComposeUiTest(1200, 1000) {
+        val said = fixture("rest-sessions-isolated-token-missing").getJSONObject("refusal").getString("sentence")
+        val missing = fixture("rest-isolated-setup").put("obstacle", "isolated_token_missing").put("guidance", said)
+        d.on("GET", IsolatedCalls.SETUP) { json(200, missing) }
+        up()
+        newSession()
+        until("the command") { runCatching { inPane("hypernova isolated token --setup").assertExists() }.isSuccess }
+        inPane(word(Str.iso_token_does)).assertExists()
+        inPane(word(Str.iso_copy)).assertExists()
+        onNode(hasText(word(Str.iso_switch)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).assertIsNotEnabled()
+        picture("74-isolated-token-missing")
+    }
+
     // ─── What the server refuses with an isolated start isn't offered (owner, 2026-12-08) ───
     // The pane has no attach keys; its folder page's "Create project" is what an isolated start can't take.
 

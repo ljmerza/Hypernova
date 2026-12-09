@@ -56,7 +56,8 @@ class IsolatedCallsTest {
         assertTrue(s.guidance!!.contains("off"))
         assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.HOST_PORTS), s.fields.map { it.field })
         assertEquals("absent", s.field(SetupField.TOKEN)!!.condition)
-        assertEquals("hypernova isolated token", s.field(SetupField.TOKEN)!!.invocation)
+        assertEquals("hypernova isolated token --setup", s.field(SetupField.TOKEN)!!.invocation)
+        assertEquals("hypernova isolated token --setup", s.tokenCommand)
         assertEquals(listOf(8123), s.field(SetupField.HOST_PORTS)!!.ports)
         assertTrue(s.field(SetupField.ISOLATED)!!.wantsConfirm)
     }
@@ -143,6 +144,6 @@ class IsolatedCallsTest {
         assertTrue(listOf("isIsolated", "isolatedNetwork", "isolatedFolders", "confirmIsolated").none(plain::has))
         answer("POST", "/api/chats", "rest-sessions-isolated-token-missing")
         val e = rig.call { rig.hub.begin(order) }.exceptionOrNull()
-        assertEquals("Isolated sessions have no sign-in yet. Run hypernova isolated token on the server.", e?.message)
+        assertEquals("Isolated sessions have no sign-in yet. Run hypernova isolated token --setup on the server.", e?.message)
     }
 }

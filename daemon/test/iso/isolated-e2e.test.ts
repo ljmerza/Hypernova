@@ -195,7 +195,7 @@ test('no token, or the home’s address never learnt: refused with its own words
     const r = await start()
     assert.equal(r.status, 409, JSON.stringify(r.json))
     assert.equal(r.json.refusal.cause, 'isolated_token_missing')
-    assert.match(r.json.refusal.sentence, /hypernova isolated token/)
+    assert.match(r.json.refusal.sentence, /hypernova isolated token --setup/)
   } finally {
     renameSync(`${TOKEN_FILE}.away`, TOKEN_FILE)
   }

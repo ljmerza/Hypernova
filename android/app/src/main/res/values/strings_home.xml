@@ -194,4 +194,6 @@
     <string name="iso_ports_wrong">Port numbers from 1 to 65535, with commas between them.</string>
     <string name="iso_left_files">Attachments can’t go with an isolated session. Remove them to start it, or turn Isolated off.</string>
     <string name="iso_left_new">An isolated session can’t make a new project. Choose a folder that’s there to start it, or turn Isolated off.</string>
+    <string name="iso_token_does">Run this on the server: it signs you in for isolated sessions and stores the token.</string>
+    <string name="iso_copy">Copy</string>
 </resources>
