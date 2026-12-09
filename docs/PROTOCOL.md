@@ -4261,7 +4261,7 @@ A Claude Code session that runs in a hardened container on the server, so it can
 permission ask skipped without reaching the rest of the machine (`daemon/src/iso/`; what holds and what
 doesn't: docs/SECURITY-MODEL.md, "Isolated sessions"). Off unless the owner turns it on on the server
 (`hypernova isolated on`, the setting `isolated`); the image is built with `hypernova isolated image` and
-the sign-in token stored with `hypernova isolated token` (docs/LINUX.md). The apps start one from New
+the sign-in token stored with `hypernova isolated token --setup` (docs/LINUX.md). The apps start one from New
 session, mark it on Home and in the session sheet, show its end checks with Restore, and draw its
 settings (below, "From the apps").
 
@@ -4324,8 +4324,8 @@ settings (below, "From the apps").
   start can go now, the code that would refuse it (`isolated_off`, `claude_missing`,
   `isolated_image_missing`, `isolated_token_missing`, or null) and what to do, in words. `fields` are
   the settings as data, each `{field, heading, about, widget, …}`: `isolated` (`widget: "toggle"`,
-  `setTo`), `token` (`"status"`, `condition` `stored` or `absent`, `invocation` the server command; never
-  its value), `image` (`"status"`, `condition` `built`, `building`, `build_failed` or `absent`,
+  `setTo`), `token` (`"status"`, `condition` `stored` or `absent`, `invocation` the server command,
+  `hypernova isolated token --setup`, which the apps show with Copy while it's absent; never its value), `image` (`"status"`, `condition` `built`, `building`, `build_failed` or `absent`,
   `canBuild`) and `isolatedHostPorts` (`"ports"`, `setTo` a list). `wantsConfirm` marks the ones whose
   turning on or adding asks first. `PUT /api/isolated/setup {field, setTo, sure?}` changes `isolated` or
   `isolatedHostPorts` and answers the same; turning on, or adding a port, without `sure: true` is 403

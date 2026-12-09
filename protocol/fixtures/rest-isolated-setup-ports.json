@@ -16,7 +16,7 @@
       "heading": "Sign-in",
       "widget": "status",
       "condition": "absent",
-      "invocation": "hypernova isolated token",
+      "invocation": "hypernova isolated token --setup",
       "about": "A token from claude setup-token, kept on the server. Set or change it there; its value never leaves it."
     },
     {

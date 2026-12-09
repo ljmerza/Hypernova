@@ -134,7 +134,9 @@ private fun FieldPart(
             val (tag, tone) = conditionLook(f.condition)
             StateLine(tag, tone, f.heading)
             BasicText(AnnotatedString(f.about), Modifier.fillMaxWidth(), style = look.body.copy(color = look.muted), softWrap = true)
-            f.invocation?.let { DetailRow(stringResource(Str.iso_on_server), it) }
+            // The token: while there's none, the one command that signs in and stores it, to copy; once stored, nothing.
+            if (f.field == SetupField.TOKEN) f.invocation?.takeIf { f.condition != "stored" }?.let { IsolatedTokenCommand(it) }
+            else f.invocation?.let { DetailRow(stringResource(Str.iso_on_server), it) }
             val canBuild = f.field == SetupField.IMAGE && f.canBuild && f.condition != "building" && f.condition != "built"
             if (canBuild) Button(stringResource(Str.iso_build_image), { run({ calls.buildImage() }, { calls.buildImage(sure = true) }) }, enabled = !busy, glyph = Mark.Wrench)
         }

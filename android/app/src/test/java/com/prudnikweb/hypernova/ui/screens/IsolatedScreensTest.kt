@@ -219,7 +219,26 @@ class IsolatedScreensTest {
         val guidance = ScreenFixtures.json("rest-isolated-setup").getString("guidance")
         rule.onNodeWithText(guidance).near().assertExists()
         rule.onNode(hasText(str(R.string.iso_switch)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).assertIsNotEnabled()
+        // Not ready for another reason than the token: no command to copy.
+        rule.onAllNodesWithText(str(R.string.iso_copy)).assertCountEquals(0)
         rule.snap("iso_new_session_not_ready")
+    }
+
+    private fun clipboardText(): String? =
+        context.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString()
+
+    @Test fun aNewSessionWithoutATokenShowsTheCommandAndCopyPutsExactlyItOnTheClipboard() {
+        val said = ScreenFixtures.json("rest-sessions-isolated-token-missing").getJSONObject("refusal").getString("sentence")
+        val hub = IsoHub(ready = false).apply { setup.put("obstacle", "isolated_token_missing").put("guidance", said) }
+        sheet(hub)
+        rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.iso_token_does)).near().assertExists()
+        rule.onNodeWithText("hypernova isolated token --setup").near().assertExists()
+        rule.snap("iso_new_session_token_missing")
+        rule.onNodeWithText(str(R.string.iso_copy)).near().performClick()
+        rule.waitForIdle()
+        assertEquals("hypernova isolated token --setup", clipboardText())
     }
 
     @Test fun aHomeCardMarksItsNetworkAndFolders() {
@@ -389,5 +408,37 @@ class IsolatedScreensTest {
         rule.waitUntil(3_000) { hub.bodies.lastOrNull()?.optBoolean("sure") == true }
         assertEquals("isolated", hub.bodies.last()!!.getString("field"))
         assertEquals(true, hub.bodies.last()!!.getBoolean("setTo"))
+    }
+
+    private fun settings(hub: IsoHub) {
+        rule.setContent {
+            Harness(spy) {
+                KitScreen {
+                    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 16.dp)) {
+                        IsolatedSettings(hub)
+                    }
+                }
+            }
+        }
+        rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
+        rule.waitForIdle()
+    }
+
+    @Test fun whileNoTokenIsStoredTheSettingsShowTheCommandAndCopyPutsExactlyItOnTheClipboard() {
+        settings(IsoHub(ready = false))
+        rule.onNodeWithText(str(R.string.iso_token_does)).near().assertExists()
+        rule.onNodeWithText("hypernova isolated token --setup").near().assertExists()
+        rule.onNodeWithText(str(R.string.iso_copy)).near().performClick()
+        rule.waitForIdle()
+        assertEquals("hypernova isolated token --setup", clipboardText())
+    }
+
+    @Test fun onceTheTokenIsStoredTheSettingsShowNoCommand() {
+        val hub = IsoHub(ready = false).apply { setup.getJSONArray("fields").getJSONObject(1).put("condition", "stored") }
+        settings(hub)
+        rule.onNodeWithText(str(R.string.iso_cond_stored), useUnmergedTree = true).near().assertExists()
+        rule.onAllNodesWithText("hypernova isolated token", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText(str(R.string.iso_copy)).assertCountEquals(0)
+        rule.onAllNodesWithText(str(R.string.iso_token_does)).assertCountEquals(0)
     }
 }

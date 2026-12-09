@@ -227,7 +227,7 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
   r.image = image.id
   const claude = locateClaude()
   if (!claude) throw new IsoRefusal(409, 'claude_missing','Claude Code isn’t installed on this server.')
-  if (!hasToken()) throw new IsoRefusal(409, 'isolated_token_missing', 'Isolated sessions have no sign-in yet. Run hypernova isolated token on the server.')
+  if (!hasToken()) throw new IsoRefusal(409, 'isolated_token_missing', 'Isolated sessions have no sign-in yet. Run hypernova isolated token --setup on the server.')
   // The home's public address, refused by its firewall: never started without it (iso/net.ts).
   const home_ = await homePublic(h.setting('isolatedHomeAddresses'), { file: HOME_ADDRESS_FILE, url: addressService() })
   if (!home_.known) {

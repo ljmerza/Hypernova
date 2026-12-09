@@ -4,6 +4,7 @@ import net from 'node:net'
 import path from 'node:path'
 import {
   supportDir, agentConfigDir, readJsonFile, findAgentBinary, isHiddenFolder, codexStartInfo, codexStateFile,
+  isolatedCommand,
 } from './host.ts'
 import {
   FRAME_BYTES, FRAME_JSON, FrameReader, packFrame, packJson, socketPathOf, metaPathOf, termsDir, freshKeeperId,
@@ -400,12 +401,25 @@ async function cmdAttach(query: string | undefined): Promise<void> {
   attach(sock, s.id, true)
 }
 
+async function cmdIsolated(words: string[]): Promise<void> {
+  let code: number
+  try {
+    code = await isolatedCommand(words)
+  } catch (e: any) {
+    const msg = e instanceof Error ? e.message : String(e)
+    try { fs.writeSync(2, `hn: ${msg}\n`) } catch {}
+    process.exit(1)
+  }
+  process.exit(code)
+}
+
 const HN_GUIDE = `hn: share a terminal session with the app.
 
   hn run [args...]        start the agent in a shared session
   hn run-codex [args...]  start Codex in a shared session
   hn attach [query]       reopen a running session here (alias: a)
   hn ls                   list running sessions (alias: list)
+  hn isolated ...         set up isolated sessions (the same as hypernova isolated)
 
 Ctrl+\\ detaches a window and leaves the session running.
 `
@@ -419,6 +433,7 @@ async function main(): Promise<void> {
     case 'a': return cmdAttach(rest[0])
     case 'ls':
     case 'list': process.exit(cmdLs())
+    case 'isolated': return cmdIsolated(rest)
     default:
       process.stdout.write(HN_GUIDE)
       process.exit(cmd === undefined || cmd === 'help' || cmd === '-h' || cmd === '--help' ? 0 : 2)
