@@ -1,0 +1,34 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/hn-mcpprobe-QA341x/proj-one
+
+
+❯ [Hypernova test] record mcp one                                                                   
+
+● This reply comes from a test stand-in, and no model was used to write it
+
+✻ Cooked for 0s · done 2:41 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  MCP servers
+  1 server
+
+    Local MCPs (/tmp/hn-mcpprobe-QA341x/claude/.claude.json [project: /tmp/hn-mcpprobe-QA341x/pro…
+  ❯ ✔ tiny   2 tools
+
+  Learn more: https://code.claude.com/docs/en/mcp
+
+  enter to view · esc to close

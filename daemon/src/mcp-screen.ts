@@ -41,14 +41,15 @@ const moreOf = (line: string, arrow: '↓' | '↑') => {
 /**
  * Where the list's title is: "Manage MCP servers" up to 2.1.326, "MCP servers" from 2.1.327, which only counts with its
  * server count under it and its keys' line below (a reconnect's progress has the same title and count, and no keys).
- * The keys' line has "↑/↓ to navigate" only with more than one server; "Enter to view" is there either way.
+ * The keys' line has "↑/↓ to navigate" only with more than one server; "Enter to view" is there either way, "enter to
+ * view" from 2.1.341, which writes its key hints in lower case (test/fixtures/mcp-screens/v341-*).
  * The last one on the screen, since the dialog is drawn under the conversation.
  */
 function listTitle(lines: string[]): number {
   for (let i = lines.length - 1; i >= 0; i--) {
     const l = lines[i]!
     if (/^\s*Manage MCP servers\s*$/.test(l)) return i
-    if (/^\s*MCP servers\s*$/.test(l) && /^\s*\d+ servers?\s*$/.test(lines[i + 1] ?? '') && lines.slice(i + 2).some((n) => /\bto navigate\b|\bEnter to view\b/.test(n))) return i
+    if (/^\s*MCP servers\s*$/.test(l) && /^\s*\d+ servers?\s*$/.test(lines[i + 1] ?? '') && lines.slice(i + 2).some((n) => /\bto navigate\b|\benter to view\b/i.test(n))) return i
   }
   return -1
 }
@@ -91,8 +92,8 @@ export const noMcpServers = (text: string) => noMcpServersCount(text) > 0
 /** How many times [text] says so: an older one can still be on the screen. */
 export const noMcpServersCount = (text: string) => (text.match(NONE) ?? []).length
 
-/** Each sub-screen's way back: "Esc to back" up to 2.1.326, "Esc to go back" from 2.1.327. */
-const BACK = /\bEsc to (?:go )?back\b/
+/** Each sub-screen's way back: "Esc to back" up to 2.1.326, "Esc to go back" from 2.1.327, "esc to go back" from 2.1.341. */
+const BACK = /\besc to (?:go )?back\b/i
 /** An option's words: never a path, an address, a setting or a token's punctuation. */
 const OPTION = /^[A-Za-z][A-Za-z0-9 '’()-]{0,59}$/
 
@@ -209,20 +210,37 @@ export function readMcpTools(text: string): McpToolsScreen | null {
 const toolDetail = (text: string) => {
   const lines = text.split('\n').filter((l) => l.trim() !== '')
   const at = lines.findLastIndex((l) => /^\s*Full name:\s+mcp__\S/.test(l))
-  return at >= 0 && lines.slice(at + 1).some((l) => /^\s*Esc to go back\s*$/.test(l))
+  return at >= 0 && lines.slice(at + 1).some((l) => /^\s*esc to go back\s*$/i.test(l))
 }
 
 /** Whether [text] shows one of /mcp's dialogs, which Esc closes without touching a turn. */
 export const showsMcpDialog = (text: string) => !!readMcpList(text) || !!readMcpPage(text) || !!readMcpTools(text) || toolDetail(text)
 
+/** A page's labelled rows that print where a server runs: its status sits with them. */
+const PAGE_ROW = /^(?:Status|Command|URL|Config location):\s/
+
+/**
+ * Whether [menu] has the shape of one of /mcp's own dialogs by its words alone, with no help from the key hints: a server's
+ * page (its name, then "MCP server", then a labelled row such as "Command:"), its tools ("Tools for x" over "2 tools") or its
+ * list ("MCP servers" over "3 servers"). mcpOwnMenu's net: a key hint reworded again (2.1.341 lower-cased them) leaves the
+ * readers blind and the MCP tab says so, but the page's command line still never goes to the phones.
+ */
+function mcpShaped(menu: { heading: string | null; mainText: string[] }): boolean {
+  const heading = menu.heading?.trim() ?? ''
+  const first = menu.mainText[0]?.trim() ?? ''
+  if (first === 'MCP server' && menu.mainText.some((l) => PAGE_ROW.test(l.trim()))) return true
+  if (/^Tools for \S/.test(heading) && /^\d+ tools?$/.test(first)) return true
+  return heading === 'MCP servers' && /^\d+ servers?$/.test(first)
+}
+
 /**
  * Whether [menu], read off [lines] (term-link.ts, menuOf), is `/mcp`'s own list, page or tools, which a person opened at that
- * terminal. It isn't a question Claude asks, and a page prints a server's whole command line, so it never goes to the phones.
- * A permission dialog or a checklist is never one,
+ * terminal. It isn't a question Claude asks, and a page prints a server's whole command line, so it never goes to the phones:
+ * known by the readers above, or failing them by its shape alone (mcpShaped). A permission dialog or a checklist is never one,
  * whatever `/mcp` left on the screen above it.
  */
-export const mcpOwnMenu = (menu: { permission: unknown; submit: number | null } | null, lines: string[]): boolean =>
-  !!menu && !menu.permission && menu.submit === null && showsMcpDialog(lines.join('\n'))
+export const mcpOwnMenu = (menu: { permission: unknown; submit: number | null; heading: string | null; mainText: string[] } | null, lines: string[]): boolean =>
+  !!menu && !menu.permission && menu.submit === null && (showsMcpDialog(lines.join('\n')) || mcpShaped(menu))
 
 export type McpSaid = 'ok' | 'failed' | 'needs_auth' | 'not_found' | 'already' | 'turned_off' | 'other_session'
 export type McpHit = { said: McpSaid; words: string }

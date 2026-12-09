@@ -1,0 +1,34 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/hn-mcpprobe-QA341x/proj-one
+
+
+❯ [Hypernova test] record mcp one                                                                   
+
+● This reply comes from a test stand-in, and no model was used to write it
+
+✻ Cooked for 0s · done 2:41 PM
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  tiny
+  MCP server
+
+  Status:           ✔ connected
+  Command:          /home/someone/.local/share/testrig/node/v24.22.2/bin/node
+                    /tmp/hn-mcpprobe-QA341x/server/tiny.mjs tiny
+  Config location:  /tmp/hn-mcpprobe-QA341x/claude/.claude.json [project:
+                    /tmp/hn-mcpprobe-QA341x/proj-one]
+  Capabilities:     2 tools
+
+  ❯ View tools
+    Reconnect
+    Disable in this project
+    Back
+
+  ↑/↓ to navigate · enter to select · esc to go back
