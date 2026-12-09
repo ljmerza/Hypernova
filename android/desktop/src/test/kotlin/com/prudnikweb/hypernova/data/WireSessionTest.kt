@@ -524,4 +524,73 @@ class WireSessionTest {
         )
         assertNull(c.isolation)
     }
+
+    // ── Change 15: the name a session takes once its question is answered ──
+
+    /** A session with several fields set (an isolation too), so "every other field equal" means something. */
+    private val headingBase =
+        """{"ref":"ph-1","heading":"Old name","workFolder":"/Users/me/code/app","condition":"waiting","madeTime":1800000000000,""" +
+            """"recentTime":1800000005000,"llm":"opus","openPermitRefs":["p1"],"waitingCount":1,"verb":"Pondering","reviewPrCount":2,""" +
+            """"inquiry":"q-1","isolation":$isolationLan}"""
+
+    private fun headingWith(value: String?) =
+        Decode.chat(j(headingBase).apply { if (value != null) put("pendingHeading", JSONObject("""{"v":$value}""").opt("v")) })
+
+    @Test fun change15PendingHeadingRead() {
+        val c = headingWith("\"Parser fix\"")
+        assertEquals("Parser fix", c.pendingHeading)
+        assertEquals("Old name", c.heading)
+        // Kept as sent: not trimmed.
+        assertEquals("  Parser fix ", headingWith("\"  Parser fix \"").pendingHeading)
+        // Every other field is as without the key.
+        assertEquals(headingWith(null), c.copy(pendingHeading = null))
+    }
+
+    @Test fun change15PendingHeadingAbsentOrNotOne() {
+        val without = headingWith(null)
+        assertNull(without.pendingHeading)
+        assertEquals("ph-1", without.ref)
+        assertEquals(2, without.reviewPrs)
+        assertEquals("Pondering", without.verb)
+        assertEquals("lan", without.isolation?.network)
+        for (v in listOf("null", "\"\"", "\"  \"", "\"\\t\"", "3", "1.5", "true", "{}", """["Parser fix"]""", """{"name":"Parser fix"}""")) {
+            val c = headingWith(v)
+            assertNull(c.pendingHeading, v)
+            assertEquals(without, c, v)
+        }
+    }
+
+    @Test fun change15FixtureSessionsWithoutPendingHeading() {
+        for (text in listOf(sessReview, sessJob)) {
+            val o = j(text)
+            assertFalse(o.has("pendingHeading"))
+            val c = Decode.chat(o)
+            assertNull(c.pendingHeading)
+            assertNull(c.isolation)
+            // Reads as before: the same record with the key present but not a name.
+            assertEquals(c, Decode.chat(j(text).put("pendingHeading", JSONObject.NULL)))
+            assertEquals(c, Decode.chat(j(text).put("pendingHeading", "  ")))
+        }
+        assertEquals(1, Decode.chat(j(sessReview)).reviewPrs)
+        assertEquals(0, Decode.chat(j(sessJob)).reviewPrs)
+        assertEquals("sess-review", Decode.chat(j(sessReview)).ref)
+        val o = Decode.overview(j("""{"chats":[$sessReview,$sessJob]}"""))
+        assertEquals(listOf(null, null), o.chats.map { it.pendingHeading })
+    }
+
+    @Test fun change15ConstructorDefault() {
+        val c = ChatRecord(
+            "s", "", "", "~", "this_app", "resting", null, null, "default", 0, 0, null, null,
+            emptyList(), false, null, null, 0,
+        )
+        assertNull(c.pendingHeading)
+        val named = ChatRecord(
+            ref = "s", heading = "", workFolder = "", workspaceName = "~", startedIn = "this_app", condition = "resting",
+            backendRef = null, llm = null, askMode = "default", madeTime = 0, recentTime = 0, latestWords = null,
+            busyWith = null, openPermitRefs = emptyList(), pausedAway = false, contextUsedPercent = null, dollars = null,
+            waitingCount = 0, pendingHeading = "Parser fix",
+        )
+        assertEquals("Parser fix", named.pendingHeading)
+        assertNull(named.isolation)
+    }
 }

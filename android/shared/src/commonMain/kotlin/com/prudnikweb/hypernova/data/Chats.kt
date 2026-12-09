@@ -81,6 +81,8 @@ data class Chat(
     val reviewPrs: Int = 0,
     /** The session runs in a container, with this network and these folders; null for any other session. */
     val isolation: Isolation? = null,
+    /** The name a rename gives the session once it's back at its prompt; null when none waits. */
+    val pendingName: String? = null,
 ) {
     /** Runs on Codex rather than Claude. */
     val codex: Boolean get() = engine == EngineKind.CODEX

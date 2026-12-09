@@ -374,4 +374,26 @@ class DataTypesSessionTest {
         assertEquals(plain, boxed.copy(isolation = null))
         assertEquals(plain.hashCode(), boxed.copy(isolation = null).hashCode())
     }
+
+    // ── Change 11: pendingName ──
+
+    @Test fun `change 11, a chat built without it has a null pendingName`() {
+        assertNull(s().pendingName)
+        assertNull(Chat("h", "id", "n", "p", ChatState.Busy, "m", "mode", "act", 5L, isolation = lanBox).pendingName)
+    }
+
+    @Test fun `change 11, pendingName is kept, copied and part of equality`() {
+        val renamed = Chat("h", "id", "n", "p", ChatState.Resting, "m", "mode", "act", 1000L, pendingName = "Parser fix")
+        assertEquals("Parser fix", renamed.pendingName)
+        assertEquals("n", renamed.name)
+        assertEquals("Parser fix", renamed.copy().pendingName)
+        assertEquals("Parser fix", renamed.copy(name = "other").pendingName)
+        assertEquals(renamed, renamed.copy())
+        val plain = s()
+        assertEquals(plain.copy(pendingName = "Parser fix"), renamed)
+        assertFalse(plain == renamed)
+        assertFalse(renamed == renamed.copy(pendingName = "Other name"))
+        assertEquals(plain, renamed.copy(pendingName = null))
+        assertEquals(plain.hashCode(), renamed.copy(pendingName = null).hashCode())
+    }
 }
