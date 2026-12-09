@@ -98,6 +98,8 @@ import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.ui.session.isolatedMarkWords
 import com.prudnikweb.hypernova.ui.session.isolatedTag
 import com.prudnikweb.hypernova.data.Isolation
+import com.prudnikweb.hypernova.ui.session.pendingNameNote
+import com.prudnikweb.hypernova.ui.session.pendingNameSaid
 
 // ─── The completed card's stamp ─────────────────────────────────────────────
 
@@ -263,6 +265,10 @@ fun ChatCard(
         Spacer(Modifier.height(8.dp))
         s.isolation?.let {
             IsolatedLine(L, it)
+            Spacer(Modifier.height(4.dp))
+        }
+        s.pendingName?.let {
+            PendingNameLine(L, it)
             Spacer(Modifier.height(4.dp))
         }
         LastLine(L, res, s, now, waiting, codex, ask, held, completed, defaultModel)
@@ -554,6 +560,22 @@ private fun IsolatedLine(L: ConsoleLook, isolation: Isolation) {
     val spoken = "$key $value."
     ConsolePairs(
         listOf(ConsolePair(key, value)), L,
+        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
+    )
+}
+
+/**
+ * Change 12: the name a rename gives the session once it's back at its prompt, on a line of its own above the last
+ * line (below the isolated line when there is one): the kit's wrapping pairs with no keys, the name in ink and then
+ * the note ([pendingNameNote]) dim, so a long name wraps rather than being cut. Heard as one item:
+ * [pendingNameSaid] then a full stop.
+ */
+@Composable
+private fun PendingNameLine(L: ConsoleLook, name: String) {
+    val note = pendingNameNote()
+    val spoken = pendingNameSaid(name) + "."
+    ConsolePairs(
+        listOf(ConsolePair("", name, L.ink), ConsolePair("", note, L.dim)), L,
         Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
     )
 }

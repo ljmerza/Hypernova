@@ -1023,6 +1023,8 @@ enum class Str {
     iso_ports_save, iso_ports_wrong,
     // What an isolated start can't take, kept in the draft while the switch is on (owner, 2026-12-08).
     iso_left_files, iso_left_new,
+    // A rename waiting for the session's prompt, after an approval, a question or a menu (owner, 2026-12-08).
+    pending_name_note, pending_name_said,
 }
 
 enum class Plural {

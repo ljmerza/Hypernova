@@ -1262,6 +1262,8 @@ val Str.id: Int
         Str.iso_ports_wrong -> R.string.iso_ports_wrong
         Str.iso_left_files -> R.string.iso_left_files
         Str.iso_left_new -> R.string.iso_left_new
+        Str.pending_name_note -> R.string.pending_name_note
+        Str.pending_name_said -> R.string.pending_name_said
     }
 
 /** The plurals resource behind a [Plural]. */
