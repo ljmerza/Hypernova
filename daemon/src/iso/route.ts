@@ -28,7 +28,7 @@ export function isolatedAsk(b: Record<string, unknown>, on: boolean, localNetwor
   const network = b.isolatedNetwork === undefined || b.isolatedNetwork === null ? 'internet' : b.isolatedNetwork
   if (network !== 'internet' && network !== 'lan') throw new Refusal(400, 'isolated_network_unknown', 'The network is internet or lan.')
   if (network === 'lan' && !localNetwork) {
-    throw new Refusal(403, 'isolated_network_off', 'This server keeps isolated sessions off its local network. Turn on Allow local network in Settings, under Claude Code, or start one with the internet only.')
+    throw new Refusal(403, 'isolated_network_off', 'This server keeps isolated sessions off its local network. Turn on Allow local network in Settings, under Isolated sessions, or start one with the internet only.')
   }
   const raw = b.isolatedFolders === undefined || b.isolatedFolders === null ? [] : b.isolatedFolders
   if (!Array.isArray(raw) || raw.length > FOLDERS_MAX) throw new Refusal(400, 'isolated_folders_wrong', `Extra folders are a list of at most ${FOLDERS_MAX}.`)

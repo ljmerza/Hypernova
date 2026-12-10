@@ -48,13 +48,13 @@ export function obstacle(): Obstacle | null {
 function guidance(o: Obstacle | null): string | null {
   switch (o) {
     case 'isolated_off':
-      return 'Isolated sessions are off on this server. Turn them on in Settings, under Claude Code, or run hypernova isolated on there.'
+      return 'Isolated sessions are off on this server. Turn them on in Settings, under Isolated sessions, or run hypernova isolated on there.'
     case 'claude_missing':
       return 'Claude Code isn’t installed on this server.'
     case 'isolated_image_missing':
       if (building) return 'The isolated sessions’ image is being built. Try again when it’s done.'
       return builder.canBuild()
-        ? 'The isolated sessions’ image isn’t built yet. Build it in Settings, under Claude Code, or run hypernova isolated image on the server.'
+        ? 'The isolated sessions’ image isn’t built yet. Build it in Settings, under Isolated sessions, or run hypernova isolated image on the server.'
         : 'The isolated sessions’ image isn’t built yet. Run hypernova isolated image on the server.'
     case 'isolated_token_missing':
       return 'Isolated sessions have no sign-in yet. Run hypernova isolated token --setup on the server.'

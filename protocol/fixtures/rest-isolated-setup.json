@@ -1,7 +1,7 @@
 {
   "isReady": false,
   "obstacle": "isolated_off",
-  "guidance": "Isolated sessions are off on this server. Turn them on in Settings, under Claude Code, or run hypernova isolated on there.",
+  "guidance": "Isolated sessions are off on this server. Turn them on in Settings, under Isolated sessions, or run hypernova isolated on there.",
   "fields": [
     {
       "field": "isolated",
