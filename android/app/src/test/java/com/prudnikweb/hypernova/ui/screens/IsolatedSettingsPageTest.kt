@@ -163,7 +163,6 @@ class IsolatedSettingsPageTest {
         rule.onAllNodesWithText("Allow local network").assertCountEquals0()
         rule.onAllNodesWithText("hypernova isolated token --setup").assertCountEquals0()
         rule.onAllNodes(isSwitch(title)).assertCountEquals0()
-        row().snap("iso_settings_row")
     }
 
     @Test fun theRowSaysOnWithItsNetworkOnceReady() {
@@ -205,7 +204,6 @@ class IsolatedSettingsPageTest {
         rule.onNodeWithText("hypernova isolated token --setup", useUnmergedTree = true).assertExists()
         // The token and the image are both "not set".
         assertEquals(2, rule.onAllNodesWithText(str(R.string.iso_cond_absent), useUnmergedTree = true).fetchSemanticsNodes().size)
-        rule.snap("iso_settings_page")
         rule.activity.onBackPressedDispatcher.onBackPressed()
         rule.waitForIdle()
         assertEquals(Screen.ServerSettings(id), vm.navigator.current)
@@ -235,6 +233,32 @@ class IsolatedSettingsPageTest {
         until("the server was asked") { d.count("GET", IsolatedCalls.SETUP) > 0 }
         until("the switch can be used") { rule.onAllNodesWithText(str(R.string.iso_switch_about)).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithText(str(R.string.iso_open_settings)).assertCountEquals0()
+    }
+
+    /**
+     * The row and the page as pictures, over the app's plain ground (Harness, SettingsHost) rather than RootScreen:
+     * RootScreen's star chart turns with the wall clock, so a picture of it differs from one run to the next. At the
+     * owner's small text size (0.85), as SettingsTabTest draws it.
+     */
+    @Test fun theRowAndThePageAsPictures() {
+        pair(fixture())
+        val vm = StationViewModel(AndroidCore.app)
+        rule.setContent {
+            Harness(AppSpy()) {
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 0.85f)) {
+                    SettingsHost(vm)
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("z2").performClick()
+        rowSays(str(R.string.iso_sum_off))
+        row().performScrollTo().snap("iso_settings_row")
+        row().performClick()
+        until("the page's parts") { rule.onAllNodes(isSwitch("Allow local network")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(Screen.IsolatedSettings(Kernel.activeId!!), vm.navigator.current)
+        rule.snap("iso_settings_page")
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteractionCollection.assertCountEquals0() {

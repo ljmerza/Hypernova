@@ -226,6 +226,8 @@ class IsolatedPaneTest {
         // The settings themselves aren't on Settings' own page any more.
         assertEquals(0, onAllNodes(hasText("Allow local network")).fetchSemanticsNodes().size)
         assertEquals(0, onAllNodes(hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).fetchSemanticsNodes().size)
+        row().performScrollTo()
+        waitForIdle()
         picture("77-isolated-settings-row")
         openPage()
         until("the page") { onAllNodes(hasText("Allow local network") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).fetchSemanticsNodes().isNotEmpty() }
