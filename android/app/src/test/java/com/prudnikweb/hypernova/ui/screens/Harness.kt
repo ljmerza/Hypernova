@@ -63,6 +63,7 @@ class AppSpy {
         mcpServers = { opened += "mcpServers:$it" },
         pickFiles = { root, _, key -> opened += "pick:$key:$root" },
         tips = { opened += "tips" },
+        isolatedSettings = { opened += "isolatedSettings:${it.computer.name}" },
     )
 }
 

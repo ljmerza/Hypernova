@@ -140,7 +140,8 @@ private fun WindowLocals(shell: Shell, content: @Composable () -> Unit) {
 
 /**
  * The window's ways out for the shared drawing: a session it can show; what the desktop has no screen for yet says
- * it's on the phone rather than doing nothing; a file in a row doesn't open here.
+ * it's on the phone rather than doing nothing; a file in a row doesn't open here; the Isolated sessions page opens
+ * in this window's Settings.
  */
 private fun waysOut(shell: Shell): Launcher {
     val choose = { id: String -> shell.choose(Kernel.activeId ?: "", id) }
@@ -161,6 +162,8 @@ private fun waysOut(shell: Shell): Launcher {
         signIn = { onPhone(Ui.desk_settings_on_phone) },
         mcpServers = { onPhone(Ui.desk_settings_on_phone) },
         opensFiles = false,
+        // This computer has the page; Settings is always about the server on screen, so the hub isn't needed.
+        isolatedSettings = { _ -> shell.openIsolatedSettings() },
     )
 }
 

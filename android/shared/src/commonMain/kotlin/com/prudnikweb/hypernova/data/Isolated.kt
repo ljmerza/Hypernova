@@ -101,6 +101,9 @@ data class SetupField(
     }
 }
 
+/** Isolated sessions' state in brief: [IsolatedSetup.state]. */
+enum class IsolatedState { OFF, NEEDS_SETUP, ON_INTERNET, ON_LAN }
+
 /** Whether an isolated session can start on the server now, why not, and its settings. */
 @Immutable
 data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidance: String?, val fields: List<SetupField>) {
@@ -118,9 +121,24 @@ data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidan
     /** Whether the token is what keeps a start from going now, with the command that fixes it. */
     val needsToken: Boolean get() = obstacle == TOKEN_MISSING && tokenCommand != null
 
+    /**
+     * Their state in brief, as a server's settings row says it (owner, 2026-12-09): off (the switch, or the server's own
+     * `isolated_off`), on but not ready, or on and ready with its network.
+     */
+    val state: IsolatedState
+        get() = when {
+            obstacle == ISOLATED_OFF || field(SetupField.ISOLATED)?.isOn == false -> IsolatedState.OFF
+            !isReady -> IsolatedState.NEEDS_SETUP
+            localNetwork -> IsolatedState.ON_LAN
+            else -> IsolatedState.ON_INTERNET
+        }
+
     companion object {
         /** The obstacle while the server has no sign-in token for isolated sessions. */
         const val TOKEN_MISSING = "isolated_token_missing"
+
+        /** The obstacle while they're turned off on the server. */
+        const val ISOLATED_OFF = "isolated_off"
 
         fun read(o: JSONObject): IsolatedSetup {
             val list = o.optJSONArray("fields") ?: JSONArray()

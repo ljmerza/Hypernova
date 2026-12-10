@@ -53,6 +53,8 @@ class Launcher(
     val pickFiles: (root: String, title: String, key: String) -> Unit = { _, _, _ -> },
     /** Opens the page of hidden gestures. */
     val tips: () -> Unit = {},
+    /** Opens the Isolated sessions settings page of the server behind `hub`, over whatever is open. */
+    val isolatedSettings: (hub: Station) -> Unit = {},
 )
 
 /** The app's [Launcher]. Reading it where none is provided fails with "No Opener". */

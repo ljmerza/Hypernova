@@ -118,8 +118,6 @@ fun ClaudeCodeSection(hub: Station, modifier: Modifier = Modifier) {
                 }
             }
         }
-        // Isolated sessions' settings, as the server describes them (IsolatedSettings.kt); nothing on a server without them.
-        IsolatedSettings(hub)
     }
 }
 

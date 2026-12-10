@@ -203,6 +203,7 @@ class DebugScrubTest {
             Screen.McpServerPage("claude", "PLANTEDSERVER", "user", "/home/me/PLANTEDFOLDER"),
             Screen.PluginPage("claude", "PLANTEDPLUGIN", "user", null, true),
             Screen.ServerSettings("PLANTEDSERVER"),
+            Screen.IsolatedSettings("PLANTEDSERVER"),
         )
         for (r in screens) assertFalse(r.debugWords, r.debugWords.contains("PLANTED"))
         assertEquals("session s1", Screen.Chat("s1").debugWords)

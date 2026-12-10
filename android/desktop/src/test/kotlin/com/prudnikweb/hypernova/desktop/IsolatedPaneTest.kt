@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -195,10 +196,81 @@ class IsolatedPaneTest {
         assertEquals("lan", starts.single().getString("isolatedNetwork"))
     }
 
-    @Test fun settingsHaveOneLocalNetworkSwitchWithTheServersConfirmAndNoPorts() = runDesktopComposeUiTest(1200, 1000) {
-        up()
+    // ─── Their own page in Settings (owner, 2026-12-09) ───
+
+    private val title get() = word(Str.iso_settings_title)
+
+    /** Settings' row for the page: its title with a click (the page's own switch has the same words, with role Switch). */
+    private fun ComposeUiTest.row() =
+        onNode(hasText(title) and hasClickAction() and !SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+
+    private fun ComposeUiTest.settings() {
         onNodeWithText(Ui.desk_settings.text()).performClick()
         waitForIdle()
+        until("the server was asked") { d.count("GET", IsolatedCalls.SETUP) > 0 }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.openPage() {
+        until("the row") { onAllNodes(hasText(title) and hasClickAction() and !SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).fetchSemanticsNodes().isNotEmpty() }
+        row().performScrollTo().performClick()
+        waitForIdle()
+    }
+
+    @Test fun settingsListIsolatedSessionsWithTheirStateAndOpenTheirPage() = runDesktopComposeUiTest(1200, 1000) {
+        fieldOf("isolated").put("setTo", true)
+        up()
+        settings()
+        val on = word(Str.iso_sum_on).format(word(Str.iso_net_internet_short))
+        until("the row's state") { onAllNodes(hasText(title) and hasText(on)).fetchSemanticsNodes().isNotEmpty() }
+        // The settings themselves aren't on Settings' own page any more.
+        assertEquals(0, onAllNodes(hasText("Allow local network")).fetchSemanticsNodes().size)
+        assertEquals(0, onAllNodes(hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).fetchSemanticsNodes().size)
+        picture("77-isolated-settings-row")
+        openPage()
+        until("the page") { onAllNodes(hasText("Allow local network") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).fetchSemanticsNodes().isNotEmpty() }
+        onNode(hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).assertExists()
+        // The token and the image are both "not set".
+        assertEquals(2, onAllNodes(hasText(word(Str.iso_cond_absent)), useUnmergedTree = true).fetchSemanticsNodes().size)
+        picture("78-isolated-settings-page")
+        onNodeWithText(Ui.go_previous.text()).performClick()
+        waitForIdle()
+        assertTrue(shell.settings)
+        until("the row again") { onAllNodes(hasText(title) and hasText(on)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun theRowSaysOffAndNeedsSetUp() = runDesktopComposeUiTest(1200, 1000) {
+        val off = fixture("rest-isolated-setup")
+        d.on("GET", IsolatedCalls.SETUP) { json(200, off) }
+        up()
+        settings()
+        until("off") { onAllNodes(hasText(title) and hasText(word(Str.iso_sum_off))).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun anOlderServerHasNoIsolatedSessionsRow() = runDesktopComposeUiTest(1200, 1000) {
+        d.on("GET", IsolatedCalls.SETUP) { FakeDaemon.refusal(404, "nothing_there", "No such route") }
+        up()
+        settings()
+        assertEquals(0, onAllNodes(hasText(title)).fetchSemanticsNodes().size)
+        assertEquals(0, onAllNodes(hasText("Allow local network")).fetchSemanticsNodes().size)
+    }
+
+    @Test fun theNewSessionsNotReadyNoteOpensTheIsolatedSessionsPage() = runDesktopComposeUiTest(1200, 1000) {
+        d.on("GET", IsolatedCalls.SETUP) { json(200, fixture("rest-isolated-setup")) }
+        up()
+        newSession()
+        val link = word(Str.iso_open_settings)
+        until("the link") { runCatching { inPane(link).assertExists() }.isSuccess }
+        inPane(link).performClick()
+        waitForIdle()
+        assertTrue(shell.settings)
+        until("the page") { onAllNodes(hasText("Allow local network") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun settingsHaveOneLocalNetworkSwitchWithTheServersConfirmAndNoPorts() = runDesktopComposeUiTest(1200, 1000) {
+        up()
+        settings()
+        openPage()
         val theSwitch = hasText("Allow local network") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
         until("the switch") { onAllNodes(theSwitch).fetchSemanticsNodes().isNotEmpty() }
         onNode(theSwitch).performScrollTo().assertIsOff()

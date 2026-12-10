@@ -1261,6 +1261,10 @@ val Str.id: Int
         Str.iso_left_new -> R.string.iso_left_new
         Str.iso_token_does -> R.string.iso_token_does
         Str.iso_copy -> R.string.iso_copy
+        Str.iso_sum_off -> R.string.iso_sum_off
+        Str.iso_sum_on -> R.string.iso_sum_on
+        Str.iso_sum_setup -> R.string.iso_sum_setup
+        Str.iso_open_settings -> R.string.iso_open_settings
         Str.pending_name_note -> R.string.pending_name_note
         Str.pending_name_said -> R.string.pending_name_said
     }

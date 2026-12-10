@@ -381,6 +381,11 @@ private fun makeOpener(vm: StationViewModel, nav: Navigator, s: RootState, scope
         mcpServers = { nav.open(Screen.McpServers(it)) },
         pickFiles = { root, title, key -> nav.open(Screen.Documents(root, title, pickFor = key)) },
         tips = { nav.open(Screen.Tips) },
+        isolatedSettings = { of ->
+            s.sheetOpen = false
+            val server = vm.everyHub.firstOrNull { it.second === of }?.first?.id ?: Kernel.activeId
+            if (server != null) nav.open(Screen.IsolatedSettings(server))
+        },
     )
 }
 
@@ -832,6 +837,7 @@ private fun RouteScreen(vm: StationViewModel, s: RootState, shown: Station, at: 
         is Screen.McpEdit -> McpEditScreen(shown, r.agent, r.name, r.scope, r.folder, pop)
         Screen.DialLog -> DialLogScreen(pop)
         is Screen.ServerSettings,
+        is Screen.IsolatedSettings,
         Screen.NotificationSettings,
         Screen.TopBarSettings,
         Screen.CardSwipeSettings,

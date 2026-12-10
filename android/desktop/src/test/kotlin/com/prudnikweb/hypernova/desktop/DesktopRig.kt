@@ -55,6 +55,7 @@ object DesktopRig {
             shell.dismissToast()
             shell.page = Page.Sessions
             shell.newSession = false
+            shell.isolatedPage = false
         }
     }
 
