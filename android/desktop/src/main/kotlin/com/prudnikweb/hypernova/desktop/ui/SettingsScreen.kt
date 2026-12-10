@@ -76,12 +76,18 @@ import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.desktop.Ui
 import java.text.SimpleDateFormat
 import java.util.Date
+import com.prudnikweb.hypernova.ui.settings.IsolatedSettingsRow
+import com.prudnikweb.hypernova.ui.home.rememberIsolatedReadiness
 
 /** The desktop's Settings screen. */
 @Composable
 fun SettingsScreen(shell: Shell) {
     val hub = Kernel.running
     var form by remember { mutableStateOf<String?>(null) }
+    if (shell.isolatedPage && hub != null) {
+        IsolatedSettingsPane(hub, onBack = { shell.isolatedPage = false })
+        return
+    }
     val open = form
     if (open != null && hub != null) {
         AgentFormPane(hub, open, onBack = { form = null })
@@ -116,6 +122,11 @@ fun SettingsScreen(shell: Shell) {
                 RulesSection(shell, hub)
                 SettingsGap(16.dp)
                 ClaudeCodeSection(hub, Modifier.fillMaxWidth())
+                val isolated = rememberIsolatedReadiness(hub)
+                if (isolated.offered) {
+                    SettingsGap(16.dp)
+                    IsolatedSettingsRow(isolated, onOpen = { shell.isolatedPage = true }, Modifier.fillMaxWidth())
+                }
                 SettingsGap(16.dp)
                 AgentFormLinks(onOpen = { form = it })
             }

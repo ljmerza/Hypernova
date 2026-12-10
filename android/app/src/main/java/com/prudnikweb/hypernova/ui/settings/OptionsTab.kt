@@ -108,6 +108,7 @@ import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.console.strong
+import com.prudnikweb.hypernova.ui.home.rememberIsolatedReadiness
 
 // ─── The contract's plain values ────────────────────────────────────────────
 
@@ -399,6 +400,7 @@ internal fun TypingSection() {
 internal fun SettingsSubPage(r: Screen, vm: StationViewModel, onBack: () -> Unit) {
     when (r) {
         is Screen.ServerSettings -> SxServerPage(r.server, vm, onBack)
+        is Screen.IsolatedSettings -> SxIsolatedPage(r, vm, onBack)
         Screen.NotificationSettings -> SxPhonePage(r, stringResource(R.string.shade_prefs), onBack) { SxNotifications(vm) }
         Screen.TopBarSettings -> SxPhonePage(r, stringResource(R.string.st_top_bar), onBack) { TopBarSection() }
         Screen.CardSwipeSettings -> SxPhonePage(r, stringResource(R.string.st_card_swipes), onBack) { CardSwipeSection() }
@@ -498,27 +500,23 @@ private fun SxServerPage(server: String, vm: StationViewModel, onBack: () -> Uni
     val context = LocalContext.current
     val testing = remember { sxTestingOn(context) }
     val entry = vm.everyHub.firstOrNull { it.first.id == server }
-    var wentBack by remember { mutableStateOf(false) }
+    val wentBack = remember { mutableStateOf(false) }
 
     if (entry == null) {
-        // Forgotten: draw nothing, and leave once if this page is still the one showing.
-        val back by rememberUpdatedState(onBack)
-        LaunchedEffect(Unit) {
-            if (!wentBack && vm.navigator.current == Screen.ServerSettings(server)) {
-                wentBack = true
-                back()
-            }
-        }
+        SxForgotten(Screen.ServerSettings(server), vm, onBack, wentBack)
         return
     }
 
     val (s, h) = entry
     val all = vm.everyHub.size > 1
+    // Asked again whenever the screen on top changes, so coming back from Isolated sessions' page shows what changed there.
+    val isolated = rememberIsolatedReadiness(h, again = vm.navigator.current)
     val facts = SettingsPlan.ServerFacts(
         id = h.serverId,
         link = s.state,
         files = h.computer.browseOutsideWorkspaces != null,
         claude = EngineLead.hasClaude(h.claude),
+        isolated = isolated.offered,
     )
     val parts = SettingsPlan.serverParts(facts, all, testing)
     val listState = rememberLazyListState()
@@ -558,6 +556,10 @@ private fun SxServerPage(server: String, vm: StationViewModel, onBack: () -> Uni
                         when (part) {
                             is SettingsPlan.Server -> SxServerBox(vm, s, h, part.waiting)
                             is SettingsPlan.ClaudeCode -> ClaudeCodeSection(h)
+                            is SettingsPlan.Isolated -> IsolatedSettingsRow(
+                                readiness = isolated,
+                                onOpen = { vm.navigator.open(Screen.IsolatedSettings(part.server)) },
+                            )
                             is SettingsPlan.Providers -> SxProvidersRow(vm, h, part.server, all)
                             is SettingsPlan.Files -> SxFiles(h, work)
                             is SettingsPlan.Checklist -> SxChecklistRow(h, work)
@@ -567,6 +569,31 @@ private fun SxServerPage(server: String, vm: StationViewModel, onBack: () -> Uni
             }
         }
     }
+}
+
+/** A page whose server was forgotten: it draws nothing, and leaves once if it ([r]) is still the screen on top. */
+@Composable
+private fun SxForgotten(r: Screen, vm: StationViewModel, onBack: () -> Unit, wentBack: MutableState<Boolean>) {
+    val back by rememberUpdatedState(onBack)
+    LaunchedEffect(Unit) {
+        if (!wentBack.value && vm.navigator.current == r) {
+            wentBack.value = true
+            back()
+        }
+    }
+}
+
+/** A server's Isolated sessions page: a phone page's frame around the host's [IsolatedSettings] for that server's hub. */
+@Composable
+private fun SxIsolatedPage(r: Screen.IsolatedSettings, vm: StationViewModel, onBack: () -> Unit) {
+    val entry = vm.everyHub.firstOrNull { it.first.id == r.server }
+    val wentBack = remember { mutableStateOf(false) }
+    if (entry == null) {
+        SxForgotten(r, vm, onBack, wentBack)
+        return
+    }
+    val h = entry.second
+    SxPhonePage(r, stringResource(R.string.iso_settings_title), onBack) { IsolatedSettings(h) }
 }
 
 @Composable

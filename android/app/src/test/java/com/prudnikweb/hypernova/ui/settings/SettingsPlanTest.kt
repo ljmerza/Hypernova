@@ -67,6 +67,17 @@ class SettingsPlanTest {
         assertTrue(SettingsLink.CLAUDE_CODE in page(withClaude))
     }
 
+    // Isolated sessions' own page (owner, 2026-12-09): its row follows Claude Code, on a server that offers them.
+    @Test fun isolatedSessionsRowIsBesideClaudeCodeWhereTheServerOffersThem() {
+        val offers = z2.copy(claude = true, isolated = true)
+        assertEquals(listOf("mac", SettingsLink.CLAUDE_CODE, "isolated", "providers", "files"), page(offers))
+        assertEquals(SettingsPlan.Isolated("z2"), SettingsPlan.serverParts(offers, all = false, testing = false)[2])
+        // Without Claude Code it still follows the card; an older server has no row; waiting, the card alone.
+        assertEquals(listOf("mac", "isolated", "providers", "files"), page(offers.copy(claude = false)))
+        assertEquals(listOf("mac", SettingsLink.CLAUDE_CODE, "providers", "files"), page(offers.copy(isolated = false)))
+        assertEquals(listOf("mac"), page(offers.copy(link = ReachState.Cut), all = true))
+    }
+
     @Test fun everyPartOfAPageIsBoundToItsServer() {
         val parts = SettingsPlan.serverParts(z2, all = true, testing = true)
         for (p in parts) assertEquals(p.key, "z2", p.server)

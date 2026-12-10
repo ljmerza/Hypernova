@@ -45,7 +45,7 @@ internal class StatusHub(val server: String = "z2", private val base: DemoStatio
     var again: Result<JSONObject> = Result.success(ScreenFixtures.json("rest-agent-status-none"))
     override val computer get() = base.computer.copy(name = server)
     override suspend fun agentExt(method: String, path: String, body: JSONObject?, slow: Boolean): Result<JSONObject> {
-        // A server from before isolated sessions: their part under Claude Code draws nothing (IsolatedScreensTest has it).
+        // A server from before isolated sessions (their page is IsolatedSettingsPageTest's; Claude Code no longer asks).
         if (path.startsWith("/api/isolated/")) return Result.failure(AgentSettingsTooOld("Update this server."))
         calls += "$method $path"
         return when (path.substringBefore('?')) {

@@ -273,7 +273,7 @@ class ScreenStackSettingsTest {
         Screen.McpServerPage("c", "n", "s", null), Screen.McpEdit("c", null, null, null),
         Screen.Plugins("c"), Screen.PluginPage("c", "i", "s", null, true), Screen.PluginBrowse("c", null),
         Screen.Skills("c"), Screen.AgentEnv("c"), Screen.AgentRaw("c"), Screen.AgentRules("c"),
-        Screen.AgentForm("c"), Screen.DialLog, Screen.ServerSettings("m"),
+        Screen.AgentForm("c"), Screen.DialLog, Screen.ServerSettings("m"), Screen.IsolatedSettings("m"),
         Screen.NotificationSettings, Screen.TopBarSettings, Screen.CardSwipeSettings,
         Screen.TypingVoiceSettings, Screen.LogSettings, Screen.Tips,
     )
@@ -285,7 +285,7 @@ class ScreenStackSettingsTest {
     @Test fun everyRoute() {
         for (r in settings) assertTrue(r.slot, r.isSettingsPage)
         for (r in others) assertFalse(r.slot, r.isSettingsPage)
-        assertEquals(31, (settings + others).map { it::class }.toSet().size)
+        assertEquals(32, (settings + others).map { it::class }.toSet().size)
     }
 
     @Test fun inSettingsTable() {
@@ -351,5 +351,39 @@ class ScreenStackSharedTypesTest {
         assertTrue(c.risky)
         c.onYes()
         assertEquals(1, ran)
+    }
+}
+
+class ScreenStackIsolatedSettingsTest {
+    @Test fun `change 5 - its slot is settings-isolated and the server id`() {
+        assertEquals("settings-isolated:box", Screen.IsolatedSettings("box").slot)
+        assertEquals(Screen.IsolatedSettings("box"), Screen.IsolatedSettings("box"))
+        assertNotEquals(Screen.IsolatedSettings("box").slot, Screen.IsolatedSettings("laptop").slot)
+        assertNotEquals(Screen.ServerSettings("box").slot, Screen.IsolatedSettings("box").slot)
+    }
+
+    @Test fun `change 5 - it is a settings page and a walk through it is in Settings`() {
+        assertTrue(Screen.IsolatedSettings("box").isSettingsPage)
+        assertTrue(inSettings(listOf(Screen.Front, Screen.ServerSettings("box"), Screen.IsolatedSettings("box"))))
+        assertTrue(inSettings(listOf(Screen.Front, Screen.IsolatedSettings("box"))))
+        assertFalse(inSettings(listOf(Screen.Front, Screen.IsolatedSettings("box"), Screen.Chat("a"))))
+        assertFalse(inSettings(listOf(Screen.Front, Screen.Chat("a"), Screen.IsolatedSettings("box"))))
+    }
+
+    @Test fun `change 5 - the navigator opens it over what is open and Back leaves it`() {
+        val n = Navigator()
+        n.open(Screen.ServerSettings("box"))
+        n.open(Screen.IsolatedSettings("box"))
+        assertEquals(listOf(Screen.Front, Screen.ServerSettings("box"), Screen.IsolatedSettings("box")), n.screens.toList())
+        assertEquals(Screen.IsolatedSettings("box"), n.current)
+        assertTrue(n.back())
+        assertEquals(listOf(Screen.Front, Screen.ServerSettings("box")), n.screens.toList())
+
+        val m = Navigator()
+        m.openSession("a")
+        m.open(Screen.IsolatedSettings("box"))
+        assertEquals(listOf(Screen.Front, Screen.Chat("a"), Screen.IsolatedSettings("box")), m.screens.toList())
+        assertTrue(m.back())
+        assertEquals(listOf(Screen.Front, Screen.Chat("a")), m.screens.toList())
     }
 }

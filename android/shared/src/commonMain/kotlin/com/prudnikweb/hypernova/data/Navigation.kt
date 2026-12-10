@@ -119,6 +119,10 @@ sealed interface Screen {
         override val slot get() = "settings-server:$server"
     }
 
+    data class IsolatedSettings(val server: String) : Screen {
+        override val slot get() = "settings-isolated:$server"
+    }
+
     data object NotificationSettings : Screen {
         override val slot get() = "settings-notifications"
     }
@@ -210,7 +214,7 @@ val Screen.isSettingsPage: Boolean
         is Screen.AgentSettings, is Screen.McpServers, is Screen.McpServerPage, is Screen.McpEdit,
         is Screen.Plugins, is Screen.PluginPage, is Screen.PluginBrowse, is Screen.Skills,
         is Screen.AgentEnv, is Screen.AgentRaw, is Screen.AgentRules, is Screen.AgentForm,
-        Screen.DialLog, is Screen.ServerSettings, Screen.NotificationSettings,
+        Screen.DialLog, is Screen.ServerSettings, is Screen.IsolatedSettings, Screen.NotificationSettings,
         Screen.TopBarSettings, Screen.CardSwipeSettings, Screen.TypingVoiceSettings,
         Screen.LogSettings, Screen.Tips -> true
     }

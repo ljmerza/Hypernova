@@ -52,8 +52,17 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
     var adding by mutableStateOf(false)
     /** The Settings screen is up: it goes over whatever was there, and goes back to it. */
     var settings by mutableStateOf(false)
+    /** Settings shows its Isolated sessions page; false goes back to Settings' own page. */
+    var isolatedPage by mutableStateOf(false)
     /** Whose permission rules are open from Settings, or null. */
     var rulesAgent by mutableStateOf<String?>(null)
+
+    /** Settings, open at its Isolated sessions page (the new session's not-ready note links there; owner, 2026-12-09). */
+    fun openIsolatedSettings() {
+        rulesAgent = null
+        isolatedPage = true
+        settings = true
+    }
     var pair by mutableStateOf<PairState>(PairState.Idle)
         private set
     /** What's typed or pasted in the pairing field. */
@@ -87,6 +96,7 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
      */
     fun goHome() {
         settings = false
+        isolatedPage = false
         newSession = false
         page = Page.Sessions
         Kernel.activeId?.let { choose(it, null) }

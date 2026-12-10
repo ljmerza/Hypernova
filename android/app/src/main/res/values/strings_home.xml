@@ -130,7 +130,7 @@
     <string name="iso_network">Network</string>
     <string name="iso_net_internet_does">Public addresses only. Your network, this server and your home’s own address stay closed.</string>
     <string name="iso_net_lan_does">Other machines on this server’s network too, and this server like any of them. Hypernova itself, file sharing and your home’s own address stay closed.</string>
-    <string name="iso_net_where">Allow local network, in this server’s settings under Claude Code, sets it.</string>
+    <string name="iso_net_where">Allow local network, in this server’s settings under Isolated sessions, sets it.</string>
     <string name="iso_net_internet_short">Internet only</string>
     <string name="iso_net_lan_short">Local network</string>
     <string name="iso_folders">Extra folders</string>
@@ -196,4 +196,8 @@
     <string name="iso_left_new">An isolated session can’t make a new project. Choose a folder that’s there to start it, or turn Isolated off.</string>
     <string name="iso_token_does">Run this on the server: it signs you in for isolated sessions and stores the token.</string>
     <string name="iso_copy">Copy</string>
+    <string name="iso_sum_off">Off</string>
+    <string name="iso_sum_on">On · %1$s</string>
+    <string name="iso_sum_setup">Needs set-up</string>
+    <string name="iso_open_settings">Open Isolated sessions settings</string>
 </resources>

@@ -1024,6 +1024,8 @@ enum class Str {
     iso_left_files, iso_left_new,
     // The one command that signs isolated sessions in, to copy where the token is missing (owner, 2026-12-08).
     iso_token_does, iso_copy,
+    // Isolated sessions' own settings page: its row's state and the New session note's way there (owner, 2026-12-09).
+    iso_sum_off, iso_sum_on, iso_sum_setup, iso_open_settings,
     // A rename waiting for the session's prompt, after an approval, a question or a menu (owner, 2026-12-08).
     pending_name_note, pending_name_said,
 }

@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -10,28 +12,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.AgentSettingsTooOld
 import com.prudnikweb.hypernova.data.IsolatedCalls
 import com.prudnikweb.hypernova.data.IsolatedConfirmAsked
 import com.prudnikweb.hypernova.data.IsolatedSetup
+import com.prudnikweb.hypernova.data.IsolatedState
 import com.prudnikweb.hypernova.data.SetupField
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.LocalLifeScope
 import com.prudnikweb.hypernova.ui.components.Banner
 import com.prudnikweb.hypernova.ui.components.BannerKind
+import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.ui.components.DetailRow
+import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.Panel
 import com.prudnikweb.hypernova.ui.components.PopupDialog
-import com.prudnikweb.hypernova.ui.components.Section
 import com.prudnikweb.hypernova.ui.components.SheetButton
 import com.prudnikweb.hypernova.ui.components.StateLine
 import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.home.IsolatedReadiness
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.theme.Hue
 import kotlinx.coroutines.launch
@@ -43,7 +49,8 @@ private data class SetupView(val setup: IsolatedSetup? = null, val failure: Stri
 private class Pending(val words: String, val go: suspend () -> Result<IsolatedSetup>)
 
 /**
- * Isolated sessions' settings on a server's page, under Claude Code (owner, 2026-12-08): the server's fields drawn from
+ * Isolated sessions' settings, the body of their own page in a server's settings (owner, 2026-12-08; a page of its own
+ * since 2026-12-09, titled by the host, so no heading here): the server's fields drawn from
  * their description (docs/PROTOCOL.md, "Isolated sessions", "From the apps"): a toggle, a state with the server command
  * that changes it (the token's value is never shown, only whether it's set), the image with Build when the server can build
  * it from here, and "Allow local network". Turning either switch on, and building, ask the server's confirm.
@@ -74,9 +81,15 @@ fun IsolatedSettings(hub: Station, modifier: Modifier = Modifier) {
             }
         }
     }
-    // Nothing until the server answers, and nothing from one without isolated sessions.
-    if (view.tooOld || (view.setup == null && view.failure == null)) return
-    Section(stringResource(Str.iso_settings_title), modifier) {
+    if (view.tooOld) {
+        Banner(BannerKind.Info, stringResource(Str.iso_too_old), modifier = modifier)
+        return
+    }
+    if (view.setup == null && view.failure == null) {
+        BusyLine(stringResource(Str.iso_checking), modifier)
+        return
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val s = view.setup
         when {
             s == null -> Banner(BannerKind.Error, stringResource(Str.iso_settings_failed), body = view.failure)
@@ -100,6 +113,30 @@ fun IsolatedSettings(hub: Station, modifier: Modifier = Modifier) {
             BasicText(AnnotatedString(p.words), Modifier.fillMaxWidth(), style = kitLook().body.copy(color = kitLook().ink), softWrap = true)
         }
     }
+}
+
+/** Their state in a few words, as a server's settings row says it: Off, On · its network, Needs set-up. */
+@Composable
+fun isolatedStateWords(s: IsolatedSetup): String = when (s.state) {
+    IsolatedState.OFF -> stringResource(Str.iso_sum_off)
+    IsolatedState.NEEDS_SETUP -> stringResource(Str.iso_sum_setup)
+    IsolatedState.ON_INTERNET -> stringResource(Str.iso_sum_on, stringResource(Str.iso_net_internet_short))
+    IsolatedState.ON_LAN -> stringResource(Str.iso_sum_on, stringResource(Str.iso_net_lan_short))
+}
+
+/**
+ * The row on a server's settings that opens Isolated sessions' own page ([onOpen]; owner, 2026-12-09): their title and,
+ * under it, their state ([isolatedStateWords]), or that they couldn't be read. The host shows it where the server offers
+ * them ([IsolatedReadiness.offered]), beside Claude Code.
+ */
+@Composable
+fun IsolatedSettingsRow(readiness: IsolatedReadiness, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val s = readiness.setup
+    ListRow(
+        stringResource(Str.iso_settings_title), modifier,
+        detail = if (s != null) isolatedStateWords(s) else stringResource(Str.iso_settings_failed),
+        onClick = onOpen,
+    )
 }
 
 /** The switches this app can change; another server's toggle is shown as it is. */

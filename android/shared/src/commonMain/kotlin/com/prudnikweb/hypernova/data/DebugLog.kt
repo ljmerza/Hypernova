@@ -438,6 +438,7 @@ val Screen.debugWords: String
         is Screen.AgentForm -> "agent settings form"
         Screen.DialLog -> "connection log"
         is Screen.ServerSettings -> "a server's settings"
+        is Screen.IsolatedSettings -> "a server's isolated sessions settings"
         Screen.NotificationSettings -> "notification settings"
         Screen.TopBarSettings -> "session top bar settings"
         Screen.CardSwipeSettings -> "card swipe settings"

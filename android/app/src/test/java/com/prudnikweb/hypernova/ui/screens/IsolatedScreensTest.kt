@@ -251,6 +251,36 @@ class IsolatedScreensTest {
         // Not ready for another reason than the token: no command to copy.
         rule.onAllNodesWithText(str(R.string.iso_copy)).assertCountEquals(0)
         rule.snap("iso_new_session_not_ready")
+        // Its way to the server's Isolated sessions page, for this hub's server (owner, 2026-12-09).
+        tap(str(R.string.iso_open_settings))
+        assertEquals(listOf("isolatedSettings:${hub.computer.name}"), spy.opened)
+    }
+
+    @Test fun readyOrOlderTheNoteHasNoWayToTheSettings() {
+        val hub = IsoHub()
+        sheet(hub)
+        rule.waitUntil(3_000) { hub.calls.contains("GET ${IsolatedCalls.SETUP}") }
+        rule.waitForIdle()
+        rule.onAllNodesWithText(str(R.string.iso_open_settings)).assertCountEquals(0)
+    }
+
+    @Test fun theClaudeCodePartNoLongerCarriesThem() {
+        com.prudnikweb.hypernova.data.ClaudeStatusBook.forget()
+        val hub = IsoHub(ready = false)
+        rule.setContent {
+            Harness(spy) {
+                KitScreen {
+                    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 16.dp)) {
+                        com.prudnikweb.hypernova.ui.settings.ClaudeCodeSection(hub)
+                    }
+                }
+            }
+        }
+        rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
+        rule.waitForIdle()
+        assertTrue(hub.calls.toString(), hub.calls.none { it.endsWith(IsolatedCalls.SETUP) })
+        rule.onAllNodesWithText("Allow local network").assertCountEquals(0)
+        rule.onAllNodesWithText("hypernova isolated token", substring = true).assertCountEquals(0)
     }
 
     private fun clipboardText(): String? =

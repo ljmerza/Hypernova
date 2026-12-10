@@ -25,6 +25,7 @@ import com.prudnikweb.hypernova.data.IsolatedSetup
 import com.prudnikweb.hypernova.data.Isolation
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.ui.LocalLauncher
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.ui.components.DetailRow
@@ -42,22 +43,30 @@ import com.prudnikweb.hypernova.ui.theme.Hue
 
 /**
  * Whether [hub]'s server can start an isolated session now: its [setup] (null while asked, or when it couldn't say),
- * [failure] in words when asking failed, [tooOld] when the server has no isolated sessions at all.
+ * [failure] in words when asking failed, [tooOld] when the server has no isolated sessions at all. [hub] is the server
+ * asked, for the way to its Isolated sessions page.
  */
 @Immutable
-data class IsolatedReadiness(val setup: IsolatedSetup? = null, val failure: String? = null, val tooOld: Boolean = false) {
+data class IsolatedReadiness(val setup: IsolatedSetup? = null, val failure: String? = null, val tooOld: Boolean = false, val hub: Station? = null) {
     val isReady: Boolean get() = setup?.isReady == true
+
+    /** Whether the server offers isolated sessions: it answered their settings, or they couldn't be read; not an older server, nor before it answers. */
+    val offered: Boolean get() = !tooOld && (setup != null || failure != null)
 }
 
-/** Asks [hub]'s server once whether isolated sessions can start (docs/PROTOCOL.md, "Isolated sessions", "From the apps"). */
+/**
+ * Asks [hub]'s server whether isolated sessions can start (docs/PROTOCOL.md, "Isolated sessions", "From the apps"): once,
+ * and again whenever [again] changes, keeping the last answer meanwhile (a server's settings page passes the screen on top,
+ * so it reads them again on coming back from their page).
+ */
 @Composable
-fun rememberIsolatedReadiness(hub: Station): IsolatedReadiness {
-    var r by remember(hub) { mutableStateOf(IsolatedReadiness()) }
-    LaunchedEffect(hub) {
+fun rememberIsolatedReadiness(hub: Station, again: Any? = null): IsolatedReadiness {
+    var r by remember(hub) { mutableStateOf(IsolatedReadiness(hub = hub)) }
+    LaunchedEffect(hub, again) {
         val got = IsolatedCalls(hub).setup()
         r = got.fold(
-            { IsolatedReadiness(setup = it) },
-            { e -> IsolatedReadiness(failure = e.message?.takeIf { m -> m.isNotBlank() }, tooOld = e is AgentSettingsTooOld) },
+            { IsolatedReadiness(setup = it, hub = hub) },
+            { e -> IsolatedReadiness(failure = e.message?.takeIf { m -> m.isNotBlank() }, tooOld = e is AgentSettingsTooOld, hub = hub) },
         )
     }
     return r
@@ -68,7 +77,8 @@ fun rememberIsolatedReadiness(hub: Station): IsolatedReadiness {
  * (Local network or Internet only, as the server's "Allow local network" sets it; owner, 2026-12-09) and the extra folders,
  * each read-only unless its switch says writable.
  * While the server can't start one, the switch is off and says why and how to fix it, in the server's words; when the
- * token is what's missing, the command that stores it follows, with Copy ([IsolatedTokenCommand]). [onAddFolder]
+ * token is what's missing, the command that stores it follows, with Copy ([IsolatedTokenCommand]); then a button that
+ * opens the server's Isolated sessions page ([com.prudnikweb.hypernova.ui.Launcher.isolatedSettings]). [onAddFolder]
  * opens the host's folder picker, whose pick the host adds with [IsolatedAsk.withFolder]. The phone's new-session sheet and
  * the desktop's new-session pane use it.
  *
@@ -102,6 +112,11 @@ fun IsolatedStartPart(
         )
         // Not ready for want of the token: the command that fixes it, to copy and run on the server.
         if (!on && readiness.setup?.needsToken == true) readiness.setup.tokenCommand?.let { IsolatedTokenCommand(it) }
+        // Not ready: the way straight to the server's Isolated sessions page, where it's fixed (owner, 2026-12-09).
+        if (!on && readiness.setup != null && !readiness.isReady) readiness.hub?.let { h ->
+            val opener = LocalLauncher.current
+            Button(stringResource(Str.iso_open_settings), { opener.isolatedSettings(h) }, glyph = Mark.Wrench)
+        }
         if (ask == null) return@Column
         val caution = kitLook().body.copy(color = Hue.caution)
         if (hasFiles) BasicText(AnnotatedString(stringResource(Str.iso_left_files)), Modifier.fillMaxWidth(), style = caution)

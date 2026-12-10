@@ -18,6 +18,8 @@ object SettingsPlan {
         val files: Boolean,
         /** Claude Code is installed there (`hub.claudeAvailable`): its page has a Claude Code part. */
         val claude: Boolean = false,
+        /** It offers isolated sessions (it answered their settings: `IsolatedReadiness.offered`): its page has their row. */
+        val isolated: Boolean = false,
     )
 
     sealed interface Part {
@@ -59,6 +61,8 @@ object SettingsPlan {
     data class Server(override val server: String, val waiting: Boolean = false) : ServerPart { override val key = SettingsLink.SERVER }
     /** What Claude Code's own /status says there: its problems first, then its facts (ClaudeCodeSection). */
     data class ClaudeCode(override val server: String) : ServerPart { override val key = SettingsLink.CLAUDE_CODE }
+    /** The row that opens the server's own Isolated sessions page, saying their state (IsolatedSettingsRow; owner, 2026-12-09). */
+    data class Isolated(override val server: String) : ServerPart { override val key = "isolated" }
     data class Providers(override val server: String) : ServerPart { override val key = "providers" }
     data class Files(override val server: String) : ServerPart { override val key = SettingsLink.DOCUMENTS }
     data class Checklist(override val server: String) : ServerPart { override val key = "qa" }
@@ -83,13 +87,14 @@ object SettingsPlan {
      * Server [s]'s page in order. With All servers ([all]), a server that isn't connected shows its
      * card alone, so no controls from its last snapshot; the one server on screen keeps its parts
      * while it can't be reached, as it always has. Claude Code's status follows the card where it's
-     * installed. [testing]: its testing checklist too.
+     * installed, then Isolated sessions' row where the server offers them. [testing]: its testing checklist too.
      */
     fun serverParts(s: ServerFacts, all: Boolean, testing: Boolean): List<ServerPart> = buildList {
         val waiting = all && s.link != ReachState.Open
         add(Server(s.id, waiting))
         if (waiting) return@buildList
         if (s.claude) add(ClaudeCode(s.id))
+        if (s.isolated) add(Isolated(s.id))
         add(Providers(s.id))
         if (s.files) add(Files(s.id))
         if (testing) add(Checklist(s.id))
