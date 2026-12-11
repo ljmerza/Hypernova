@@ -7,7 +7,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { endRecorded, pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
@@ -36,17 +36,35 @@ esac
 
 const hub = await import('../src/hub.ts')
 const { settings } = await import('../src/store.ts')
-const { heldOf } = await import('../src/held.ts')
+const { heldOf, removeHeld } = await import('../src/held.ts')
 const TOKEN = 'rename-route-device-token-0123456789'
 const { call } = await pairedDaemon({ token: TOKEN, phone: { name: 'Phone', model: 'Pixel' } })
 settings.claudeAgents = true
 
+/** Each test's limit: a test that waits forever fails instead (the menu's takes about 23 s alone). */
+const LIMIT = { timeout: 120_000 }
+const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
 const procs: ChildProcess[] = []
-after(() => {
+// The menu's rename is still pending at the end. Its holder killed below, the held line would attach a new one
+// (`claude attach` for the job) once the chat changed, after this hook, and the server's connection to that holder
+// would keep this file running for good. So nothing may attach any more, and nothing may wait, before any is killed.
+after(async () => {
+  settings.claudeAgents = false
   for (const a of hub.pendingPermits()) hub.settleChatPermits(a.chatRef)
+  await until(nothingHeld, 20_000)
+  // A holder still starting has no record to be found by yet: it reads its spec, then writes its record.
+  await until(() => !existsSync(terms) || !readdirSync(terms).some((f) => f.endsWith('.spec')), 10_000)
   for (const p of procs) p.kill('SIGKILL')
-  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), registry])
+  endRecorded([terms, registry])
+  await sleep(500)
+  endRecorded([terms])
 })
+/** Takes back every held prompt and rename; false while one is being typed (it can't be taken back, so it ends first). */
+function nothingHeld(): boolean {
+  let left = 0
+  for (const { sessionId } of listed) for (const e of [...heldOf(sessionId)]) if (removeHeld(sessionId, e.id) === 'sending') left++
+  return left === 0
+}
 
 const listed: { id: string; sessionId: string; cwd: string; state: string }[] = []
 function job(id: string, jobId: string, status = 'idle'): void {
@@ -84,7 +102,7 @@ async function until(f: () => boolean, ms = 20_000): Promise<boolean> {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-test('an approval open: the rename is pending, nothing is typed, a later one replaces it, and after the answer /rename goes once with the newest name', async () => {
+test('an approval open: the rename is pending, nothing is typed, a later one replaces it, and after the answer /rename goes once with the newest name', LIMIT, async () => {
   job('rq-ask-1', 'rqask001')
   void ask('rq-ask-1')
   const a = await rename('rq-ask-1', 'First name')
@@ -107,7 +125,7 @@ test('an approval open: the rename is pending, nothing is typed, a later one rep
   assert.equal((await overview('rq-ask-1'))?.pendingHeading, undefined)
 })
 
-test('a question open: pending too, and typed after the answer', async () => {
+test('a question open: pending too, and typed after the answer', LIMIT, async () => {
   job('rq-q-1', 'rqque001')
   void ask('rq-q-1', 'inquiry')
   const r = await rename('rq-q-1', 'After the question')
@@ -119,7 +137,7 @@ test('a question open: pending too, and typed after the answer', async () => {
   assert.ok(await until(() => typed('rqque001').includes('/rename After the question')))
 })
 
-test('a menu in the terminal instead of the input box: pending, never typed into the menu', async () => {
+test('a menu in the terminal instead of the input box: pending, never typed into the menu', LIMIT, async () => {
   job('rq-menu-1', 'menu0001')
   const r = await rename('rq-menu-1', 'Not into the menu')
   assert.equal(r.status, 200, JSON.stringify(r.json))
@@ -130,7 +148,7 @@ test('a menu in the terminal instead of the input box: pending, never typed into
   assert.equal(heldOf('rq-menu-1').length, 1, 'still waiting')
 })
 
-test('a held message and a rename go in the order they were asked for: the message first, then /rename, never inside it', async () => {
+test('a held message and a rename go in the order they were asked for: the message first, then /rename, never inside it', LIMIT, async () => {
   job('rq-order-1', 'rqord001')
   void ask('rq-order-1')
   const m = await call('POST', '/api/chats/rq-order-1/say', { content: 'the message first', sendRef: 'rq-send-1', park: true })
@@ -148,7 +166,7 @@ test('a held message and a rename go in the order they were asked for: the messa
   assert.ok(at[0]![0]! + 'the message first'.length <= at[1]![0]! && at[1]![0]! + '/rename Then the name'.length <= at[2]![0]!, `in the order asked, none inside another: ${JSON.stringify(all)}`)
 })
 
-test('a session at its prompt is renamed at once, as before: no pending', async () => {
+test('a session at its prompt is renamed at once, as before: no pending', LIMIT, async () => {
   job('rq-now-1', 'rqnow001')
   const r = await rename('rq-now-1', 'Right away')
   // The stand-in's box never empties on Enter, so the route answers as it always has for that: 409 `unnoticed`.
