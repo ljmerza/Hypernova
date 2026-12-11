@@ -1,9 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
 <!-- The app's window under Compose: the dark background, edge to edge, and the accent. -->
 <!-- Android 12 and later read values-v31/themes.xml instead, which also sets the splash screen. -->
 <resources>
 
-    <style name="Theme.Hypernova" parent="android:Theme.Material.NoActionBar">
+    <style parent="android:Theme.Material.NoActionBar" name="Theme.Hypernova">
         <!-- The window's colour before Compose draws its first frame. -->
         <item name="android:windowBackground">@color/hn_bg</item>
         <item name="android:colorAccent">@color/hn_accent</item>
