@@ -1,11 +1,15 @@
 // Which folders an isolated session may have (docs/PROTOCOL.md, "Isolated sessions", "Folders"): every refusal of
 // the design, tried on real folders and real links in a scratch tree that stands in for a home.
-import { test } from 'node:test'
+import { test as anyTest } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { checkFolder, type FolderContext } from '../../src/iso/folders.ts'
+
+// Isolated sessions run on a Linux server only (iso/here.ts, iso/here.test.ts): elsewhere these are skipped.
+const LINUX_ONLY = process.platform !== 'linux' && 'isolated sessions run on a Linux server only'
+const test = (name: string, fn: () => void | Promise<void>) => anyTest(name, { skip: LINUX_ONLY }, fn)
 
 const top = realpathSync(mkdtempSync(join(tmpdir(), 'iso-folders-')))
 const home = join(top, 'home')

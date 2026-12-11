@@ -9,6 +9,7 @@ import { settings, storeSettings } from '../store.ts'
 import { locateClaude } from '../util.ts'
 import { hasToken } from './token.ts'
 import { buildImage, canBuildHere, recordedImage } from './image.ts'
+import { refuseIsolatedHere } from './here.ts'
 
 const TOKEN_COMMAND = 'hypernova isolated token --setup'
 const IMAGE_COMMAND = 'hypernova isolated image'
@@ -145,6 +146,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 
 /** The routes, for a paired device. */
 export const isolatedSetupRoute: Route = async (call: Exchange) => {
+  if (call.path === '/api/isolated/setup' || call.path === '/api/isolated/image') refuseIsolatedHere()
   if (call.path === '/api/isolated/setup') {
     if (call.method === 'GET') {
       answer(call.res, 200, setupView())

@@ -2,6 +2,7 @@
 // server setting on or off, and say how things stand.
 import { spawnSync } from 'node:child_process'
 import { daemonCall, type Machine } from './core/index.ts'
+import { ISOLATED_WHY_NOT, isolatedHere } from '../iso/here.ts'
 
 const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--setup] | on | off | status>
   image    build the isolated sessions' image from this installed server (Docker needed)
@@ -37,6 +38,10 @@ async function readSecret(): Promise<string> {
 export async function runIsolated(m: Machine, words: string[]): Promise<number> {
   const [what, ...rest] = words
   const out = (s: string) => void process.stdout.write(`${s}\n`)
+  if (['image', 'token', 'on', 'off', 'status'].includes(what ?? '') && !isolatedHere()) {
+    process.stderr.write(`${ISOLATED_WHY_NOT}\n`)
+    return 1
+  }
   switch (what) {
     case 'image': {
       const { buildImage } = await import('../iso/image.ts')

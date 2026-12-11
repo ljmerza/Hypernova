@@ -60,6 +60,7 @@ import * as iso from './iso/sessions.ts'
 import { isolatedChatRoute, isolatedStartRoute } from './iso/route.ts'
 import { dropRetiredSettings, isolatedSetupRoute, localNetworkOn } from './iso/setup.ts'
 import { isolatedChecksRoute } from './iso/checks.ts'
+import { refuseIsolatedHere } from './iso/here.ts'
 import { recordedImage } from './iso/image.ts'
 import { RUNS_DIR } from './iso/paths.ts'
 import { hasToken } from './iso/token.ts'
@@ -646,6 +647,7 @@ const isolatedOn = (): boolean => (store.settings as Record<string, unknown>).is
 async function isolatedLocalRoute(call: Exchange): Promise<boolean> {
   if (call.path !== '/api/isolated') return false
   if (!call.admin) throw new Refusal(401, 'admin_only', 'Only the server’s own command can do this.')
+  refuseIsolatedHere()
   if (call.method === 'GET') {
     answer(call.res, 200, isolatedStatus())
     return true
