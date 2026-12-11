@@ -326,12 +326,12 @@ class HomeFilterScreenTest {
     @Config(qualifiers = "w378dp-h840dp")
     @Test fun theTopBarIsOneLineAtTheOwnersWidthWithABadge() {
         val servers = listOf(
-            ServerStatus("vega", "vega", ReachState.Open, needsYou = 0, active = true),
+            ServerStatus("ox", "ox", ReachState.Open, needsYou = 0, active = true),
             ServerStatus("juniper", "juniper", ReachState.Open, needsYou = 1, active = false),
         )
-        home(DemoStation(), servers = ServerChoice(servers, {}, {}))
+        home(DemoStation(mac = Samples.mac().copy(name = "ox")), servers = ServerChoice(servers, {}, {}))
         rule.snap("home_top_bar_owner_badge")
-        assertOneLine(assertBarInOrder("vega"))
+        assertOneLine(assertBarInOrder("ox"))
     }
 
     /**
