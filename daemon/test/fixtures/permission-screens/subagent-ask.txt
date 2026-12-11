@@ -4,12 +4,12 @@
  Bash command · from the general-purpose agent                                               1 of 3
  List the daemon's tests
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
- │ ls /media/cubxi/docker/projects/hypernova/daemon/test
+ │ ls /srv/dev/workspaces/projects/hypernova/daemon/test
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 
  Do you want to proceed?
  ❯ 1. Yes
-   2. Yes, and don’t ask again for ls commands in /media/cubxi/docker/projects/hypernova
+   2. Yes, and don’t ask again for ls commands in /srv/dev/workspaces/projects/hypernova
    3. No
 
  Esc to cancel · Tab to amend

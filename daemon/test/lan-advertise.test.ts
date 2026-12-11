@@ -9,7 +9,7 @@ import { unusedPort } from './helpers/e2e.ts'
 import { pairedDaemon, standInClaude, throwaway, until } from './helpers/kit.ts'
 
 const LAN = await unusedPort()
-const place = await throwaway('hypernova-advertise-', { real: false, ports: LAN, env: { HYPERNOVA_WSL: '0', HYPERNOVA_ADVERTISE: '192.168.1.76:47333' }, made: ['home'] })
+const place = await throwaway('hypernova-advertise-', { real: false, ports: LAN, env: { HYPERNOVA_WSL: '0', HYPERNOVA_ADVERTISE: '192.168.1.20:47333' }, made: ['home'] })
 standInClaude(place)
 const API = place.api!
 
@@ -40,33 +40,33 @@ before(async () => {
 })
 
 test('parseAdvertise takes a private address with an optional port, and ignores anything else', () => {
-  assert.deepEqual(parseAdvertise('192.168.1.76:47333'), { address: '192.168.1.76', port: 47333 })
+  assert.deepEqual(parseAdvertise('192.168.1.20:47333'), { address: '192.168.1.20', port: 47333 })
   assert.deepEqual(parseAdvertise(' 10.0.0.5 '), { address: '10.0.0.5', port: null })
   assert.deepEqual(parseAdvertise('[fd12::5]:47333'), { address: 'fd12::5', port: 47333 })
   assert.deepEqual(parseAdvertise('fd12::5'), { address: 'fd12::5', port: null })
-  for (const bad of [undefined, '', 'box.local:47333', '8.8.8.8:47333', '192.168.1.76:0', '192.168.1.76:70000', '192.168.1.300', '[2001:db8::1]:1', 'fd12::5:47333x']) {
+  for (const bad of [undefined, '', 'box.local:47333', '8.8.8.8:47333', '192.168.1.20:0', '192.168.1.20:70000', '192.168.1.300', '[2001:db8::1]:1', 'fd12::5:47333x']) {
     assert.equal(parseAdvertise(bad), null, String(bad))
   }
 })
 
 test('the snapshot and the pairing link name the advertised address and port, not this machine’s', async () => {
-  assert.deepEqual({ ...lanInfo(), certHash: undefined }, { listenOn: 47333, ips: ['192.168.1.76'], certHash: undefined })
+  assert.deepEqual({ ...lanInfo(), certHash: undefined }, { listenOn: 47333, ips: ['192.168.1.20'], certHash: undefined })
   const snap = await get(API, '/api/overview', false, { authorization: `Bearer ${TOKEN}` })
   const lan = JSON.parse(snap.body).localNet
   assert.equal(lan.listenOn, 47333)
-  assert.deepEqual(lan.ips, ['192.168.1.76'])
+  assert.deepEqual(lan.ips, ['192.168.1.20'])
   const p = await startPairing()
-  assert.ok(p.link.startsWith(`https://192.168.1.76:47333/pair?c=${p.code}&n=`), p.link)
+  assert.ok(p.link.startsWith(`https://192.168.1.20:47333/pair?c=${p.code}&n=`), p.link)
   const q = new URL(p.link).searchParams
-  assert.equal(q.get('lan'), '192.168.1.76')
+  assert.equal(q.get('lan'), '192.168.1.20')
   assert.equal(q.get('lp'), '47333')
-  assert.equal(new URL(p.appLink).searchParams.get('u'), 'https://192.168.1.76:47333')
+  assert.equal(new URL(p.appLink).searchParams.get('u'), 'https://192.168.1.20:47333')
 })
 
 test('the pairing page, reached on the listener’s own port, hands the app the advertised address', async () => {
   const p = await startPairing()
   const page = await get(LAN, `/pair?c=${p.code}&n=Box`, true, { host: 'evil.example' })
   assert.equal(page.status, 200, page.body)
-  assert.ok(page.body.includes(`intent://pair?v=1&u=${encodeURIComponent('https://192.168.1.76:47333')}&c=${p.code}`), page.body)
+  assert.ok(page.body.includes(`intent://pair?v=1&u=${encodeURIComponent('https://192.168.1.20:47333')}&c=${p.code}`), page.body)
   assert.ok(!page.body.includes('127.0.0.1') && !page.body.includes('evil.example'))
 })

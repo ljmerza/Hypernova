@@ -1,14 +1,14 @@
 ╰────────────────╯
-                                        Ran 1 command · last: cd /media/cubxi/docker && bin/dcwra… ●
+                                        Ran 1 command · last: cd /srv/dev/workspaces && bin/build… ●
 ● The devices migration applied. Smoke-checking every page:
-                                        Ran 1 command · last: /media/cubxi/docker/projects/arc/.v… ●
+                                        Ran 1 command · last: /srv/dev/workspaces/projects/owl/.v… ●
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  Bash command
  Smoke-check all live pages
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
- │ /media/cubxi/docker/projects/arc/.venv/bin/python
- │ /media/cubxi/docker/projects/arc/scratch/deploy/check.py http://192.168.1.76:8108 /healthz /
+ │ /srv/dev/workspaces/projects/owl/.venv/bin/python
+ │ /srv/dev/workspaces/projects/owl/scratch/deploy/check.py http://192.168.1.20:8080 /healthz /
  │ /variants/1/ /variants/1/blend/ /compare/?v=1 /accuracy/ /devices/
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
  Ask rule Bash(python:*) overrides auto mode for this command.

@@ -21,7 +21,7 @@ test('the Arc screen: Yes and No, the tool, the whole command, the ask rule in t
   assert.deepEqual(m.permission, {
     function: 'Bash command',
     invocation:
-      '/media/cubxi/docker/projects/arc/.venv/bin/python /media/cubxi/docker/projects/arc/scratch/deploy/check.py http://192.168.1.76:8108 /healthz / /variants/1/ /variants/1/blend/ /compare/?v=1 /accuracy/ /devices/',
+      '/srv/dev/workspaces/projects/owl/.venv/bin/python /srv/dev/workspaces/projects/owl/scratch/deploy/check.py http://192.168.1.20:8080 /healthz / /variants/1/ /variants/1/blend/ /compare/?v=1 /accuracy/ /devices/',
     inquiry: 'Do you want to proceed?',
     // Why it asked, as the dialog says it (IDEAS PA7).
     because: { category: 'ask_rule', content: 'Ask rule Bash(python:*) overrides auto mode for this command.', policy: 'Bash(python:*)', comesFrom: 'claude' },
@@ -78,13 +78,13 @@ test('a subagent’s dialog in its session’s terminal: whose it is stays in th
   assert.equal(m.heading, 'Bash command · from the general-purpose agent')
   assert.deepEqual(m.permission, {
     function: 'Bash command · from the general-purpose agent',
-    invocation: 'ls /media/cubxi/docker/projects/hypernova/daemon/test',
+    invocation: 'ls /srv/dev/workspaces/projects/hypernova/daemon/test',
     inquiry: 'Do you want to proceed?',
     // It prints no reason: the daemon may fill in its own reading (terms.ts).
     because: null,
   })
   assert.deepEqual(m.mainText, ["List the daemon's tests", 'Do you want to proceed?'])
-  assert.deepEqual(m.alternatives.map((o) => o.caption), ['Yes', 'Yes, and don’t ask again for ls commands in /media/cubxi/docker/projects/hypernova', 'No'])
+  assert.deepEqual(m.alternatives.map((o) => o.caption), ['Yes', 'Yes, and don’t ask again for ls commands in /srv/dev/workspaces/projects/hypernova', 'No'])
   // The next ask's turn ("2 of 3") is the same dialog for the same command.
   assert.equal(menuOf(lines.map((l) => l.replace('1 of 3', '2 of 3')))!.ref, m.ref)
 })

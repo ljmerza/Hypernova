@@ -84,18 +84,18 @@ test('a hook’s suggestion to add a folder: outside the project’s folders, as
 })
 
 // ── Hypernova's reading of the rules ─────────────────────────────────────
-const CWD = '/w/arc'
+const CWD = '/w/owl'
 const HOME = '/h'
 const file = (source: RuleSource, list: Partial<Pick<RuleFile, 'allow' | 'ask' | 'deny' | 'additionalDirectories'>>): RuleFile => ({
   source, path: source === 'session' ? null : `/x/${source}.json`, state: 'ok', allow: [], ask: [], deny: [], defaultMode: null, additionalDirectories: [], clipped: false, ...list,
 })
 const read = (tool: string, input: Record<string, unknown>, sources: RuleFile[], mode: string | null = 'default', managedOnly = false) =>
   why.whyFromRules(tool, input, mode, CWD, { sources, managedOnly }, HOME)
-const ARC = '/media/cubxi/docker/projects/arc/.venv/bin/python /media/cubxi/docker/projects/arc/scratch/deploy/check.py http://192.168.1.76:8108 /healthz'
+const OWL = '/srv/dev/workspaces/projects/owl/.venv/bin/python /srv/dev/workspaces/projects/owl/scratch/deploy/check.py http://192.168.1.20:8080 /healthz'
 
 test('an ask rule that matches: the rule, where it is written, Hypernova’s reading', () => {
   // The owner's: Bash(python:*) over a python run by its path.
-  assert.deepEqual(read('Bash', { command: ARC }, [file('local', {}), file('user', { ask: ['Bash(python:*)'], allow: ['Bash'] })], 'auto'), {
+  assert.deepEqual(read('Bash', { command: OWL }, [file('local', {}), file('user', { ask: ['Bash(python:*)'], allow: ['Bash'] })], 'auto'), {
     category: 'ask_rule', content: 'Ask rule Bash(python:*) in your user settings matches this command.', policy: 'Bash(python:*)', comesFrom: 'this_app',
   })
   // The highest source that has one wins; a part of a compound command is enough for an ask.
@@ -177,7 +177,7 @@ function project(sid: string, local: object | null, user: object | null = null) 
 
 test('a hook’s ask carries why: the ask rule in the project’s local file, Hypernova’s reading', async () => {
   project('why-ask', { permissions: { ask: ['Bash(python:*)'] } })
-  const x = ask('why-ask', 'Bash', { command: ARC.replace('/media/cubxi/docker/projects/arc', join(scratch, 'projects', 'why-ask')) }, [], 'auto')
+  const x = ask('why-ask', 'Bash', { command: OWL.replace('/srv/dev/workspaces/projects/owl', join(scratch, 'projects', 'why-ask')) }, [], 'auto')
   assert.deepEqual(x.a.because, { category: 'ask_rule', content: 'Ask rule Bash(python:*) in the project’s local settings matches this command.', policy: 'Bash(python:*)', comesFrom: 'this_app' })
   assert.doesNotMatch(JSON.stringify(x.a), /sk-secret/)
   await done(x)

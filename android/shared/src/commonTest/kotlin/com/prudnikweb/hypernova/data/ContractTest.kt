@@ -1657,7 +1657,7 @@ class ContractTest {
         assertNull(dialog.steps)
         val perm = dialog.permission!!
         assertEquals("Bash command", perm.tool)
-        assertTrue(perm.command!!.startsWith("/media/cubxi/docker/projects/arc/.venv/bin/python "))
+        assertTrue(perm.command!!.startsWith("/srv/dev/workspaces/projects/owl/.venv/bin/python "))
         assertEquals("Do you want to proceed?", perm.question)
         assertEquals(Why("ask_rule", "Ask rule Bash(python:*) overrides auto mode for this command.", "Bash(python:*)", "claude"), perm.why)
 

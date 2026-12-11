@@ -223,7 +223,7 @@
       "waitingCount": 0,
       "tty": null,
       "dialog": {
-        "ref": "15ba5bbc5acb",
+        "ref": "f08224b58a7f",
         "heading": "Bash command",
         "mainText": [
           "Smoke-check all live pages",
@@ -249,7 +249,7 @@
         "alternate": null,
         "permission": {
           "function": "Bash command",
-          "invocation": "/media/cubxi/docker/projects/arc/.venv/bin/python /media/cubxi/docker/projects/arc/scratch/deploy/check.py http://192.168.1.76:8108 /healthz / /variants/1/ /variants/1/blend/ /compare/?v=1 /accuracy/ /devices/",
+          "invocation": "/srv/dev/workspaces/projects/owl/.venv/bin/python /srv/dev/workspaces/projects/owl/scratch/deploy/check.py http://192.168.1.20:8080 /healthz / /variants/1/ /variants/1/blend/ /compare/?v=1 /accuracy/ /devices/",
           "inquiry": "Do you want to proceed?",
           "because": {
             "category": "ask_rule",

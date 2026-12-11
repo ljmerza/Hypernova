@@ -458,9 +458,9 @@ test('Claude Code’s own permission dialog through claude attach: a menu with p
   await settleMenus('agents-perm-1', (m) => m !== null)
   const s = hub.getChat('agents-perm-1')!
   assert.equal(s.dialog?.permission?.function, 'Bash command')
-  assert.match(s.dialog?.permission?.invocation ?? '', /check\.py http:\/\/192\.168\.1\.76:8108 \/healthz/)
+  assert.match(s.dialog?.permission?.invocation ?? '', /check\.py http:\/\/192\.168\.1\.20:8080 \/healthz/)
   assert.equal(s.condition, 'your_turn')
-  assert.match(s.busyWith ?? '', /^Bash command: \/media\/cubxi\/docker\/projects\/arc\/\.venv\/bin\/python/)
+  assert.match(s.busyWith ?? '', /^Bash command: \/srv\/dev\/workspaces\/projects\/owl\/\.venv\/bin\/python/)
   // The registry still says busy, and a tool call elsewhere says working: it still needs you.
   hub.scanRegistry()
   hub.setCondition('agents-perm-1', 'busy', 'Read: x')
@@ -591,13 +591,13 @@ test('an ask handed back on a claude agents job with no terminal: claude attach 
   assert.equal(termOf('agents-hb-1'), null, 'nothing attached: nobody reads its dialogs')
   const feed: any[] = []
   hub.joinClient({ send: (s: string) => feed.push(JSON.parse(s)) })
-  await handedBack('agents-hb-1', 'ls /media/cubxi/docker/projects/hypernova/daemon/test', 'agent-1')
+  await handedBack('agents-hb-1', 'ls /srv/dev/workspaces/projects/hypernova/daemon/test', 'agent-1')
   await settleMenus('agents-hb-1', (m: any) => !!m?.permission)
   const s = hub.getChat('agents-hb-1')!
   assert.ok(termOf('agents-hb-1'), 'a claude attach holder')
   assert.equal(attaches('hb000001'), 1)
   assert.equal(s.dialog?.permission?.function, 'Bash command · from the general-purpose agent')
-  assert.equal(s.dialog?.permission?.invocation, 'ls /media/cubxi/docker/projects/hypernova/daemon/test')
+  assert.equal(s.dialog?.permission?.invocation, 'ls /srv/dev/workspaces/projects/hypernova/daemon/test')
   assert.equal(s.condition, 'your_turn')
   // One notice, and with the card up it says the answer is below, not "open the terminal".
   let notes = handBackNotices('agents-hb-1')
@@ -633,7 +633,7 @@ test('a menu says when it came up (shownAt): an answer naming another showing is
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'perm-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'permission-screens', 'subagent-ask.txt')))
   job('agents-shown-1', 'hbshown1', 'busy')
   hub.scanRegistry()
-  await handedBack('agents-shown-1', 'ls /media/cubxi/docker/projects/hypernova/daemon/test', 'agent-1')
+  await handedBack('agents-shown-1', 'ls /srv/dev/workspaces/projects/hypernova/daemon/test', 'agent-1')
   await settleMenus('agents-shown-1', (m: any) => !!m?.permission)
   const menu = hub.getChat('agents-shown-1')!.dialog!
   assert.equal(typeof menu.appearTime, 'number')
