@@ -43,11 +43,14 @@ CLEAN=(env -i HOME="$HOME" USER="$(id -un)" LOGNAME="$(id -un)" PATH=/usr/bin:/b
 PASS=0 FAIL=0
 ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/       /' | tail -40; return 0; }
+# expect <what> <text> <pattern>…: ok when every extended regex is in the text, else bad naming the ones that aren't.
 expect() {
-  local what="$1" text="$2" missing=""
+  local what="$1" text="$2" pattern absent=""
   shift 2
-  for p in "$@"; do printf '%s' "$text" | grep -qE -- "$p" || missing="$missing [$p]"; done
-  if [ -z "$missing" ]; then ok "$what"; else bad "$what: missing$missing" "$text"; fi
+  for pattern; do
+    printf '%s' "$text" | grep -qE -- "$pattern" || absent="$absent [$pattern]"
+  done
+  if [ -n "$absent" ]; then bad "$what: missing$absent" "$text"; else ok "$what"; fi
 }
 refuse() {
   if printf '%s' "$2" | grep -qE -- "$3"; then bad "$1: found [$3]" "$2"; else ok "$1"; fi
@@ -76,15 +79,22 @@ mkdir -p "$HOME/.local/bin" "$HOME/proj"
 cat > "$HOME/.local/bin/claude" <<'CLAUDE'
 #!/bin/sh
 case "$1" in
-  --version) echo "2.1.0 (Claude Code stand-in)"; exit 0 ;;
+  --version) printf '%s\n' "2.1.0 (Claude Code stand-in)"; exit 0 ;;
   auth) echo '{"loggedIn":true,"subscriptionType":"max"}'; exit 0 ;;
 esac
-sid="" prev=""
-for a in "$@"; do [ "$prev" = "--session-id" ] && sid="$a"; prev="$a"; done
+# The session id is the word after --session-id; with none, there is no session to list.
+sid="" after_flag=""
+for word in "$@"; do
+  case "$after_flag" in --session-id) sid="$word" ;; esac
+  after_flag="$word"
+done
 [ -n "$sid" ] || exit 0
-mkdir -p "$HOME/.claude/sessions"
-printf '{"pid":%s,"sessionId":"%s","cwd":"%s","startedAt":%s000,"kind":"interactive","status":"idle"}\n' "$$" "$sid" "$PWD" "$(date +%s)" > "$HOME/.claude/sessions/$$.json"
-echo "stand-in claude: $*"
+# Listed the way Claude Code lists a live interactive session: a file per process.
+listed="$HOME/.claude/sessions"
+started="$(date +%s)000"
+mkdir -p "$listed"
+printf '{"pid":%s,"sessionId":"%s","cwd":"%s","startedAt":%s,"kind":"interactive","status":"idle"}\n' "$$" "$sid" "$PWD" "$started" > "$listed/$$.json"
+printf 'stand-in claude: %s\n' "$*"
 exec sleep 1800
 CLAUDE
 chmod +x "$HOME/.local/bin/claude"
@@ -219,7 +229,7 @@ fi
 
 [ "$FAIL" -eq 0 ] || dump
 
-# ── Uninstall ──────────────────────────────────────────────────────────────
+# ── Uninstall: the agent, the command and the shell block go, the state stays ──
 UN="$(hn uninstall --yes 2>&1)"; RC=$?
 printf '%s\n' "$UN" | sed 's/^/    | /'
 [ "$RC" -eq 0 ] && ok "hypernova uninstall exits 0" || bad "uninstall exited $RC" "$UN"
@@ -243,6 +253,5 @@ if [ "$MODE" = --pkg ]; then
   sudo pkgutil --forget com.prudnikweb.hypernova.server >/dev/null 2>&1
 fi
 
-echo
-echo "$PASS passed, $FAIL failed."
+printf '\n%s passed, %s failed.\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

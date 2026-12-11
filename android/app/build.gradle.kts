@@ -35,7 +35,7 @@ val appVersion: String = run {
     // A process that can't start fails its value source, which the configuration cache counts as a problem even when
     // caught: so git is run only when PATH has one.
     val gitOnPath = providers.environmentVariable("PATH").orNull.orEmpty().split(File.pathSeparator)
-        .filter { it.isNotEmpty() }
+        .filterNot { it.isEmpty() }
         .any { dir -> listOf("git", "git.exe").any { File(dir, it).let { f -> f.isFile && f.canExecute() } } }
     val described = if (!gitOnPath) null else try {
         providers.exec {
@@ -236,7 +236,7 @@ roborazzi {
 // Every task action below uses only values captured while configuring (strings, files, providers), as the
 // configuration cache needs.
 run {
-    val hasReleaseKey = releaseKey != null
+    val keyFound = releaseKey != null
     val keyPropertiesPath = releaseKeyPropertiesFile.path
     // The version note the server and the release workflow read.
     val versionNote = "{\"versionCode\": $buildMinute, \"versionName\": \"$appVersion\"}\n"
@@ -246,7 +246,7 @@ run {
 
     // Without the release key a release build is signed with the debug key: packageRelease says so first thing.
     tasks.named { it.startsWith("package") && it.contains("Release") }.configureEach {
-        if (name == "packageRelease" && !hasReleaseKey) {
+        if (name == "packageRelease" && !keyFound) {
             val warning = "\nNo release key at $keyPropertiesPath (the environment variable HYPERNOVA_KEYSTORE_PROPS " +
                 "names another properties file), so this release APK is signed with the DEBUG key.\nThat's fine for " +
                 "testing, but never hand it out: distRelease refuses it. See docs/RELEASING.md.\n"
@@ -273,10 +273,10 @@ run {
         }
     }
 
-    val checkReleaseKey = tasks.register("checkReleaseKey") {
+    val keyGate = tasks.register("checkReleaseKey") {
         group = "distribution"
         description = "Fails when there's no release key, before a release build starts."
-        val has = hasReleaseKey
+        val has = keyFound
         val path = keyPropertiesPath
         doLast {
             if (!has) {
@@ -289,12 +289,12 @@ run {
         }
     }
     // A missing key fails at once, not after the long release build.
-    tasks.named { it == "preReleaseBuild" }.configureEach { mustRunAfter(checkReleaseKey) }
+    tasks.named { it == "preReleaseBuild" }.configureEach { mustRunAfter(keyGate) }
 
     tasks.register("distRelease") {
         group = "distribution"
         description = "Checks the release APK's signature, then copies it, its version note and its mapping to dist."
-        dependsOn(checkReleaseKey, "assembleRelease")
+        dependsOn(keyGate, "assembleRelease")
         val apkFile = buildDir.file("outputs/apk/release/app-release.apk")
         val mappingFile = buildDir.file("outputs/mapping/release/mapping.txt")
         val outApk = distDir.resolve("hypernova.apk")

@@ -18,7 +18,7 @@ IMAGE="${HYPERNOVA_BOX_E2E_IMAGE:-hypernova-box-tokentest}"
 NAME="hypernova-box-tokentest-$$"
 
 PASS=0 FAIL=0
-ok() { PASS=$((PASS + 1)); printf '  \033[32m✓\033[0m %s\n' "$1"; }
+ok() { printf '  \033[32m✓\033[0m %s\n' "$1"; PASS=$((PASS + 1)); }
 bad() { FAIL=$((FAIL + 1)); printf '  \033[31m✗\033[0m %s\n' "$1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/      /' | head -20; return 0; }
 # Whether the host's own Claude Code says it's signed in: true, false or unknown. Only that field.
 host_login() {
@@ -77,6 +77,5 @@ after="$(host_login)"
 echo "This computer's Claude Code, after: loggedIn=$after"
 if [ "$after" = true ] && [ "$after" = "$before" ]; then ok "this computer's own Claude Code is still signed in"; else bad "this computer's Claude Code changed: $before → $after"; fi
 
-echo
-echo "$PASS passed, $FAIL failed."
+printf '\n%s passed, %s failed.\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

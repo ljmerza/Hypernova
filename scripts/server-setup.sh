@@ -19,7 +19,8 @@ case "$(uname -s)" in
     ;;
   *)
     INSTALL="$LIB/scripts/install-linux.sh"
-    DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+    # XDG_DATA_HOME counts only as an absolute path; unset, empty or relative means ~/.local/share.
+    DATA="${XDG_DATA_HOME:-}"
     case "$DATA" in /*) ;; *) DATA="$HOME/.local/share" ;; esac
     STATE="${HYPERNOVA_SUPPORT:-$DATA/hypernova}"
     ;;
