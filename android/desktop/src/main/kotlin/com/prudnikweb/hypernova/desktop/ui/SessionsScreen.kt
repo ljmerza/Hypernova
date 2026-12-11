@@ -419,7 +419,7 @@ private fun linkWords(link: Reach): LinkWords = when (link.condition) {
     ReachState.Unenrolled -> LinkWords(Ui.desk_link_unpaired.text(), Hue.alarm)
 }
 
-/** The server's name and its link: `◆ z2  LINKED  LOCAL`. */
+/** The server's name and its link: `◆ vega  LINKED  LOCAL`. */
 @Composable
 private fun ServerLink(hub: Station, modifier: Modifier = Modifier) {
     val link = hub.reach

@@ -34,7 +34,7 @@
     <string name="console_effort_default">default</string>
     <!-- What TalkBack hears of a card's effort, now that its key is gone: "Effort: high." -->
     <string name="console_effort_said">Effort: %1$s.</string>
-    <!-- What TalkBack hears of where a card's session runs: its project, on its server ("hypernova on z2"). -->
+    <!-- What TalkBack hears of where a card's session runs: its project, on its server ("hypernova on vega"). -->
     <string name="console_where_said">%1$s on %2$s</string>
     <string name="console_blocked">blocked</string>
     <string name="console_waiting">waiting</string>

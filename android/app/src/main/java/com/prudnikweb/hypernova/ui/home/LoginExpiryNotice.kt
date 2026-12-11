@@ -39,7 +39,7 @@ internal fun loginExpiryLine(context: Context, ends: LoginExpiry.Ends): String =
     is LoginExpiry.Ends.Past -> context.getString(R.string.login_expiry_ended, phoneDate(context, ends.at))
 }
 
-/** The notice's title: "Claude Code's sign-in on z2 ends on 4 Dec 2026", or "… ends in 30 hours". */
+/** The notice's title: "Claude Code's sign-in on vega ends on 4 Dec 2026", or "… ends in 30 hours". */
 internal fun loginExpiryTitle(context: Context, server: String, ends: LoginExpiry.Ends): String = when (ends) {
     is LoginExpiry.Ends.Hours -> context.resources.getQuantityString(R.plurals.login_expiry_title_hours, ends.hours, ends.hours, server)
     is LoginExpiry.Ends.Date -> context.getString(R.string.login_expiry_title_on, server, phoneDate(context, ends.at))
