@@ -5,8 +5,7 @@
 # but never stops the container.
 set -u
 
-if ! hypernova integrate >/dev/null 2>&1; then
+hypernova integrate >/dev/null 2>&1 ||
 	echo "hypernova: couldn't set up the hooks and the claude shell function; run 'hypernova doctor' to see why." >&2
-fi
 
 exec "$@"

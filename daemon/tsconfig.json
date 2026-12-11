@@ -1,15 +1,22 @@
+// Type checking only: Node runs the .ts files as they are, with their types stripped, so tsc writes
+// nothing and allows only what stripping can remove. demo/tsconfig.json builds on this one.
 {
+  "include": ["src", "test"],
   "compilerOptions": {
+    // Check, never build.
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+
+    // What Node runs.
     "target": "ES2024",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "noEmit": true,
-    "strict": true,
+
+    // Imports name the .ts file, type imports say so, and nothing needs compiling to JavaScript.
     "allowImportingTsExtensions": true,
-    "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
-    "skipLibCheck": true,
-    "types": ["node"]
-  },
-  "include": ["src", "test"]
+    "erasableSyntaxOnly": true
+  }
 }

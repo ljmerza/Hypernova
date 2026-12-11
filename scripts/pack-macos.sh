@@ -44,8 +44,12 @@ BASE="$OUT/hypernova-server-$VERSION-macos-$ARCH"
 
 if [ "$KIND" = tar ]; then
   # As scripts/pack-linux.sh: no macOS metadata, and files belong to root, as in any release tarball.
-  TARFLAGS=(--owner=0 --group=0 --numeric-owner)
-  tar --version 2>/dev/null | grep -q bsdtar && TARFLAGS=(--no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname root)
+  if tar --version 2>/dev/null | grep -q bsdtar; then
+    # The Mac's own tar: its names for the same owner, and no extended attributes or AppleDouble files.
+    TARFLAGS=(--no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname root)
+  else
+    TARFLAGS=(--owner=0 --group=0 --numeric-owner)
+  fi
   COPYFILE_DISABLE=1 tar ${TARFLAGS[@]+"${TARFLAGS[@]}"} -czf "$BASE.tar.gz" -C "$STAGE/tree" "$NAME"
   echo "$BASE.tar.gz"
   exit 0
