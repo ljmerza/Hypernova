@@ -240,21 +240,20 @@ shot_changes() {
 
 shot_statistics() {
   home
-  # A row on Settings' tab.
-  tap_text '^SETTINGS$'
+  # A row on Settings' tab. It adds up every paired server; there's no per-server tab any more.
+  tap_text '^Settings$'
   settle 3
-  tap_text '^Statistics$'
-  settle 5
-  tap_text '^All$'
-  settle 6
+  tap_text '^Usage over time$'
+  settle 11
   shoot statistics
 }
 
 shot_all_servers() {
   home
-  tap_text 'atlas'
+  # The server chip at the top right; a card's own "atlas" comes first on screen.
+  tap_text '^Choose a server$'
   settle 3
-  tap_text 'All servers'
+  tap_text '^All servers$'
   settle 6
   # Down to where the three machines' cards mix: a drag that stops before it lets go, so it doesn't fling.
   ad shell "input motionevent DOWN 40 1700; for y in 1600 1450 1300 1140; do input motionevent MOVE 40 \$y; done; sleep 1.5; input motionevent UP 40 1140"
