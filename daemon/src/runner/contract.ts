@@ -80,6 +80,8 @@ export type RunnerHost = {
   ensureParsed(s: LiveSession): Parsed
   putEvent(id: string, ev: Post): void
   emitEvent(id: string, eventId: string): void
+  /** Takes an event out of the session's chat and tells clients it's gone. */
+  dropEvent(id: string, eventId: string): void
   notice(id: string, text: string, tone: 'info' | 'warn' | 'error'): void
   seedFrom(id: string, parentId: string): void
   blockSession(id: string, b: Obstacle): void

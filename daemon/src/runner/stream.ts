@@ -203,6 +203,23 @@ function onReply(host: RunnerHost, t: Turn, msg: Obj): void {
   }
 }
 
+const SKIPPED_PREFIX = '[Tool call skipped:'
+
+/** A tool_result for a call the turn paused before running: `is_error` exactly true and its text starting with the words. */
+function isSkippedCall(block: Obj): boolean {
+  if (block.is_error !== true) return false
+  const c = block.content
+  let text: string
+  if (typeof c === 'string') text = c
+  else if (Array.isArray(c)) {
+    text = c
+      .filter((b): b is Obj => isObj(b) && b.type === 'text' && typeof b.text === 'string')
+      .map((b) => b.text as string)
+      .join('\n')
+  } else return false
+  return text.trimStart().startsWith(SKIPPED_PREFIX)
+}
+
 function userMessage(host: RunnerHost, t: Turn, msg: Obj): void {
   const id = t.id
   t.askedAt = Date.now()
@@ -214,6 +231,12 @@ function userMessage(host: RunnerHost, t: Turn, msg: Obj): void {
     if (toolUseId === null) continue
     const ev = t.p.byId.get(toolUseId)
     if (!ev || ev.kind !== 'tool') continue
+    if (isSkippedCall(block)) {
+      // A call Claude Code never ran (Change 4): it had no effects, so it leaves the chat.
+      host.dropEvent(id, ev.id)
+      t.scripts.delete(toolUseId)
+      continue
+    }
     const now = Date.now()
     host.applyToolResult(ev, block, msg.tool_use_result, now)
     host.emitEvent(id, ev.id)

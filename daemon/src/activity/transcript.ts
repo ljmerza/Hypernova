@@ -35,6 +35,23 @@ const newContribution = (): Contribution => ({ tally: zeroTally(), asked: 0, too
 
 type CurrentMessage = { id: number; day: string; usage: TokenCounts; toolIds: Set<string>; target: Contribution }
 
+/** A call this reading counted and no result has answered yet: what it added, so a skipped result can take it back. */
+type OpenCall = { target: Contribution; name: string; path: string | null }
+
+const SKIPPED_WORDS = '[Tool call skipped:'
+
+/** True for the result Claude Code writes for a call it never ran because the turn paused on a question. */
+export function isSkippedResult(item: any): boolean {
+  if (!item || typeof item !== 'object' || item.type !== 'tool_result' || item.is_error !== true) return false
+  const c = item.content
+  let text: string
+  if (typeof c === 'string') text = c
+  else if (Array.isArray(c)) {
+    text = c.filter((x: any) => x && x.type === 'text' && typeof x.text === 'string').map((x: any) => x.text).join('\n')
+  } else return false
+  return text.trimStart().startsWith(SKIPPED_WORDS)
+}
+
 const BUILTIN_COMMANDS = new Set([
   'effort', 'model', 'clear', 'compact', 'context', 'help', 'config', 'resume', 'exit', 'quit', 'login', 'logout',
   'cost', 'status', 'doctor', 'init', 'memory', 'permissions', 'hooks', 'agents', 'mcp', 'add-dir', 'bug', 'fast',
@@ -153,6 +170,10 @@ export class TranscriptFile {
   days = new Map<string, Contribution>()
   limits: LimitEvent[] = []
   private queued = new Map<string, number>()
+  /** Calls counted in this reading and not yet answered by any result, by tool_use id. */
+  private openCalls = new Map<string, OpenCall>()
+  /** For each path an open call added, that call's id, until another counted call names the path. */
+  private pathAdders = new Map<string, string>()
   private lastSeenTs: number | null = null
 
   constructor(path: string, kind: 'main' | 'sub', sessionId: string, owners: Ownership) {
@@ -276,6 +297,7 @@ export class TranscriptFile {
       return
     }
     if (type === 'user') {
+      this.answerCalls(obj.message?.content)
       const { text, toolResult } = userContent(obj.message?.content)
       const isToolResult = toolResult || obj.toolUseResult !== undefined
       let start = false
@@ -394,11 +416,54 @@ export class TranscriptFile {
       cur.toolIds.add(tid)
       const name = groupTool(item.name)
       cur.target.tools.set(name, (cur.target.tools.get(name) ?? 0) + 1)
+      let added: string | null = null
       if (WRITING_TOOLS.has(item.name) && item.input && typeof item.input === 'object') {
         const p = item.name === 'NotebookEdit' ? (item.input.notebook_path ?? item.input.file_path) : item.input.file_path
-        if (typeof p === 'string' && p !== '') cur.target.files.add(p)
+        if (typeof p === 'string' && p !== '') {
+          // another counted call names the path: the open call that added it can no longer take it back
+          const adder = this.pathAdders.get(p)
+          if (adder !== undefined) {
+            const call = this.openCalls.get(adder)
+            if (call) call.path = null
+            this.pathAdders.delete(p)
+          }
+          if (!cur.target.files.has(p)) {
+            cur.target.files.add(p)
+            added = p
+          }
+        }
+      }
+      if (typeof item.id === 'string' && item.id !== '') {
+        const old = this.openCalls.get(item.id)
+        if (old) this.forget(item.id, old)
+        this.openCalls.set(item.id, { target: cur.target, name, path: added })
+        if (added !== null) this.pathAdders.set(added, item.id)
       }
     })
+  }
+
+  private forget(id: string, call: OpenCall): void {
+    this.openCalls.delete(id)
+    if (call.path !== null && this.pathAdders.get(call.path) === id) this.pathAdders.delete(call.path)
+  }
+
+  /**
+   * Any result answers the open call with its id. A skipped call's result also takes back what that call added:
+   * its tool run, and the path it added if no other counted call has named that path since.
+   */
+  private answerCalls(content: unknown): void {
+    if (!Array.isArray(content) || this.openCalls.size === 0) return
+    for (const item of content) {
+      if (!item || typeof item !== 'object' || item.type !== 'tool_result' || typeof item.tool_use_id !== 'string') continue
+      const call = this.openCalls.get(item.tool_use_id)
+      if (!call) continue
+      this.forget(item.tool_use_id, call)
+      if (!isSkippedResult(item)) continue
+      const left = (call.target.tools.get(call.name) ?? 0) - 1
+      if (left > 0) call.target.tools.set(call.name, left)
+      else call.target.tools.delete(call.name)
+      if (call.path !== null) call.target.files.delete(call.path)
+    }
   }
 }
 

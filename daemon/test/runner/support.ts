@@ -257,6 +257,14 @@ export function makeHost(): TestHost {
     emitEvent(id: string, eventId: string) {
       rec('emitEvent', [id, eventId])
     },
+    dropEvent(id: string, eventId: string) {
+      rec('dropEvent', [id, eventId])
+      const p = h.parsed.get(id)
+      if (!p) return
+      const i = p.events.findIndex((e) => e.id === eventId)
+      if (i >= 0) p.events.splice(i, 1)
+      p.byId.delete(eventId)
+    },
     notice(id: string, text: string, tone: string) {
       rec('notice', [id, text, tone])
     },
