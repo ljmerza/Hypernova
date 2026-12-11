@@ -10,7 +10,7 @@
         378,
         72
       ],
-      "sha256": "7b319b07fd9d916972f27629037ccd71bd98a05d9e573492e8fd8b1480bf7290"
+      "sha256": "ffd8a47cf57f7594b82dc6d01bb0ee2c00857d48d509a7481de8a2aa8322abb6"
     },
     {
       "name": "tip_home_cards",
@@ -21,7 +21,7 @@
         378,
         1030
       ],
-      "sha256": "0d9ec93fd752dc2ad5cf2fa110b339fc43551160ce027b05eff96b87f9004173"
+      "sha256": "90bef756fba3f4264012432e5a0b8e2d9d2f938b761f3d965dbfb943a5502702"
     },
     {
       "name": "tip_home_notice",
@@ -54,7 +54,7 @@
         378,
         205
       ],
-      "sha256": "db125d54d4f467d4a70cd3ed39e3870b73db35f426060a9448207b1fbd2f811f"
+      "sha256": "5ca2bed643c1ab10c4c42e49ec3a18c5d24c5bf0d77a37c51b72e74fb5c1f5f1"
     },
     {
       "name": "tip_chat_code",
@@ -168,7 +168,7 @@
         378,
         60
       ],
-      "sha256": "6b384aebeddf2ee4e290ebd0b9ca622597ed71c1cf0df46c9196e470eb3e9ece"
+      "sha256": "52cb365b6ba62c29c2358fd36847d098b3b671de6c72e8ee2ce61252e464ee05"
     },
     {
       "name": "tip_banner",

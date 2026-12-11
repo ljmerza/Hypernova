@@ -59,7 +59,7 @@ internal object Tips {
         Tip("home-menu", TipGroup.Home, R.string.tip_home_menu, TipPicture.HomeCards, TipMark(12, 160, 366, 260)),
         Tip("home-swipe", TipGroup.Home, R.string.tip_home_swipe, TipPicture.HomeCards, TipMark(12, 437, 366, 536)),
         Tip("home-fold", TipGroup.Home, R.string.tip_home_fold, TipPicture.HomeCards, TipMark(6, 4, 372, 40)),
-        Tip("home-server", TipGroup.Home, R.string.tip_home_server, TipPicture.HomeBar, TipMark(306, 16, 370, 56)),
+        Tip("home-server", TipGroup.Home, R.string.tip_home_server, TipPicture.HomeBar, TipMark(292, 16, 370, 56)),
         Tip("home-logo", TipGroup.Home, R.string.tip_home_logo, TipPicture.HomeBar, TipMark(6, 14, 44, 56)),
         Tip("home-notice", TipGroup.Home, R.string.tip_home_notice, TipPicture.HomeNotice, TipMark(16, 18, 572, 212)),
         Tip("history-resume", TipGroup.Home, R.string.tip_history_resume, TipPicture.History, TipMark(12, 42, 366, 135)),
