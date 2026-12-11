@@ -111,7 +111,8 @@ NODE_ROOT=${HYPERNOVA_NODE_ROOT:-"$SUPPORT/node"}
 NODE_PATH_FILE=${HYPERNOVA_NODE_PATH:-"$SUPPORT/node-path"}
 
 mkdir -p -- "$SUPPORT" || die "couldn't make $SUPPORT"
-chmod 700 -- "$SUPPORT" || die "couldn't make $SUPPORT private (mode 700)"
+# No `--` after chmod's mode: a Mac's chmod takes it for a file.
+chmod 700 "$SUPPORT" || die "couldn't make $SUPPORT private (mode 700)"
 
 # ── Node.js: use a recent enough one, or download one from nodejs.org.
 # Sets NODE. Written for bash 3.2.
@@ -176,7 +177,7 @@ if [ -z "$NODE" ]; then
     die "Node.js $nstep_version doesn't run on this Mac, or is older than the floor of 24.22.1 (it was left in $NODE_ROOT/$nstep_version). Node.js 24 needs macOS 13.5 or later (this is ${nstep_mac:-unknown})."
   fi
   (umask 077 && printf '%s\n' "$NODE" >"$NODE_PATH_FILE")
-  chmod 600 -- "$NODE_PATH_FILE"
+  chmod 600 "$NODE_PATH_FILE"
 fi
 say "Node.js $("$NODE" --version) at $NODE"
 
