@@ -128,22 +128,22 @@ class RouteChoiceSecurityTest {
 
     @Test
     fun rule3_isListenerOnlyExactly() {
-        val a = listOf("192.168.1.48", "fd00::1")
-        assertTrue(LaneRules.isListener("https://192.168.1.48:47323", a, 47323))
+        val a = listOf("192.168.1.30", "fd00::1")
+        assertTrue(LaneRules.isListener("https://192.168.1.30:47323", a, 47323))
         assertTrue(LaneRules.isListener("https://[fd00::1]:47323/", a, 47323))
-        assertFalse("http", LaneRules.isListener("http://192.168.1.48:47323", a, 47323))
-        assertFalse("wss", LaneRules.isListener("wss://192.168.1.48:47323", a, 47323))
-        assertFalse("port", LaneRules.isListener("https://192.168.1.48:47321", a, 47323))
-        assertFalse("default port", LaneRules.isListener("https://192.168.1.48", a, 47323))
+        assertFalse("http", LaneRules.isListener("http://192.168.1.30:47323", a, 47323))
+        assertFalse("wss", LaneRules.isListener("wss://192.168.1.30:47323", a, 47323))
+        assertFalse("port", LaneRules.isListener("https://192.168.1.30:47321", a, 47323))
+        assertFalse("default port", LaneRules.isListener("https://192.168.1.30", a, 47323))
         assertFalse("host", LaneRules.isListener("https://192.168.1.49:47323", a, 47323))
         assertFalse("name", LaneRules.isListener("https://mac.example.com:47323", a, 47323))
-        assertFalse("prefix", LaneRules.isListener("https://192.168.1.4:47323", a, 47323))
-        assertFalse("suffix", LaneRules.isListener("https://192.168.1.48.evil.com:47323", a, 47323))
-        assertFalse("unparsable", LaneRules.isListener("https://192.168.1.48:47323/a b", a, 47323))
+        assertFalse("prefix", LaneRules.isListener("https://192.168.1.3:47323", a, 47323))
+        assertFalse("suffix", LaneRules.isListener("https://192.168.1.30.evil.com:47323", a, 47323))
+        assertFalse("unparsable", LaneRules.isListener("https://192.168.1.30:47323/a b", a, 47323))
         assertFalse("unparsable2", LaneRules.isListener("::::", a, 47323))
         assertFalse("empty", LaneRules.isListener("", a, 47323))
-        assertFalse("no addresses", LaneRules.isListener("https://192.168.1.48:47323", emptyList(), 47323))
-        assertFalse("blank address", LaneRules.isListener("https://192.168.1.48:47323", listOf("", " "), 47323))
+        assertFalse("no addresses", LaneRules.isListener("https://192.168.1.30:47323", emptyList(), 47323))
+        assertFalse("blank address", LaneRules.isListener("https://192.168.1.30:47323", listOf("", " "), 47323))
         assertFalse(LaneRules.isListener("http://10.0.2.2:47321", a, 47323))
     }
 

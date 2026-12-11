@@ -158,8 +158,8 @@ class ServersTest {
         assertEquals("https://192.168.1.66:47323", list[1].pairing.address)
         assertEquals(mini.address, list[0].pairing.address)
         // Its own `u`, free: kept.
-        val own = impostor.copy(computerId = "m-other", computerName = "other", address = "https://192.168.1.48:47323")
-        assertEquals("https://192.168.1.48:47323", Servers.withPairing(start, own) { "new1" }.first[1].pairing.address)
+        val own = impostor.copy(computerId = "m-other", computerName = "other", address = "https://192.168.1.30:47323")
+        assertEquals("https://192.168.1.30:47323", Servers.withPairing(start, own) { "new1" }.first[1].pairing.address)
     }
 
     @Test fun aNewIdNeverClashes() {
