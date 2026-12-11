@@ -7330,7 +7330,10 @@ the summary written after a compaction; system reminders; task notifications (th
 only to learn how agents ended; see Agents and workflows); and subagents'
 entries (`isSidechain`; user, assistant and system ones all count). Claude Code 2.1.29x puts
 subagents' entries in each agent's own file, which is read separately. "[Request interrupted…" isn't
-shown as the person's words: it becomes the stopped turn's line (Stopped turns).
+shown as the person's words: it becomes the stopped turn's line (Stopped turns). A call Claude Code skipped (2.1.345
+and newer: the reply's other calls, when a question in it pauses the reply) never ran, so it's left out too, in every
+kind of session: its row shows until its result comes, an error starting "[Tool call skipped:", and then goes
+(`{topic:"post.gone"}`), and the activity totals don't count it.
 
 #### Stopped turns
 

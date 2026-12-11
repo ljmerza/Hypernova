@@ -992,6 +992,20 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     st.changed.add(id)
   }
 
+  /** Change 6: a result Claude Code wrote for a call that never ran (the turn paused on a question). */
+  function isSkippedCall(b: Record<string, any>): boolean {
+    return b.is_error === true && allText(b.content).trimStart().startsWith('[Tool call skipped:')
+  }
+
+  /** Takes a skipped call's event out, as a rewind does. */
+  function takeOut(st: TranscriptState, ev: ToolPost, id: string): void {
+    const i = st.events.indexOf(ev)
+    if (i >= 0) st.events.splice(i, 1)
+    st.byId.delete(id)
+    st.changed.delete(id)
+    st.dropped.push(id)
+  }
+
   function readUser(st: TranscriptState, m: Mem, line: Record<string, any>, time: number): void {
     const msg: Record<string, any> = isObj(line.message) ? line.message : {}
     const content = msg.content
@@ -1001,6 +1015,13 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
         const tuid = typeof b.tool_use_id === 'string' ? b.tool_use_id : ''
         const found = st.byId.get(tuid)
         const ev = found && found.kind === 'tool' ? found : undefined
+        if (isSkippedCall(b)) {
+          if (ev) {
+            takeOut(st, ev, tuid)
+            m.scripts.delete(tuid)
+          }
+          continue
+        }
         if (ev) {
           recordResult(ev, b, line.toolUseResult, time)
           st.changed.add(ev.id)

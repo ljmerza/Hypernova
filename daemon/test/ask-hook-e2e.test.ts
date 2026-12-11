@@ -10,12 +10,14 @@
 // "Ask  Q1 ✔   Q2   Q3   Submit"). Skipped where Claude Code isn't installed (CI).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { locateClaude, sleep } from './helpers/e2e.ts'
 import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
+/** HN_SIDE_DUMP=<folder> keeps the side-call tests' transcripts, as they are, to record fixtures from (read before the throwaway clears HN_ names). */
+const sideDump = process.env.HN_SIDE_DUMP
 const skip = realClaude ? false : 'Claude Code isn’t installed here'
 const place = await throwaway('hn-ask-hook-', { clean: true, quiet: true, ports: true, made: ['home', 'zdot', 'tmp', 'claude', 'proj'], env: realClaude ? { CLAUDE_BIN: realClaude } : {} })
 const claudeDir = place.claude!
@@ -36,11 +38,26 @@ const bravos = (n: number): Record<string, string> => Object.fromEntries(Array.f
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const answered = new Map<string, string>()
 const textOf = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b: { text?: string }) => b?.text ?? '').join(' ') : '')
+// "[Hypernova test] side <label>": a question and a Bash call in one reply; what came back for the Bash call, by label.
+const SIDE_Q = { question: 'Which side?', header: 'Side', multiSelect: false, options: [{ label: 'Left', description: 'The left' }, { label: 'Right', description: 'The right' }] }
+const sideBash = new Map<string, { content: string; isError: boolean }>()
 const fake = await startFake({
   dir: place.at('fake'),
   script: (_sid, body) => {
     if (!body.tools?.length || body.stream !== true) return null
     const msgs: { role: string; content: unknown }[] = body.messages ?? []
+    const side = /\[Hypernova test\] side (\w+)/.exec(msgs.map((m) => textOf(m.content)).join(' '))
+    if (side) {
+      const blocks = msgs.flatMap((m) => (Array.isArray(m.content) ? (m.content as { type?: string; id?: string; name?: string; tool_use_id?: string; content?: unknown; is_error?: boolean }[]) : []))
+      const bashId = blocks.find((b) => b?.type === 'tool_use' && b.name === 'Bash')?.id
+      const result = blocks.find((b) => b?.type === 'tool_result' && b.tool_use_id === bashId)
+      if (result) {
+        sideBash.set(side[1]!, { content: textOf(result.content), isError: result.is_error === true })
+        return { blocks: [{ text: 'Side noted.' }], outputTokens: 10 }
+      }
+      if (msgs.some((m) => m.role === 'assistant')) return null
+      return { blocks: [{ tool: 'AskUserQuestion', input: { questions: [SIDE_Q] } }, { tool: 'Bash', input: { command: `touch ${side[1]}.txt`, description: 'make the side file' } }], outputTokens: 20 }
+    }
     const asked = /\[Hypernova test\] ask (\d) (\w+)/.exec(msgs.map((m) => textOf(m.content)).join(' '))
     if (!asked) return null
     const last = msgs[msgs.length - 1]
@@ -60,6 +77,7 @@ const { settings } = await import('../src/store.ts')
 const { attachAgentsTerm, createAgentsSession, scanTtys: scanTerms, ttyScreen: termScreen, watchDialogs: watchMenus } = await import('../src/terms.ts')
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
 const hooks = await import('../src/hooks.ts')
+const { wholeTranscript } = await import('../src/normalize.ts')
 const TOKEN = 'test-device-token-ask-hook-0123456789'
 const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model: 'P' } })
 const until = (what: string, check: () => unknown, ms = 45_000) => waitFor(what, check, { ms, every: 200 })
@@ -155,4 +173,72 @@ test('handed back to the terminal: the phone’s terminal card answers each ques
   await until('the answers to reach the model', () => answered.has(label))
   for (let k = 1; k <= 3; k++) assert.match(answered.get(label)!, new RegExp(`"Question number ${k}: which one\\?"="Bravo ${k}"`))
   await until('the review gone', async () => !/Review your answers|Submit answers/.test(await screen()) && menu(id) === null)
+})
+
+/**
+ * A question and a Bash call in one reply, the question answered on the phone's card (a Bash permit granted if one
+ * comes). Claude Code 2.1.345 never runs the Bash call ("[Tool call skipped:…" as its result): no row for it in the
+ * chat, live or read afresh, and no file. 2.1.341 runs it, and it shows as any call does.
+ */
+async function sideCall(id: string, label: string, note: (s: string) => void): Promise<void> {
+  const feed: any[] = []
+  const leave = hub.joinClient({ send: (s: string) => feed.push(JSON.parse(s)) })
+  try {
+    await until('the question’s approval', () => waitingIn(id).some((a) => a.category === 'inquiry'))
+    const ask = waitingIn(id).find((a) => a.category === 'inquiry')!
+    const r = await daemon.call('POST', `/api/permits/${ask.ref}`, { verdict: 'grant', responses: { [SIDE_Q.question]: 'Left' } })
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+    await until('the Bash call’s result to reach the model', () => {
+      const call = waitingIn(id).find((a) => a.category === 'call')
+      if (call) void daemon.call('POST', `/api/permits/${call.ref}`, { verdict: 'grant' })
+      return sideBash.has(label)
+    })
+    const bash = sideBash.get(label)!
+    const skipped = bash.isError && bash.content.startsWith('[Tool call skipped:')
+    const file = () => readFileSync(hub.transcriptFile(hub.getChat(id)!.workFolder, id), 'utf8')
+    await until('the reply in the transcript', () => file().includes('Side noted.'))
+    if (sideDump) writeFileSync(join(sideDump, `${label}.jsonl`), file())
+    const sibling = file().split('\n').filter(Boolean).map((l) => JSON.parse(l))
+      .flatMap((l: any) => (l.type === 'assistant' && Array.isArray(l.message?.content) ? l.message.content : []))
+      .find((b: any) => b?.type === 'tool_use' && b.name === 'Bash')?.id as string
+    assert.ok(sibling, 'the Bash call in the transcript')
+    const posts = async () => ((await daemon.call('GET', `/api/chats/${id}/posts`)).json?.posts ?? []) as any[]
+    await until('the reply in the chat', async () => (await posts()).some((p) => p.category === 'assistant' && p.content === 'Side noted.'))
+    const row = (await posts()).find((p) => p.ref === sibling)
+    const fresh = wholeTranscript(file()).events.find((e) => e.id === sibling)
+    if (skipped) {
+      assert.equal(existsSync(join(proj, `${label}.txt`)), false, 'the skipped call ran')
+      assert.equal(row, undefined, `the skipped call is in the chat: ${JSON.stringify(row)}`)
+      assert.equal(fresh, undefined, 'the skipped call is in the transcript read afresh')
+      const shown = feed.some((m) => m.topic === 'post.added' && m.chatRef === id && m.post?.ref === sibling)
+      if (shown) assert.ok(feed.some((m) => m.topic === 'post.gone' && m.chatRef === id && m.ref === sibling), 'the skipped call is taken back from clients')
+      note(shown ? 'the skipped call was shown until its result, then taken back' : 'the skipped call was never shown')
+      assert.equal((await posts()).find((p) => p.handle === 'AskUserQuestion')?.progress, 'finished')
+    } else {
+      assert.equal(existsSync(join(proj, `${label}.txt`)), true, 'the call didn’t run')
+      assert.equal(row?.progress, 'finished', JSON.stringify(row))
+      assert.equal((fresh as any)?.status, 'done')
+    }
+  } finally {
+    leave()
+  }
+}
+
+test('a Bash call beside the question in a claude agents job: left out when Claude Code skips it, shown when it runs', { skip, timeout: 180_000 }, async (t) => {
+  const id = await createAgentsSession({ cwd: proj, prompt: '[Hypernova test] side jobside', extraArgs: ['--name', 'Hypernova test jobside'] })
+  await until('the daemon to know the job', () => hub.agentJobOf(id) != null)
+  await sideCall(id, 'jobside', (s) => t.diagnostic(s))
+})
+
+test('a Bash call beside the question in a shared terminal: left out when Claude Code skips it, shown when it runs', { skip, timeout: 180_000 }, async (t) => {
+  settings.claudeAgents = false
+  try {
+    const r = await daemon.call('POST', '/api/chats', { workspacePath: proj, prompt: '[Hypernova test] side termside', askMode: 'default' })
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+    const id = r.json.chat.ref as string
+    assert.equal(hub.agentJobOf(id) ?? null, null, 'a shared terminal, not a job')
+    await sideCall(id, 'termside', (s) => t.diagnostic(s))
+  } finally {
+    settings.claudeAgents = true
+  }
 })
