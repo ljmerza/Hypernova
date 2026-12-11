@@ -1,0 +1,28 @@
+Welcome to Claude Code v2.1.345
+..........................................................
+
+     *                                       █████▓▓░
+                                 *         ███▓░     ░░
+            ░░░░░░                        ███▓░
+    ░░░   ░░░░░░░░░░                      ███▓░
+   ░░░░░░░░░░░░░░░░░░░    *                ██▓░░      ▓
+                                             ░▓▓███▓▓░
+ *                                 ░░░░
+                                 ░░░░░░░░
+                               ░░░░░░░░░░░░░░░░
+       █████████                                        *
+      ██▄█████▄██                        *
+       █████████      *
+.......█ █   █ █..........................................
+
+ This will guide you through long-lived (1-year) auth token setup for your Claude account. Claude
+ subscription required.
+
+ Browser didn't open? Use the URL below to sign in (c to copy)
+
+https://claude.ai/oauth/authorize?FAKEfakeFAKEfakeFAKEfakeFAKEfakeFAKEfake0000
+
+ Hold Shift while selecting to use your terminal's native copy
+
+ Paste code here if prompted
+ >  
