@@ -243,14 +243,14 @@ class ConsoleKitTest {
     fun whereLineAndCommandKeepTheirWords() = runComposeUiTest {
         show(392.dp) {
             Column {
-                ConsoleWhere("hypernova", look, place = "z2", after = "c7")
+                ConsoleWhere("hypernova", look, place = "vega", after = "c7")
                 ConsoleWhere("infra", look)
                 ConsoleLine("Edit: Widget.kt", look, mark = ">", after = "[3/7]")
                 ConsoleCommand("npm test\n  --watch", look, Modifier.testTag("cmd"))
                 ConsoleTitle("Deploy check", look)
             }
         }
-        onNodeWithText("hypernova@z2 c7").assertExists()
+        onNodeWithText("hypernova@vega c7").assertExists()
         onNodeWithText("infra").assertExists()
         onNodeWithText("> Edit: Widget.kt [3/7]").assertExists()
         onNodeWithText("$ npm test\n  --watch").assertExists()
@@ -1597,18 +1597,18 @@ class ConsoleKitTest {
     @Test
     fun titleLinePartsInOrderAndReading() = runComposeUiTest {
         show(392.dp) {
-            ConsoleTitleLine("ASK", look.ask, "Deploy check", look, Modifier.testTag("line"), place = "z2", end = "3m")
+            ConsoleTitleLine("ASK", look.ask, "Deploy check", look, Modifier.testTag("line"), place = "vega", end = "3m")
         }
         val line = onNodeWithTag("line")
         val node = line.fetchSemanticsNode()
-        assertEquals(listOf("ASK", "Deploy check@z2", "3m"), node.config[SemanticsProperties.Text].map { it.text })
+        assertEquals(listOf("ASK", "Deploy check@vega", "3m"), node.config[SemanticsProperties.Text].map { it.text })
         assertFalse(SemanticsActions.OnClick in node.config, "not a touch target")
         assertFalse(SemanticsActions.OnLongClick in node.config, "not a touch target")
         val row = line.box()
         near(392.dp, row.width, what = "as wide as it's given")
         val tagWord = text("ASK")
         near(row.left + 20.dp, tagWord.left + tagWord.width / 2, what = "the 40 dp tag at the start")
-        val name = text("Deploy check@z2")
+        val name = text("Deploy check@vega")
         near(row.left + 40.dp + 8.dp, name.left, what = "the name 8 dp after the tag")
         val end = text("3m")
         near(row.right, end.right, what = "end at the end edge")
@@ -1619,9 +1619,9 @@ class ConsoleKitTest {
     @Test
     fun titleLineSharesOneBaseline() = runComposeUiTest {
         show(392.dp) {
-            ConsoleTitleLine("RUN", look.live, "Deploy check", look, place = "z2", end = "3m", point = look.stop)
+            ConsoleTitleLine("RUN", look.live, "Deploy check", look, place = "vega", end = "3m", point = look.stop)
         }
-        val b = baseline("Deploy check@z2")
+        val b = baseline("Deploy check@vega")
         near(b, baseline("RUN"), 1.dp, "tag's word on the name's baseline")
         near(b, baseline("3m"), 1.dp, "end on the name's baseline")
     }
@@ -1640,15 +1640,15 @@ class ConsoleKitTest {
 
     @Test
     fun titleLinePlaceIsDimAndRegularWeight() = runComposeUiTest {
-        show(392.dp) { ConsoleTitleLine("IDLE", look.idle, "Deploy check", look, place = "z2") }
-        val r = layoutOf("Deploy check@z2")
+        show(392.dp) { ConsoleTitleLine("IDLE", look.idle, "Deploy check", look, place = "vega") }
+        val r = layoutOf("Deploy check@vega")
         val input = r.layoutInput
         assertEquals(look.ink, input.style.color, "the name in ink")
         assertEquals(FontWeight.W700, input.style.fontWeight, "the name in title weight")
         assertEquals(look.title.fontSize, input.style.fontSize)
         assertEquals(look.title.lineHeight, input.style.lineHeight)
         val span = input.text.spanStyles.single()
-        assertEquals("@z2", input.text.text.substring(span.start, span.end))
+        assertEquals("@vega", input.text.text.substring(span.start, span.end))
         assertEquals(look.dim, span.item.color)
         assertEquals(FontWeight.W400, span.item.fontWeight)
         assertTrue(span.item.fontSize == androidx.compose.ui.unit.TextUnit.Unspecified, "title's size")
@@ -1842,7 +1842,7 @@ class ConsoleKitTest {
                     big, lead = { ConsoleKey("back", {}, big) { Box(Modifier.size(16.dp)) } },
                     keys = listOf(@Composable { ConsoleKey("files", {}, big) { Box(Modifier.size(16.dp)) } }),
                     leadIsKey = true,
-                    middle = { Column { ConsoleTitle(long, big); ConsoleWhere(long, big, place = "z2", after = "c7") } },
+                    middle = { Column { ConsoleTitle(long, big); ConsoleWhere(long, big, place = "vega", after = "c7") } },
                 )
                 ConsoleStatus(
                     big,
@@ -1860,7 +1860,7 @@ class ConsoleKitTest {
                     ConsoleStateLine("ASK", big.ask, long, big, end = "3 days ago")
                     Spacer(Modifier.height(6.dp))
                     ConsoleTitle(long, big)
-                    ConsoleWhere(long, big, place = "z2", after = long)
+                    ConsoleWhere(long, big, place = "vega", after = long)
                     Spacer(Modifier.height(4.dp))
                     ConsoleLine(long, big, mark = ">", after = long)
                     ConsoleCommand("git push --force-with-lease $long\n$long", big)
@@ -2440,12 +2440,12 @@ class ConsoleKitTest {
     fun titleLineHeldToOneLineFitsUnchanged() = runComposeUiTest {
         show(392.dp) {
             Column {
-                ConsoleTitleLine("RUN", look.live, "Deploy", look, Modifier.testTag("held"), place = "z2", end = "3m", maxLines = 1)
-                ConsoleTitleLine("RUN", look.live, "Deploy", look, Modifier.testTag("free"), place = "z2", end = "3m")
+                ConsoleTitleLine("RUN", look.live, "Deploy", look, Modifier.testTag("held"), place = "vega", end = "3m", maxLines = 1)
+                ConsoleTitleLine("RUN", look.live, "Deploy", look, Modifier.testTag("free"), place = "vega", end = "3m")
             }
         }
-        val (a, ar) = textsOf("Deploy@z2")[0]
-        val (b, _) = textsOf("Deploy@z2")[1]
+        val (a, ar) = textsOf("Deploy@vega")[0]
+        val (b, _) = textsOf("Deploy@vega")[1]
         near(b.width, a.width, 0.01.dp)
         near(b.height, a.height, 0.01.dp)
         assertFalse(ar.hasVisualOverflow)

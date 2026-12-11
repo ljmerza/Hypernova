@@ -14,7 +14,7 @@ class StoryTest {
     private val zone = ZoneId.systemDefault()
 
     private fun story(o: JSONObject, period: Period = ReportParser.periodOf(o.getString("span"))!!, combined: Boolean = false) =
-        StoryWriter.write(Samples.parse(o), period, combined, "k1", zone, Samples.today)
+        StoryWriter.write(Samples.parse(o), period, combined, "juniper", zone, Samples.today)
 
     private fun full(p: String = "last7") = Samples.full(p)
 
@@ -68,7 +68,7 @@ class StoryTest {
             assertNull(s.peak); assertNull(s.projects); assertNull(s.tokenMix); assertNull(s.tools)
             assertNull(s.time); assertNull(s.agents); assertNull(s.you)
             assertEquals(emptyList(), s.sentences)
-            assertEquals(listOf("Counted from the history on k1."), s.notes.map { it.text })
+            assertEquals(listOf("Counted from the history on juniper."), s.notes.map { it.text })
         }
     }
 
@@ -302,7 +302,7 @@ class StoryTest {
     // 12. Notes
 
     @Test fun notes() {
-        assertEquals(listOf("Counted from the history on k1."), story(full()).notes.map { it.text })
+        assertEquals(listOf("Counted from the history on juniper."), story(full()).notes.map { it.text })
         assertEquals(listOf("Counted from the history on all your servers."), story(full(), combined = true).notes.map { it.text })
 
         val since = Samples.noon(Samples.today.minusDays(3))

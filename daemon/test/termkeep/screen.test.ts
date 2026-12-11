@@ -261,8 +261,8 @@ describe('readMenu', () => {
     assert.equal(menu.permission.tool, 'Bash command')
     assert.equal(menu.permission.question, 'Do you want to proceed?')
     assert.equal(menu.permission.command,
-      '/media/cubxi/docker/projects/arc/.venv/bin/python /media/cubxi/docker/projects/arc/scratch/deploy/check.py ' +
-      'http://192.168.1.76:8108 /healthz / /variants/1/ /variants/1/blend/ /compare/?v=1 /accuracy/ /devices/')
+      '/srv/dev/workspaces/projects/owl/.venv/bin/python /srv/dev/workspaces/projects/owl/scratch/deploy/check.py ' +
+      'http://192.168.1.20:8080 /healthz / /variants/1/ /variants/1/blend/ /compare/?v=1 /accuracy/ /devices/')
     assert.equal(menu.permission.why, null)
     assert.equal(menu.body.at(-1), 'Do you want to proceed?')
     assert.ok(!menu.body.includes('Bash command'))
@@ -273,9 +273,9 @@ describe('readMenu', () => {
     const menu = readMenu(screen('permission-screens/subagent-ask.txt'))
     assert.ok(menu?.permission)
     assert.equal(menu.title, 'Bash command · from the general-purpose agent')
-    assert.equal(menu.permission.command, 'ls /media/cubxi/docker/projects/hypernova/daemon/test')
+    assert.equal(menu.permission.command, 'ls /srv/dev/workspaces/projects/hypernova/daemon/test')
     assert.deepEqual(menu.options.map(o => o.label), [
-      'Yes', 'Yes, and don’t ask again for ls commands in /media/cubxi/docker/projects/hypernova', 'No'])
+      'Yes', 'Yes, and don’t ask again for ls commands in /srv/dev/workspaces/projects/hypernova', 'No'])
     assert.deepEqual(menu.body, ["List the daemon's tests", 'Do you want to proceed?'])
   })
 

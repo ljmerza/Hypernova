@@ -19,10 +19,10 @@ class MotionAndRulesTest {
         .put("timeUse", JSONObject().put("summedMs", h * Samples.H).put("elapsedMs", 0).put("helperMs", 0)).toString()
 
     private fun refresh(look: ActivityLook, expectEased: Boolean) {
-        val k1 = FakeServer("k1") { Fetched.Report(hours(2)) }
-        page(look = look, servers = arrayOf(k1)) { state ->
+        val juniper = FakeServer("juniper") { Fetched.Report(hours(2)) }
+        page(look = look, servers = arrayOf(juniper)) { state ->
             onNodeWithTag(ActivityTags.Hours, useUnmergedTree = true).assert(hasText("2h"))
-            k1.answer = { Fetched.Report(hours(40)) }
+            juniper.answer = { Fetched.Report(hours(40)) }
             mainClock.autoAdvance = false
             state().retry()
             repeat(15) { mainClock.advanceTimeByFrame() }

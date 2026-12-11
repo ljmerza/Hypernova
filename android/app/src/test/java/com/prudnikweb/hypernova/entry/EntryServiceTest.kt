@@ -36,23 +36,23 @@ class EntryServiceTest {
     @Test
     fun notWantedStops() {
         val f = SummaryFollower(first)
-        assertEquals(FollowStep.Stop, f.next(Gist("z2", "All quiet"), wanted = false))
+        assertEquals(FollowStep.Stop, f.next(Gist("vega", "All quiet"), wanted = false))
     }
 
     @Test
     fun aNewSummaryIsPosted() {
         val f = SummaryFollower(first)
-        val s = Gist("z2", "All quiet")
+        val s = Gist("vega", "All quiet")
         assertEquals(FollowStep.Post(s), f.next(s, wanted = true))
     }
 
     @Test
     fun aSummaryEqualToTheLastPostsNothing() {
         val f = SummaryFollower(first)
-        val s = Gist("z2", "All quiet")
+        val s = Gist("vega", "All quiet")
         f.next(s, true)
-        assertEquals(FollowStep.Nothing, f.next(Gist("z2", "All quiet"), true))
-        val t = Gist("z2", "1 working")
+        assertEquals(FollowStep.Nothing, f.next(Gist("vega", "All quiet"), true))
+        val t = Gist("vega", "1 working")
         assertEquals(FollowStep.Post(t), f.next(t, true))
         assertEquals(FollowStep.Post(s), f.next(s, true))
     }
@@ -66,7 +66,7 @@ class EntryServiceTest {
     @Test
     fun aStopDoesNotForgetWhatWasPosted() {
         val f = SummaryFollower(first)
-        val s = Gist("z2", "All quiet")
+        val s = Gist("vega", "All quiet")
         f.next(s, true)
         assertEquals(FollowStep.Stop, f.next(null, true))
         assertEquals(FollowStep.Nothing, f.next(s, true))

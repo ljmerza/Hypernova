@@ -18,8 +18,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EntryArrivalTest {
-    private val pairUri = "hypernova://pair?host=z2&code=1234"
-    private val update = AppOffer("2.0", 20, "https://z2/app.apk")
+    private val pairUri = "hypernova://pair?host=vega&code=1234"
+    private val update = AppOffer("2.0", 20, "https://vega/app.apk")
 
     /** Only [pairUri] is a pairing link here (the host's stand-in knows none). */
     private val kinds: (String?) -> EnrolUrls.Sort? = { if (it == pairUri) EnrolUrls.Sort.Enrol else null }

@@ -110,7 +110,7 @@ class BodyTest {
 
     @Test fun firstLoadIsCalm() {
         val gate = CompletableDeferred<Fetched>()
-        page(servers = arrayOf(FakeServer("k1") { gate.await() })) {
+        page(servers = arrayOf(FakeServer("juniper") { gate.await() })) {
             onNodeWithText("Adding it up…").assertExists()
             onAllNodesWithText("hours", substring = true).assertCountEquals(0)
             gate.complete(Fetched.Report(full()))
@@ -121,29 +121,29 @@ class BodyTest {
     }
 
     @Test fun failureThenTryAgain() {
-        val k1 = FakeServer("k1") { Fetched.Failed("Connection refused") }
-        page(servers = arrayOf(k1)) {
+        val juniper = FakeServer("juniper") { Fetched.Failed("Connection refused") }
+        page(servers = arrayOf(juniper)) {
             onNodeWithText("Couldn't get this report").assertExists()
             onNodeWithText("Connection refused").assertExists()
             val retry = onNodeWithTag(ActivityTags.Retry)
             assertEquals(Role.Button, retry.role())
             assertTrue(retry.getUnclippedBoundsInRoot().height >= 48.dp)
-            k1.answer = { Fetched.Report(full()) }
+            juniper.answer = { Fetched.Report(full()) }
             onNodeWithText("Try again").performClick()
             waitForIdle()
             onNodeWithText("Couldn't get this report").assertDoesNotExist()
             hours().assert(hasText("12h 3m"))
-            assertEquals(2, k1.asked.size)
+            assertEquals(2, juniper.asked.size)
         }
     }
 
     @Test fun staleAnswerIsKeptWithASmallLine() {
         var clock = Samples.now
-        val k1 = FakeServer.reporting("k1")
-        page(servers = arrayOf(k1), clock = { clock }) {
+        val juniper = FakeServer.reporting("juniper")
+        page(servers = arrayOf(juniper), clock = { clock }) {
             hours().assert(hasText("12h 3m"))
             clock += 45_000
-            k1.answer = { Fetched.Failed("timeout") }
+            juniper.answer = { Fetched.Failed("timeout") }
             onNodeWithTag(ActivityTags.Menu).performClick()
             menuItem("Today").performClick()
             waitForIdle()
@@ -157,27 +157,27 @@ class BodyTest {
         }
     }
 
-    @Test fun tooOldWithOneSource() = page(servers = arrayOf(FakeServer("k1") { Fetched.TooOld })) {
-        onNodeWithText("k1 needs an update to show this.").assertExists()
+    @Test fun tooOldWithOneSource() = page(servers = arrayOf(FakeServer("juniper") { Fetched.TooOld })) {
+        onNodeWithText("juniper needs an update to show this.").assertExists()
         onNodeWithTag(ActivityTags.Headline).assertDoesNotExist()
     }
 
     @Test fun combinedWarnings() = page(
         combined = true,
-        servers = arrayOf(FakeServer.reporting("k1"), FakeServer("m3") { Fetched.Failed("x") }, FakeServer("z2") { Fetched.Failed("y") }),
+        servers = arrayOf(FakeServer.reporting("juniper"), FakeServer("m3") { Fetched.Failed("x") }, FakeServer("vega") { Fetched.Failed("y") }),
     ) {
-        onNodeWithText("m3 and z2 aren't responding, so they aren't counted.").assertExists()
+        onNodeWithText("m3 and vega aren't responding, so they aren't counted.").assertExists()
         onNodeWithText("Counted from the history on all your servers.").assertExists()
-        hours().assert(hasText("12h 3m")) // only k1 is counted
+        hours().assert(hasText("12h 3m")) // only juniper is counted
     }
 
     // ----- The parts -----
 
-    private fun report(o: JSONObject) = arrayOf(FakeServer.reporting("k1") { o.toString() })
+    private fun report(o: JSONObject) = arrayOf(FakeServer.reporting("juniper") { o.toString() })
     private fun inPart(tag: String) = hasAnyAncestor(hasTestTag(tag))
     private val removed = listOf("Show the details", "See all", "Which limits")
 
-    @Test fun everyPartOfABusyWeek() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun everyPartOfABusyWeek() = page(servers = arrayOf(FakeServer.reporting("juniper"))) {
         hours().assert(hasText("12h 3m"))
         onNodeWithTag(ActivityTags.Headline).assert(hasText("3 sessions")).assert(hasText("2M tokens"))
         onNodeWithText("Hours, last 30 days").assertExists()
@@ -193,7 +193,7 @@ class BodyTest {
         onNodeWithText("Edited 64 files.").assertExists()
         onNodeWithText("The longest session was Fix the login, 3 hours in nebrio.").assertExists()
         onNodeWithText("You're on a 4-day run and hit limits 3 times: 2 five-hour, 1 weekly.").assertExists()
-        onNodeWithText("Counted from the history on k1.").assertExists()
+        onNodeWithText("Counted from the history on juniper.").assertExists()
         onAllNodesWithText("·", substring = true).assertCountEquals(0)
         for (r in removed) onAllNodesWithText(r, substring = true).assertCountEquals(0)
     }
@@ -224,7 +224,7 @@ class BodyTest {
         split.assert(hasText("Claude")).assert(hasText("5h 10m")).assert(hasText("Codex")).assert(hasText("1h 20m"))
     }
 
-    @Test fun busiestLineNotForToday() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun busiestLineNotForToday() = page(servers = arrayOf(FakeServer.reporting("juniper"))) {
         onNodeWithTag(ActivityTags.Peak).assertExists()
         onNodeWithTag(ActivityTags.Menu).performClick()
         menuItem("Today").performClick()
@@ -236,7 +236,7 @@ class BodyTest {
 
     // ----- Choosing a day -----
 
-    @Test fun choosingADaySelectsItInBothCharts() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun choosingADaySelectsItInBothCharts() = page(servers = arrayOf(FakeServer.reporting("juniper"))) {
         val hoursBars = { onAllNodesWithTag(ActivityTags.HoursBar) }
         val tokenBars = { onAllNodesWithTag(ActivityTags.TokensBar) }
         val hoursChart = onNodeWithTag(ActivityTags.HoursChart).getUnclippedBoundsInRoot()
@@ -277,14 +277,14 @@ class BodyTest {
         assertEquals(projects, onNodeWithTag(ActivityTags.Projects).getUnclippedBoundsInRoot())
     }
 
-    @Test fun hoverChoosesADay() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun hoverChoosesADay() = page(servers = arrayOf(FakeServer.reporting("juniper"))) {
         onAllNodesWithTag(ActivityTags.TokensBar)[29].performMouseInput { moveTo(center) }
         waitForIdle()
         onNodeWithTag(ActivityTags.TokensLine).assert(hasText("Tue 27 Oct: 2h and 2M tokens."))
         onAllNodesWithTag(ActivityTags.HoursBar)[29].assertIsSelected()
     }
 
-    @Test fun chartSemantics() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun chartSemantics() = page(servers = arrayOf(FakeServer.reporting("juniper"))) {
         assertEquals(
             "Hours, last 30 days, one bar a day. The busiest was Sunday 25 October, at 5 hours 26 minutes.",
             onNodeWithTag(ActivityTags.HoursChart).description(),
@@ -325,13 +325,13 @@ class BodyTest {
         expected.zip(actual).forEach { (e, a) -> assertTrue(kotlin.math.abs(e - a) < 0.02f, "expected $expected, got $actual") }
     }
 
-    @Test fun barListsAreScaledToTheirLargest() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun barListsAreScaledToTheirLargest() = page(servers = arrayOf(FakeServer.reporting("juniper"))) {
         assertNear(listOf(1f, 120f / 326, 30f / 326), fills(ActivityTags.Projects))
         assertNear(listOf(1f, 0.6f, 0.5f), fills(ActivityTags.Tools))
         assertNear(listOf(1f, 540f / 723, 120f / 723), fills(ActivityTags.Time))
     }
 
-    @Test fun listRowsAreOneUnitWithTheirExactNumber() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun listRowsAreOneUnitWithTheirExactNumber() = page(servers = arrayOf(FakeServer.reporting("juniper"))) {
         val projects = onAllNodes(hasTestTag(ActivityTags.BarRow) and inPart(ActivityTags.Projects))
         projects.assertCountEquals(3)
         projects[0].assert(hasText("nebrio")).assert(hasText("5h 26m")).assert(hasText("6 sessions and 2.9M tokens"))
@@ -378,7 +378,7 @@ class BodyTest {
 
     // ----- Split bars -----
 
-    @Test fun tokenMixSplit() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun tokenMixSplit() = page(servers = arrayOf(FakeServer.reporting("juniper"))) {
         val split = onNode(hasTestTag(ActivityTags.Split) and inPart(ActivityTags.TokenMix))
         assertEquals("Token mix: 100 thousand new, 200 thousand written, 1.5 million cache read, 200 thousand cache stored.", split.description())
         split.assert(hasText("New")).assert(hasText("100k")).assert(hasText("Cache read")).assert(hasText("1.5M")).assert(hasText("Cache stored"))
@@ -390,7 +390,7 @@ class BodyTest {
         onNode(hasText("Almost all of this is cache.") and inPart(ActivityTags.TokenMix)).assertExists()
     }
 
-    @Test fun youSplits() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun youSplits() = page(servers = arrayOf(FakeServer.reporting("juniper"))) {
         val asked = onNode(hasText("Asked") and inPart(ActivityTags.You))
         assertEquals("Asked 45: On your phone by voice 3, On your phone otherwise 9, Elsewhere 33.", asked.description())
         asked.assert(hasText("45")).assert(hasText("33"))
@@ -433,8 +433,8 @@ class BodyTest {
     // ----- Period menu -----
 
     @Test fun periodMenu() {
-        val k1 = FakeServer.reporting("k1")
-        page(servers = arrayOf(k1)) {
+        val juniper = FakeServer.reporting("juniper")
+        page(servers = arrayOf(juniper)) {
             onNodeWithTag("title").assert(hasText("Your week"))
             val menu = onNodeWithTag(ActivityTags.Menu)
             menu.assert(hasText("This week", substring = true))
@@ -455,7 +455,7 @@ class BodyTest {
             onNodeWithTag(ActivityTags.MenuList).assertDoesNotExist()
             onNodeWithTag("title").assert(hasText("Your year"))
             onNodeWithTag(ActivityTags.Menu).assert(hasText("This year", substring = true))
-            assertEquals(listOf(Period.Week, Period.Year), k1.asked)
+            assertEquals(listOf(Period.Week, Period.Year), juniper.asked)
             val titles = mapOf("Today" to "Your day", "Last 30 days" to "Your month", "All time" to "All time")
             for ((label, title) in titles) {
                 onNodeWithTag(ActivityTags.Menu).performClick()
@@ -468,7 +468,7 @@ class BodyTest {
 
     // ----- Width -----
 
-    @Test fun narrowIsOneColumn() = page(width = 600.dp, servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun narrowIsOneColumn() = page(width = 600.dp, servers = arrayOf(FakeServer.reporting("juniper"))) {
         onNodeWithTag(ActivityTags.OneColumn).assertExists()
         onNodeWithTag(ActivityTags.TwoColumns).assertDoesNotExist()
         assertTrue(onNodeWithTag(ActivityTags.OneColumn).getUnclippedBoundsInRoot().width <= 560.dp)
@@ -479,7 +479,7 @@ class BodyTest {
         assertEquals(tops.sorted(), tops)
     }
 
-    @Test fun wideIsTwoColumnsWithNotesUnderBoth() = page(width = 720.dp, servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun wideIsTwoColumnsWithNotesUnderBoth() = page(width = 720.dp, servers = arrayOf(FakeServer.reporting("juniper"))) {
         onNodeWithTag(ActivityTags.TwoColumns).assertExists()
         onNodeWithTag(ActivityTags.OneColumn).assertDoesNotExist()
         for (tag in listOf(ActivityTags.Headline, ActivityTags.HoursChart, ActivityTags.TokensChart, ActivityTags.Peak)) {
@@ -498,11 +498,11 @@ class BodyTest {
         assertEquals(120.dp, onNodeWithTag(ActivityTags.HoursChart).getUnclippedBoundsInRoot().height)
     }
 
-    @Test fun justUnderTheBreakIsOneColumn() = page(width = 719.dp, servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun justUnderTheBreakIsOneColumn() = page(width = 719.dp, servers = arrayOf(FakeServer.reporting("juniper"))) {
         onNodeWithTag(ActivityTags.OneColumn).assertExists()
     }
 
-    @Test fun veryWideIsCappedAndCentred() = page(width = 1700.dp, servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun veryWideIsCappedAndCentred() = page(width = 1700.dp, servers = arrayOf(FakeServer.reporting("juniper"))) {
         val cols = onNodeWithTag(ActivityTags.TwoColumns).getUnclippedBoundsInRoot()
         val host = onNodeWithTag("host").getUnclippedBoundsInRoot()
         assertTrue(cols.width <= 1200.dp)
@@ -513,9 +513,9 @@ class BodyTest {
 
     // ----- Screen reader -----
 
-    @Test fun partsReadInFullWords() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun partsReadInFullWords() = page(servers = arrayOf(FakeServer.reporting("juniper"))) {
         assertEquals("12 hours 3 minutes worked, 3 sessions, 2 million tokens.", onNodeWithTag(ActivityTags.Headline).description())
         onNode(hasContentDescription("The longest session was Fix the login, 3 hours in nebrio.")).assertExists()
-        assertEquals("Counted from the history on k1.", onNode(hasText("Counted from the history on k1.")).description())
+        assertEquals("Counted from the history on juniper.", onNode(hasText("Counted from the history on juniper.")).description())
     }
 }

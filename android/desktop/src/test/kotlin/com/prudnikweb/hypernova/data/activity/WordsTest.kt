@@ -109,10 +109,10 @@ class WordsTest {
     }
 
     @Test fun serverLines() {
-        assertEquals("k1 isn't responding, so it isn't counted.", Words.notResponding(listOf("k1")))
-        assertEquals("k1 and z2 aren't responding, so they aren't counted.", Words.notResponding(listOf("k1", "z2")))
-        assertEquals("k1 needs an update to show this.", Words.needsUpdate(listOf("k1")))
-        assertEquals("k1 and z2 need an update to show this.", Words.needsUpdate(listOf("k1", "z2")))
+        assertEquals("juniper isn't responding, so it isn't counted.", Words.notResponding(listOf("juniper")))
+        assertEquals("juniper and vega aren't responding, so they aren't counted.", Words.notResponding(listOf("juniper", "vega")))
+        assertEquals("juniper needs an update to show this.", Words.needsUpdate(listOf("juniper")))
+        assertEquals("juniper and vega need an update to show this.", Words.needsUpdate(listOf("juniper", "vega")))
     }
 
     @Test fun dates() {
