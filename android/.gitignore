@@ -1,6 +1,11 @@
-.gradle/
+# What Gradle and Kotlin write while building, at any depth
 build/
-local.properties
+.gradle/
 .kotlin/
-*.iml
+
+# This machine's SDK path (docs/DEV-SETUP.md)
+local.properties
+
+# IDE project files
 .idea/
+*.iml

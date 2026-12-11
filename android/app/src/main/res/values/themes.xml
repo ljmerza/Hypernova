@@ -1,9 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's window under Compose: the dark background, edge to edge, and the accent. -->
+<!-- Android 12 and later read values-v31/themes.xml instead, which also sets the splash screen. -->
 <resources>
+
     <style name="Theme.Hypernova" parent="android:Theme.Material.NoActionBar">
+        <!-- The window's colour before Compose draws its first frame. -->
         <item name="android:windowBackground">@color/hn_bg</item>
+        <item name="android:colorAccent">@color/hn_accent</item>
+
+        <!-- Edge to edge: clear system bars, and drawing beside a camera cutout. -->
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
-        <item name="android:colorAccent">@color/hn_accent</item>
     </style>
+
 </resources>
