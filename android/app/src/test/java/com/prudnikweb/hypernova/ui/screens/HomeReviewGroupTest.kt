@@ -110,9 +110,9 @@ class HomeReviewGroupTest {
 
     @Test fun aJobFromTheServerWithPullRequestsIsReadyForReviewFirst() {
         // Through the real hub, from a FakeDaemon over mutual TLS: the session as the server sends it.
-        val d = FakeDaemon("z2").also(daemons::add)
+        val d = FakeDaemon("vega").also(daemons::add)
         d.snapshot = snapshot(
-            "z2",
+            "vega",
             sessions = listOf(
                 session("s-ask", state = "your_turn", title = "Answer me"),
                 session("s-busy", state = "busy", title = "Busy one"),
@@ -122,7 +122,7 @@ class HomeReviewGroupTest {
                 },
             ),
         )
-        Kernel.enrolled(Enrolment(d.base, "tok-z2", "z2", "m-z2", "dev-z2"))
+        Kernel.enrolled(Enrolment(d.base, "tok-vega", "vega", "m-vega", "dev-vega"))
         until("linked") { Kernel.allHubs.isNotEmpty() && Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced } }
         val hub = Kernel.allHubs.single()
         assertEquals(6, hub.chat("s-review")!!.reviewPrs)
@@ -173,23 +173,23 @@ class HomeReviewGroupTest {
     }
 
     @Test fun allServersAtTheSmallTextSize() {
-        val z2 = DemoStation(sessions = withReview())
-        val shed = DemoStation(
+        val vega = DemoStation(sessions = withReview())
+        val pico = DemoStation(
             sessions = listOf(
-                Samples.session("s-shed", "Rotate the backups", ChatState.Resting, 12, project = "backup")
-                    .copy(agentJob = "j-shed", agentRunning = false, reviewPrs = 3),
-                Samples.session("s-shed-done", "Prune old images", ChatState.Resting, 90, project = "backup").copy(stage = ChatStage.Over),
+                Samples.session("s-pico", "Rotate the backups", ChatState.Resting, 12, project = "backup")
+                    .copy(agentJob = "j-pico", agentRunning = false, reviewPrs = 3),
+                Samples.session("s-pico-done", "Prune old images", ChatState.Resting, 90, project = "backup").copy(stage = ChatStage.Over),
             ),
             approvals = emptyMap(),
         )
         val e = Everywhere(
             servers = listOf(
-                ServerStatus("z2", "z2", ReachState.Open, needsYou = 2, active = true) to z2,
-                ServerStatus("shed", "shed", ReachState.Open, needsYou = 0, active = false) to shed,
+                ServerStatus("vega", "vega", ReachState.Open, needsYou = 2, active = true) to vega,
+                ServerStatus("pico", "pico", ReachState.Open, needsYou = 0, active = false) to pico,
             ),
-            pickedName = "z2", onOpen = { server, id -> spy.opened += "$server:$id" }, onNewSession = {},
+            pickedName = "vega", onOpen = { server, id -> spy.opened += "$server:$id" }, onNewSession = {},
         )
-        home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
+        home(vega, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         val ready = rule.topOfSaid(said(R.string.group_review, 3))
         assertTrue(ready < rule.topOfSaid(said(R.string.group_needs, 2)))
         assertTrue(rule.topOf("Rotate the backups") < rule.topOfSaid(said(R.string.group_needs, 2)))

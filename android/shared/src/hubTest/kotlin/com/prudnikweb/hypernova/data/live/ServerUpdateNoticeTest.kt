@@ -55,7 +55,7 @@ class ServerUpdateNoticeTest {
         val n = rig.banners.single()
         assertEquals(SERVER_UPDATE_NOTICE, n.ref)
         assertEquals(Alert.Sort.ServerUpdateFailed, n.category)
-        assertEquals("z2", n.heading)
+        assertEquals("vega", n.heading)
         assertTrue(n.content, n.content.startsWith(rig.res.getString(Str.su_failed_why, "0.9.0", "the new daemon didn’t answer, so the old one is back; still 0.5.0")))
         assertTrue(n.content, n.content.endsWith(rig.res.getString(Str.su_failed_again)))
         assertTrue("no notification while on screen", rig.notices.isEmpty())
@@ -82,7 +82,7 @@ class ServerUpdateNoticeTest {
         assertEquals(Alert.Sort.ServerUpdateFailed, n.category)
         assertTrue(rig.banners.isEmpty())
         // The app started again, the same failure in the snapshot: remembered on the phone.
-        val again = HubRig(FakeDaemon("z2"), dispatcher = StandardTestDispatcher())
+        val again = HubRig(FakeDaemon("vega"), dispatcher = StandardTestDispatcher())
         try {
             again.visible = false
             connect(again, update(failure = failure()))
@@ -95,19 +95,19 @@ class ServerUpdateNoticeTest {
 
     @Test fun eachWatchedServerSaysItsOwn() {
         val dispatcher = StandardTestDispatcher()
-        val z2 = HubRig(FakeDaemon("z2"), serverId = Servers.LEGACY_ID, dispatcher = dispatcher)
-        val gym = HubRig(FakeDaemon("gym"), serverId = "gym", dispatcher = dispatcher).also { it.visible = false }
+        val vega = HubRig(FakeDaemon("vega"), serverId = Servers.LEGACY_ID, dispatcher = dispatcher)
+        val atlas = HubRig(FakeDaemon("atlas"), serverId = "atlas", dispatcher = dispatcher).also { it.visible = false }
         try {
-            connect(z2, update(failure = failure()))
-            connect(gym, update(failure = failure()))
-            z2.until("z2's banner") { z2.banners.isNotEmpty() }
-            gym.until("gym's notification") { gym.notices.isNotEmpty() }
-            assertEquals("z2", z2.banners.single().heading)
-            assertEquals("gym", gym.notices.single().heading)
-            assertTrue(gym.banners.isEmpty())
+            connect(vega, update(failure = failure()))
+            connect(atlas, update(failure = failure()))
+            vega.until("vega's banner") { vega.banners.isNotEmpty() }
+            atlas.until("atlas's notification") { atlas.notices.isNotEmpty() }
+            assertEquals("vega", vega.banners.single().heading)
+            assertEquals("atlas", atlas.notices.single().heading)
+            assertTrue(atlas.banners.isEmpty())
         } finally {
-            z2.close()
-            gym.close()
+            vega.close()
+            atlas.close()
         }
     }
 

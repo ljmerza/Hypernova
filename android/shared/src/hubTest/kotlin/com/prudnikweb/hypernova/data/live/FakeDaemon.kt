@@ -42,7 +42,7 @@ import javax.net.ssl.X509ExtendedTrustManager
  * there (401 `device_cert_required`), and the socket's upgrade is refused. The snapshot then says
  * the listener (`lan`), with `deviceCert` true once a certificate is out.
  */
-class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 0) : AutoCloseable {
+class FakeDaemon(val name: String = "vega", val lan: Boolean = false, port: Int = 0) : AutoCloseable {
     private val named = port != 0
     private val server = MockWebServer()
     private val lanServer: MockWebServer? = if (lan) MockWebServer() else null
@@ -343,7 +343,7 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
             .put("weeklyWindow", JSONObject().put("percentUsed", sevenPct).put("refillTime", sevenReset))
 
         fun snapshot(
-            name: String = "z2",
+            name: String = "vega",
             sessions: List<JSONObject> = emptyList(),
             approvals: List<JSONObject> = emptyList(),
             usage: JSONObject? = null,

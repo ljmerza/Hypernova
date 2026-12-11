@@ -25,8 +25,8 @@ class AllHomeTest {
     private fun part(id: String, name: String, sessions: List<Chat>, state: ReachState = ReachState.Open, hits: TextHits? = null) =
         ServerPart(id, name, state, hub = "hub-$name", sessions = sessions, hits = hits)
 
-    private val z2 = part(
-        "0", "z2",
+    private val vega = part(
+        "0", "vega",
         listOf(
             s("a1", "zeta work", ChatState.Busy),
             s("a2", "asks first", ChatState.YourTurn),
@@ -34,8 +34,8 @@ class AllHomeTest {
             s("a4", "gone", phase = ChatStage.Over),
         ),
     )
-    private val gym = part(
-        "b", "gym",
+    private val atlas = part(
+        "b", "atlas",
         listOf(
             s("b1", "Alpha work", ChatState.Busy),
             s("b2", "Backup asks", ChatState.YourTurn),
@@ -48,43 +48,43 @@ class AllHomeTest {
         groups.map { (g, list) -> g to list.map { "${it.name}:${it.session.name}" } }
 
     @Test fun everyComputersSessionsInTheThreeGroupsAndTheirSorts() {
-        val groups = AllHome.groups(AllHome.cards(listOf(z2, gym)))
+        val groups = AllHome.groups(AllHome.cards(listOf(vega, atlas)))
         assertEquals(
             listOf(
                 // A to Z, any case, whichever computer.
-                HomeGroup.NeedsInput to listOf("z2:asks first", "gym:Backup asks"),
-                HomeGroup.Working to listOf("gym:Alpha work", "z2:zeta work"),
+                HomeGroup.NeedsInput to listOf("vega:asks first", "atlas:Backup asks"),
+                HomeGroup.Working to listOf("atlas:Alpha work", "vega:zeta work"),
                 // By name too since the sort button (Name by default); what a restart cut short is
                 // with them; ended ones are History's.
-                HomeGroup.Completed to listOf("gym:cut short", "gym:newest done", "z2:older done"),
+                HomeGroup.Completed to listOf("atlas:cut short", "atlas:newest done", "vega:older done"),
             ),
             shape(groups),
         )
         // Recent: newest first, across both computers.
         assertEquals(
-            listOf("gym:newest done", "gym:cut short", "z2:older done"),
-            shape(AllHome.groups(AllHome.cards(listOf(z2, gym)), HomeSort.Recent)).toMap().getValue(HomeGroup.Completed),
+            listOf("atlas:newest done", "atlas:cut short", "vega:older done"),
+            shape(AllHome.groups(AllHome.cards(listOf(vega, atlas)), HomeSort.Recent)).toMap().getValue(HomeGroup.Completed),
         )
     }
 
     @Test fun byServerGroupsEachComputersCardsTogetherThenByName() {
-        val groups = AllHome.groups(AllHome.cards(listOf(z2, gym)), HomeSort.Server).toMap()
-        assertEquals(listOf("gym:Backup asks", "z2:asks first"), groups.getValue(HomeGroup.NeedsInput).map { "${it.name}:${it.session.name}" })
-        assertEquals(listOf("gym:cut short", "gym:newest done", "z2:older done"), groups.getValue(HomeGroup.Completed).map { "${it.name}:${it.session.name}" })
+        val groups = AllHome.groups(AllHome.cards(listOf(vega, atlas)), HomeSort.Server).toMap()
+        assertEquals(listOf("atlas:Backup asks", "vega:asks first"), groups.getValue(HomeGroup.NeedsInput).map { "${it.name}:${it.session.name}" })
+        assertEquals(listOf("atlas:cut short", "atlas:newest done", "vega:older done"), groups.getValue(HomeGroup.Completed).map { "${it.name}:${it.session.name}" })
     }
 
     @Test fun theGroupCountsAreAllOfThem() {
-        val groups = AllHome.groups(AllHome.cards(listOf(z2, gym))).toMap()
+        val groups = AllHome.groups(AllHome.cards(listOf(vega, atlas))).toMap()
         assertEquals(2, groups.getValue(HomeGroup.NeedsInput).size)
         assertEquals(2, groups.getValue(HomeGroup.Working).size)
         assertEquals(3, groups.getValue(HomeGroup.Completed).size)
-        assertEquals(2, AllHome.needsYou(AllHome.cards(listOf(z2, gym))))
+        assertEquals(2, AllHome.needsYou(AllHome.cards(listOf(vega, atlas))))
     }
 
     @Test fun eachCardIsTaggedWithItsComputer() {
-        val cards = AllHome.cards(listOf(z2, gym))
-        assertEquals("z2", cards.first { it.session.ref == "a1" }.name)
-        assertEquals("gym", cards.first { it.session.ref == "b1" }.name)
+        val cards = AllHome.cards(listOf(vega, atlas))
+        assertEquals("vega", cards.first { it.session.ref == "a1" }.name)
+        assertEquals("atlas", cards.first { it.session.ref == "b1" }.name)
         assertEquals("0", cards.first { it.session.ref == "a1" }.server)
     }
 
@@ -96,45 +96,45 @@ class AllHomeTest {
     }
 
     @Test fun theSameIdOnTwoComputersIsTwoCards() {
-        val one = part("0", "z2", listOf(s("same", "fix it")))
-        val two = part("b", "gym", listOf(s("same", "fix it")))
+        val one = part("0", "vega", listOf(s("same", "fix it")))
+        val two = part("b", "atlas", listOf(s("same", "fix it")))
         val cards = AllHome.cards(listOf(one, two))
         assertEquals(2, cards.map { it.key }.toSet().size)
         // Same name and id: by the computer's name, so they hold still.
-        assertEquals(listOf("gym", "z2"), AllHome.groups(cards).single().second.map { it.name })
+        assertEquals(listOf("atlas", "vega"), AllHome.groups(cards).single().second.map { it.name })
     }
 
     @Test fun aCardsActionsGoToItsOwnComputer() {
-        val cards = AllHome.cards(listOf(z2, gym))
+        val cards = AllHome.cards(listOf(vega, atlas))
         val b2 = AllHome.cardOf(cards, AllHome.key("b", "b2"))!!
         assertEquals("b", b2.server)
-        assertEquals("hub-gym", b2.hub)
+        assertEquals("hub-atlas", b2.hub)
         val a2 = AllHome.cardOf(cards, AllHome.key("0", "a2"))!!
-        assertEquals("hub-z2", a2.hub)
+        assertEquals("hub-vega", a2.hub)
         // A session the other computer doesn't have isn't found there.
         assertNull(AllHome.cardOf(cards, AllHome.key("0", "b2")))
     }
 
     @Test fun anOfflineComputersCardsAreDimmedAndSaySo() {
-        val down = part("b", "gym", listOf(s("b1", "Alpha work", ChatState.Busy)), state = ReachState.Cut)
-        val cards = AllHome.cards(listOf(z2, down))
+        val down = part("b", "atlas", listOf(s("b1", "Alpha work", ChatState.Busy)), state = ReachState.Cut)
+        val cards = AllHome.cards(listOf(vega, down))
         assertTrue(cards.filter { it.server == "b" }.all { it.offline && !it.live })
         assertTrue(cards.filter { it.server == "0" }.none { it.offline })
         // Reconnecting is still current; connecting (nothing heard yet) isn't.
-        assertFalse(AllHome.cards(listOf(part("b", "gym", gym.sessions, ReachState.Reopening))).any { it.offline })
-        assertTrue(AllHome.cards(listOf(part("b", "gym", gym.sessions, ReachState.Opening))).all { it.offline })
+        assertFalse(AllHome.cards(listOf(part("b", "atlas", atlas.sessions, ReachState.Reopening))).any { it.offline })
+        assertTrue(AllHome.cards(listOf(part("b", "atlas", atlas.sessions, ReachState.Opening))).all { it.offline })
     }
 
     @Test fun theProjectFilterNarrowsEachComputer() {
-        val one = part("0", "z2", listOf(s("a1", "x", project = "hypernova"), s("a2", "y", project = "inkwell")))
-        val two = part("b", "gym", listOf(s("b1", "z", project = "hypernova")))
+        val one = part("0", "vega", listOf(s("a1", "x", project = "hypernova"), s("a2", "y", project = "inkwell")))
+        val two = part("b", "atlas", listOf(s("b1", "z", project = "hypernova")))
         val cards = AllHome.cards(listOf(one, two)) { list -> list.filter { it.workspace == "hypernova" } }
         assertEquals(setOf("a1", "b1"), cards.map { it.session.ref }.toSet())
     }
 
     @Test fun searchFindsOnEveryComputer() {
-        val one = part("0", "z2", listOf(s("a1", "Fix the widget"), s("a2", "Weather")))
-        val two = part("b", "gym", listOf(s("b1", "widget colours"), s("b2", "Backups")))
+        val one = part("0", "vega", listOf(s("a1", "Fix the widget"), s("a2", "Weather")))
+        val two = part("b", "atlas", listOf(s("b1", "widget colours"), s("b2", "Backups")))
         val cards = AllHome.cards(listOf(one, two), "widget")
         assertEquals(setOf("a1", "b1"), cards.map { it.session.ref }.toSet())
         assertTrue(AllHome.cards(listOf(one, two), "zzqx").isEmpty())
@@ -143,9 +143,9 @@ class AllHomeTest {
 
     @Test fun eachComputersFullTextHitsAreMergedIntoItsOwn() {
         fun hit(id: String) = TextHit(id, "…the VPN port…", listOf(5 until 8), fromClaude = true, matches = 1)
-        // gym's server found "vpn" inside b2; z2's found it inside a2. Each merges only its own.
-        val one = part("0", "z2", listOf(s("a1", "Fix the widget"), s("a2", "Weather")), hits = TextHits(listOf(hit("a2"), hit("b2")), partial = false))
-        val two = part("b", "gym", listOf(s("b1", "widget colours"), s("b2", "Backups")), hits = TextHits(listOf(hit("b2")), partial = false))
+        // atlas's server found "vpn" inside b2; vega's found it inside a2. Each merges only its own.
+        val one = part("0", "vega", listOf(s("a1", "Fix the widget"), s("a2", "Weather")), hits = TextHits(listOf(hit("a2"), hit("b2")), partial = false))
+        val two = part("b", "atlas", listOf(s("b1", "widget colours"), s("b2", "Backups")), hits = TextHits(listOf(hit("b2")), partial = false))
         val cards = AllHome.cards(listOf(one, two), "vpn")
         assertEquals(listOf("0:a2", "b:b2"), cards.map { it.key }.sorted())
     }
@@ -163,13 +163,13 @@ class AllHomeTest {
     @Test fun theNewSessionPickerListsEveryComputerOnlyLinkedOnesToPick() {
         val picks = AllHome.picks(
             listOf(
-                ServerStatus("0", "z2", ReachState.Open, 0, active = true),
-                ServerStatus("b", "gym", ReachState.Cut, 1, active = false),
-                ServerStatus("c", "shed", ReachState.Reopening, 0, active = false),
+                ServerStatus("0", "vega", ReachState.Open, 0, active = true),
+                ServerStatus("b", "atlas", ReachState.Cut, 1, active = false),
+                ServerStatus("c", "pico", ReachState.Reopening, 0, active = false),
                 ServerStatus("d", "mini", ReachState.Opening, 0, active = false),
             ),
         )
-        assertEquals(listOf("z2", "gym", "shed", "mini"), picks.map { it.name })
+        assertEquals(listOf("vega", "atlas", "pico", "mini"), picks.map { it.name })
         assertEquals(listOf(true, false, false, false), picks.map { it.enabled })
         assertEquals(ReachState.Cut, picks[1].state)
     }

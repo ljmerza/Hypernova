@@ -48,8 +48,8 @@ class SessionSheetTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices").put("llm", "claude-opus") }))
+        d = FakeDaemon("vega", lan = true)
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices").put("llm", "claude-opus") }))
         d.ok("GET", "/api/chats/s1/spend", JSONObject().put("spend", JSONObject().put("llm", "claude-opus").put("windowTokens", JSONObject().put("percentUsed", 42).put("precise", true))))
     }
 
@@ -130,7 +130,7 @@ class SessionSheetTest {
     }
 
     @Test fun bypassIsOfferedBehindItsThinkTwice() = runDesktopComposeUiTest(1700, 1100) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/me/invoices").put("canSkipAsking", true) }))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/me/invoices").put("canSkipAsking", true) }))
         up()
         openSheet()
         tab(Str.session_sheet_permissions)

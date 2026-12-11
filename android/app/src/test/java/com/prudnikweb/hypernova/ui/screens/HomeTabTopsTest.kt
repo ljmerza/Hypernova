@@ -175,7 +175,7 @@ class HomeTabTopsTest {
     }
 
     @Test fun oneServerEveryTabStartsBelowTheBar() {
-        pair("z2")
+        pair("vega")
         linked()
         val vm = StationViewModel(AndroidCore.app)
         home(DemoStation(sessions = sessions()), vm)
@@ -186,21 +186,21 @@ class HomeTabTopsTest {
     }
 
     @Test fun allServersEveryTabStartsBelowTheBar() {
-        pair("z2")
-        pair("shed")
+        pair("vega")
+        pair("pico")
         linked()
         Kernel.showAll()
         val vm = StationViewModel(AndroidCore.app)
-        val z2 = DemoStation(sessions = sessions())
-        val shed = DemoStation(sessions = listOf(ended("h-shed", "Rotate the backups", 5)))
+        val vega = DemoStation(sessions = sessions())
+        val pico = DemoStation(sessions = listOf(ended("h-pico", "Rotate the backups", 5)))
         val e = Everywhere(
             servers = listOf(
-                ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
-                ServerStatus("shed", "shed", ReachState.Open, needsYou = 0, active = false) to shed,
+                ServerStatus("vega", "vega", ReachState.Open, needsYou = 0, active = true) to vega,
+                ServerStatus("pico", "pico", ReachState.Open, needsYou = 0, active = false) to pico,
             ),
-            pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
+            pickedName = "vega", onOpen = { _, _ -> }, onNewSession = {},
         )
-        home(z2, vm, e)
+        home(vega, vm, e)
         checkTabs(str(R.string.st_servers))
         rule.snap("home_tab_top_settings_all_servers")
         show(Pane.Past)

@@ -73,8 +73,8 @@ class PanesTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = sessions(), approvals = listOf(allowable()))
+        d = FakeDaemon("vega", lan = true)
+        d.snapshot = snapshot("vega", sessions = sessions(), approvals = listOf(allowable()))
     }
 
     @After fun tearDown() {
@@ -177,7 +177,7 @@ class PanesTest {
         // The server sends reviewPrCount only while Claude Code's rule puts the job in Ready for review.
         val review = "Sort the widgets"
         d.snapshot = snapshot(
-            "z2",
+            "vega",
             sessions = sessions() + session("s5", state = "resting", title = review) {
                 put("workspaceName", "widgets").put("runsAsJob", "review01").put("engineBusy", false).put("reviewPrCount", 6)
             },
@@ -197,7 +197,7 @@ class PanesTest {
 
     @Test fun allowIsBesideTheWholeCommandAndAnswersTheChosenOne() = runDesktopComposeUiTest(1200, 800) {
         d.snapshot = snapshot(
-            "z2",
+            "vega",
             sessions = sessions() + session("s4", state = "your_turn", title = "Another ask"),
             approvals = listOf(allowable(), approval("a4", "s4", summary = "Bash: rm") { put("function", "Bash").put("toolArgs", JSONObject().put("command", "rm -rf build")) }),
         )
@@ -216,7 +216,7 @@ class PanesTest {
 
     @Test fun aLongCommandIsWholeInThePaneAndCutInTheRow() = runDesktopComposeUiTest(1000, 900) {
         val long = "echo " + (1..30).joinToString(" ") { "word$it" }
-        d.snapshot = snapshot("z2", sessions = sessions(), approvals = listOf(approval("a1", "s1", summary = "Bash: echo") { put("function", "Bash").put("toolArgs", JSONObject().put("command", long)) }))
+        d.snapshot = snapshot("vega", sessions = sessions(), approvals = listOf(approval("a1", "s1", summary = "Bash: echo") { put("function", "Bash").put("toolArgs", JSONObject().put("command", long)) }))
         up()
         choose(migrate)
         inPane("$ $long").assertIsDisplayed()
@@ -229,7 +229,7 @@ class PanesTest {
     }
 
     @Test fun whatCantBeReadWholeSaysWhyInThePane() = runDesktopComposeUiTest(1200, 800) {
-        d.snapshot = snapshot("z2", sessions = sessions(), approvals = listOf(approval("a1", "s1", summary = "Edit: /p/a.kt") { put("function", "Edit").put("toolArgs", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b")) }))
+        d.snapshot = snapshot("vega", sessions = sessions(), approvals = listOf(approval("a1", "s1", summary = "Edit: /p/a.kt") { put("function", "Edit").put("toolArgs", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b")) }))
         up()
         choose(migrate)
         inPane(Ui.desk_not_whole.text()).assertIsDisplayed()
@@ -239,7 +239,7 @@ class PanesTest {
 
     @Test fun moreThanOneAskSaysHowManyMore() = runDesktopComposeUiTest(1200, 800) {
         d.snapshot = snapshot(
-            "z2", sessions = sessions(),
+            "vega", sessions = sessions(),
             approvals = listOf(allowable(), approval("a2", "s1", summary = "Bash: ls") { put("function", "Bash").put("toolArgs", JSONObject().put("command", "ls")) }),
         )
         up()
@@ -249,7 +249,7 @@ class PanesTest {
 
     @Test fun whatStopsItIsSaid() = runDesktopComposeUiTest(1200, 800) {
         d.snapshot = snapshot(
-            "z2",
+            "vega",
             sessions = sessions() + session("s5", state = "resting", title = "Resting") {
                 put("heldUp", JSONObject().put("cause", "cap_hit").put("content", "You've hit your session limit").put("refillTime", System.currentTimeMillis() + 3_600_000))
             },
@@ -269,7 +269,7 @@ class PanesTest {
         names.filter { n -> runCatching { row(n).assertIsDisplayed() }.isSuccess }.associateWith { row(it).getBoundsInRoot().let { b -> Rect(b.left.value, b.top.value, b.right.value, b.bottom.value) } }
 
     @Test fun choosingDoesntMoveARow() = runDesktopComposeUiTest(1200, 700) {
-        d.snapshot = snapshot("z2", sessions = many())
+        d.snapshot = snapshot("vega", sessions = many())
         up()
         onNode(hasScrollToIndexAction()).performScrollToIndex(12)
         waitForIdle()
@@ -307,7 +307,7 @@ class PanesTest {
 
     @Test fun whatEndedIsLeftOffTheListAsOnThePhone() = runDesktopComposeUiTest(1200, 800) {
         d.snapshot = snapshot(
-            "z2",
+            "vega",
             sessions = sessions() +
                 session("s6", state = "over", title = "Closed long ago") +
                 session("s7", state = "over", title = "Cut by a restart") { put("closedBy", "computer_restart") } +
@@ -370,7 +370,7 @@ class PanesTest {
     }
 
     @Test fun whenEverySessionGoesItStillSaysWhatHappened() = runDesktopComposeUiTest(1200, 800) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "The only one")))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = "The only one")))
         up0()
         choose("The only one")
         d.push(msg("chat.gone") { put("ref", "s1") })
@@ -388,7 +388,7 @@ class PanesTest {
     }
 
     @Test fun noSessionsAtAllIsOnePlainCardWithNoPane() = runDesktopComposeUiTest(1200, 800) {
-        d.snapshot = snapshot("z2")
+        d.snapshot = snapshot("vega")
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
@@ -414,7 +414,7 @@ class PanesTest {
         d.closeSocket()
         until("offline", timeoutMs = 90_000) { Kernel.running?.reach?.condition == ReachState.Cut }
         waitForIdle()
-        onNodeWithText(Ui.unable_contact.format("z2")).assertIsDisplayed()
+        onNodeWithText(Ui.unable_contact.format("vega")).assertIsDisplayed()
         inPane("$ $command").assertIsDisplayed()
         row(migrate).assertIsSelected()
     }
@@ -422,7 +422,7 @@ class PanesTest {
     // ─── A narrow window ───
 
     @Test fun narrowIsOnePaneAtATimeAndBackIsWhereItWas() = runDesktopComposeUiTest(600, 500) {
-        d.snapshot = snapshot("z2", sessions = many())
+        d.snapshot = snapshot("vega", sessions = many())
         up()
         // Only the list, with nothing to say about a pane that isn't there.
         onNodeWithText(Ui.desk_pane_none.text()).assertDoesNotExist()
@@ -510,7 +510,7 @@ class PanesTest {
     }
 
     @Test fun theArrowsBringAnOffScreenRowIntoView() = runDesktopComposeUiTest(1200, 500) {
-        d.snapshot = snapshot("z2", sessions = many())
+        d.snapshot = snapshot("vega", sessions = many())
         up()
         repeat(12) { key(Key.DirectionDown) }
         row("Session number 12").assertIsSelected()
@@ -615,8 +615,8 @@ class PanesTest {
         waitForIdle()
         inPane(Ui.desk_pane_none.text()).assertIsDisplayed()
         choose("On juniper")
-        onNodeWithText("z2", substring = true).performClick()
-        until("z2 again") { Kernel.running?.chat("s3") != null }
+        onNodeWithText("vega", substring = true).performClick()
+        until("vega again") { Kernel.running?.chat("s3") != null }
         waitForIdle()
         inPane(toc).assertIsDisplayed()
         row(toc).assertIsSelected()

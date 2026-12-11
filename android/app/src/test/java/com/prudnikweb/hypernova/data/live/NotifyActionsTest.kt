@@ -45,7 +45,7 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 class NotifyActionsTest {
     private val app: Application = RuntimeEnvironment.getApplication()
-    private val z2 = FakeDaemon("z2")
+    private val vega = FakeDaemon("vega")
     private lateinit var server: String
     private val nm get() = shadowOf(app.getSystemService(NotificationManager::class.java))
 
@@ -63,8 +63,8 @@ class NotifyActionsTest {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         AndroidCore.init(app)
         HostWords.reset(app.storage)
-        z2.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "Fix the parser"), session("s2", state = "resting", title = "Ship the release")), approvals = listOf(approval("a1", "s1")))
-        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        vega.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = "Fix the parser"), session("s2", state = "resting", title = "Ship the release")), approvals = listOf(approval("a1", "s1")))
+        Kernel.enrolled(Enrolment(vega.base, "tok-vega", "vega", "m-vega", "dev-1"))
         server = Kernel.activeId!!
         until("linked") { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running!!.pendingApprovals.isNotEmpty() }
     }
@@ -73,7 +73,7 @@ class NotifyActionsTest {
         for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
         nm.allNotifications.clear()
-        z2.close()
+        vega.close()
     }
 
     private fun send(action: String, build: Intent.() -> Unit) {
@@ -91,10 +91,10 @@ class NotifyActionsTest {
 
     private fun answers(action: String, decision: String) {
         showApproval()
-        z2.ok("POST", "/api/permits/a1")
+        vega.ok("POST", "/api/permits/a1")
         send(action) { putExtra(NotifyActions.EXTRA_PERMIT, "a1") }
-        until("the $decision") { z2.count("POST", "/api/permits/a1") == 1 }
-        assertEquals(decision, z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
+        until("the $decision") { vega.count("POST", "/api/permits/a1") == 1 }
+        assertEquals(decision, vega.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
         until("its notification gone") { nm.getNotification("a1".hashCode()) == null }
     }
 
@@ -104,16 +104,16 @@ class NotifyActionsTest {
 
     @Test fun anAnswerThatDidntGetThroughSaysSoOnTheNotification() {
         showApproval()
-        z2.on("POST", "/api/permits/a1") { refusal(500, "boom", "Something went wrong.") }
+        vega.on("POST", "/api/permits/a1") { refusal(500, "boom", "Something went wrong.") }
         send(NotifyActions.ACTION_GRANT) { putExtra(NotifyActions.EXTRA_PERMIT, "a1") }
         until("said") { text("a1".hashCode()) == app.getString(R.string.shade_verdict_broke) }
-        assertEquals(1, z2.count("POST", "/api/permits/a1"))
+        assertEquals(1, vega.count("POST", "/api/permits/a1"))
     }
 
     @Test fun anAnswerWithoutItsApprovalIdDoesNothing() {
         showApproval()
         send(NotifyActions.ACTION_GRANT) {}
-        assertEquals(0, z2.count("POST", "/api/permits/a1"))
+        assertEquals(0, vega.count("POST", "/api/permits/a1"))
         assertNotNull(nm.getNotification("a1".hashCode()))
     }
 
@@ -132,19 +132,19 @@ class NotifyActionsTest {
 
     @Test fun aReplySendsThePromptAndTheNoticeGoes() {
         val id = showNotice()
-        z2.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1", state = "busy")).put("addedToUpcoming", false))
+        vega.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1", state = "busy")).put("addedToUpcoming", false))
         reply("  Yes, commit it  ")
-        until("the prompt") { z2.count("POST", "/api/chats/s1/say") == 1 }
-        assertEquals("Yes, commit it", z2.calls("POST", "/api/chats/s1/say").single().json.getString("content"))
+        until("the prompt") { vega.count("POST", "/api/chats/s1/say") == 1 }
+        assertEquals("Yes, commit it", vega.calls("POST", "/api/chats/s1/say").single().json.getString("content"))
         until("the notice gone") { nm.getNotification(id) == null }
     }
 
     @Test fun aReplyThatDidntGetThroughSaysWhyAndOffersReplyAgain() {
         val id = showNotice()
         val why = "There’s unsent text in this session’s terminal on the server. Send or clear it there first."
-        z2.on("POST", "/api/chats/s1/say") { refusal(409, "unsent_text", why) { put("unsentText", "half a line") } }
+        vega.on("POST", "/api/chats/s1/say") { refusal(409, "unsent_text", why) { put("unsentText", "half a line") } }
         reply("Yes, commit it")
-        until("said") { z2.count("POST", "/api/chats/s1/say") >= 1 && text(id) != "Done. Want me to commit?" && text(id) != null }
+        until("said") { vega.count("POST", "/api/chats/s1/say") >= 1 && text(id) != "Done. Want me to commit?" && text(id) != null }
         val n = nm.getNotification(id)!!
         assertTrue(text(id)!!.isNotBlank())
         assertEquals("Fix the parser", n.extras.getCharSequence(NotificationCompat.EXTRA_TITLE).toString())
@@ -156,7 +156,7 @@ class NotifyActionsTest {
         val id = showNotice()
         reply("   ")
         assertNull(nm.getNotification(id))
-        assertEquals(0, z2.count("POST", "/api/chats/s1/say"))
+        assertEquals(0, vega.count("POST", "/api/chats/s1/say"))
     }
 
     @Test fun aReplyForAComputerNoLongerPairedSaysItWasntSent() {
@@ -166,7 +166,7 @@ class NotifyActionsTest {
         Kernel.alerts.alert(Alert("n1", Alert.Sort.Done, "s1", "Fix the parser", "Done."), server = server)
         reply("Yes")
         assertEquals(app.getString(R.string.shade_respond_broke), text(id))
-        assertEquals(0, z2.count("POST", "/api/chats/s1/say"))
+        assertEquals(0, vega.count("POST", "/api/chats/s1/say"))
     }
 
     // ─── Every "needs you" has its answers (owner, 2026-11-09) ───────────────
@@ -174,7 +174,7 @@ class NotifyActionsTest {
     /** [json] arrives as a new ask and is notified, as the hub does with the app in the background. */
     private fun notifyAsk(json: JSONObject): Int {
         val id = json.getString("ref")
-        z2.push(msg("permit.opened") { put("permit", json) })
+        vega.push(msg("permit.opened") { put("permit", json) })
         until("the ask $id") { Kernel.hub(server)!!.pendingApprovals.any { it.ref == id } }
         val live = Kernel.hub(server)!!
         val a = live.pendingApprovals.first { it.ref == id }
@@ -200,19 +200,19 @@ class NotifyActionsTest {
     @Test fun aPlanHasKeepPlanningAndApprove_andApproveApprovesIt() {
         val id = notifyAsk(plan("p1"))
         assertEquals(listOf(app.getString(R.string.retain_drafting), app.getString(R.string.grant_plan)), titles(id))
-        z2.ok("POST", "/api/permits/p1")
+        vega.ok("POST", "/api/permits/p1")
         press(id, app.getString(R.string.grant_plan))
-        until("the answer") { z2.count("POST", "/api/permits/p1") == 1 }
-        assertEquals("grant", z2.calls("POST", "/api/permits/p1").single().json.getString("verdict"))
+        until("the answer") { vega.count("POST", "/api/permits/p1") == 1 }
+        assertEquals("grant", vega.calls("POST", "/api/permits/p1").single().json.getString("verdict"))
         until("its notification gone") { nm.getNotification(id) == null }
     }
 
     @Test fun keepPlanningFromTheNotificationSaysSoAsTheCardDoes() {
         val id = notifyAsk(plan("p2"))
-        z2.ok("POST", "/api/permits/p2")
+        vega.ok("POST", "/api/permits/p2")
         press(id, app.getString(R.string.retain_drafting))
-        until("the answer") { z2.count("POST", "/api/permits/p2") == 1 }
-        val body = z2.calls("POST", "/api/permits/p2").single().json
+        until("the answer") { vega.count("POST", "/api/permits/p2") == 1 }
+        val body = vega.calls("POST", "/api/permits/p2").single().json
         assertEquals("refuse", body.getString("verdict"))
         assertEquals(app.getString(R.string.plan_retain_message), body.getString("sentence"))
         until("its notification gone") { nm.getNotification(id) == null }
@@ -220,7 +220,7 @@ class NotifyActionsTest {
 
     @Test fun aPlanAnswerThatDidntGetThroughSaysSo_andItsButtonsAreThereAgain() {
         val id = notifyAsk(plan("p3"))
-        z2.on("POST", "/api/permits/p3") { refusal(500, "boom", "Something went wrong.") }
+        vega.on("POST", "/api/permits/p3") { refusal(500, "boom", "Something went wrong.") }
         press(id, app.getString(R.string.grant_plan))
         until("said") { text(id) == app.getString(R.string.shade_verdict_broke) }
         assertEquals(listOf(app.getString(R.string.retain_drafting), app.getString(R.string.grant_plan)), titles(id))
@@ -244,10 +244,10 @@ class NotifyActionsTest {
         assertEquals("as Claude Code words them, cut only by Android", labels, titles(id))
         val big = nm.getNotification(id)!!.extras.getCharSequence(NotificationCompat.EXTRA_BIG_TEXT).toString()
         labels.forEach { assertTrue("$it listed whole: $big", big.contains(it)) }
-        z2.ok("POST", "/api/permits/q1")
+        vega.ok("POST", "/api/permits/q1")
         press(id, "CalVer")
-        until("the answer") { z2.count("POST", "/api/permits/q1") == 1 }
-        val body = z2.calls("POST", "/api/permits/q1").single().json
+        until("the answer") { vega.count("POST", "/api/permits/q1") == 1 }
+        val body = vega.calls("POST", "/api/permits/q1").single().json
         assertEquals("grant", body.getString("verdict"))
         assertEquals("CalVer", body.getJSONObject("responses").getString(which))
         assertEquals(1, body.getJSONObject("responses").length())
@@ -276,10 +276,10 @@ class NotifyActionsTest {
 
     @Test fun aQuestionAnsweredElsewhereIsRefused_andTheNotificationSaysNothingWasSent() {
         val id = notifyAsk(question("q6", listOf("Semver", "CalVer")))
-        z2.on("POST", "/api/permits/q6") { refusal(409, "settled_already", "This was already answered.") }
+        vega.on("POST", "/api/permits/q6") { refusal(409, "settled_already", "This was already answered.") }
         press(id, "Semver")
         until("said") { text(id) == app.getString(R.string.notif_moved_on) }
-        assertEquals(1, z2.count("POST", "/api/permits/q6"))
+        assertEquals(1, vega.count("POST", "/api/permits/q6"))
         assertEquals("nothing left to press", 0, nm.getNotification(id)!!.actions?.size ?: 0)
     }
 
@@ -298,7 +298,7 @@ class NotifyActionsTest {
 
     /** Session s1 waits on [menu] in its terminal, as the hub has it, and its notice is posted. */
     private fun notifyMenu(menu: JSONObject): Int {
-        z2.push(msg("chat.changed") { put("chat", session("s1", state = "your_turn", title = "Fix the parser") { put("tty", JSONObject().put("ref", "t1").put("computerCols", 0).put("handsetCols", 0)).put("dialog", menu) }) })
+        vega.push(msg("chat.changed") { put("chat", session("s1", state = "your_turn", title = "Fix the parser") { put("tty", JSONObject().put("ref", "t1").put("computerCols", 0).put("handsetCols", 0)).put("dialog", menu) }) })
         until("the menu") { Kernel.hub(server)!!.chat("s1")?.dialog?.ref == menu.getString("ref") }
         val m = Kernel.hub(server)!!.chat("s1")!!.dialog!!
         Kernel.alerts.alert(Alert("Waiting:s1:1", Alert.Sort.Pending, "s1", "Fix the parser", m.heading.orEmpty(), menu = m), server = server)
@@ -322,10 +322,10 @@ class NotifyActionsTest {
         assertEquals(head, locked.extras.getCharSequence(NotificationCompat.EXTRA_TITLE).toString())
         assertEquals(app.getString(R.string.shade_unlock_to_see), locked.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
         assertEquals(0, locked.actions?.size ?: 0)
-        z2.ok("POST", "/api/chats/s1/dialog")
+        vega.ok("POST", "/api/chats/s1/dialog")
         press(id, app.getString(R.string.let))
-        until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
-        val body = z2.calls("POST", "/api/chats/s1/dialog").single().json
+        until("the answer") { vega.count("POST", "/api/chats/s1/dialog") == 1 }
+        val body = vega.calls("POST", "/api/chats/s1/dialog").single().json
         assertEquals("m1", body.getString("dialogRef"))
         assertEquals("its Yes, the first option", 0, body.getInt("selection"))
         assertEquals("the showing it was posted for", 1_700L, body.getLong("appearTime"))
@@ -334,10 +334,10 @@ class NotifyActionsTest {
 
     @Test fun denyOnAPermissionDialogPressesItsLastNo() {
         val id = notifyMenu(dialog("m2", "npm test"))
-        z2.ok("POST", "/api/chats/s1/dialog")
+        vega.ok("POST", "/api/chats/s1/dialog")
         press(id, app.getString(R.string.refuse))
-        until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
-        assertEquals(2, z2.calls("POST", "/api/chats/s1/dialog").single().json.getInt("selection"))
+        until("the answer") { vega.count("POST", "/api/chats/s1/dialog") == 1 }
+        assertEquals(2, vega.calls("POST", "/api/chats/s1/dialog").single().json.getInt("selection"))
     }
 
     @Test fun aPermissionDialogWhoseCommandDoesntShowWholeStillHasDenyAndAllow_andAllowPressesItsYes() {
@@ -352,10 +352,10 @@ class NotifyActionsTest {
         assertEquals(com.prudnikweb.hypernova.MainActivity.ACTION_OPEN_CHAT, sent.action)
         assertEquals("s1", sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_CHAT))
         assertEquals(server, sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SERVER))
-        z2.ok("POST", "/api/chats/s1/dialog")
+        vega.ok("POST", "/api/chats/s1/dialog")
         press(id, app.getString(R.string.let))
-        until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
-        val body = z2.calls("POST", "/api/chats/s1/dialog").single().json
+        until("the answer") { vega.count("POST", "/api/chats/s1/dialog") == 1 }
+        val body = vega.calls("POST", "/api/chats/s1/dialog").single().json
         assertEquals("m3", body.getString("dialogRef"))
         assertEquals("its Yes, the first option", 0, body.getInt("selection"))
     }
@@ -369,10 +369,10 @@ class NotifyActionsTest {
             assertTrue("no secret in $key: $shown", !shown.contains("letmein"))
         }
         assertTrue(n.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString().contains("•••"))
-        z2.ok("POST", "/api/chats/s1/dialog")
+        vega.ok("POST", "/api/chats/s1/dialog")
         press(id, app.getString(R.string.let))
-        until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
-        val body = z2.calls("POST", "/api/chats/s1/dialog").single().json
+        until("the answer") { vega.count("POST", "/api/chats/s1/dialog") == 1 }
+        val body = vega.calls("POST", "/api/chats/s1/dialog").single().json
         assertEquals("m6", body.getString("dialogRef"))
         assertEquals("its Yes: the real answer, not the masked words", 0, body.getInt("selection"))
     }
@@ -383,10 +383,10 @@ class NotifyActionsTest {
         assertEquals(listOf(app.getString(R.string.refuse), app.getString(R.string.let)), titles(id))
         val text = nm.getNotification(id)!!.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString()
         assertTrue("one short line, cut: $text", text.endsWith("…") && text.length <= com.prudnikweb.hypernova.data.NeedsYouSummary.LINE_MAX)
-        z2.ok("POST", "/api/permits/l1")
+        vega.ok("POST", "/api/permits/l1")
         press(id, app.getString(R.string.let))
-        until("the answer") { z2.count("POST", "/api/permits/l1") == 1 }
-        assertEquals("grant", z2.calls("POST", "/api/permits/l1").single().json.getString("verdict"))
+        until("the answer") { vega.count("POST", "/api/permits/l1") == 1 }
+        assertEquals("grant", vega.calls("POST", "/api/permits/l1").single().json.getString("verdict"))
         until("its notification gone") { nm.getNotification(id) == null }
     }
 
@@ -399,24 +399,24 @@ class NotifyActionsTest {
             val shown = n.extras.getCharSequence(key)?.toString().orEmpty()
             assertTrue("no secret in $key: $shown", !shown.contains("letmein"))
         }
-        z2.ok("POST", "/api/permits/k1")
+        vega.ok("POST", "/api/permits/k1")
         press(id, app.getString(R.string.let))
-        until("the answer") { z2.count("POST", "/api/permits/k1") == 1 }
-        assertEquals("grant", z2.calls("POST", "/api/permits/k1").single().json.getString("verdict"))
+        until("the answer") { vega.count("POST", "/api/permits/k1") == 1 }
+        assertEquals("grant", vega.calls("POST", "/api/permits/k1").single().json.getString("verdict"))
     }
 
     @Test fun aMenuThatMovedOnIsRefused_nothingPressed_andTheNoticeSaysSo() {
         val id = notifyMenu(dialog("m4", "npm test"))
-        z2.on("POST", "/api/chats/s1/dialog") { refusal(409, "dialog_closed", "That menu isn’t in the terminal any more.") }
+        vega.on("POST", "/api/chats/s1/dialog") { refusal(409, "dialog_closed", "That menu isn’t in the terminal any more.") }
         press(id, app.getString(R.string.let))
         until("said") { text(id) == app.getString(R.string.notif_moved_on) }
-        assertEquals(1, z2.count("POST", "/api/chats/s1/dialog"))
+        assertEquals(1, vega.count("POST", "/api/chats/s1/dialog"))
         assertEquals(0, nm.getNotification(id)!!.actions?.size ?: 0)
     }
 
     @Test fun aMenuAnswerThatDidntGetThroughSaysSo_andItsButtonsAreThereAgain() {
         val id = notifyMenu(dialog("m5", "npm test"))
-        z2.on("POST", "/api/chats/s1/dialog") { refusal(500, "boom", "Something went wrong.") }
+        vega.on("POST", "/api/chats/s1/dialog") { refusal(500, "boom", "Something went wrong.") }
         press(id, app.getString(R.string.let))
         until("said") { text(id) == app.getString(R.string.shade_verdict_broke) }
         assertEquals(listOf(app.getString(R.string.refuse), app.getString(R.string.let)), titles(id))
@@ -425,10 +425,10 @@ class NotifyActionsTest {
     @Test fun aTerminalQuestionHasItsChoices_notTypeSomethingNorChatAboutThis() {
         val id = notifyMenu(menu("m6", listOf("Semver", "CalVer", "Type something.", "Chat about this")))
         assertEquals(listOf("Semver", "CalVer"), titles(id))
-        z2.ok("POST", "/api/chats/s1/dialog")
+        vega.ok("POST", "/api/chats/s1/dialog")
         press(id, "CalVer")
-        until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
-        assertEquals(1, z2.calls("POST", "/api/chats/s1/dialog").single().json.getInt("selection"))
+        until("the answer") { vega.count("POST", "/api/chats/s1/dialog") == 1 }
+        assertEquals(1, vega.calls("POST", "/api/chats/s1/dialog").single().json.getInt("selection"))
     }
 
     @Test fun aChecklistOrALongMenuOnlyOpens() {
@@ -443,17 +443,17 @@ class NotifyActionsTest {
 
     @Test fun aMenuFromAnOlderServerHasNoShowingToSend() {
         val id = notifyMenu(dialog("m9", "npm test").apply { remove("appearTime") })
-        z2.ok("POST", "/api/chats/s1/dialog")
+        vega.ok("POST", "/api/chats/s1/dialog")
         press(id, app.getString(R.string.let))
-        until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
-        assertTrue(!z2.calls("POST", "/api/chats/s1/dialog").single().json.has("appearTime"))
+        until("the answer") { vega.count("POST", "/api/chats/s1/dialog") == 1 }
+        assertTrue(!vega.calls("POST", "/api/chats/s1/dialog").single().json.has("appearTime"))
     }
 
     @Test fun aSessionWaitingOnAMenuIsNotifiedWithItsButtons() {
         // As the hub does with the app in the background: s2 goes from idle to waiting on a dialog.
         com.prudnikweb.hypernova.data.NotificationPrefsStore.set(app.storage, com.prudnikweb.hypernova.data.NotificationPrefs())
         Kernel.markInView(false)
-        z2.push(msg("chat.changed") { put("chat", session("s2", state = "your_turn", title = "Ship the release", lastActivityAt = 2_000L) { put("tty", JSONObject().put("ref", "t2").put("computerCols", 0).put("handsetCols", 0)).put("dialog", dialog("m10", "git push origin main")) }) })
+        vega.push(msg("chat.changed") { put("chat", session("s2", state = "your_turn", title = "Ship the release", lastActivityAt = 2_000L) { put("tty", JSONObject().put("ref", "t2").put("computerCols", 0).put("handsetCols", 0)).put("dialog", dialog("m10", "git push origin main")) }) })
         val id = ("session:" + (if (server == com.prudnikweb.hypernova.data.Servers.LEGACY_ID) "s2" else "$server:s2")).hashCode()
         until("it waits") { Kernel.hub(server)!!.chat("s2")?.dialog?.ref == "m10" }
         // The hub checks again a moment later that it still waits.
@@ -470,10 +470,10 @@ class NotifyActionsTest {
             until("both linked") { Kernel.everyHub.size == 2 && Kernel.everyHub.all { it.second.reach.condition == ReachState.Open } }
             org.junit.Assert.assertNotEquals("mini is on screen now", server, Kernel.activeId)
             val id = notifyMenu(dialog("m11", "npm test"))
-            z2.ok("POST", "/api/chats/s1/dialog")
+            vega.ok("POST", "/api/chats/s1/dialog")
             mini.ok("POST", "/api/chats/s1/dialog")
             press(id, app.getString(R.string.let))
-            until("the answer") { z2.count("POST", "/api/chats/s1/dialog") == 1 }
+            until("the answer") { vega.count("POST", "/api/chats/s1/dialog") == 1 }
             assertEquals("never the one on screen", 0, mini.count("POST", "/api/chats/s1/dialog"))
         } finally {
             for (s in Kernel.servers.toList()) Kernel.forget(s.id)
@@ -483,14 +483,14 @@ class NotifyActionsTest {
     }
 
     @Test fun aFailedServerUpdateOpensThatServersSettings_andGoesOnceItsFine() {
-        val notice = Alert(com.prudnikweb.hypernova.data.SERVER_UPDATE_NOTICE, Alert.Sort.ServerUpdateFailed, null, "z2", "Couldn't update to 0.14.0.")
+        val notice = Alert(com.prudnikweb.hypernova.data.SERVER_UPDATE_NOTICE, Alert.Sort.ServerUpdateFailed, null, "vega", "Couldn't update to 0.14.0.")
         Kernel.alerts.alert(notice, server = server)
         val id = ("session:" + (if (server == com.prudnikweb.hypernova.data.Servers.LEGACY_ID) notice.ref else "$server:${notice.ref}")).hashCode()
         val n = nm.getNotification(id)!!
         val sent = shadowOf(n.contentIntent).savedIntent
         assertEquals(com.prudnikweb.hypernova.MainActivity.ACTION_SERVER_UPDATE, sent.action)
         assertEquals(server, sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SERVER))
-        assertEquals("z2", n.extras.getString(android.app.Notification.EXTRA_TITLE))
+        assertEquals("vega", n.extras.getString(android.app.Notification.EXTRA_TITLE))
         assertEquals("nothing to press: it says what happened", 0, n.actions?.size ?: 0)
         Kernel.alerts.cancelServerUpdate(server)
         org.junit.Assert.assertNull(nm.getNotification(id))

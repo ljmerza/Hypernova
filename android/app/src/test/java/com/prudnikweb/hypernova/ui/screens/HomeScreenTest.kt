@@ -84,7 +84,7 @@ class HomeScreenTest {
 
     /** The switcher changes the computer under Home, which saves its own state per computer, as App does. */
     private fun homeOverServers(): androidx.compose.runtime.MutableState<String> {
-        val server = androidx.compose.runtime.mutableStateOf("z2")
+        val server = androidx.compose.runtime.mutableStateOf("vega")
         rule.setContent {
             Harness(spy) {
                 val tab = com.prudnikweb.hypernova.ui.home.rememberHomeTab()
@@ -113,7 +113,7 @@ class HomeScreenTest {
         val server = homeOverServers()
         openTab(R.string.prefs_page)
         rule.onNodeWithText("Settings page").assertExists()
-        server.value = "k1"
+        server.value = "juniper"
         rule.waitForIdle()
         rule.onNodeWithText("Settings page").assertExists()
     }
@@ -275,10 +275,10 @@ class HomeScreenTest {
     /** The first line is the tag, the title and `@server`, the age: no state words and no project drawn, all of it heard. */
     @Test fun theFirstLineIsTheTagTheTitleAndItsServer() {
         val s = Samples.session("s-one", "Tidy the parser", ChatState.Busy, 3, project = "pkgx")
-        rule.setContent { Harness(spy) { ChatCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2") } }
+        rule.setContent { Harness(spy) { ChatCard(s, Samples.NOW, scramble = false, onClick = {}, place = "vega") } }
         rule.waitForIdle()
         // The line is one thing to TalkBack: its text the title, its words the state, the title, the project on its server, the age.
-        val line = rule.onNode(hasText("Tidy the parser") and hasContentDescription(str(R.string.console_where_said, "pkgx", "z2"), substring = true), useUnmergedTree = true)
+        val line = rule.onNode(hasText("Tidy the parser") and hasContentDescription(str(R.string.console_where_said, "pkgx", "vega"), substring = true), useUnmergedTree = true)
         val words = said(line)
         assertTrue(words, words.startsWith(str(R.string.console_working)) && words.contains("Tidy the parser"))
         // Nothing else on the card says the project or the state's words any more (the picture shows the rest).
@@ -316,8 +316,8 @@ class HomeScreenTest {
                 val s = shown.value
                 val unread = s.ref == Samples.MID
                 androidx.compose.foundation.layout.Column {
-                    ChatCard(s, Samples.NOW, scramble = false, onClick = {}, modifier = Modifier.testTag("with"), place = "z2", unread = unread)
-                    ChatCard(s, Samples.NOW, scramble = false, onClick = {}, modifier = Modifier.testTag("without"), place = "z2", unread = unread, stateTag = false)
+                    ChatCard(s, Samples.NOW, scramble = false, onClick = {}, modifier = Modifier.testTag("with"), place = "vega", unread = unread)
+                    ChatCard(s, Samples.NOW, scramble = false, onClick = {}, modifier = Modifier.testTag("without"), place = "vega", unread = unread, stateTag = false)
                 }
             }
         }
@@ -381,7 +381,7 @@ class HomeScreenTest {
     @Test fun aLongCommandOnACardIsTwoLinesAtMost() {
         val command = (1..13).joinToString(" && ") { "echo step $it of a long script that keeps going" }
         val s = Samples.session("s-long", "A long script", ChatState.Busy, 0, activity = "Bash: $command")
-        rule.setContent { Harness(spy) { androidx.compose.foundation.layout.Box(Modifier.padding(12.dp)) { ChatCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2") } } }
+        rule.setContent { Harness(spy) { androidx.compose.foundation.layout.Box(Modifier.padding(12.dp)) { ChatCard(s, Samples.NOW, scramble = false, onClick = {}, place = "vega") } } }
         rule.waitForIdle()
         val line = rule.onNode(hasText("Bash: echo step 1", substring = true), useUnmergedTree = true)
         val lines = line.fetchSemanticsNode().let { n ->
@@ -523,7 +523,7 @@ class HomeScreenTest {
     // ─── All servers ───
 
     private fun everywhere(): Pair<DemoStation, Everywhere> {
-        val z2 = DemoStation(sessions = only(Samples.BUILD, Samples.ZETA))
+        val vega = DemoStation(sessions = only(Samples.BUILD, Samples.ZETA))
         val mini = DemoStation(
             sessions = listOf(Samples.session("s-mini", "Mini backup", ChatState.Resting, 10, project = "backup")),
             link = com.prudnikweb.hypernova.data.Reach(ReachState.Cut),
@@ -531,23 +531,23 @@ class HomeScreenTest {
         )
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", ReachState.Open, needsYou = 1, active = true) to z2,
+                ServerStatus("vega", "vega", ReachState.Open, needsYou = 1, active = true) to vega,
                 ServerStatus("mini", "mini", ReachState.Cut, needsYou = 0, active = false) to mini,
             ),
-            pickedName = "z2",
+            pickedName = "vega",
             onOpen = { server, id -> spy.opened += "$server:$id" },
             onNewSession = { server -> newSessions += server },
         )
-        return z2 to e
+        return vega to e
     }
 
     @Config(qualifiers = "+h1200dp")
     @Test fun allServersTagsEachCardAndSaysAll() {
-        val (z2, e) = everywhere()
-        home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
+        val (vega, e) = everywhere()
+        home(vega, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         rule.onNodeWithText(str(R.string.servers_all_chip), useUnmergedTree = true).assertExists()
-        // `title@z2` (2026-11-10): the computer after the title; TalkBack hears the project on it.
-        rule.onNode(hasText("Fix the build")).assert(hasContentDescription("on z2", substring = true))
+        // `title@vega` (2026-11-10): the computer after the title; TalkBack hears the project on it.
+        rule.onNode(hasText("Fix the build")).assert(hasContentDescription("on vega", substring = true))
         rule.onNode(hasText("Mini backup")).assert(hasContentDescription("on " + str(R.string.servers_tag_offline, "mini"), substring = true))
         // A card opens on its own computer.
         rule.onNodeWithText("Mini backup").performClick()
@@ -557,13 +557,13 @@ class HomeScreenTest {
 
     /** Owner, 2026-11-11: "One Step per hold don't include all". A hold steps once and opens nothing; a tap still opens the list. */
     @Test fun holdingTheServerKeyStepsOnceAndATapStillOpensTheList() {
-        val z2 = DemoStation(sessions = only(Samples.BUILD))
+        val vega = DemoStation(sessions = only(Samples.BUILD))
         var steps = 0
         val two = listOf(
-            ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true),
+            ServerStatus("vega", "vega", ReachState.Open, needsYou = 0, active = true),
             ServerStatus("mini", "mini", ReachState.Open, needsYou = 0, active = false),
         )
-        home(z2, servers = ServerChoice(two, {}, {}, onNext = { steps++ }))
+        home(vega, servers = ServerChoice(two, {}, {}, onNext = { steps++ }))
         val key = hasClickLabel(str(R.string.servers_chip_label))
         rule.onNode(key).assert(SemanticsMatcher("long-click labelled Next") { it.config.getOrNull(SemanticsActions.OnLongClick)?.label == str(R.string.servers_next_label) })
         rule.onNode(key).performTouchInput { longClick() }
@@ -577,35 +577,35 @@ class HomeScreenTest {
     }
 
     @Test fun withOneServerTheKeyHasNoHold() {
-        val z2 = DemoStation(sessions = only(Samples.BUILD))
+        val vega = DemoStation(sessions = only(Samples.BUILD))
         var steps = 0
-        val one = listOf(ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true))
-        home(z2, servers = ServerChoice(one, {}, {}, onNext = { steps++ }))
+        val one = listOf(ServerStatus("vega", "vega", ReachState.Open, needsYou = 0, active = true))
+        home(vega, servers = ServerChoice(one, {}, {}, onNext = { steps++ }))
         rule.onNode(hasClickLabel(str(R.string.servers_chip_label))).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
         assertEquals(0, steps)
     }
 
-    /** Owner, 2026-10-31: with All servers chosen, Settings' chip said "z2". It says All on every tab. */
+    /** Owner, 2026-10-31: with All servers chosen, Settings' chip said "vega". It says All on every tab. */
     @Test fun settingsHasNoServerPicker() {
-        val (z2, e) = everywhere()
-        home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
+        val (vega, e) = everywhere()
+        home(vega, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         rule.onAllNodes(hasText(str(R.string.prefs_page), ignoreCase = true), useUnmergedTree = true).onFirst().performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.servers_all_chip), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun allServersNewSessionAsksWhichComputer() {
-        val (z2, e) = everywhere()
-        home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
+        val (vega, e) = everywhere()
+        home(vega, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         rule.onNode(newSessionButton()).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.servers_new_on)).assertExists()
         // Only a linked computer can be picked.
         rule.onNode(hasClickLabel(str(R.string.servers_new_on_label, "mini"))).assertIsNotEnabled()
         rule.snap("home_server_picker")
-        rule.onNode(hasClickLabel(str(R.string.servers_new_on_label, "z2"))).performClick()
+        rule.onNode(hasClickLabel(str(R.string.servers_new_on_label, "vega"))).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("z2"), newSessions)
+        assertEquals(listOf("vega"), newSessions)
     }
 
     @Test fun oneComputerNewSessionGoesStraightToTheSheet() {

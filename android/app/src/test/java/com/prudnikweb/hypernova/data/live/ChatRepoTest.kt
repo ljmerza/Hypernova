@@ -32,7 +32,7 @@ import org.robolectric.Shadows.shadowOf
  */
 @RunWith(RobolectricTestRunner::class)
 class ChatRepoTest {
-    private val daemon = FakeDaemon("z2")
+    private val daemon = FakeDaemon("vega")
 
     private fun fixture(name: String): JSONObject =
         JSONObject(javaClass.classLoader!!.getResource("fixtures/$name.json")!!.readText())
@@ -48,8 +48,8 @@ class ChatRepoTest {
 
     @Before fun setUp() {
         AndroidCore.init(RuntimeEnvironment.getApplication())
-        daemon.snapshot = snapshot("z2", sessions = listOf(session("s1")), platform = "darwin")
-        Kernel.enrolled(Enrolment(daemon.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        daemon.snapshot = snapshot("vega", sessions = listOf(session("s1")), platform = "darwin")
+        Kernel.enrolled(Enrolment(daemon.base, "tok-vega", "vega", "m-vega", "dev-1"))
         until("linked") { Kernel.running?.reach?.condition == ReachState.Open }
     }
 
@@ -66,7 +66,7 @@ class ChatRepoTest {
         val u = ChatCalls.spend("s1").getOrThrow()
         assertEquals(ChatCalls.readSpend(fixture("rest-session-usage").getJSONObject("spend")), u)
         assertEquals(20_100L, u.units)
-        assertEquals("Bearer tok-z2", daemon.calls("GET", "/api/chats/s1/spend").single().auth)
+        assertEquals("Bearer tok-vega", daemon.calls("GET", "/api/chats/s1/spend").single().auth)
     }
 
     @Test fun theToDoListReadsClaudesList() = runBlocking {

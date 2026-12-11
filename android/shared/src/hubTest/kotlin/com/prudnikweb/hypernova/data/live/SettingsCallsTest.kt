@@ -607,7 +607,7 @@ class SettingsCallsTest {
         connect()
         daemon.ok("DELETE", "/api/phones/self", JSONObject().put("ok", true))
         assertTrue(rig.call { rig.hub.forget() }.isSuccess)
-        assertEquals("Bearer tok-z2", last("DELETE", "/api/phones/self").auth)
+        assertEquals("Bearer tok-vega", last("DELETE", "/api/phones/self").auth)
     }
 
     // ─── Statistics (docs/PROTOCOL.md, "Activity") ───
@@ -618,7 +618,7 @@ class SettingsCallsTest {
         val got = rig.call { rig.hub.activityReport(Period.Week) } as Fetched.Report
         assertEquals(7, JSONObject(got.json).getInt("marker"))
         assertEquals("span=${com.prudnikweb.hypernova.data.activity.ReportParser.wireName(com.prudnikweb.hypernova.data.activity.Period.Week)}", last("GET", "/api/stats").query)
-        assertEquals("Bearer tok-z2", last("GET", "/api/stats").auth)
+        assertEquals("Bearer tok-vega", last("GET", "/api/stats").auth)
         rig.call { rig.hub.activityReport(Period.Lifetime) }
         assertEquals("span=lifetime", last("GET", "/api/stats").query)
     }
@@ -647,7 +647,7 @@ class SettingsCallsTest {
         assertEquals("[]", rig.hub.deferredJson("s1"))
         assertTrue(rig.call { rig.hub.loadDeferred("s1") }.isSuccess)
         assertEquals("chat=s1", last("GET", "/api/later").query)
-        assertEquals("Bearer tok-z2", last("GET", "/api/later").auth)
+        assertEquals("Bearer tok-vega", last("GET", "/api/later").auth)
         assertTrue(rig.hub.deferredJson("s1"), rig.hub.deferredJson("s1").contains("d1"))
     }
 
@@ -738,7 +738,7 @@ class SettingsCallsTest {
         daemon.on("POST", "/api/later") { json(404, JSONObject()) }
         val e = rig.call { rig.hub.addDeferred("s1", "later", """{"category":"resting"}""") }.exceptionOrNull()
         assertTrue(e is DeferredTooOld)
-        assertTrue(e!!.message.orEmpty(), e.message.orEmpty().contains("z2"))
+        assertTrue(e!!.message.orEmpty(), e.message.orEmpty().contains("vega"))
     }
 
     @Test fun aMessageGoneFromItsOwnRouteIsNotAnOldServer() {

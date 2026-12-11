@@ -54,12 +54,12 @@ class CoreServersTest {
     @Test fun theAppUpdateAsksForThePermissionThenDownloadsAndSaysWhatWentWrong() {
         AndroidCore.init(RuntimeEnvironment.getApplication())
         val app = AndroidCore.app
-        val z2 = FakeDaemon("z2")
+        val vega = FakeDaemon("vega")
         try {
-            z2.snapshot = snapshot("z2", sessions = listOf(session("z-1")))
-            Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
+            vega.snapshot = snapshot("vega", sessions = listOf(session("z-1")))
+            Kernel.enrolled(Enrolment(vega.base, "tok-vega", "vega", "m-vega", "dev-1"))
             until("linked") { Kernel.running?.reach?.condition == ReachState.Open }
-            val u = AppOffer("9.9.9", 2_000_000_000, z2.base + "/download/android")
+            val u = AppOffer("9.9.9", 2_000_000_000, vega.base + "/download/android")
             val pm = shadowOf(app.packageManager)
 
             pm.setCanRequestPackageInstalls(false)
@@ -71,87 +71,87 @@ class CoreServersTest {
             AppUpgrader.cameBack(app)
             until("the 404") { AppUpgrader.step is UpgradeState.Broke }
             assertEquals(UpgradeTrouble.Absent, (AppUpgrader.step as UpgradeState.Broke).trouble)
-            assertEquals(1, z2.count("GET", UpgradeRules.DOWNLOAD_FILE))
+            assertEquals(1, vega.count("GET", UpgradeRules.DOWNLOAD_FILE))
             AppUpgrader.setAside(app)
             assertEquals(UpgradeState.Quiet, AppUpgrader.step)
 
             // A file that isn't an APK Android can read.
-            z2.on("GET", UpgradeRules.DOWNLOAD_FILE) { MockResponse().setResponseCode(200).setBody("not an apk") }
+            vega.on("GET", UpgradeRules.DOWNLOAD_FILE) { MockResponse().setResponseCode(200).setBody("not an apk") }
             AppUpgrader.begin(app, u)
             until("the check") { AppUpgrader.step is UpgradeState.Broke }
             assertEquals(UpgradeTrouble.Corrupt, (AppUpgrader.step as UpgradeState.Broke).trouble)
-            assertEquals(2, z2.count("GET", UpgradeRules.DOWNLOAD_FILE))
+            assertEquals(2, vega.count("GET", UpgradeRules.DOWNLOAD_FILE))
             AppUpgrader.setAside(app)
         } finally {
             AppUpgrader.sweep(app)
             for (s in Kernel.servers.toList()) Kernel.forget(s.id)
             shadowOf(Looper.getMainLooper()).idle()
-            z2.close()
+            vega.close()
         }
     }
 
     @Test fun twoComputersPairedTheSwitcherAllServersAndAnswersGoingToTheRightOne() {
         AndroidCore.init(RuntimeEnvironment.getApplication())
         HostWords.reset(AndroidCore.app.storage)
-        val z2 = FakeDaemon("z2")
-        val gym = FakeDaemon("gym")
+        val vega = FakeDaemon("vega")
+        val atlas = FakeDaemon("atlas")
         try {
-            z2.snapshot = snapshot("z2", sessions = listOf(session("z-1", state = "busy")))
-            gym.snapshot = snapshot("gym", sessions = listOf(session("g-1", state = "busy")))
-            Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-            val z2Id = Kernel.activeId!!
-            Kernel.enrolled(Enrolment(gym.base, "tok-gym", "gym", "m-gym", "dev-2"))
-            val gymId = Kernel.activeId!!
-            assertTrue(z2Id != gymId)
-            assertEquals(listOf(z2Id, gymId), Kernel.servers.map { it.id })
-            until("both linked") { Kernel.allHubs.size == 2 && Kernel.allHubs.all { it.reach.condition == ReachState.Open } && z2.socket != null && gym.socket != null }
+            vega.snapshot = snapshot("vega", sessions = listOf(session("z-1", state = "busy")))
+            atlas.snapshot = snapshot("atlas", sessions = listOf(session("g-1", state = "busy")))
+            Kernel.enrolled(Enrolment(vega.base, "tok-vega", "vega", "m-vega", "dev-1"))
+            val vegaId = Kernel.activeId!!
+            Kernel.enrolled(Enrolment(atlas.base, "tok-atlas", "atlas", "m-atlas", "dev-2"))
+            val atlasId = Kernel.activeId!!
+            assertTrue(vegaId != atlasId)
+            assertEquals(listOf(vegaId, atlasId), Kernel.servers.map { it.id })
+            until("both linked") { Kernel.allHubs.size == 2 && Kernel.allHubs.all { it.reach.condition == ReachState.Open } && vega.socket != null && atlas.socket != null }
 
             // The newest pairing is on screen; the other is watched.
-            assertEquals("gym", Kernel.running!!.computer.name)
-            assertEquals(listOf(gymId, z2Id), Kernel.statuses.map { it.id })
+            assertEquals("atlas", Kernel.running!!.computer.name)
+            assertEquals(listOf(atlasId, vegaId), Kernel.statuses.map { it.id })
             assertEquals(listOf(true, false), Kernel.statuses.map { it.active })
-            assertEquals("z2", Kernel.nameOf(z2Id))
+            assertEquals("vega", Kernel.nameOf(vegaId))
 
             // An approval on the watched one: the widget's answer (no computer named) goes there.
-            z2.push(msg("permit.opened") { put("permit", approval("z-a1", "z-1")) })
-            until("z2's approval") { Kernel.hub(z2Id)!!.pendingApprovals.isNotEmpty() }
-            assertEquals(1, Kernel.statuses.single { it.id == z2Id }.needsYou)
-            assertTrue(Kernel.hubForApproval(null, "z-a1") === Kernel.hub(z2Id))
-            assertTrue(Kernel.hubForApproval(gymId, "z-a1") === Kernel.hub(gymId))
-            z2.ok("POST", "/api/permits/z-a1")
+            vega.push(msg("permit.opened") { put("permit", approval("z-a1", "z-1")) })
+            until("vega's approval") { Kernel.hub(vegaId)!!.pendingApprovals.isNotEmpty() }
+            assertEquals(1, Kernel.statuses.single { it.id == vegaId }.needsYou)
+            assertTrue(Kernel.hubForApproval(null, "z-a1") === Kernel.hub(vegaId))
+            assertTrue(Kernel.hubForApproval(atlasId, "z-a1") === Kernel.hub(atlasId))
+            vega.ok("POST", "/api/permits/z-a1")
             val answered = Kernel.jobs.async { Kernel.hubForApproval(null, "z-a1")!!.answerApproval("z-a1", Ruling.Refuse) }
             until("the answer") { answered.isCompleted }
-            assertEquals("refuse", z2.calls("POST", "/api/permits/z-a1").single().json.getString("verdict"))
-            assertEquals(0, gym.requests.count { it.bare.startsWith("/api/permits/") })
+            assertEquals("refuse", vega.calls("POST", "/api/permits/z-a1").single().json.getString("verdict"))
+            assertEquals(0, atlas.requests.count { it.bare.startsWith("/api/permits/") })
 
-            // The switcher: z2 on screen, gym watched, both still linked (no reconnect).
-            Kernel.switchTo(z2Id)
-            assertEquals("z2", Kernel.running!!.computer.name)
-            assertEquals(1, z2.opened.get())
-            assertEquals(1, gym.opened.get())
+            // The switcher: vega on screen, atlas watched, both still linked (no reconnect).
+            Kernel.switchTo(vegaId)
+            assertEquals("vega", Kernel.running!!.computer.name)
+            assertEquals(1, vega.opened.get())
+            assertEquals(1, atlas.opened.get())
 
-            // "All servers": Home shows both; a session of gym opened from it makes gym the one on
-            // screen without becoming the one picked; back on Home, z2 again.
+            // "All servers": Home shows both; a session of atlas opened from it makes atlas the one on
+            // screen without becoming the one picked; back on Home, vega again.
             Kernel.showAll()
             assertTrue(Kernel.all)
             assertEquals(2, Kernel.everyHub.size)
-            Kernel.visit(gymId)
-            assertEquals(gymId, Kernel.activeId)
+            Kernel.visit(atlasId)
+            assertEquals(atlasId, Kernel.activeId)
             Kernel.backToPicked()
-            assertEquals(z2Id, Kernel.activeId)
-            Kernel.switchTo(gymId)
+            assertEquals(vegaId, Kernel.activeId)
+            Kernel.switchTo(atlasId)
             assertFalse("one computer picked: Home is that one's alone", Kernel.all)
 
             // Forgetting the active one shows the other; its hub stops.
-            Kernel.forget(gymId)
-            assertEquals(z2Id, Kernel.activeId)
-            assertEquals(listOf(z2Id), Kernel.servers.map { it.id })
+            Kernel.forget(atlasId)
+            assertEquals(vegaId, Kernel.activeId)
+            assertEquals(listOf(vegaId), Kernel.servers.map { it.id })
             assertEquals(1, Kernel.allHubs.size)
         } finally {
             for (s in Kernel.servers.toList()) Kernel.forget(s.id)
             shadowOf(Looper.getMainLooper()).idle()
-            z2.close()
-            gym.close()
+            vega.close()
+            atlas.close()
         }
     }
 }

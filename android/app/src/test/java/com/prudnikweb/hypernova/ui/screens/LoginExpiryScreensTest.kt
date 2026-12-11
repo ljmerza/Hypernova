@@ -132,14 +132,14 @@ class LoginExpiryScreensTest {
 
     @Test fun homeShowsAQuietNoticeWithin10Days() {
         home(ending(NOW + 6 * DAY))
-        rule.onNodeWithText(title("z2", NOW + 6 * DAY)).assertIsDisplayed()
+        rule.onNodeWithText(title("vega", NOW + 6 * DAY)).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.login_expiry_body)).assertIsDisplayed()
         rule.snap("login_expiry_home")
     }
 
     @Test fun homesNoticeIsAmberInTheLast2Days() {
         home(ending(NOW + 30 * HOUR))
-        rule.onNodeWithText(hoursTitle("z2", 30)).assertIsDisplayed()
+        rule.onNodeWithText(hoursTitle("vega", 30)).assertIsDisplayed()
         rule.snap("login_expiry_home_amber")
     }
 
@@ -161,7 +161,7 @@ class LoginExpiryScreensTest {
     @Test fun pastTheEndItsTheSignedOutCardNotThis() {
         home(ending(NOW + 6 * DAY, state = Identity.SIGNED_OUT))
         rule.onNodeWithText(str(R.string.login_expiry_body)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.identity_logged_out_heading, "z2")).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.identity_logged_out_heading, "vega")).assertIsDisplayed()
     }
 
     @Test fun swipedAwayItStaysAwayUntilTheNextDay() {
@@ -170,17 +170,17 @@ class LoginExpiryScreensTest {
         CalloutStore.hide(loginExpiryCard(hub), state)
         CalloutStore.finalise(loginExpiryCard(hub))
         home(hub)
-        rule.onNodeWithText(title("z2", NOW + 6 * DAY)).assertDoesNotExist()
+        rule.onNodeWithText(title("vega", NOW + 6 * DAY)).assertDoesNotExist()
         // Later the same day it stays away (the screen reads the account and the clock again).
         LoginExpiryClock.now = { NOW + 2 * HOUR }
         hub.acc = hub.acc.copy(tier = "pro")
         rule.waitForIdle()
-        rule.onNodeWithText(title("z2", NOW + 6 * DAY)).assertDoesNotExist()
+        rule.onNodeWithText(title("vega", NOW + 6 * DAY)).assertDoesNotExist()
         // The next day it's back.
         LoginExpiryClock.now = { NOW + DAY }
         hub.acc = hub.acc.copy(tier = "max")
         rule.waitForIdle()
-        rule.onNodeWithText(title("z2", NOW + 6 * DAY)).assertIsDisplayed()
+        rule.onNodeWithText(title("vega", NOW + 6 * DAY)).assertIsDisplayed()
         CalloutStore.restore(loginExpiryCard(hub))
     }
 
@@ -193,19 +193,19 @@ class LoginExpiryScreensTest {
     }
 
     @Test fun withAllServersEachServersOwnDate() {
-        val z2 = ending(NOW + 6 * DAY)
+        val vega = ending(NOW + 6 * DAY)
         val mini = ending(NOW + 3 * DAY, DemoStation(sessions = emptyList(), mac = Samples.mac().copy(name = "mini"), approvals = emptyMap(), transcripts = emptyMap()))
         val calm = ending(NOW + 40 * DAY, DemoStation(sessions = emptyList(), mac = Samples.mac().copy(name = "far"), approvals = emptyMap(), transcripts = emptyMap()))
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
+                ServerStatus("vega", "vega", ReachState.Open, needsYou = 0, active = true) to vega,
                 ServerStatus("mini", "mini", ReachState.Open, needsYou = 0, active = false) to mini,
                 ServerStatus("far", "far", ReachState.Open, needsYou = 0, active = false) to calm,
             ),
-            pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
+            pickedName = "vega", onOpen = { _, _ -> }, onNewSession = {},
         )
-        home(z2, e)
-        rule.onNodeWithText(title("z2", NOW + 6 * DAY)).assertIsDisplayed()
+        home(vega, e)
+        rule.onNodeWithText(title("vega", NOW + 6 * DAY)).assertIsDisplayed()
         rule.onNodeWithText(title("mini", NOW + 3 * DAY)).assertIsDisplayed()
         rule.onNodeWithText("far", substring = true).assertDoesNotExist()
     }
@@ -229,14 +229,14 @@ class LoginExpiryScreensTest {
         rule.waitForIdle()
     }
 
-    private val confirmTitle get() = str(R.string.logout_confirm_title, "z2")
+    private val confirmTitle get() = str(R.string.logout_confirm_title, "vega")
     private fun sent(hub: DemoStation) = hub.calls.filter { it.startsWith("send") }
 
     @Test fun logoutFromTheBoxAsksFirstAndCancelSendsNothing() {
         val hub = chat(session())
         type("/logout")
         rule.onNodeWithText(confirmTitle).assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.logout_confirm_line, "z2")).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.logout_confirm_line, "vega")).assertIsDisplayed()
         assertEquals("nothing sent before the confirm", emptyList<String>(), sent(hub))
         rule.snap("logout_confirm")
         rule.onNodeWithText(str(R.string.abort)).performClick()

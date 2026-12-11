@@ -55,8 +55,8 @@ class MutualTlsTest {
     }
 
     @Test fun theFirstConnectionAsksForADeviceCertificateThenComesBackWithIt() {
-        val daemon = FakeDaemon("z2", lan = true)
-        daemon.snapshot = snapshot("z2", sessions = listOf(session("s1")))
+        val daemon = FakeDaemon("vega", lan = true)
+        daemon.snapshot = snapshot("vega", sessions = listOf(session("s1")))
         val r = rig(daemon)
         r.hub.start()
         linkedWithCert(r, "linked with a device certificate")
@@ -67,7 +67,7 @@ class MutualTlsTest {
         assertTrue(daemon.lanCalls("GET", "/api/health").isNotEmpty())
         // The request: over the listener, the bearer token its authority, the key's CSR naming this device.
         val asked = daemon.lanCalls("POST", "/api/phones/certificate").single()
-        assertEquals("Bearer tok-z2", asked.auth)
+        assertEquals("Bearer tok-vega", asked.auth)
         val csr = FakeDaemon.Csr.read(Base64.getDecoder().decode(asked.json.getString("certRequest")))
         assertEquals("dev-1", csr.cn)
         val cert = daemon.issued.single()
@@ -87,7 +87,7 @@ class MutualTlsTest {
     }
 
     @Test fun theCertificateIsKeptAndShownFromTheFirstHandshakeNextTime() {
-        val daemon = FakeDaemon("z2", lan = true)
+        val daemon = FakeDaemon("vega", lan = true)
         val first = rig(daemon)
         first.hub.start()
         linkedWithCert(first, "the first connection")
@@ -107,7 +107,7 @@ class MutualTlsTest {
     }
 
     @Test fun aServerThatLostTheCertificateIsAskedAgainAndTheNewOneReplacesIt() {
-        val daemon = FakeDaemon("z2", lan = true)
+        val daemon = FakeDaemon("vega", lan = true)
         val r = rig(daemon)
         r.hub.start()
         linkedWithCert(r, "the first certificate")
@@ -129,7 +129,7 @@ class MutualTlsTest {
     }
 
     @Test fun aCertificateTheServerWontIssueLeavesTheBaseUrlToServe() {
-        val daemon = FakeDaemon("z2", lan = true)
+        val daemon = FakeDaemon("vega", lan = true)
         daemon.certRefusal = 400 to "bad_csr"
         val r = rig(daemon, baseIsListener = false)
         r.hub.start()
@@ -143,7 +143,7 @@ class MutualTlsTest {
     }
 
     @Test fun aServerThatDoesntKnowTheTokenWhenAskedForACertificateUnpairs() {
-        val daemon = FakeDaemon("z2", lan = true)
+        val daemon = FakeDaemon("vega", lan = true)
         daemon.certRefusal = 401 to "unauthorized"
         val r = rig(daemon)
         r.hub.start()
@@ -153,13 +153,13 @@ class MutualTlsTest {
     }
 
     @Test fun aListenerWithAnotherCertificateIsNeverTalkedTo() {
-        val daemon = FakeDaemon("z2", lan = true)
+        val daemon = FakeDaemon("vega", lan = true)
         // An impostor at the address the snapshot names: the pin it says isn't the listener's.
         val wrong = "ab".repeat(32)
-        daemon.snapshot = snapshot("z2") {
+        daemon.snapshot = snapshot("vega") {
             put("localNet", JSONObject().put("listenOn", daemon.lanPort).put("ips", JSONArray(listOf("127.0.0.1"))).put("certHash", wrong).put("hasDeviceCertificate", true))
         }
-        val r = HubRig(daemon, serverId = "srv-z2", viaLan = false).also { rigs += it }
+        val r = HubRig(daemon, serverId = "srv-vega", viaLan = false).also { rigs += it }
         r.connect()
         r.sync()
         assertEquals(LaneKind.Far, routeOf(r).category)

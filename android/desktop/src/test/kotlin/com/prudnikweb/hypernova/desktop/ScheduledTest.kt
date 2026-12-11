@@ -54,8 +54,8 @@ class ScheduledTest {
     @Before fun fresh() {
         DesktopRig.reset()
         ChatDefaults.typed = ""
-        d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "Old one"))) {
+        d = FakeDaemon("vega", lan = true)
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = "Old one"))) {
             put("workspaces", JSONArray().put(project(path)))
             put("workspacesBase", "/home/dev")
         }
@@ -104,10 +104,10 @@ class ScheduledTest {
     }
 
     @Test fun allServersListsEachOnesItems() = runDesktopComposeUiTest(1200, 900) {
-        answers(d, item("a", "From z2"))
-        val e = FakeDaemon("gym", lan = true).also { second = it }
-        e.snapshot = snapshot("gym", sessions = emptyList())
-        answers(e, item("b", "From gym", folder = "/srv/gym"))
+        answers(d, item("a", "From vega"))
+        val e = FakeDaemon("atlas", lan = true).also { second = it }
+        e.snapshot = snapshot("atlas", sessions = emptyList())
+        answers(e, item("b", "From atlas", folder = "/srv/atlas"))
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         pairedWith(e)
@@ -117,8 +117,8 @@ class ScheduledTest {
             shell.page = Page.Scheduled
             shell.statsAll = true
         }
-        seen("From z2")
-        seen("From gym")
+        seen("From vega")
+        seen("From atlas")
     }
 
     @Test fun eachRowOpensTheDetailWithItsActions() = runDesktopComposeUiTest(1200, 900) {
@@ -251,7 +251,7 @@ class ScheduledTest {
     }
 
     @Test fun aNewProjectIsMadeThenItsFolderIsScheduled() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "Old one"))) {
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = "Old one"))) {
             put("workspaces", JSONArray())
             put("workspacesBase", "/home/dev")
         }

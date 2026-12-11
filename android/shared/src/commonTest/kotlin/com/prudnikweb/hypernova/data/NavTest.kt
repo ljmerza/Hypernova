@@ -97,8 +97,8 @@ class NavTest {
     // Settings' pages keep the tabs (owner, 2026-11-03).
     @Test fun settingsPagesOverHomeAreInSettingsHoweverDeep() {
         assertEquals(false, inSettings(listOf(home)))
-        assertEquals(true, inSettings(listOf(home, Screen.ServerSettings("z2"))))
-        assertEquals(true, inSettings(listOf(home, Screen.ServerSettings("z2"), Screen.Backends, Screen.AgentSettings("claude"), Screen.McpServers("claude"), Screen.McpEdit("claude", null, null, null))))
+        assertEquals(true, inSettings(listOf(home, Screen.ServerSettings("vega"))))
+        assertEquals(true, inSettings(listOf(home, Screen.ServerSettings("vega"), Screen.Backends, Screen.AgentSettings("claude"), Screen.McpServers("claude"), Screen.McpEdit("claude", null, null, null))))
         assertEquals(true, inSettings(listOf(home, Screen.DialLog)))
     }
 
@@ -108,14 +108,14 @@ class NavTest {
 
     @Test fun aWebPageIsInSettingsOnlyOverOne() {
         val page = Screen.Page("http://127.0.0.1:47322/qa", "Checklist")
-        assertEquals(true, inSettings(listOf(home, Screen.ServerSettings("z2"), page)))
+        assertEquals(true, inSettings(listOf(home, Screen.ServerSettings("vega"), page)))
         assertEquals(false, inSettings(listOf(home, page)))
     }
 
     @Test fun aSettingsPageOverASessionIsNot() {
         assertEquals(false, inSettings(listOf(home, s("a"))))
         assertEquals(false, inSettings(listOf(home, s("a"), Screen.Backends)))
-        assertEquals(false, inSettings(listOf(home, Screen.ServerSettings("z2"), s("a"))))
+        assertEquals(false, inSettings(listOf(home, Screen.ServerSettings("vega"), s("a"))))
         assertEquals(false, inSettings(listOf(home, Screen.Documents("/p", "p"))))
     }
 }

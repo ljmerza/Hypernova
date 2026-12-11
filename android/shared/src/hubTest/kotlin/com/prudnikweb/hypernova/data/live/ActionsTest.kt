@@ -539,7 +539,7 @@ class ActionsTest {
 
     // What a form opens on: the agent's own setting, as the server says it.
     private fun serverSays(claude: String?, codex: String? = null) {
-        daemon.snapshot = snapshot("z2") {
+        daemon.snapshot = snapshot("vega") {
             put("claude", JSONObject().put("present", true).apply { if (claude != null) put("startMode", claude) })
             put("codex", JSONObject().put("present", true).put("isOn", true).put("linked", true).apply { if (codex != null) put("startMode", codex) })
         }

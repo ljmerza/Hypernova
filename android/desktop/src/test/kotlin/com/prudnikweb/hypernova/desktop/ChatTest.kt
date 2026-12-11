@@ -85,8 +85,8 @@ class ConversationTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices") }))
+        d = FakeDaemon("vega", lan = true)
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices") }))
         EnterKeyPrefReset.toDefault()
         // What the last test left in the box: they're one process.
         DesktopRig.main {
@@ -234,7 +234,7 @@ class ConversationTest {
         history(user("u1", "Hello"))
         val q = JSONArray().put(JSONObject().put("ref", "q:1").put("content", "And the docs").put("moment", 1L).put("sendRef", JSONObject.NULL))
         val term = JSONObject().put("ref", "t").put("computerCols", 0).put("handsetCols", 0)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices"); put("upcoming", q); put("waitingCount", 1); put("upcomingEdit", true); put("tty", term) }))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "busy", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices"); put("upcoming", q); put("waitingCount", 1); put("upcomingEdit", true); put("tty", term) }))
         up()
         until("queued") { Kernel.running?.posts("s1")?.any { it is Post.Mine && it.queueId == "q:1" } == true }
         waitForIdle()
@@ -306,7 +306,7 @@ class ConversationTest {
     }
 
     @Test fun whatsTypedWaitsWhileAnotherSessionIsRead() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name), session("s2", state = "resting", title = "Another one")))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = name), session("s2", state = "resting", title = "Another one")))
         history()
         d.ok("GET", "/api/chats/s2/posts", JSONObject().put("posts", JSONArray()))
         up()
@@ -318,7 +318,7 @@ class ConversationTest {
     }
 
     @Test fun anArrowInTheBoxDoesntChooseAnotherSession() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name), session("s2", state = "resting", title = "Zed")))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = name), session("s2", state = "resting", title = "Zed")))
         history()
         up()
         type("words")
@@ -334,7 +334,7 @@ class ConversationTest {
 
     @Test fun aToolsAskHasItsAllowOnlyBesideTheWholeCommand() = runDesktopComposeUiTest(1200, 900) {
         val command = "npm run db:migrate -- --env staging"
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(bash("a1", command)))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(bash("a1", command)))
         d.ok("POST", "/api/permits/a1")
         history(user("u1", "Migrate"))
         up()
@@ -357,7 +357,7 @@ class ConversationTest {
     }
 
     @Test fun aQuestionIsAnsweredInTheChatWithAMouse() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(question("q1")))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(question("q1")))
         d.ok("POST", "/api/permits/q1")
         history(user("u1", "Export it"))
         up()
@@ -375,7 +375,7 @@ class ConversationTest {
     }
 
     @Test fun aPlanIsReadAndApprovedInTheChat() = runDesktopComposeUiTest(1200, 1000) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(
             approval("p1", "s1", kind = "proposal") { put("function", "ExitPlanMode").put("proposal", "# The plan\n\n1. Stream it\n2. Test it") },
         ))
         d.ok("POST", "/api/permits/p1")
@@ -412,7 +412,7 @@ class ConversationTest {
     }
 
     @Test fun aQuestionInWordsIsRepliedToInTheBox() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name) { put("inquiry", "Which branch?") }))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "your_turn", title = name) { put("inquiry", "Which branch?") }))
         d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         history()
         up()
@@ -426,7 +426,7 @@ class ConversationTest {
     // ─── A session going ───
 
     @Test fun aSessionVanishingWhileReadSaysSoAndChoosesNothingElse() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name), session("s2", state = "resting", title = "Other")))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = name), session("s2", state = "resting", title = "Other")))
         history(user("u1", "Gone soon"))
         up()
         inChat("Gone soon").assertIsDisplayed()
@@ -450,7 +450,7 @@ class ConversationTest {
     private fun ended(id: String, title: String) = session(id, state = "over", title = title)
 
     @Test fun anEndedSessionOnlyReadsUntilItsWrittenIn() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s2", state = "resting", title = "Still here"), ended("s1", name)))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s2", state = "resting", title = "Still here"), ended("s1", name)))
         history(user("u1", "What was said"), reply("r1", "And its answer"))
         d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         setContent { RootScreen(shell, reduced = true) }
@@ -665,7 +665,7 @@ class ConversationTest {
 
     @Test fun theSmallestWindowStillHasAllowAndTheBoxUnderALongCommand() = runDesktopComposeUiTest(520, 420) {
         val long = "echo " + (1..50).joinToString(" ") { "word$it" }
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(bash("a1", long)))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(bash("a1", long)))
         history(user("u1", "Echo"))
         up()
         inPane(Ui.let.text()).assertIsDisplayed()
@@ -690,7 +690,7 @@ class ConversationTest {
     // ─── The keys ───
 
     @Test fun tabGoesFromThePillsToTheBoxNotThroughEveryMessage() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(bash("a1", "ls")))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(bash("a1", "ls")))
         history(user("u1", "One"), reply("r1", "Two"), user("u2", "Three"), reply("r2", "Four"))
         up()
         // The top bar's New session, Sessions, History, Statistics, Scheduled, Settings and Pair another, then Deny and Allow.

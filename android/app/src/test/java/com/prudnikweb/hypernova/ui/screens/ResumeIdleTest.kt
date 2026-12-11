@@ -158,22 +158,22 @@ class ResumeIdleTest {
     }
 
     @Test fun anOfflineRowHasNoMenu() {
-        val z2 = ReopenHub(DemoStation(sessions = listOf(ended("h-z2", "Removed on z2", 1))))
-        val k1 = ReopenHub(DemoStation(sessions = listOf(ended("h-k1", "Removed on k1", 2)), link = Reach(ReachState.Cut)))
+        val vega = ReopenHub(DemoStation(sessions = listOf(ended("h-vega", "Removed on vega", 1))))
+        val juniper = ReopenHub(DemoStation(sessions = listOf(ended("h-juniper", "Removed on juniper", 2)), link = Reach(ReachState.Cut)))
         val e = Everywhere(
-            servers = listOf(ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2, ServerStatus("k1", "k1", ReachState.Cut, needsYou = 0, active = false) to k1),
-            pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
+            servers = listOf(ServerStatus("vega", "vega", ReachState.Open, needsYou = 0, active = true) to vega, ServerStatus("juniper", "juniper", ReachState.Cut, needsYou = 0, active = false) to juniper),
+            pickedName = "vega", onOpen = { _, _ -> }, onNewSession = {},
         )
         rule.setContent { Harness(spy) { AllHistoryTab(e, top = 0.dp, bottom = 0.dp, now = Samples.NOW) } }
         rule.waitForIdle()
         val longClick = SemanticsMatcher("has a long press") { it.config.getOrNull(SemanticsActions.OnLongClick) != null }
-        rule.onNode(hasText("Removed on k1", substring = true) and longClick, useUnmergedTree = false).assertDoesNotExist()
+        rule.onNode(hasText("Removed on juniper", substring = true) and longClick, useUnmergedTree = false).assertDoesNotExist()
         // The linked one does, and resumes on its own computer.
-        longPress("Removed on z2")
+        longPress("Removed on vega")
         resumeKey().performClick()
         rule.waitForIdle()
-        assertEquals(listOf("reopen(h-z2)"), z2.base.calls)
-        assertTrue(k1.base.calls.isEmpty())
+        assertEquals(listOf("reopen(h-vega)"), vega.base.calls)
+        assertTrue(juniper.base.calls.isEmpty())
     }
 
     // ─── An ended session's screen ───

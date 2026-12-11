@@ -36,7 +36,7 @@ class StatusBarTest {
     private fun word(key: Str) = DesktopStrings.getString(key)
 
     private fun working(more: JSONObject.() -> Unit = {}) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = name) {
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "busy", title = name) {
             put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices").put("stage", "working").put("busyWith", "Bash: npm test && npm run build --workspace invoices")
             put("roundLaunchTime", System.currentTimeMillis() - 90_000)
             more()
@@ -45,7 +45,7 @@ class StatusBarTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        d = FakeDaemon("z2", lan = true)
+        d = FakeDaemon("vega", lan = true)
     }
 
     @After fun tearDown() {
@@ -96,7 +96,7 @@ class StatusBarTest {
     }
 
     @Test fun noTurnNoBar() = runDesktopComposeUiTest(1400, 1000) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name)))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = name)))
         up()
         inPane(word(Str.progress_halt)).assertDoesNotExist()
     }

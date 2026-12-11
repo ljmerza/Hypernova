@@ -38,8 +38,8 @@ class VersionGapLinkTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "Tune the encoder")))
+        d = FakeDaemon("vega", lan = true)
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = "Tune the encoder")))
     }
 
     @After fun tearDown() {
@@ -62,7 +62,7 @@ class VersionGapLinkTest {
         // The link word and the note's title.
         onNodeWithText(Ui.desk_link_gap_server.text().uppercase(), useUnmergedTree = true).assertExists()
         onNodeWithText(word(Str.gap_server_title), substring = true, useUnmergedTree = true).assertExists()
-        onNodeWithText(String.format(DesktopStrings.locale, word(Str.gap_server_body), "z2"), substring = true).assertExists()
+        onNodeWithText(String.format(DesktopStrings.locale, word(Str.gap_server_body), "vega"), substring = true).assertExists()
         onNodeWithText(word(Str.gap_server_step_auto), substring = true).assertExists()
         onNodeWithText(Ui.desk_link_offline.text(), ignoreCase = true, useUnmergedTree = true).assertDoesNotExist()
         // Meanwhile it was only asked which protocol it speaks.
@@ -82,7 +82,7 @@ class VersionGapLinkTest {
 
     @Test fun anOpenChatsStatusSaysWhichToUpdateNotOffline() = runDesktopComposeUiTest(1400, 900) {
         // At work, so the chat's status line is up and says where the link is.
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = "Tune the encoder")))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "busy", title = "Tune the encoder")))
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         DesktopRig.run { choose("Tune the encoder") }
@@ -102,7 +102,7 @@ class VersionGapLinkTest {
         d.latestApk = 2_000_000_000 to "9.9.9"
         serverBecomes(wire = 3, problem = Issue.AppOutdated)
         onNodeWithText(Ui.desk_link_gap_app.text().uppercase(), useUnmergedTree = true).assertExists()
-        onNodeWithText(String.format(DesktopStrings.locale, word(Str.gap_app_body), "z2"), substring = true).assertExists()
+        onNodeWithText(String.format(DesktopStrings.locale, word(Str.gap_app_body), "vega"), substring = true).assertExists()
         onNodeWithText(Ui.desk_gap_app_step.text(), substring = true).assertExists()
         // The desktop never takes the phone's update.
         onNodeWithText(word(Str.gap_app_get)).assertDoesNotExist()
@@ -118,7 +118,7 @@ class VersionGapLinkTest {
         waitForIdle()
         val failed = shell.pair as PairState.Failed
         assertEquals(word(Str.gap_server_title), failed.title)
-        assertTrue(failed.body, failed.body.contains("z2 runs an older Hypernova"))
+        assertTrue(failed.body, failed.body.contains("vega runs an older Hypernova"))
         assertTrue("no code went to it", d.calls("POST", "/api/link-phone").isEmpty())
         assertNull("nothing paired", Kernel.enrolment)
         onNodeWithText(word(Str.gap_server_title)).assertExists()

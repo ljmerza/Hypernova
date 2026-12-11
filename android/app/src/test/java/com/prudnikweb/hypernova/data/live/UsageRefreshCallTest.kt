@@ -29,7 +29,7 @@ import org.robolectric.Shadows.shadowOf
  */
 @RunWith(RobolectricTestRunner::class)
 class UsageRefreshCallTest {
-    private val z2 = FakeDaemon("z2")
+    private val vega = FakeDaemon("vega")
 
     private fun until(what: String, timeoutMs: Long = 10_000, cond: () -> Boolean) {
         val deadline = System.nanoTime() + timeoutMs * 1_000_000
@@ -59,7 +59,7 @@ class UsageRefreshCallTest {
     @After fun tearDown() {
         for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
-        z2.close()
+        vega.close()
         AllowanceRefresh.reset()
     }
 
@@ -67,22 +67,22 @@ class UsageRefreshCallTest {
         AllowanceRefresh.request()
         settle()
         // Nothing paired is no look used up either: the first computer's ask goes.
-        z2.snapshot = snapshot("z2")
-        z2.on("POST", "/api/allowance/recheck") { json(200, JSONObject().put("allowance", JSONObject())) }
-        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        vega.snapshot = snapshot("vega")
+        vega.on("POST", "/api/allowance/recheck") { json(200, JSONObject().put("allowance", JSONObject())) }
+        Kernel.enrolled(Enrolment(vega.base, "tok-vega", "vega", "m-vega", "dev-1"))
         until("linked") { Kernel.running?.reach?.condition == ReachState.Open }
         AllowanceRefresh.request()
-        until("the look") { z2.count("POST", "/api/allowance/recheck") == 1 }
+        until("the look") { vega.count("POST", "/api/allowance/recheck") == 1 }
     }
 
     @Test fun oneLookThenNoneForFiveMinutesAndA404ChangesNothing() {
-        z2.snapshot = snapshot("z2")
-        z2.on("POST", "/api/allowance/recheck") { refusal(404, "nothing_there", "Unknown endpoint.") }
-        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        vega.snapshot = snapshot("vega")
+        vega.on("POST", "/api/allowance/recheck") { refusal(404, "nothing_there", "Unknown endpoint.") }
+        Kernel.enrolled(Enrolment(vega.base, "tok-vega", "vega", "m-vega", "dev-1"))
         until("linked") { Kernel.running?.reach?.condition == ReachState.Open }
         AllowanceRefresh.request()
-        until("the look") { z2.count("POST", "/api/allowance/recheck") == 1 }
-        assertEquals("Bearer tok-z2", z2.calls("POST", "/api/allowance/recheck").single().auth)
+        until("the look") { vega.count("POST", "/api/allowance/recheck") == 1 }
+        assertEquals("Bearer tok-vega", vega.calls("POST", "/api/allowance/recheck").single().auth)
         // An older server's 404: the hub carries on linked, nothing said.
         settle()
         assertEquals(ReachState.Open, Kernel.running?.reach?.condition)
@@ -90,6 +90,6 @@ class UsageRefreshCallTest {
         AllowanceRefresh.request()
         AllowanceRefresh.request()
         settle()
-        assertEquals(1, z2.count("POST", "/api/allowance/recheck"))
+        assertEquals(1, vega.count("POST", "/api/allowance/recheck"))
     }
 }

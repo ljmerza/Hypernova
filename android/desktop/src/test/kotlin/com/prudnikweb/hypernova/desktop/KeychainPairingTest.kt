@@ -70,8 +70,8 @@ class KeychainPairingTest {
     }
 
     @Test fun itPairsOnAKeyInTheKeychainWithNothingOfItOnDiskOrInTheLog() = runDesktopComposeUiTest(900, 900) {
-        val d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2")
+        val d = FakeDaemon("vega", lan = true)
+        d.snapshot = snapshot("vega")
         shell // Core up: the logger is its.
         val logger = DebugLog.logger!!
         logger.turnOn()
@@ -102,8 +102,8 @@ class KeychainPairingTest {
             for (f in files) assertFalse("$f holds a piece of it", String(Files.readAllBytes(f)).contains(secret.substring(40, 80)))
 
             // Nor the server's token: only its item, with the settings file saying where it is.
-            assertEquals("device-token-z2", tokens[Keychains.tokenItem(Kernel.activeId!!)])
-            TokenDisk.noFileHolds(DesktopRig.home, "device-token-z2")
+            assertEquals("device-token-vega", tokens[Keychains.tokenItem(Kernel.activeId!!)])
+            TokenDisk.noFileHolds(DesktopRig.home, "device-token-vega")
             assertEquals(TokenPlace.InKeychain, platform.tokens.place)
 
             main { shell.settings = true }
@@ -128,7 +128,7 @@ class KeychainPairingTest {
             assertTrue("the file holds it", Files.exists(platform.keyFile))
             platform.folder.flush()
             assertEquals(TokenPlace.InFile(FileWhy.Down), platform.tokens.place)
-            assertEquals("the token's in its private file", "device-token-z2", TokenDisk.servers(DesktopRig.home).single().getString("token"))
+            assertEquals("the token's in its private file", "device-token-vega", TokenDisk.servers(DesktopRig.home).single().getString("token"))
             main { shell.settings = true }
             waitForIdle()
             onNodeWithText(Ui.desk_key_file_down.text()).assertExists()
@@ -142,7 +142,7 @@ class KeychainPairingTest {
             onNodeWithText(Ui.desk_token_retry.text()).performClick()
             until("moved") { platform.tokens.place == TokenPlace.InKeychain && platform.keys.place == KeyPlace.InKeychain }
             onNodeWithText(Ui.desk_token_keychain.text()).assertExists()
-            TokenDisk.noFileHolds(DesktopRig.home, "device-token-z2")
+            TokenDisk.noFileHolds(DesktopRig.home, "device-token-vega")
             assertFalse(Files.exists(platform.keyFile))
             main { shell.settings = false }
         } finally {

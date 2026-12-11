@@ -70,31 +70,31 @@ class ClaudeStatusTest {
     }
 
     @Test fun theBookAsksGetOrReadAgainAndKeepsTheAnswerPerServer() = runBlocking {
-        val z2 = StatusHub("z2")
-        val gym = StatusHub("gym")
-        assertTrue(ClaudeStatusBook.due(z2, 0L))
-        ClaudeStatusBook.look(z2, fresh = false, now = 1_000L) { "x" }
-        assertEquals(listOf("GET /api/engines/health-report?engine=claude"), z2.asked)
-        ClaudeStatusBook.look(z2, fresh = true, now = 2_000L) { "x" }
-        assertEquals("POST /api/engines/health-report/refresh {\"engine\":\"claude\"}", z2.asked.last())
-        assertEquals(1, ClaudeStatusBook.of(z2)!!.status!!.problems.size)
-        assertNull(ClaudeStatusBook.of(gym))
+        val vega = StatusHub("vega")
+        val atlas = StatusHub("atlas")
+        assertTrue(ClaudeStatusBook.due(vega, 0L))
+        ClaudeStatusBook.look(vega, fresh = false, now = 1_000L) { "x" }
+        assertEquals(listOf("GET /api/engines/health-report?engine=claude"), vega.asked)
+        ClaudeStatusBook.look(vega, fresh = true, now = 2_000L) { "x" }
+        assertEquals("POST /api/engines/health-report/refresh {\"engine\":\"claude\"}", vega.asked.last())
+        assertEquals(1, ClaudeStatusBook.of(vega)!!.status!!.problems.size)
+        assertNull(ClaudeStatusBook.of(atlas))
         // Home's own asks: not again within half an hour of the last.
-        assertFalse(ClaudeStatusBook.due(z2, 2_000L + ClaudeStatusBook.HOME_EVERY_MS - 1))
-        assertTrue(ClaudeStatusBook.due(z2, 2_000L + ClaudeStatusBook.HOME_EVERY_MS))
+        assertFalse(ClaudeStatusBook.due(vega, 2_000L + ClaudeStatusBook.HOME_EVERY_MS - 1))
+        assertTrue(ClaudeStatusBook.due(vega, 2_000L + ClaudeStatusBook.HOME_EVERY_MS))
     }
 
     @Test fun aFailureKeepsTheLastAnswerAndAnOlderServerIsSaidToBe() = runBlocking {
-        val z2 = StatusHub("z2")
-        ClaudeStatusBook.look(z2, fresh = false, now = 1L) { "x" }
-        z2.answer = Result.failure(StationException("Couldn’t reach z2."))
-        ClaudeStatusBook.look(z2, fresh = true, now = 2L) { it.message!! }
-        val e = ClaudeStatusBook.of(z2)!!
-        assertEquals("Couldn’t reach z2.", e.failure)
+        val vega = StatusHub("vega")
+        ClaudeStatusBook.look(vega, fresh = false, now = 1L) { "x" }
+        vega.answer = Result.failure(StationException("Couldn’t reach vega."))
+        ClaudeStatusBook.look(vega, fresh = true, now = 2L) { it.message!! }
+        val e = ClaudeStatusBook.of(vega)!!
+        assertEquals("Couldn’t reach vega.", e.failure)
         assertEquals(1, e.status!!.problems.size)
         assertFalse(e.loading)
-        z2.answer = Result.failure(AgentSettingsTooOld("old"))
-        ClaudeStatusBook.look(z2, fresh = false, now = 3L) { "older" }
-        assertTrue(ClaudeStatusBook.of(z2)!!.tooOld)
+        vega.answer = Result.failure(AgentSettingsTooOld("old"))
+        ClaudeStatusBook.look(vega, fresh = false, now = 3L) { "older" }
+        assertTrue(ClaudeStatusBook.of(vega)!!.tooOld)
     }
 }

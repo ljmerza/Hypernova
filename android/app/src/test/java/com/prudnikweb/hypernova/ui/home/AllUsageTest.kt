@@ -28,7 +28,7 @@ class AllUsageTest {
     private fun shape(slots: List<UsageSlot<FakeHub>>) = slots.map { "${it.name}:${it.agent}" }
 
     @Test fun oneComputerIsAsBefore() {
-        val hub = FakeHub("z2", claude, codexOn)
+        val hub = FakeHub("vega", claude, codexOn)
         val slots = AllUsage.of(hub, hub.claude, hub.codex)
         assertEquals(listOf(UsageAgent.Claude, UsageAgent.Codex), slots.map { it.agent })
         // The same keys as before, no name in the seam, never offline.
@@ -41,19 +41,19 @@ class AllUsageTest {
 
     @Test fun everyComputersCardsInTheOrderPairedEachByItsOwnRule() {
         val slots = all(
-            part("0", FakeHub("z2", claude, codexOn)),
-            part("b", FakeHub("gym", claude, null)),
-            part("c", FakeHub("shed", noClaude, codexOn)),
+            part("0", FakeHub("vega", claude, codexOn)),
+            part("b", FakeHub("atlas", claude, null)),
+            part("c", FakeHub("pico", noClaude, codexOn)),
         )
-        assertEquals(listOf("z2:Claude", "z2:Codex", "gym:Claude", "shed:Codex"), shape(slots))
+        assertEquals(listOf("vega:Claude", "vega:Codex", "atlas:Claude", "pico:Codex"), shape(slots))
         // Each card's hub is its own computer's.
-        assertEquals(listOf("z2", "z2", "gym", "shed"), slots.map { it.hub.name })
+        assertEquals(listOf("vega", "vega", "atlas", "pico"), slots.map { it.hub.name })
         assertEquals(listOf("0", "0", "b", "c"), slots.map { it.server })
     }
 
     @Test fun eachSectionKnowsItsComputer() {
-        val slots = all(part("0", FakeHub("z2", claude, codexOn)), part("b", FakeHub("gym", claude, null)))
-        assertEquals(listOf("z2", "z2", "gym"), slots.map { it.name })
+        val slots = all(part("0", FakeHub("vega", claude, codexOn)), part("b", FakeHub("atlas", claude, null)))
+        assertEquals(listOf("vega", "vega", "atlas"), slots.map { it.name })
         assertEquals(listOf(UsageAgent.Claude, UsageAgent.Codex, UsageAgent.Claude), slots.map { it.agent })
     }
 
@@ -77,36 +77,36 @@ class AllUsageTest {
 
     @Test fun twoComputersOnTheSameAccountEachKeepTheirCard() {
         // Nothing tells two instances on one account apart from two accounts: one card per instance.
-        val slots = all(part("0", FakeHub("z2", claude, null)), part("b", FakeHub("gym", claude, null)))
-        assertEquals(listOf("z2:Claude", "gym:Claude"), shape(slots))
+        val slots = all(part("0", FakeHub("vega", claude, null)), part("b", FakeHub("atlas", claude, null)))
+        assertEquals(listOf("vega:Claude", "atlas:Claude"), shape(slots))
         assertEquals(2, slots.map { it.key }.toSet().size)
     }
 
     @Test fun keysAreUniqueAcrossComputers() {
-        val slots = all(part("0", FakeHub("z2", claude, codexOn)), part("b", FakeHub("gym", claude, codexOn)))
+        val slots = all(part("0", FakeHub("vega", claude, codexOn)), part("b", FakeHub("atlas", claude, codexOn)))
         assertEquals(listOf("usage:0", "codex-usage:0", "usage:b", "codex-usage:b"), slots.map { it.key })
     }
 
     @Test fun anOfflineComputersCardsStayAndSaySo() {
         val slots = all(
-            part("0", FakeHub("z2", claude, null)),
-            part("b", FakeHub("gym", claude, codexOn), ReachState.Cut),
-            part("c", FakeHub("shed", claude, null), ReachState.Reopening),
+            part("0", FakeHub("vega", claude, null)),
+            part("b", FakeHub("atlas", claude, codexOn), ReachState.Cut),
+            part("c", FakeHub("pico", claude, null), ReachState.Reopening),
             part("d", FakeHub("mini", claude, null), ReachState.Opening),
         )
-        assertEquals(listOf("z2:Claude", "gym:Claude", "gym:Codex", "shed:Claude", "mini:Claude"), shape(slots))
+        assertEquals(listOf("vega:Claude", "atlas:Claude", "atlas:Codex", "pico:Claude", "mini:Claude"), shape(slots))
         // As the sessions' cards: reconnecting is still current, connecting (nothing heard yet) isn't.
         assertEquals(listOf(false, true, true, false, true), slots.map { it.offline })
     }
 
     @Test fun codexsCardNeedsItsState() {
         // Codex in use but its state gone: no Codex card (it would have nothing to draw).
-        val hub = FakeHub("z2", claude, codexOn)
+        val hub = FakeHub("vega", claude, codexOn)
         assertEquals(listOf(UsageAgent.Claude), AllUsage.of(hub, hub.claude, null).map { it.agent })
     }
 
     @Test fun oneComputersCardsNameNoServerAndAreNeverOffline() {
-        val one = AllUsage.of(FakeHub("z2", claude, codexOn), claude, codexOn)
+        val one = AllUsage.of(FakeHub("vega", claude, codexOn), claude, codexOn)
         assertNull(one[1].server)
         assertFalse(one[1].offline)
     }

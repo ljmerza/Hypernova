@@ -32,8 +32,8 @@ class ActivityPaneTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = emptyList())
+        d = FakeDaemon("vega", lan = true)
+        d.snapshot = snapshot("vega", sessions = emptyList())
     }
 
     @After fun tearDown() {
@@ -66,13 +66,13 @@ class ActivityPaneTest {
     @Test fun aServerWithoutTheReportNeedsAnUpdate() = runDesktopComposeUiTest(1200, 800) {
         d.on("GET", "/api/stats") { json(404, JSONObject()) }
         opened()
-        until("it says so") { onAllNodesWithText("z2 needs an update to show this.").fetchSemanticsNodes().isNotEmpty() }
+        until("it says so") { onAllNodesWithText("vega needs an update to show this.").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun allServersAsksEveryOneAndAddsThemUp() = runDesktopComposeUiTest(1200, 800) {
         d.on("GET", "/api/stats") { json(200, Samples.full()) }
-        val e = FakeDaemon("gym", lan = true).also { second = it }
-        e.snapshot = snapshot("gym", sessions = emptyList())
+        val e = FakeDaemon("atlas", lan = true).also { second = it }
+        e.snapshot = snapshot("atlas", sessions = emptyList())
         e.on("GET", "/api/stats") { json(200, Samples.full()) }
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)

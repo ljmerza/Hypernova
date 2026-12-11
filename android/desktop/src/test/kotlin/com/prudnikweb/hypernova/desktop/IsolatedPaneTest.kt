@@ -79,14 +79,14 @@ class IsolatedPaneTest {
         shell.settings = false
         ChatDefaults.typed = ""
         platform.storage.prefs("hypernova").edit().clear().apply()
-        d = FakeDaemon("z2", lan = true)
+        d = FakeDaemon("vega", lan = true)
         val isolation = JSONObject().put("network", "lan").put(
             "directories",
             JSONArray().put(JSONObject().put("location", "/home/dev/app").put("isWritable", true))
                 .put(JSONObject().put("location", "/home/dev/notes").put("isWritable", false)),
         )
         d.snapshot = snapshot(
-            "z2",
+            "vega",
             sessions = listOf(
                 session("s1", state = "resting", title = "An old one"),
                 session("s2", state = "resting", title = "Boxed in") { put("isolation", isolation) },

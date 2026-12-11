@@ -123,7 +123,7 @@ class NotificationSettingsTest {
     // ─── The defaults ───
 
     @Test fun theGroupsFoldUnderTheMasterAndAllSevenAreThere() {
-        pair("z2")
+        pair("vega")
         linked()
         defaults()
         rule.onNode(isSwitch(str(R.string.shade_prefs))).assertIsOn()
@@ -137,7 +137,7 @@ class NotificationSettingsTest {
     }
 
     @Test fun aGroupOtherThanAnswersTurnsOffAtOnceAndTheFoldCountsIt() {
-        pair("z2")
+        pair("vega")
         linked()
         defaults()
         click(str(R.string.nc_which))
@@ -150,7 +150,7 @@ class NotificationSettingsTest {
     }
 
     @Test fun needsYourAnswerAsksFirstAndNothingChangesUntilYes() {
-        pair("z2")
+        pair("vega")
         linked()
         defaults()
         click(str(R.string.nc_which))
@@ -181,7 +181,7 @@ class NotificationSettingsTest {
     }
 
     @Test fun theMasterAsksFirstThenSaysWhatStillShowsAndHidesTheGroups() {
-        pair("z2")
+        pair("vega")
         linked()
         defaults()
         flip(str(R.string.shade_prefs))
@@ -203,7 +203,7 @@ class NotificationSettingsTest {
 
     /** The confirm as RootScreen.kt shows it. */
     @Test fun theConfirmSaysItPlainly() {
-        pair("z2")
+        pair("vega")
         linked()
         rule.setContent {
             var shown by remember { mutableStateOf<AreYouSure?>(null) }
@@ -226,10 +226,10 @@ class NotificationSettingsTest {
 
     @Config(qualifiers = "+h2000dp")
     @Test fun oneSetOfSwitchesForAllServersAndNoneOnAServersPage() {
-        val z2 = pair("z2")
-        pair("shed")
+        val vega = pair("vega")
+        pair("pico")
         linked()
-        Kernel.switchTo(z2)
+        Kernel.switchTo(vega)
         Kernel.showAll()
         val vm = StationViewModel(AndroidCore.app)
         rule.setContent { Harness(spy) { SettingsHost(vm) } }
@@ -242,7 +242,7 @@ class NotificationSettingsTest {
         vm.navigator.home()
         rule.waitForIdle()
         // A server's own page has no notifications row of any kind.
-        for (server in listOf("shed", "z2")) {
+        for (server in listOf("pico", "vega")) {
             click(server)
             rule.onNodeWithText(str(R.string.computer_address)).assertExists()
             rule.onNodeWithText(str(R.string.shade_prefs)).assertDoesNotExist()

@@ -24,9 +24,9 @@ class VersionGapTest {
 
     @Test fun anOldServerSaysUpdateThisServerWithItsNameAndTheSteps() = runDesktopComposeUiTest(900, 700) {
         DesktopRig.shell
-        setContent { VersionGapNote(VersionGap.ServerBehind, "z2") }
+        setContent { VersionGapNote(VersionGap.ServerBehind, "vega") }
         onNodeWithText("Update this server", substring = true).assertExists()
-        onNodeWithText("z2 runs an older Hypernova than this app. Update it, then come back: it reconnects by itself.", substring = true).assertExists()
+        onNodeWithText("vega runs an older Hypernova than this app. Update it, then come back: it reconnects by itself.", substring = true).assertExists()
         onNodeWithText("(hypernova auto-update on)", substring = true).assertExists()
         onNodeWithText("the way it was installed", substring = true).assertExists()
         onNodeWithText("Get the update").assertDoesNotExist()
@@ -34,9 +34,9 @@ class VersionGapTest {
 
     @Test fun aNewerServerOnTheDesktopSaysUpdateTheAppWithGetClient() = runDesktopComposeUiTest(900, 700) {
         DesktopRig.shell
-        setContent { VersionGapNote(VersionGap.AppBehind, "z2", appStep = Ui.desk_gap_app_step.text()) }
+        setContent { VersionGapNote(VersionGap.AppBehind, "vega", appStep = Ui.desk_gap_app_step.text()) }
         onNodeWithText("Update the app", substring = true).assertExists()
-        onNodeWithText("z2 speaks a newer protocol than this app. Update the app to use it.", substring = true).assertExists()
+        onNodeWithText("vega speaks a newer protocol than this app. Update the app to use it.", substring = true).assertExists()
         onNodeWithText("Update this app with get-client.sh.", substring = true).assertExists()
         onNodeWithText("Get the update").assertDoesNotExist()
     }
@@ -44,7 +44,7 @@ class VersionGapTest {
     @Test fun aNewerServersOfferIsOneTapWhereTheAppTakesIt() = runDesktopComposeUiTest(900, 700) {
         DesktopRig.shell
         var taken = 0
-        setContent { VersionGapNote(VersionGap.AppBehind, "z2", onUpdate = { taken++ }) }
+        setContent { VersionGapNote(VersionGap.AppBehind, "vega", onUpdate = { taken++ }) }
         onNodeWithText("Get the update").performClick()
         waitForIdle()
         assertEquals(1, taken)

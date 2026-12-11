@@ -66,8 +66,8 @@ class FolderTrustPaneTest {
         DesktopRig.reset()
         ChatDefaults.typed = ""
         platform.storage.prefs("hypernova").edit().clear().apply()
-        d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "An old one"))) {
+        d = FakeDaemon("vega", lan = true)
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = "An old one"))) {
             put("workspaces", JSONArray().put(JSONObject().put("location", path).put("handle", "invoices").put("recentTime", 2_000).put("chatCount", 1)))
             put("workspacesBase", "/home/dev")
         }

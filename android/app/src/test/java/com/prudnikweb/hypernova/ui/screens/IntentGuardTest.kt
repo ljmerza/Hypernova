@@ -69,9 +69,9 @@ import javax.xml.parsers.DocumentBuilderFactory
 class IntentGuardTest {
     private val app get() = AndroidCore.app
     private val daemons = mutableListOf<FakeDaemon>()
-    private lateinit var z2: FakeDaemon
+    private lateinit var vega: FakeDaemon
     private lateinit var mini: FakeDaemon
-    private lateinit var z2Id: String
+    private lateinit var vegaId: String
     private lateinit var miniId: String
 
     private val apk = ByteArray(1_000) { (it % 251).toByte() }
@@ -110,13 +110,13 @@ class IntentGuardTest {
         HostWords.reset(app.storage)
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
-        z2 = daemon("z2")
-        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-z2"))
-        z2Id = Kernel.activeId!!
+        vega = daemon("vega")
+        Kernel.enrolled(Enrolment(vega.base, "tok-vega", "vega", "m-vega", "dev-vega"))
+        vegaId = Kernel.activeId!!
         mini = daemon("mini")
         Kernel.enrolled(Enrolment(mini.base, "tok-mini", "mini", "m-mini", "dev-mini"))
         miniId = Kernel.activeId!!
-        assertNotEquals(z2Id, miniId)
+        assertNotEquals(vegaId, miniId)
         until("both linked") { Kernel.everyHub.size == 2 && Kernel.everyHub.all { it.second.reach.condition == ReachState.Open } }
         until("the update on offer") { Kernel.running?.appUpgrade != null }
         ShareStart.newChat = null
@@ -141,13 +141,13 @@ class IntentGuardTest {
 
     /** Each command, on [Intent] of either kind, with the extras a hostile app would choose. */
     private fun commands(): List<Pair<String, Intent.() -> Intent>> = listOf(
-        "open a session" to { setAction(MainActivity.ACTION_OPEN_CHAT).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_CHAT, "s-z2") },
+        "open a session" to { setAction(MainActivity.ACTION_OPEN_CHAT).putExtra(MainActivity.EXTRA_SERVER, vegaId).putExtra(MainActivity.EXTRA_CHAT, "s-vega") },
         "start the update" to { setAction(MainActivity.ACTION_UPGRADE) },
-        "a server's settings" to { setAction(MainActivity.ACTION_SERVER_UPDATE).putExtra(MainActivity.EXTRA_SERVER, z2Id) },
+        "a server's settings" to { setAction(MainActivity.ACTION_SERVER_UPDATE).putExtra(MainActivity.EXTRA_SERVER, vegaId) },
         "the new-session sheet" to { setAction(ShareStart.ACTION_NEW_CHAT).putExtra(ShareStart.EXTRA_WORKSPACE, "/somewhere/chosen") },
-        "switch server, no action at all" to { putExtra(MainActivity.EXTRA_SERVER, z2Id) },
-        "switch server, on a link that isn't a pairing link" to { setAction(Intent.ACTION_VIEW).setData(Uri.parse("https://example.com/")).putExtra(MainActivity.EXTRA_SERVER, z2Id) },
-        "switch server, on the launcher's own action" to { setAction(Intent.ACTION_MAIN).putExtra(MainActivity.EXTRA_SERVER, z2Id) },
+        "switch server, no action at all" to { putExtra(MainActivity.EXTRA_SERVER, vegaId) },
+        "switch server, on a link that isn't a pairing link" to { setAction(Intent.ACTION_VIEW).setData(Uri.parse("https://example.com/")).putExtra(MainActivity.EXTRA_SERVER, vegaId) },
+        "switch server, on the launcher's own action" to { setAction(Intent.ACTION_MAIN).putExtra(MainActivity.EXTRA_SERVER, vegaId) },
     )
 
     private fun assertNothingHappened(what: String, vm: StationViewModel) {
@@ -188,7 +188,7 @@ class IntentGuardTest {
 
     @Test fun thePairingLinkStaysOpenAndAsks() {
         val link = "hypernova://pair?v=1&u=https%3A%2F%2F192.0.2.1%3A47323&c=code&n=box"
-        val made = Robolectric.buildActivity(MainActivity::class.java, outside().setAction(Intent.ACTION_VIEW).setData(Uri.parse(link)).putExtra(MainActivity.EXTRA_SERVER, z2Id)).create()
+        val made = Robolectric.buildActivity(MainActivity::class.java, outside().setAction(Intent.ACTION_VIEW).setData(Uri.parse(link)).putExtra(MainActivity.EXTRA_SERVER, vegaId)).create()
         try {
             val vm = ViewModelProvider(made.get())[StationViewModel::class.java]
             assertEquals("box", vm.offeredLink!!.computerName)
@@ -207,19 +207,19 @@ class IntentGuardTest {
                 made.destroy()
             }
         }
-        run({ setAction(MainActivity.ACTION_OPEN_CHAT).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_CHAT, "s-z2") }) { vm ->
-            assertEquals(z2Id, Kernel.activeId)
-            assertEquals("s-z2", vm.openNext)
+        run({ setAction(MainActivity.ACTION_OPEN_CHAT).putExtra(MainActivity.EXTRA_SERVER, vegaId).putExtra(MainActivity.EXTRA_CHAT, "s-vega") }) { vm ->
+            assertEquals(vegaId, Kernel.activeId)
+            assertEquals("s-vega", vm.openNext)
             vm.openNext = null
         }
         Kernel.switchTo(miniId)
-        run({ setAction(MainActivity.ACTION_SERVER_UPDATE).putExtra(MainActivity.EXTRA_SERVER, z2Id) }) {
-            assertEquals(z2Id, Kernel.activeId)
+        run({ setAction(MainActivity.ACTION_SERVER_UPDATE).putExtra(MainActivity.EXTRA_SERVER, vegaId) }) {
+            assertEquals(vegaId, Kernel.activeId)
             assertEquals(SettingsLink.SERVER, SettingsLink.prompted)
-            assertEquals(z2Id, SettingsLink.server)
+            assertEquals(vegaId, SettingsLink.server)
         }
         Kernel.switchTo(miniId)
-        run({ putExtra(MainActivity.EXTRA_SERVER, z2Id) }) { assertEquals("a widget's computer name", z2Id, Kernel.activeId) }
+        run({ putExtra(MainActivity.EXTRA_SERVER, vegaId) }) { assertEquals("a widget's computer name", vegaId, Kernel.activeId) }
         Kernel.switchTo(miniId)
         run({ setAction(ShareStart.ACTION_NEW_CHAT).putExtra(ShareStart.EXTRA_WORKSPACE, "/p/app") }) {
             assertEquals("/p/app", ShareStart.newChat?.workspacePath)
@@ -233,9 +233,9 @@ class IntentGuardTest {
         val made = Robolectric.buildActivity(MainActivity::class.java, outside().setAction(Intent.ACTION_MAIN)).create()
         try {
             val vm = ViewModelProvider(made.get())[StationViewModel::class.java]
-            made.newIntent(own().setAction(MainActivity.ACTION_OPEN_CHAT).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_CHAT, "s-z2"))
-            assertEquals(z2Id, Kernel.activeId)
-            assertEquals("s-z2", vm.openNext)
+            made.newIntent(own().setAction(MainActivity.ACTION_OPEN_CHAT).putExtra(MainActivity.EXTRA_SERVER, vegaId).putExtra(MainActivity.EXTRA_CHAT, "s-vega"))
+            assertEquals(vegaId, Kernel.activeId)
+            assertEquals("s-vega", vm.openNext)
         } finally {
             made.destroy()
         }
@@ -254,15 +254,15 @@ class IntentGuardTest {
         val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
         // The hubs post notes of their own meanwhile, so each is found by its text.
         fun shown(text: String) = nm.allNotifications.first { it.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() == text }
-        fun notice(n: Alert) = Kernel.alerts.alert(n, server = z2Id).let { shown(n.content) }
+        fun notice(n: Alert) = Kernel.alerts.alert(n, server = vegaId).let { shown(n.content) }
 
-        assertOwn("a session's tap", notice(Alert("n1", Alert.Sort.Done, "s-z2", "z2", "Done.")).contentIntent)
-        val update = notice(Alert("n2", Alert.Sort.Upgrade, null, "z2", "9.9.9 is ready.")).contentIntent
+        assertOwn("a session's tap", notice(Alert("n1", Alert.Sort.Done, "s-vega", "vega", "Done.")).contentIntent)
+        val update = notice(Alert("n2", Alert.Sort.Upgrade, null, "vega", "9.9.9 is ready.")).contentIntent
         assertOwn("the update's tap", update)
         assertEquals(MainActivity.ACTION_UPGRADE, shadowOf(update).savedIntent.action)
-        assertOwn("a failed server update's tap", notice(Alert("n3", Alert.Sort.ServerUpdateFailed, null, "z2", "Couldn't update.")).contentIntent)
+        assertOwn("a failed server update's tap", notice(Alert("n3", Alert.Sort.ServerUpdateFailed, null, "vega", "Couldn't update.")).contentIntent)
 
-        NoteNotifications(app, z2Id).post("k1", "Waiting message", "It needs you.")
+        NoteNotifications(app, vegaId).post("k1", "Waiting message", "It needs you.")
         assertOwn("a server's note", shown("It needs you.").contentIntent)
     }
 

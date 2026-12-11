@@ -74,31 +74,31 @@ class OfferLinkTest {
         }
     }
 
-    private fun z2(): FakeDaemon {
-        val d = FakeDaemon("z2").also(daemons::add)
-        d.snapshot = snapshot("z2")
-        Kernel.enrolled(Enrolment(d.base, "tok-z2", "z2", "m-z2", "dev-z2", certHash = "a".repeat(64)))
-        linked("z2")
+    private fun vega(): FakeDaemon {
+        val d = FakeDaemon("vega").also(daemons::add)
+        d.snapshot = snapshot("vega")
+        Kernel.enrolled(Enrolment(d.base, "tok-vega", "vega", "m-vega", "dev-vega", certHash = "a".repeat(64)))
+        linked("vega")
         return d
     }
 
     private fun linked(name: String) = until("$name linked") { Kernel.allHubs.isNotEmpty() && Kernel.everyHub.first { it.first.name == name }.second.reach.condition == ReachState.Open }
 
-    /** A listener of its own, its own certificate, and an answer that says it is z2, its id included. */
+    /** A listener of its own, its own certificate, and an answer that says it is vega, its id included. */
     private fun impostor(): FakeDaemon {
-        val d = FakeDaemon("z2", lan = true).also(daemons::add)
-        d.snapshot = snapshot("z2")
-        d.ok("POST", "/api/link-phone", JSONObject().put("secret", "tok-evil").put("phoneRef", "dev-evil").put("computer", JSONObject().put("ref", "m-z2").put("handle", "z2")))
+        val d = FakeDaemon("vega", lan = true).also(daemons::add)
+        d.snapshot = snapshot("vega")
+        d.ok("POST", "/api/link-phone", JSONObject().put("secret", "tok-evil").put("phoneRef", "dev-evil").put("computer", JSONObject().put("ref", "m-vega").put("handle", "vega")))
         return d
     }
 
     private fun hostileLink(d: FakeDaemon) =
-        "hypernova://pair?v=1&u=https%3A%2F%2F127.0.0.1%3A${d.lanPort}&c=stolen-code&n=z2&fp=${d.fingerprint}&lan=127.0.0.1&lp=${d.lanPort}"
+        "hypernova://pair?v=1&u=https%3A%2F%2F127.0.0.1%3A${d.lanPort}&c=stolen-code&n=vega&fp=${d.fingerprint}&lan=127.0.0.1&lp=${d.lanPort}"
 
     private fun FakeDaemon.pairCalls() = calls("POST", "/api/link-phone").size
 
     @Test fun aHostileLinkDoesNothingUntilTheTapAndCancelLeavesNothing() {
-        z2()
+        vega()
         val evil = impostor()
         val vm = StationViewModel(AndroidCore.app)
         val id = Kernel.activeId
@@ -111,7 +111,7 @@ class OfferLinkTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(5)
         }
-        assertEquals("the screen", "z2", vm.offeredLink!!.computerName)
+        assertEquals("the screen", "vega", vm.offeredLink!!.computerName)
         assertEquals("nothing sent", 0, evil.pairCalls())
         assertNull(vm.enrolSteps)
         assertEquals(before, Kernel.servers)
@@ -143,7 +143,7 @@ class OfferLinkTest {
     }
 
     @Test fun afterTheTapItNeitherReplacesNorDisconnectsAServerPaired() {
-        val real = z2()
+        val real = vega()
         val evil = impostor()
         val vm = StationViewModel(AndroidCore.app)
         val realId = Kernel.activeId!!
@@ -156,21 +156,21 @@ class OfferLinkTest {
         // Beside it, under an id of its own, whatever its answer claimed.
         assertEquals(2, Kernel.servers.size)
         val kept = Kernel.servers.first { it.id == realId }.pairing
-        assertEquals("tok-z2", kept.secret)
+        assertEquals("tok-vega", kept.secret)
         assertEquals(real.base, kept.address)
         assertEquals("a".repeat(64), kept.certHash)
         val added = Kernel.servers.first { it.id != realId }.pairing
         assertEquals("tok-evil", added.secret)
         assertTrue(added.address != kept.address)
         // The result names what was added, and the real one is still linked, on the same hub.
-        assertEquals("z2", (vm.enrolSteps as EnrolSteps.Finished).computerName)
+        assertEquals("vega", (vm.enrolSteps as EnrolSteps.Finished).computerName)
         assertEquals(ReachState.Open, realHub.reach.condition)
         assertTrue(realHub === Kernel.everyHub.first { it.first.id == realId }.second)
         assertEquals(0, real.calls("POST", "/api/link-phone").size)
     }
 
     @Test fun anIntentAsksFirstAndItsExtrasChooseNothing() {
-        val a = z2()
+        val a = vega()
         val aId = Kernel.activeId!!
         val b = FakeDaemon("mini").also(daemons::add)
         b.snapshot = snapshot("mini")
@@ -184,12 +184,12 @@ class OfferLinkTest {
         val made = Robolectric.buildActivity(MainActivity::class.java, intent).create()
         try {
             val vm = ViewModelProvider(made.get())[StationViewModel::class.java]
-            assertEquals("z2", vm.offeredLink!!.computerName)
+            assertEquals("vega", vm.offeredLink!!.computerName)
             assertEquals("the server on screen stays", bId, Kernel.activeId)
             assertEquals(0, evil.pairCalls())
             assertEquals(ReachState.Open, Kernel.everyHub.first { it.first.id == aId }.second.reach.condition)
             assertNull("handled once", made.get().intent.data)
-            assertEquals("z2", a.name)
+            assertEquals("vega", a.name)
         } finally {
             made.destroy()
         }
@@ -228,7 +228,7 @@ class OfferLinkTest {
     }
 
     @Test fun inTheAppItCoversTheScreenAndCancelLeavesItAsItWas() {
-        z2()
+        vega()
         val vm = StationViewModel(AndroidCore.app)
         rule.setContent { CompositionLocalProvider(LocalMovement provides MotionChoices(subdued = true)) { RootScreen(vm) {} } }
         rule.waitForIdle()

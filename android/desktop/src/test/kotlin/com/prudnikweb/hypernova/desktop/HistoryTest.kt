@@ -72,8 +72,8 @@ class HistoryTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = sessions())
+        d = FakeDaemon("vega", lan = true)
+        d.snapshot = snapshot("vega", sessions = sessions())
     }
 
     @After fun tearDown() {
@@ -156,7 +156,7 @@ class HistoryTest {
     }
 
     @Test fun nothingEndedSaysSo() = runDesktopComposeUiTest(1200, 800) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = live)))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "busy", title = live)))
         up()
         toHistory()
         onNode(hasText(Ui.past_blank.text())).assertIsDisplayed()

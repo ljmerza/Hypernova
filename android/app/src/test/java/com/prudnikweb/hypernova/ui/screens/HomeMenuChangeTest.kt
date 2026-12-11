@@ -189,9 +189,9 @@ class HomeMenuChangeTest {
 
     @Test fun aServerThatCantBeReachedHasNoMenuAtAll() {
         // With All servers, an offline computer's cards only open, as the menu's other actions already are.
-        val z2 = DemoStation(sessions = listOf(Samples.session("s-z2", "On z2", ChatState.Resting, 1)), approvals = emptyMap())
+        val vega = DemoStation(sessions = listOf(Samples.session("s-vega", "On vega", ChatState.Resting, 1)), approvals = emptyMap())
         val mini = DemoStation(sessions = listOf(tdd()), approvals = emptyMap(), link = com.prudnikweb.hypernova.data.Reach(ReachState.Cut))
-        home(z2, everywhere(z2, mini, miniOnline = false))
+        home(vega, everywhere(vega, mini, miniOnline = false))
         rule.onNode(hasText("tdd")).assert(androidx.compose.ui.test.SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
         rule.onNode(hasText(str(R.string.session_menu_mode)) and tappable()).assertDoesNotExist()
     }
@@ -311,22 +311,22 @@ class HomeMenuChangeTest {
 
     // ─── All servers ───
 
-    private fun everywhere(z2: Station, mini: Station, miniOnline: Boolean = true) = Everywhere(
+    private fun everywhere(vega: Station, mini: Station, miniOnline: Boolean = true) = Everywhere(
         listOf(
-            ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
+            ServerStatus("vega", "vega", ReachState.Open, needsYou = 0, active = true) to vega,
             ServerStatus("mini", "mini", if (miniOnline) ReachState.Open else ReachState.Cut, needsYou = 0, active = false) to mini,
         ),
-        pickedName = "z2",
+        pickedName = "vega",
         onOpen = { _, _ -> },
         onNewSession = {},
     )
 
     @Config(qualifiers = "w378dp-h1400dp")
     @Test fun withAllServersTheRowsActOnTheCardsOwnServer() {
-        val z2 = DemoStation(sessions = listOf(Samples.session("s-z2", "On z2", ChatState.Resting, 1)), approvals = emptyMap())
+        val vega = DemoStation(sessions = listOf(Samples.session("s-vega", "On vega", ChatState.Resting, 1)), approvals = emptyMap())
         val miniBase = DemoStation(sessions = listOf(tdd()), approvals = emptyMap())
         val mini = MenuHub(miniBase)
-        home(z2, everywhere(z2, mini))
+        home(vega, everywhere(vega, mini))
         longPress("tdd")
         tap(R.string.session_menu_mode)
         rule.onNodeWithText(str(R.string.level_plan), useUnmergedTree = true).performClick()
@@ -340,6 +340,6 @@ class HomeMenuChangeTest {
         rule.onAllNodes(hasContentDescription("Low. ", substring = true)).onFirst().performClick()
         rule.waitForIdle()
         assertEquals(listOf("setMode($TDD, plan)", "setModel($TDD, sonnet)", "setEffort($TDD, low)"), miniBase.calls)
-        assertTrue("nothing on the computer picked", z2.calls.isEmpty())
+        assertTrue("nothing on the computer picked", vega.calls.isEmpty())
     }
 }

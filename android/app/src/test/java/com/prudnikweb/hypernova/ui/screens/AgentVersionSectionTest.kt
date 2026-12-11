@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /** An agent's Settings › Version (ui/settings/AgentVersionSection.kt): a check, the confirm, what came of it, each server its own. */
-private class VersionHub(val server: String = "z2", private val base: DemoStation = DemoStation()) : Station by base {
+private class VersionHub(val server: String = "vega", private val base: DemoStation = DemoStation()) : Station by base {
     val calls = mutableListOf<String>()
     var look: Result<JSONObject> = Result.success(version())
     var checked: Result<JSONObject> = Result.success(version())
@@ -237,7 +237,7 @@ class AgentVersionSectionTest {
     }
 
     @Test fun eachServerShowsItsOwn() {
-        val other = VersionHub("gym").also { it.look = Result.success(version(v = "2.1.200")) }
+        val other = VersionHub("atlas").also { it.look = Result.success(version(v = "2.1.200")) }
         hub.look = Result.success(version(v = "2.1.316"))
         rule.setContent {
             Harness(spy) {

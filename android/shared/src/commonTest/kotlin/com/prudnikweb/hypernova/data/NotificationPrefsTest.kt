@@ -95,7 +95,7 @@ class NotificationPrefsTest {
     @Test fun aSavedPerServerChoiceIsIgnoredAndCleared() {
         val kv = Mem()
         kv.put("notifyOff", "finished")
-        kv.put("notifyServers", "z2:off\nabc:custom:errors\ngym:same:updates")
+        kv.put("notifyServers", "vega:off\nabc:custom:errors\natlas:same:updates")
         val p = NotificationPrefs.load(kv)
         // Each kind is whatever the all-servers switches say, Off and Custom or not.
         for (k in every) assertEquals("$k", NotifyGroup.of(k) != NotifyGroup.Finished, p.allows(k))

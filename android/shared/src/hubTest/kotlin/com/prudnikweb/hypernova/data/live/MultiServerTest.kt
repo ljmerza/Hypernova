@@ -23,11 +23,11 @@ import org.junit.runner.RunWith
 @RunWith(RigRunner::class)
 class MultiServerTest {
     private val dispatcher = StandardTestDispatcher()
-    private val z2 = FakeDaemon("z2")
-    private val gym = FakeDaemon("gym")
-    private val active by lazy { HubRig(z2, serverId = Servers.LEGACY_ID, dispatcher = dispatcher) }
+    private val vega = FakeDaemon("vega")
+    private val atlas = FakeDaemon("atlas")
+    private val active by lazy { HubRig(vega, serverId = Servers.LEGACY_ID, dispatcher = dispatcher) }
     // Watched in the background: not the computer on screen.
-    private val watched by lazy { HubRig(gym, serverId = "gym", dispatcher = dispatcher).also { it.visible = false } }
+    private val watched by lazy { HubRig(atlas, serverId = "atlas", dispatcher = dispatcher).also { it.visible = false } }
 
     @After fun tearDown() {
         active.close()
@@ -35,25 +35,25 @@ class MultiServerTest {
     }
 
     private fun connectBoth() {
-        z2.snapshot = snapshot("z2", sessions = listOf(session("z-1", state = "busy")))
-        gym.snapshot = snapshot("gym", sessions = listOf(session("g-1", state = "busy"), session("g-2")))
+        vega.snapshot = snapshot("vega", sessions = listOf(session("z-1", state = "busy")))
+        atlas.snapshot = snapshot("atlas", sessions = listOf(session("g-1", state = "busy"), session("g-2")))
         active.connect()
         watched.connect()
     }
 
     /** What Core.hubForApproval does, over these two hubs. */
     private fun hubFor(server: String?, approvalId: String) =
-        Servers.approvalTarget(server, approvalId, Servers.LEGACY_ID, mapOf(Servers.LEGACY_ID to active.hub.pendingApprovals.map { it.ref }, "gym" to watched.hub.pendingApprovals.map { it.ref }))
+        Servers.approvalTarget(server, approvalId, Servers.LEGACY_ID, mapOf(Servers.LEGACY_ID to active.hub.pendingApprovals.map { it.ref }, "atlas" to watched.hub.pendingApprovals.map { it.ref }))
             ?.let { if (it == Servers.LEGACY_ID) active.hub else watched.hub }
 
     @Test fun eachHubHasItsOwnServersSessionsAndToken() {
         connectBoth()
         assertEquals(listOf("z-1"), active.hub.chats.map { it.ref })
         assertEquals(setOf("g-1", "g-2"), watched.hub.chats.map { it.ref }.toSet())
-        assertEquals("z2", active.hub.computer.name)
-        assertEquals("gym", watched.hub.computer.name)
-        assertTrue(z2.requests.filter { it.bare != "/api/health" }.all { it.auth == "Bearer tok-z2" })
-        assertTrue(gym.requests.filter { it.bare != "/api/health" }.all { it.auth == "Bearer tok-gym" })
+        assertEquals("vega", active.hub.computer.name)
+        assertEquals("atlas", watched.hub.computer.name)
+        assertTrue(vega.requests.filter { it.bare != "/api/health" }.all { it.auth == "Bearer tok-vega" })
+        assertTrue(atlas.requests.filter { it.bare != "/api/health" }.all { it.auth == "Bearer tok-atlas" })
     }
 
     @Test fun theWatchedHubsApprovalIsANotificationNotABanner() {
@@ -68,15 +68,15 @@ class MultiServerTest {
         connectBoth()
         watched.push(msg("permit.opened") { put("permit", approval("g-a1", "g-1")) }) { watched.hub.pendingApprovals.isNotEmpty() }
         active.push(msg("permit.opened") { put("permit", approval("z-a1", "z-1")) }) { active.hub.pendingApprovals.isNotEmpty() }
-        gym.ok("POST", "/api/permits/g-a1")
-        z2.ok("POST", "/api/permits/z-a1")
+        atlas.ok("POST", "/api/permits/g-a1")
+        vega.ok("POST", "/api/permits/z-a1")
 
         // The widget names no computer: the one whose list has the approval.
         val h = hubFor(null, "g-a1")
         assertTrue(h === watched.hub)
         assertTrue(watched.call { h!!.answerApproval("g-a1", Ruling.Grant) })
-        assertEquals(1, gym.count("POST", "/api/permits/g-a1"))
-        assertEquals(0, z2.requests.count { it.bare.startsWith("/api/permits/") })
+        assertEquals(1, atlas.count("POST", "/api/permits/g-a1"))
+        assertEquals(0, vega.requests.count { it.bare.startsWith("/api/permits/") })
 
         assertTrue(hubFor(null, "z-a1") === active.hub)
         // One nobody has: the active computer.
@@ -86,8 +86,8 @@ class MultiServerTest {
     @Test fun aNotificationNamesItsServerAndGoesThereEvenWithTheApprovalGone() {
         connectBoth()
         // The named computer, whatever the lists say; never another in its place.
-        assertTrue(hubFor("gym", "z-a1") === watched.hub)
-        assertEquals(null, Servers.approvalTarget("forgotten", "x", Servers.LEGACY_ID, mapOf(Servers.LEGACY_ID to emptyList(), "gym" to emptyList())))
+        assertTrue(hubFor("atlas", "z-a1") === watched.hub)
+        assertEquals(null, Servers.approvalTarget("forgotten", "x", Servers.LEGACY_ID, mapOf(Servers.LEGACY_ID to emptyList(), "atlas" to emptyList())))
     }
 
     @Test fun theChipCountsTheOtherServersNeedsYouWhileTheyAreFresh() {
@@ -95,18 +95,18 @@ class MultiServerTest {
         watched.push(msg("permit.opened") { put("permit", approval("g-a1", "g-1")) }) { watched.hub.pendingApprovals.isNotEmpty() }
         fun statuses() = listOf(
             ServerStatus(Servers.LEGACY_ID, active.hub.computer.name, active.hub.reach.condition, Servers.needsYou(active.hub.chats), active = true),
-            ServerStatus("gym", watched.hub.computer.name, watched.hub.reach.condition, Servers.needsYou(watched.hub.chats), active = false),
+            ServerStatus("atlas", watched.hub.computer.name, watched.hub.reach.condition, Servers.needsYou(watched.hub.chats), active = false),
         )
         assertEquals(1, Servers.needsYou(watched.hub.chats))
         assertEquals(1, Servers.elsewhere(statuses()))
         assertEquals(ReachState.Open, Servers.worst(statuses().map { it.state }))
 
         // The watched server goes away for good: its count no longer counts.
-        gym.down = true
-        gym.closeSocket()
-        watched.until("gym offline") { watched.hub.reach.condition == ReachState.Reopening && watched.hub.reach.nextTryTime != null }
+        atlas.down = true
+        atlas.closeSocket()
+        watched.until("atlas offline") { watched.hub.reach.condition == ReachState.Reopening && watched.hub.reach.nextTryTime != null }
         watched.advance(30_100)
-        watched.until("gym Offline") { watched.hub.reach.condition == ReachState.Cut }
+        watched.until("atlas Offline") { watched.hub.reach.condition == ReachState.Cut }
         assertEquals(0, Servers.elsewhere(statuses()))
         assertEquals(ReachState.Cut, Servers.worst(statuses().map { it.state }))
         assertEquals(ReachState.Open, active.hub.reach.condition)
@@ -114,12 +114,12 @@ class MultiServerTest {
 
     @Test fun oneServerGoingAwayLeavesTheOtherLinked() {
         connectBoth()
-        z2.down = true
-        z2.closeSocket()
-        active.until("z2 reconnecting") { active.hub.reach.condition != ReachState.Open }
+        vega.down = true
+        vega.closeSocket()
+        active.until("vega reconnecting") { active.hub.reach.condition != ReachState.Open }
         assertEquals(ReachState.Open, watched.hub.reach.condition)
         // Still answering: its socket carries on.
         watched.sync()
-        assertEquals(1, gym.opened.get())
+        assertEquals(1, atlas.opened.get())
     }
 }

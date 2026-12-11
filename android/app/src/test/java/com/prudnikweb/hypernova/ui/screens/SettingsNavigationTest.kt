@@ -114,10 +114,10 @@ class SettingsNavigationTest {
     }
 
     @Test fun aServersPageAndThePhonesOpenFromTheTabAndTheSystemBackLeavesThem() {
-        pair("z2")
+        pair("vega")
         val vm = show()
         settingsTab()
-        rule.onNodeWithText("z2").assertIsDisplayed().performClick()
+        rule.onNodeWithText("vega").assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
         rule.onNodeWithText(str(R.string.computer_address)).assertIsDisplayed()
@@ -135,7 +135,7 @@ class SettingsNavigationTest {
 
     // The owner, 2026-11-09: "if I have a pop-up pressing back shouldn't try to exit out it should try to just close the pop-up first".
     @Test fun theSystemBackClosesTheNewSessionSheetBeforeAnythingElse() {
-        pair("z2")
+        pair("vega")
         show()
         val said = str(R.string.fresh_chat)
         rule.onAllNodes(hasClickAction() and (hasText(said) or hasContentDescription(said, substring = true))).onFirst().performClick()
@@ -149,10 +149,10 @@ class SettingsNavigationTest {
 
     // Statistics moved here from the logo (owner, 2026-11-03).
     @Test fun statisticsOpensFromTheTabKeepsTheTabsAndBackIsTheTab() {
-        pair("z2")
+        pair("vega")
         val vm = show()
         settingsTab()
-        rule.onNodeWithText(str(R.string.st_stats_desc, "z2")).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.st_stats_desc, "vega")).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.tally_heading)).assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(Screen.Statistics, vm.navigator.current)
@@ -163,17 +163,17 @@ class SettingsNavigationTest {
     }
 
     @Test fun scheduledIsARowBesideStatisticsAndOpensItsPage() {
-        pair("z2")
+        pair("vega")
         val vm = show()
         settingsTab()
-        rule.onNodeWithText(str(R.string.st_scheduled_desc, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.st_scheduled_desc, "vega")).assertExists()
         rule.onNodeWithText(str(R.string.scheduled_title)).performClick()
         rule.waitForIdle()
         assertEquals(Screen.Scheduled, vm.navigator.current)
     }
 
     @Test fun theLogoOnStatisticsGoesToTheSessionsList() {
-        pair("z2", sessions = listOf(session("s1", state = "busy", title = "On z2")))
+        pair("vega", sessions = listOf(session("s1", state = "busy", title = "On vega")))
         val vm = show()
         settingsTab()
         rule.onNodeWithText(str(R.string.tally_heading)).performClick()
@@ -183,12 +183,12 @@ class SettingsNavigationTest {
         rule.waitForIdle()
         // The whole way, past the Settings tab it was opened from.
         assertEquals(Screen.Front, vm.navigator.current)
-        rule.onNodeWithText("On z2").assertIsDisplayed()
+        rule.onNodeWithText("On vega").assertIsDisplayed()
     }
 
     @Test fun withAllServersItsRowSaysEveryServer() {
-        pair("z2")
-        pair("gym")
+        pair("vega")
+        pair("atlas")
         val vm = show()
         vm.showAll()
         rule.waitForIdle()
@@ -197,13 +197,13 @@ class SettingsNavigationTest {
     }
 
     @Test fun aSubPageIsStillThereWhenTheActivityIsRecreated() {
-        pair("z2")
+        pair("vega")
         val vm = StationViewModel(AndroidCore.app)
         val recreated = StateRestorationTester(rule)
         recreated.setContent { CompositionLocalProvider(LocalMovement provides MotionChoices(subdued = true)) { RootScreen(vm) {} } }
         rule.waitForIdle()
         settingsTab()
-        rule.onNodeWithText("z2").performClick()
+        rule.onNodeWithText("vega").performClick()
         rule.waitForIdle()
         assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
         // As a font size change does: the state saved and the screen composed anew over the same ViewModel, which keeps the stack.
@@ -218,7 +218,7 @@ class SettingsNavigationTest {
     }
 
     @Test fun turnOnInSettingsFromAnotherScreenLandsOnFilesInsideTheServersPage() {
-        pair("z2")
+        pair("vega")
         val vm = show()
         // Off another screen, as "Turn on in Settings" on a folder outside the projects: App's opener resets, then asks.
         vm.navigator.open(Screen.DialLog)
@@ -260,7 +260,7 @@ class SettingsNavigationTest {
     private fun mainPageAtItsTop(vm: StationViewModel) {
         assertEquals(listOf<Screen>(Screen.Front), vm.navigator.screens.toList())
         tabsOn()
-        rule.onNodeWithText("z2").assertIsDisplayed()
+        rule.onNodeWithText("vega").assertIsDisplayed()
     }
 
     /** Down the main page, its first row gone off the top (on a short screen), and in through Logs and the row inside. */
@@ -268,7 +268,7 @@ class SettingsNavigationTest {
         settingsTab()
         rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, with(rule.density) { 420.dp.toPx() }) }
         rule.waitForIdle()
-        rule.onNodeWithText("z2").assertIsNotDisplayed()
+        rule.onNodeWithText("vega").assertIsNotDisplayed()
         rule.onNodeWithText(str(R.string.st_logs)).assertIsDisplayed().performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.diallog_heading)).assertIsDisplayed()
@@ -278,7 +278,7 @@ class SettingsNavigationTest {
     }
 
     @Test fun everySettingsPageHasTheTabsWithSettingsSelectedHoweverDeep() {
-        pair("z2")
+        pair("vega")
         val vm = show()
         settingsTab()
         val claude = "claude"
@@ -297,7 +297,7 @@ class SettingsNavigationTest {
     }
 
     @Test fun aSessionsChatHasNoTabsNorDoesAPageOpenedOverIt() {
-        pair("z2", sessions = listOf(session("s1")))
+        pair("vega", sessions = listOf(session("s1")))
         val vm = show()
         push(vm, Screen.Chat("s1"))
         assertEquals(Screen.Chat("s1"), vm.navigator.current)
@@ -309,7 +309,7 @@ class SettingsNavigationTest {
 
     @Config(qualifiers = "+h480dp")
     @Test fun tappingSettingsFromDepthIsTheMainPagesTopInOneTap() {
-        pair("z2")
+        pair("vega")
         val vm = show()
         intoTheConnectionLogByTheRows(vm)
         tabsOn()
@@ -319,7 +319,7 @@ class SettingsNavigationTest {
 
     @Config(qualifiers = "+h480dp")
     @Test fun anotherTabGoesThereAndSettingsAfterItIsTheMainPage() {
-        pair("z2")
+        pair("vega")
         val vm = show()
         intoTheConnectionLogByTheRows(vm)
         tap(R.string.past)
@@ -331,7 +331,7 @@ class SettingsNavigationTest {
 
     @Config(qualifiers = "+h480dp")
     @Test fun backStillGoesUpOneLevelAndFromTheMainPageToSessions() {
-        pair("z2")
+        pair("vega")
         val vm = show()
         intoTheConnectionLogByTheRows(vm)
         systemBack()
@@ -341,14 +341,14 @@ class SettingsNavigationTest {
         assertEquals(listOf<Screen>(Screen.Front), vm.navigator.screens.toList())
         // Where it was: down the main page, the row it opened still in view.
         rule.onNodeWithText(str(R.string.st_logs)).assertIsDisplayed()
-        rule.onNodeWithText("z2").assertIsNotDisplayed()
+        rule.onNodeWithText("vega").assertIsNotDisplayed()
         tab(R.string.prefs_page).assertIsSelected()
         systemBack()
         tab(R.string.chats).assertIsSelected()
     }
 
     @Test fun jumpsLandInsideTheServersPageWithTheTabs() {
-        pair("z2")
+        pair("vega")
         val vm = show()
         push(vm, Screen.DialLog)
         vm.navigator.home()
@@ -369,7 +369,7 @@ class SettingsNavigationTest {
 
     @Config(qualifiers = "+h480dp")
     @Test fun aRecreatedPageKeepsTheTabsAndTheirTap() {
-        pair("z2")
+        pair("vega")
         val vm = StationViewModel(AndroidCore.app)
         val recreated = StateRestorationTester(rule)
         recreated.setContent { CompositionLocalProvider(LocalMovement provides MotionChoices(subdued = true)) { RootScreen(vm) {} } }
@@ -394,7 +394,7 @@ class SettingsNavigationTest {
     private fun waitForRawLines() = rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("line 1")).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun aTabAsksAsBackDoesBeforeRawJsonLosesWhatsTyped() {
-        rawFile(pair("z2"))
+        rawFile(pair("vega"))
         val vm = show()
         settingsTab()
         push(vm, Screen.AgentRaw("claude"))
@@ -425,7 +425,7 @@ class SettingsNavigationTest {
     }
 
     @Test fun aProvidersFormHoldsWhatsTypedThroughATabAsThroughBack() {
-        pair("z2")
+        pair("vega")
         val vm = show()
         settingsTab()
         val form = Screen.BackendEdit(null, "self_hosted")
@@ -442,7 +442,7 @@ class SettingsNavigationTest {
 
     @Config(qualifiers = "+h480dp")
     @Test fun aLongPagesLastRowClearsTheTabsWithoutRoomToSpare() {
-        pair("z2")
+        pair("vega")
         val vm = show()
         settingsTab()
         push(vm, Screen.TopBarSettings)
@@ -456,7 +456,7 @@ class SettingsNavigationTest {
     }
 
     @Test fun theSystemBackAsksAsTheArrowDoesBeforeRawJsonLosesWhatsTyped() {
-        rawFile(pair("z2"))
+        rawFile(pair("vega"))
         val vm = show()
         settingsTab()
         push(vm, Screen.AgentRaw("claude"))
@@ -499,7 +499,7 @@ class SettingsNavigationTest {
 
     @Config(qualifiers = "+h640dp")
     @Test fun aFieldLowOnAPageScrollsClearOfTheKeyboardAndTheTabsStayWhereTheyAre() {
-        pair("z2")
+        pair("vega")
         val vm = show()
         settingsTab()
         push(vm, Screen.BackendEdit(null, "self_hosted"))

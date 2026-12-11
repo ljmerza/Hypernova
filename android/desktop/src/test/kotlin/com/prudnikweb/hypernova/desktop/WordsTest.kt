@@ -71,7 +71,7 @@ class WordsTest {
     }
 
     @Test fun formattingAndClockAreThePlatformsOwn() {
-        assertEquals("Can’t reach z2", Ui.unable_contact.format("z2"))
+        assertEquals("Can’t reach vega", Ui.unable_contact.format("vega"))
         assertTrue(DesktopStrings.timePattern(false).isNotBlank())
         assertTrue(DesktopStrings.timePattern(true).startsWith("EEE "))
         assertEquals(Locale.getDefault(), DesktopStrings.locale)

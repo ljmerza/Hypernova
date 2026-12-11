@@ -82,12 +82,12 @@ class WidgetModelTest {
     ) = Source(id, name, link, synced, sessions, approvals)
 
     @Test fun groupsByComputerInTheSwitchersOrderAndLeavesOutTheQuietOnes() {
-        val z2 = source("z2", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 10, "git push")))
-        val quiet = source("shed", listOf(session("b", state = ChatState.Busy)))
-        val gym = source("gym", listOf(session("c", state = ChatState.YourTurn)), listOf(tool("q2", "c", 5, "ls")))
-        val m = WidgetState.build(listOf(z2, quiet, gym), live = true)
-        assertEquals(listOf("z2", "gym"), m.groups.map { it.server })
-        assertEquals(listOf("z2", "gym"), m.groups.map { it.name })
+        val vega = source("vega", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 10, "git push")))
+        val quiet = source("pico", listOf(session("b", state = ChatState.Busy)))
+        val atlas = source("atlas", listOf(session("c", state = ChatState.YourTurn)), listOf(tool("q2", "c", 5, "ls")))
+        val m = WidgetState.build(listOf(vega, quiet, atlas), live = true)
+        assertEquals(listOf("vega", "atlas"), m.groups.map { it.server })
+        assertEquals(listOf("vega", "atlas"), m.groups.map { it.name })
         assertEquals(2, m.count)
         assertEquals(listOf("a"), m.groups[0].rows.map { it.sessionId })
         assertTrue(m.known)
@@ -96,7 +96,7 @@ class WidgetModelTest {
 
     @Test fun oneRowPerSessionItsOldestApprovalFirstOldestWaitOnTop() {
         val s = source(
-            "z2",
+            "vega",
             listOf(session("late", state = ChatState.YourTurn), session("early", state = ChatState.YourTurn)),
             listOf(tool("q3", "late", 300, "make"), tool("q2", "late", 200, "npm test"), tool("q1", "early", 100, "git status")),
         )
@@ -110,21 +110,21 @@ class WidgetModelTest {
     }
 
     @Test fun nothingAnywhereIsAQuietEmptyList() {
-        val m = WidgetState.build(listOf(source("z2", listOf(session("a", state = ChatState.Busy)))), live = true)
+        val m = WidgetState.build(listOf(source("vega", listOf(session("a", state = ChatState.Busy)))), live = true)
         assertEquals(emptyList<WidgetState.Group>(), m.groups)
         assertEquals(0, m.count)
         assertTrue(m.known)
         assertTrue(m.paired)
         // No computer at all (or every one forgot this phone): not paired.
         assertFalse(WidgetState.build(emptyList(), live = true).paired)
-        assertFalse(WidgetState.build(listOf(source("z2", link = ReachState.Unenrolled)), live = true).paired)
+        assertFalse(WidgetState.build(listOf(source("vega", link = ReachState.Unenrolled)), live = true).paired)
         // Nothing heard from any computer yet, nothing kept: not known (it's connecting).
-        assertFalse(WidgetState.build(listOf(source("z2", synced = false)), live = true).known)
+        assertFalse(WidgetState.build(listOf(source("vega", synced = false)), live = true).known)
     }
 
     @Test fun eachKindSaysWhatItWaitsOn() {
         val s = source(
-            "z2",
+            "vega",
             listOf(
                 session("t", state = ChatState.YourTurn, createdAt = 1),
                 session("q", state = ChatState.YourTurn, createdAt = 2),
@@ -163,7 +163,7 @@ class WidgetModelTest {
 
     @Test fun denyAndAllowOnEveryToolAndDialogRow() {
         val s = source(
-            "z2",
+            "vega",
             listOf(
                 session("exact", state = ChatState.YourTurn, createdAt = 1),
                 session("masked", state = ChatState.YourTurn, createdAt = 2),
@@ -199,7 +199,7 @@ class WidgetModelTest {
 
     @Test fun anOfflineComputersRowsOnlyOpen() {
         val s = source(
-            "z2", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, "ls")), link = ReachState.Cut, name = "Studio",
+            "vega", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, "ls")), link = ReachState.Cut, name = "Studio",
         )
         val m = WidgetState.build(listOf(s), live = true)
         val g = m.groups.single()
@@ -211,7 +211,7 @@ class WidgetModelTest {
 
     @Test fun answeredHereHidesTheRowAndAnsweringShowsOnIt() {
         val s = source(
-            "z2",
+            "vega",
             listOf(session("a", state = ChatState.YourTurn, createdAt = 1), session("b", state = ChatState.YourTurn, createdAt = 2, menu = dialog("m1", "ls"))),
             listOf(tool("q1", "a", 1, "ls")),
         )
@@ -224,7 +224,7 @@ class WidgetModelTest {
 
     @Test fun endedSessionsAndCodexTerminalsAreLeftOut() {
         val s = source(
-            "z2",
+            "vega",
             listOf(
                 session("ended", state = ChatState.YourTurn, phase = ChatStage.Over),
                 // Codex's terminal has no Claude Code dialog: a session that needs you, to open.
@@ -237,11 +237,11 @@ class WidgetModelTest {
     }
 
     @Test fun aComputerNotHeardFromYetShowsWhatWasKeptToOpenOnly() {
-        val before = WidgetState.build(listOf(source("z2", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, "ls")))), live = true)
+        val before = WidgetState.build(listOf(source("vega", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, "ls")))), live = true)
         assertTrue(before.groups.single().rows.single().allow)
         val kept = WidgetState.read(JSONObject(before.copy(drawnAt = 42L).write().toString()))!!
         assertEquals(42L, kept.drawnAt)
-        val m = WidgetState.build(listOf(source("z2", synced = false, link = ReachState.Opening), source("shed", synced = false)), live = false, kept = kept)
+        val m = WidgetState.build(listOf(source("vega", synced = false, link = ReachState.Opening), source("pico", synced = false)), live = false, kept = kept)
         val g = m.groups.single()
         assertTrue(g.kept)
         assertEquals("q1", g.rows.single().askId)
@@ -252,7 +252,7 @@ class WidgetModelTest {
     }
 
     @Test fun aStalePictureDropsApprovalsThatLeftThePhone() {
-        val s = source("z2", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, "ls", expiresAt = 1_000L)))
+        val s = source("vega", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, "ls", expiresAt = 1_000L)))
         val live = WidgetState.build(listOf(s), live = true)
         assertEquals(1, live.asOf(2_000L).count)
         val stale = WidgetState.build(listOf(s), live = false)
@@ -262,13 +262,13 @@ class WidgetModelTest {
 
     @Test fun aMultiLineCommandIsWholeWithItsLineBreaks() {
         val cmd = "git add -A\ngit commit -m wip"
-        val s = source("z2", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, cmd)))
+        val s = source("vega", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, cmd)))
         val r = WidgetState.build(listOf(s), live = true).groups.single().rows.single()
         assertTrue(r.whole)
         assertEquals(cmd, r.detail)
         // Too long to show whole: on one line, cut, and still Allow.
         val long = "echo " + "x".repeat(500)
-        val t = source("z2", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, long)))
+        val t = source("vega", listOf(session("a", state = ChatState.YourTurn)), listOf(tool("q1", "a", 1, long)))
         val r2 = WidgetState.build(listOf(t), live = true).groups.single().rows.single()
         assertFalse(r2.whole)
         assertTrue(r2.allow)

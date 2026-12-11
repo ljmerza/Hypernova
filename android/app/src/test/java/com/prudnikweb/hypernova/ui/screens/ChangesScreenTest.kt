@@ -41,7 +41,7 @@ import org.robolectric.Shadows.shadowOf
 class ChangesScreenTest {
     @get:Rule val rule = createComposeRule()
     private val spy = AppSpy()
-    private val mac = FakeDaemon("z2")
+    private val mac = FakeDaemon("vega")
     private var closed = 0
 
     @Before fun setUp() {
@@ -49,7 +49,7 @@ class ChangesScreenTest {
         AndroidCore.init(context as android.app.Application)
         mac.ok("GET", "/api/chats/${Samples.ZETA}/git-status", ScreenFixtures.json("rest-changes"))
         mac.ok("GET", "/api/chats/${Samples.ZETA}/git-status/patch", ScreenFixtures.json("rest-changes-diff"))
-        Kernel.enrolled(Enrolment(mac.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        Kernel.enrolled(Enrolment(mac.base, "tok-vega", "vega", "m-vega", "dev-1"))
         val deadline = System.nanoTime() + 10_000_000_000L
         while (Kernel.running?.reach?.condition != ReachState.Open) {
             shadowOf(Looper.getMainLooper()).idle()

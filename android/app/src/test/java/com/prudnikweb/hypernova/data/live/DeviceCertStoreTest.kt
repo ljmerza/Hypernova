@@ -101,7 +101,7 @@ class DeviceCertStoreTest {
     @Test fun eachComputerKeepsItsOwnCertificateAndTheKeyGoesOnlyWithTheLast() {
         val a = store("srv-a")
         val b = store("srv-b")
-        val ca2 = HeldCertificate.Builder().commonName("gym's CA").certificateAuthority(0).build()
+        val ca2 = HeldCertificate.Builder().commonName("atlas's CA").certificateAuthority(0).build()
         val ca1Cert = signed(csr(a, "dev-1"))
         val cb = csr(b, "dev-2")
         val ca2Cert = HeldCertificate.Builder().keyPair(cb.publicKey, ca2.keyPair.private).commonName(cb.cn).signedBy(ca2).build().certificate
@@ -121,11 +121,11 @@ class DeviceCertStoreTest {
     }
 
     @Test fun requestPostsTheCsrAndInstallsTheAnswer() {
-        FakeDaemon("z2", lan = true).use { d ->
+        FakeDaemon("vega", lan = true).use { d ->
             val s = store()
-            runBlocking { s.obtain(Caller(d.base, "tok-z2"), "dev-1") }
+            runBlocking { s.obtain(Caller(d.base, "tok-vega"), "dev-1") }
             val asked = d.calls("POST", "/api/phones/certificate").single()
-            assertEquals("Bearer tok-z2", asked.auth)
+            assertEquals("Bearer tok-vega", asked.auth)
             assertEquals("dev-1", FakeDaemon.Csr.read(Base64.getDecoder().decode(asked.json.getString("certRequest"))).cn)
             val id = s.keys()!!
             assertEquals(d.issued.single(), id.certificates[0])
@@ -134,12 +134,12 @@ class DeviceCertStoreTest {
     }
 
     @Test fun anAnswerWithoutTheCertificateOrTheCaIsTheServersFault() {
-        FakeDaemon("z2").use { d ->
+        FakeDaemon("vega").use { d ->
             val s = store()
             for ((body, code) in listOf(JSONObject().put("authority", "x") to "no_cert", JSONObject().put("certificate", "x") to "no_ca")) {
                 d.ok("POST", "/api/phones/certificate", body)
                 try {
-                    runBlocking { s.obtain(Caller(d.base, "tok-z2"), "dev-1") }
+                    runBlocking { s.obtain(Caller(d.base, "tok-vega"), "dev-1") }
                     fail("$code is an error")
                 } catch (e: CallerException) {
                     assertEquals(Issue.HostFault, e.issue)

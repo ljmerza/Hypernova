@@ -86,12 +86,12 @@ class HomeSortTest {
     }
 
     @Test fun byServerAcrossEveryComputersCardsThenName() {
-        val z2 = ServerPart("z2", "z2", ReachState.Open, "hub-z2", listOf(s("a", "zeta", ChatState.Busy), s("b", "Alpha", ChatState.Busy)))
-        val gym = ServerPart("gym", "gym", ReachState.Open, "hub-gym", listOf(s("c", "mid", ChatState.Busy)))
-        val cards = AllHome.cards(listOf(z2, gym))
+        val vega = ServerPart("vega", "vega", ReachState.Open, "hub-vega", listOf(s("a", "zeta", ChatState.Busy), s("b", "Alpha", ChatState.Busy)))
+        val atlas = ServerPart("atlas", "atlas", ReachState.Open, "hub-atlas", listOf(s("c", "mid", ChatState.Busy)))
+        val cards = AllHome.cards(listOf(vega, atlas))
         fun order(sort: HomeSort) = AllHome.groups(cards, sort).single().second.map { "${it.name}:${it.session.name}" }
-        assertEquals(listOf("gym:mid", "z2:Alpha", "z2:zeta"), order(HomeSort.Server))
-        assertEquals(listOf("z2:Alpha", "gym:mid", "z2:zeta"), order(HomeSort.Name))
+        assertEquals(listOf("atlas:mid", "vega:Alpha", "vega:zeta"), order(HomeSort.Server))
+        assertEquals(listOf("vega:Alpha", "atlas:mid", "vega:zeta"), order(HomeSort.Name))
     }
 
     private class Mem : KeyValue {

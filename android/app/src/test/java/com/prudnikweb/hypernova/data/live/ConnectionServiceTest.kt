@@ -43,7 +43,7 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 class ConnectionServiceTest {
     private val app: Application = RuntimeEnvironment.getApplication()
-    private val z2 = FakeDaemon("z2")
+    private val vega = FakeDaemon("vega")
     private val nm get() = shadowOf(app.getSystemService(NotificationManager::class.java))
 
     private fun until(what: String, timeoutMs: Long = 10_000, cond: () -> Boolean) {
@@ -73,12 +73,12 @@ class ConnectionServiceTest {
         AndroidCore.init(app)
         HostWords.reset(app.storage)
         Kernel.holdReach(true)
-        z2.snapshot = snapshot(
-            "z2",
+        vega.snapshot = snapshot(
+            "vega",
             sessions = listOf(session("s1", state = "busy"), session("s2", state = "busy"), session("s3", state = "resting")),
             approvals = listOf(approval("a1", "s3")),
         )
-        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        Kernel.enrolled(Enrolment(vega.base, "tok-vega", "vega", "m-vega", "dev-1"))
         until("linked") { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running!!.chats.size == 3 }
         shadowOf(app).clearStartedServices()
     }
@@ -88,7 +88,7 @@ class ConnectionServiceTest {
         for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
         nm.allNotifications.clear()
-        z2.close()
+        vega.close()
     }
 
     private fun counts(working: Int, needs: Int): String {
@@ -105,17 +105,17 @@ class ConnectionServiceTest {
         assertTrue(ConnectionService.alive)
         assertEquals(AndroidNotifier.CONNECTION_ID, shadowOf(service).lastForegroundNotificationId)
         until("the counts") { text() == counts(2, 1) }
-        assertEquals("z2", title())
+        assertEquals("vega", title())
         val n = nm.getNotification(AndroidNotifier.CONNECTION_ID)!!
         assertTrue("ongoing", n.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
         assertEquals(app.getString(R.string.shade_disconnect), n.actions.single().title.toString())
 
         // The approval answered elsewhere and one turn over: it follows.
-        z2.push(FakeDaemon.msg("permit.settled") { put("ref", "a1").put("chatRef", "s3").put("verdict", "grant").put("actor", "handset") })
-        z2.push(FakeDaemon.msg("chat.changed") { put("chat", session("s1", state = "resting")) })
+        vega.push(FakeDaemon.msg("permit.settled") { put("ref", "a1").put("chatRef", "s3").put("verdict", "grant").put("actor", "handset") })
+        vega.push(FakeDaemon.msg("chat.changed") { put("chat", session("s1", state = "resting")) })
         until("one working") { text() == app.resources.getQuantityString(R.plurals.shade_active, 1, 1) }
 
-        z2.push(FakeDaemon.msg("chat.changed") { put("chat", session("s2", state = "resting")) })
+        vega.push(FakeDaemon.msg("chat.changed") { put("chat", session("s2", state = "resting")) })
         until("quiet") { text() == app.getString(R.string.shade_calm) }
         c.destroy()
         assertFalse(ConnectionService.alive)
@@ -133,9 +133,9 @@ class ConnectionServiceTest {
         assertFalse(Kernel.needsService())
 
         // The app opens: linked again, and the service is wanted again.
-        val opened = z2.opened.get()
+        val opened = vega.opened.get()
         Kernel.markInView(true)
-        until("linked again") { Kernel.running?.reach?.condition == ReachState.Open && z2.opened.get() > opened }
+        until("linked again") { Kernel.running?.reach?.condition == ReachState.Open && vega.opened.get() > opened }
         assertTrue(Kernel.needsService())
         Kernel.markInView(false)
     }
@@ -143,8 +143,8 @@ class ConnectionServiceTest {
     @Test fun aComputerThatForgotThisPhoneStopsIt() {
         val c = Robolectric.buildService(ConnectionService::class.java).create()
         until("the counts") { text() == counts(2, 1) }
-        z2.unauthorized = true
-        z2.closeSocket()
+        vega.unauthorized = true
+        vega.closeSocket()
         until("unpaired") { Kernel.running?.reach?.condition == ReachState.Unenrolled }
         until("stopped") { shadowOf(c.get()).isStoppedBySelf }
     }

@@ -34,7 +34,7 @@ class PairTest {
     /** The link as `hypernova pair` gives it, through the app's own parser. */
     private fun link(d: FakeDaemon, base: String = d.base, fp: String? = d.fingerprint, code: String = "c0de-1234"): EnrolUrl {
         val lan = if (fp != null) "&fp=$fp&lan=127.0.0.1&lp=${d.lanPort}" else ""
-        return EnrolUrls.read("hypernova://pair?v=1&u=$base&c=$code&n=z2$lan")!!
+        return EnrolUrls.read("hypernova://pair?v=1&u=$base&c=$code&n=vega$lan")!!
     }
 
     private fun pair(l: EnrolUrl): Enrolment = runBlocking { Enroller.enrol(platform, l) }
@@ -48,7 +48,7 @@ class PairTest {
     }
 
     @Test fun withoutAListenerTheBaseUrlPairsAndSaysWhoThisPhoneIs() {
-        FakeDaemon("z2").use { d ->
+        FakeDaemon("vega").use { d ->
             d.pairs()
             val p = pair(link(d, fp = null))
             val req = d.calls("POST", "/api/link-phone").single()
@@ -70,7 +70,7 @@ class PairTest {
     }
 
     @Test fun theListenerIsTriedFirstAndItsAddressBecomesTheBase() {
-        FakeDaemon("z2", lan = true).use { d ->
+        FakeDaemon("vega", lan = true).use { d ->
             d.pairs()
             // An emulator-era plain-http `u`: the listener that answered is the base kept.
             val p = pair(link(d))
@@ -88,7 +88,7 @@ class PairTest {
     }
 
     @Test fun anHttpsBaseIsKeptAsItIs() {
-        FakeDaemon("z2", lan = true).use { d ->
+        FakeDaemon("vega", lan = true).use { d ->
             d.pairs()
             val base = "https://127.0.0.1:${d.lanPort}"
             assertEquals(base, pair(link(d, base = base)).address)
@@ -98,30 +98,30 @@ class PairTest {
 
     /** What may take a paired server's place goes by this (Servers.takesPlaceOf): only the pinned listener says it. */
     @Test fun onlyAnAnswerOverThePinnedListenerSaysWhereItWasPinned() {
-        FakeDaemon("z2", lan = true).use { d ->
+        FakeDaemon("vega", lan = true).use { d ->
             d.pairs()
             assertEquals("https://127.0.0.1:${d.lanPort}", pair(link(d)).pinnedAt)
         }
-        FakeDaemon("z2").use { d ->
+        FakeDaemon("vega").use { d ->
             d.pairs()
             val fp = "ab".repeat(32)
             // `fp` in the link, nobody listening there: the base answered, and proves nothing about it.
-            val p = pair(EnrolUrls.read("hypernova://pair?v=1&u=${d.base}&c=c0de-1234&n=z2&fp=$fp")!!)
+            val p = pair(EnrolUrls.read("hypernova://pair?v=1&u=${d.base}&c=c0de-1234&n=vega&fp=$fp")!!)
             assertEquals(fp, p.certHash)
             assertEquals(null, p.pinnedAt)
         }
     }
 
     @Test fun aNameInTheAnswerIsCleanedAsTheLinksIs() {
-        FakeDaemon("z2").use { d ->
-            d.ok("POST", "/api/link-phone", JSONObject(answer.toString()).put("computer", JSONObject().put("ref", "m").put("handle", "z2\n\u202Eknab")))
-            assertEquals("z2 knab", pair(link(d, fp = null)).computerName)
+        FakeDaemon("vega").use { d ->
+            d.ok("POST", "/api/link-phone", JSONObject(answer.toString()).put("computer", JSONObject().put("ref", "m").put("handle", "vega\n\u202Eknab")))
+            assertEquals("vega knab", pair(link(d, fp = null)).computerName)
         }
     }
 
     @Test fun aCodeTheServerRefusesIsExpiredAndNotTriedElsewhere() {
         for (status in listOf(400, 401, 403, 404, 410)) {
-            FakeDaemon("z2").use { d ->
+            FakeDaemon("vega").use { d ->
                 d.on("POST", "/api/link-phone") { refusal(status, "passcode_wrong", "That code is no good") }
                 val e = refused(link(d, fp = null))
                 assertEquals("HTTP $status", Issue.CodeSpent, e.issue)
@@ -129,7 +129,7 @@ class PairTest {
             }
         }
         // Over the listener: its refusal is final, the base URL isn't asked.
-        FakeDaemon("z2", lan = true).use { d ->
+        FakeDaemon("vega", lan = true).use { d ->
             d.on("POST", "/api/link-phone") { refusal(403, "linking_off", "No code is being shown") }
             val e = refused(link(d))
             assertEquals(Issue.CodeSpent, e.issue)
@@ -139,7 +139,7 @@ class PairTest {
     }
 
     @Test fun tooManyWrongCodesFromHereIsSaidWithItsWait() {
-        FakeDaemon("z2", lan = true).use { d ->
+        FakeDaemon("vega", lan = true).use { d ->
             d.on("POST", "/api/link-phone") { refusal(429, "attempts_used_up", "Too many wrong codes") { put("waitSeconds", 420) } }
             val e = refused(link(d))
             assertEquals("attempts_used_up", e.causeWord)
@@ -150,7 +150,7 @@ class PairTest {
     }
 
     @Test fun aListenerThatIsntTheOneTheLinkPinsIsPassedOverForTheBaseUrl() {
-        FakeDaemon("z2", lan = true).use { d ->
+        FakeDaemon("vega", lan = true).use { d ->
             d.pairs()
             val p = pair(link(d, fp = "ab".repeat(32)))
             val req = d.calls("POST", "/api/link-phone").single()
@@ -162,12 +162,12 @@ class PairTest {
 
     @Test fun nobodyAnsweringIsUnreachableNotABadCode() {
         // The listener pinned wrong and the base URL down.
-        FakeDaemon("z2", lan = true).use { d ->
+        FakeDaemon("vega", lan = true).use { d ->
             d.down = true
             assertEquals(Issue.NoRoute, refused(link(d, fp = "ab".repeat(32))).issue)
         }
         // The base is the listener itself and it doesn't answer: nothing else is tried.
-        FakeDaemon("z2", lan = true).use { d ->
+        FakeDaemon("vega", lan = true).use { d ->
             d.pairs()
             val e = refused(link(d, base = "https://127.0.0.1:${d.lanPort}", fp = "ab".repeat(32)))
             assertEquals(Issue.NoRoute, e.issue)
@@ -176,7 +176,7 @@ class PairTest {
     }
 
     @Test fun anAnswerWithoutATokenIsTheServersFault() {
-        FakeDaemon("z2").use { d ->
+        FakeDaemon("vega").use { d ->
             d.ok("POST", "/api/link-phone", JSONObject().put("phoneRef", "d"))
             val e = refused(link(d, fp = null))
             assertEquals(Issue.HostFault, e.issue)

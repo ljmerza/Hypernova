@@ -44,7 +44,7 @@ import java.nio.file.attribute.PosixFilePermissions
 @OptIn(ExperimentalTestApi::class)
 class PairingTest {
     private val daemons = mutableListOf<FakeDaemon>()
-    private fun daemon(name: String = "z2") = FakeDaemon(name, lan = true).also { daemons += it }
+    private fun daemon(name: String = "vega") = FakeDaemon(name, lan = true).also { daemons += it }
 
     @Before fun fresh() = DesktopRig.reset()
 
@@ -56,7 +56,7 @@ class PairingTest {
     @Test fun aPastedLinkPairsForRealAndTheKeyAndTokenStayOwnerOnly() = runDesktopComposeUiTest(900, 700) {
         val d = daemon()
         d.takesCode()
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = "Tune the encoder")))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "busy", title = "Tune the encoder")))
         setContent { RootScreen(shell, reduced = true) }
 
         onNodeWithText(Ui.welcome_enrol.text()).assertIsNotEnabled()
@@ -81,7 +81,7 @@ class PairingTest {
         // The certificate is for this platform's own key.
         val issued = d.issued.last()
         assertEquals(platform.deviceKeys.ensure().first.encoded.toList(), issued.publicKey.encoded.toList())
-        assertEquals("CN=dev-z2", issued.subjectX500Principal.name)
+        assertEquals("CN=dev-vega", issued.subjectX500Principal.name)
         val route = OpenLanes.lane(Kernel.enrolment!!.address)
         assertEquals(LaneKind.Near, route.category)
         assertEquals(d.fingerprint, route.certHash)
@@ -94,12 +94,12 @@ class PairingTest {
         val prefs = DesktopRig.home.resolve("prefs").toFile().listFiles()!!
         assertTrue(prefs.isNotEmpty())
         for (f in prefs) assertEquals(f.name, "rw-------", perms(f.toPath()))
-        assertTrue("the token's in those", prefs.any { it.readText().contains("device-token-z2") })
+        assertTrue("the token's in those", prefs.any { it.readText().contains("device-token-vega") })
         assertEquals("rwx------", perms(DesktopRig.home))
 
         // A restart finds it paired: what Core reads as it starts.
         val again = EnrolmentStore(DesktopStorage(DesktopRig.home, platform.log)).servers.load().first
-        assertEquals(listOf("device-token-z2"), again.map { it.pairing.secret })
+        assertEquals(listOf("device-token-vega"), again.map { it.pairing.secret })
         assertEquals(listOf(d.fingerprint), again.map { it.pairing.certHash })
     }
 
@@ -114,14 +114,14 @@ class PairingTest {
         waitForIdle()
         assertTrue("no code went to it", d.calls("POST", "/api/link-phone").isEmpty())
         assertNull("nothing paired", Kernel.enrolment)
-        onNodeWithText(Ui.enrol_broke.format("z2")).assertExists()
+        onNodeWithText(Ui.enrol_broke.format("vega")).assertExists()
     }
 
     @Test fun plainHttpIsRefusedAsAPhonesConfigRefusesItAndNothingIsSent() = runDesktopComposeUiTest(900, 700) {
-        val d = FakeDaemon("z2").also { daemons += it }
+        val d = FakeDaemon("vega").also { daemons += it }
         d.takesCode()
         setContent { RootScreen(shell, reduced = true) }
-        main { shell.link = "hypernova://pair?v=1&u=${d.base}&c=c0de&n=z2"; shell.submit() }
+        main { shell.link = "hypernova://pair?v=1&u=${d.base}&c=c0de&n=vega"; shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
         waitForIdle()
         assertTrue("the code never left in the clear", d.requests.isEmpty())
@@ -138,7 +138,7 @@ class PairingTest {
         val port = d.lanPort
         d.close()
         setContent { RootScreen(shell, reduced = true) }
-        main { shell.link = "hypernova://pair?v=1&u=${plain.base}&c=c0de&n=z2&fp=$fp&lan=127.0.0.1&lp=$port"; shell.submit() }
+        main { shell.link = "hypernova://pair?v=1&u=${plain.base}&c=c0de&n=vega&fp=$fp&lan=127.0.0.1&lp=$port"; shell.submit() }
         until("it to fail", timeoutMs = 30_000) { shell.pair is PairState.Failed }
         assertTrue(plain.requests.isEmpty())
         assertNull(Kernel.enrolment)

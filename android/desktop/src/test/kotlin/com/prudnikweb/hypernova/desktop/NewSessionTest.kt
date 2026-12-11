@@ -63,7 +63,7 @@ class NewSessionTest {
     private fun started(title: String = "New one") = JSONObject().put("chat", session("n1", state = "busy", title = title) { put("workspaceName", "invoices") })
     private fun both(enabled: Boolean = true) = JSONObject().put("present", true).put("isOn", enabled)
 
-    private fun world(more: JSONObject.() -> Unit = {}) = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "An old one"))) {
+    private fun world(more: JSONObject.() -> Unit = {}) = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = "An old one"))) {
         put("workspaces", projects())
         put("workspacesBase", "/home/dev")
         more()
@@ -73,7 +73,7 @@ class NewSessionTest {
         DesktopRig.reset()
         ChatDefaults.typed = ""
         platform.storage.prefs("hypernova").edit().clear().apply()
-        d = FakeDaemon("z2", lan = true)
+        d = FakeDaemon("vega", lan = true)
         d.snapshot = world()
         d.ok("POST", "/api/chats", started())
     }
@@ -424,7 +424,7 @@ class NewSessionTest {
         open()
         inPane(Ui.engine_worker_codex.text()).assertIsNotEnabled()
         inPane(Ui.anthropic_agent.text()).assertIsSelected()
-        inPane(DesktopStrings.getString(com.prudnikweb.hypernova.data.Str.shade_codex_logged_out, "z2")).assertExists()
+        inPane(DesktopStrings.getString(com.prudnikweb.hypernova.data.Str.shade_codex_logged_out, "vega")).assertExists()
         write("Go")
         press(Ui.begin.text())
         until("it started") { d.count("POST", "/api/chats") == 1 }
@@ -447,7 +447,7 @@ class NewSessionTest {
         d.snapshot = world { put("codex", signedOutCodex()).put("identity", JSONObject().put("condition", "signed_out")) }
         up()
         open()
-        inPane(Ui.ns_no_agent_ready.format("z2")).assertExists()
+        inPane(Ui.ns_no_agent_ready.format("vega")).assertExists()
         write("Go")
         inPane(Ui.begin.text()).assertIsNotEnabled()
         assertEquals(0, d.count("POST", "/api/chats"))
@@ -545,7 +545,7 @@ class NewSessionTest {
         d.snapshot = world { put("identity", JSONObject().put("condition", "signed_out")) }
         up()
         open()
-        inPane(Ui.fresh_chat_put_backend.format(Ui.reason_logged_out.format("z2"))).assertExists()
+        inPane(Ui.fresh_chat_put_backend.format(Ui.reason_logged_out.format("vega"))).assertExists()
     }
 
     // ─── Sizes ───

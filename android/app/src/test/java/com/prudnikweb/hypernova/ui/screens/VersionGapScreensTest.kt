@@ -91,11 +91,11 @@ class VersionGapScreensTest {
 
     /** A server speaking protocol [wire], paired and on screen; its hub once its link has settled on [problem]. */
     private fun paired(wire: Int, problem: Issue?, latestApk: Pair<Int, String>? = null): Pair<FakeDaemon, NetStation> {
-        val d = FakeDaemon("z2").also(daemons::add)
+        val d = FakeDaemon("vega").also(daemons::add)
         d.wire = wire
         d.latestApk = latestApk
-        d.snapshot = snapshot("z2")
-        Kernel.enrolled(Enrolment(d.base, "tok-z2", "z2", "m-z2", "dev-z2"))
+        d.snapshot = snapshot("vega")
+        Kernel.enrolled(Enrolment(d.base, "tok-vega", "vega", "m-vega", "dev-vega"))
         val hub = Kernel.hub(Kernel.activeId!!)!!
         until("the link on $problem") {
             if (problem == null) hub.reach.condition == ReachState.Open && hub.synced
@@ -120,10 +120,10 @@ class VersionGapScreensTest {
         home(hub)
         // The note's title and the chip's word.
         assertTrue(rule.onAllNodesWithText(str(R.string.gap_server_title), substring = true, useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
-        rule.onNodeWithText(str(R.string.gap_server_body, "z2"), substring = true).assertExists()
+        rule.onNodeWithText(str(R.string.gap_server_body, "vega"), substring = true).assertExists()
         rule.onNodeWithText(str(R.string.gap_server_step_auto), substring = true).assertExists()
         rule.onNodeWithText(str(R.string.tether_disconnected)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.unable_contact, "z2")).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.unable_contact, "vega")).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.gap_app_get)).assertDoesNotExist()
         rule.snap("home_version_gap_server")
         onlyTheVersionCheck(d)
@@ -133,14 +133,14 @@ class VersionGapScreensTest {
     @Test fun homeSaysNothingAboutSessionsWhileTheGapStands() {
         val (_, hub) = paired(wire = 1, problem = Issue.ServerOutdated)
         home(hub)
-        rule.onNodeWithText(str(R.string.gap_server_body, "z2"), substring = true).assertExists()
+        rule.onNodeWithText(str(R.string.gap_server_body, "vega"), substring = true).assertExists()
         rule.onNodeWithText(str(R.string.blank_heading)).assertDoesNotExist()
     }
 
     @Test fun aChatOpenWhenItsServerTurnsOutOfStepSaysWhichToUpdate() {
-        val d = FakeDaemon("z2").also(daemons::add)
-        d.snapshot = snapshot("z2", sessions = listOf(FakeDaemon.session("s1", state = "resting", title = "Fix the parser")))
-        Kernel.enrolled(Enrolment(d.base, "tok-z2", "z2", "m-z2", "dev-z2"))
+        val d = FakeDaemon("vega").also(daemons::add)
+        d.snapshot = snapshot("vega", sessions = listOf(FakeDaemon.session("s1", state = "resting", title = "Fix the parser")))
+        Kernel.enrolled(Enrolment(d.base, "tok-vega", "vega", "m-vega", "dev-vega"))
         val hub = Kernel.hub(Kernel.activeId!!)!!
         until("linked") { hub.reach.condition == ReachState.Open && hub.synced && hub.chat("s1") != null }
         rule.setContent {
@@ -172,7 +172,7 @@ class VersionGapScreensTest {
         CalloutStore.hide("offline", unreachableCallout(hub.reach))
         CalloutStore.finalise("offline")
         home(hub)
-        rule.onNodeWithText(str(R.string.gap_server_body, "z2"), substring = true).assertExists()
+        rule.onNodeWithText(str(R.string.gap_server_body, "vega"), substring = true).assertExists()
     }
 
     @Test fun aNewerServerSaysUpdateTheAppAndOffersItsUpdate() {
@@ -180,7 +180,7 @@ class VersionGapScreensTest {
         assertEquals(BuildConfig.VERSION_CODE + 1, hub.reach.offer?.build)
         home(hub)
         assertTrue(rule.onAllNodesWithText(str(R.string.gap_app_title), substring = true, useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
-        rule.onNodeWithText(str(R.string.gap_app_body, "z2"), substring = true).assertExists()
+        rule.onNodeWithText(str(R.string.gap_app_body, "vega"), substring = true).assertExists()
         rule.onNodeWithText(str(R.string.gap_app_get)).assertExists()
         rule.onNodeWithText(str(R.string.tether_disconnected)).assertDoesNotExist()
         rule.snap("home_version_gap_app")
@@ -192,7 +192,7 @@ class VersionGapScreensTest {
     @Test fun aNewerServerWithNothingNewerOnOfferHasNoButton() {
         val (_, hub) = paired(wire = 3, problem = Issue.AppOutdated)
         home(hub)
-        rule.onNodeWithText(str(R.string.gap_app_body, "z2"), substring = true).assertExists()
+        rule.onNodeWithText(str(R.string.gap_app_body, "vega"), substring = true).assertExists()
         rule.onNodeWithText(str(R.string.gap_app_get)).assertDoesNotExist()
     }
 
@@ -203,18 +203,18 @@ class VersionGapScreensTest {
         rule.waitForIdle()
         // The servers' list: its row's chip.
         rule.onNodeWithText(str(R.string.gap_server_title), useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("z2").performScrollTo().performClick()
+        rule.onNodeWithText("vega").performScrollTo().performClick()
         rule.waitForIdle()
         // Its page: the chip in the bar and the note in place of the offline panel, with no Retry now.
         assertTrue(rule.onAllNodesWithText(str(R.string.gap_server_title), substring = true, useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
-        rule.onNodeWithText(str(R.string.gap_server_body, "z2"), substring = true).performScrollTo().assertExists()
+        rule.onNodeWithText(str(R.string.gap_server_body, "vega"), substring = true).performScrollTo().assertExists()
         rule.onNodeWithText(str(R.string.redo_now)).assertDoesNotExist()
     }
 
     @Test fun anUnreachableServerStillSaysOffline() {
-        val d = FakeDaemon("z2").also(daemons::add)
+        val d = FakeDaemon("vega").also(daemons::add)
         d.down = true
-        Kernel.enrolled(Enrolment(d.base, "tok-z2", "z2", "m-z2", "dev-z2"))
+        Kernel.enrolled(Enrolment(d.base, "tok-vega", "vega", "m-vega", "dev-vega"))
         val hub = Kernel.hub(Kernel.activeId!!)!!
         until("down") { hub.reach.condition == ReachState.Cut || hub.reach.condition == ReachState.Reopening }
         home(hub)

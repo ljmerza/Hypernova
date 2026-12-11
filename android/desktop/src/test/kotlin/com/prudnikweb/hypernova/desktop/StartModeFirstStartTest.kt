@@ -29,25 +29,25 @@ class StartModeFirstStartTest {
     }
 
     @Test fun theOldValueIsDroppedAndTheFormFollowsTheFile() {
-        val z2 = FakeDaemon("z2").apply { snapshot = snapshot(name) { put("claude", JSONObject().put("present", true).put("startMode", "plan")) } }
+        val vega = FakeDaemon("vega").apply { snapshot = snapshot(name) { put("claude", JSONObject().put("present", true).put("startMode", "plan")) } }
         val storage = DesktopRig.platform.storage
         val prefs = storage.prefs("hypernova")
         try {
-            EnrolmentStore(storage).servers.save(listOf(Server("z2id", Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-z2"))), "z2id")
+            EnrolmentStore(storage).servers.save(listOf(Server("vegaid", Enrolment(vega.base, "tok-vega", "vega", "m-vega", "dev-vega"))), "vegaid")
             // As v0.27.0 left things: Auto on this client, and this server still owed it.
-            prefs.edit().putString("newSession.startMode", "auto").putString("newSession.startModeOwed", "z2id").apply()
+            prefs.edit().putString("newSession.startMode", "auto").putString("newSession.startModeOwed", "vegaid").apply()
 
             DesktopRig.main { Kernel.boot(DesktopRig.platform) }
 
             assertFalse("gone at the start", prefs.contains("newSession.startMode"))
             assertFalse(prefs.contains("newSession.startModeOwed"))
-            until("linked") { Kernel.hub("z2id")?.claude != null }
+            until("linked") { Kernel.hub("vegaid")?.claude != null }
             Thread.sleep(300)
-            assertEquals("nothing's moved or written", 0, z2.count("POST", "/api/claude-engine"))
-            assertEquals("plan", ChatDefaults.startsIn(EngineKind.CLAUDE, Kernel.hub("z2id")!!, ChatDefaults.recall(storage)))
+            assertEquals("nothing's moved or written", 0, vega.count("POST", "/api/claude-engine"))
+            assertEquals("plan", ChatDefaults.startsIn(EngineKind.CLAUDE, Kernel.hub("vegaid")!!, ChatDefaults.recall(storage)))
         } finally {
             DesktopRig.main { for (s in Kernel.servers.map { it.id }) Kernel.forget(s) }
-            z2.close()
+            vega.close()
         }
     }
 }

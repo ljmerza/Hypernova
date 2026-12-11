@@ -53,10 +53,10 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 class NotificationControlsTest {
     private val app: Application = RuntimeEnvironment.getApplication()
-    private val z2 = FakeDaemon("z2")
-    private val gym = FakeDaemon("gym")
-    private lateinit var z2Id: String
-    private lateinit var gymId: String
+    private val vega = FakeDaemon("vega")
+    private val atlas = FakeDaemon("atlas")
+    private lateinit var vegaId: String
+    private lateinit var atlasId: String
     private val shade get() = app.getSystemService(NotificationManager::class.java)
     private val nm get() = shadowOf(shade)
 
@@ -76,13 +76,13 @@ class NotificationControlsTest {
         HostWords.reset(app.storage)
         NotificationPrefsStore.set(app.storage, NotificationPrefs())
         Kernel.markInView(false)
-        z2.snapshot = snapshot("z2", sessions = listOf(session("z1", state = "busy", title = "Fix the parser")))
-        gym.snapshot = snapshot("gym", sessions = listOf(session("g1", state = "busy", title = "Nightly build")))
-        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-        z2Id = Kernel.activeId!!
-        Kernel.enrolled(Enrolment(gym.base, "tok-gym", "gym", "m-gym", "dev-1"))
-        gymId = Kernel.activeId!!
-        Kernel.switchTo(z2Id)
+        vega.snapshot = snapshot("vega", sessions = listOf(session("z1", state = "busy", title = "Fix the parser")))
+        atlas.snapshot = snapshot("atlas", sessions = listOf(session("g1", state = "busy", title = "Nightly build")))
+        Kernel.enrolled(Enrolment(vega.base, "tok-vega", "vega", "m-vega", "dev-1"))
+        vegaId = Kernel.activeId!!
+        Kernel.enrolled(Enrolment(atlas.base, "tok-atlas", "atlas", "m-atlas", "dev-1"))
+        atlasId = Kernel.activeId!!
+        Kernel.switchTo(vegaId)
         until("both linked") { Kernel.allHubs.size == 2 && Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced } }
         // A first look's approvals and the like are done with.
         shade.cancelAll()
@@ -94,8 +94,8 @@ class NotificationControlsTest {
         Kernel.holdReach(true)
         shadowOf(Looper.getMainLooper()).idle()
         shade.cancelAll()
-        z2.close()
-        gym.close()
+        vega.close()
+        atlas.close()
     }
 
     private fun prefs() = NotificationPrefsStore.get(app.storage)
@@ -116,7 +116,7 @@ class NotificationControlsTest {
     @Test fun switchesOffPostNothingFromAnyServerWhileItsStateStillArrives() {
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Answers, on = false).withDefault(NotifyGroup.Errors, on = false))
         // The server being looked at and the one watched in the background alike.
-        for ((d, session, server) in listOf(Triple(gym, "g1", gymId), Triple(z2, "z1", z2Id))) {
+        for ((d, session, server) in listOf(Triple(atlas, "g1", atlasId), Triple(vega, "z1", vegaId))) {
             val approval = "a-$session"
             approvalArrives(d, approval, session, server)
             errorArrives(d, session, server)
@@ -129,7 +129,7 @@ class NotificationControlsTest {
 
     @Test fun aSwitchGatesByKindOnEveryServer() {
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Errors, on = false))
-        for ((d, session, server) in listOf(Triple(gym, "g1", gymId), Triple(z2, "z1", z2Id))) {
+        for ((d, session, server) in listOf(Triple(atlas, "g1", atlasId), Triple(vega, "z1", vegaId))) {
             val approval = "a-$session"
             approvalArrives(d, approval, session, server)
             errorArrives(d, session, server)
@@ -141,22 +141,22 @@ class NotificationControlsTest {
     @Test fun aSwitchBackOnReachesEveryServer() {
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Errors, on = false))
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Errors, on = true))
-        errorArrives(gym, "g1", gymId)
-        errorArrives(z2, "z1", z2Id)
-        assertNotNull(nm.getNotification(noticeId(gymId, "g1")))
-        assertNotNull(nm.getNotification(noticeId(z2Id, "z1")))
+        errorArrives(atlas, "g1", atlasId)
+        errorArrives(vega, "z1", vegaId)
+        assertNotNull(nm.getNotification(noticeId(atlasId, "g1")))
+        assertNotNull(nm.getNotification(noticeId(vegaId, "z1")))
     }
 
     @Test fun aJobThatDiedIsAnErrorAndFollowsItsSwitch() {
         fun died(at: Long) = msg("job.died") { put("chatRef", "g1").put("chore", "j1").put("cause", "API error 529").put("moment", at) }
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Errors, on = false))
-        gym.push(died(7_000L))
+        atlas.push(died(7_000L))
         // The next approval's arrival says everything before it has been handled.
-        approvalArrives(gym, "a1", "g1", gymId)
-        assertNull(nm.getNotification(noticeId(gymId, "g1")))
+        approvalArrives(atlas, "a1", "g1", atlasId)
+        assertNull(nm.getNotification(noticeId(atlasId, "g1")))
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Errors, on = true))
-        gym.push(died(8_000L))
-        until("the notice") { nm.getNotification(noticeId(gymId, "g1")) != null }
+        atlas.push(died(8_000L))
+        until("the notice") { nm.getNotification(noticeId(atlasId, "g1")) != null }
     }
 
     @Test fun theUpdatedNoticeOfTheAppItselfFollowsTheDefaults() {
@@ -181,14 +181,14 @@ class NotificationControlsTest {
         Kernel.alerts.alert(Alert("$kind:$session", kind, session, "A session", "Words"), server = server)
 
     @Test fun aGroupTurnedOffCancelsWhatsShowingFromThatGroupAloneOnEveryServer() {
-        showing(z2Id, Alert.Sort.Done, "z1")
-        showing(gymId, Alert.Sort.Done, "g1")
-        showing(z2Id, Alert.Sort.Broke, "z2")
-        approvalArrives(z2, "a1", "z1", z2Id)
+        showing(vegaId, Alert.Sort.Done, "z1")
+        showing(atlasId, Alert.Sort.Done, "g1")
+        showing(vegaId, Alert.Sort.Broke, "vega")
+        approvalArrives(vega, "a1", "z1", vegaId)
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Finished, on = false))
-        assertNull(nm.getNotification(noticeId(z2Id, "z1")))
-        assertNull(nm.getNotification(noticeId(gymId, "g1")))
-        assertNotNull(nm.getNotification(noticeId(z2Id, "z2")))
+        assertNull(nm.getNotification(noticeId(vegaId, "z1")))
+        assertNull(nm.getNotification(noticeId(atlasId, "g1")))
+        assertNotNull(nm.getNotification(noticeId(vegaId, "vega")))
         assertNotNull(nm.getNotification("a1".hashCode()))
     }
 
@@ -210,59 +210,59 @@ class NotificationControlsTest {
     }
 
     @Test fun needsYourAnswerOffCancelsEveryServersAndTheirApprovalsGoOnWorking() {
-        approvalArrives(gym, "m1", "g1", gymId)
-        approvalArrives(z2, "m2", "z1", z2Id)
+        approvalArrives(atlas, "m1", "g1", atlasId)
+        approvalArrives(vega, "m2", "z1", vegaId)
         assertNotNull(nm.getNotification("m1".hashCode()))
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Answers, on = false))
         assertNull(nm.getNotification("m1".hashCode()))
         assertNull(nm.getNotification("m2".hashCode()))
         // An Allow on the notification, tapped just before: it still reaches the server.
-        gym.ok("POST", "/api/permits/m1")
-        allowFromTheNotification("m1", gymId)
-        assertEquals("grant", gym.calls("POST", "/api/permits/m1").single().json.getString("verdict"))
+        atlas.ok("POST", "/api/permits/m1")
+        allowFromTheNotification("m1", atlasId)
+        assertEquals("grant", atlas.calls("POST", "/api/permits/m1").single().json.getString("verdict"))
     }
 
     @Test fun anAnswerThatFailedSaysNothingWithNeedsYourAnswerOffSinceItsCardHasIt() {
-        approvalArrives(gym, "m3", "g1", gymId)
+        approvalArrives(atlas, "m3", "g1", atlasId)
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Answers, on = false))
-        gym.on("POST", "/api/permits/m3") { FakeDaemon.refusal(500, "oops", "No") }
-        allowFromTheNotification("m3", gymId)
-        assertEquals(1, gym.count("POST", "/api/permits/m3"))
+        atlas.on("POST", "/api/permits/m3") { FakeDaemon.refusal(500, "oops", "No") }
+        allowFromTheNotification("m3", atlasId)
+        assertEquals(1, atlas.count("POST", "/api/permits/m3"))
         assertNull(nm.getNotification("m3".hashCode()))
-        assertEquals(listOf("m3"), Kernel.hub(gymId)!!.pendingApprovals.map { it.ref })
+        assertEquals(listOf("m3"), Kernel.hub(atlasId)!!.pendingApprovals.map { it.ref })
     }
 
     @Test fun theMasterOffCancelsEverythingButTheConnectionsOwn() {
         val c = Robolectric.buildService(ConnectionService::class.java).create()
         until("the permanent notification") { nm.getNotification(AndroidNotifier.CONNECTION_ID) != null }
-        showing(z2Id, Alert.Sort.Done, "z1")
-        approvalArrives(gym, "a1", "g1", gymId)
+        showing(vegaId, Alert.Sort.Done, "z1")
+        approvalArrives(atlas, "a1", "g1", atlasId)
         Kernel.setNotifications(prefs().copy(master = false))
-        assertNull(nm.getNotification(noticeId(z2Id, "z1")))
+        assertNull(nm.getNotification(noticeId(vegaId, "z1")))
         assertNull(nm.getNotification("a1".hashCode()))
         assertNotNull("Android requires it", nm.getNotification(AndroidNotifier.CONNECTION_ID))
         // Nothing new either, from either server.
-        approvalArrives(z2, "a2", "z1", z2Id)
+        approvalArrives(vega, "a2", "z1", vegaId)
         assertNull(nm.getNotification("a2".hashCode()))
         c.destroy()
     }
 
     @Test fun aReplyThatFailedIsSaidWhateverTheSwitchesSayAndStays() {
         Kernel.setNotifications(prefs().copy(master = false))
-        Kernel.alerts.replyBroke("z1", "Fix the parser", "Didn't send", server = z2Id)
-        assertNotNull(nm.getNotification(noticeId(z2Id, "z1")))
+        Kernel.alerts.replyBroke("z1", "Fix the parser", "Didn't send", server = vegaId)
+        assertNotNull(nm.getNotification(noticeId(vegaId, "z1")))
         Kernel.alerts.cancelSilenced()
-        assertNotNull(nm.getNotification(noticeId(z2Id, "z1")))
+        assertNotNull(nm.getNotification(noticeId(vegaId, "z1")))
     }
 
     @Test fun aSilencedNoticeStillTakesTheLastOnesPlace() {
-        showing(z2Id, Alert.Sort.Pending, "z1")
-        assertNotNull(nm.getNotification(noticeId(z2Id, "z1")))
+        showing(vegaId, Alert.Sort.Pending, "z1")
+        assertNotNull(nm.getNotification(noticeId(vegaId, "z1")))
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Finished, on = false))
-        assertNotNull("Waiting is still on", nm.getNotification(noticeId(z2Id, "z1")))
+        assertNotNull("Waiting is still on", nm.getNotification(noticeId(vegaId, "z1")))
         // The session moved on: it isn't waiting any more, and Finished is off.
-        showing(z2Id, Alert.Sort.Done, "z1")
-        assertNull(nm.getNotification(noticeId(z2Id, "z1")))
+        showing(vegaId, Alert.Sort.Done, "z1")
+        assertNull(nm.getNotification(noticeId(vegaId, "z1")))
     }
 
     @Test fun aWaitingMessagesNoteFollowsItsSwitchOnEveryServer() {
@@ -272,30 +272,30 @@ class NotificationControlsTest {
         fun notes() = nm.allNotifications.filter { it.channelId == "notes" }
         // Off: neither server's note says anything.
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Later, on = false))
-        gym.push(msg("notice.raised") { put("notice", note("n1")) })
-        approvalArrives(gym, "a1", "g1", gymId)
-        z2.push(msg("notice.raised") { put("notice", note("n0")) })
-        approvalArrives(z2, "a0", "z1", z2Id)
+        atlas.push(msg("notice.raised") { put("notice", note("n1")) })
+        approvalArrives(atlas, "a1", "g1", atlasId)
+        vega.push(msg("notice.raised") { put("notice", note("n0")) })
+        approvalArrives(vega, "a0", "z1", vegaId)
         assertTrue(notes().isEmpty())
         // On, once however many times it's said.
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Later, on = true))
-        z2.push(msg("notice.raised") { put("notice", note("n2")) })
-        z2.push(msg("notice.raised") { put("notice", note("n2")) })
+        vega.push(msg("notice.raised") { put("notice", note("n2")) })
+        vega.push(msg("notice.raised") { put("notice", note("n2")) })
         until("the note") { notes().size == 1 }
         // Off from now on: what it posted goes, and the next one isn't posted.
         Kernel.setNotifications(prefs().withDefault(NotifyGroup.Later, on = false))
         assertTrue(notes().isEmpty())
-        z2.push(msg("notice.raised") { put("notice", note("n3")) })
-        approvalArrives(z2, "a2", "z9", z2Id)
+        vega.push(msg("notice.raised") { put("notice", note("n3")) })
+        approvalArrives(vega, "a2", "z9", vegaId)
         assertTrue(notes().isEmpty())
     }
 
     // ─── With the hub's own view: banners, and what's remembered once. ───
 
     private fun rig(block: (HubRig, FakeDaemon) -> Unit) {
-        val d = FakeDaemon("shed")
-        d.snapshot = snapshot("shed", sessions = listOf(session("s1", state = "busy")))
-        val rig = HubRig(d, serverId = "shed")
+        val d = FakeDaemon("pico")
+        d.snapshot = snapshot("pico", sessions = listOf(session("s1", state = "busy")))
+        val rig = HubRig(d, serverId = "pico")
         try {
             shadowOf(rig.context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
             rig.connect()

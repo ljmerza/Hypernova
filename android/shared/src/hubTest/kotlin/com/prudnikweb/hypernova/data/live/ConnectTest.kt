@@ -52,7 +52,7 @@ class ConnectTest {
         assertEquals(0.1f, hub.allowance.weeklyWindow, 0.001f)
         assertEquals(in5h, hub.allowance.shortRefillTime)
         assertTrue(hub.allowance.heard)
-        assertEquals("z2", hub.computer.name)
+        assertEquals("vega", hub.computer.name)
         assertEquals(Computer.LINUX, hub.computer.os)
         assertTrue(hub.computer.reachable)
         assertEquals(Computer.OVER_REMOTE, hub.computer.over)
@@ -62,7 +62,7 @@ class ConnectTest {
         rig.connect()
         val asked = daemon.requests.filter { it.bare == "/api/overview" || it.bare == "/api/live" }
         assertEquals(listOf("/api/overview", "/api/live"), asked.map { it.bare })
-        assertTrue(asked.all { it.auth == "Bearer tok-z2" })
+        assertTrue(asked.all { it.auth == "Bearer tok-vega" })
     }
 
     @Test fun theRouterProbesTheBaseUrlFirst() {

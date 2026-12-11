@@ -82,12 +82,12 @@ class SendLaterScreenTest {
     }
 
     @Test fun aServerWithoutItSaysSoInTheSheetAndTheWordsStay() {
-        hub.deferredAnswer = Result.failure(DeferredTooOld("z2 needs updating before it can send later."))
+        hub.deferredAnswer = Result.failure(DeferredTooOld("vega needs updating before it can send later."))
         chat()
         longPressSend()
         rule.onNodeWithText("When this finishes").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("z2 needs updating before it can send later.").assertExists()
+        rule.onNodeWithText("vega needs updating before it can send later.").assertExists()
         rule.onNode(hasSetTextAction()).assertTextEquals("later please")
     }
 

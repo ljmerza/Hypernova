@@ -73,8 +73,8 @@ class SessionActionsTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = sessions())
+        d = FakeDaemon("vega", lan = true)
+        d.snapshot = snapshot("vega", sessions = sessions())
     }
 
     @After fun tearDown() {
@@ -124,7 +124,7 @@ class SessionActionsTest {
     /** A Codex session at work: no End session, which would only stop its turn as the status bar's Stop does (owner, 2026-12-07). */
     @Test fun atWorkCodexHasNoEndSession() = runDesktopComposeUiTest(1200, 900) {
         val codex = "A Codex session"
-        d.snapshot = snapshot("z2", sessions = sessions() + session("s7", state = "busy", title = codex) { put("engine", "codex") })
+        d.snapshot = snapshot("vega", sessions = sessions() + session("s7", state = "busy", title = codex) { put("engine", "codex") })
         up()
         choose(codex)
         inPane(Ui.session_rename.text()).assertIsDisplayed()
@@ -263,7 +263,7 @@ class SessionActionsTest {
     }
 
     @Test fun aTerminalItDoesntHoldOnANewerServerGoesAndItsTerminalStaysOpen() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = sessions().map { if (it.getString("ref") == "s5") it.put("removeLeavesOpen", true) else it })
+        d.snapshot = snapshot("vega", sessions = sessions().map { if (it.getString("ref") == "s5") it.put("removeLeavesOpen", true) else it })
         d.ok("DELETE", "/api/chats/s5", JSONObject().put("chat", session("s5", state = "over", title = elsewhere) { put("startedIn", "tty") }))
         up()
         choose(elsewhere)
@@ -353,11 +353,11 @@ class SessionActionsTest {
         val asks = "It asks to run ls"
         val later = "Parser fix"
         fun asking(more: JSONObject.() -> Unit = {}) = session("s9", state = "your_turn", title = asks) { put("tty", JSONObject().put("ref", "t9")); more() }
-        d.snapshot = snapshot("z2", sessions = sessions() + asking(), approvals = listOf(approval("a9", "s9")))
+        d.snapshot = snapshot("vega", sessions = sessions() + asking(), approvals = listOf(approval("a9", "s9")))
         // As the server: the session carries the waiting name from then on, in the answer and in the overview.
         d.on("POST", "/api/chats/s9/retitle") {
             val waiting = asking { put("pendingHeading", later) }
-            d.snapshot = snapshot("z2", sessions = sessions() + waiting, approvals = listOf(approval("a9", "s9")))
+            d.snapshot = snapshot("vega", sessions = sessions() + waiting, approvals = listOf(approval("a9", "s9")))
             FakeDaemon.json(200, JSONObject().put("chat", waiting).put("pending", true))
         }
         up()
@@ -392,7 +392,7 @@ class SessionActionsTest {
     /** Nothing here reaches Allow: it stays beside the whole command. */
     @Test fun allowStaysOnlyBesideTheWholeCommand() = runDesktopComposeUiTest(1200, 900) {
         d.snapshot = snapshot(
-            "z2", sessions = listOf(session("s9", state = "your_turn", title = "An edit")),
+            "vega", sessions = listOf(session("s9", state = "your_turn", title = "An edit")),
             approvals = listOf(approval("a1", "s9", summary = "Edit: /p/a.kt") { put("function", "Edit").put("toolArgs", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b")) }),
         )
         up()
@@ -412,7 +412,7 @@ class SessionActionsTest {
     }
 
     @Test fun theSmallestWindowReachesThem() = runDesktopComposeUiTest(520, 420) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = resting)))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = resting)))
         up()
         choose(resting)
         inPane(Ui.session_remove.text()).assertExists()

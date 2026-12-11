@@ -113,9 +113,9 @@ class AgentReadyTest {
             override fun timePattern(withDay: Boolean) = "HH:mm"
         }
         val r = of(account = Identity(condition = Identity.SIGNED_OUT), codex = codex(signedIn = false))
-        assertEquals("Claude Code is signed out on k1", r.words(words, NotReady.ClaudeSignedOut, "k1"))
-        assertEquals("Codex is signed out on k1", r.words(words, NotReady.CodexSignedOut, "k1"))
-        assertEquals("Codex can't be used on k1 yet", AgentReady(null, NotReady.CodexProblem).words(words, NotReady.CodexProblem, "k1"))
-        assertEquals("It broke.", AgentReady(null, NotReady.CodexProblem, "It broke.").words(words, NotReady.CodexProblem, "k1"))
+        assertEquals("Claude Code is signed out on juniper", r.words(words, NotReady.ClaudeSignedOut, "juniper"))
+        assertEquals("Codex is signed out on juniper", r.words(words, NotReady.CodexSignedOut, "juniper"))
+        assertEquals("Codex can't be used on juniper yet", AgentReady(null, NotReady.CodexProblem).words(words, NotReady.CodexProblem, "juniper"))
+        assertEquals("It broke.", AgentReady(null, NotReady.CodexProblem, "It broke.").words(words, NotReady.CodexProblem, "juniper"))
     }
 }

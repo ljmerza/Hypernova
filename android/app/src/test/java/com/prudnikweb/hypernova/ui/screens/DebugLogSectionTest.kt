@@ -121,7 +121,7 @@ class DebugLogSectionTest {
     private fun gone(text: String) = rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isEmpty()
 
     @Test fun offItSaysSoWhatItHoldsAndThereIsNothingToTakeOut() {
-        show("z2" to LogHub({ error("not asked") }))
+        show("vega" to LogHub({ error("not asked") }))
         theSwitch().assertIsOff()
         rule.onNodeWithText(str(R.string.debuglog_off), useUnmergedTree = true).assertExists()
         rule.onNodeWithText(str(R.string.debuglog_none)).assertExists()
@@ -139,7 +139,7 @@ class DebugLogSectionTest {
 
     @Test fun onItSaysUntilWhenAndHowBig() {
         withALine()
-        show("z2" to LogHub({ error("not asked") }))
+        show("vega" to LogHub({ error("not asked") }))
         theSwitch().assertIsOn()
         // Fixed clock, UTC: 24 hours from the moment.
         rule.onNodeWithText(str(R.string.debuglog_on_until, java.text.SimpleDateFormat(com.prudnikweb.hypernova.data.AndroidStrings(context, context.resources).timePattern(true), context.resources.configuration.locales[0]).format(java.util.Date(moment + DebugLogger.DURATION_MS))), useUnmergedTree = true).assertExists()
@@ -179,11 +179,11 @@ class DebugLogSectionTest {
         withALine()
         val path = "/home/me/.local/share/hypernova/client-logs/dev1/2026-11-02T14-03-21-482Z-a1b2c3.log"
         val hub = LogHub({ Result.success(ClientLogSaved(path, "x.log", 10, 1)) })
-        show("z2" to hub)
+        show("vega" to hub)
         rule.onNodeWithText(str(R.string.debuglog_send)).performClick()
         settled { hub.got != null && !gone(path) }
         assertTrue(hub.got!!, hub.got!!.contains("a line"))
-        rule.onNodeWithText(str(R.string.debuglog_sent, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.debuglog_sent, "vega")).assertExists()
         rule.snap("debug_log_sent")
         rule.onNodeWithText(str(R.string.debuglog_copy_path)).performClick()
         rule.waitForIdle()
@@ -194,7 +194,7 @@ class DebugLogSectionTest {
     @Test fun aSavedCrashGoesAlong() {
         withALine(crash = true)
         val hub = LogHub({ Result.success(ClientLogSaved("/x.log", "x.log", 10, 1)) })
-        show("z2" to hub)
+        show("vega" to hub)
         rule.onNodeWithText(str(R.string.debuglog_send)).performClick()
         settled { hub.got != null }
         assertTrue(hub.got!!, hub.got!!.contains("=== Crash"))
@@ -202,50 +202,50 @@ class DebugLogSectionTest {
 
     @Test fun withTwoServersItAsksWhichAndOnlyThatOneGetsIt() {
         withALine()
-        val z2 = LogHub({ Result.success(ClientLogSaved("/z2", "x", 1, 1)) })
-        val shed = LogHub({ Result.success(ClientLogSaved("/shed/x.log", "x", 1, 1)) })
-        show("z2" to z2, "shed" to shed)
+        val vega = LogHub({ Result.success(ClientLogSaved("/vega", "x", 1, 1)) })
+        val pico = LogHub({ Result.success(ClientLogSaved("/pico/x.log", "x", 1, 1)) })
+        show("vega" to vega, "pico" to pico)
         rule.onNodeWithText(str(R.string.debuglog_send)).performClick()
         rule.onNodeWithText(str(R.string.debuglog_send_to)).assertExists()
-        assertNull(z2.got)
-        assertNull(shed.got)
+        assertNull(vega.got)
+        assertNull(pico.got)
         rule.snap("debug_log_choosing")
-        rule.onNodeWithText("shed").performClick()
-        settled { !gone("/shed/x.log") }
-        assertNotNull(shed.got)
-        assertNull(z2.got)
+        rule.onNodeWithText("pico").performClick()
+        settled { !gone("/pico/x.log") }
+        assertNotNull(pico.got)
+        assertNull(vega.got)
     }
 
     @Test fun cancellingTheChoiceSendsNothing() {
         withALine()
-        val z2 = LogHub({ error("not asked") })
-        show("z2" to z2, "shed" to LogHub({ error("not asked") }))
+        val vega = LogHub({ error("not asked") })
+        show("vega" to vega, "pico" to LogHub({ error("not asked") }))
         rule.onNodeWithText(str(R.string.debuglog_send)).performClick()
         rule.onNodeWithText(str(R.string.abort)).performClick()
         rule.waitForIdle()
         assertTrue(gone(str(R.string.debuglog_send_to)))
-        assertNull(z2.got)
+        assertNull(vega.got)
     }
 
     @Test fun anOlderServerNeedsUpdatingAndShareStillWorks() {
         withALine()
-        show("z2" to LogHub({ Result.failure(ClientLogTooOld()) }))
+        show("vega" to LogHub({ Result.failure(ClientLogTooOld()) }))
         rule.onNodeWithText(str(R.string.debuglog_send)).performClick()
-        settled { !gone(str(R.string.debuglog_too_old, "z2")) }
+        settled { !gone(str(R.string.debuglog_too_old, "vega")) }
         rule.onNodeWithText(str(R.string.debuglog_share)).assertIsEnabled()
         rule.snap("debug_log_too_old")
     }
 
     @Test fun anotherFailureSaysWhy() {
         withALine()
-        show("z2" to LogHub({ Result.failure(StationException("That's a lot of logs in an hour.")) }))
+        show("vega" to LogHub({ Result.failure(StationException("That's a lot of logs in an hour.")) }))
         rule.onNodeWithText(str(R.string.debuglog_send)).performClick()
         settled { !gone("That's a lot of logs in an hour.") }
     }
 
     @Test fun shareOpensTheSheetWithAGrantForThatOneFile() {
         withALine()
-        show("z2" to LogHub({ error("not asked") }))
+        show("vega" to LogHub({ error("not asked") }))
         rule.onNodeWithText(str(R.string.debuglog_share)).performClick()
         var chooser: Intent? = null
         settled {

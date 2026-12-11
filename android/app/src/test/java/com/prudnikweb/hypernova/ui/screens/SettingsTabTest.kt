@@ -138,7 +138,7 @@ class SettingsTabTest {
     // ─── One server ───
 
     @Test fun aboutLinksToTheProjectsPage() {
-        pair(server("z2", 47391) { files(false) })
+        pair(server("vega", 47391) { files(false) })
         linked()
         show()
         rule.onNodeWithText(str(R.string.about_github_repo)).performScrollTo().performClick()
@@ -149,7 +149,7 @@ class SettingsTabTest {
     }
 
     @Test fun holdingTheBuildCopiesItWhole() {
-        pair(server("z2", 47391) { files(false) })
+        pair(server("vega", 47391) { files(false) })
         linked()
         show()
         val words = str(R.string.info_app_compile, "1.2.3", 4242)
@@ -162,11 +162,11 @@ class SettingsTabTest {
 
     @Config(qualifiers = "+h1500dp")
     @Test fun oneServerIsARowThenThePhonesPartsInOrder() {
-        pair(server("z2", 47391) { files(false) })
+        pair(server("vega", 47391) { files(false) })
         linked()
         val vm = show()
         val order = listOf(
-            str(R.string.computer), "z2", str(R.string.st_all_phone), str(R.string.shade_prefs), str(R.string.st_top_bar), str(R.string.st_card_swipes),
+            str(R.string.computer), "vega", str(R.string.st_all_phone), str(R.string.shade_prefs), str(R.string.st_top_bar), str(R.string.st_card_swipes),
             str(R.string.st_typing_voice), str(R.string.st_logs), str(R.string.st_display), str(R.string.info),
         )
         val tops = order.map { rule.topOf(it) }
@@ -179,7 +179,7 @@ class SettingsTabTest {
         rule.onNodeWithText(str(R.string.st_servers)).assertDoesNotExist()
         rule.snap("settings_tab_one_server")
         // Its page: its card, its versions, its providers, its files.
-        clickText("z2")
+        clickText("vega")
         assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
         rule.onNodeWithText(str(R.string.backends_blurb, Kernel.running!!.backends.size)).assertExists()
         rule.onNodeWithText("1.0.0").assertExists()
@@ -194,7 +194,7 @@ class SettingsTabTest {
      * goes missing or moves fails here by name.
      */
     @Test fun everySectionIsReachable() {
-        pair(server("z2", 47391) { files(false) })
+        pair(server("vega", 47391) { files(false) })
         linked()
         val vm = show()
         val id = Kernel.activeId!!
@@ -204,7 +204,7 @@ class SettingsTabTest {
             rule.onNode(hasText(str(text))).assertExists("the tab: $section")
         }
         val pages = listOf(
-            "z2" to (Screen.ServerSettings(id) to listOf(R.string.computer_address, R.string.unlist_computer, R.string.backends, R.string.prefs_explore_heading, R.string.testing_qa, R.string.info_server_app)),
+            "vega" to (Screen.ServerSettings(id) to listOf(R.string.computer_address, R.string.unlist_computer, R.string.backends, R.string.prefs_explore_heading, R.string.testing_qa, R.string.info_server_app)),
             str(R.string.shade_prefs) to (Screen.NotificationSettings to listOf(R.string.bg_heading, R.string.nc_which)),
             str(R.string.st_top_bar) to (Screen.TopBarSettings to listOf(R.string.st_top_bar_context, R.string.st_top_bar_desc, R.string.st_top_bar_model_week)),
             str(R.string.st_card_swipes) to (Screen.CardSwipeSettings to listOf(R.string.st_swipe_left, R.string.st_swipe_right)),
@@ -225,7 +225,7 @@ class SettingsTabTest {
     }
 
     @Test fun whatItKeepsSurvivesAwayAndBackOnAPage() {
-        pair(server("z2", 47391))
+        pair(server("vega", 47391))
         linked()
         val vm = show()
         clickText(str(R.string.st_typing_voice))
@@ -239,11 +239,11 @@ class SettingsTabTest {
     }
 
     @Test fun oneServerRowsOpenTheirScreensAndTheChecklistItsPage() {
-        val z2 = server("z2", 47391)
-        pair(z2)
+        val vega = server("vega", 47391)
+        pair(vega)
         linked()
         val vm = show()
-        clickText("z2")
+        clickText("vega")
         clickText(str(R.string.backends))
         assertEquals(Screen.Backends, vm.navigator.current)
         vm.navigator.home()
@@ -254,28 +254,28 @@ class SettingsTabTest {
         vm.navigator.home()
         rule.waitForIdle()
         // The checklist: its page on this server, opened in the app.
-        clickText("z2")
+        clickText("vega")
         clickText(str(R.string.testing_qa))
         rule.waitUntil(5_000) { spy.opened.isNotEmpty() }
-        assertEquals(listOf("web:${z2.base}/qa?k=key-z2"), spy.opened)
+        assertEquals(listOf("web:${vega.base}/qa?k=key-vega"), spy.opened)
         // A server that can't give it says why.
-        z2.on("GET", "/v1/qa") { FakeDaemon.refusal(500, "oops", "The checklist isn't there.") }
+        vega.on("GET", "/v1/qa") { FakeDaemon.refusal(500, "oops", "The checklist isn't there.") }
         clickText(str(R.string.testing_qa))
         rule.waitUntil(5_000) { spy.toasts.isNotEmpty() }
         assertEquals(listOf("The checklist isn't there."), spy.toasts)
     }
 
     @Test fun browseOutsideProjectsOffAtOnceOnOnlyAfterAConfirm() {
-        val z2 = server("z2", 47391) { files(true) }
-        z2.ok("POST", "/api/computer/browsing", JSONObject().put("browsing", JSONObject().put("openBeyondWorkspaces", false)))
-        pair(z2)
+        val vega = server("vega", 47391) { files(true) }
+        vega.ok("POST", "/api/computer/browsing", JSONObject().put("browsing", JSONObject().put("openBeyondWorkspaces", false)))
+        pair(vega)
         linked()
         show()
-        clickText("z2")
+        clickText("vega")
         val browse = str(R.string.prefs_explore_heading)
         rule.onNode(isSwitch(browse)).performScrollTo().performClick()
-        rule.waitUntil(5_000) { z2.count("POST", "/api/computer/browsing") == 1 }
-        assertFalse(z2.calls("POST", "/api/computer/browsing").single().json.getBoolean("openBeyondWorkspaces"))
+        rule.waitUntil(5_000) { vega.count("POST", "/api/computer/browsing") == 1 }
+        assertFalse(vega.calls("POST", "/api/computer/browsing").single().json.getBoolean("openBeyondWorkspaces"))
         rule.waitUntil(5_000) { Kernel.running?.computer?.browseOutsideWorkspaces == false }
         // On asks first, saying what it opens; nothing goes until it's pressed.
         rule.onNode(isSwitch(browse)).performScrollTo().performClick()
@@ -284,15 +284,15 @@ class SettingsTabTest {
         assertEquals(str(R.string.prefs_explore_verify_heading), ask.heading)
         assertEquals(str(R.string.prefs_explore_verify_under), ask.mainText)
         assertTrue(ask.risky)
-        assertEquals(1, z2.count("POST", "/api/computer/browsing"))
-        z2.ok("POST", "/api/computer/browsing", JSONObject().put("browsing", JSONObject().put("openBeyondWorkspaces", true)))
+        assertEquals(1, vega.count("POST", "/api/computer/browsing"))
+        vega.ok("POST", "/api/computer/browsing", JSONObject().put("browsing", JSONObject().put("openBeyondWorkspaces", true)))
         ask.onYes()
-        rule.waitUntil(5_000) { z2.count("POST", "/api/computer/browsing") == 2 }
-        assertTrue(z2.calls("POST", "/api/computer/browsing").last().json.getBoolean("openBeyondWorkspaces"))
+        rule.waitUntil(5_000) { vega.count("POST", "/api/computer/browsing") == 2 }
+        assertTrue(vega.calls("POST", "/api/computer/browsing").last().json.getBoolean("openBeyondWorkspaces"))
     }
 
     @Test fun thePhonesOwnPartsKeepWhatsPicked() {
-        pair(server("z2", 47391))
+        pair(server("vega", 47391))
         linked()
         val vm = show()
         // Display: the text size.
@@ -311,20 +311,20 @@ class SettingsTabTest {
     }
 
     @Test fun forgetAsksFirstThenTheServerForgetsThisPhone() {
-        val z2 = server("z2", 47391)
-        z2.ok("DELETE", "/api/phones/self", JSONObject().put("success", true))
-        pair(z2)
+        val vega = server("vega", 47391)
+        vega.ok("DELETE", "/api/phones/self", JSONObject().put("success", true))
+        pair(vega)
         linked()
         val vm = show()
-        clickText("z2")
+        clickText("vega")
         clickText(str(R.string.unlist_computer))
         val ask = spy.confirms.single()
-        assertEquals(str(R.string.unlist_q, "z2"), ask.heading)
+        assertEquals(str(R.string.unlist_q, "vega"), ask.heading)
         assertTrue(ask.risky)
-        assertEquals(0, z2.count("DELETE", "/api/phones/self"))
+        assertEquals(0, vega.count("DELETE", "/api/phones/self"))
         ask.onYes()
         until("forgotten") { Kernel.servers.isEmpty() }
-        rule.waitUntil(5_000) { z2.count("DELETE", "/api/phones/self") == 1 }
+        rule.waitUntil(5_000) { vega.count("DELETE", "/api/phones/self") == 1 }
         // Its page is gone with it: back on the tab.
         until("back on the tab") { vm.navigator.current == Screen.Front }
         rule.waitForIdle()
@@ -346,16 +346,16 @@ class SettingsTabTest {
 
     // ─── All servers ───
 
-    /** z2 then shed paired, z2 picked, then All servers: shed has Browse outside projects. */
+    /** vega then pico paired, vega picked, then All servers: pico has Browse outside projects. */
     private fun twoServers(): Pair<FakeDaemon, FakeDaemon> {
-        val z2 = server("z2", 47391)
-        val shed = server("shed", 47392) { files(false) }
-        val z2Id = pair(z2)
-        pair(shed)
+        val vega = server("vega", 47391)
+        val pico = server("pico", 47392) { files(false) }
+        val vegaId = pair(vega)
+        pair(pico)
         linked()
-        Kernel.switchTo(z2Id)
+        Kernel.switchTo(vegaId)
         Kernel.showAll()
-        return z2 to shed
+        return vega to pico
     }
 
     @Config(qualifiers = "+h1500dp")
@@ -363,7 +363,7 @@ class SettingsTabTest {
         twoServers()
         val vm = show()
         // The servers, one row each in the order they were paired, then This phone.
-        val order = listOf(str(R.string.st_servers), "z2", "shed", str(R.string.st_all_phone), str(R.string.st_display), str(R.string.info))
+        val order = listOf(str(R.string.st_servers), "vega", "pico", str(R.string.st_all_phone), str(R.string.st_display), str(R.string.info))
         val tops = order.map { rule.topOf(it) }
         assertEquals(tops.sorted(), tops)
         assertEquals(2, rule.onAllNodesWithText(str(R.string.st_server_row_desc)).fetchSemanticsNodes().size)
@@ -373,14 +373,14 @@ class SettingsTabTest {
         rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.diallog_blurb)).assertDoesNotExist()
         rule.snap("settings_tab_all_servers")
-        // Each server's row opens its own page, with its versions, and shed alone has Files.
+        // Each server's row opens its own page, with its versions, and pico alone has Files.
         val ids = Kernel.everyHub.map { it.first.id }
-        clickText("z2")
+        clickText("vega")
         assertEquals(Screen.ServerSettings(ids[0]), vm.navigator.current)
         rule.onNodeWithText("1.0.0").assertExists()
         rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertDoesNotExist()
         back()
-        clickText("shed")
+        clickText("pico")
         assertEquals(Screen.ServerSettings(ids[1]), vm.navigator.current)
         rule.onNodeWithText("1.0.0").assertExists()
         rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertExists()
@@ -389,68 +389,68 @@ class SettingsTabTest {
     }
 
     @Test fun allServersEachPageActsOnItsOwnServer() {
-        val (z2, shed) = twoServers()
-        val shedId = Kernel.servers.single { it.pairing.computerName == "shed" }.id
+        val (vega, pico) = twoServers()
+        val picoId = Kernel.servers.single { it.pairing.computerName == "pico" }.id
         val vm = show()
-        clickText("shed")
-        // shed's Browse outside projects: on asks first, so nothing reaches either until it's pressed.
+        clickText("pico")
+        // pico's Browse outside projects: on asks first, so nothing reaches either until it's pressed.
         rule.onNode(isSwitch(str(R.string.prefs_explore_heading))).performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(str(R.string.prefs_explore_verify_heading), spy.confirms.single().heading)
-        assertEquals(0, z2.count("POST", "/api/computer/browsing") + shed.count("POST", "/api/computer/browsing"))
-        // shed's checklist: shed's page.
+        assertEquals(0, vega.count("POST", "/api/computer/browsing") + pico.count("POST", "/api/computer/browsing"))
+        // pico's checklist: pico's page.
         clickText(str(R.string.testing_qa))
         rule.waitUntil(5_000) { spy.opened.isNotEmpty() }
-        assertEquals(listOf("web:${shed.base}/qa?k=key-shed"), spy.opened)
-        assertEquals(0, z2.count("GET", "/v1/qa"))
-        // shed's providers: its screens are shed's (a visit, as a session's from Home).
+        assertEquals(listOf("web:${pico.base}/qa?k=key-pico"), spy.opened)
+        assertEquals(0, vega.count("GET", "/v1/qa"))
+        // pico's providers: its screens are pico's (a visit, as a session's from Home).
         clickText(str(R.string.backends))
         assertEquals(Screen.Backends, vm.navigator.current)
-        assertEquals(shedId, Kernel.activeId)
+        assertEquals(picoId, Kernel.activeId)
         assertTrue(Kernel.all)
-        // So its agents' settings are shed's to answer, and z2 isn't asked.
-        shed.ok("GET", "/api/engines/preferences", JSONObject("""{"reach":"user","claude":{"condition":"absent","readings":[],"gist":null},"codex":{"condition":"absent","readings":[],"gist":null}}"""))
-        val fromShed = kotlinx.coroutines.runBlocking { vm.hubOf(shedId)!!.agentSettings() }
-        assertEquals(com.prudnikweb.hypernova.data.AgentSettingsFile.MISSING, fromShed.getOrThrow().claude.state)
-        assertEquals(1, shed.count("GET", "/api/engines/preferences"))
-        assertEquals(0, z2.count("GET", "/api/engines/preferences"))
+        // So its agents' settings are pico's to answer, and vega isn't asked.
+        pico.ok("GET", "/api/engines/preferences", JSONObject("""{"reach":"user","claude":{"condition":"absent","readings":[],"gist":null},"codex":{"condition":"absent","readings":[],"gist":null}}"""))
+        val fromPico = kotlinx.coroutines.runBlocking { vm.hubOf(picoId)!!.agentSettings() }
+        assertEquals(com.prudnikweb.hypernova.data.AgentSettingsFile.MISSING, fromPico.getOrThrow().claude.state)
+        assertEquals(1, pico.count("GET", "/api/engines/preferences"))
+        assertEquals(0, vega.count("GET", "/api/engines/preferences"))
         Kernel.backToPicked()
         vm.navigator.home()
         rule.waitForIdle()
-        // Forget on shed's page names shed and forgets it alone.
-        shed.ok("DELETE", "/api/phones/self", JSONObject().put("success", true))
-        clickText("shed")
+        // Forget on pico's page names pico and forgets it alone.
+        pico.ok("DELETE", "/api/phones/self", JSONObject().put("success", true))
+        clickText("pico")
         clickText(str(R.string.unlist_computer))
         val ask = spy.confirms.last()
-        assertEquals(str(R.string.unlist_q, "shed"), ask.heading)
+        assertEquals(str(R.string.unlist_q, "pico"), ask.heading)
         ask.onYes()
-        until("shed forgotten") { Kernel.servers.size == 1 }
-        until("shed told") { shed.count("DELETE", "/api/phones/self") == 1 }
-        assertEquals(0, z2.count("DELETE", "/api/phones/self"))
-        assertEquals(listOf("z2"), Kernel.servers.map { it.pairing.computerName })
+        until("pico forgotten") { Kernel.servers.size == 1 }
+        until("pico told") { pico.count("DELETE", "/api/phones/self") == 1 }
+        assertEquals(0, vega.count("DELETE", "/api/phones/self"))
+        assertEquals(listOf("vega"), Kernel.servers.map { it.pairing.computerName })
     }
 
     @Test fun aServerThatCantBeReachedKeepsItsCardAloneAndRetry() {
-        val (_, shed) = twoServers()
+        val (_, pico) = twoServers()
         show()
-        clickText("shed")
-        shed.down = true
-        shed.closeSocket()
-        until("shed away") { Kernel.statuses.single { it.name == "shed" }.state != ReachState.Open }
+        clickText("pico")
+        pico.down = true
+        pico.closeSocket()
+        until("pico away") { Kernel.statuses.single { it.name == "pico" }.state != ReachState.Open }
         rule.waitForIdle()
         // Its card says the rest comes back; its providers, files and checklist are left out.
         rule.onNodeWithText(str(R.string.st_all_waiting)).performScrollTo().assertExists()
         rule.onNodeWithText(str(R.string.backends)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.unlist_computer)).assertExists()
-        // Retry now tries shed again at once.
-        val before = shed.count("GET", "/api/overview") + shed.count("GET", "/v1/health")
-        shed.down = false
+        // Retry now tries pico again at once.
+        val before = pico.count("GET", "/api/overview") + pico.count("GET", "/v1/health")
+        pico.down = false
         if (rule.onAllNodesWithText(str(R.string.redo_now)).fetchSemanticsNodes().isNotEmpty()) {
             clickText(str(R.string.redo_now))
-            until("shed tried again") { shed.count("GET", "/api/overview") + shed.count("GET", "/v1/health") > before }
+            until("pico tried again") { pico.count("GET", "/api/overview") + pico.count("GET", "/v1/health") > before }
         }
-        until("shed back") { Kernel.statuses.single { it.name == "shed" }.state == ReachState.Open }
+        until("pico back") { Kernel.statuses.single { it.name == "pico" }.state == ReachState.Open }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.st_all_waiting)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.backends)).assertExists()
@@ -461,7 +461,7 @@ class SettingsTabTest {
     /** Short, so a part further down the page is off screen until it's scrolled to. */
     @Config(qualifiers = "+h640dp")
     @Test fun aJumpToFilesOpensTheServersPageAtFiles() {
-        pair(server("z2", 47391) { files(false) })
+        pair(server("vega", 47391) { files(false) })
         linked()
         val vm = show()
         SettingsLink.request(SettingsLink.DOCUMENTS, Kernel.activeId)
@@ -478,12 +478,12 @@ class SettingsTabTest {
     @Config(qualifiers = "+h640dp")
     @Test fun withAllServersAJumpLandsOnTheServerItWasAskedFor() {
         twoServers()
-        val shedId = Kernel.servers.single { it.pairing.computerName == "shed" }.id
+        val picoId = Kernel.servers.single { it.pairing.computerName == "pico" }.id
         val vm = show()
-        // Picked is z2; "Turn on in Settings" from a session of shed's.
-        SettingsLink.request(SettingsLink.DOCUMENTS, shedId)
+        // Picked is vega; "Turn on in Settings" from a session of pico's.
+        SettingsLink.request(SettingsLink.DOCUMENTS, picoId)
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(shedId), vm.navigator.current)
+        assertEquals(Screen.ServerSettings(picoId), vm.navigator.current)
         rule.onNodeWithText(str(R.string.prefs_explore_heading)).assertIsDisplayed()
         assertEquals(null, SettingsLink.prompted)
     }
@@ -492,49 +492,49 @@ class SettingsTabTest {
     private fun FakeDaemon.takesLoginContinue() = on("POST", "/api/claude-engine") { r -> json(200, JSONObject().put("claude", JSONObject().put("present", true).put("loginContinue", r.json.getBoolean("loginContinue")))) }
 
     @Test fun continueAfterSigningInIsAServersOwnSwitch() {
-        val z2 = server("z2", 47391) { loginContinue(true) }
-        z2.takesLoginContinue()
-        pair(z2)
+        val vega = server("vega", 47391) { loginContinue(true) }
+        vega.takesLoginContinue()
+        pair(vega)
         linked()
         show()
-        clickText("z2")
+        clickText("vega")
         val title = str(R.string.lc_title)
         rule.onNode(isSwitch(title)).performScrollTo().performClick()
-        rule.waitUntil(5_000) { z2.count("POST", "/api/claude-engine") == 1 }
-        assertFalse(z2.calls("POST", "/api/claude-engine").single().json.getBoolean("loginContinue"))
+        rule.waitUntil(5_000) { vega.count("POST", "/api/claude-engine") == 1 }
+        assertFalse(vega.calls("POST", "/api/claude-engine").single().json.getBoolean("loginContinue"))
         rule.waitUntil(5_000) { Kernel.running?.claude?.loginContinue == false }
     }
 
     @Test fun anOlderServerSaysItNeedsUpdatingForContinueAfterSigningIn() {
-        pair(server("z2", 47391))
+        pair(server("vega", 47391))
         linked()
         show()
-        clickText("z2")
-        rule.onNodeWithText(str(R.string.lc_too_old, "z2")).performScrollTo().assertIsDisplayed()
+        clickText("vega")
+        rule.onNodeWithText(str(R.string.lc_too_old, "vega")).performScrollTo().assertIsDisplayed()
         assertEquals(0, rule.onAllNodes(isSwitch(str(R.string.lc_title))).fetchSemanticsNodes().size)
     }
 
     @Test fun aServersUpdateNoticeOpensItsCard() {
         twoServers()
-        val shedId = Kernel.servers.single { it.pairing.computerName == "shed" }.id
+        val picoId = Kernel.servers.single { it.pairing.computerName == "pico" }.id
         val vm = show()
-        vm.openServerSettings(shedId)
+        vm.openServerSettings(picoId)
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(shedId), vm.navigator.current)
+        assertEquals(Screen.ServerSettings(picoId), vm.navigator.current)
         rule.onNodeWithText(str(R.string.computer_address)).assertIsDisplayed()
         assertEquals(null, SettingsLink.prompted)
     }
 
     @Test fun aJumpToWhatAServerWaitingHasntGotStaysAtTheTop() {
-        val (_, shed) = twoServers()
-        val shedId = Kernel.servers.single { it.pairing.computerName == "shed" }.id
+        val (_, pico) = twoServers()
+        val picoId = Kernel.servers.single { it.pairing.computerName == "pico" }.id
         val vm = show()
-        shed.down = true
-        shed.closeSocket()
-        until("shed away") { Kernel.statuses.single { it.name == "shed" }.state != ReachState.Open }
-        SettingsLink.request(SettingsLink.DOCUMENTS, shedId)
+        pico.down = true
+        pico.closeSocket()
+        until("pico away") { Kernel.statuses.single { it.name == "pico" }.state != ReachState.Open }
+        SettingsLink.request(SettingsLink.DOCUMENTS, picoId)
         rule.waitForIdle()
-        assertEquals(Screen.ServerSettings(shedId), vm.navigator.current)
+        assertEquals(Screen.ServerSettings(picoId), vm.navigator.current)
         rule.onNodeWithText(str(R.string.st_all_waiting)).assertIsDisplayed()
         assertEquals(null, SettingsLink.prompted)
     }
@@ -545,7 +545,7 @@ class SettingsTabTest {
      */
     @Config(qualifiers = "w378dp-h1500dp")
     @Test fun theTabAndAServersPageOverTheChart() {
-        pair(server("z2", 47391) { files(false) })
+        pair(server("vega", 47391) { files(false) })
         linked()
         val vm = StationViewModel(AndroidCore.app)
         rule.setContent {
@@ -566,12 +566,12 @@ class SettingsTabTest {
         }
         rule.waitForIdle()
         rule.snap("kit_settings_over_chart")
-        clickText("z2")
+        clickText("vega")
         rule.snap("kit_settings_server_over_chart")
     }
 
     @Test fun aJumpNamingAServerNoLongerPairedFallsBackToTheOneOnScreen() {
-        pair(server("z2", 47391))
+        pair(server("vega", 47391))
         linked()
         val vm = show()
         SettingsLink.request(SettingsLink.SERVER, "gone")

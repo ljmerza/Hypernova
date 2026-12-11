@@ -283,9 +283,9 @@ class NewSessionSheetTest {
 
     /** With All servers the sheet is for the server picked (RootScreen.kt), so two servers open apart; a pick, Bypass above all, stays on its own. */
     @Test fun twoServersDifferAndAPickStaysWithItsServerAndChangesNothingKept() {
-        val z2 = ServerHub("auto", EngineKind.READ_ONLY)
-        val shed = ServerHub("acceptEdits", EngineKind.WORKSPACE_WRITE)
-        var on by mutableStateOf(z2)
+        val vega = ServerHub("auto", EngineKind.READ_ONLY)
+        val pico = ServerHub("acceptEdits", EngineKind.WORKSPACE_WRITE)
+        var on by mutableStateOf(vega)
         rule.setContent { Harness(spy) { NewChatSheet(on, initialProject = "/home/owner/projects/hypernova", onStarted = { started += it }) } }
         rule.waitForIdle()
         modeChip(R.string.level_caption_auto).assertExists()
@@ -295,13 +295,13 @@ class NewSessionSheetTest {
         rule.onNode(saidStartsWith(str(R.string.level_heading_plan) + ".")).performClick()
         rule.waitForIdle()
         modeChip(R.string.level_caption_plan).assertExists()
-        assertEquals("auto", z2.claudeMode)
-        on = shed
+        assertEquals("auto", vega.claudeMode)
+        on = pico
         rule.waitForIdle()
         modeChip(R.string.level_caption_take).assertExists()
         agent(R.string.engine_worker_codex)
         modeChip(R.string.engine_level_caption_can_amend).assertExists()
-        assertEquals(EngineKind.WORKSPACE_WRITE, send(shed).askMode)
+        assertEquals(EngineKind.WORKSPACE_WRITE, send(pico).askMode)
     }
 
     /** Neither a stale value nor another agent's reaches the sheet, so neither reaches the server. */
@@ -596,8 +596,8 @@ class NewSessionSheetTest {
         sheet(hub, project = "/home/owner/projects/hypernova")
         segment(R.string.engine_worker_codex).assertIsNotEnabled()
         segment(R.string.engine_worker_claude).assertIsEnabled().assertIsSelected()
-        rule.onNodeWithText(str(R.string.shade_codex_logged_out, "z2")).assertExists()
-        rule.onNodeWithText(str(R.string.ns_no_agent_ready, "z2")).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.shade_codex_logged_out, "vega")).assertExists()
+        rule.onNodeWithText(str(R.string.ns_no_agent_ready, "vega")).assertDoesNotExist()
         rule.onNode(hasSetTextAction()).performTextReplacement("Go")
         rule.onNodeWithText(str(R.string.begin)).performClick()
         rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
@@ -609,7 +609,7 @@ class NewSessionSheetTest {
         sheet(hub, project = "/home/owner/projects/hypernova")
         segment(R.string.engine_worker_claude).assertIsNotEnabled()
         segment(R.string.engine_worker_codex).assertIsSelected()
-        rule.onNodeWithText(str(R.string.reason_logged_out, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.reason_logged_out, "vega")).assertExists()
         rule.onNode(hasSetTextAction()).performTextReplacement("Go")
         rule.onNodeWithText(str(R.string.begin)).performClick()
         rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
@@ -643,8 +643,8 @@ class NewSessionSheetTest {
     @Test fun withNeitherReadyItSaysSoAndStartStaysOff() {
         val hub = AgentsHub(identity = signedOut, codex = signedOutCodex(), backends = subscriptionOnly())
         sheet(hub, project = "/home/owner/projects/hypernova")
-        rule.onNodeWithText(str(R.string.ns_no_agent_ready, "z2")).assertExists()
-        rule.onNodeWithText(str(R.string.shade_codex_logged_out, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.ns_no_agent_ready, "vega")).assertExists()
+        rule.onNodeWithText(str(R.string.shade_codex_logged_out, "vega")).assertExists()
         rule.onNode(hasSetTextAction()).performTextReplacement("Go")
         rule.onNodeWithText(str(R.string.begin)).assertIsNotEnabled().performClick()
         rule.waitForIdle()

@@ -142,32 +142,32 @@ class HomeSortScreenTest {
     // ─── All servers ───
 
     private fun everywhere(): Pair<DemoStation, Everywhere> {
-        val z2 = DemoStation(sessions = Samples.sessions().filter { it.ref in setOf(Samples.ZETA, Samples.ALPHA) })
+        val vega = DemoStation(sessions = Samples.sessions().filter { it.ref in setOf(Samples.ZETA, Samples.ALPHA) })
         val mini = DemoStation(
             sessions = listOf(Samples.session("s-mini", "Mini backup", ChatState.Resting, 10, project = "backup")),
             approvals = emptyMap(),
         )
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
+                ServerStatus("vega", "vega", ReachState.Open, needsYou = 0, active = true) to vega,
                 ServerStatus("mini", "mini", ReachState.Open, needsYou = 0, active = false) to mini,
             ),
-            pickedName = "z2",
+            pickedName = "vega",
             onOpen = { server, id -> spy.opened += "$server:$id" },
             onNewSession = {},
         )
-        return z2 to e
+        return vega to e
     }
 
     @Test fun allServersOffersServerAndSortsEveryComputersCardsByIt() {
-        val (z2, e) = everywhere()
-        home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
-        // By name across both computers: Alpha (z2), Mini (mini), Zeta (z2).
+        val (vega, e) = everywhere()
+        home(vega, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
+        // By name across both computers: Alpha (vega), Mini (mini), Zeta (vega).
         assertTrue(rule.topOf("Alpha release") < rule.topOf("Mini backup") && rule.topOf("Mini backup") < rule.topOf("Zeta cleanup"))
         openSheet()
         row(R.string.sort_server).performClick()
         rule.waitForIdle()
-        // mini's first, then z2's by name.
+        // mini's first, then vega's by name.
         assertTrue(rule.topOf("Mini backup") < rule.topOf("Alpha release") && rule.topOf("Alpha release") < rule.topOf("Zeta cleanup"))
         rule.onNodeWithContentDescription(lit(R.string.sort_server)).assertExists()
         assertEquals(HomeSort.Server, saved)

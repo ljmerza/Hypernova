@@ -21,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * The switcher's rows (owner, 2026-10-31, a phone photo): with "4 NEED YOU" and "Reconnecting" on a
- * row there was no room left for the name, so "All servers" and k1 showed as "…". The count is the
+ * row there was no room left for the name, so "All servers" and juniper showed as "…". The count is the
  * number alone now, and every name shows in full, at the phone's usual and at a large font.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -30,9 +30,9 @@ class ServerSwitcherTest {
     private val spy = AppSpy()
 
     private val servers = listOf(
-        ServerStatus("k1", "k1", ReachState.Reopening, needsYou = 1, active = false),
-        ServerStatus("z2", "z2", ReachState.Open, needsYou = 3, active = true),
-        ServerStatus("gym", "gym", ReachState.Reopening, needsYou = 0, active = false),
+        ServerStatus("juniper", "juniper", ReachState.Reopening, needsYou = 1, active = false),
+        ServerStatus("vega", "vega", ReachState.Open, needsYou = 3, active = true),
+        ServerStatus("atlas", "atlas", ReachState.Reopening, needsYou = 0, active = false),
     )
 
     private fun show(fontScale: Float) {
@@ -56,7 +56,7 @@ class ServerSwitcherTest {
 
     @Test fun everyNameShowsWholeAndTheCountIsTheNumber() {
         show(1f)
-        for (name in listOf("All servers", "k1", "z2", "gym")) assertWhole(name)
+        for (name in listOf("All servers", "juniper", "vega", "atlas")) assertWhole(name)
         rule.onNodeWithText("4").assertExists()
         rule.onNodeWithContentDescription("4 need you").assertExists()
         rule.onNodeWithContentDescription("1 needs you").assertExists()
@@ -65,7 +65,7 @@ class ServerSwitcherTest {
 
     @Test fun namesStillShowAtALargeFont() {
         show(1.3f)
-        for (name in listOf("All servers", "k1", "z2", "gym")) assertWhole(name)
+        for (name in listOf("All servers", "juniper", "vega", "atlas")) assertWhole(name)
         rule.snap("server_switcher_large_font")
     }
 }

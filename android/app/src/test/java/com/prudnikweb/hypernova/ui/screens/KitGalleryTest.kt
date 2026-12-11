@@ -244,11 +244,11 @@ class KitGalleryTest {
         Caption("empty, with a label and a help line")
         TextInput("", {}, label = "Name", placeholder = "A name for this server", help = "Only this phone sees it.")
         Caption("filled")
-        TextInput("z2", {}, label = "Name")
+        TextInput("vega", {}, label = "Name")
         Caption("an error")
-        TextInput("z2 z2", {}, label = "Name", error = "A name can't have a space in it.")
+        TextInput("vega vega", {}, label = "Name", error = "A name can't have a space in it.")
         Caption("disabled")
-        TextInput("z2", {}, label = "Name", enabled = false)
+        TextInput("vega", {}, label = "Name", enabled = false)
         Caption("several lines, long words wrapping")
         MultiLineInput(
             "Find out why the release workflow skips the Mac packages when the same tag is pushed twice in an hour",
@@ -282,8 +282,8 @@ class KitGalleryTest {
             ListRow("Font", value = "Console", onClick = {})
         }
         Caption("notes: info, warning, error")
-        Banner(BannerKind.Info, "A new app is ready", body = "0.29.0 is on z2.", action = "Update", onAction = {}, onDismiss = {})
-        Banner(BannerKind.Warning, "z2 is offline", body = "Its sessions are as they were last seen, so a title or a state may have changed since.")
+        Banner(BannerKind.Info, "A new app is ready", body = "0.29.0 is on vega.", action = "Update", onAction = {}, onDismiss = {})
+        Banner(BannerKind.Warning, "vega is offline", body = "Its sessions are as they were last seen, so a title or a state may have changed since.")
         Banner(BannerKind.Error, "Couldn't send the log", body = "The server didn't answer.", action = "Try again", onAction = {})
         Caption("an empty list")
         EmptyState("Nothing ended yet", body = "Sessions that end show here, newest first.", glyph = Mark.Watch, action = "New session", onAction = {})
@@ -305,7 +305,7 @@ class KitGalleryTest {
         Caption("list rows: default, pressed, a glyph and a value, disabled, long words")
         ListRow("Notifications", detail = "Which ones you get", onClick = {})
         ListRow("Notifications", detail = "Which ones you get", onClick = {}, interactionSource = press())
-        ListRow("Server", glyph = Mark.Notebook, value = "z2", onClick = {})
+        ListRow("Server", glyph = Mark.Notebook, value = "vega", onClick = {})
         ListRow("Logs", detail = "Not on this phone", onClick = {}, enabled = false)
         ListRow(
             "Draw terminals with Ghostty, the trial of its terminal core", detail = "The next terminal you open uses it, and the one open now stays as it is.",

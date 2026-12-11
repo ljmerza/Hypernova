@@ -59,7 +59,7 @@ class SignInPanelTest {
     @Before fun setUp() = resetPrefs()
 
     private fun show() {
-        rule.setContent { Harness(spy) { AuthPanel(hub, "z2", Modifier.padding(16.dp)) } }
+        rule.setContent { Harness(spy) { AuthPanel(hub, "vega", Modifier.padding(16.dp)) } }
         rule.waitForIdle()
     }
 
@@ -89,7 +89,7 @@ class SignInPanelTest {
 
     @Test fun onAMacItsWindowAsksTooAndCancelGoesBack() {
         var cancelled = 0
-        rule.setContent { Harness(spy) { AuthPanel(hub, "z2", Modifier.padding(16.dp), onCancel = { cancelled++ }) } }
+        rule.setContent { Harness(spy) { AuthPanel(hub, "vega", Modifier.padding(16.dp), onCancel = { cancelled++ }) } }
         rule.waitForIdle()
         click(str(R.string.identity_log_in_computer))
         rule.onNodeWithText(str(R.string.signin_choice_title)).assertExists()
@@ -111,7 +111,7 @@ class SignInPanelTest {
 
     @Test fun signedInAlreadySigningInAgainSaysSoToTheServer() {
         hub.acct = Identity(condition = Identity.FINE)
-        rule.setContent { Harness(spy) { AuthPanel(hub, "z2", Modifier.padding(16.dp), choosing = true) } }
+        rule.setContent { Harness(spy) { AuthPanel(hub, "vega", Modifier.padding(16.dp), choosing = true) } }
         rule.waitForIdle()
         click(str(R.string.signin_console))
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
@@ -177,7 +177,7 @@ class SignInPanelTest {
     @Test fun eachStepOfASignInAsTheServerSaysIt() {
         show()
         login("launching")
-        rule.onNodeWithText(str(R.string.logon_booting, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.logon_booting, "vega")).assertExists()
         rule.onNodeWithText(str(R.string.identity_log_in)).assertDoesNotExist()
         login("wrapping_up")
         rule.onNodeWithText(str(R.string.logon_finishing)).assertExists()

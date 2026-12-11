@@ -98,7 +98,7 @@ class HomeRenamePendingTest {
     }
 
     private fun linked(d: FakeDaemon): Station {
-        Kernel.enrolled(Enrolment(d.base, "tok-z2", "z2", "m-z2", "dev-z2"))
+        Kernel.enrolled(Enrolment(d.base, "tok-vega", "vega", "m-vega", "dev-vega"))
         until("linked") { Kernel.allHubs.isNotEmpty() && Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced } }
         return Kernel.allHubs.single()
     }
@@ -113,12 +113,12 @@ class HomeRenamePendingTest {
     private val note get() = hasText(str(R.string.pending_name_note), substring = true)
 
     @Test fun renameIsOfferedWhileAnAllowIsOpenAndTheNewNameShowsAsPendingUntilItLands() {
-        val d = FakeDaemon("z2").also(daemons::add)
-        d.snapshot = snapshot("z2", sessions = listOf(card()), approvals = listOf(approval("p-ask", "s-ask", "Bash: touch marker")))
+        val d = FakeDaemon("vega").also(daemons::add)
+        d.snapshot = snapshot("vega", sessions = listOf(card()), approvals = listOf(approval("p-ask", "s-ask", "Bash: touch marker")))
         // As the server: the session carries the waiting name from then on, in the answer and in the overview.
         d.on("POST", "/api/chats/s-ask/retitle") {
             val waiting = card { put("pendingHeading", later) }
-            d.snapshot = snapshot("z2", sessions = listOf(waiting), approvals = listOf(approval("p-ask", "s-ask", "Bash: touch marker")))
+            d.snapshot = snapshot("vega", sessions = listOf(waiting), approvals = listOf(approval("p-ask", "s-ask", "Bash: touch marker")))
             FakeDaemon.json(200, JSONObject().put("chat", waiting).put("pending", true))
         }
         val hub = linked(d)
@@ -160,8 +160,8 @@ class HomeRenamePendingTest {
     }
 
     @Test fun aSessionWithNoRenameWaitingHasNoNote() {
-        val d = FakeDaemon("z2").also(daemons::add)
-        d.snapshot = snapshot("z2", sessions = listOf(card()), approvals = listOf(approval("p-ask", "s-ask")))
+        val d = FakeDaemon("vega").also(daemons::add)
+        d.snapshot = snapshot("vega", sessions = listOf(card()), approvals = listOf(approval("p-ask", "s-ask")))
         home(linked(d))
         rule.onNode(note, useUnmergedTree = true).assertDoesNotExist()
         menu()

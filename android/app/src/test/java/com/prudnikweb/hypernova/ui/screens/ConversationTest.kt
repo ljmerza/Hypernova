@@ -193,11 +193,11 @@ class ConversationTest {
 
     @Test fun aClearRefusedSaysWhyInThePopUp() {
         val hub = DemoStation(sessions = listOf(claude()), approvals = emptyMap(), transcripts = mapOf(ID to conversation))
-        hub.sendAnswer = Result.failure(StationException("There’s unsent text in this session’s terminal on the z2. Send or clear it there first."))
+        hub.sendAnswer = Result.failure(StationException("There’s unsent text in this session’s terminal on the vega. Send or clear it there first."))
         sheet(hub = hub)
         tap(str(R.string.conv_clear))
         tap(str(R.string.conv_clear_go))
-        rule.onNodeWithText("There’s unsent text in this session’s terminal on the z2. Send or clear it there first.").assertExists()
+        rule.onNodeWithText("There’s unsent text in this session’s terminal on the vega. Send or clear it there first.").assertExists()
         rule.onNodeWithText(str(R.string.conv_clear_title)).assertExists()
         assertEquals(0, dismissed)
         assertTrue(spy.toasts.isEmpty())

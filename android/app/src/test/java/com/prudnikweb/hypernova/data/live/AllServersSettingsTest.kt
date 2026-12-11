@@ -46,71 +46,71 @@ class AllServersSettingsTest {
         AndroidCore.init(RuntimeEnvironment.getApplication())
         val app = AndroidCore.app
         HostWords.reset(app.storage)
-        val z2 = FakeDaemon("z2")
-        val shed = FakeDaemon("shed")
+        val vega = FakeDaemon("vega")
+        val pico = FakeDaemon("pico")
         try {
-            z2.snapshot = snapshot("z2")
-            // shed has Browse outside projects (off) and a newer app than this one.
-            shed.snapshot = snapshot("shed") {
+            vega.snapshot = snapshot("vega")
+            // pico has Browse outside projects (off) and a newer app than this one.
+            pico.snapshot = snapshot("pico") {
                 getJSONObject("computer")
                     .put("browsing", JSONObject().put("openBeyondWorkspaces", false))
                     .put("latestApk", JSONObject().put("build", 2_000_000_000).put("release", "9.9.9"))
             }
-            Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
-            val z2Id = Kernel.activeId!!
-            Kernel.enrolled(Enrolment(shed.base, "tok-shed", "shed", "m-shed", "dev-2"))
-            val shedId = Kernel.activeId!!
+            Kernel.enrolled(Enrolment(vega.base, "tok-vega", "vega", "m-vega", "dev-1"))
+            val vegaId = Kernel.activeId!!
+            Kernel.enrolled(Enrolment(pico.base, "tok-pico", "pico", "m-pico", "dev-2"))
+            val picoId = Kernel.activeId!!
             until("both linked") { Kernel.allHubs.size == 2 && Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced } }
-            // z2 picked, then All servers: Settings' "active" hub is z2's.
-            Kernel.switchTo(z2Id)
+            // vega picked, then All servers: Settings' "active" hub is vega's.
+            Kernel.switchTo(vegaId)
             Kernel.showAll()
             assertTrue(Kernel.all)
-            assertEquals(z2Id, Kernel.activeId)
+            assertEquals(vegaId, Kernel.activeId)
 
-            // The plan from every server's facts, as each server's page builds it: Files only on shed's.
+            // The plan from every server's facts, as each server's page builds it: Files only on pico's.
             val hubs = Kernel.everyHub.associate { it.first.id to it.second }
             val facts = Kernel.everyHub.map { (s, h) -> SettingsPlan.ServerFacts(h.serverId, s.state, h.computer.browseOutsideWorkspaces != null) }
             val parts = facts.flatMap { SettingsPlan.serverParts(it, all = true, testing = false) }
             val files = parts.filterIsInstance<SettingsPlan.Files>().single()
-            assertEquals(shedId, files.server)
+            assertEquals(picoId, files.server)
 
-            // Its switch writes to shed, not to z2 on screen.
-            shed.ok("POST", "/api/computer/browsing", JSONObject().put("browsing", JSONObject().put("openBeyondWorkspaces", true)))
+            // Its switch writes to pico, not to vega on screen.
+            pico.ok("POST", "/api/computer/browsing", JSONObject().put("browsing", JSONObject().put("openBeyondWorkspaces", true)))
             val set = Kernel.jobs.async { hubs.getValue(files.server).allowBeyondWorkspaces(true) }
             until("the switch") { set.isCompleted }
             assertTrue(set.getCompleted().isSuccess)
-            assertEquals(true, shed.calls("POST", "/api/computer/browsing").single().json.getBoolean("openBeyondWorkspaces"))
-            assertEquals(0, z2.count("POST", "/api/computer/browsing"))
-            assertEquals(true, hubs.getValue(shedId).computer.browseOutsideWorkspaces)
-            assertEquals(null, hubs.getValue(z2Id).computer.browseOutsideWorkspaces)
+            assertEquals(true, pico.calls("POST", "/api/computer/browsing").single().json.getBoolean("openBeyondWorkspaces"))
+            assertEquals(0, vega.count("POST", "/api/computer/browsing"))
+            assertEquals(true, hubs.getValue(picoId).computer.browseOutsideWorkspaces)
+            assertEquals(null, hubs.getValue(vegaId).computer.browseOutsideWorkspaces)
 
-            // About: z2 (picked) offers nothing, shed a newer app: shed's, downloaded from shed.
-            val offer = AboutUpdate.newest(Kernel.everyHub.sortedBy { it.first.id != z2Id }.map { it.second.appUpgrade })!!
-            assertEquals(shedId, offer.server)
+            // About: vega (picked) offers nothing, pico a newer app: pico's, downloaded from pico.
+            val offer = AboutUpdate.newest(Kernel.everyHub.sortedBy { it.first.id != vegaId }.map { it.second.appUpgrade })!!
+            assertEquals(picoId, offer.server)
             shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
             AppUpgrader.begin(app, offer)
             until("the download's answer") { AppUpgrader.step is UpgradeState.Broke }
-            assertEquals(1, shed.count("GET", UpgradeRules.DOWNLOAD_FILE))
-            assertEquals(0, z2.count("GET", UpgradeRules.DOWNLOAD_FILE))
+            assertEquals(1, pico.count("GET", UpgradeRules.DOWNLOAD_FILE))
+            assertEquals(0, vega.count("GET", UpgradeRules.DOWNLOAD_FILE))
             AppUpgrader.setAside(app)
 
-            // Forget on shed's page: shed is told and forgotten; z2 stays paired and on screen.
-            shed.ok("DELETE", "/api/phones/self")
+            // Forget on pico's page: pico is told and forgotten; vega stays paired and on screen.
+            pico.ok("DELETE", "/api/phones/self")
             val vm = StationViewModel(app)
             var reached: Boolean? = null
-            vm.dropServer(shedId) { reached = it }
+            vm.dropServer(picoId) { reached = it }
             until("forgotten") { reached != null }
             assertEquals(true, reached)
-            assertEquals(1, shed.count("DELETE", "/api/phones/self"))
-            assertEquals(0, z2.count("DELETE", "/api/phones/self"))
-            assertEquals(listOf(z2Id), Kernel.servers.map { it.id })
-            assertEquals(z2Id, Kernel.activeId)
+            assertEquals(1, pico.count("DELETE", "/api/phones/self"))
+            assertEquals(0, vega.count("DELETE", "/api/phones/self"))
+            assertEquals(listOf(vegaId), Kernel.servers.map { it.id })
+            assertEquals(vegaId, Kernel.activeId)
         } finally {
             AppUpgrader.sweep(app)
             for (s in Kernel.servers.toList()) Kernel.forget(s.id)
             shadowOf(Looper.getMainLooper()).idle()
-            z2.close()
-            shed.close()
+            vega.close()
+            pico.close()
         }
     }
 }

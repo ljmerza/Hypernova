@@ -92,31 +92,31 @@ class HomeFilterTest {
     }
 
     @Test fun theServerAppliesOnlyWithAllServersAndWhileItIsPaired() {
-        val f = HomeFilter(server = "gym")
+        val f = HomeFilter(server = "atlas")
         assertNull("one computer: no server filter", f.forServers(null).server)
         assertFalse(f.forServers(null).on)
-        assertNull("a computer that's gone: none", f.forServers(listOf("z2")).server)
-        assertEquals("gym", f.forServers(listOf("z2", "gym")).server)
-        assertTrue(f.forServers(listOf("z2", "gym")).on)
+        assertNull("a computer that's gone: none", f.forServers(listOf("vega")).server)
+        assertEquals("atlas", f.forServers(listOf("vega", "atlas")).server)
+        assertTrue(f.forServers(listOf("vega", "atlas")).on)
         // All four groups kept is no group filter.
         assertEquals(emptySet<HomeGroup>(), HomeFilter(groups = HomeFilter.ALL_GROUPS).forServers(null).groups)
     }
 
     @Test fun partsKeepTheChosenComputer() {
-        val parts = listOf(ServerPart("z2", "z2", ReachState.Open, "hub-z2", list), ServerPart("gym", "gym", ReachState.Open, "hub-gym", list))
-        assertEquals(listOf("z2", "gym"), HomeFilter().parts(parts).map { it.id })
-        assertEquals(listOf("gym"), HomeFilter(server = "gym").parts(parts).map { it.id })
+        val parts = listOf(ServerPart("vega", "vega", ReachState.Open, "hub-vega", list), ServerPart("atlas", "atlas", ReachState.Open, "hub-atlas", list))
+        assertEquals(listOf("vega", "atlas"), HomeFilter().parts(parts).map { it.id })
+        assertEquals(listOf("atlas"), HomeFilter(server = "atlas").parts(parts).map { it.id })
         // With the rest of the filter: AllHome.cards narrows each computer's on its own.
-        val f = HomeFilter(server = "gym", groups = setOf(HomeGroup.NeedsInput))
+        val f = HomeFilter(server = "atlas", groups = setOf(HomeGroup.NeedsInput))
         val cards = AllHome.cards(f.parts(parts), narrow = f::apply)
-        assertEquals(listOf("gym:needs"), cards.map { it.key })
+        assertEquals(listOf("atlas:needs"), cards.map { it.key })
     }
 
     @Test fun piecesSayWhatIsShownInTheSheetsOrder() {
         val words = mapOf(HomeGroup.ReadyForReview to "Ready for review", HomeGroup.NeedsInput to "Needs you", HomeGroup.Working to "Working", HomeGroup.Completed to "Completed")
-        fun pieces(f: HomeFilter) = f.pieces({ words.getValue(it) }, { it.name }, { if (it == "gym") "gym" else null })
+        fun pieces(f: HomeFilter) = f.pieces({ words.getValue(it) }, { it.name }, { if (it == "atlas") "atlas" else null })
         assertEquals(listOf("Needs you + Working"), pieces(HomeFilter(groups = setOf(HomeGroup.Working, HomeGroup.NeedsInput))))
-        assertEquals(listOf("Working", "Codex", "infra", "gym"), pieces(HomeFilter(setOf(HomeGroup.Working), FilterAgent.Codex, "infra", "gym")))
+        assertEquals(listOf("Working", "Codex", "infra", "atlas"), pieces(HomeFilter(setOf(HomeGroup.Working), FilterAgent.Codex, "infra", "atlas")))
         assertEquals("every state: no state piece", listOf("infra"), pieces(HomeFilter(project = "infra")))
         assertEquals(listOf("Ready for review + Needs you + Working"), pieces(HomeFilter().toggle(HomeGroup.Completed)))
         assertEquals("a computer that's gone has no name", emptyList<String>(), pieces(HomeFilter(server = "old")))
@@ -139,7 +139,7 @@ class HomeFilterTest {
     @Test fun keptOnThePhoneAndBackAfterARestart() {
         val kv = Mem()
         assertEquals(HomeFilter(), HomeFilter.load(kv))
-        val f = HomeFilter(HomeFilter.ACTIVE, FilterAgent.Codex, "infra", "gym")
+        val f = HomeFilter(HomeFilter.ACTIVE, FilterAgent.Codex, "infra", "atlas")
         f.save(kv)
         assertEquals(f, HomeFilter.load(kv))
         HomeFilter.NONE.save(kv)

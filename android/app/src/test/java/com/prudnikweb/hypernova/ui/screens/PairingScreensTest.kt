@@ -54,7 +54,7 @@ class PairingScreensTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private val spy = AppSpy()
     private val pasted = mutableListOf<String>()
-    private val link = "https://192.168.1.20:47323/pair?c=c0de-1234&n=z2"
+    private val link = "https://192.168.1.20:47323/pair?c=c0de-1234&n=vega"
 
     @Before fun setUp() {
         resetPrefs()
@@ -179,7 +179,7 @@ class PairingScreensTest {
         onboarding()
         tapScan()
         rule.snap("scan")
-        val code = "https://192.168.1.20:47323/pair?c=c0de-1234&n=z2"
+        val code = "https://192.168.1.20:47323/pair?c=c0de-1234&n=vega"
         rule.runOnIdle { scanned!!(code) }
         rule.waitForIdle()
         assertEquals(listOf(code), pasted)
@@ -272,7 +272,7 @@ class PairingScreensTest {
     // ─── "Add this server?": a link from outside the app ───
 
     private val offered = EnrolUrls.read(
-        "hypernova://pair?v=1&u=https%3A%2F%2F203.0.113.9%3A47323&c=c0de-1234&n=z2&fp=${"a".repeat(64)}&lan=192.168.1.20,192.168.1.21&lp=47323",
+        "hypernova://pair?v=1&u=https%3A%2F%2F203.0.113.9%3A47323&c=c0de-1234&n=vega&fp=${"a".repeat(64)}&lan=192.168.1.20,192.168.1.21&lp=47323",
     )!!
     private var adds = 0
 
@@ -286,7 +286,7 @@ class PairingScreensTest {
         offer()
         rule.onNodeWithText(str(R.string.pair_offer_title)).assertExists()
         rule.onNodeWithText(str(R.string.pair_offer_body)).assertExists()
-        rule.onNodeWithText("z2").assertExists()
+        rule.onNodeWithText("vega").assertExists()
         // The listeners it would try, and `u` after them: a link can't show one and use another.
         for (place in listOf("192.168.1.20:47323", "192.168.1.21:47323", "203.0.113.9:47323")) rule.onNodeWithText(place).assertExists()
         rule.snap("pair_offer")
@@ -323,7 +323,7 @@ class PairingScreensTest {
 
     // ─── The pairing's own screen ───
 
-    private val pairLink = EnrolUrl("https://192.168.1.20:47323", "c0de-1234", "z2")
+    private val pairLink = EnrolUrl("https://192.168.1.20:47323", "c0de-1234", "vega")
     private val retried = mutableListOf<EnrolUrl>()
     private var closes = 0
     private var dones = 0
@@ -336,15 +336,15 @@ class PairingScreensTest {
 
     @Test fun pairingSaysWhichComputerAndCanBeCancelled() {
         pairScreen(EnrolSteps.Busy(pairLink))
-        rule.onNodeWithText(str(R.string.enrol_active, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.enrol_active, "vega")).assertExists()
         rule.onNodeWithText(str(R.string.abort)).performClick()
         assertEquals(1, closes)
     }
 
     @Test fun pairedSaysSoAndOpensTheApp() {
         AndroidCore.init(context as android.app.Application)
-        pairScreen(EnrolSteps.Finished("z2"))
-        rule.onNodeWithText(str(R.string.enrol_complete, "z2")).assertExists()
+        pairScreen(EnrolSteps.Finished("vega"))
+        rule.onNodeWithText(str(R.string.enrol_complete, "vega")).assertExists()
         rule.onNodeWithText(str(R.string.enrol_view)).performClick()
         assertEquals(1, dones)
     }
@@ -379,7 +379,7 @@ class PairingScreensTest {
 
     @Test fun nobodyAnsweringOffersTryAgainWithTheSameLink() {
         pairScreen(EnrolSteps.Broke(pairLink, Issue.NoRoute, null))
-        rule.onNodeWithText(str(R.string.enrol_broke, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.enrol_broke, "vega")).assertExists()
         rule.onNodeWithText(str(R.string.redo_attempt)).performClick()
         assertEquals(listOf(pairLink), retried)
         rule.snap("pair_failed")

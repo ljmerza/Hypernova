@@ -34,7 +34,7 @@ import java.nio.file.Files
  */
 @RunWith(RigRunner::class)
 class DebugLogHubTest {
-    private val daemon = FakeDaemon("z2")
+    private val daemon = FakeDaemon("vega")
     private val rig by lazy { HubRig(daemon) }
     private val root: File = Files.createTempDirectory("debug-hub").toFile()
     private lateinit var logger: DebugLogger
@@ -94,7 +94,7 @@ class DebugLogHubTest {
         assertTrue(text, text.contains("\"unreadable\""))
         assertTrue(text, text.contains("POST /api/chats/s1/say"))
         assertTrue(text, text.contains("POST /api/uploads"))
-        assertTrue(text, text.contains("live socket to z2 open"))
+        assertTrue(text, text.contains("live socket to vega open"))
         assertTrue(text, text.contains("GET /api/overview: 200"))
         // The connection log's events come along.
         assertTrue(text, text.contains("starting the link") || text.contains("the live socket is open"))
@@ -132,11 +132,11 @@ class DebugLogHubTest {
         logger.put(com.prudnikweb.hypernova.data.DebugLevel.I, "t", "a line to send", null)
         logger.crashed(Thread.currentThread(), IllegalStateException("x"))
         daemon.ok("POST", "/api/phone-logs", saved)
-        val f = flow("z2" to rig.hub)
+        val f = flow("vega" to rig.hub)
         f.send()
         untilSettled(f)
         val sent = f.state as DebugSendState.Sent
-        assertEquals("z2", sent.server)
+        assertEquals("vega", sent.server)
         assertEquals("/srv/support/client-logs/dev-1/2027-x.log", sent.saved.path)
         val req = daemon.calls("POST", "/api/phone-logs").single()
         // The client chooses nothing about where it goes.
@@ -150,8 +150,8 @@ class DebugLogHubTest {
     }
 
     @Test fun withMoreThanOneServerItAsksAndOnlyThatOneGetsIt() {
-        val other = FakeDaemon("shed")
-        val rig2 = HubRig(other, serverId = "shed", dispatcher = rig.dispatcher)
+        val other = FakeDaemon("pico")
+        val rig2 = HubRig(other, serverId = "pico", dispatcher = rig.dispatcher)
         try {
             rig.connect()
             rig2.connect()
@@ -159,14 +159,14 @@ class DebugLogHubTest {
             logger.put(com.prudnikweb.hypernova.data.DebugLevel.I, "t", "x", null)
             daemon.ok("POST", "/api/phone-logs", saved)
             other.ok("POST", "/api/phone-logs", saved)
-            val f = flow("z2" to rig.hub, "shed" to rig2.hub)
+            val f = flow("vega" to rig.hub, "pico" to rig2.hub)
             f.send()
             val choosing = f.state as DebugSendState.Choosing
-            assertEquals(listOf("z2", "shed"), choosing.servers.map { it.name })
+            assertEquals(listOf("vega", "pico"), choosing.servers.map { it.name })
             assertEquals("nothing's sent before a server is picked", 0, daemon.count("POST", "/api/phone-logs") + other.count("POST", "/api/phone-logs"))
-            f.sendTo("shed")
+            f.sendTo("pico")
             untilSettled(f)
-            assertEquals("shed", (f.state as DebugSendState.Sent).server)
+            assertEquals("pico", (f.state as DebugSendState.Sent).server)
             assertEquals(1, other.count("POST", "/api/phone-logs"))
             assertEquals(0, daemon.count("POST", "/api/phone-logs"))
         } finally {
@@ -180,10 +180,10 @@ class DebugLogHubTest {
         turnOn()
         logger.put(com.prudnikweb.hypernova.data.DebugLevel.I, "t", "x", null)
         // No route for it: FakeDaemon answers 404, as a daemon from before this does.
-        val f = flow("z2" to rig.hub)
+        val f = flow("vega" to rig.hub)
         f.send()
         untilSettled(f)
-        assertEquals(DebugSendState.TooOld("z2"), f.state)
+        assertEquals(DebugSendState.TooOld("vega"), f.state)
         assertTrue(rig.call { rig.hub.sendClientLog(Transfer("x", "text/plain", 1) { it.write(65) }) }.exceptionOrNull() is ClientLogTooOld)
     }
 
@@ -192,17 +192,17 @@ class DebugLogHubTest {
         turnOn()
         logger.put(com.prudnikweb.hypernova.data.DebugLevel.I, "t", "x", null)
         daemon.on("POST", "/api/phone-logs") { refusal(429, "too_many_logs", "That's a lot of logs in an hour.") }
-        val f = flow("z2" to rig.hub)
+        val f = flow("vega" to rig.hub)
         f.send()
         untilSettled(f)
-        assertEquals(DebugSendState.Failed("z2", "That's a lot of logs in an hour."), f.state)
+        assertEquals(DebugSendState.Failed("vega", "That's a lot of logs in an hour."), f.state)
         f.dismiss()
         assertEquals(DebugSendState.Idle, f.state)
 
         daemon.on("POST", "/api/phone-logs") { refusal(500, "failure_inside", null) }
         f.send()
         untilSettled(f)
-        assertEquals(DebugSendState.Failed("z2", rig.res.getString(Str.debuglog_send_failed)), f.state)
+        assertEquals(DebugSendState.Failed("vega", rig.res.getString(Str.debuglog_send_failed)), f.state)
     }
 
     @Test fun nothingIsSentWithoutATap() {

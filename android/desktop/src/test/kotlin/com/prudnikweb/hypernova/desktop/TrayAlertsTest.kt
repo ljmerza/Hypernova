@@ -45,7 +45,7 @@ class TrayAlertsTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        d = FakeDaemon("z2", lan = true)
+        d = FakeDaemon("vega", lan = true)
         alerts.shown.clear()
         alerts.available = true
     }
@@ -72,7 +72,7 @@ class TrayAlertsTest {
     private fun settle() = Thread.sleep(400)
 
     @Test fun anApprovalWithTheWindowAwayAlertsOnceSayingWhoAndNeverWhat() = runDesktopComposeUiTest(900, 700) {
-        d.snapshot = snapshot("z2", sessions = listOf(oneSession()))
+        d.snapshot = snapshot("vega", sessions = listOf(oneSession()))
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         looking(false)
@@ -87,7 +87,7 @@ class TrayAlertsTest {
         d.push(msg("permit.opened") { put("permit", ask("a1")) })
         settle()
         assertEquals(1, alerts.shown.size)
-        d.snapshot = snapshot("z2", sessions = listOf(oneSession()), approvals = listOf(ask("a1")))
+        d.snapshot = snapshot("vega", sessions = listOf(oneSession()), approvals = listOf(ask("a1")))
         d.closeSocket()
         until("back, with its snapshot") { Kernel.running?.pendingApprovals?.any { it.ref == "a1" } == true && d.count("GET", "/api/overview") >= 2 }
         settle()
@@ -99,7 +99,7 @@ class TrayAlertsTest {
     }
 
     @Test fun withTheWindowInFrontThereIsNoAlertAndWhatItShowedStaysSeen() = runDesktopComposeUiTest(900, 700) {
-        d.snapshot = snapshot("z2", sessions = listOf(oneSession()))
+        d.snapshot = snapshot("vega", sessions = listOf(oneSession()))
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         d.push(msg("permit.opened") { put("permit", ask("a1")) })
@@ -108,7 +108,7 @@ class TrayAlertsTest {
         assertEquals("on the card, not in the tray", 0, alerts.shown.size)
         // Looking away from a request already on screen isn't news.
         looking(false)
-        d.snapshot = snapshot("z2", sessions = listOf(oneSession()), approvals = listOf(ask("a1")))
+        d.snapshot = snapshot("vega", sessions = listOf(oneSession()), approvals = listOf(ask("a1")))
         d.closeSocket()
         until("the link back") { d.count("GET", "/api/overview") >= 2 }
         settle()
@@ -116,7 +116,7 @@ class TrayAlertsTest {
     }
 
     @Test fun aQuestionAndAPlanSayWhatTheyAreAndAClickOpensTheWindowOnThatServer() = runDesktopComposeUiTest(900, 700) {
-        d.snapshot = snapshot("z2", sessions = listOf(oneSession()))
+        d.snapshot = snapshot("vega", sessions = listOf(oneSession()))
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         looking(false)
@@ -135,7 +135,7 @@ class TrayAlertsTest {
     }
 
     @Test fun theOwnersSwitchesHoldAndTheCardsDontCare() = runDesktopComposeUiTest(900, 700) {
-        d.snapshot = snapshot("z2", sessions = listOf(oneSession()))
+        d.snapshot = snapshot("vega", sessions = listOf(oneSession()))
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         NotificationPrefsStore.set(platform.storage, NotificationPrefs(master = false))

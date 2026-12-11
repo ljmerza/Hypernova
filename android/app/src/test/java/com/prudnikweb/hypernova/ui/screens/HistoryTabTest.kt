@@ -70,20 +70,20 @@ class HistoryTabTest {
     }
 
     @Test fun allServersOpensOnTheRowsOwnComputerAndStartsNothingLinkedOrNot() {
-        val z2 = DemoStation(sessions = listOf(ended("h-z2", "Removed on z2", 1)))
-        val k1 = DemoStation(sessions = listOf(ended("h-k1", "Removed on k1", 2)), link = Reach(ReachState.Reopening))
+        val vega = DemoStation(sessions = listOf(ended("h-vega", "Removed on vega", 1)))
+        val juniper = DemoStation(sessions = listOf(ended("h-juniper", "Removed on juniper", 2)), link = Reach(ReachState.Reopening))
         val opened = mutableListOf<Pair<String, String>>()
         val e = Everywhere(
-            servers = listOf(ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2, ServerStatus("k1", "k1", ReachState.Reopening, needsYou = 0, active = false) to k1),
-            pickedName = "z2", onOpen = { s, id -> opened += s to id }, onNewSession = {},
+            servers = listOf(ServerStatus("vega", "vega", ReachState.Open, needsYou = 0, active = true) to vega, ServerStatus("juniper", "juniper", ReachState.Reopening, needsYou = 0, active = false) to juniper),
+            pickedName = "vega", onOpen = { s, id -> opened += s to id }, onNewSession = {},
         )
         rule.setContent { Harness(spy) { AllHistoryTab(e, top = 0.dp, bottom = 0.dp, now = Samples.NOW) } }
-        rule.onNodeWithText("Removed on z2").performClick()
-        rule.onNodeWithText("Removed on k1").performClick()
+        rule.onNodeWithText("Removed on vega").performClick()
+        rule.onNodeWithText("Removed on juniper").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("z2" to "h-z2", "k1" to "h-k1"), opened)
-        assertTrue(z2.calls.isEmpty())
-        assertTrue(k1.calls.isEmpty())
+        assertEquals(listOf("vega" to "h-vega", "juniper" to "h-juniper"), opened)
+        assertTrue(vega.calls.isEmpty())
+        assertTrue(juniper.calls.isEmpty())
     }
 
     /**

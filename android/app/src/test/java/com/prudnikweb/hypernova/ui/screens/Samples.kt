@@ -38,7 +38,7 @@ object Samples {
     const val MID = "s-mid" // Completed 20 minutes ago.
     const val ALPHA = "s-alpha" // Completed an hour ago.
 
-    fun mac() = Computer(name = "z2", reachable = true, over = Computer.OVER_LOCAL, link = "https://192.168.1.20:47323", release = "0.9.0", claudeRelease = "2.1.316", os = Computer.LINUX)
+    fun mac() = Computer(name = "vega", reachable = true, over = Computer.OVER_LOCAL, link = "https://192.168.1.20:47323", release = "0.9.0", claudeRelease = "2.1.316", os = Computer.LINUX)
 
     /** 42% of the 5-hour window (resets in 2h 10m), 18% of the week (resets in 3 days). */
     fun usage(fiveHourReported: Boolean = true) = Allowance(

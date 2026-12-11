@@ -39,7 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /** A hub whose server answers Claude Code's /status from the contract fixtures; every ask is written down. */
-internal class StatusHub(val server: String = "z2", private val base: DemoStation = DemoStation()) : Station by base {
+internal class StatusHub(val server: String = "vega", private val base: DemoStation = DemoStation()) : Station by base {
     val calls = mutableListOf<String>()
     var look: Result<JSONObject> = Result.success(ScreenFixtures.json("rest-agent-status"))
     var again: Result<JSONObject> = Result.success(ScreenFixtures.json("rest-agent-status-none"))
@@ -147,10 +147,10 @@ class ClaudeCodeSectionTest {
     }
 
     @Test fun aFailedFirstReadSaysWhyAndOffersReadAgain() {
-        val hub = StatusHub().apply { look = Result.failure(StationException("Couldn’t reach z2.")) }
+        val hub = StatusHub().apply { look = Result.failure(StationException("Couldn’t reach vega.")) }
         open(hub)
         seen(str(R.string.ccs_failed_title))
-        seen("Couldn’t reach z2.")
+        seen("Couldn’t reach vega.")
         rule.snap("claude_status_error")
         rule.onNodeWithText(str(R.string.ccs_read_again)).performClick()
         rule.waitForIdle()

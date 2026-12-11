@@ -55,7 +55,7 @@ import java.io.File
 @Config(shadows = [HeldSession::class])
 class AppUpdaterTest {
     private val app: Application = RuntimeEnvironment.getApplication()
-    private val z2 = FakeDaemon("z2")
+    private val vega = FakeDaemon("vega")
     private val bytes = ByteArray(200_000) { (it % 251).toByte() }
     private val newer = AppOffer("9.9.9", BuildConfig.VERSION_CODE + 1, "")
     private val installer get() = app.packageManager.packageInstaller
@@ -74,9 +74,9 @@ class AppUpdaterTest {
     @Before fun pair() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         AndroidCore.init(app)
-        z2.snapshot = snapshot("z2")
-        z2.on("GET", UpgradeRules.DOWNLOAD_FILE) { MockResponse().setResponseCode(200).setBody(Buffer().write(bytes)) }
-        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        vega.snapshot = snapshot("vega")
+        vega.on("GET", UpgradeRules.DOWNLOAD_FILE) { MockResponse().setResponseCode(200).setBody(Buffer().write(bytes)) }
+        Kernel.enrolled(Enrolment(vega.base, "tok-vega", "vega", "m-vega", "dev-1"))
         until("linked") { Kernel.running?.reach?.condition == ReachState.Open }
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
         Kernel.markInView(true)
@@ -95,7 +95,7 @@ class AppUpdaterTest {
         until("cleaned up") { !apk.parentFile!!.exists() }
         for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
-        z2.close()
+        vega.close()
     }
 
     /** What Android reads in the downloaded file. */
@@ -172,7 +172,7 @@ class AppUpdaterTest {
 
         start()
         until("a second session") { installer.mySessions.singleOrNull()?.sessionId.let { it != null && it != first.sessionId } }
-        assertEquals("one download", 1, z2.count("GET", UpgradeRules.DOWNLOAD_FILE))
+        assertEquals("one download", 1, vega.count("GET", UpgradeRules.DOWNLOAD_FILE))
     }
 
     @Test fun aFailureFromPackageInstallerIsSaidAndTheFileGoes() {

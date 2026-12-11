@@ -70,8 +70,8 @@ class ChatBoxExtrasTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices") }))
+        d = FakeDaemon("vega", lan = true)
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices") }))
         d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         d.ok(
             "GET", "/api/shortcuts",
@@ -205,7 +205,7 @@ class ChatBoxExtrasTest {
     }
 
     @Test fun aCodexSessionHasNoList() = runDesktopComposeUiTest(1400, 1000) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name) { put("engine", "codex") }))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = name) { put("engine", "codex") }))
         up()
         box().performTextInput("/")
         waitForIdle()

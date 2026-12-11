@@ -19,8 +19,8 @@ class AllServersTest {
         override fun clear() { p = null }
     }
 
-    private val z2 = Enrolment(address = "http://10.0.2.2:47321", secret = "tok-z2", computerName = "z2", computerId = "m-z2", phoneId = "d1")
-    private val gym = Enrolment(address = "http://10.0.2.3:47321", secret = "tok-gym", computerName = "gym", computerId = "m-gym", phoneId = "d2")
+    private val vega = Enrolment(address = "http://10.0.2.2:47321", secret = "tok-vega", computerName = "vega", computerId = "m-vega", phoneId = "d1")
+    private val atlas = Enrolment(address = "http://10.0.2.3:47321", secret = "tok-atlas", computerName = "atlas", computerId = "m-atlas", phoneId = "d2")
 
     @Test fun offUntilChosen() {
         assertFalse(ServerBook(Mem(), Old(null)).all)
@@ -40,7 +40,7 @@ class AllServersTest {
     @Test fun theChoiceLeavesTheListAndThePickAlone() {
         val kv = Mem()
         val book = ServerBook(kv, Old(null))
-        book.save(listOf(Server("0", z2), Server("b", gym)), "b")
+        book.save(listOf(Server("0", vega), Server("b", atlas)), "b")
         book.all = true
         val (list, active) = ServerBook(kv, Old(null)).load()
         assertEquals(listOf("0", "b"), list.map { it.id })

@@ -53,7 +53,7 @@ class ClaudeStatusNoticeTest {
     }
 
     @After fun tearDown() {
-        for (s in listOf("z2", "gym")) CalloutStore.restore("claude-status:$s")
+        for (s in listOf("vega", "atlas")) CalloutStore.restore("claude-status:$s")
         ClaudeStatusBook.forget()
         ClaudeStatusClock.now = { System.currentTimeMillis() }
         SettingsLink.served()
@@ -73,13 +73,13 @@ class ClaudeStatusNoticeTest {
             }
         }
         rule.waitForIdle()
-        val title = context.resources.getQuantityString(R.plurals.ccs_notice_title, 9, 9, "z2")
+        val title = context.resources.getQuantityString(R.plurals.ccs_notice_title, 9, 9, "vega")
         rule.onNodeWithText(title).assertExists()
         rule.onNodeWithText(str(R.string.ccs_notice_line)).assertExists()
         rule.snap("claude_status_notice")
         rule.onNodeWithText(str(R.string.ccs_notice_open)).performClick()
         assertEquals(SettingsLink.CLAUDE_CODE, SettingsLink.due())
-        assertEquals("z2", SettingsLink.server)
+        assertEquals("vega", SettingsLink.server)
     }
 
     @Test fun swipedAwayItStaysAwayUntilTheProblemsChange() {
@@ -108,21 +108,21 @@ class ClaudeStatusNoticeTest {
     }
 
     @Test fun homeAsksAConnectedServerOnceAndNotAgainForHalfAnHour() {
-        val z2 = StatusHub("z2")
-        val gym = StatusHub("gym", DemoStation(link = Reach(ReachState.Cut)))
-        var hubs by mutableStateOf(listOf<Station>(z2, gym))
+        val vega = StatusHub("vega")
+        val atlas = StatusHub("atlas", DemoStation(link = Reach(ReachState.Cut)))
+        var hubs by mutableStateOf(listOf<Station>(vega, atlas))
         var shown by mutableStateOf(emptyList<Station>())
         rule.setContent { Harness(spy) { shown = claudeStatusHubs(hubs) } }
         rule.waitForIdle()
-        assertEquals(listOf("GET /api/engines/health-report?engine=claude"), z2.calls)
-        assertEquals("a server that isn't connected isn't asked", emptyList<String>(), gym.calls)
-        assertEquals(listOf<Station>(z2), shown)
+        assertEquals(listOf("GET /api/engines/health-report?engine=claude"), vega.calls)
+        assertEquals("a server that isn't connected isn't asked", emptyList<String>(), atlas.calls)
+        assertEquals(listOf<Station>(vega), shown)
         // Home drawn again within the half hour: no new ask.
         clock += ClaudeStatusBook.HOME_EVERY_MS - 1
-        hubs = listOf(gym, z2)
+        hubs = listOf(atlas, vega)
         rule.waitForIdle()
-        hubs = listOf(z2, gym)
+        hubs = listOf(vega, atlas)
         rule.waitForIdle()
-        assertEquals(1, z2.calls.size)
+        assertEquals(1, vega.calls.size)
     }
 }

@@ -102,19 +102,19 @@ class IsolatedSettingsPageTest {
     }
 
     /**
-     * A server named z2 with Claude Code installed, which answers [setup] for its isolated sessions; null: a server from
+     * A server named vega with Claude Code installed, which answers [setup] for its isolated sessions; null: a server from
      * before them, which answers that path as it does any it doesn't know.
      */
     private fun pair(setup: JSONObject?): FakeDaemon {
-        val d = FakeDaemon("z2").also(daemons::add)
-        d.snapshot = snapshot("z2") {
+        val d = FakeDaemon("vega").also(daemons::add)
+        d.snapshot = snapshot("vega") {
             getJSONObject("computer").put("browsing", JSONObject().put("openBeyondWorkspaces", false))
             put("claude", JSONObject().put("present", true).put("release", "2.1.341").put("hasAgentKit", true))
             put("workspaces", JSONArray().put(JSONObject().put("location", "/home/owner/projects/app").put("handle", "app").put("recentTime", 2_000).put("chatCount", 1)))
             put("workspacesBase", "/home/owner/projects")
         }
         if (setup != null) d.on("GET", IsolatedCalls.SETUP) { json(200, setup) }
-        Kernel.enrolled(Enrolment(d.base, "tok-z2", "z2", "m-z2", "dev-z2"))
+        Kernel.enrolled(Enrolment(d.base, "tok-vega", "vega", "m-vega", "dev-vega"))
         until("linked") { Kernel.allHubs.isNotEmpty() && Kernel.allHubs.all { it.reach.condition == ReachState.Open && it.synced } }
         return d
     }
@@ -131,7 +131,7 @@ class IsolatedSettingsPageTest {
         val vm = show()
         rule.onNodeWithText(str(R.string.prefs_page)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("z2").performClick()
+        rule.onNodeWithText("vega").performClick()
         rule.waitForIdle()
         assertEquals(Screen.ServerSettings(Kernel.activeId!!), vm.navigator.current)
         until("the server was asked") { d.count("GET", IsolatedCalls.SETUP) > 0 }
@@ -252,7 +252,7 @@ class IsolatedSettingsPageTest {
             }
         }
         rule.waitForIdle()
-        rule.onNodeWithText("z2").performClick()
+        rule.onNodeWithText("vega").performClick()
         rowSays(str(R.string.iso_sum_off))
         row().performScrollTo().snap("iso_settings_row")
         row().performClick()

@@ -64,8 +64,8 @@ class SendLaterTest {
         // One for the whole process, kept per session.
         ChatDrafts.set("s1", "")
         EncloseDrafts.claim("s1")
-        d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name)))
+        d = FakeDaemon("vega", lan = true)
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = name)))
         answers()
     }
 

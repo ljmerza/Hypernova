@@ -86,15 +86,15 @@ class StatisticsScreenTest {
     @Test fun anOldServerSaysItNeedsAnUpdate() {
         page(hub { Fetched.TooOld })
         rule.waitForIdle()
-        rule.onNodeWithText("z2 needs an update to show this.").assertExists()
+        rule.onNodeWithText("vega needs an update to show this.").assertExists()
     }
 
     @Test fun allServersAsksEveryOneAndNamesTheNote() {
         val a = hub { Fetched.Report(report()) }
         val b = hub { Fetched.Report(report(3)) }
         val every = listOf<Pair<ServerStatus, Station>>(
-            ServerStatus("a", "z2", ReachState.Open, 0, true) to a,
-            ServerStatus("b", "gym", ReachState.Open, 0, false) to b,
+            ServerStatus("a", "vega", ReachState.Open, 0, true) to a,
+            ServerStatus("b", "atlas", ReachState.Open, 0, false) to b,
         )
         page(a, every)
         rule.waitUntil(5_000) { a.calls.contains("activityReport(Week)") && b.calls.contains("activityReport(Week)") }

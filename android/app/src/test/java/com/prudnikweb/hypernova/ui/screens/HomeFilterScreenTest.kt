@@ -194,29 +194,29 @@ class HomeFilterScreenTest {
     // ─── All servers ───
 
     private fun everywhere(): Pair<DemoStation, Everywhere> {
-        val z2 = DemoStation(sessions = only(Samples.BUILD, Samples.ZETA))
+        val vega = DemoStation(sessions = only(Samples.BUILD, Samples.ZETA))
         val mini = DemoStation(
             sessions = listOf(Samples.session("s-mini", "Mini backup", ChatState.Busy, 10, project = "backup")),
             approvals = emptyMap(),
         )
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", ReachState.Open, needsYou = 1, active = true) to z2,
+                ServerStatus("vega", "vega", ReachState.Open, needsYou = 1, active = true) to vega,
                 ServerStatus("mini", "mini", ReachState.Open, needsYou = 0, active = false) to mini,
             ),
-            pickedName = "z2",
+            pickedName = "vega",
             onOpen = { server, id -> spy.opened += "$server:$id" },
             onNewSession = {},
         )
-        return z2 to e
+        return vega to e
     }
 
     @Test fun allServersOffersEachServerAndShowsOnlyIts() {
-        val (z2, e) = everywhere()
-        home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
+        val (vega, e) = everywhere()
+        home(vega, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         openSheet()
         rule.onNodeWithText(str(R.string.filter_server)).assertExists()
-        // Both computers' projects: backup (mini's) and hypernova (z2's).
+        // Both computers' projects: backup (mini's) and hypernova (vega's).
         choice("backup").assertExists()
         choice("mini").performClick()
         rule.waitForIdle()
@@ -227,7 +227,7 @@ class HomeFilterScreenTest {
         rule.onNodeWithText("Fix the build").assertDoesNotExist()
         rule.onNodeWithText("Zeta cleanup").assertDoesNotExist()
         chip(showing("mini")).assertExists()
-        // z2's Fix the build needs the owner, outside the filter.
+        // vega's Fix the build needs the owner, outside the filter.
         rule.onNodeWithText(hidden(1)).assertExists()
         assertEquals("mini", saved.server)
         rule.snap("home_filter_all_servers")
@@ -303,21 +303,21 @@ class HomeFilterScreenTest {
     /** At the usual font, on the tests' 392dp phone, the six keys fit on one line beside the mark. */
     @Test fun theTopBarFitsAtTheUsualFont() {
         home(DemoStation())
-        assertOneLine(assertBarInOrder("z2"))
+        assertOneLine(assertBarInOrder("vega"))
     }
 
     /** With All servers the chip says "All", on one line too. */
     @Test fun theTopBarFitsAtTheUsualFontWithAllServers() {
-        val (z2, e) = everywhere()
-        home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
+        val (vega, e) = everywhere()
+        home(vega, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         assertOneLine(assertBarInOrder(str(R.string.servers_all_chip)))
     }
 
     /** At the owner's width (about 378dp, 354dp between the margins), with All servers: one line (owner, 2026-11-10). */
     @Config(qualifiers = "w378dp-h840dp")
     @Test fun theTopBarIsOneLineAtTheOwnersWidthWithAllServers() {
-        val (z2, e) = everywhere()
-        home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
+        val (vega, e) = everywhere()
+        home(vega, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         rule.snap("home_top_bar_owner_all")
         assertOneLine(assertBarInOrder(str(R.string.servers_all_chip)))
     }
@@ -326,12 +326,12 @@ class HomeFilterScreenTest {
     @Config(qualifiers = "w378dp-h840dp")
     @Test fun theTopBarIsOneLineAtTheOwnersWidthWithABadge() {
         val servers = listOf(
-            ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true),
-            ServerStatus("k1", "k1", ReachState.Open, needsYou = 1, active = false),
+            ServerStatus("vega", "vega", ReachState.Open, needsYou = 0, active = true),
+            ServerStatus("juniper", "juniper", ReachState.Open, needsYou = 1, active = false),
         )
         home(DemoStation(), servers = ServerChoice(servers, {}, {}))
         rule.snap("home_top_bar_owner_badge")
-        assertOneLine(assertBarInOrder("z2"))
+        assertOneLine(assertBarInOrder("vega"))
     }
 
     /**
@@ -341,7 +341,7 @@ class HomeFilterScreenTest {
     @Config(qualifiers = "+w420dp")
     @Test fun aWiderPhoneHasTheFullGapsBetweenKeys() {
         home(DemoStation())
-        val keys = assertBarInOrder("z2")
+        val keys = assertBarInOrder("vega")
         assertOneLine(keys)
         val px = rule.density.density
         for ((a, b) in keys.take(5).zipWithNext()) assertEquals("6dp between targets", 6 * px, b.left - a.right, 1f)
@@ -352,8 +352,8 @@ class HomeFilterScreenTest {
      * "All" whole, on screen; the keys keep their targets and wrap rather than squeeze.
      */
     @Test fun theTopBarFitsAtALargeFontWithAllServers() {
-        val (z2, e) = everywhere()
-        home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true), fontScale = 1.3f)
+        val (vega, e) = everywhere()
+        home(vega, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true), fontScale = 1.3f)
         assertBarInOrder(str(R.string.servers_all_chip))
         rule.snap("home_filter_top_bar_large_font")
     }

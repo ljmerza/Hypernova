@@ -66,7 +66,7 @@ class HomeCardAllowTest {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
                     Box(Modifier.padding(12.dp)) {
                         ChatCard(
-                            s, Samples.NOW, scramble = false, onClick = { opened += s.ref }, place = "z2", stateTag = false,
+                            s, Samples.NOW, scramble = false, onClick = { opened += s.ref }, place = "vega", stateTag = false,
                             ask = CardAsk.of(a, s), onAnswer = { id, answer -> answered += id to answer; true },
                         )
                     }
@@ -123,7 +123,7 @@ class HomeCardAllowTest {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, SMALL)) {
                     Column(Modifier.padding(12.dp)) {
                         for ((s, a) in listOf(short to Samples.bashAsk("ap-a", "s-a", SHORT), long to Samples.bashAsk("ap-b", "s-b", LONG))) {
-                            ChatCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2", stateTag = false, ask = CardAsk.of(a, s))
+                            ChatCard(s, Samples.NOW, scramble = false, onClick = {}, place = "vega", stateTag = false, ask = CardAsk.of(a, s))
                         }
                     }
                 }

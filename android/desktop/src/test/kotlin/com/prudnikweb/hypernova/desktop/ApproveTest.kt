@@ -50,7 +50,7 @@ class ApproveTest {
 
     @Before fun fresh() {
         DesktopRig.reset()
-        d = FakeDaemon("z2", lan = true)
+        d = FakeDaemon("vega", lan = true)
     }
 
     @After fun tearDown() {
@@ -62,7 +62,7 @@ class ApproveTest {
         approval(id, sessionId, summary = summary) { put("function", tool).put("toolArgs", input) }
 
     private fun onlySession(ask: JSONObject) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = "Migrate the payments table")), approvals = listOf(ask))
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "your_turn", title = "Migrate the payments table")), approvals = listOf(ask))
     }
 
     private fun whole() = onlySession(tool("a1", "s1", "Bash", JSONObject().put("command", "npm run db:migrate")))
@@ -83,7 +83,7 @@ class ApproveTest {
         assertEquals("grant", req.json.getString("verdict"))
         assertTrue("on the listener", req.overLan)
         assertEquals("with this computer's certificate", d.issued.last().encoded.toList(), req.clientCert?.encoded?.toList())
-        assertEquals("Bearer device-token-z2", req.auth)
+        assertEquals("Bearer device-token-vega", req.auth)
         // And it says what's happening, not the pills: a second click can't send a second answer.
         until("the hub to have it") { Kernel.running?.approval("s1") == null }
     }
@@ -214,7 +214,7 @@ class ApproveTest {
 
     @Test fun aQuestionAndAPlanSayToAnswerInTheChatWithNoAllowOrDeny() = runDesktopComposeUiTest(900, 700) {
         d.snapshot = snapshot(
-            "z2",
+            "vega",
             sessions = listOf(session("s1", state = "your_turn", title = "Asks"), session("s2", state = "your_turn", title = "Plans")),
             approvals = listOf(
                 approval("q1", "s1", kind = "inquiry") { put("function", "AskUserQuestion") },
@@ -285,7 +285,7 @@ class ApproveTest {
     }
 
     @Test fun offlineIsOnScreenHoweverFarTheListWasScrolledAndCanBeRetried() = runDesktopComposeUiTest(900, 500) {
-        d.snapshot = snapshot("z2", sessions = (1..30).map { session("s$it", state = "busy", title = "Session number $it") })
+        d.snapshot = snapshot("vega", sessions = (1..30).map { session("s$it", state = "busy", title = "Session number $it") })
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { Kernel.running?.chats?.size == 30 }
@@ -296,7 +296,7 @@ class ApproveTest {
         d.closeSocket()
         until("offline", timeoutMs = 90_000) { Kernel.running?.reach?.condition == ReachState.Cut }
         waitForIdle()
-        onNodeWithText(Ui.unable_contact.format("z2")).assertIsDisplayed()
+        onNodeWithText(Ui.unable_contact.format("vega")).assertIsDisplayed()
         onNodeWithText(Ui.desk_link_offline.text().uppercase()).assertIsDisplayed()
         onNodeWithText(Ui.desk_stale.text()).assertIsDisplayed()
         // Back up, and Retry now finds it.
@@ -304,7 +304,7 @@ class ApproveTest {
         onNodeWithText(Ui.redo_now.text()).performClick()
         until("linked again", timeoutMs = 30_000) { Kernel.running?.reach?.condition == ReachState.Open }
         waitForIdle()
-        onNodeWithText(Ui.unable_contact.format("z2")).assertDoesNotExist()
+        onNodeWithText(Ui.unable_contact.format("vega")).assertDoesNotExist()
     }
 
     @Test fun anAnswerComingBackFromElsewhereTakesTheCardsAskAway() = runDesktopComposeUiTest(900, 700) {
@@ -362,7 +362,7 @@ class ApproveTest {
         onNodeWithText(Ui.let.text()).performClick()
         until("unpaired") { Kernel.running?.reach?.condition == ReachState.Unenrolled }
         waitForIdle()
-        onNodeWithText(Ui.desk_unpaired_title.format("z2")).assertExists()
+        onNodeWithText(Ui.desk_unpaired_title.format("vega")).assertExists()
         onNodeWithText(Ui.desk_link_unpaired.text().uppercase()).assertExists()
         onNodeWithText(Ui.desk_pair_again.text()).performClick()
         until("forgotten") { Kernel.servers.isEmpty() }

@@ -51,7 +51,7 @@ class DebugScrubTest {
         "pairing code: PLANTpaircode" to "PLANTpaircode",
         "code=PLANTcode" to "PLANTcode",
         "16 random bytes Xk9mPLANTq2Zr7vLw4Tn1A" to "Xk9mPLANTq2Zr7vLw4Tn1A",
-        "hypernova://pair?v=1&u=https://192.168.0.2:47323&c=PLANTlinkcode&n=z2&fp=abcd" to "PLANTlinkcode",
+        "hypernova://pair?v=1&u=https://192.168.0.2:47323&c=PLANTlinkcode&n=vega&fp=abcd" to "PLANTlinkcode",
         "open https://192.168.0.2:47323/pair?c=PLANTpagecode now" to "PLANTpagecode",
         "pair?c=PLANTbarecode" to "PLANTbarecode",
         "wss://192.168.0.2:47323/api/ttys/abc/live?pass=PLANTticket&width=80" to "PLANTticket",

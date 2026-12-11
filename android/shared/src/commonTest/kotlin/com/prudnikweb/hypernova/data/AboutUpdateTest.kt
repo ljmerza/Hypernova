@@ -69,11 +69,11 @@ class AboutUpdateTest {
     }
 
     @Test fun theAppMessageReplacesTheOffer() {
-        val mac = ComputerFacts(ref = "m", name = "z2", release = "0.6.0", claudeRelease = null, workspacesBase = null, appBuild = 100, appRelease = "0.5.0")
+        val mac = ComputerFacts(ref = "m", name = "vega", release = "0.6.0", claudeRelease = null, workspacesBase = null, appBuild = 100, appRelease = "0.5.0")
         Decode.withApp(mac, JSONObject("""{"build":500000,"release":"0.6.0"}""")).let {
             assertEquals(500_000, it.appBuild)
             assertEquals("0.6.0", it.appRelease)
-            assertEquals("z2", it.name)
+            assertEquals("vega", it.name)
         }
         // None any more (the APK taken away): no offer.
         Decode.withApp(mac, null).let {
@@ -84,15 +84,15 @@ class AboutUpdateTest {
     }
 
     @Test fun allServersOffersTheNewestOfAny() {
-        val older = AppOffer("0.5.9", 499_000, offer.link, server = "z2")
-        val newer = AppOffer("0.6.0", 500_000, "https://192.168.0.50:47323/download/android", server = "shed")
+        val older = AppOffer("0.5.9", 499_000, offer.link, server = "vega")
+        val newer = AppOffer("0.6.0", 500_000, "https://192.168.0.50:47323/download/android", server = "pico")
         assertNull(AboutUpdate.newest(emptyList()))
         assertNull(AboutUpdate.newest(listOf(null, null)))
         // Not the one picked first's when another server has a newer one.
         assertEquals(newer, AboutUpdate.newest(listOf(older, null, newer)))
         assertEquals(newer, AboutUpdate.newest(listOf(newer, older)))
         // The same version on two: the first's (the one picked).
-        val same = newer.copy(server = "z2")
+        val same = newer.copy(server = "vega")
         assertEquals(same, AboutUpdate.newest(listOf(same, newer)))
     }
 }

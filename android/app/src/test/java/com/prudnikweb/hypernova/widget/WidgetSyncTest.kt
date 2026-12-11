@@ -50,7 +50,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 @RunWith(RobolectricTestRunner::class)
 class WidgetSyncTest {
-    private val z2 = FakeDaemon("z2")
+    private val vega = FakeDaemon("vega")
     private val draws = CopyOnWriteArrayList<WidgetState>()
     private val app get() = AndroidCore.app
     private val widget = 77
@@ -79,7 +79,7 @@ class WidgetSyncTest {
         (mgr.javaClass.getDeclaredField("widgetInfos").apply { isAccessible = true }.get(mgr) as MutableMap<*, *>).clear()
         WidgetPush.pollScreen()
         settle()
-        z2.close()
+        vega.close()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -109,10 +109,10 @@ class WidgetSyncTest {
 
     private fun screen(on: Boolean) = shadowOf(app.getSystemService(PowerManager::class.java)).setIsInteractive(on)
 
-    /** z2 paired and linked with [sessions] and [approvals], one widget placed, and its first picture drawn. */
+    /** vega paired and linked with [sessions] and [approvals], one widget placed, and its first picture drawn. */
     private fun placed(sessions: List<JSONObject>, approvals: List<JSONObject> = emptyList()) {
-        z2.snapshot = snapshot("z2", sessions = sessions, approvals = approvals)
-        Kernel.enrolled(Enrolment(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
+        vega.snapshot = snapshot("vega", sessions = sessions, approvals = approvals)
+        Kernel.enrolled(Enrolment(vega.base, "tok-vega", "vega", "m-vega", "dev-1"))
         until("linked") { Kernel.running?.reach?.condition == ReachState.Open && Kernel.running?.synced == true }
         shadowOf(AppWidgetManager.getInstance(app)).bindAppWidgetId(widget, WidgetPush.widgetClass(app))
         WidgetPush.drawn = { draws += it }
@@ -139,13 +139,13 @@ class WidgetSyncTest {
         placed(listOf(session("s1"), session("s2"), session("s3")))
         assertEquals(0, shown.count)
         // A change right after a picture waits out the 1.5 s gap.
-        z2.push(waiting("s1"))
-        z2.push(newApproval("a1", "s1"))
+        vega.push(waiting("s1"))
+        vega.push(newApproval("a1", "s1"))
         settle()
         assertTrue("nothing before the gap is up", draws.isEmpty())
         // Two more changes meanwhile: the same picture takes them.
-        z2.push(waiting("s2"))
-        z2.push(newApproval("a2", "s2"))
+        vega.push(waiting("s2"))
+        vega.push(newApproval("a2", "s2"))
         settle()
         pass(1_000)
         assertTrue(draws.isEmpty())
@@ -162,12 +162,12 @@ class WidgetSyncTest {
 
     @Test fun backToWhatsShownIsNoPicture() {
         placed(listOf(session("s1")))
-        z2.push(waiting("s1"))
-        z2.push(newApproval("a1", "s1"))
+        vega.push(waiting("s1"))
+        vega.push(newApproval("a1", "s1"))
         settle()
         // Answered elsewhere before the gap is up: what's on screen is right again.
-        z2.push(msg("permit.settled") { put("ref", "a1"); put("verdict", "grant") })
-        z2.push(msg("chat.changed") { put("chat", session("s1")) })
+        vega.push(msg("permit.settled") { put("ref", "a1"); put("verdict", "grant") })
+        vega.push(msg("chat.changed") { put("chat", session("s1")) })
         settle()
         pass(2_000)
         assertTrue("nothing new to draw: $draws", draws.isEmpty())
@@ -177,8 +177,8 @@ class WidgetSyncTest {
         placed(listOf(session("s1")))
         pass(2_000)
         screen(on = false)
-        z2.push(waiting("s1"))
-        z2.push(newApproval("a1", "s1"))
+        vega.push(waiting("s1"))
+        vega.push(newApproval("a1", "s1"))
         settle()
         pass(30_000)
         assertTrue("not with the screen off", draws.isEmpty())
@@ -206,7 +206,7 @@ class WidgetSyncTest {
         assertTrue(rows.hasStableIds())
         val parent = FrameLayout(app)
         val server = rows.getViewAt(0).apply(app, parent)
-        assertEquals("z2", server.findViewById<TextView>(R.id.s_name).text.toString())
+        assertEquals("vega", server.findViewById<TextView>(R.id.s_name).text.toString())
         assertEquals("1", server.findViewById<TextView>(R.id.s_count).text.toString())
         assertEquals(View.GONE, server.findViewById<View>(R.id.s_state).visibility)
         val need = rows.getViewAt(1).apply(app, parent)
@@ -236,10 +236,10 @@ class WidgetSyncTest {
         placed(listOf(session("s1", state = "your_turn")), listOf(approval("a1", "s1")))
         val r = row()
         assertEquals("a1", r.askId)
-        z2.ok("POST", "/api/permits/a1")
+        vega.ok("POST", "/api/permits/a1")
         tap(Presses.decide(r, allow = true))
-        until("the answer") { z2.count("POST", "/api/permits/a1") == 1 }
-        assertEquals("grant", z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
+        until("the answer") { vega.count("POST", "/api/permits/a1") == 1 }
+        assertEquals("grant", vega.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
         // Its Deny and Allow go once the computer has it, before its word arrives (drawn at once, past
         // the gap); the session still waits on the owner until the computer says otherwise.
         until("the approval gone") { shown.groups.single().rows.none { it.askId == "a1" } }
@@ -251,10 +251,10 @@ class WidgetSyncTest {
 
     @Test fun denyThatDoesntGetThroughSaysSoThenTheButtonsComeBack() {
         placed(listOf(session("s1", state = "your_turn")), listOf(approval("a1", "s1")))
-        z2.on("POST", "/api/permits/a1") { refusal(500, "oops", "Something went wrong.") }
+        vega.on("POST", "/api/permits/a1") { refusal(500, "oops", "Something went wrong.") }
         tap(Presses.decide(row(), allow = false))
-        until("the answer") { z2.count("POST", "/api/permits/a1") == 1 }
-        assertEquals("refuse", z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
+        until("the answer") { vega.count("POST", "/api/permits/a1") == 1 }
+        assertEquals("refuse", vega.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
         until("it failed") { row().answering == WidgetState.Replying.Broke }
         assertEquals(1, shown.count)
         pass(8_500)
@@ -272,14 +272,14 @@ class WidgetSyncTest {
         assertEquals(WidgetState.Kind.Terminal, r.kind)
         val menuId = dialog.getJSONObject("dialog").getString("ref")
         assertEquals(menuId, r.askId)
-        z2.ok("POST", "/api/chats/sess-dialog/dialog")
+        vega.ok("POST", "/api/chats/sess-dialog/dialog")
         tap(Presses.decide(r, allow = false))
-        until("the answer") { z2.count("POST", "/api/chats/sess-dialog/dialog") == 1 }
-        val b = z2.calls("POST", "/api/chats/sess-dialog/dialog").single().json
+        until("the answer") { vega.count("POST", "/api/chats/sess-dialog/dialog") == 1 }
+        val b = vega.calls("POST", "/api/chats/sess-dialog/dialog").single().json
         assertEquals(menuId, b.getString("dialogRef"))
         assertEquals(r.denyChoice, b.getInt("selection"))
         assertTrue(r.denyChoice >= 0)
-        assertEquals(0, z2.count("POST", "/api/permits/$menuId"))
+        assertEquals(0, vega.count("POST", "/api/permits/$menuId"))
     }
 
     @Test fun onALockedPhoneATapOpensTheSessionAndAnswersNothing() {
@@ -292,7 +292,7 @@ class WidgetSyncTest {
         assertEquals("s1", opened.getStringExtra(MainActivity.EXTRA_CHAT))
         assertEquals(Kernel.activeId, opened.getStringExtra(MainActivity.EXTRA_SERVER))
         settle(400)
-        assertEquals(0, z2.count("POST", "/api/permits/a1"))
+        assertEquals(0, vega.count("POST", "/api/permits/a1"))
         assertEquals(1, shown.count)
     }
 
@@ -310,6 +310,6 @@ class WidgetSyncTest {
         assertNull(home.action)
         assertFalse(home.hasExtra(MainActivity.EXTRA_CHAT))
         assertEquals(server, home.getStringExtra(MainActivity.EXTRA_SERVER))
-        assertEquals(0, z2.count("POST", "/api/permits/a1"))
+        assertEquals(0, vega.count("POST", "/api/permits/a1"))
     }
 }

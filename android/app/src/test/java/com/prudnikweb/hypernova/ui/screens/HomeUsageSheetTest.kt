@@ -201,39 +201,39 @@ class HomeUsageSheetTest {
     }
 
     @Test fun allServersShowsEveryComputersSectionNamedAndTheOfflineOnesTagged() {
-        val z2 = DemoStation(sessions = emptyList())
+        val vega = DemoStation(sessions = emptyList())
         val mini = DemoStation(sessions = emptyList())
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
+                ServerStatus("vega", "vega", ReachState.Open, needsYou = 0, active = true) to vega,
                 ServerStatus("mini", "mini", ReachState.Cut, needsYou = 0, active = false) to mini,
             ),
-            pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
+            pickedName = "vega", onOpen = { _, _ -> }, onNewSession = {},
         )
-        home(z2, e)
+        home(vega, e)
         assertNotShown(str(R.string.servers_tag_offline, "mini"))
         openUsage()
         assertEquals("each computer's section", 2, rule.onAllNodes(hasText(str(R.string.usage_agent_claude)) and isHeading(), useUnmergedTree = false).fetchSemanticsNodes().size)
-        assertShown("z2")
+        assertShown("vega")
         assertShown(str(R.string.servers_tag_offline, "mini"))
     }
 
     /** An offline computer's Codex numbers say when they're from, in the way the panel says a reset. */
     @Test fun anOfflineCodexSaysWhenItsNumbersAreFrom() {
         val from = Samples.NOW - 3_600_000L
-        val z2 = DemoStation(sessions = emptyList())
+        val vega = DemoStation(sessions = emptyList())
         val mini = object : Station by DemoStation(sessions = emptyList()) {
             override val claude = codexAlone
             override val codex = codexUsage.copy(allowance = codexUsage.allowance!!.copy(seenTime = from))
         }
         val e = Everywhere(
             listOf(
-                ServerStatus("z2", "z2", ReachState.Open, needsYou = 0, active = true) to z2,
+                ServerStatus("vega", "vega", ReachState.Open, needsYou = 0, active = true) to vega,
                 ServerStatus("mini", "mini", ReachState.Cut, needsYou = 0, active = false) to mini,
             ),
-            pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
+            pickedName = "vega", onOpen = { _, _ -> }, onNewSession = {},
         )
-        home(z2, e)
+        home(vega, e)
         openUsage()
         assertShown(str(R.string.usage_numbers_from, usageClock(ClockStyle(Locale.getDefault(), is24Hour = false)).resetWords(from, Samples.NOW)))
     }
@@ -406,7 +406,7 @@ class HomeUsageSheetTest {
     @Config(qualifiers = "w360dp-h640dp-hdpi")
     @Test fun aNarrowPhoneKeepsEveryButtonsTargetAndItsCircle() {
         home(DemoStation(sessions = only(Samples.MID)))
-        assertBarWhole("z2")
+        assertBarWhole("vega")
         rule.snap("home_top_bar_narrow")
     }
 
@@ -414,7 +414,7 @@ class HomeUsageSheetTest {
     @Test fun aVeryNarrowPhoneScrollsTheButtonsRatherThanRunningOverTheMark() {
         // The Console bar wraps its keys onto a second line here instead of scrolling them (2026-11-10): every one in view.
         home(DemoStation(sessions = only(Samples.MID)))
-        assertBarWhole("z2")
+        assertBarWhole("vega")
         assertTrue("the usage key is in view", node(usageButton).boundsInRoot.width > 0f)
         openUsage()
         assertShown(str(R.string.usage_agent_claude))
@@ -423,7 +423,7 @@ class HomeUsageSheetTest {
     @Config(qualifiers = "w360dp-h640dp-hdpi")
     @Test fun aLargeFontOnANarrowPhoneKeepsEveryButtonsTarget() {
         home(DemoStation(sessions = only(Samples.MID)), fontScale = 2f)
-        assertBarWhole("z2")
+        assertBarWhole("vega")
     }
     // ─── The bottom navigation ───
 

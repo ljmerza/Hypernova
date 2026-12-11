@@ -17,13 +17,13 @@ class HomeFoldsTest {
         assertEquals(setOf("group-working"), HomeFolds.toggle(kv, HomeFolds.ALL, "group-working"))
         assertEquals(setOf("group-done", "group-working"), HomeFolds.toggle(kv, HomeFolds.ALL, "group-done"))
         // Each server keeps its own; All servers its own.
-        assertEquals(emptySet<String>(), HomeFolds.load(kv, "z2"))
-        assertEquals(setOf("group-needs"), HomeFolds.toggle(kv, "z2", "group-needs"))
+        assertEquals(emptySet<String>(), HomeFolds.load(kv, "vega"))
+        assertEquals(setOf("group-needs"), HomeFolds.toggle(kv, "vega", "group-needs"))
         assertEquals(setOf("group-done", "group-working"), HomeFolds.load(kv, HomeFolds.ALL))
         // Opened again: nothing kept once none is folded.
-        HomeFolds.toggle(kv, "z2", "group-needs")
-        assertEquals(emptySet<String>(), HomeFolds.load(kv, "z2"))
-        assertEquals(null, kv.get("home_folded:z2"))
+        HomeFolds.toggle(kv, "vega", "group-needs")
+        assertEquals(emptySet<String>(), HomeFolds.load(kv, "vega"))
+        assertEquals(null, kv.get("home_folded:vega"))
     }
 
     @Test fun aDamagedValueReadsAsWhatsThere() {

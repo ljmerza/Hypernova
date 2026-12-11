@@ -117,7 +117,7 @@ class HomeMoreTest {
     // ─── H4: the unread dot, as the read marks have it ───
 
     @Test fun completedCardsAreUnreadTillOpenedAndAReplyAfterBringsTheDotBack() {
-        val server = "test-z2"
+        val server = "test-vega"
         ReadState.serverOf = { server }
         // This phone has kept marks for its server since before any of these finished.
         context.getSharedPreferences(Servers.scoped("hypernova.read", server), Context.MODE_PRIVATE).edit().clear().putString("since", "0").commit()

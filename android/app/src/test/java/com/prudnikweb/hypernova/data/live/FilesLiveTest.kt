@@ -226,19 +226,19 @@ class FilesLiveTest {
 
     @Test fun whatChangedAsksForTheSessionsOwnThenEverythingAndADiffByItsPath() {
         AndroidCore.init(rig.context as android.app.Application)
-        val mac = FakeDaemon("gym")
+        val mac = FakeDaemon("atlas")
         try {
-            mac.snapshot = snapshot("gym", sessions = listOf(session("s1")))
+            mac.snapshot = snapshot("atlas", sessions = listOf(session("s1")))
             mac.ok("GET", "/api/chats/s1/git-status", Fixtures.json("rest-changes"))
             mac.ok("GET", "/api/chats/s1/git-status/patch", Fixtures.json("rest-changes-diff"))
-            Kernel.enrolled(Enrolment(mac.base, "tok-gym", "gym", "m-gym", "dev-1"))
+            Kernel.enrolled(Enrolment(mac.base, "tok-atlas", "atlas", "m-atlas", "dev-1"))
             untilMain("linked") { Kernel.running?.reach?.condition == ReachState.Open }
 
             val c = runBlocking { EditsRepo.fetch("s1") }.getOrThrow()
             assertTrue(c.justThisSession)
             assertEquals(listOf("parser.ts"), c.files.map { it.path })
             assertEquals("", mac.calls("GET", "/api/chats/s1/git-status").last().query)
-            assertEquals("Bearer tok-gym", mac.calls("GET", "/api/chats/s1/git-status").last().auth)
+            assertEquals("Bearer tok-atlas", mac.calls("GET", "/api/chats/s1/git-status").last().auth)
             runBlocking { EditsRepo.fetch("s1", all = true) }
             assertEquals("everything=1", mac.calls("GET", "/api/chats/s1/git-status").last().query)
 
