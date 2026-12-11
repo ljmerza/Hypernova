@@ -37,6 +37,8 @@ Open decisions, follow-ups and known findings. Newest first within each part. Re
 
 ## Findings (not yet explained)
 
+- **Home's server chip cuts a 4-letter server name short** at a 378 dp width when another server has a badge (the test `theTopBarIsOneLineAtTheOwnersWidthWithABadge` keeps a two-letter name to pass). People with longer server names will hit this.
+
 - **`rename-queue-e2e`**, "a rename while Claude Code asks to run a command (a shared terminal)": under heavy load, `/rename` was typed twice once. It passes alone. A double rename would be a product bug, so it needs a look.
 - **`attachAgentsTerm`** (`daemon/src/terms/sessions/sessions.ts`): after 4 s on a holder that's slow to start, it returns null without ending that holder. Under load, that could leave an extra holder. Read in the code, not tested.
 - **Failed once under heavy load, then passed alone. Not on the known-flake list:**
