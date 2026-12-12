@@ -52,7 +52,10 @@ function assertRules(host: FakeHost): void {
   assert.deepEqual(host.called('pressKeys').map(c => c.args), [[o.id, '\x1b']])
   const names = host.names()
   const esc = names.indexOf('pressKeys')
-  for (const n of ['terminalScreen', 'typeInto', 'linkTerminal']) assert.ok(names.lastIndexOf(n) < esc, n)
+  for (const n of ['typeInto', 'linkTerminal']) assert.ok(names.lastIndexOf(n) < esc, n)
+  // After the Esc the screen is only looked at (waiting for the Esc to close /usage), and never after the end.
+  assert.ok(names.lastIndexOf('terminalScreen') < names.indexOf('endTerminal'), 'terminalScreen')
+  assert.ok(names.lastIndexOf('terminalAlive') < names.indexOf('endTerminal'), 'terminalAlive')
   // 2. Ended, and the transcript of exactly that session deleted, after the Esc.
   assert.deepEqual(host.called('endTerminal').map(c => c.args), [[o.id]])
   assert.ok(esc < names.indexOf('endTerminal'))

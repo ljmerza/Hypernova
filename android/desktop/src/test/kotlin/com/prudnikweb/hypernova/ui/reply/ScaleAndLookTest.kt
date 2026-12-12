@@ -18,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.prudnikweb.hypernova.ui.TestFonts
 
 @OptIn(ExperimentalTestApi::class)
 class ScaleAndLookTest {
@@ -54,17 +55,41 @@ class ScaleAndLookTest {
     private fun overlap(a: Rect, b: Rect): Float =
         max(0f, min(a.right, b.right) - max(a.left, b.left)) * max(0f, min(a.bottom, b.bottom) - max(a.top, b.top))
 
-    private fun checkAt(scale: Float, look: ChatLook = testLook()) = runComposeUiTest {
-        setContent {
-            Page(width = 320.dp, fontScale = scale) {
-                Column {
-                    OwnerLine(message, look, Recorder().calls(), who = "You", status = "Sending…", note = "Taken next")
-                    OwnerLine(commandLine, look, Recorder().calls(), who = "You", mark = "!", command = true)
-                    ToolLine("Read", path, look, note = "error: $path: permission denied while reading", noteTone = NoteTone.Danger)
-                    ReplyLine(reply, look, Recorder().calls(), who = "Claude")
-                }
+    @androidx.compose.runtime.Composable
+    private fun Everything(scale: Float, look: ChatLook) {
+        Page(width = 320.dp, fontScale = scale) {
+            Column {
+                OwnerLine(message, look, Recorder().calls(), who = "You", status = "Sending…", note = "Taken next")
+                OwnerLine(commandLine, look, Recorder().calls(), who = "You", mark = "!", command = true)
+                ToolLine("Read", path, look, note = "error: $path: permission denied while reading", noteTone = NoteTone.Danger)
+                ReplyLine(reply, look, Recorder().calls(), who = "Claude")
             }
         }
+    }
+
+    /**
+     * Change 7: the mixed look's two system families differ from machine to machine, so it is used only to check
+     * which family each piece is drawn in; the measuring is done in the app's own font (testLook, TestFonts.code).
+     */
+    private fun checkMixedAt(scale: Float) {
+        runComposeUiTest {
+            val look = mixedLook()
+            setContent { Everything(scale, look) }
+            val words = look.text.fontFamily
+            val code = look.code.fontFamily
+            fun family(n: SemanticsNode) = n.layout()!!.layoutInput.style.fontFamily
+            assertEquals(words, family(textNode(message)), "the message in the words' family")
+            assertEquals(code, family(textNode("Read($path)")), "the tool row in code's family")
+            assertEquals(words, family(textNode("error: $path: permission denied while reading")), "the note in the words' family")
+            val command = textNode(commandLine).layout()!!.layoutInput
+            assertTrue(command.text.spanStyles.any { it.item.fontFamily == code && it.start == 0 && it.end == commandLine.length } ||
+                command.style.fontFamily == code, "the command line in code's family")
+        }
+        checkAt(scale, testLook())
+    }
+
+    private fun checkAt(scale: Float, look: ChatLook = testLook()) = runComposeUiTest {
+        setContent { Everything(scale, look) }
         val page = onNodeWithTag("page").bounds()
         val nodes: List<SemanticsNode> = texts()
         assertTrue(nodes.size > 15, "texts: ${nodes.size}")
@@ -105,13 +130,13 @@ class ScaleAndLookTest {
     fun `nothing is cut off or overlaps at font scale 2 on a narrow screen`() = checkAt(2f)
 
     @Test
-    fun `with words in a proportional face, nothing is cut off or overlaps at font scale 0_85`() = checkAt(0.85f, mixedLook())
+    fun `with words in a proportional face, nothing is cut off or overlaps at font scale 0_85`() = checkMixedAt(0.85f)
 
     @Test
-    fun `with words in a proportional face, nothing is cut off or overlaps at font scale 1`() = checkAt(1f, mixedLook())
+    fun `with words in a proportional face, nothing is cut off or overlaps at font scale 1`() = checkMixedAt(1f)
 
     @Test
-    fun `with words in a proportional face, nothing is cut off or overlaps at font scale 2`() = checkAt(2f, mixedLook())
+    fun `with words in a proportional face, nothing is cut off or overlaps at font scale 2`() = checkMixedAt(2f)
 
     @Test
     fun `no text anywhere is upper-cased`() = runComposeUiTest {

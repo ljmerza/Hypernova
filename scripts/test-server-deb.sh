@@ -47,7 +47,8 @@ tl_has "its files: the release in /usr/lib, the setup command, all root's" "$lis
   'root/root .* \./usr/lib/hypernova-server/daemon/src/main\.ts$' 'root/root .* \./usr/lib/hypernova-server/scripts/install-linux\.sh$' \
   '^-rwxr-xr-x root/root .* \./usr/bin/hypernova-server-setup$' '\./usr/lib/hypernova-server/THIRD-PARTY-NOTICES\.md$' '\./usr/lib/hypernova-server/LICENSE-Apache-2\.0\.txt$' '\./usr/share/doc/hypernova-server/copyright$'
 tl_lacks "nothing outside those folders, no node_modules" "$listing" '\./(etc|home|root|var|lib/systemd|usr/lib/systemd)/|node_modules'
-tl_lacks "no file owned by the packer" "$listing" "$(id -un)/"
+# The owner column only: on CI the packer is "runner", which is also a folder in the daemon (daemon/src/runner/).
+tl_lacks "no file owned by the packer" "$listing" "^[^ ]+ $(id -un)/"
 
 one_image() {
   local IMAGE="$1" TAG NAME
@@ -110,7 +111,8 @@ one_image() {
   # A session of the daemon's, in its holder: what an upgrade or a removal must never end.
   local token made holder="" pid1 pid2
   token="$(tl_user cat "$STATE/admin-token")"
-  made="$(docker exec "$NAME" curl -sS --max-time 15 -H "authorization: Bearer $token" -H 'content-type: application/json' -d '{"projectPath":"/home/ada/proj","prompt":"deb-hello"}' http://127.0.0.1:47321/v1/sessions 2>&1 || true)"
+  # A new session as a client starts one now (docs/PROTOCOL.md): POST /api/chats, with the Protocol header.
+  made="$(docker exec "$NAME" curl -sS --max-time 15 -H "authorization: Bearer $token" -H 'Protocol: 2' -H 'content-type: application/json' -d '{"workspacePath":"/home/ada/proj","prompt":"deb-hello"}' http://127.0.0.1:47321/api/chats 2>&1 || true)"
   for _ in $(seq 1 20); do
     holder="$(tl_user sh -c "cat $STATE/terms/*.json 2>/dev/null" | grep -o '"pid": *[0-9]*' | head -n 1 | grep -o '[0-9]*$' || true)"
     [ -n "$holder" ] && break

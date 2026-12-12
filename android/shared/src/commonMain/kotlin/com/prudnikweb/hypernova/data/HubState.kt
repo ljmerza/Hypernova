@@ -172,6 +172,13 @@ class HubState(
     fun deferredJson(sessionId: String): String = deferred[sessionId] ?: "[]"
     fun scheduledJson(): String = scheduled
 
+    /**
+     * How many send-later lists (`DeferredChanged`) have been heard live: up by one for each, before it is applied.
+     * A request for a list compares it before and after, to drop an answer older than a list heard meanwhile.
+     */
+    var laterHeard: Int = 0
+        private set
+
     // ── A snapshot ──────────────────────────────────────────────────────────────────────────────
 
     fun snapshot(s: Overview) {
@@ -299,6 +306,7 @@ class HubState(
     }
 
     private fun deferredHeard(items: JSONArray) {
+        laterHeard++
         scheduledChanged(items.toString())
         val bySession = LinkedHashMap<String, JSONArray>()
         for (i in 0 until items.length()) {

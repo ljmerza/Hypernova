@@ -42,6 +42,7 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.prudnikweb.hypernova.ui.TestFonts
 
 class BottomNavTest {
     @get:Rule
@@ -52,7 +53,7 @@ class BottomNavTest {
         active = Color.Black,
         idle = Color.Gray,
         highlight = Color.Yellow,
-        label = TextStyle(fontSize = 14.sp),
+        label = TextStyle(fontFamily = TestFonts.words, fontSize = 14.sp),
         reducedMotion = reduced,
     )
 
@@ -218,7 +219,9 @@ class BottomNavTest {
     fun tooLongLabelShrinksThenEllipsisesWithoutGrowing() {
         val long = "An extraordinarily long navigation label"
         val narrow = listOf("Home", long, "Me")
-        setNav(narrow, width = 240.dp, selected = { 1 })
+        // 270 dp gives 90 dp shares: room for 50 dp of text inside the highlight's padding.
+        // With Plus Jakarta Sans at 14 sp, "Home" measures 41 dp and "Me" 21 dp, so both fit at full size.
+        setNav(narrow, width = 270.dp, selected = { 1 })
         val nav = rule.onNodeWithTag("nav").bounds()
         close(52.dp, nav.bottom - nav.top, what = "row height")
 
@@ -227,9 +230,10 @@ class BottomNavTest {
         assertTrue(truncated(layout), "ellipsised")
         assertEquals(1, layout.lineCount)
         assertEquals(14.sp, textLayout("Home").layoutInput.style.fontSize)
+        assertEquals(14.sp, textLayout("Me").layoutInput.style.fontSize)
 
         val itemB = item(long).bounds()
-        close(80.dp, itemB.right - itemB.left)
+        close(90.dp, itemB.right - itemB.left)
         close(52.dp, itemB.bottom - itemB.top)
         assertTrue(itemB.contains(text(long).bounds()), "text inside item")
         assertTrue(itemB.contains(highlight().bounds()), "highlight inside item")

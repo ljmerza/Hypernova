@@ -21,7 +21,8 @@ function assertCleanedUp(host: FakeHost): void {
   assert.equal(host.called('deleteTranscript').length, 1)
   const names = host.names()
   const tail = names.slice(names.indexOf('pressKeys'))
-  assert.deepEqual(tail.filter(n => n !== 'killProcess'), ['pressKeys', 'endTerminal', 'deleteTranscript'])
+  // Between the Esc and the end, only looks at the screen (the wait for the Esc to close /usage).
+  assert.deepEqual(tail.filter(n => n !== 'killProcess' && n !== 'terminalScreen' && n !== 'terminalAlive'), ['pressKeys', 'endTerminal', 'deleteTranscript'])
 }
 
 describe('runProbe', () => {
@@ -50,8 +51,9 @@ describe('runProbe', () => {
     assert.equal(r.text, fixture('max-fable.txt'))
     assert.equal(typeof r.at, 'number')
     assert.deepEqual(r.screen, readAllowanceScreen(fixture('max-fable.txt'), r.at!))
-    // Fresh as of the moment the rows were read: the read after the last sleep before cleanup.
-    const reads = host.called('terminalScreen')
+    // Fresh as of the moment the rows were read: the last read before the Esc.
+    const escAt = host.calls.indexOf(host.called('pressKeys')[0])
+    const reads = host.calls.slice(0, escAt).filter(c => c.name === 'terminalScreen')
     assert.equal(r.at, reads[reads.length - 1].t)
 
     assert.deepEqual(host.called('hideFolder').map(c => c.args), [[host.folder]])
@@ -81,8 +83,9 @@ describe('runProbe', () => {
     assert.equal(host.called('killProcess').length, 0)
     // Looks every 300 ms for the box, linking each time; every 400 ms for the rows.
     assert.equal(host.called('linkTerminal').length, 4)
-    assert.deepEqual(clock.sleeps, [300, 300, 300, 700, 400, 400])
-    assert.equal(clock.t - t0, 300 * 3 + 700 + 400 * 2)
+    // Then 100 ms after the Esc, one look shows the rows gone, and the terminal is ended.
+    assert.deepEqual(clock.sleeps, [300, 300, 300, 700, 400, 400, 100])
+    assert.equal(clock.t - t0, 300 * 3 + 700 + 400 * 2 + 100)
   })
 
   test('options: file, size and config folder are used as given', async () => {
@@ -171,7 +174,8 @@ describe('runProbe', () => {
     assert.equal(r.why, 'read')
     assert.equal(r.at, null)
     assert.equal(r.screen?.loading, true)
-    const reads = host.called('terminalScreen').filter(c => c.t > host.called('typeInto')[0].t - 1)
+    const escAt = host.calls.indexOf(host.called('pressKeys')[0])
+    const reads = host.calls.slice(0, escAt).filter(c => c.name === 'terminalScreen' && c.t > host.called('typeInto')[0].t - 1)
     assert.ok(reads[reads.length - 1].t - reads[0].t > 8000)
     assert.ok(reads[reads.length - 2].t - reads[0].t <= 8000)
     assert.ok(clock.t > 0)
@@ -265,5 +269,140 @@ describe('runProbe', () => {
     const { probe } = setup()
     const { runProbe } = probe
     assert.equal((await runProbe()).why, 'read')
+  })
+})
+
+describe('runProbe: the Esc arrives before the terminal ends', () => {
+  /** The calls between the Esc and the end of the terminal. */
+  function betweenEscAndEnd(host: FakeHost) {
+    const esc = host.calls.indexOf(host.called('pressKeys')[0])
+    const end = host.calls.indexOf(host.called('endTerminal')[0])
+    assert.ok(esc >= 0 && esc < end)
+    return { esc: host.calls[esc], end: host.calls[end], between: host.calls.slice(esc + 1, end) }
+  }
+
+  test('after a read: not ended while the rows are still there, ended once they are gone', async () => {
+    const { clock, host, probe } = setup()
+    const rows = fixture('max-fable.txt')
+    host.escScreens = [rows, rows, rows, BOX_SCREEN]
+    const r = await probe.runProbe()
+    assert.equal(r.why, 'read')
+    assert.equal(r.text, rows)
+    const { esc, end, between } = betweenEscAndEnd(host)
+    assert.deepEqual(between.map(c => c.name), ['terminalScreen', 'terminalScreen', 'terminalScreen', 'terminalScreen'])
+    // About every 100 ms; ended right after the read that shows the rows gone.
+    assert.deepEqual(between.map(c => c.t - esc.t), [100, 200, 300, 400])
+    assert.equal(end.t - esc.t, 400)
+    assert.deepEqual(clock.sleeps.slice(-4), [100, 100, 100, 100])
+    assertCleanedUp(host)
+    assert.equal(host.called('typeInto').length, 1)
+  })
+
+  test('after a read under "Refreshing…": the same wait', async () => {
+    const { host, probe } = setup()
+    host.rowScreens = [fixture('refreshing.txt')]
+    host.escScreens = [fixture('refreshing.txt'), BOX_SCREEN]
+    const r = await probe.runProbe()
+    assert.deepEqual([r.why, r.at], ['read', null])
+    const { esc, end, between } = betweenEscAndEnd(host)
+    assert.equal(between.length, 2)
+    assert.equal(end.t - esc.t, 200)
+    assertCleanedUp(host)
+  })
+
+  test('a screen that never changes: ended after 3 s', async () => {
+    const { host, probe } = setup()
+    host.escScreens = [fixture('max-fable.txt')]
+    const r = await probe.runProbe()
+    assert.equal(r.why, 'read')
+    const { esc, end, between } = betweenEscAndEnd(host)
+    assert.equal(end.t - esc.t, 3000)
+    assert.equal(between.length, 30)
+    assert.ok(between.every(c => c.name === 'terminalScreen'))
+    assertCleanedUp(host)
+  })
+
+  test('an unreadable screen while the terminal is alive: still waited on', async () => {
+    const { host, probe } = setup()
+    host.escScreens = [null, null, BOX_SCREEN]
+    await probe.runProbe()
+    const { esc, end, between } = betweenEscAndEnd(host)
+    assert.deepEqual(between.map(c => c.name), ['terminalScreen', 'terminalAlive', 'terminalScreen', 'terminalAlive', 'terminalScreen'])
+    assert.equal(end.t - esc.t, 300)
+    assertCleanedUp(host)
+  })
+
+  test('a terminal that goes away while waiting ends the wait at once', async () => {
+    const { host, probe } = setup()
+    host.escScreens = [fixture('max-fable.txt'), null]
+    const realPress = host.pressKeys.bind(host)
+    host.pressKeys = (id, keys) => {
+      realPress(id, keys)
+      host.alive = false // gone, but it still shows its last screen once
+    }
+    const r = await probe.runProbe()
+    assert.equal(r.why, 'read')
+    const { esc, end, between } = betweenEscAndEnd(host)
+    assert.deepEqual(between.map(c => c.name), ['terminalScreen', 'terminalScreen', 'terminalAlive'])
+    assert.equal(end.t - esc.t, 200)
+    assertCleanedUp(host)
+  })
+
+  test('the screen call throwing while waiting: logged, and the terminal ended as before', async () => {
+    const { host, probe } = setup()
+    host.escScreens = [fixture('max-fable.txt')]
+    const realPress = host.pressKeys.bind(host)
+    host.pressKeys = (id, keys) => {
+      realPress(id, keys)
+      host.terminalScreen = async () => { throw new Error('screen gone wrong') }
+    }
+    const r = await probe.runProbe()
+    assert.equal(r.why, 'read')
+    assert.ok(host.logs.some(l => l.includes('screen gone wrong')))
+    const { esc, end } = betweenEscAndEnd(host)
+    assert.equal(end.t - esc.t, 100)
+    assert.equal(host.called('pressKeys').length, 1)
+    assert.equal(host.called('endTerminal').length, 1)
+    assert.equal(host.called('deleteTranscript').length, 1)
+  })
+
+  const failedBeforeTheRows: [string, string, (h: FakeHost) => void][] = [
+    ['no rows in 20 s', 'no_screen', h => { h.rowScreens = [fixture('loading.txt')] }],
+    ['an error on screen', 'error: Failed to load usage data', h => { h.rowScreens = [fixture('error.txt')] }],
+    ['ended waiting for the rows', 'ended', h => { h.rowScreens = [null]; h.alive = false }],
+    ['typing refused', 'not_typed: busy', h => { h.typed = { ok: false, reason: 'busy' } }],
+    ['a dialog', 'blocked: Pick a theme', h => { h.boxScreens = [dialog('Pick a theme', 'Dark')] }],
+    ['no box', 'no_input', h => { h.boxScreens = ['  …\n'] }],
+    ['start throws', 'failed', h => { h.startThrows = new Error('boom') }],
+  ]
+  for (const [name, why, arrange] of failedBeforeTheRows) {
+    test(`a look that failed before the rows (${name}): ended with no wait`, async () => {
+      const { clock, host, probe } = setup()
+      arrange(host)
+      // Were the probe to wait, this screen would hold it for the full 3 s.
+      host.escScreens = [fixture('max-fable.txt')]
+      const r = await probe.runProbe()
+      assert.equal(r.why, why)
+      const { esc, end, between } = betweenEscAndEnd(host)
+      assert.deepEqual(between, [])
+      assert.equal(end.t, esc.t)
+      assert.notEqual(clock.sleeps.at(-1), 100)
+      assertCleanedUp(host)
+    })
+  }
+
+  test('an Esc that could not be pressed: no wait, the terminal ended', async () => {
+    const { host, probe } = setup()
+    host.escScreens = [fixture('max-fable.txt')]
+    host.pressKeys = (id, keys) => {
+      host.calls.push({ name: 'pressKeys', args: [id, keys], t: host.clock.t })
+      throw new Error('no keys')
+    }
+    const r = await probe.runProbe()
+    assert.equal(r.why, 'read')
+    const { esc, end, between } = betweenEscAndEnd(host)
+    assert.deepEqual(between, [])
+    assert.equal(end.t, esc.t)
+    assert.equal(host.called('pressKeys').length, 1)
   })
 })

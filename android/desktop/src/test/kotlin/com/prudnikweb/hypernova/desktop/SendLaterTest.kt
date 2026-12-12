@@ -29,6 +29,8 @@ import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import com.prudnikweb.hypernova.desktop.ui.BOX_TAG
 import com.prudnikweb.hypernova.desktop.ui.ChatDrafts
 import org.json.JSONArray
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -246,5 +248,30 @@ class SendLaterTest {
         onAllNodesWithText("Cancel it").fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
         onNodeWithText("Cancel it").performClick()
         seen("It has already gone.")
+    }
+
+    // The session's own list is asked for as it opens. A live update that arrives while that answer is on its way is
+    // newer than the answer: the older answer mustn't take the row away again (on a busy CI runner it did).
+    @Test fun aListAnswerOlderThanALiveUpdateDoesNotUndoIt() = runDesktopComposeUiTest(1200, 900) {
+        val asked = CountDownLatch(1)
+        val pushed = CountDownLatch(1)
+        d.on("GET", "/api/later") {
+            asked.countDown()
+            pushed.await(20, TimeUnit.SECONDS)
+            json(200, JSONObject().put("scheduled", JSONArray()))
+        }
+        up()
+        assertTrue("the session's list was asked for", asked.await(20, TimeUnit.SECONDS))
+        d.push(msg("later.changed") { put("scheduled", JSONArray().put(item("d2", "from elsewhere"))) })
+        seen("from elsewhere")
+        pushed.countDown()
+        until("the older answer") { d.count("GET", "/api/later") >= 1 }
+        // The answer is read on the client's own time: watch for a while that the row stays.
+        val end = System.currentTimeMillis() + 3_000
+        while (System.currentTimeMillis() < end) {
+            waitForIdle()
+            assertTrue("the live row is still there", onAllNodesWithText("from elsewhere", substring = true).fetchSemanticsNodes().isNotEmpty())
+            Thread.sleep(50)
+        }
     }
 }

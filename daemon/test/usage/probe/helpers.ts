@@ -81,6 +81,8 @@ export class FakeHost implements ProbeHost {
   /** Screens shown before `/usage` is typed, then after; each read takes the next, the last one stays. */
   boxScreens: (string | null)[] = [BOX_SCREEN]
   rowScreens: (string | null)[] = [fixture('max-fable.txt')]
+  /** Screens shown after the Esc (Claude Code back at its prompt); each read takes the next, the last one stays. */
+  escScreens: (string | null)[] = [BOX_SCREEN]
   alive = true
   typed: KeysSent = { ok: true }
   endResult = true
@@ -96,6 +98,7 @@ export class FakeHost implements ProbeHost {
 
   private reads = 0
   private hasTyped = false
+  private escaped = false
 
   constructor(clock: FakeClock) {
     this.clock = clock
@@ -147,6 +150,7 @@ export class FakeHost implements ProbeHost {
     if (this.startThrows) throw this.startThrows
     this.reads = 0
     this.hasTyped = false
+    this.escaped = false
     return this.pid
   }
   linkTerminal(id: string): void {
@@ -154,7 +158,7 @@ export class FakeHost implements ProbeHost {
   }
   async terminalScreen(id: string): Promise<{ text: string } | null> {
     this.rec('terminalScreen', id)
-    const list = this.hasTyped ? this.rowScreens : this.boxScreens
+    const list = this.escaped ? this.escScreens : this.hasTyped ? this.rowScreens : this.boxScreens
     const text = list[Math.min(this.reads, list.length - 1)]
     this.reads += 1
     return text === null || text === undefined ? null : { text }
@@ -173,6 +177,10 @@ export class FakeHost implements ProbeHost {
   }
   pressKeys(id: string, keys: string): void {
     this.rec('pressKeys', id, keys)
+    if (keys === '\x1b' && !this.escaped) {
+      this.escaped = true
+      this.reads = 0
+    }
   }
   async endTerminal(id: string): Promise<boolean> {
     this.rec('endTerminal', id)
