@@ -1,7 +1,8 @@
 // Change 5: git that a session's own files can't turn into a command, and git run elsewhere for chosen folders.
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { writeFileSync, chmodSync, readFileSync, existsSync, copyFileSync } from 'node:fs'
+import { writeFileSync, chmodSync, readFileSync, copyFileSync, readdirSync } from 'node:fs'
+import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { openChanges, gitLineTimeout, PATCH_CAP, type ChangesHost } from '../../src/changes/changes.ts'
 import { Sandbox, host, recordedRepo, alive, waitFor, type LogEntry } from './helpers.ts'
@@ -138,31 +139,58 @@ test('change 5: a driver name git could not take back makes the listing or diff 
 /**
  * A place: a shell script that records its arguments, drops the place's own two, and becomes the stand-in git of
  * `gitBin` with the rest (exec: the same process, so stopping it stops that git).
+ * Each run writes to a log file of its own (`args.<pid>.log`), so runs started at once never mix their records.
  */
 function makePlace(s: Sandbox, gitBin: string): { program: string; log: () => string[][] } {
   const program = s.path('place/run')
   s.write('place/run', '')
-  const logFile = s.path('place/args.log')
+  const dir = s.path('place')
   writeFileSync(program,
     '#!/bin/sh\n' +
-    `for a in "$@"; do printf '%s\\0' "$a" >> ${JSON.stringify(logFile)}; done\n` +
-    `printf '\\001\\0' >> ${JSON.stringify(logFile)}\n` +
+    '{\n' +
+    `  for a in "$@"; do printf '%s\\0' "$a"; done\n` +
+    `  printf '\\001\\0'\n` +
+    `} >> ${JSON.stringify(dir)}/args.$$.log\n` +
     'shift 2\n' +
     `exec ${JSON.stringify(path.join(gitBin, 'git'))} "$@"\n`)
   chmodSync(program, 0o755)
   const log = () => {
-    if (!existsSync(logFile)) return []
     const runs: string[][] = []
-    let cur: string[] = []
-    const parts = readFileSync(logFile, 'utf8').split('\0')
-    parts.pop()
-    for (const p of parts) {
-      if (p === '\u0001') { runs.push(cur); cur = [] } else cur.push(p)
+    for (const name of readdirSync(dir)) {
+      if (!/^args\.\d+\.log$/.test(name)) continue
+      let cur: string[] = []
+      const parts = readFileSync(path.join(dir, name), 'utf8').split('\0')
+      parts.pop()
+      for (const p of parts) {
+        if (p === '\u0001') { runs.push(cur); cur = [] } else cur.push(p)
+      }
     }
     return runs
   }
   return { program, log }
 }
+
+test('change 6: a place started many times at once keeps each run\'s arguments whole', async () => {
+  sb = new Sandbox()
+  // Its git: a stand-in that only exits.
+  const quiet = sb.makeBin('quiet')
+  writeFileSync(path.join(quiet, 'git'), '#!/bin/sh\nexit 0\n')
+  chmodSync(path.join(quiet, 'git'), 0o755)
+  const place = makePlace(sb, quiet)
+  const runs = Array.from({ length: 30 }, (_, i) =>
+    ['--box', `run${i}`, `-c`, `x.y${i}=z`, `with space ${i}`, `é${i}`,
+      ...Array.from({ length: 1000 }, (_, j) => `arg-${i}-${j}`), `last-${i}`])
+  const exits = await Promise.all(runs.map((argv) => new Promise<number | null>((resolve, reject) => {
+    const child = spawn(place.program, argv, { cwd: sb!.root, stdio: 'ignore', env: { PATH: quiet } })
+    child.on('error', reject)
+    child.on('close', (code) => resolve(code))
+  })))
+  assert.deepEqual(exits, runs.map(() => 0))
+  const got = place.log()
+  assert.equal(got.length, runs.length)
+  const key = (a: string[]) => JSON.stringify(a)
+  assert.deepEqual(got.map(key).sort(), runs.map(key).sort(), 'every run read back whole, with exactly its own arguments')
+})
 
 test('change 5: a folder with a place runs every git through it, the place arguments first; others run git directly', async () => {
   sb = new Sandbox()
