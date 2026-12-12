@@ -5,6 +5,14 @@ import { openAccount } from '../../src/account/core.ts'
 import { makeHost, waitFor } from './host.ts'
 import { FAST, MSG1, MSG2, assertNoSecrets, rejects, signedOut, waitForCode } from './signin-helpers.ts'
 
+/** The screen with the sign-in address taken out wherever it appears: its random state and code_challenge
+ *  can hold any short word by chance. (In the tests that use this the address is never wrapped: the fake
+ *  wraps only with FAKE_CLAUDE_WRAP, and the stand-in host doesn't wrap at its 500 columns.) */
+function withoutAddress(screen: string, url: string) {
+  assert.ok(screen.includes(url), 'the address is on the screen whole')
+  return screen.split(url).join('')
+}
+
 test('a successful sign-in from the phone: address, code, check, ok with the plan', async () => {
   const { t, a } = signedOut()
   const v = a.beginSignIn('handset')
@@ -101,8 +109,8 @@ test('codes that are refused before typing', async () => {
   await rejects(a.enterCode(`abc#${l.state.slice(0, -2)}`), 400, 'passcode_wrong', other)
   assert.equal(a.view().signinFlow!.condition, 'code_awaited')
   assert.equal(t.fake.statusCalls(), 0)
-  // nothing was typed
-  assert.ok(!t.term(1).screen.includes('abc'))
+  // nothing was typed (the address, with its random state and code_challenge, is taken out first)
+  assert.ok(!withoutAddress(t.term(1).screen, l.url).includes('abc'))
   a.cancelSignIn()
   assertNoSecrets(t, ['someotherstate'])
 })
@@ -118,7 +126,8 @@ test('one code at a time: not_ready while one is being answered', async () => {
   await rejects(a.enterCode(`three#${l.state}`), 409, 'unprepared', 'A code is already on its way. Wait a moment.')
   await waitFor(() => a.view().signinFlow === null, 5000)
   assert.equal(a.view().condition, 'fine')
-  assert.ok(!t.term(1).screen.includes('two') && !t.term(1).screen.includes('three'))
+  const screen = withoutAddress(t.term(1).screen, l.url)
+  assert.ok(!screen.includes('two') && !screen.includes('three'))
 })
 
 test('one code at a time even after a progress line below the prompt', async () => {
