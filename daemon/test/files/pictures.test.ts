@@ -8,6 +8,7 @@ import * as path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { DOWNLOAD_LIMIT, FileRefusal, VIEWER_LIMIT, openFiles } from '../../src/files/core.ts'
 import { link, makeHost, put, type StandIn, type StandInOptions } from './host.ts'
+import { tellsCaseApart } from './case.ts'
 
 const MARKER = 'MARKER-pic-77e1-DO-NOT-LEAK'
 
@@ -101,6 +102,8 @@ test('pictures: not pictures, or not where pictures are, are folder_shut', withH
   const f = openFiles(s.host)
   const agent = s.host.agentDir
   const tmp = tmpOf(s)
+  // Where case isn't told apart, JOBS/x/tmp and jobs/x/Tmp are the real jobs/x/tmp: left out there.
+  const caseApart = tellsCaseApart(s.root)
   const refused = [
     put(path.join(tmp, 'words.png'), 'just plain words, not a picture'),
     put(path.join(tmp, 'empty.png'), ''),
@@ -116,8 +119,9 @@ test('pictures: not pictures, or not where pictures are, are folder_shut', withH
     put(path.join(agent, 'jobs', 'x', 'a.png'), PNG),
     put(path.join(agent, 'jobs', 'x', 'y', 'tmp', 'a.png'), PNG),
     put(path.join(agent, 'jobs', 'tmp', 'a.png'), PNG),
-    put(path.join(agent, 'JOBS', 'x', 'tmp', 'a.png'), PNG),
-    put(path.join(agent, 'jobs', 'x', 'Tmp', 'a.png'), PNG),
+    ...(caseApart
+      ? [put(path.join(agent, 'JOBS', 'x', 'tmp', 'a.png'), PNG), put(path.join(agent, 'jobs', 'x', 'Tmp', 'a.png'), PNG)]
+      : []),
     put(path.join(agent, 'projects', 'p', 'a.png'), PNG),
     put(path.join(agent, '.credentials.json'), `{"token":"${MARKER}"}`),
   ]

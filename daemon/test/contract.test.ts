@@ -1521,7 +1521,7 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         contract('rest-session-mcp-tools', await ok(get('/api/chats/sess-mcp-term/tool-servers/connected/tool-list?handle=many')))
         inTerminal()
         played.refuse = 'busy_input'
-        contract('rest-session-mcp-unread', session(await ok(get('/api/chats/sess-mcp-term/tool-servers/connected'))))
+        contract('rest-session-mcp-unread', asServer(session(await ok(get('/api/chats/sess-mcp-term/tool-servers/connected')))))
         inTerminal()
         played.refuse = 'no_input'
         contract('rest-session-mcp-refused', await refused(post('/api/chats/sess-mcp-term/tool-servers/connected', { intent: 'reconnect', handle: 'many' }), 409))

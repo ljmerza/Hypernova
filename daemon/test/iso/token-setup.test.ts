@@ -4,7 +4,7 @@
 // stand-in (fixtures/fake-claude-setup-token.mjs): the opening screen is Claude Code 2.1.340's, recorded with no
 // network; the token screen is built from the binary's strings, since seeing the real one takes a real sign-in.
 // The command needs a real terminal, so it runs in one here (node-pty, as in hn-cli.test.ts).
-import { test } from 'node:test'
+import { test as anyTest } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -12,6 +12,10 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import { join } from 'node:path'
 import pty from 'node-pty'
 import { throwaway } from '../helpers/kit.ts'
+
+// Isolated sessions run on a Linux server only (iso/here.ts, iso/here.test.ts): elsewhere these are skipped.
+const LINUX_ONLY = process.platform !== 'linux' && 'isolated sessions run on a Linux server only'
+const test = (name: string, fn: () => void | Promise<void>) => anyTest(name, { skip: LINUX_ONLY }, fn)
 
 const place = await throwaway('iso-token-setup-', { real: false, quiet: true, made: ['home', 'tmp', 'support', 'logs', 'given'] })
 const CLI = join(import.meta.dirname, '..', '..', 'src', 'cli', 'hypernova.ts')

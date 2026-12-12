@@ -6,7 +6,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-export const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'hn-t-'))
+// Its real path: keepers and agents see their cwd resolved (a Mac's /var is a link to /private/var).
+export const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hn-t-')))
 process.env.HYPERNOVA_SUPPORT = scratch
 process.env.HYPERNOVA_LOGS = path.join(scratch, 'logs')
 process.env.HOME = scratch

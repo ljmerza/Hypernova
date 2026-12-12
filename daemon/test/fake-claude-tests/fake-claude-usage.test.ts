@@ -1,5 +1,5 @@
 // Tests of the usage-screen stand-in, fixtures/fake-claude-usage.mjs, run in
-// a pseudo-terminal through util-linux `script`.
+// a pseudo-terminal of the tests' own (node-pty).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -79,9 +79,10 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  // Stop the stand-in we started (its pid comes from its run.json), then `script`.
-  if (standInPid && isAlive(standInPid)) process.kill(standInPid, 'SIGTERM');
+  // Stop the stand-in we started: it runs directly in our terminal, so the
+  // terminal's process is the stand-in (its pid is also in its run.json).
   if (run) await run.stop();
+  if (standInPid && isAlive(standInPid)) process.kill(standInPid, 'SIGTERM');
   if (standInPid) await waitUntil('the stand-in to end', () => !isAlive(standInPid), 3000);
   removeTemp(dir);
 });
@@ -143,6 +144,7 @@ async function start(sessionId: string, env: Record<string, string | undefined> 
       return undefined;
     }
   })).pid;
+  assert.equal(run.pid, standInPid, 'the stand-in runs directly in the terminal');
 }
 
 async function trustAndWaitForBox(): Promise<void> {
@@ -312,7 +314,7 @@ test('SIGTERM deletes the registry file and it exits', async () => {
   process.kill(pid, 'SIGTERM');
   await waitUntil('exit', () => !isAlive(pid));
   assert.ok(!fs.existsSync(registryFile(pid)));
-  assert.equal(await run.waitForExit(5000), 0, 'exit 0, passed on by script -e');
+  assert.equal(await run.waitForExit(5000), 0, 'exit 0, as the terminal reports it');
 });
 
 test('SIGHUP deletes the registry file and it exits', async () => {
@@ -327,7 +329,8 @@ test('ending the terminal ends the stand-in and deletes the registry file', asyn
   await start(randomUUID());
   assert.ok(run);
   const pid = standInPid;
-  await run.stop();
+  run.hangUp();
+  assert.equal(await run.waitForExit(3000), 0, 'the hang-up ends it cleanly');
   await waitUntil('exit', () => !isAlive(pid), 3000);
   assert.ok(!fs.existsSync(registryFile(pid)));
 });

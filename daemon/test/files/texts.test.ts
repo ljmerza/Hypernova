@@ -8,6 +8,7 @@ import * as path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { DOWNLOAD_LIMIT, FileRefusal, VIEWER_LIMIT, openFiles } from '../../src/files/core.ts'
 import { link, makeHost, put, type StandIn, type StandInOptions } from './host.ts'
+import { tellsCaseApart } from './case.ts'
 
 const MARKER = 'MARKER-text-3c9a-DO-NOT-LEAK'
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
@@ -123,6 +124,8 @@ test('texts: not text, or not where they are viewed, are folder_shut', withHost(
   const f = openFiles(s.host)
   const agent = s.host.agentDir
   const tmp = tmpOf(s)
+  // Where case isn't told apart, JOBS/x/tmp and jobs/x/Tmp are the real jobs/x/tmp: left out there.
+  const caseApart = tellsCaseApart(s.root)
   const refused = [
     put(path.join(tmp, '.env'), `SECRET=${MARKER}\n`),
     put(path.join(tmp, '.env.local'), `SECRET=${MARKER}\n`),
@@ -144,8 +147,9 @@ test('texts: not text, or not where they are viewed, are folder_shut', withHost(
     put(path.join(agent, 'jobs', 'x', 'a.py'), 'print(1)\n'),
     put(path.join(agent, 'jobs', 'x', 'y', 'tmp', 'a.py'), 'print(1)\n'),
     put(path.join(agent, 'jobs', 'tmp', 'a.py'), 'print(1)\n'),
-    put(path.join(agent, 'JOBS', 'x', 'tmp', 'a.py'), 'print(1)\n'),
-    put(path.join(agent, 'jobs', 'x', 'Tmp', 'a.py'), 'print(1)\n'),
+    ...(caseApart
+      ? [put(path.join(agent, 'JOBS', 'x', 'tmp', 'a.py'), 'print(1)\n'), put(path.join(agent, 'jobs', 'x', 'Tmp', 'a.py'), 'print(1)\n')]
+      : []),
     put(path.join(agent, 'projects', 'p', 'a.py'), 'print(1)\n'),
     put(path.join(agent, 'notes.txt'), 'words\n'),
     put(path.join(agent, 'settings.json'), `{"m":"${MARKER}"}`),

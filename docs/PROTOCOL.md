@@ -4266,6 +4266,12 @@ the sign-in token stored with `hypernova isolated token --setup` (docs/LINUX.md)
 session, mark it on Home and in the session sheet, show its end checks with Restore, and draw its
 settings (below, "From the apps").
 
+- **A Linux server only:** they need Docker and Linux's own isolation. On a Mac, `GET`/`PUT
+  /api/isolated/setup`, `POST /api/isolated/image`, a start with `isIsolated: true` and the local API's
+  `/api/isolated` give 501 `feature_missing` with `{capability: "isolated"}` and the sentence "Isolated
+  sessions need Docker on a Linux server. This server is a Mac." (`daemon/src/iso/here.ts`), and
+  `hypernova isolated` says the same and exits 1. `missingFeatures` doesn't list them yet.
+
 - **Starting one:** `POST /api/chats` with `isIsolated: true` and `confirmIsolated: true` (exactly; the
   client's one-tap confirm, which says the session runs with every ask skipped in its container). The
   network is `internet` (the default: public addresses only) or `lan`, the local network, only while the

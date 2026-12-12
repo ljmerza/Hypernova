@@ -5,9 +5,8 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
 import { basename, dirname, join } from 'node:path'
-import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
+import { pairedDaemon, rawCall, standInClaude, throwaway, type Got } from './helpers/kit.ts'
 
 const place = await throwaway('hn-client-logs-', { real: false, ports: true, made: ['home'] })
 const SUPPORT = place.support
@@ -28,30 +27,17 @@ beforeEach(() => {
   rmSync(CLIENT_LOGS_DIR, { recursive: true, force: true })
 })
 
-type Got = { status: number; json: any }
-/** POST to [path]: [body] whole with its length, or (an array) in chunks with no length. */
+/**
+ * POST to [path]: [body] whole with its length, or (an array) in chunks with no length. Through the kit's raw call,
+ * as attachments.test.ts sends its 413s, which pass on GitHub's Mac. This file's own request, on the shared agent,
+ * counted a broken pipe before the answer as status 0.
+ */
 function send(body: Buffer | Buffer[], o: { path?: string; token?: string | null; type?: string | null; method?: string; headers?: Record<string, string> } = {}): Promise<Got> {
-  return new Promise((resolve, reject) => {
-    const headers: Record<string, string | number> = { host: `127.0.0.1:${API}`, protocol: '2', ...(o.headers ?? {}) }
-    const type = o.type === undefined ? 'text/plain; charset=utf-8' : o.type
-    if (type) headers['content-type'] = type
-    const token = o.token === undefined ? TOKEN : o.token
-    if (token) headers.authorization = `Bearer ${token}`
-    if (Buffer.isBuffer(body)) headers['content-length'] = body.length
-    const req = request({ host: '127.0.0.1', port: API, method: o.method ?? 'POST', path: o.path ?? '/api/phone-logs', headers }, (res) => {
-      let s = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (s += c))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, json: s ? JSON.parse(s) : null }))
-    })
-    // A refusal can come while it's still sending.
-    req.on('error', (e: any) => (e.code === 'EPIPE' || e.code === 'ECONNRESET' ? resolve({ status: 0, json: null }) : reject(e)))
-    if (Buffer.isBuffer(body)) req.end(body)
-    else {
-      for (const b of body) req.write(b)
-      req.end()
-    }
-  })
+  const headers: Record<string, string> = { ...(o.headers ?? {}) }
+  const type = o.type === undefined ? 'text/plain; charset=utf-8' : o.type
+  if (type) headers['content-type'] = type
+  const token = o.token === undefined ? TOKEN : o.token
+  return rawCall(API, { method: o.method ?? 'POST', path: o.path ?? '/api/phone-logs', token, headers, body })
 }
 
 const logsOf = (device: string) => (existsSync(join(CLIENT_LOGS_DIR, device)) ? readdirSync(join(CLIENT_LOGS_DIR, device)) : [])

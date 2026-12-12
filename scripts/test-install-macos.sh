@@ -76,6 +76,18 @@ cat > "$BIN/shasum" <<'EOF'
 #!/bin/sh
 echo "${FAKE_SUM:-aaaa}  $3"
 EOF
+# chmod as a Mac's: its options end at the mode, so a `--` after the mode is taken for a file (v1.0.0's
+# install failed so on GitHub's Mac). The rest goes to this machine's own chmod.
+cat > "$BIN/chmod" <<'EOF'
+#!/bin/sh
+moded=0
+for a in "$@"; do
+  if [ "$moded" = 1 ] && [ "$a" = -- ]; then echo "chmod: --: No such file or directory" >&2; exit 1; fi
+  case "$a" in -*) [ "$moded" = 0 ] && continue ;; esac
+  moded=1
+done
+exec /bin/chmod "$@"
+EOF
 chmod +x "$BIN"/*
 
 # A stand-in nodejs.org with one darwin build whose node says its version and logs what it was asked.

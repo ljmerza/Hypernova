@@ -18,6 +18,8 @@ const { dir: scratch } = await throwaway('hn-cli-link-', { real: false, claude: 
 
 /** A loopback port nothing answers on. */
 const deadPort = unusedPort
+/** The line that starts a stopped daemon, as a pattern: the LaunchAgent on a Mac (cli/launchd.ts, startHint), the unit on Linux. */
+const START = process.platform === 'darwin' ? 'launchctl kickstart -k gui/\\d+/com\\.prudnikweb\\.hypernova\\.daemon' : 'systemctl --user start hypernova'
 
 let n = 0
 /** A throwaway home with stand-in programs, and the environment to run the command in. */
@@ -82,7 +84,7 @@ test('status, pair and logs with no daemon: the words and exit 1, nothing writte
   const st = run(env, ['status'])
   assert.equal(st.code, 1)
   assert.match(st.out, /^ {2}Daemon {7}not running, no service installed$/m)
-  assert.match(st.out, /Start it: systemctl --user start hypernova \(or hypernova run\)\. Why it stopped: hypernova logs/)
+  assert.match(st.out, new RegExp(`Start it: ${START} \\(or hypernova run\\)\\. Why it stopped: hypernova logs`))
   const json = run(env, ['status', '--json'])
   assert.equal(json.code, 1)
   const o = JSON.parse(json.out)
@@ -90,7 +92,7 @@ test('status, pair and logs with no daemon: the words and exit 1, nothing writte
   assert.deepEqual(o.claude, { path: env.CLAUDE_BIN, signedIn: false, plan: null })
   const pair = run(env, ['pair', '--no-wait'])
   assert.equal(pair.code, 1)
-  assert.match(pair.out, /✗ The daemon isn’t running\.\n {6}systemctl --user start hypernova {3}\(or hypernova run\), then hypernova pair/)
+  assert.match(pair.out, new RegExp(`✗ The daemon isn’t running\\.\\n {6}${START} {3}\\(or hypernova run\\), then hypernova pair`))
   const logs = run(env, ['logs'])
   assert.equal(logs.code, 1)
   assert.match(logs.out, /No log yet at .*daemon\.log: the daemon hasn’t run here\./)

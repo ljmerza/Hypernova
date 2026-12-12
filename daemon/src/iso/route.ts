@@ -7,6 +7,7 @@ import type { Exchange, Route } from '../http/kit.ts'
 import { Refusal } from '../http/kit.ts'
 import { duringIsolatedSend, isIsolated, startNew } from './sessions.ts'
 import type { Folder, Network } from './container.ts'
+import { refuseIsolatedHere } from './here.ts'
 
 const ISO_FIELDS = ['isIsolated', 'isolatedNetwork', 'isolatedFolders', 'confirmIsolated'] as const
 export const FOLDERS_MAX = 8
@@ -72,6 +73,7 @@ export function isolatedStartRoute(o: { next: Route; on: () => boolean; localNet
     if (call.method !== 'POST' || call.path !== '/api/chats') return false
     const body = await call.body()
     const b = isObj(body) ? body : {}
+    if (b.isIsolated === true) refuseIsolatedHere()
     const ask = isolatedAsk(b, o.on(), o.localNetwork())
     if (!ask) return false
     if (typeof b.workspacePath !== 'string' || b.workspacePath === '') throw new Refusal(400, 'isolated_folders_wrong', 'An isolated session needs its project folder.')

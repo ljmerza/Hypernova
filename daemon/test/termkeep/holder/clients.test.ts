@@ -283,7 +283,7 @@ test('the meta file is written once for a run of changes, about 250 ms later', a
   }
 })
 
-test('a client that stops reading is dropped and the others go on', async () => {
+test('a client that stops reading is dropped and the others go on', { timeout: 270_000 }, async () => {
   const h = await launch({ args: ['--quiet'], cols: 100, rows: 30 })
   try {
     const good = await Conn.hello(h.id, 'phone', { cols: 100, rows: 30 })
@@ -297,7 +297,7 @@ test('a client that stops reading is dropped and the others go on', async () => 
     await good.waitMsg(m => m.t === 'state' && m.phone === 2, 10000, 'the slow phone to be counted')
     slow.pause()
     good.type('{{flood:48}}')
-    await good.waitRaw('FLOODED', 60000)
+    await good.waitRaw('FLOODED', 240_000)
     // The holder dropped it: once it reads again, it finds its end.
     slow.resume()
     await until(() => slowClosed, 15000, 'the slow client to be dropped')

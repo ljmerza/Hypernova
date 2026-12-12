@@ -2,6 +2,7 @@ import './env.ts' // first: the test's own HOME and folders, before host.ts / wi
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import {
   launch, stop, Conn, gone, alive, until, readLog, root, agentEnvFor,
@@ -82,7 +83,7 @@ test('ending: a signal is reported by number', async () => {
   const ctl = await Conn.hello(h.id, 'control')
   ctl.send({ t: 'keys', data: '{{sig:SIGUSR2}}' })
   const exit = await ctl.waitMsg(m => m.t === 'exit')
-  assert.equal(exit.signal, 12)
+  assert.equal(exit.signal, os.constants.signals.SIGUSR2)
   await filesGone(h)
 })
 

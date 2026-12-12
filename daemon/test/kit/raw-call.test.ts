@@ -122,12 +122,16 @@ test('R3: a call whose body the server never read does not carry the next', asyn
 })
 
 test('R4: an answer before the whole body is sent resolves; the broken pipe after it is not a failure', async () => {
-  // Answers as soon as the request's first bytes are in, then hangs up at once with the body still coming: the
-  // unread body makes that a reset, which reaches the call as ECONNRESET or EPIPE after the answer.
+  // Answers as soon as the request's first bytes are in, never reads the body, and hangs up about a tenth of a
+  // second after the answer, with most of the 16 MB body still coming: the unread body makes that a reset, which
+  // reaches the call as ECONNRESET or EPIPE after the answer. Hanging up in the same moment as the answer would let
+  // the reset overtake the answer on some systems (a Mac), so the call would rightly reject with no answer; the short
+  // wait puts the answer on its way first on any system, while the reset still comes as the body is being sent.
   const hasty = createNetServer((socket) => {
+    socket.on('error', () => {})
     socket.once('data', () => {
       socket.write('HTTP/1.1 413 Payload Too Large\r\ncontent-type: application/json\r\ncontent-length: 15\r\n\r\n{"error":"big"}')
-      socket.destroy()
+      setTimeout(() => socket.destroy(), 100)
     })
   })
   const hastyPort = await listen(hasty)
@@ -138,6 +142,7 @@ test('R4: an answer before the whole body is sent resolves; the broken pipe afte
     assert.deepEqual(got.json, { error: 'big' })
     const whole = await rawCall(hastyPort, { method: 'POST', path: '/api/upload', body: Buffer.alloc(16 * 1024 * 1024, 120) })
     assert.equal(whole.status, 413)
+    assert.deepEqual(whole.json, { error: 'big' })
   } finally {
     hasty.close()
   }
