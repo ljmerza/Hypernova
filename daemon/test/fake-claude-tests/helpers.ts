@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import pty, { type IPty } from 'node-pty';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const FIXTURES = path.resolve(here, '..', 'fixtures');
@@ -50,18 +51,62 @@ export async function waitUntil<T>(
   }
 }
 
-/** A started process with its output collected as it comes. */
+/** What a test may do to the process behind a run: read its pid, signal it. */
+export interface Proc {
+  readonly pid?: number | undefined;
+  kill(signal?: NodeJS.Signals): unknown;
+}
+
+/** Turns a signal number (as node-pty reports it) into its name. */
+function signalName(signal: number | undefined): NodeJS.Signals | null {
+  if (!signal) return null;
+  for (const [name, value] of Object.entries(os.constants.signals)) {
+    if (value === signal) return name as NodeJS.Signals;
+  }
+  return null;
+}
+
+/**
+ * A started process with its output collected as it comes: either a child on
+ * pipes, or a command in a pseudo-terminal of our own (node-pty).
+ */
 export class Running {
-  readonly child: ChildProcess;
+  readonly child: Proc;
+  /** The pseudo-terminal, for a run in a terminal; null on pipes. */
+  readonly pty: IPty | null;
   stdout = '';
   stderr = '';
-  /** stdout and stderr, in the order they arrived. */
+  /** stdout and stderr, in the order they arrived. A terminal has one stream: all and stdout are the same. */
   all = '';
   exitCode: number | null = null;
   signal: NodeJS.Signals | null = null;
   readonly exited: Promise<void>;
+  private readonly sendInput: (text: string) => void;
+  private readonly closeInput: () => void;
 
-  constructor(child: ChildProcess) {
+  constructor(source: ChildProcess | IPty) {
+    if ('onData' in source) {
+      const term = source;
+      this.pty = term;
+      this.child = { pid: term.pid, kill: (signal?: NodeJS.Signals) => term.kill(signal ?? 'SIGTERM') };
+      term.onData((text: string) => {
+        this.stdout += text;
+        this.all += text;
+      });
+      this.sendInput = (text) => term.write(text);
+      // A terminal's input never "ends"; the closest is the end-of-file key (^D).
+      this.closeInput = () => term.write('\x04');
+      this.exited = new Promise((resolve) => {
+        term.onExit(({ exitCode, signal }) => {
+          this.signal = signalName(signal);
+          this.exitCode = this.signal === null ? exitCode : null;
+          resolve();
+        });
+      });
+      return;
+    }
+    const child = source;
+    this.pty = null;
     this.child = child;
     child.stdout?.setEncoding('utf8');
     child.stderr?.setEncoding('utf8');
@@ -74,6 +119,8 @@ export class Running {
       this.all += text;
     });
     child.stdin?.on('error', () => {});
+    this.sendInput = (text) => child.stdin?.write(text);
+    this.closeInput = () => child.stdin?.end();
     this.exited = new Promise((resolve) => {
       child.on('close', (code, signal) => {
         this.exitCode = code;
@@ -87,12 +134,26 @@ export class Running {
     return this.exitCode === null && this.signal === null;
   }
 
+  /** The process id of what was started (in a terminal: the command itself, no shell between). */
+  get pid(): number | undefined {
+    return this.child.pid;
+  }
+
   write(text: string): void {
-    this.child.stdin?.write(text);
+    this.sendInput(text);
   }
 
   endInput(): void {
-    this.child.stdin?.end();
+    this.closeInput();
+  }
+
+  /**
+   * Ends the terminal, as a terminal going away does: node-pty's own kill of
+   * the terminal, which hangs up the program in it (SIGHUP).
+   */
+  hangUp(): void {
+    if (!this.pty) throw new Error('not a terminal run');
+    if (this.running) this.pty.kill();
   }
 
   async waitForOutput(text: string | RegExp, timeoutMs = 5000, from = 0): Promise<void> {
@@ -114,7 +175,7 @@ export class Running {
     return this.exitCode;
   }
 
-  /** Stops this process (one we started) if it is still running. */
+  /** Stops this process (one we started) if it is still running: SIGTERM, then SIGKILL after 3 s. */
   async stop(): Promise<void> {
     if (!this.running) return;
     this.child.kill('SIGTERM');
@@ -150,18 +211,31 @@ export async function runSignIn(
   return { code: run.exitCode, stdout: run.stdout, stderr: run.stderr, all: run.all };
 }
 
-function shellQuote(word: string): string {
-  return `'${word.replace(/'/g, `'\\''`)}'`;
+export interface TerminalSize {
+  cols: number;
+  rows: number;
 }
 
-/** Runs a command in a pseudo-terminal through util-linux `script`. */
-export function startInTerminal(command: string[], env: Record<string, string | undefined>, cwd?: string): Running {
-  const line = command.map(shellQuote).join(' ');
+/**
+ * Runs a command in a pseudo-terminal of the tests' own (node-pty), directly
+ * (no shell between), 100 columns by 30 rows unless a size is given.
+ */
+export function startInTerminal(
+  command: string[],
+  env: Record<string, string | undefined>,
+  cwd?: string,
+  size: TerminalSize = { cols: 100, rows: 30 },
+): Running {
+  const [file, ...args] = command;
+  if (!file) throw new Error('no command');
+  const termEnv = cleanEnv({ SHELL: '/bin/sh', ...env });
   return new Running(
-    spawn('/usr/bin/script', ['-q', '-e', '-c', line, '/dev/null'], {
-      env: cleanEnv({ SHELL: '/bin/sh', ...env }),
-      stdio: 'pipe',
-      cwd,
+    pty.spawn(file, args, {
+      name: termEnv.TERM ?? 'xterm',
+      cols: size.cols,
+      rows: size.rows,
+      cwd: cwd ?? process.cwd(),
+      env: termEnv as Record<string, string>,
     }),
   );
 }
