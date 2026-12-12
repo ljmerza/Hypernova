@@ -12,6 +12,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
 
 class CallsFilesTest {
 
@@ -205,6 +213,101 @@ class CallsFilesTest {
         rig.answer("[]")
         rig.calls.loadScheduled().getOrThrow()
         assertEquals("[]", rig.state.scheduledJson())
+    }
+
+    // ── change 13: an older send-later answer doesn't undo a newer live list ──
+
+    private val liveItems = JSONArray("""[{"ref":"d2","chatRef":"s1","content":"live"}]""")
+
+    /**
+     * Holds the server's one answer ([status], [body]) until [whileAsking] has run on the test thread once the
+     * request has arrived; returns what [call] gave.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <T> TestScope.callsHeld(
+        rig: CallsRig,
+        body: String,
+        status: Int = 200,
+        whileAsking: () -> Unit,
+        call: suspend () -> Result<T>,
+    ): Result<T> {
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        rig.server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                arrived.countDown()
+                release.await(5, TimeUnit.SECONDS)
+                return MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
+            }
+        }
+        val pending = async { call() }
+        callsWaitFor { arrived.count == 0L }
+        whileAsking()
+        release.countDown()
+        callsWaitFor { pending.isCompleted }
+        return pending.getCompleted()
+    }
+
+    private fun hearLive(rig: CallsRig) = rig.state.message(HubMessage.DeferredChanged(liveItems))
+
+    @Test
+    fun change13LoadDeferredDropsAnAnswerOlderThanALiveListAndSucceeds() = callsTest { rig ->
+        val before = rig.state.laterHeard
+        val r = callsHeld(rig, items.toString(), whileAsking = { hearLive(rig) }) { rig.calls.loadDeferred("s1") }
+        assertTrue(r.isSuccess)
+        assertEquals(before + 1, rig.state.laterHeard)
+        assertTrue(callsSameJson(JSONArray(rig.state.deferredJson("s1")), liveItems))
+        assertTrue(callsSameJson(JSONArray(rig.state.scheduledJson()), liveItems))
+    }
+
+    @Test
+    fun change13LoadDeferredAppliesItsAnswerWhenNoLiveListWasHeard() = callsTest { rig ->
+        hearLive(rig) // heard before asking: the answer is newer
+        val r = callsHeld(rig, items.toString(), whileAsking = {}) { rig.calls.loadDeferred("s1") }
+        assertTrue(r.isSuccess)
+        assertTrue(callsSameJson(JSONArray(rig.state.deferredJson("s1")), items))
+    }
+
+    @Test
+    fun change13LoadDeferredFailsAsBeforeWhenALiveListWasHeard() = callsTest { rig ->
+        val refusal = JSONObject().put("refusal", JSONObject().put("cause", "nope").put("sentence", CallsData.REFUSED)).toString()
+        val r = callsHeld(rig, refusal, status = 400, whileAsking = { hearLive(rig) }) { rig.calls.loadDeferred("s1") }
+        assertEquals(CallsData.REFUSED, callsFailure(r).message)
+        assertTrue(callsSameJson(JSONArray(rig.state.deferredJson("s1")), liveItems))
+        val tooOld = callsHeld(rig, "{}", status = 404, whileAsking = { hearLive(rig) }) { rig.calls.loadDeferred("s1") }
+        assertTrue(callsFailure(tooOld) is DeferredTooOld)
+        rig.state.deferredChanged("s1", "[]")
+        val unread = callsHeld(rig, """{"other":[]}""", whileAsking = { hearLive(rig) }) { rig.calls.loadDeferred("s1") }
+        assertEquals("fault_general", callsFailure(unread).message)
+        assertEquals(0, rig.unpaired)
+    }
+
+    @Test
+    fun change13LoadScheduledDropsAnAnswerOlderThanALiveListAndSucceeds() = callsTest { rig ->
+        val r = callsHeld(rig, JSONObject().put("scheduled", items).toString(), whileAsking = { hearLive(rig) }) {
+            rig.calls.loadScheduled()
+        }
+        assertTrue(r.isSuccess)
+        assertTrue(callsSameJson(JSONArray(rig.state.scheduledJson()), liveItems))
+    }
+
+    @Test
+    fun change13LoadScheduledAppliesItsAnswerWhenNoLiveListWasHeard() = callsTest { rig ->
+        hearLive(rig)
+        val r = callsHeld(rig, items.toString(), whileAsking = {}) { rig.calls.loadScheduled() }
+        assertTrue(r.isSuccess)
+        assertTrue(callsSameJson(JSONArray(rig.state.scheduledJson()), items))
+    }
+
+    @Test
+    fun change13LoadScheduledFailsAsBeforeWhenALiveListWasHeard() = callsTest { rig ->
+        val refusal = JSONObject().put("refusal", JSONObject().put("cause", "nope").put("sentence", CallsData.REFUSED)).toString()
+        val r = callsHeld(rig, refusal, status = 400, whileAsking = { hearLive(rig) }) { rig.calls.loadScheduled() }
+        assertEquals(CallsData.REFUSED, callsFailure(r).message)
+        assertTrue(callsSameJson(JSONArray(rig.state.scheduledJson()), liveItems))
+        val unauthorized = callsHeld(rig, "{}", status = 401, whileAsking = { hearLive(rig) }) { rig.calls.loadScheduled() }
+        assertTrue(unauthorized.isFailure)
+        assertEquals(1, rig.unpaired)
     }
 
     @Test

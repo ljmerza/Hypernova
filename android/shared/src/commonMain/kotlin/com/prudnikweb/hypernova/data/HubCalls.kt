@@ -705,12 +705,21 @@ class HubCalls(
         api.send("/api/workspaces", JSONObject().put("handle", name).put("isRepo", true)).need("workspace").needText("location")
     }
 
+    /**
+     * The answer is applied only when no live send-later list was heard while asking ([HubState.laterHeard] unchanged):
+     * otherwise the live list is newer and already applied, so the answer is dropped and the call still succeeds.
+     */
     suspend fun loadDeferred(sessionId: String): Result<Unit> = guard(Str.fault_general, { deferredFailure(it, tooOld = true) }) {
-        state.deferredChanged(sessionId, deferredList(api.openFile("/api/later?chat=${Caller.escape(sessionId)}").bytes))
+        val heard = state.laterHeard
+        val list = deferredList(api.openFile("/api/later?chat=${Caller.escape(sessionId)}").bytes)
+        if (state.laterHeard == heard) state.deferredChanged(sessionId, list)
     }
 
+    /** As [loadDeferred], for the whole list. */
     suspend fun loadScheduled(): Result<Unit> = guard(Str.fault_general, { deferredFailure(it, tooOld = true) }) {
-        state.scheduledChanged(deferredList(api.openFile("/api/later").bytes))
+        val heard = state.laterHeard
+        val list = deferredList(api.openFile("/api/later").bytes)
+        if (state.laterHeard == heard) state.scheduledChanged(list)
     }
 
     /** [whenJson] as an object; a malformed one is this device's mistake, said in the generic words. */
