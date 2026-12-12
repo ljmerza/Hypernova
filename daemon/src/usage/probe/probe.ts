@@ -37,6 +37,9 @@ const ROWS_WAIT_MS = 20 * SECOND
 const ROWS_LOOK_MS = 400
 /** How long the last numbers under "Refreshing…" are waited on before they are taken as they are. */
 const REFRESHING_MS = 8 * SECOND
+/** After the Esc: how long, and how often, the screen is watched for the usage rows to go. */
+const ESC_WAIT_MS = 3 * SECOND
+const ESC_LOOK_MS = 100
 
 const WAIT_WORKING_MS = 2 * MINUTE
 const WAIT_WATCHED_MS = 15 * MINUTE
@@ -155,7 +158,7 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
       outcome = { kind: 'fail', why: 'failed' }
     } finally {
       // 6. Whatever happened: Esc once, the terminal ended (killed if it won't go), the transcript deleted.
-      if (term) await endAndClean(term)
+      if (term) await endAndClean(term, (screen as AllowanceScreen | null)?.ok === true)
     }
 
     if (outcome.kind === 'read') return { ok: true, why: 'read', screen, text, at: outcome.at }
@@ -216,12 +219,38 @@ export function openUsageProbe(host: ProbeHost, clock: ProbeClock = realClock): 
     }
   }
 
-  async function endAndClean(term: { id: string; sessionId: string; pid: number | null; folder: string; configDir: string; existed: Record<string, boolean> }): Promise<void> {
+  /**
+   * After the Esc, while the screen still reads as the usage screen: Claude Code must read its Esc before it is
+   * hung up. Stops when the rows are gone, the terminal is gone, or the time is up.
+   */
+  async function waitForEsc(id: string, pid: number | null): Promise<void> {
+    const deadline = clock.now() + ESC_WAIT_MS
+    try {
+      for (;;) {
+        await clock.sleep(ESC_LOOK_MS)
+        const shot = await host.terminalScreen(id)
+        if (shot === null) {
+          if (!host.terminalAlive(id, pid)) return
+        } else if (!readAllowanceScreen(shot.text, clock.now()).ok) {
+          return
+        }
+        if (clock.now() >= deadline) return
+      }
+    } catch (e) {
+      host.log('usage probe: waiting for the Esc failed', e)
+    }
+  }
+
+  /** [usageShown]: the last screen the look read was the usage screen, so the Esc has something to close. */
+  async function endAndClean(term: { id: string; sessionId: string; pid: number | null; folder: string; configDir: string; existed: Record<string, boolean> }, usageShown: boolean): Promise<void> {
+    let escSent = false
     try {
       host.pressKeys(term.id, ESC)
+      escSent = true
     } catch (e) {
       host.log('usage probe: Esc failed', e)
     }
+    if (escSent && usageShown) await waitForEsc(term.id, term.pid)
     let ended = false
     try {
       ended = await host.endTerminal(term.id)
