@@ -202,9 +202,10 @@ class FacesTest {
 
     @Test
     fun `the default look's inline code adds only code's family`() {
-        val s = replyInline("a `b` c", testLook(), Recorder().calls())
+        val look = testLook()
+        val s = replyInline("a `b` c", look, Recorder().calls())
         val span = s.spanStyles.single { s.substring(it.start, it.end) == "b" }.item
-        assertEquals(mono, span.fontFamily)
+        assertEquals(look.code.fontFamily, span.fontFamily)
         assertNull(span.fontSize.takeIf { it != TextUnit.Unspecified })
         assertNull(span.fontWeight)
     }

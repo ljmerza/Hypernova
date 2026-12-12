@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prudnikweb.hypernova.ui.TestFonts
 
 /** Colours a test can tell apart, in pictures and in styles. */
 object Paint {
@@ -49,12 +50,16 @@ object Paint {
     val page = Color(0xFFFFFFFF)
 }
 
+/** The tests' usual look: the app's own JetBrains Mono (TestFonts.code) for words and code, the same on every machine. */
 fun testLook(still: Boolean = true, side: Dp = 16.dp): ChatLook {
-    val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 20.sp)
+    val mono = TextStyle(fontFamily = TestFonts.code, fontSize = 14.sp, lineHeight = 20.sp)
     return lookOf(words = mono, code = mono.copy(fontSize = 12.sp, lineHeight = 17.sp), still = still, side = side)
 }
 
-/** A look whose words are in a proportional face (serif) and whose code is monospaced. */
+/**
+ * A look whose words are in a proportional face (serif) and whose code is monospaced, both system families.
+ * Only for checking which family a piece of text has: never measure a size or a position with it.
+ */
 fun mixedLook(still: Boolean = true, side: Dp = 16.dp): ChatLook {
     val serif = TextStyle(fontFamily = FontFamily.Serif, fontSize = 14.sp, lineHeight = 20.sp)
     val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp)

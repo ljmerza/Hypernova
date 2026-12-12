@@ -45,6 +45,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.prudnikweb.hypernova.ui.TestFonts
 
 /** Change 14: a row's end value never squeezes its title. */
 @OptIn(ExperimentalTestApi::class)
@@ -62,7 +63,7 @@ class ConsoleEndTest {
         live = Color(0xFF70E080),
         stop = Color(0xFFE05050),
         idle = Color(0xFF888070),
-        mono = FontFamily.Monospace,
+        mono = TestFonts.code,
         textScale = 1f,
         side = 16.dp,
     )
