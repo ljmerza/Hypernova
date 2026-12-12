@@ -42,8 +42,11 @@ test('start-up: spec deleted, socket 0600, meta complete, title, log line', asyn
     assert.equal(meta.phone, 0)
     assert.equal(fs.statSync(metaPathOf(h.id)).mode & 0o777, 0o600)
 
-    const cmdline = fs.readFileSync(`/proc/${h.pid}/cmdline`, 'utf8')
-    assert.ok(cmdline.startsWith(`hn-keeper ${h.id}`), `process title: ${JSON.stringify(cmdline)}`)
+    // Only where /proc exists (Linux): a Mac has none, and its process title isn't seen the same way.
+    if (fs.existsSync('/proc')) {
+      const cmdline = fs.readFileSync(`/proc/${h.pid}/cmdline`, 'utf8')
+      assert.ok(cmdline.startsWith(`hn-keeper ${h.id}`), `process title: ${JSON.stringify(cmdline)}`)
+    }
 
     const log = readLog()
     assert.match(log, new RegExp(`^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z \\[${h.id}\\] \\S`, 'm'))
