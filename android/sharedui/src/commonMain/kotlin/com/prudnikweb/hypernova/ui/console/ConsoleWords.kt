@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.LineHeightStyle
 
 /** A state as a short word in reversed type. */
 @Composable
@@ -143,7 +144,14 @@ fun ConsoleTitleLine(
             withStyle(SpanStyle(color = look.dim, fontWeight = FontWeight.Normal)) { append("@"); append(place) }
         }
     }
-    val titleStyle = look.title
+    // Change 18: the name's lines keep the leading under their last line. With the default trim
+    // (top and bottom), a name on one line (held, or short) is laid out shorter than a title line
+    // and its first baseline sits higher than a wrapping name's, so the tag and `end`, lined up on
+    // it, moved when the host held the name to one line. Trimming only the first line's top keeps
+    // the first line exactly where a wrapping name has it, and a one-line name one title line tall.
+    val titleStyle = look.title.copy(
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.FirstLineTop),
+    )
     Layout(
         modifier = modifier.semantics(mergeDescendants = true) {},
         content = {
