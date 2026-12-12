@@ -2,11 +2,16 @@
 // data (GET and PUT /api/isolated/setup), building the image from here (POST /api/isolated/image), a session's end checks
 // (GET /api/chats/{chat}/isolated-checks) and Restore (POST …/{check}/restore), each confirm the server's own.
 // No Docker: the image's builder is a stand-in.
-import { test } from 'node:test'
+import { test as anyTest } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pairedDaemon, throwaway } from '../helpers/kit.ts'
+
+// Isolated sessions run on a Linux server only (iso/here.ts, iso/here.test.ts): elsewhere their routes answer feature_missing,
+// so these are skipped.
+const LINUX_ONLY = process.platform !== 'linux' && 'isolated sessions run on a Linux server only'
+const test = (name: string, fn: () => void | Promise<void>) => anyTest(name, { skip: LINUX_ONLY }, fn)
 
 const place = await throwaway('hn-iso-wire-', { real: true, ports: true, make: ['home/proj/.claude'] })
 // Settings an older server wrote: its list of server ports, which this one ignores and drops at the next save.

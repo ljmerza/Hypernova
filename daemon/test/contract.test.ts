@@ -2018,8 +2018,13 @@ test('POST …/btw with a dialog in the terminal: refused, naming its question a
   contract('rest-btw-refused-menu', await refused(post('/api/chats/sess-btw-menu/aside', { inquiry: 'Why does the build take so long?' }), 409))
 })
 
+// Isolated sessions run on a Linux server only (iso/here.ts; iso/here.test.ts checks a Mac's feature_missing): elsewhere the
+// two tests that make their fixtures are skipped, and the last test leaves those fixtures out of its count.
+const ISOLATED_LINUX_ONLY = process.platform !== 'linux' && 'isolated sessions run on a Linux server only'
+const isolatedFixture = (name: string): boolean => name.includes('isolated')
+
 // Last, so the session it adds is in no other fixture's lists.
-test('POST /v1/sessions isolated: off by default, the confirm, a folder refused; an isolated session as phones hear it', async () => {
+test('POST /v1/sessions isolated: off by default, the confirm, a folder refused; an isolated session as phones hear it', { skip: ISOLATED_LINUX_ONLY }, async () => {
   const ask = { prompt: 'Fix it', workspacePath: cwd, isIsolated: true }
   contract('rest-sessions-isolated-off', await refused(post('/api/chats', { ...ask, confirmIsolated: true }), 403))
   const s = settings as Record<string, unknown>
@@ -2038,7 +2043,7 @@ test('POST /v1/sessions isolated: off by default, the confirm, a folder refused;
 
 // Isolated sessions from the apps (docs/PROTOCOL.md, "Isolated sessions", "From the apps"): the settings as data, their
 // confirms, the image from a checkout, a session's end checks and Restore, and a start with no sign-in token.
-test('isolated sessions from the apps: setup, its confirms, end checks, Restore, no token', async () => {
+test('isolated sessions from the apps: setup, its confirms, end checks, Restore, no token', { skip: ISOLATED_LINUX_ONLY }, async () => {
   const s = settings as Record<string, unknown>
   const isoDir = place.at('support', 'iso')
   contract('rest-isolated-setup', await ok(get('/api/isolated/setup')))
@@ -2084,9 +2089,13 @@ test('isolated sessions from the apps: setup, its confirms, end checks, Restore,
 test('every fixture is one this file checks (none left over from a message that went)', (t) => {
   if (mismatched) return t.skip('a fixture above did not match')
   if (UPDATE) {
-    for (const f of readdirSync(FIXTURES)) if (f.endsWith('.json') && !checked.has(f.slice(0, -5))) rmSync(join(FIXTURES, f))
+    for (const f of readdirSync(FIXTURES)) {
+      const name = f.slice(0, -5)
+      if (f.endsWith('.json') && !checked.has(name) && !(ISOLATED_LINUX_ONLY && isolatedFixture(name))) rmSync(join(FIXTURES, f))
+    }
     return
   }
-  const files = readdirSync(FIXTURES).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort()
+  const files = readdirSync(FIXTURES).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5))
+    .filter((name) => !(ISOLATED_LINUX_ONLY && isolatedFixture(name))).sort()
   assert.deepEqual(files, [...checked].sort())
 })
