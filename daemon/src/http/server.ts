@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import type { AddressInfo, Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer } from 'ws'
 import type { WebSocket, RawData } from 'ws'
@@ -8,7 +8,7 @@ import { Refusal, answer, bodyBytes, bodyJson } from './kit.ts'
 import type { Exchange, Route } from './kit.ts'
 import { publicBase } from './kit.ts'
 import {
-  NAME, PROTOCOL_SENTENCES, TYPE_HEAD, bearerOf, bodyUnread, errorBody, isAdminToken, isApiPath, messageType, noProxy,
+  NAME, PROTOCOL_SENTENCES, TYPE_HEAD, bearerOf, bodyUnread, errorBody, isAdminToken, isApiPath, lingerThenClose, messageType, noProxy,
   parseUrl, previewCookie, protocolVerdict, qaKeyFor, sameSecret, scrubReason,
 } from './server-util.ts'
 
@@ -126,6 +126,8 @@ type Caller = { device: string | null; admin: boolean }
 
 export function openServers(host: ServerHost): Servers {
   const tracked = new Set<Tracked>()
+  /** Connections in their gentle close (`lingerThenClose`): `close()` ends them at once. */
+  const lingering = new Set<Socket>()
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: true })
   let apiServer: Server | null = null
   let localServer: Server | null = null
@@ -397,6 +399,21 @@ export function openServers(host: ServerHost): Servers {
     await phoneSteps(call, 'local')
   }
 
+  /**
+   * Node's HTTP server closes a `connection: close` answer's socket by calling its `destroySoon()` once the answer is
+   * handed over (and nothing else of the server calls it). For this one socket, that call becomes the gentle close
+   * (`lingerThenClose`); every other socket keeps Node's own close.
+   */
+  function closeGentlyAfter(socket: Socket | null | undefined): void {
+    if (!socket || socket.destroyed) return
+    const s = socket as Socket & { destroySoon?: () => void }
+    if (typeof s.destroySoon !== 'function') return
+    s.destroySoon = () => {
+      lingering.add(socket)
+      lingerThenClose(socket, () => lingering.delete(socket))
+    }
+  }
+
   /** `route` is the URL's path: it picks the answer's shape (`/api/…`: the new one) as well as naming the route in the log. */
   function errorAnswer(req: IncomingMessage, res: ServerResponse, method: string, route: string, err: unknown): void {
     const o: Record<string, unknown> = typeof err === 'object' && err !== null ? (err as Record<string, unknown>) : {}
@@ -414,7 +431,10 @@ export function openServers(host: ServerHost): Servers {
       return
     }
     for (const name of res.getHeaderNames()) res.removeHeader(name)
-    if (bodyUnread(req)) res.setHeader('connection', 'close')
+    if (bodyUnread(req)) {
+      res.setHeader('connection', 'close')
+      closeGentlyAfter(req.socket)
+    }
     answer(res, status, errorBody(route, code, message, extra))
   }
 
@@ -707,6 +727,8 @@ export function openServers(host: ServerHost): Servers {
             for (const t of tracked) t.ws.terminate()
             tracked.clear()
             for (const ws of wss.clients) ws.terminate()
+            for (const s of [...lingering]) s.destroy()
+            lingering.clear()
             await Promise.all([
               closeServer(api),
               closeServer(local),

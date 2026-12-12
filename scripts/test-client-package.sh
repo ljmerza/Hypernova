@@ -501,12 +501,14 @@ paired="$tmp/paired-home"
 mkdir "$paired"
 # probe_run <name> <link's file, or nothing to start on the folder's pairing> [what to run it under...]
 # On $probe_home, $paired unless a step says otherwise. HYPERNOVA_PROBE_* given in front of it go through to the probe.
+# With the client's debug output on: its developer lines in the probe's log, and on a failure the end of its debug log in
+# the answer, so a failure says why. Both are among what the secret checks below read.
 probe_home="$paired"
 probe_run() {
   local name="$1" link="$2" answer="$tmp/probe-$1.txt" pid
   shift 2
   "$@" env HYPERNOVA_CLIENT_HOME="$(native "$probe_home")" HYPERNOVA_PROBE_LINK="$link" HYPERNOVA_PROBE_OUT="$(native "$answer")" \
-    JAVA_TOOL_OPTIONS="-javaagent:$probe" "$LAUNCHER" >"$tmp/probe-$name.log" 2>&1 &
+    HYPERNOVA_CLIENT_DEBUG=1 JAVA_TOOL_OPTIONS="-javaagent:$probe" "$LAUNCHER" >"$tmp/probe-$name.log" 2>&1 &
   pid=$!
   until_true 150 test -s "$answer" || die "the probe ($name) gave no answer"
   wait "$pid" || true

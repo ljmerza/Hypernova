@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
+import type { Socket } from 'node:net'
 
 /** Constant-time string equality: both sides are hashed first, so neither length nor content leaks. */
 export function sameSecret(a: string, b: string): boolean {
@@ -113,6 +114,49 @@ export function previewCookie(header: string | string[] | undefined): string | n
     if (NAME.test(v)) return v
   }
   return null
+}
+
+/** The gentle close: how long in all a connection may linger after its answer, at most. */
+export const LINGER_MS = 2000
+/** The gentle close: how many bytes may be thrown away before the connection is closed anyway. */
+export const LINGER_MAX_BYTES = 64 * 1024 * 1024
+
+/**
+ * The gentle close of a connection whose answer went out before the request's body was all read. The server ends its
+ * own half once the answer is written (the client sees the end of the answer, not a reset), keeps reading what the
+ * client still sends and throws it away unread (the HTTP parser is taken off the socket first, so nothing more is
+ * parsed as a request), and closes fully as soon as the client ends its half, after LINGER_MS, or past
+ * LINGER_MAX_BYTES thrown away, whichever comes first. `onClosed` runs once the socket is closed.
+ */
+export function lingerThenClose(socket: Socket, onClosed: () => void): void {
+  if (socket.destroyed) {
+    onClosed()
+    return
+  }
+  const destroyWhenFlushed = () => {
+    if (socket.writableFinished) socket.destroy()
+    else socket.once('finish', () => socket.destroy())
+  }
+  // Take the HTTP server's own listeners off: its parser no longer sees these bytes, and the client's end no longer
+  // goes through it. (Its 'error' and 'close' listeners stay: an error still just ends the socket.)
+  socket.removeAllListeners('data')
+  socket.removeAllListeners('end')
+  let thrownAway = 0
+  // Adding a 'data' listener also makes Node's server stop feeding the socket to its parser natively, if it did.
+  socket.on('data', (chunk: Buffer) => {
+    thrownAway += chunk.length
+    if (thrownAway > LINGER_MAX_BYTES) socket.destroy()
+  })
+  socket.on('end', destroyWhenFlushed)
+  const timer = setTimeout(() => socket.destroy(), LINGER_MS)
+  timer.unref()
+  socket.once('close', () => {
+    clearTimeout(timer)
+    onClosed()
+  })
+  socket.end()
+  if (socket.readableEnded) destroyWhenFlushed()
+  else socket.resume()
 }
 
 /** Whether the request still has body bytes the server hasn't read. */

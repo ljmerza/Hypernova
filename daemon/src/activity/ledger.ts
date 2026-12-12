@@ -215,8 +215,9 @@ export function openLedger(options: LedgerOptions): Ledger {
     }
   }
 
-  async function readFrom(f: TranscriptFile, st: { ino: number; size: number; mtimeMs: number }): Promise<void> {
+  async function readFrom(f: TranscriptFile, st: { ino: number; birthtimeMs: number; size: number; mtimeMs: number }): Promise<void> {
     f.ino = st.ino
+    f.birthtimeMs = st.birthtimeMs
     f.size = st.size
     f.mtimeMs = st.mtimeMs
     if (st.size > f.offset) await readAppended(f, st.size)
@@ -239,7 +240,11 @@ export function openLedger(options: LedgerOptions): Ledger {
       try {
         const st = await stat(path)
         let f = files.get(path)
-        if (f && (st.ino !== f.ino || st.size < f.offset || (st.size === f.size && st.mtimeMs !== f.mtimeMs))) {
+        // A file's identity is its inode number and its birth time: ext4 hands a removed file's inode number to the
+        // next file made, so the inode alone can't tell a replacement that grew (Change 6). Where the system gives no
+        // birth time, Node reports 0 (or one value for every file) and the comparison changes nothing.
+        if (f && (st.ino !== f.ino || st.birthtimeMs !== f.birthtimeMs || st.size < f.offset ||
+          (st.size === f.size && st.mtimeMs !== f.mtimeMs))) {
           f = undefined // shrank or replaced: read again from the start
         }
         if (f && st.size === f.size && st.mtimeMs === f.mtimeMs) continue
@@ -264,7 +269,7 @@ export function openLedger(options: LedgerOptions): Ledger {
         const f = new TranscriptFile(path, old.kind, old.sessionId, owners)
         files.set(path, f)
         try {
-          await readFrom(f, { ino: old.ino, size: old.size, mtimeMs: old.mtimeMs })
+          await readFrom(f, { ino: old.ino, birthtimeMs: old.birthtimeMs, size: old.size, mtimeMs: old.mtimeMs })
         } catch (e) {
           if ((e as NodeJS.ErrnoException).code !== 'ENOENT') warn(`could not read ${path}: ${(e as Error).message}`)
           files.delete(path)

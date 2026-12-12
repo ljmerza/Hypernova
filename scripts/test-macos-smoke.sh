@@ -179,7 +179,8 @@ fi
 
 # ── A session outlives the daemon ──────────────────────────────────────────
 TOKEN="$(cat "$STATE/admin-token" 2>/dev/null)"
-MADE="$(curl -sS --max-time 15 -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d "{\"projectPath\":\"$HOME/proj\",\"prompt\":\"mac-hello\"}" http://127.0.0.1:47321/v1/sessions 2>&1)"
+# A new session as a client starts one now (docs/PROTOCOL.md): POST /api/chats, with the Protocol header.
+MADE="$(curl -sS --max-time 15 -H "authorization: Bearer $TOKEN" -H 'Protocol: 2' -H 'content-type: application/json' -d "{\"workspacePath\":\"$HOME/proj\",\"prompt\":\"mac-hello\"}" http://127.0.0.1:47321/api/chats 2>&1)"
 HOLDER=""
 for _ in $(seq 1 30); do
   HOLDER="$(cat "$STATE"/terms/*.json 2>/dev/null | grep -o '"pid": *[0-9]*' | head -n 1 | grep -o '[0-9]*$')"

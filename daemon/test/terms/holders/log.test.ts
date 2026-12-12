@@ -9,7 +9,17 @@ const { dirs, mod } = await setup('log')
 const started: { id: string; pid: number | null }[] = []
 const made: any[] = []
 after(async () => {
-  for (const h of made) await endAll(h, started)
+  for (const h of made) {
+    // A holder put on the list before its pid was noted (the test failed while waiting for it):
+    // take its pid from what this object knows of it now, so it's still killed if it doesn't end.
+    // One the object hasn't found at all yet gets a short waitFor first, so it can be ended too.
+    for (const s of started) {
+      if (s.pid) continue
+      if (!h.has(s.id)) { try { await h.waitFor(s.id, 2000) } catch {} }
+      s.pid = h.info(s.id)?.meta?.pid ?? null
+    }
+    await endAll(h, started)
+  }
   fs.rmSync(dirs.root, { recursive: true, force: true })
 })
 
@@ -35,12 +45,16 @@ test('the log gets only its lines: never an environment, a screen or a prompt', 
   made.push(holders)
   process.env.SOME_TOKEN = SECRET
   try {
+    // Each holder goes on the cleanup list as soon as it's started, before anything waits for it.
     const id = holders.startTermSession({ sessionId: 'abcdef0123456789', cwd: dirs.work, args: ['--append', PROMPT], env: { API_KEY: SECRET }, origin: 'hypernova' })
+    started.push({ id, pid: null })
     const login = holders.startLoginTerm('console')
+    started.push({ id: login.termId, pid: login.pid })
     const cx = holders.startCodexTerm({ sessionId: null, cwd: dirs.work, args: [PROMPT], origin: 'hypernova', autoTrust: false, env: { CX_KEY: SECRET } })
+    started.push({ id: cx, pid: null })
     for (const x of [id, login.termId, cx]) {
       assert.equal(await holders.waitFor(x), true)
-      started.push({ id: x, pid: holders.info(x)!.meta.pid })
+      started.find(s => s.id === x)!.pid = holders.info(x)!.meta.pid
     }
     assert.ok(await until(() => holders.info(id)?.state?.started === true))
     assert.ok(await screenShows(holders, id, /READY logged/))

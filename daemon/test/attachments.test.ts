@@ -5,7 +5,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { Agent, request } from 'node:http'
+import { connect } from 'node:net'
 import { basename, dirname, join } from 'node:path'
+import { protocolHeaders } from './helpers/e2e.ts'
 import { pairedDaemon, rawCall, standInClaude, throwaway, type Got } from './helpers/kit.ts'
 
 const place = await throwaway('hn-attach-', { real: false, ports: true, made: ['home'] })
@@ -112,4 +114,36 @@ test('30 MB at most: refused at once by its length, or once a stream of no lengt
   const { readdirSync } = await import('node:fs')
   const names = readdirSync(ATTACH_DIR).flatMap((d) => readdirSync(join(ATTACH_DIR, d)))
   assert.ok(!names.includes('stream.bin') && !names.includes('big.bin'), names.join(', '))
+})
+
+test('a phone that sends the whole too-big file before it reads anything still gets the 413', async () => {
+  // As many HTTP clients do: every byte written before the answer is read. A server that closed at once, with the body
+  // still coming, would answer with a reset that breaks these writes, and the answer would never be read (a Mac's
+  // runners lost it even reading as they went).
+  const path = '/api/uploads?handle=whole.bin'
+  const head = [`POST ${path} HTTP/1.1`, `host: 127.0.0.1:${API}`, `authorization: Bearer ${TOKEN}`, 'content-type: application/octet-stream',
+    `content-length: ${MAX_ATTACHMENT + 1}`, ...Object.entries(protocolHeaders('POST', path)).map(([k, v]) => `${k}: ${v}`)]
+  const s = connect(API, '127.0.0.1')
+  s.pause()
+  let failed: string | null = null
+  s.on('error', (e: NodeJS.ErrnoException) => { failed ??= e.code ?? String(e) })
+  await new Promise<void>((done) => s.once('connect', () => done()))
+  s.write(head.join('\r\n') + '\r\n\r\n')
+  const chunk = Buffer.alloc(1024 * 1024, 7)
+  let left = MAX_ATTACHMENT + 1
+  while (left > 0 && failed === null) {
+    const piece = left >= chunk.length ? chunk : chunk.subarray(0, left)
+    left -= piece.length
+    await new Promise<void>((done) => s.write(piece, (e) => { if (e) failed ??= (e as NodeJS.ErrnoException).code ?? String(e); done() }))
+  }
+  assert.equal(failed, null, 'every write went through')
+  const answer = await new Promise<string>((done) => {
+    const parts: Buffer[] = []
+    s.on('data', (b: Buffer) => parts.push(b))
+    s.on('close', () => done(Buffer.concat(parts).toString('utf8')))
+    s.resume()
+    setTimeout(() => s.destroy(), 10_000).unref()
+  })
+  assert.match(answer, /^HTTP\/1\.1 413 /)
+  assert.match(answer, /"oversized"/)
 })

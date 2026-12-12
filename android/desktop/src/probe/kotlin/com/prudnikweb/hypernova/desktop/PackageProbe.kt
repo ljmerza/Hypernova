@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.desktop
 
+import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.data.OpenLanes
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.PhoneCredentialStore
@@ -35,9 +36,17 @@ import kotlin.system.exitProcess
  * - `HYPERNOVA_PROBE_GO=<file>`: then says so in `<file>.waiting`, waits for `<file>` to appear, and presses Try again.
  * - `HYPERNOVA_PROBE_SERVERS=<n>`: every one of `n` servers has to link, not only the one on screen.
  * - `HYPERNOVA_PROBE_FORGET=<name>`: then forgets that server, as Pair again does.
+ *
+ * With `HYPERNOVA_CLIENT_DEBUG=1` the app's developer lines go to standard error, and this also turns the app's debug
+ * log on in the folder, which has every call and connection that failed and why. When it fails, the end of that log
+ * is in the answer, after the failure, each line as `debug: …`: the debug log holds no secret, by its own rules.
  */
 object PackageProbe {
     private const val TIMEOUT_MS = 90_000L
+    private const val DEBUG_LINES = 80
+
+    /** The app's debug log's folder, once it's on. */
+    private var debugFolder: File? = null
 
     @JvmStatic
     fun premain(@Suppress("UNUSED_PARAMETER") args: String?) {
@@ -58,6 +67,7 @@ object PackageProbe {
         } catch (e: Throwable) {
             lines += "failed=$e"
             e.stackTrace.take(12).forEach { lines += "  at $it" }
+            debugTail(lines)
             1
         }
         out.writeText(lines.joinToString("\n", postfix = "\n"))
@@ -69,6 +79,10 @@ object PackageProbe {
         val link = System.getenv("HYPERNOVA_PROBE_LINK")?.takeIf { it.isNotBlank() }?.let { File(it).readText().trim() }
         val platform = DesktopPlatform()
         val shell = startCore(platform)
+        if (!System.getenv("HYPERNOVA_CLIENT_DEBUG").isNullOrBlank()) {
+            DebugLog.logger?.turnOn()
+            debugFolder = File(platform.storage.filesDir, DebugLog.FOLDER)
+        }
         val until = System.currentTimeMillis() + TIMEOUT_MS
         if (System.getenv("HYPERNOVA_PROBE_EXPECT") == "waiting") {
             check(platform.tokens.waiting.isNotEmpty()) { "no server waiting for its token: ${tokenPlace(platform)}" }
@@ -126,6 +140,20 @@ object PackageProbe {
         lines += "servers=${Kernel.servers.joinToString(",") { it.pairing.computerName }}"
         platform.folder.flush()
         report(lines, platform)
+    }
+
+    /** The end of the app's debug log, when it's on: what the failure's calls and connections said. */
+    private fun debugTail(lines: MutableList<String>) {
+        val folder = debugFolder ?: return
+        runCatching {
+            DebugLog.logger?.flush()
+            val file = File(folder, "debug.log")
+            if (!file.isFile) {
+                lines += "debug: no debug log in $folder"
+                return
+            }
+            file.readLines().takeLast(DEBUG_LINES).forEach { lines += "debug: $it" }
+        }.onFailure { lines += "debug: the debug log couldn't be read: $it" }
     }
 
     private fun tokenPlace(platform: DesktopPlatform) = when (val p = platform.tokens.place) {
