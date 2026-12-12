@@ -148,6 +148,7 @@ export class TranscriptFile {
   size = 0
   mtimeMs = 0
   ino = 0
+  birthtimeMs = 0 // with ino, the file's identity (Change 6); 0 where the system gives none
   offset = 0
 
   firstTs: number | null = null // first line of its own (not copied)
