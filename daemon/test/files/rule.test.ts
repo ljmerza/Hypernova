@@ -5,6 +5,7 @@ import * as path from 'node:path'
 import { FileRefusal, openFiles } from '../../src/files/core.ts'
 import { keyPlaceList } from '../../src/files/keep-back.ts'
 import { link, makeHost, put, type StandIn } from './host.ts'
+import { tellsCaseApart } from './case.ts'
 
 function withHost(fn: (s: StandIn) => Promise<void> | void, opts: Parameters<typeof makeHost>[0] = {}) {
   return async () => {
@@ -209,6 +210,8 @@ test('escapes by links: out of home, into key places, broken, other case, deep',
   const f = openFiles(s.host)
   const app = path.join(s.projects, 'app')
   const outsideDir = path.join(s.root, 'elsewhere')
+  // Where case isn't told apart, LIBRARY/keychains is the real Library/Keychains: keychains-case is left out there.
+  const caseApart = tellsCaseApart(s.root)
   put(path.join(outsideDir, 'o.txt'), 'outside')
   put(path.join(s.home, '.ssh', 'id_rsa'), 'secret')
   put(path.join(s.home, '.ssh', 'config'), 'secret')
@@ -228,7 +231,7 @@ test('escapes by links: out of home, into key places, broken, other case, deep',
   link(path.join(s.home, '.aws', 'config.txt'), path.join(app, 'aws.txt'))
   link(path.join(s.home, '.mozilla', 'firefox', 'profile'), path.join(app, 'profile'))
   link(path.join(s.home, 'keys', 'server.key'), path.join(app, 'notes.txt'))
-  link(path.join(s.home, 'LIBRARY', 'keychains'), path.join(app, 'keychains-case'))
+  if (caseApart) link(path.join(s.home, 'LIBRARY', 'keychains'), path.join(app, 'keychains-case'))
   link(path.join(s.home, '.gnupg', 'missing'), path.join(app, 'gnupg-broken.txt'))
   link(path.join(app, 'inside.txt'), path.join(app, 'same-root.txt'))
   link(path.join(s.root, 'kube-nowhere'), path.join(s.home, '.kube'))
@@ -252,7 +255,7 @@ test('escapes by links: out of home, into key places, broken, other case, deep',
       assert.deepEqual(f.decide(path.join(app, p)), { allowed: false, code: 'folder_shut', settingWouldOpen: false }, p)
     }
     // A broken link has no real path: it stays at its own place, and nothing opens through it.
-    for (const p of ['keychains-case', 'gnupg-broken.txt']) {
+    for (const p of caseApart ? ['keychains-case', 'gnupg-broken.txt'] : ['gnupg-broken.txt']) {
       assert.deepEqual(f.decide(path.join(app, p)), { allowed: true, real: path.join(app, p) }, p)
       const gone = await refusal(f.findFile(path.join(app, p), null))
       assert.equal(gone.status, 404)
@@ -283,7 +286,7 @@ test('escapes by links: out of home, into key places, broken, other case, deep',
   s.sessions.length = 0
   const page = await f.folderPage(app)
   const locked = Object.fromEntries(page.listing.map(e => [e.handle, e.guardedBy ?? null]))
-  assert.deepEqual(locked, {
+  const expected: Record<string, string | null> = {
     aws: 'directory',
     etc: 'beyond',
     'keychains-case': null, // a broken link: judged at its own place
@@ -298,7 +301,9 @@ test('escapes by links: out of home, into key places, broken, other case, deep',
     'out-file.txt': 'beyond',
     'same-root.txt': null,
     'ssh-config.txt': 'private',
-  })
+  }
+  if (!caseApart) delete expected['keychains-case']
+  assert.deepEqual(locked, expected)
   // With the home folder open, a link to a key file inside it is 'private'.
   s.setOutside(true)
   s.sessions.push({ ref: 'h', workFolder: s.home })
