@@ -1,7 +1,7 @@
 // Change 1: live command output is masked before it reaches a client, including secrets split across pieces.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cutHeld, KEEP_TAIL, HOLD_LIMIT } from '../../src/codex/liveoutput.ts'
+import { cutHeld, KEEP_TAIL, HOLD_LIMIT, QUIET_MS } from '../../src/codex/liveoutput.ts'
 import { rig, until, pause, type Rig } from './helpers.ts'
 
 // A fake maskSecrets that knows one token shape: `tok_` and at least 12 letters or digits.
@@ -117,13 +117,15 @@ test('live output: a token split across two pieces, and across three', async () 
     await startCmd(r, id, turn, 'c2')
     const two = [filler(12) + 'first ' + S1.slice(0, 9), S1.slice(9) + ' end\n' + filler(12)]
     await play(r, id, 'c2', two, [S1], seen)
-    await until(() => (outputOf(r, id, 'c2') ?? '').includes('first [masked] end\n'), 2000, 'two pieces masked')
+    // the masked line is held until the quiet flush (too little text after it), so wait for the flush, with room
+    await until(() => (outputOf(r, id, 'c2') ?? '').includes('first [masked] end\n'), QUIET_MS + 3000, 'two pieces masked')
     isPrefixOfMasked(outputOf(r, id, 'c2'), two.join(''))
 
     await startCmd(r, id, turn, 'c3')
     const three = [filler(15) + 'x tok_', 'POIUY', 'TREWQMNBV y\n' + filler(12)]
     await play(r, id, 'c3', three, [S3], seen)
-    await until(() => (outputOf(r, id, 'c3') ?? '').includes('x [masked] y\n'), 2000, 'three pieces masked')
+    // the same: only the quiet flush lets this line out, so wait for the flush, with room
+    await until(() => (outputOf(r, id, 'c3') ?? '').includes('x [masked] y\n'), QUIET_MS + 3000, 'three pieces masked')
     isPrefixOfMasked(outputOf(r, id, 'c3'), three.join(''))
   } finally { await r.done() }
 })
@@ -169,12 +171,14 @@ test('live output: a quiet item lets out what it holds after 2 seconds, except a
     assert.equal(outputOf(r, id, 'c6') ?? null, null)
     await pause(1500)
     assert.equal(outputOf(r, id, 'c6') ?? null, null, 'not before 2 s')
-    await until(() => outputOf(r, id, 'c6') === 'short\ntoken [masked]\n', 1500, 'the quiet flush')
+    // waits for the quiet flush, with room for a late timer
+    await until(() => outputOf(r, id, 'c6') === 'short\ntoken [masked]\n', QUIET_MS + 3000, 'the quiet flush')
     assert.deepEqual(r.codex.forTests.heldOf(id), { c6: 'enter value: tok_QWER'.length })
     assert.ok(!leaks(outputOf(r, id, 'c6'), S1))
     // the rest of the token arrives later and is still masked
     await play(r, id, 'c6', ['TYUIOPASDF\n'], [S1], seen)
-    await until(() => outputOf(r, id, 'c6') === 'short\ntoken [masked]\nenter value: [masked]\n', 3000, 'the second flush')
+    // too little text for a piece to let the line out: waits for the quiet flush, with room for a late timer
+    await until(() => outputOf(r, id, 'c6') === 'short\ntoken [masked]\nenter value: [masked]\n', QUIET_MS + 3000, 'the second flush')
     assert.deepEqual(r.codex.forTests.heldOf(id), {})
   } finally { await r.done() }
 })
