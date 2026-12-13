@@ -124,21 +124,93 @@ class StateTellingTest {
         assertEquals(listOf(upgradeAlert(h.platform.strings, update)), h.events.notices)
     }
 
-    @Test fun theAppUpdateIsNotOfferedOnScreenNorWithItsNotificationsOff() {
+    // Change 12: on screen too, with its own memory (`updateNotified` in "hypernova", not scoped by server).
+
+    private fun StateHarness.notified(): Int = platform.storage.prefs("hypernova").getInt("updateNotified", 0)
+
+    private fun StateHarness.offer(build: Int, release: String = "") =
+        AppOffer(release, build, "https://pair.example/download/android", server = serverId)
+
+    private fun StateHarness.apk(build: Int) =
+        msg("""{"topic":"latest_apk.changed","latestApk":{"build":$build}}""")
+
+    @Test fun theAppUpdateIsOfferedOnScreenTooButNotWithItsNotificationsOff() {
+        val shown = StateHarness(visible = true)
+        shown.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
+        assertEquals("a notification, on screen too", listOf(upgradeAlert(shown.platform.strings, shown.offer(200))), shown.events.notices)
+        assertTrue("never a banner from here", shown.banners().isEmpty())
+
         val h = StateHarness(visible = true)
+        NotificationPrefsStore.set(h.platform.storage, NotificationPrefs(off = setOf(NotifyGroup.Updates)))
+        h.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
+        h.visible = false
         h.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
         assertTrue(h.events.notices.isEmpty())
         assertTrue(h.banners().isEmpty())
-        h.visible = false
-        NotificationPrefsStore.set(h.platform.storage, NotificationPrefs(off = setOf(NotifyGroup.Updates)))
-        h.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
-        assertTrue(h.events.notices.isEmpty())
-        // Neither used the version up.
+        assertEquals("the version isn't used up", 0, h.notified())
+        assertFalse(h.platform.storage.prefs("hypernova").contains("updateNotified"))
+        // Its notifications back on: told, on screen as well.
         NotificationPrefsStore.set(h.platform.storage, NotificationPrefs())
+        h.visible = true
         h.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
-        val update = AppOffer("", 200, "https://pair.example/download/android", server = "srv")
-        assertEquals(update, h.state.appUpdate)
-        assertEquals(listOf(upgradeAlert(h.platform.strings, update)), h.events.notices)
+        assertEquals(h.offer(200), h.state.appUpdate)
+        assertEquals(listOf(upgradeAlert(h.platform.strings, h.offer(200))), h.events.notices)
+        assertTrue(h.banners().isEmpty())
+        assertEquals(200, h.notified())
+    }
+
+    @Test fun change12ToldOnceOnScreenOffScreenBySnapshotAndAppChanged() {
+        val h = StateHarness(visible = true)
+        val snap = snapshot(mac = mac("latestApk" to obj("build" to 200, "release" to "2.0")))
+        h.snap(snap)
+        h.visible = false
+        h.snap(snap)
+        h.msg("""{"topic":"latest_apk.changed","latestApk":{"build":200,"release":"2.0"}}""")
+        h.visible = true
+        h.msg("""{"topic":"latest_apk.changed","latestApk":{"build":200,"release":"2.0"}}""")
+        h.snap(snap)
+        assertEquals(listOf(upgradeAlert(h.platform.strings, h.offer(200, "2.0"))), h.events.notices)
+        assertTrue(h.banners().isEmpty())
+    }
+
+    @Test fun change12AVersionTheBannerHadIsStillToldAndLeavesItsMemoryAlone() {
+        val h = StateHarness(visible = false)
+        // The banner (another part of the app) has had build 200 already.
+        assertTrue(upgradeAlerted(h.platform.storage, 200))
+        h.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
+        assertEquals(listOf(upgradeAlert(h.platform.strings, h.offer(200))), h.events.notices)
+
+        // Telling a build doesn't use up the banner's own memory for it.
+        val other = StateHarness(visible = true)
+        other.snap(snapshot(mac = mac("latestApk" to obj("build" to 300))))
+        assertEquals(1, other.events.notices.size)
+        assertTrue(upgradeAlerted(other.platform.storage, 300))
+    }
+
+    @Test fun change12AHigherBuildIsToldAgainALowerOneIsNot() {
+        val h = StateHarness(visible = false)
+        h.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
+        h.apk(300)
+        h.apk(250)
+        h.apk(300)
+        h.apk(301)
+        assertEquals(listOf(200, 300, 301).map { upgradeAlert(h.platform.strings, h.offer(it)) }, h.events.notices)
+        assertEquals(301, h.notified())
+    }
+
+    @Test fun change12ANewStateOnTheSameStorageDoesntTellTheSameBuildAgain() {
+        val first = StateHarness(visible = false, serverId = "box")
+        first.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
+        assertEquals(1, first.events.notices.size)
+        val again = StateHarness(visible = true, platform = first.platform, serverId = "box", resetGlobals = false)
+        again.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
+        assertTrue(again.events.notices.isEmpty())
+        // Not scoped by server: another server offering the same build doesn't tell it either.
+        val other = StateHarness(visible = false, platform = first.platform, serverId = "other", resetGlobals = false)
+        other.snap(snapshot(mac = mac("latestApk" to obj("build" to 200))))
+        assertTrue(other.events.notices.isEmpty())
+        other.apk(201)
+        assertEquals(listOf(upgradeAlert(other.platform.strings, other.offer(201))), other.events.notices)
     }
 
     // ── Providers' news ──

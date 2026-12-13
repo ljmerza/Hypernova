@@ -794,9 +794,11 @@ class HubState(
 
     private fun offerAppUpdate() {
         val u = appUpdate ?: return
-        if (isVisible()) return
+        // Change 12: on screen too (the banner is another part's), and with its own memory, not upgradeAlerted's.
         if (!NotificationPrefsStore.get(platform.storage).allows(Alert.Sort.Upgrade)) return
-        if (!upgradeAlerted(platform.storage, u.build)) return
+        val prefs = platform.storage.prefs("hypernova")
+        if (u.build <= prefs.getInt("updateNotified", 0)) return
+        prefs.edit().putInt("updateNotified", u.build).apply()
         events.notice(upgradeAlert(platform.strings, u))
     }
 

@@ -186,8 +186,8 @@ class SocketEventsTest {
         val u = rig.hub.appUpgrade!!
         assertEquals("9.9.9", u.release)
         assertEquals(daemon.base + "/download/android", u.link)
-        // On screen the banner comes from appUpdate itself: no notification.
-        assertTrue(rig.notices.none { it.category == Alert.Sort.Upgrade })
+        // On screen too it is a notification: the banner, which comes from appUpdate itself, is gone in seconds.
+        assertEquals(1, rig.notices.count { it.category == Alert.Sort.Upgrade })
         rig.push(msg("latest_apk.changed") { put("latestApk", JSONObject.NULL) }) { rig.hub.appUpgrade == null }
         assertEquals(1, daemon.opened.get())
     }
