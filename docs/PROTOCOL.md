@@ -4261,9 +4261,9 @@ screen.
 A Claude Code session that runs in a hardened container on the server, so it can run with every
 permission ask skipped without reaching the rest of the machine (`daemon/src/iso/`; what holds and what
 doesn't: docs/SECURITY-MODEL.md, "Isolated sessions"). Off unless the owner turns it on on the server
-(`hypernova isolated on`, the setting `isolated`); the image is built with `hypernova isolated image` and
-the sign-in token stored with `hypernova isolated token --setup` (docs/LINUX.md). The apps start one from New
-session, mark it on Home and in the session sheet, show its end checks with Restore, and draw its
+(`hypernova isolated on`, the setting `isolated`); the image is built by itself
+(below, "The image") or with `hypernova isolated image`, and the sign-in token stored with
+`hypernova isolated token --setup` (docs/LINUX.md). The apps start one from New session, mark it on Home and in the session sheet, show its end checks with Restore, and draw its
 settings (below, "From the apps").
 
 - **A Linux server only:** they need Docker and Linux's own isolation. On a Mac, `GET`/`PUT
@@ -4351,7 +4351,16 @@ settings (below, "From the apps").
   nothing is stored; a server that kept one in its settings drops it at its next start, so it's gone
   from the file at the next save. `POST /api/isolated/image
   {sure: true}` starts a build from the installed server (202, the setup again); 409
-  `isolated_image_source` when the server runs from a git checkout.
+  `isolated_image_source` when the server runs from a git checkout: one whose repository tracks the
+  server's files, not an installed copy that only lies under a repository, such as a home folder whose
+  dotfiles are in git.
+- **The image** is also kept by itself while they're on, on an installed server. `GET /api/isolated/setup`,
+  which the apps ask on opening New session or the Isolated sessions page, and a `PUT` that leaves them on
+  start a build when there's no image, and, while automatic updates are on (`autoUpdate`, unset: on), when
+  an update changed what the image is built from (`recipe` in `iso/image.json`: a hash of the image's
+  folder and the server's user). The answer doesn't wait for it: `condition` is `building`. With no image
+  yet, `guidance` says to come back; an image already there starts sessions until the new one is done.
+  After a failed build none is tried by itself for an hour; `POST /api/isolated/image` still builds at once.
 - **End checks:** `GET /api/chats/{chat}/isolated-checks` answers `{checks}`, oldest first, each
   `{ref, endedTime, cause, directories}`; `cause` is `closed`, or the server's code (`firewall_stale`,
   `too_much_disk`, `server_restarted`, …). Each directory is `{location, quarantined, putBack, stripped,

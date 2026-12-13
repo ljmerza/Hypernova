@@ -4,7 +4,7 @@
 // No Docker: the image's builder is a stand-in.
 import { test as anyTest } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pairedDaemon, throwaway } from '../helpers/kit.ts'
 
@@ -18,7 +18,7 @@ const place = await throwaway('hn-iso-wire-', { real: true, ports: true, make: [
 mkdirSync(place.support, { recursive: true })
 writeFileSync(join(place.support, 'settings.json'), JSON.stringify({ isolatedHostPorts: [9000, 9001] }))
 const { settings } = await import('../../src/store.ts')
-const { CHECKS_FILE, QUARANTINE_DIR } = await import('../../src/iso/paths.ts')
+const { CHECKS_FILE, IMAGE_FILE, QUARANTINE_DIR } = await import('../../src/iso/paths.ts')
 const setup = await import('../../src/iso/setup.ts')
 const { storeToken } = await import('../../src/iso/token.ts')
 const daemon = await pairedDaemon({ token: 'iso-wire-test-device-token-0123456789' })
@@ -28,7 +28,12 @@ const proj = join(place.home, 'proj')
 
 let builds = 0
 let canBuild = true
-setup.useImageBuilder({ canBuild: () => canBuild, build: async () => { builds++ } })
+let isCurrent = true
+/** What the stand-in does for a build; by default nothing is recorded, as if none were there after it. */
+let building = async (): Promise<void> => {}
+setup.useImageBuilder({ canBuild: () => canBuild, isCurrent: () => isCurrent, build: () => { builds++; return building() } })
+const haveImage = () => writeFileSync(IMAGE_FILE, JSON.stringify({ id: `sha256:${'a'.repeat(64)}`, builtTime: 1, from: '/opt/server' }))
+const settle = () => new Promise((r) => setTimeout(r, 50))
 
 const fieldOf = (j: any, f: string) => j.fields.find((x: any) => x.field === f)
 
@@ -154,6 +159,7 @@ test('a resumed session keeps the local network only while the switch is on', as
 })
 
 test('the image: built from here only after the confirm, and never from a git checkout', async () => {
+  builds = 0
   canBuild = false
   const refused = await call('POST', '/api/isolated/image', { sure: true })
   assert.equal(refused.status, 409)
@@ -169,6 +175,109 @@ test('the image: built from here only after the confirm, and never from a git ch
   assert.ok(['building', 'absent', 'built'].includes(fieldOf(go.json, 'image').condition))
   await new Promise((r) => setTimeout(r, 50))
   assert.equal(builds, 1)
+})
+
+/** Each case starts with them on, an installed server, no image and no build behind it. */
+function fresh(): void {
+  S.isolated = true
+  delete S.autoUpdate
+  canBuild = true
+  isCurrent = true
+  building = async () => haveImage()
+  rmSync(IMAGE_FILE, { force: true })
+  setup.forgetBuilds()
+  builds = 0
+}
+const open = async () => (await call('GET', '/api/isolated/setup')).json
+
+test('opening the setup with no image builds it by itself, once, and says so', async () => {
+  fresh()
+  let done = (): void => {}
+  building = () => new Promise<void>((r) => { done = () => { haveImage(); r() } })
+  const first = await open()
+  assert.equal(fieldOf(first, 'image').condition, 'building')
+  if (first.obstacle === 'isolated_image_missing') assert.match(first.guidance, /being built/)
+  await open()
+  assert.equal(builds, 1, 'one build, however often it is opened')
+  done()
+  await settle()
+  assert.equal(fieldOf(await open(), 'image').condition, 'built')
+  assert.equal(builds, 1)
+})
+
+test('automatic updates off: the first image is still built by itself', async () => {
+  fresh()
+  S.autoUpdate = false
+  await open()
+  assert.equal(builds, 1)
+  await settle()
+})
+
+test('turning them on builds it too', async () => {
+  fresh()
+  S.isolated = false
+  assert.equal((await call('PUT', '/api/isolated/setup', { field: 'isolated', setTo: true, sure: true })).status, 200)
+  assert.equal(builds, 1)
+  await settle()
+})
+
+test('never by itself while they are off, nor from a git checkout', async () => {
+  fresh()
+  S.isolated = false
+  await open()
+  S.isolated = true
+  canBuild = false
+  await open()
+  assert.equal(builds, 0)
+})
+
+test('a server update with another recipe: built again on opening while automatic updates are on, the old one kept meanwhile', async () => {
+  fresh()
+  haveImage()
+  await open()
+  assert.equal(builds, 0, 'current: nothing to do')
+  isCurrent = false
+  S.autoUpdate = false
+  await open()
+  assert.equal(builds, 0, 'automatic updates off: left alone')
+  delete S.autoUpdate
+  let done = (): void => {}
+  building = () => new Promise<void>((r) => { done = r })
+  const during = await open()
+  assert.equal(builds, 1)
+  assert.notEqual(during.obstacle, 'isolated_image_missing', 'the old image still starts sessions')
+  isCurrent = true
+  done()
+  await settle()
+  await open()
+  assert.equal(builds, 1)
+})
+
+test('a failed build is not tried again by itself for an hour; Build still does, and the guidance says it failed', async () => {
+  fresh()
+  building = async () => { throw new Error('docker build failed: no route') }
+  await open()
+  await settle()
+  const after = await open()
+  assert.equal(builds, 1, 'not again at once')
+  assert.equal(fieldOf(after, 'image').condition, 'build_failed')
+  assert.match(fieldOf(after, 'image').about, /no route/)
+  if (after.obstacle === 'isolated_image_missing') assert.match(after.guidance, /couldn’t be built/)
+  setup.keepImage(Date.now() + 59 * 60_000)
+  assert.equal(builds, 1)
+  building = async () => haveImage()
+  assert.equal((await call('POST', '/api/isolated/image', { sure: true })).status, 202)
+  assert.equal(builds, 2, 'asked for: at once')
+  await settle()
+  fresh()
+  building = async () => { throw new Error('again') }
+  await open()
+  await settle()
+  setup.keepImage(Date.now() + 61 * 60_000)
+  assert.equal(builds, 2, 'an hour later: by itself')
+  await settle()
+  delete S.isolated
+  rmSync(IMAGE_FILE, { force: true })
 })
 
 // An end check as iso/sessions.ts keeps it, with a quarantined file to restore.

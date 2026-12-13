@@ -2,6 +2,6 @@
   "status": 403,
   "refusal": {
     "cause": "confirm_needed",
-    "sentence": "Isolated sessions run Claude Code with every permission ask skipped inside a container on this server. It can change anything in the folders a session is given and reach the internet without asking. Turn them on?"
+    "sentence": "Isolated sessions run Claude Code with every permission ask skipped inside a container on this server. It can change anything in the folders a session is given and reach the internet without asking. The server downloads and builds the container’s image with Docker, and builds it again after an update that changes it. Turn them on?"
   }
 }
