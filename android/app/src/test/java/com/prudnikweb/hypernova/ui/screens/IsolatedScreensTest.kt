@@ -163,8 +163,7 @@ class IsolatedScreensTest {
         rule.snap("iso_new_session_switch")
         tap(str(R.string.iso_folder_add))
         // The project picker, opened for an extra folder.
-        rule.onAllNodes(hasText("notes") or hasContentDescription("notes", substring = true)).onFirst().performClick()
-        rule.waitForIdle()
+        pickProject("notes")
         rule.onNodeWithText("/home/owner/projects/notes").assertExists()
         rule.onNodeWithText(str(R.string.iso_read_only)).assertExists()
         tap("/home/owner/projects/notes")
@@ -359,9 +358,11 @@ class IsolatedScreensTest {
         rule.waitForIdle()
     }
 
-    /** Picks a listed project by its name, which closes the picker. */
+    /** Picks a listed project by its name: a tap opens its folder, Choose picks it and closes the picker. */
     private fun pickProject(name: String) {
         rule.onAllNodes(hasText(name) or hasContentDescription(name, substring = true)).onFirst().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.ns_use_folder, name)).performClick()
         rule.waitForIdle()
     }
 

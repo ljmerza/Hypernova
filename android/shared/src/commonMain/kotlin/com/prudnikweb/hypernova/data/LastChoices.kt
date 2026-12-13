@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.data
 
+import org.json.JSONObject
+
 /** What the New session sheet starts with next time. [llms]: provider id → model last used there (null: its default). */
 data class LastChoices(
     val workspace: String?,
@@ -28,6 +30,9 @@ object ChatDefaults {
     /** The sheet's words not sent yet, for this run of the app only. */
     @Volatile var typed: String = ""
 
+    /** The folder [typed] (or the files with it) was meant for; null at first. For this run of the app only, never stored. */
+    @Volatile var typedIn: String? = null
+
     /** The modes a new Claude Code session may open on (Ask, Accept edits, Plan, Auto). Never Bypass. */
     val START_MODES: List<String> = listOf("default", "acceptEdits", "plan", "auto")
 
@@ -42,6 +47,8 @@ object ChatDefaults {
     private const val EFFORT = "newSession.effort"
     private const val OLD_START_MODE = "newSession.startMode"
     private const val OLD_START_MODE_OWED = "newSession.startModeOwed"
+    /** One server's picked folders, scoped by [Servers.scoped]: a JSON object of path → epoch ms. */
+    private const val PICKS = "newSession.picks"
 
     /** Words that must never be stored here, compared trimmed and case aside. */
     private val UNSAFE = setOf("bypasspermissions", "dontask", "danger-full-access", "never")
@@ -129,5 +136,59 @@ object ChatDefaults {
         e.putString(CODEX_EFFORT, safe(effort) ?: "")
         e.putString(CODEX_MODE, keptSandbox(mode))
         e.apply()
+    }
+
+    /**
+     * The folders last picked on [server]: path → when (epoch ms), newest first, at most [WorkspacePick.LATEST].
+     * Empty when nothing was kept or it can't be read; an entry that isn't a number is left out. Never throws; writes nothing.
+     */
+    fun picks(storage: Storage, server: String): Map<String, Long> =
+        try {
+            newestFirst(readPicks(storage.prefs(FILE), server))
+        } catch (e: Exception) {
+            emptyMap()
+        }
+
+    /** Keeps [folder] as picked at [at] on [server], with the others kept there: one applied edit. Returns what [picks] answers then. */
+    fun notePick(storage: Storage, server: String, folder: String, at: Long): Map<String, Long> {
+        val prefs = storage.prefs(FILE)
+        val kept = HashMap(picks(storage, server))
+        if (safe(folder) != null) kept[folder] = at
+        val result = newestFirst(kept)
+        val o = JSONObject()
+        for ((path, time) in result) o.put(path, time)
+        prefs.edit().putString(Servers.scoped(PICKS, server), o.toString()).apply()
+        return result
+    }
+
+    /** Every readable entry stored for [server]; empty when there's none or it isn't a JSON object. */
+    private fun readPicks(prefs: Prefs, server: String): Map<String, Long> {
+        val raw = prefs.all[Servers.scoped(PICKS, server)] as? String ?: return emptyMap()
+        val o = try { JSONObject(raw) } catch (e: Exception) { return emptyMap() }
+        val out = HashMap<String, Long>()
+        val keys = o.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val time = whole(o.opt(key)) ?: continue
+            out[key] = time
+        }
+        return out
+    }
+
+    /** [v] as a whole number of ms, or null when it isn't a number (or not a whole one that fits a Long). */
+    private fun whole(v: Any?): Long? = when (v) {
+        is Int -> v.toLong()
+        is Long -> v
+        is Number -> try { java.math.BigDecimal(v.toString()).longValueExact() } catch (e: Exception) { null }
+        else -> null
+    }
+
+    /** Newest first (equal times by path), at most [WorkspacePick.LATEST]. */
+    private fun newestFirst(all: Map<String, Long>): Map<String, Long> {
+        val out = LinkedHashMap<String, Long>()
+        all.entries.sortedWith(compareByDescending<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
+            .take(WorkspacePick.LATEST)
+            .forEach { out[it.key] = it.value }
+        return out
     }
 }

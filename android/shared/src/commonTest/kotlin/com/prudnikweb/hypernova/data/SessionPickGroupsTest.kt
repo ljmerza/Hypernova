@@ -181,4 +181,87 @@ class SessionPickGroupsTest {
         val g = WorkspacePick.bands(ps, null)
         assertEquals(listOf(Triple(Sort.Latest, null, listOf("x")), Triple(Sort.Directory, "/a", listOf("y"))), shape(g))
     }
+
+    // ---- Change 5: withPicks
+
+    private val devProjects = listOf(
+        Workspace("/srv/dev/app", "App", now - 10 * hour, 3),
+        Workspace("/srv/dev/api", "api", now - 2 * hour, 2),
+        Workspace("/srv/dev/web", "web", null, 0),
+        Workspace("/srv/dev/docs", "docs", now - 50 * hour, 1),
+    )
+
+    @Test fun change5WithPicksNone() {
+        assertTrue(WorkspacePick.withPicks(devProjects, emptyMap()) === devProjects)
+        assertEquals(emptyList<Workspace>(), WorkspacePick.withPicks(emptyList(), emptyMap()))
+    }
+
+    @Test fun change5WithPicksListedProjectNewerOlderAndNone() {
+        val picks = linkedMapOf(
+            "/srv/dev/app" to now - 1 * hour, // newer than its own time
+            "/srv/dev/api" to now - 5 * hour, // older than its own time
+            "/srv/dev/web" to now - 3 * hour, // it has none
+        )
+        val got = WorkspacePick.withPicks(devProjects, picks)
+        assertEquals(
+            listOf(
+                Workspace("/srv/dev/app", "App", now - 1 * hour, 3),
+                Workspace("/srv/dev/api", "api", now - 2 * hour, 2),
+                Workspace("/srv/dev/web", "web", now - 3 * hour, 0),
+                Workspace("/srv/dev/docs", "docs", now - 50 * hour, 1),
+            ),
+            got,
+        )
+    }
+
+    @Test fun change5WithPicksUnlistedFoldersJoinAfterInPicksOrder() {
+        val picks = linkedMapOf(
+            "/srv/dev/new-one" to now - 1 * hour,
+            "/srv/dev/api" to now - 2 * hour,
+            "/srv/dev/tools/" to now - 4 * hour,
+        )
+        val got = WorkspacePick.withPicks(devProjects, picks)
+        assertEquals(devProjects, got.take(4))
+        assertEquals(
+            listOf(
+                Workspace("/srv/dev/new-one", "new-one", now - 1 * hour, 0),
+                Workspace("/srv/dev/tools/", "tools", now - 4 * hour, 0),
+            ),
+            got.drop(4),
+        )
+    }
+
+    @Test fun change5BandsShowAnUnlistedPickInLatestByItsTime() {
+        val picks = linkedMapOf("/srv/dev/new-one" to now - 5 * hour)
+        val g = WorkspacePick.bands(WorkspacePick.withPicks(devProjects, picks), "/srv/dev")
+        assertEquals(
+            listOf(
+                Triple(Sort.Latest, null, listOf("api", "new-one", "App", "docs")),
+                Triple(Sort.Top, "/srv/dev", listOf("web")),
+            ),
+            shape(g),
+        )
+        // And never picked, it isn't there at all.
+        assertEquals(
+            listOf(Triple(Sort.Latest, null, listOf("api", "App", "docs")), Triple(Sort.Top, "/srv/dev", listOf("web"))),
+            shape(WorkspacePick.bands(devProjects, "/srv/dev")),
+        )
+    }
+
+    @Test fun change5BandsPickedProjectMovesUpInLatest() {
+        val picks = linkedMapOf("/srv/dev/docs" to now - 1 * hour, "/srv/dev/web" to now - 20 * hour)
+        val g = WorkspacePick.bands(WorkspacePick.withPicks(devProjects, picks), "/srv/dev")
+        assertEquals(listOf(Triple(Sort.Latest, null, listOf("docs", "api", "App", "web"))), shape(g))
+    }
+
+    @Test fun change5FirstPickFindsAnUnlistedPickAsLast() {
+        val picks = linkedMapOf("/srv/dev/new-one" to now - 100 * hour)
+        assertEquals("/srv/dev/api", WorkspacePick.firstPick(devProjects, null, "/srv/dev/new-one"))
+        val with = WorkspacePick.withPicks(devProjects, picks)
+        assertEquals("/srv/dev/new-one", WorkspacePick.firstPick(with, null, "/srv/dev/new-one"))
+        assertEquals("/srv/dev/new-one", WorkspacePick.firstPick(with, "new-one", null))
+        // Newest-active rule sees a pick's time too.
+        val newest = WorkspacePick.withPicks(devProjects, linkedMapOf("/srv/dev/new-one" to now))
+        assertEquals("/srv/dev/new-one", WorkspacePick.firstPick(newest, null, "/srv/dev/gone"))
+    }
 }

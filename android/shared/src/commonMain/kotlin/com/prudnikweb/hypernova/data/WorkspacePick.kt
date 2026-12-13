@@ -147,4 +147,28 @@ object WorkspacePick {
         }
         return best?.location
     }
+
+    /**
+     * [projects] with the folders picked lately ([picks]: path → when, in order) among them: a picked project is
+     * active at the later of its own time and its pick's, in its place; a picked folder that isn't a project joins
+     * after them, in the picks' order, named by its last path part, with no sessions. No picks: [projects] as is.
+     */
+    fun withPicks(projects: List<Workspace>, picks: Map<String, Long>): List<Workspace> {
+        if (picks.isEmpty()) return projects
+        val listed = HashSet<String>()
+        val out = ArrayList<Workspace>(projects.size + picks.size)
+        for (p in projects) {
+            listed.add(p.location)
+            val pick = picks[p.location]
+            out.add(if (pick == null) p else p.copy(recentTime = maxOf(p.recentTime ?: pick, pick)))
+        }
+        for ((path, at) in picks) {
+            if (path in listed) continue
+            out.add(Workspace(path, lastPart(path), at, 0))
+        }
+        return out
+    }
+
+    /** The last part of [path], ignoring trailing `/`; the path itself when that leaves nothing. */
+    private fun lastPart(path: String): String = path.trimEnd('/').substringAfterLast('/').ifEmpty { path }
 }

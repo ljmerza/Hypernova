@@ -9,12 +9,16 @@ import android.os.Bundle
 import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
 import android.view.inputmethod.InputMethodManager
+import androidx.activity.ComponentDialog
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -37,7 +41,10 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.data.ClaudeFacts
 import com.prudnikweb.hypernova.data.CodexFacts
+import com.prudnikweb.hypernova.data.Folder
+import com.prudnikweb.hypernova.data.Folders
 import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.StationException
 import com.prudnikweb.hypernova.data.ChatDefaults
 import com.prudnikweb.hypernova.data.ChatOrder
 import com.prudnikweb.hypernova.ui.home.NewChatSheet
@@ -53,6 +60,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowSpeechRecognizer
 
 /**
@@ -69,6 +77,7 @@ class NewSessionSheetTest {
     @Before fun setUp() {
         resetPrefs()
         ChatDefaults.typed = ""
+        ChatDefaults.typedIn = null
     }
 
     private fun sheet(hub: Station, project: String? = null) {
@@ -101,6 +110,8 @@ class NewSessionSheetTest {
         rule.snap("new_session_folder_picker")
         rule.onAllNodes(hasText("infra") or hasContentDescription("infra", substring = true)).onFirst().performClick()
         rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.ns_use_folder, "infra")).performClick()
+        rule.waitForIdle()
         chip(str(R.string.starter_workspace_spoken, "infra", "~/projects")).assertExists()
         // The mode: Plan.
         chip(str(R.string.starter_level_spoken, "").trimEnd('.')).performClick()
@@ -131,6 +142,110 @@ class NewSessionSheetTest {
         assertTrue(call, call.contains("sonnet", ignoreCase = true))
         assertTrue(call, call.endsWith(", plan, high)"))
         assertEquals(listOf("new-session"), started)
+    }
+
+    // ─── A project opens its folder, and only Choose picks (owner, 2026-12-13: "I don't want it to close automatically") ───
+
+    /** A server with folders in infra and in hypernova; [lists] false: it can't list any. */
+    private class TreeHub(private val lists: Boolean = true, val spy: DemoStation = DemoStation()) : Station by spy {
+        private val tree = mapOf(
+            "/home/owner/projects" to listOf("hypernova", "infra", "notes"),
+            "/home/owner/projects/infra" to listOf("charts", "terraform"),
+            "/home/owner/projects/infra/charts" to listOf("grafana"),
+        )
+
+        override suspend fun folders(path: String?, hidden: Boolean): Result<Folders> {
+            if (!lists) return Result.failure(StationException("can't list it"))
+            val full = (path ?: "~").replaceFirst("~", "/home/owner")
+            return Result.success(Folders(full, full.substringBeforeLast('/').ifEmpty { null }, "/home/owner", tree[full].orEmpty().map { Folder(it, "$full/$it") }))
+        }
+    }
+
+    private fun openFolderPicker(hub: Station) {
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        chip(str(R.string.starter_workspace_spoken, "\u0000", "").substringBefore("\u0000")).performClick()
+        rule.waitForIdle()
+    }
+
+    private fun tapRow(said: String) {
+        rule.onAllNodes(saidStartsWith(said) and hasClickAction()).onFirst().performClick()
+        rule.waitForIdle()
+    }
+
+    private fun pickerTitle() = rule.onAllNodes(hasText(str(R.string.workspace)))
+
+    private fun choose(name: String) = rule.onNodeWithText(str(R.string.ns_use_folder, name))
+
+    @Test fun aRecentProjectOpensItsFolderAndAFolderInsideItCanBeChosen() {
+        val hub = TreeHub()
+        openFolderPicker(hub)
+        tapRow("infra, ")
+        // Still open, on infra's own folders.
+        rule.onNodeWithText(str(R.string.ns_folder_title)).assertExists()
+        choose("infra").assertIsEnabled()
+        rule.snap("new_session_folder_inside")
+        tapRow(str(R.string.documents_line_folder, "charts"))
+        choose("charts").performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(hasText(str(R.string.ns_folder_title))).assertCountEquals(0)
+        chip(str(R.string.starter_workspace_spoken, "charts", "~/projects/infra")).assertExists()
+        rule.onNode(hasSetTextAction()).performTextInput("Check the pods")
+        rule.onNodeWithText(str(R.string.begin)).performClick()
+        rule.waitForIdle()
+        val call = hub.spy.calls.single()
+        assertTrue(call, call.startsWith("start(/home/owner/projects/infra/charts, Check the pods, "))
+    }
+
+    @Test fun aProjectFoundByItsNameOpensItsFolderToo() {
+        openFolderPicker(TreeHub())
+        rule.onNode(hasSetTextAction() and hasContentDescription(str(R.string.starter_find_workspaces), substring = true)).performTextInput("infra")
+        rule.waitForIdle()
+        tapRow("infra, ")
+        rule.onNodeWithText(str(R.string.ns_folder_title)).assertExists()
+        choose("infra").performClick()
+        rule.waitForIdle()
+        chip(str(R.string.starter_workspace_spoken, "infra", "~/projects")).assertExists()
+    }
+
+    @Test fun backInAFolderReturnsToTheProjectsAndOnlyThenCloses() {
+        openFolderPicker(TreeHub())
+        tapRow("infra, ")
+        pickerTitle().assertCountEquals(0)
+        pressBack()
+        pickerTitle().assertCountEquals(1)
+        pressBack()
+        pickerTitle().assertCountEquals(0)
+        chip(str(R.string.starter_workspace_spoken, "hypernova", "~/projects")).assertExists()
+    }
+
+    private fun pressBack() {
+        (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        rule.waitForIdle()
+    }
+
+    @Test fun aProjectWhoseFolderCantBeListedCanStillBeChosen() {
+        openFolderPicker(TreeHub(lists = false))
+        tapRow("infra, ")
+        rule.onNodeWithText("can't list it").assertExists()
+        choose("infra").performClick()
+        rule.waitForIdle()
+        chip(str(R.string.starter_workspace_spoken, "infra", "~/projects")).assertExists()
+    }
+
+    // ─── A folder just picked is among the Latest, started in or not (owner, 2026-12-13) ───
+
+    @Test fun aFolderPickedThroughTheBrowserIsFirstOfTheLatestNextTime() {
+        openFolderPicker(TreeHub())
+        tapRow("infra, ")
+        tapRow(str(R.string.documents_line_folder, "charts"))
+        choose("charts").performClick()
+        rule.waitForIdle()
+        chip(str(R.string.starter_workspace_spoken, "\u0000", "").substringBefore("\u0000")).performClick()
+        rule.waitForIdle()
+        rule.onNode(saidStartsWith("charts, ~/projects/infra/charts") and hasClickAction()).assertIsSelected()
+        rule.snap("new_session_folder_picked_latest")
+        val latest = rule.onAllNodes(hasContentDescription(", ~/projects/", substring = true) and hasClickAction()).fetchSemanticsNodes()
+        assertTrue(latest.first().config[SemanticsProperties.ContentDescription].toString(), latest.first().config[SemanticsProperties.ContentDescription].single().startsWith("charts, "))
     }
 
     // ─── The box waits for a tap (owner, 2026-12-07: "don't automatically open the keyboard and don't auto focus the input") ───
