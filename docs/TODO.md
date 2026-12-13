@@ -39,7 +39,8 @@ Open decisions, follow-ups and known findings. Newest first within each part. Re
 - **Isolated sessions:**
   - not yet tried on a real phone against a real server;
   - the first real run of `hypernova isolated token --setup` will prove the token screen's reader;
-  - an image built before the local-network switch keeps the server closed until `hypernova isolated image` is run again;
+  - an image built before the local-network switch keeps the server closed until it's built again, which a server with automatic updates now does by itself when an app opens them;
+  - a rebuilt image leaves the old one on disk; nothing removes it yet;
   - a local network on 172.16/12 isn't opened, because that range is closed with Docker's.
 - **Desktop:** the Isolated sessions page stays selected if Settings is closed some way other than its Go back.
 - **Activity totals:** a call skipped by a question stays counted if the daemon restarts between the call and its result.
