@@ -166,8 +166,8 @@ swapped in once it works. Upgrading the `.deb` alone changes nothing that's runn
 [In a container](#in-a-container). Details: [LINUX.md, "Updating"](LINUX.md#updating).
 
 **The phone.** The same check on the server fetches the release's app and offers it to your phones,
-before the server restarts: the app shows a banner, and Settings → About shows **Update available**
-with **Update**. Your pairing stays. Or install a newer `hypernova-client-<tag>-android.apk` over the old one. Either
+before the server restarts: a notification says so, once a version and whether or not the app is open (Settings ›
+Notifications › Updates turns it off), and Settings → About shows **Update available** with **Update**. Your pairing stays. Or install a newer `hypernova-client-<tag>-android.apk` over the old one. Either
 way, it must be signed with the same key. `"releaseCheck": false` in
 `~/.local/share/hypernova/settings.json` turns the app's part off; what GitHub sees is in
 [SECURITY-MODEL.md](SECURITY-MODEL.md).
