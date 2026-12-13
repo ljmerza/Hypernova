@@ -1,5 +1,9 @@
 package com.prudnikweb.hypernova.ui.screens
 
+import com.prudnikweb.hypernova.data.storage
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -56,6 +60,7 @@ class FolderTrustSheetTest {
     @Before fun setUp() {
         resetPrefs()
         ChatDefaults.typed = ""
+        ChatDefaults.typedIn = null
     }
 
     private fun startIn(hub: Station) {
@@ -109,5 +114,31 @@ class FolderTrustSheetTest {
         assertEquals(1, hub.requests.size)
         assertTrue(started.isEmpty())
         rule.onNode(hasSetTextAction() and hasText("[Hypernova test] Fix it")).assertExists()
+    }
+
+    /** The owner, 2026-12-13: a start refused in hypernova, the sheet closed and opened again, and it started in another folder. */
+    @Test fun afterNoAndClosingTheSheetTheWordsComeBackWithTheirFolder() {
+        val hub = UntrustedHub()
+        var open by mutableStateOf(true)
+        var asked by mutableStateOf<String?>(folder)
+        // Another project is the one last started in.
+        ChatDefaults.store(context.storage, "/home/owner/projects/infra", null, null, null)
+        rule.setContent { Harness(spy) { if (open) NewChatSheet(hub, initialProject = asked, onStarted = { started += it }) } }
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction()).performTextInput("[Hypernova test] Fix it")
+        rule.onNodeWithText(str(R.string.begin)).performClick()
+        rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.trust_no)).performClick()
+        rule.waitForIdle()
+        open = false
+        rule.waitForIdle()
+        asked = null
+        open = true
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction() and hasText("[Hypernova test] Fix it")).assertExists()
+        rule.onNodeWithText(str(R.string.begin)).performClick()
+        rule.waitUntil(3_000) { hub.requests.size == 2 }
+        assertEquals(folder, hub.requests[1].workspacePath)
     }
 }

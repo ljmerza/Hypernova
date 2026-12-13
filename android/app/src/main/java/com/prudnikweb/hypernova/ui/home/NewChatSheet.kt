@@ -2,6 +2,8 @@
 
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.data.ReadState
+import com.prudnikweb.hypernova.data.Servers
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -206,6 +208,8 @@ private class NsxLife {
     @Volatile var open = true
     /** The words sent with a start not answered yet. */
     @Volatile var onTheirWay: String? = null
+    /** The folder that start was for (null: a new project). */
+    @Volatile var onTheirWayIn: String? = null
     /** Whether the box had the keyboard when a picker opened. */
     var hadFocus = false
     /** Whether the box had the focus as the last finger went down on the sheet. */
@@ -227,9 +231,17 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
     val currentOnStarted by rememberUpdatedState(onStarted)
 
     // ── What it keeps ──
-    val projects = hub.workspaces
+    // The folders picked here count as projects, under this hub's server; the server's own list still shows at once.
+    val server = ReadState.server(hub) ?: Servers.LEGACY_ID
+    var picks by remember(hub) { mutableStateOf(ChatDefaults.picks(storage, server)) }
+    val serverProjects = hub.workspaces
+    val projects = remember(serverProjects, picks) { WorkspacePick.withPicks(serverProjects, picks) }
     val root = hub.workspacesRoot
-    var project by rememberSaveable { mutableStateOf(WorkspacePick.firstPick(projects, initialProject, remembered.workspace) ?: NEW_WORKSPACE) }
+    var project by rememberSaveable {
+        // Asked for first; then the folder a draft was left in; then the one last started in.
+        val draftIn = ChatDefaults.typedIn?.takeIf { d -> projects.any { it.location == d } }
+        mutableStateOf(WorkspacePick.firstPick(projects, initialProject, draftIn ?: remembered.workspace) ?: NEW_WORKSPACE)
+    }
     var newName by rememberSaveable { mutableStateOf("") }
     var browsed by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -359,6 +371,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
     // Sends a start in the app's scope; what a success and a failure do, for Start and for Yes alike.
     fun send(req: ChatOrder, s: NsxStart, taken: List<DraftDocument>) {
         life.onTheirWay = req.firstWords
+        life.onTheirWayIn = req.workspacePath
         appScope.launch {
             val result = hub.begin(req)
             result.fold(
@@ -369,6 +382,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                     words = ""
                     newName = ""
                     ChatDefaults.typed = ""
+                    ChatDefaults.typedIn = null
                     if (life.open) currentOnStarted(id)
                 },
                 onFailure = { e ->
@@ -383,6 +397,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                 },
             )
             life.onTheirWay = null
+            life.onTheirWayIn = null
             if (result.isFailure) {
                 EncloseDrafts.putBack(UNSENT_TEXT, taken)
                 filesSeen++
@@ -446,12 +461,19 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
         send(asked.question.yes(asked.req).copy(documents = taken.mapNotNull { it.upload }), asked.s, taken)
     }
 
-    // Closing: the words on their way, else the box's.
+    // Closing: the words on their way, else the box's; and, while that's a draft, the folder it was meant for.
     val latestWords by rememberUpdatedState(words)
+    val latestProject by rememberUpdatedState(project)
     DisposableEffect(Unit) {
         onDispose {
             life.open = false
-            ChatDefaults.typed = life.onTheirWay ?: latestWords
+            val sending = life.onTheirWay
+            val left = sending ?: latestWords
+            ChatDefaults.typed = left
+            // A start still on its way is a draft until it's answered (its files come back if it fails).
+            val draft = left.isNotBlank() || attach.documents.isNotEmpty() || sending != null
+            val folder = if (sending != null) life.onTheirWayIn else latestProject.takeIf { it != NEW_WORKSPACE }
+            ChatDefaults.typedIn = if (draft) folder else null
         }
     }
 
@@ -571,6 +593,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
 
                     NsxChips(
                         projects = projects, project = project, browsed = browsed, newName = newName, root = root,
+                        listed = serverProjects.any { it.location == project },
                         onCodex = onCodex, provider = provider, options = options, choice = choice,
                         codexModels = codexModels, codexModel = codexModel, codexEffort = codexEffort,
                         effort = effort, mode = mode, isolated = ask != null, open = openPicker,
@@ -645,7 +668,13 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
             when (picker) {
                 PICK_PROJECT -> WorkspacePicker(
                     projects = projects, root = root, selected = project, newName = newName, now = opened,
-                    onPick = { project = it; browsed = it; closePicker() },
+                    onPick = {
+                        project = it
+                        browsed = it
+                        // Kept as picked on this server, at the time of the pick: it counts as a project from now on.
+                        picks = ChatDefaults.notePick(storage, server, it, System.currentTimeMillis())
+                        closePicker()
+                    },
                     onNew = { newName = it; project = NEW_WORKSPACE; closePicker() },
                     onDismiss = closePicker,
                     folders = { p, h -> hub.folders(p, h) },
@@ -709,6 +738,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                         words = ""
                         newName = ""
                         ChatDefaults.typed = ""
+                        ChatDefaults.typedIn = null
                         onScheduled()
                     },
                     onDismiss = closePicker,
@@ -874,6 +904,7 @@ private fun NsxChips(
     browsed: String?,
     newName: String,
     root: String?,
+    listed: Boolean,
     onCodex: Boolean,
     provider: BackendInfo?,
     options: List<LlmChoice>,
@@ -899,6 +930,8 @@ private fun NsxChips(
         else -> stringResource(R.string.starter_no_workspace)
     }
     val projectSaid = when {
+        // A folder only picked here (not one of the server's) is said as a folder from the browser.
+        proj != null && !listed -> stringResource(R.string.starter_workspace_spoken, proj.name, WorkspacePick.above(proj.location).ifEmpty { SLASH })
         proj != null -> stringResource(R.string.starter_workspace_spoken, proj.name, WorkspacePick.above(proj.location))
         isBrowsed -> stringResource(R.string.starter_workspace_spoken, projectName, WorkspacePick.above(project).ifEmpty { SLASH })
         named -> stringResource(R.string.starter_fresh_workspace_spoken, projectName, root?.let(::shortHome) ?: TILDE)

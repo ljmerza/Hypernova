@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.home
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -252,12 +254,29 @@ internal fun WorkspacePicker(
     var query by rememberSaveable { mutableStateOf("") }
     var formOpen by rememberSaveable { mutableStateOf(selected == NEW_WORKSPACE && newName.isEmpty()) }
     var browseAt by rememberSaveable { mutableStateOf<String?>(null) }
+    // The project the browser was opened on (its path), if it was: at that project's own folder, Use means the project.
+    var browseFrom by rememberSaveable { mutableStateOf<String?>(null) }
     var flipped by rememberSaveable(stateSaver = nspSetSaver) { mutableStateOf(emptySet<String>()) }
+    // The list's place is kept out here, so coming back from the browser finds the list where it was.
+    val listState = rememberSaveable(saver = LazyListState.Saver) {
+        LazyListState(nspStartIndex(WorkspacePick.bands(projects, root), selected, flipped, offerNew, formOpen && offerNew))
+    }
+    val firstQuery = remember { arrayOf(query) }
+    val openBrowser: (String, Workspace?) -> Unit = { path, from ->
+        browseFrom = from?.location
+        browseAt = path
+    }
+    val closeBrowser = { browseAt = null; browseFrom = null }
 
-    ChatDrawer(title = stringResource(R.string.workspace), onDismiss = onDismiss, height = 560.dp, scroll = false) {
+    ChatDrawer(title = stringResource(R.string.workspace), onDismiss = onDismiss, height = 760.dp, scroll = false) {
+        // While the browser shows, the phone's Back does what its Back key does: the list returns. A pop-up is a window
+        // of its own and Back goes to it, so the handler is composed inside the pop-up's content; from the list there is
+        // none, and the pop-up closes itself.
+        BackHandler(enabled = browseAt != null, onBack = closeBrowser)
         val at = browseAt
         if (at != null) {
-            NspBrowser(start = at, selected = selected, onUse = onPick, onBack = { browseAt = null }, folders = folders)
+            val from = browseFrom?.let { path -> projects.firstOrNull { it.location == path } }
+            NspBrowser(start = at, selected = selected, project = from, onUse = onPick, onBack = closeBrowser, folders = folders)
             return@ChatDrawer
         }
         Prose(stringResource(R.string.workspace), Modifier.padding(bottom = 10.dp), style = Lettering.banner, color = Hue.text)
@@ -274,27 +293,8 @@ internal fun WorkspacePicker(
         val isPath = trimmed.startsWith(SLASH) || trimmed.startsWith(TILDE)
         val found = if (trimmed.isEmpty()) emptyList() else WorkspacePick.seek(projects, query)
         val groups = remember(projects, root) { WorkspacePick.bands(projects, root) }
-        fun open(g: WorkspacePick.Band): Boolean {
-            val start = g.category == WorkspacePick.Sort.Latest || g.workspaces.any { it.location == selected }
-            return start != (nspGroupKey(g) in flipped)
-        }
+        fun open(g: WorkspacePick.Band): Boolean = nspOpen(g, selected, flipped)
 
-        // Where it opens: the selected project's place as the list is drawn with nothing searched.
-        val startIndex = remember {
-            // The rows before the groups: New project (when offered) and Choose a folder.
-            var i = if (offerNew) 2 else 1
-            var place = -1
-            for (g in groups) {
-                i++
-                if (open(g)) for (p in g.workspaces) {
-                    if (p.location == selected && place < 0) place = i
-                    i++
-                }
-            }
-            if (form || place <= 3 + WorkspacePick.LATEST) 0 else place - 1
-        }
-        val listState = rememberLazyListState(initialFirstVisibleItemIndex = startIndex)
-        val firstQuery = remember { arrayOf(query) }
         LaunchedEffect(query) {
             if (firstQuery[0] != query) {
                 firstQuery[0] = query
@@ -307,10 +307,12 @@ internal fun WorkspacePicker(
         val browseSecond = if (isPath) trimmed else stringResource(R.string.ns_browse_sub)
         val onNewRow = { if (offer) onNew(w) else formOpen = true }
         val onBrowseRow = {
-            browseAt = when {
-                isPath -> trimmed
-                selected != null && selected != NEW_WORKSPACE -> selected.trimEnd('/') + SLASH
-                else -> TILDE + SLASH
+            when {
+                isPath -> openBrowser(trimmed, null)
+                // Opened on the selected project: at its folder, Use means it.
+                selected != null && selected != NEW_WORKSPACE ->
+                    openBrowser(selected.trimEnd('/') + SLASH, projects.firstOrNull { it.location == selected })
+                else -> openBrowser(TILDE + SLASH, null)
             }
         }
         val newTitle = stringResource(R.string.fresh_workspace)
@@ -350,15 +352,12 @@ internal fun WorkspacePicker(
                     }
                     // Keyed by the group too: a project shown in two groups still has two keys.
                     if (isOpen) for (p in g.workspaces) item(key = key + SLASH + p.location) {
-                        if (g.category == WorkspacePick.Sort.Latest) {
-                            NspProjectRow(p, selected, now, browse = { browseAt = p.location.trimEnd('/') + SLASH }, onPick = onPick)
-                        } else {
-                            NspProjectLine(p, selected, onPick)
-                        }
+                        if (g.category == WorkspacePick.Sort.Latest) NspProjectRow(p, selected, now, openBrowser)
+                        else NspProjectLine(p, selected, openBrowser)
                     }
                 }
             } else {
-                for (p in found) item(key = p.location) { NspProjectRow(p, selected, now, browse = null, onPick = onPick) }
+                for (p in found) item(key = p.location) { NspProjectRow(p, selected, now, openBrowser) }
                 if (found.isEmpty()) item(key = KEY_NONE) {
                     Prose(noMatch, Modifier.padding(vertical = 10.dp), style = Lettering.fine, color = Hue.textDim)
                 }
@@ -370,6 +369,30 @@ internal fun WorkspacePicker(
 
 private const val SLASH = "/"
 private const val TILDE = "~"
+
+/** Whether group [g] is open: the latest group and the one holding [selected] start open; a tap on its heading flips it. */
+private fun nspOpen(g: WorkspacePick.Band, selected: String?, flipped: Set<String>): Boolean {
+    val start = g.category == WorkspacePick.Sort.Latest || g.workspaces.any { it.location == selected }
+    return start != (nspGroupKey(g) in flipped)
+}
+
+/**
+ * Where the list opens: the selected project's place as the list is drawn with nothing searched, with the item before it
+ * at the top when it's further than a screenful; else the top.
+ */
+private fun nspStartIndex(groups: List<WorkspacePick.Band>, selected: String?, flipped: Set<String>, offerNew: Boolean, form: Boolean): Int {
+    // The rows before the groups: New project (when offered) and Choose a folder.
+    var i = if (offerNew) 2 else 1
+    var place = -1
+    for (g in groups) {
+        i++
+        if (nspOpen(g, selected, flipped)) for (p in g.workspaces) {
+            if (p.location == selected && place < 0) place = i
+            i++
+        }
+    }
+    return if (form || place <= 3 + WorkspacePick.LATEST) 0 else place - 1
+}
 
 /** A group's stable key: its kind and its label. */
 private fun nspGroupKey(g: WorkspacePick.Band): String = g.category.name + SLASH + (g.caption ?: "")
@@ -414,14 +437,18 @@ private fun NspGroupHeading(g: WorkspacePick.Band, open: Boolean, onFlip: () -> 
     }
 }
 
-/** A project as a row: its name, its path, its age, the chosen mark and (with [browse]) a key into its folder. */
+/** Into [p]'s own folder in the browser, opened on [p]. */
+private fun nspInto(p: Workspace, open: (String, Workspace?) -> Unit) = open(p.location.trimEnd('/') + SLASH, p)
+
+/** A project as a row: its name, its path, its age, the chosen mark and a chevron; a tap goes into its folder. */
 @Composable
-private fun NspProjectRow(p: Workspace, selected: String?, now: Long, browse: (() -> Unit)?, onPick: (String) -> Unit) {
+private fun NspProjectRow(p: Workspace, selected: String?, now: Long, open: (String, Workspace?) -> Unit) {
     val chosen = p.location == selected
     val path = WorkspacePick.homeShort(p.location)
     val age = p.recentTime?.let { sinceText(it, now) }
     val said = listOfNotNull(p.name, path, age).joinToString(COMMA)
-    SelectRow(onClick = { onPick(p.location) }, chosen = chosen, radio = true, said = said) {
+    val inside = stringResource(R.string.ns_browse_inside, p.name)
+    SelectRow(onClick = { nspInto(p, open) }, chosen = chosen, radio = false, said = said, onClickLabel = inside) {
         Column(Modifier.weight(1f).padding(start = 12.dp, top = 6.dp, bottom = 6.dp).clearAndSetSemantics {}) {
             Prose(p.name, style = Lettering.main, color = Hue.text)
             Prose(path, style = Lettering.codeSmall, color = Hue.textDim)
@@ -432,30 +459,15 @@ private fun NspProjectRow(p: Workspace, selected: String?, now: Long, browse: ((
         }
         Spacer(Modifier.width(8.dp))
         PickedMark(chosen)
-        if (browse != null) {
-            val inside = stringResource(R.string.ns_browse_inside, p.name)
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClickLabel = inside,
-                        onClick = browse,
-                    )
-                    .semantics { contentDescription = inside },
-                contentAlignment = Alignment.Center,
-            ) { NspChevron() }
-        } else {
-            Spacer(Modifier.width(12.dp))
-        }
+        Spacer(Modifier.width(8.dp))
+        NspChevron()
+        Spacer(Modifier.width(12.dp))
     }
 }
 
-/** A project as one line: its name, its folder's own name when that differs, the chosen mark. */
+/** A project as one line: its name, its folder's own name when that differs, the chosen mark, a chevron; a tap goes in. */
 @Composable
-private fun NspProjectLine(p: Workspace, selected: String?, onPick: (String) -> Unit) {
+private fun NspProjectLine(p: Workspace, selected: String?, open: (String, Workspace?) -> Unit) {
     val chosen = p.location == selected
     val look = nspLook()
     val folder = FolderPick.name(p.location)
@@ -466,10 +478,16 @@ private fun NspProjectLine(p: Workspace, selected: String?, onPick: (String) -> 
             withStyle(SpanStyle(fontFamily = look.mono, fontSize = Lettering.codeSmall.fontSize, color = Hue.textDim)) { append(folder) }
         }
     }
-    SelectRow(onClick = { onPick(p.location) }, chosen = chosen, radio = true, said = p.name + COMMA + WorkspacePick.homeShort(p.location)) {
+    val inside = stringResource(R.string.ns_browse_inside, p.name)
+    SelectRow(
+        onClick = { nspInto(p, open) }, chosen = chosen, radio = false,
+        said = p.name + COMMA + WorkspacePick.homeShort(p.location), onClickLabel = inside,
+    ) {
         Prose(words, Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp).clearAndSetSemantics {}, style = Lettering.main, color = Hue.text)
         Spacer(Modifier.width(8.dp))
         PickedMark(chosen)
+        Spacer(Modifier.width(8.dp))
+        NspChevron()
         Spacer(Modifier.width(12.dp))
     }
 }
@@ -533,6 +551,7 @@ private class NspKept(val asked: String?, val listing: Folders)
 private fun ColumnScope.NspBrowser(
     start: String,
     selected: String?,
+    project: Workspace?,
     onUse: (String) -> Unit,
     onBack: () -> Unit,
     folders: suspend (path: String, hidden: Boolean) -> Result<Folders>,
@@ -562,7 +581,9 @@ private fun ColumnScope.NspBrowser(
     val current = k?.takeIf { it.asked == folder && error == null }?.listing
     val home = current?.home ?: k?.listing?.home
     val shown = current?.let { FolderPick.matching(it.folders, typed) }.orEmpty()
-    val means = current?.let { FolderPick.chosen(it, typed) }
+    // At the project it was opened on, with nothing typed after it, Use means that project at once, listed or not.
+    val means = project?.takeIf { typed.isEmpty() && nspAt(folder, it.location, home) }?.location
+        ?: current?.let { FolderPick.chosen(it, typed) }
     fun go(path: String) {
         atOnce[0] = true
         field = FolderPick.field(path, home)
@@ -636,6 +657,13 @@ private fun ColumnScope.NspBrowser(
         kind = ButtonKind.Main,
         enabled = means != null,
     )
+}
+
+/** Whether the box's [folder] is the folder at [path], as written or `~`-shortened. */
+private fun nspAt(folder: String, path: String, home: String?): Boolean {
+    val f = folder.trimEnd('/').ifEmpty { SLASH }
+    val p = path.trimEnd('/').ifEmpty { SLASH }
+    return f == p || f == FolderPick.tilde(p, home) || f == WorkspacePick.homeShort(p)
 }
 
 /** The hidden folders' switch: a small square box with its word, lit while on. */
