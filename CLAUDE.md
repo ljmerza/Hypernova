@@ -74,6 +74,19 @@ Tests are how a change is known to work. **Say what ran, what it proved, and wha
 | By eye | The emulator (AVDs `hn-demo`, `hn-art`), a real window under Xvfb in a container, `demo/server.ts`, `scripts/demo-shots.sh` | By hand | It really draws. Look at the screenshots yourself |
 | Real device | The owner's phone; the checklist at `http://127.0.0.1:47322/qa`, results in `<support>/qa/` | The owner | The only proof of feel, a real camera, real sign-ins and real updates. Read the results first when the owner says they've tested |
 
+**How much to run** (owner, 2026-12-13: testing took too long):
+
+| When | Run |
+|---|---|
+| While building | Only the test classes the change touches, on one target: `:app:testDebugUnitTest --tests '*NewSessionSheetTest'`, `:shared:desktopTest --tests …`, `:desktop:test --tests …`, or `node --test test/<file>.test.ts` in `daemon/` |
+| Before a commit | Those once more, `:app:verifyRoborazziDebug` with the same `--tests` if a phone screen changed, and `scripts/arch-check.py` |
+| Before a release | Everything, below, once, on the commit that will be pushed. Not again after a merge that leaves the same code (`git diff` is empty outside `docs/`) |
+
+- **Shared code runs on one target day to day** (`:shared:desktopTest`). `:shared:testAndroidHostTest` is the same tests on the other, for a release.
+- **The daemon's whole suite** only when `daemon/` or `protocol/` changed. CI runs it when `main` gets a change in `daemon/`.
+- **More test processes don't help:** timed on 12 CPUs (2026-12-13), the Gradle suites take about 8.5 minutes as they are and as long with twice the processes, which also made a test time out. `-XX:TieredStopAtLevel=1` breaks `:app`'s tests (its code cache fills up). Running less is what saves time.
+- **The emulator** only for what the tests can't show: Back in a pop-up's own window, the keyboard, blur, a real pairing. Once, on the final code.
+
 **Everything:** first `scripts/arch-check.py` from the root, then from `android/`:
 
 ```bash
