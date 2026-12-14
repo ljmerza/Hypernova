@@ -153,8 +153,14 @@ private val SxRowGap = 6.dp
 /** Room under a phone page's bar before its first part (the tab adds none: Home's `top` already counts its bar). */
 private val SxTopRoom = 8.dp
 
-/** Room past the last part, over the bottom inset. */
+/** Room past the last part, over the bottom inset, on the pages (they already count the tabs). */
 private val SxBottomRoom = 24.dp
+
+/**
+ * Room past the tab's last part, over the navigation bar's inset: the bottom tabs (64dp) drawn over the list, their
+ * blur's 14dp fade, and a little more, so the last row is whole above them when scrolled to the end.
+ */
+private val SxTabBottomRoom = 84.dp
 
 /** Room between the battery row's pieces. */
 private val SxMarkGap = 6.dp
@@ -191,7 +197,7 @@ fun OptionsTab(vm: StationViewModel, top: Dp) {
     KitScreen {
         LazyColumn(
             modifier = Modifier.fillMaxSize().hazeSource(LocalFrost.current, zIndex = Layer.BODY, key = HOME_ORIGIN),
-            contentPadding = screenPadding(top = top, bottom = navBottom + SxBottomRoom),
+            contentPadding = screenPadding(top = top, bottom = navBottom + SxTabBottomRoom),
             verticalArrangement = Arrangement.spacedBy(SxPartGap),
         ) {
             for (part in parts) {
