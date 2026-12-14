@@ -36,6 +36,7 @@ export {
 } from './termkeep/screen.ts'
 import { readMenu, type Dialog as ReadMenu } from './termkeep/screen.ts'
 import { readChecklist, type Checklist } from './term/checklist.ts'
+import { AUTO_CHECK_CARET, AUTO_CHECK_REF, readAutoCheck, type AutoCheckPage } from './term/auto-check.ts'
 import { whyFromDialog, type Why } from './why.ts'
 
 /** A permission dialog as a session's `dialog.permission` carries it, under the wire's names. */
@@ -83,6 +84,22 @@ function wireMenu(m: Checklist | ReadMenu, submit: number | null): Dialog {
   }
 }
 
+/** Auto mode's page without its safety check (term/auto-check.ts) as a menu of two answers. */
+const autoCheckMenu = (page: AutoCheckPage): Dialog => ({
+  ref: AUTO_CHECK_REF,
+  heading: page.heading,
+  mainText: page.text,
+  alternatives: page.labels.map((caption) => ({ caption, subline: null, selected: false })),
+  caret: AUTO_CHECK_CARET,
+  beyondShown: false,
+  // Esc is what "Stop this turn" presses: no second button for it.
+  backOut: false,
+  alternate: null,
+  permission: null,
+  pages: null,
+  submit: null,
+})
+
 /** A rule with a session's name at its end ("──── my job ─"): Claude Code draws it for a named session. */
 const NAME_RULE = /^ *─{8,} +\S(?:.*\S)? +─+$/
 
@@ -111,5 +128,7 @@ export const dialogOf = (shown: string[]): Dialog | null => {
   const checklist = readChecklist(lines, explain)
   if (checklist) return wireMenu(checklist, checklist.submit)
   const menu = readMenu(lines, explain)
-  return menu ? wireMenu(menu, null) : null
+  if (menu) return wireMenu(menu, null)
+  const page = readAutoCheck(lines)
+  return page ? autoCheckMenu(page) : null
 }

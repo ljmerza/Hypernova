@@ -1,0 +1,34 @@
+ ▝▝   ▝▝   /w/orchard
+
+
+❯ hello                                                                                             
+
+● All done. The orchard has two kinds of fruit.
+
+✻ Cooked for 0s · done 7:34 PM
+
+❯ send helper                                                                                       
+
+● Agent(Count the trees)
+
+∷ Auto mode can't check actions in this session. Its safety check runs on the server, and 
+  your requests go through 127.0.0.1:8099, which doesn't pass it through. Actions that need 
+  the check now ask for your approval. To work without these prompts, use another permission
+  mode (shift+tab to switch). To use auto mode, use a Claude model and ask whoever runs 
+  127.0.0.1:8099 to pass Claude Code's server-side safety check through: 
+  https://code.claude.com/docs/en/llm-gateway-protocol#feature-pass-through
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Tool use
+ │ Launch a new agent
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Agent(Count the trees)
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Auto mode can't check actions in this session, so this one needs your approval
+ 
+ Do you want to proceed?
+ ❯ No
+   Yes
+  
+ tab to amend · esc to cancel
+─────────────────────────────────────────────────────────────────────────────────── little orchard ─

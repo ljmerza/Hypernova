@@ -4559,7 +4559,15 @@ job's `claude attach`. Never one that drifted to another job or the agent list.
   the title's right while several asks are open is left out.
 - A client draws it as an approval card where the asks go (the command, Deny and Allow, the dialog's
   other options as it words them) and as Deny and Allow on the Home card. A tap answers it through
-  `POST /api/chats/{chat}/dialog`: Allow is its first option (Yes), Deny its last No.
+  `POST /api/chats/{chat}/dialog`: Allow is its first Yes, Deny its last No, whichever row comes first. In auto mode
+  without its safety check (below) Claude Code lists No first.
+- **Auto mode's page** (daemon `term/auto-check.ts`): "Auto mode can't check actions in this session", which Claude
+  Code 2.1.346 can open in a session in auto mode whose provider or gateway doesn't run the safety check. The turn
+  waits on it, it has keys and no list, and no hook fires. It's the session's `dialog` with no `permission`: its own
+  words on what is wrong, and two `alternatives`, "Stay, ask me each time" (Enter) and "Stop this turn" (Esc), with
+  `backOut` false since the second is that. The third key, Shift+Tab, isn't offered: it leaves for accept edits
+  mode, which runs commands such as `rm` in the session's folders without asking. After staying, the call comes as Claude
+  Code's own permission dialog, also with no hook.
 
 #### Settled elsewhere
 

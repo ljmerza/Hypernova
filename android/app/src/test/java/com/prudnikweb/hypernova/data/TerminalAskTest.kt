@@ -56,6 +56,32 @@ class TerminalAskTest {
         assertEquals("auto mode handles these prompts for you", ask.extras[1].detail)
     }
 
+    /** Claude Code 2.1.346's approval in auto mode without its safety check: No first, and selected. */
+    @Test fun anApprovalWithNoFirstIsOneToo() {
+        val m = Dialog(
+            "m3", "Tool use", listOf("Agent(Count the trees)", "Do you want to proceed?"),
+            listOf(Dialog.Choice("No", null, false), Dialog.Choice("Yes", null, false)),
+            0, false, true, null, Dialog.Permission("Tool use", "Agent(Count the trees)", "Do you want to proceed?"),
+        )
+        val ask = TerminalAsk.of(m)!!
+        assertEquals(1, ask.allow)
+        assertEquals(0, ask.deny)
+        assertEquals(emptyList<TerminalAsk.Extra>(), ask.extras)
+        // The notification's buttons press the same rows: No, then Yes.
+        assertEquals(listOf<Any>(NotifyButtons.Press.Menu("m3", 0, m.shownAt), NotifyButtons.Press.Menu("m3", 1, m.shownAt)), NotifyButtons.forMenu(m, 240, 4).map { it.press })
+    }
+
+    /** Auto mode's page itself is a plain menu, each answer a button of the notification in its own words. */
+    @Test fun autoModesPageIsAMenuOfTwo() {
+        val m = Dialog(
+            "m4", "Auto mode can't check actions in this session", listOf("You can stay in auto mode and approve each action that needs the check yourself."),
+            listOf(Dialog.Choice("Stay, ask me each time", null, false), Dialog.Choice("Stop this turn", null, false)),
+            0, false, false, null, null,
+        )
+        assertNull(TerminalAsk.of(m))
+        assertEquals(listOf("Stay, ask me each time", "Stop this turn"), NotifyButtons.forMenu(m, 240, 4).map { it.label })
+    }
+
     @Test fun otherMenusKeepTheirCard() {
         // /model, or an older daemon (no permission): the menu card as before.
         val model = wire("""{"ref":"m3","heading":"Select model","mainText":[],"alternatives":[{"caption":"Opus"},{"caption":"Sonnet"}],"pageMark":0,"beyondShown":false,"backOut":true}""").dialog

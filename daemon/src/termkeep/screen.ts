@@ -433,9 +433,12 @@ export function readMenu(lines: string[], explain?: (paragraphs: string[]) => un
   // A permission dialog.
   let permission: Permission | null = null
   const question = paragraphs.length > 0 ? paragraphs[paragraphs.length - 1] : title
+  // The first choice is Yes, or (Claude Code 2.1.346, auto mode's fallback) No; both appear.
+  const isYes = (o: DialogChoice): boolean => /^yes\b/i.test(o.label)
+  const isNo = (o: DialogChoice): boolean => /^no\b/i.test(o.label)
   const isPermission =
     question !== null && QUESTION.test(question) &&
-    /^yes\b/i.test(options[0].label) && options.some(o => /^no\b/i.test(o.label))
+    (isYes(options[0]) || isNo(options[0])) && options.some(isYes) && options.some(isNo)
   if (isPermission && question !== null) {
     const block = commandBlock(region, width)
     let why: unknown = null

@@ -1,0 +1,24 @@
+  (shift+tab to switch). To use auto 
+  mode, use a Claude model and ask 
+  whoever runs 127.0.0.1:8099 to pass 
+  Claude Code's server-side safety 
+  check through: https://code.claude.c
+  om/docs/en/llm-gateway-protocol#feat
+  ure-pass-through
+
+──────────────────────────────────────────────
+ Tool use
+ │ Launch a new agent
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Agent(Count the trees)
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ Auto mode can't check actions in this
+ │ session, so this one needs your
+ │ approval
+  
+ Do you want to proceed?
+ ❯ No
+   Yes
+  
+ tab to amend · esc to cancel 
+───────────────────────────── little orchard ─
