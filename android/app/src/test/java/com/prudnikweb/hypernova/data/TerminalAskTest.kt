@@ -71,6 +71,18 @@ class TerminalAskTest {
         assertEquals(listOf<Any>(NotifyButtons.Press.Menu("m3", 0, m.shownAt), NotifyButtons.Press.Menu("m3", 1, m.shownAt)), NotifyButtons.forMenu(m, 240, 4).map { it.press })
     }
 
+    /** With No first, Allow is a plain Yes and nothing else: never an answer that also allows what comes later. */
+    @Test fun withNoFirstAllowIsOnlyAPlainYes() {
+        fun ask(vararg labels: String) = TerminalAsk.of(
+            Dialog("m5", "Tool use", emptyList(), labels.map { Dialog.Choice(it, null, false) }, 0, false, true, null, Dialog.Permission("Tool use", "Agent(Count the trees)", "Do you want to proceed?")),
+        )
+        assertEquals(2, ask("No", "Yes, and don't ask again", "Yes")?.allow)
+        assertNull(ask("No", "Yes, and don't ask again"))
+        assertNull(ask("Proceed", "No"))
+        // Yes first, as before: its own words may say more.
+        assertEquals(0, ask("Yes, I accept", "No")?.allow)
+    }
+
     /** Auto mode's page itself is a plain menu, each answer a button of the notification in its own words. */
     @Test fun autoModesPageIsAMenuOfTwo() {
         val m = Dialog(

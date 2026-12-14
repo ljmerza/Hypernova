@@ -54,7 +54,7 @@ Not green:
 - **One worktree per piece of work**, under `.claude/worktrees/<name>`. Agents commit on their branch; the main session merges into `agents-home`, runs the full suite, and pushes `agents-home:main` only when the owner says so. A push to `main` publishes a release.
 - **Tests first,** shown failing before the fix. Gate on exit codes. The full run is `scripts/arch-check.py`, then `tsc` and `npm test` in `daemon/`, then the Gradle command in `CLAUDE.md`, from clean before a release.
 - **Sealed files.** Much of the code was written in a sealed clean room, one job per area. A file owned by a job changes only through a written CHANGE run on that job, which is audited and whose output is copied in with only package and import lines differing. A proof that each repo copy equals its job's copy must stay at 0 differences. The jobs, tools and owner tables live outside this repo (ask the owner).
-- **Claude Code releases:** the project skill `.claude/skills/claude-code-release/` says how to check a new version. The last checked is 2.1.346 (see its `checked.md`).
+- **Claude Code releases:** the project skill `.claude/skills/claude-code-release/` says how to check a new version. The last checked is 2.1.347 (see its `checked.md`).
 - **The owner's preferences:**
   - plain words, no hype;
   - present 2–3 options and a recommendation before significant work, and wait for a choice;

@@ -222,7 +222,7 @@ class ShadeNoticeTest {
     }
 
     @Test fun dialogWithoutYesFirstAndNoHasOpenAlone() {
-        for (labels in listOf(listOf("No", "Yes"), listOf("Yes", "Maybe"), listOf("Proceed", "No"))) {
+        for (labels in listOf(listOf("No", "Yes, and don't ask again"), listOf("Yes", "Maybe"), listOf("Proceed", "No"))) {
             val c = post(aNotice(Alert.Sort.Pending, menu = aPermissionMenu("git status", labels = labels)), "b7")
             assertEquals(labels.toString(), listOf("notif_open"), c.acts.map { it.words.read() })
             assertEquals(Fire.Open(Opening(Door.Session, "s1", "b7")), c.acts.single().fire)

@@ -59,7 +59,13 @@ class NeedsYouTerminalSummaryTest {
     }
 
     @Test fun optionsTheTerminalAskCantAnswerHaveNoExact() {
-        assertNull(NeedsYouSummary.of(dialog("ls", options = listOf("No", "Yes")), "Nebrio")!!.exact)
+        assertNull(NeedsYouSummary.of(dialog("ls", options = listOf("Yes", "Maybe")), "Nebrio")!!.exact)
+        assertNull(NeedsYouSummary.of(dialog("ls", options = listOf("No", "Yes, and don't ask again")), "Nebrio")!!.exact)
+    }
+
+    /** Auto mode without its safety check asks with No first (Claude Code 2.1.346). */
+    @Test fun noBeforeYesIsAnsweredTheSame() {
+        assertEquals("ls", NeedsYouSummary.of(dialog("ls", options = listOf("No", "Yes")), "Nebrio")!!.exact)
     }
 
     @Test fun aBlankSessionOrTitleIsNull() {
