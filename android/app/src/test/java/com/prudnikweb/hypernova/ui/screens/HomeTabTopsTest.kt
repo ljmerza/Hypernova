@@ -1,5 +1,15 @@
 package com.prudnikweb.hypernova.ui.screens
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -183,6 +193,23 @@ class HomeTabTopsTest {
         rule.snap("home_tab_top_settings_one_server")
         show(Pane.Past)
         rule.snap("home_tab_top_history")
+    }
+
+    /** Scrolled to its end, Settings' last row is whole above the tabs, with the tabs' blur clear of it too. */
+    @Test fun settingsLastRowEndsAboveTheTabs() {
+        pair("vega")
+        linked()
+        home(DemoStation(sessions = sessions()), StationViewModel(AndroidCore.app))
+        show(Pane.Options)
+        val last = hasText(str(R.string.about_github), substring = true) or hasContentDescription(str(R.string.about_github), substring = true)
+        val list = rule.onAllNodes(hasScrollToIndexAction()).onFirst()
+        list.performScrollToNode(hasAnyDescendant(last) or last)
+        repeat(4) { list.performTouchInput { swipeUp(durationMillis = 400) } }
+        rule.waitForIdle()
+        val row = rule.onAllNodes(last).fetchSemanticsNodes().maxOf { it.boundsInRoot.bottom }
+        val tabs = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes().minOf { it.boundsInRoot.top }
+        val blur = with(rule.density) { 14.dp.toPx() }
+        assertTrue("the last row ends at $row, the tabs start at $tabs and their blur $blur above", row <= tabs - blur)
     }
 
     @Test fun allServersEveryTabStartsBelowTheBar() {
