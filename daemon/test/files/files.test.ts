@@ -211,6 +211,30 @@ test('a file with keys: listed but never opened; a link named notes.txt to a key
   assert.ok(!('guardedBy' in page.listing.find(e => e.handle === 'plain.txt')!))
 }))
 
+test('change 10: .lesshst and lesshst are listed as private and never opened, as .bash_history', withHost(async s => {
+  const f = openFiles(s.host)
+  const app = path.join(s.projects, 'app')
+  const names = ['.bash_history', '.lesshst', 'lesshst', '.LessHst', 'LESSHST']
+  for (const name of names) put(path.join(app, name), 'search words')
+  put(path.join(app, 'state', 'lesshst'), 'search words')
+  for (const near of ['.lesshst.bak', 'lesshst.txt', 'my-lesshst', '.lesskey']) put(path.join(app, near), 'plain')
+  const shut = [...names.map(n => path.join(app, n)), path.join(app, 'state', 'lesshst')]
+  for (const p of shut) {
+    for (const max of [null, DOWNLOAD_LIMIT]) {
+      const r = await refusal(f.findFile(p, max))
+      assert.deepEqual([r.status, r.code, r.message], [403, 'private_file', 'Files with keys and passwords stay on the server.'], p)
+    }
+  }
+  const page = await f.folderPage(app)
+  for (const name of names) assert.equal(page.listing.find(e => e.handle === name)!.guardedBy, 'private', name)
+  const inner = await f.folderPage(path.join(app, 'state'))
+  assert.equal(inner.listing.find(e => e.handle === 'lesshst')!.guardedBy, 'private')
+  for (const near of ['.lesshst.bak', 'lesshst.txt', 'my-lesshst', '.lesskey']) {
+    assert.equal(page.listing.find(e => e.handle === near)!.guardedBy, undefined, near)
+    assert.equal((await f.findFile(path.join(app, near), null)).real, path.join(app, near))
+  }
+}))
+
 test('a folder of keys: folderPage private_file, pickerPage folder_shut, no picker row', withHost(async s => {
   const f = openFiles(s.host)
   const app = path.join(s.projects, 'app')

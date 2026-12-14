@@ -22,7 +22,7 @@ data class LlmWeek(val caption: String, val percentUsed: Float, val refillTime: 
 object LlmWeeks {
     private const val WEEK = 7L * 24 * 60 * 60 * 1000
     private const val FAR = 20L * 60 * 60 * 1000
-    private const val MODEL = "model"
+    private const val MODEL = "llm_window"
 
     /** The server's per-model list (the usage object's `perLlm`; protocol 2), in order; a missing list is empty, and broken entries are skipped. */
     fun decode(a: JSONArray?): List<LlmWeekRecord> = a.eachChild { o ->

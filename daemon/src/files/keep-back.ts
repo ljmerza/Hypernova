@@ -7,6 +7,7 @@ const KEY_NAMES = new Set([
   '.env', '.envrc', '.npmrc', '.pypirc', '.netrc', '.git-credentials', '.pgpass', '.my.cnf', '.s3cfg', '.boto',
   '.dockercfg', 'credentials', 'credentials.json',
   'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'id_rsa.pub', 'id_dsa.pub', 'id_ecdsa.pub', 'id_ed25519.pub',
+  '.lesshst', 'lesshst',
 ])
 
 // `s` so that `.` also matches a line break: the rule holds whatever the name holds.
