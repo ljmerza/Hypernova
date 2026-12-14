@@ -222,6 +222,17 @@ class StateUsageTest {
         assertTrue(h.state.usage.shortRefillTime > before.shortRefillTime)
     }
 
+    /** The server's own message for one model's limit ("llm_window") fills that model's weekly meter at once, and no other. */
+    @Test fun aModelsOwnLimitFillsItsWeeklyMeterAtOnce() {
+        val lifts = BASE + 5 * hour
+        val account = limited("llm_window", lifts).also { it.getJSONObject("cap").put("caption", "Opus limit") }
+        val h = ready(account)
+        h.usage(usage(win(40, BASE + hour), win(60, BASE + 2 * hour), "from_anthropic", "perLlm" to org.json.JSONArray()
+            .put(obj("caption" to "Opus", "percentUsed" to 91, "refillTime" to BASE + 3 * hour))
+            .put(obj("caption" to "Sonnet", "percentUsed" to 12, "refillTime" to BASE + 3 * hour))))
+        assertEquals(listOf(LlmWeek("Opus", 1f, lifts), LlmWeek("Sonnet", 0.12f, BASE + 3 * hour)), h.state.usage.perLlm)
+    }
+
     @Test fun foregroundAndCloseAndTheTimer() {
         val h = ready()
         h.usage(usage(win(50, BASE + 25_000), null))

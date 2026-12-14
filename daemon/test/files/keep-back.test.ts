@@ -35,9 +35,29 @@ test('holdsKeys: templates are never keys, even in a folder of keys', () => {
 })
 
 test('holdsKeys: near misses are not keys', () => {
-  for (const n of ['.pem', '.lesshst', '.KEY', 'history', '.history', '.zsh__history', '.zshhistory.bak', '.fish_history',
+  for (const n of ['.pem', '.KEY', 'history', '.history', '.zsh__history', '.zshhistory.bak', '.fish_history',
     'id_rsa.bak', 'id_rsa.pub.old', 'credentials.txt', 'my-credentials', '.envx', 'env', '.env_local', 'pem', 'key']) {
     assert.equal(holdsKeys(`/p/app/${n}`), false, n)
+  }
+})
+
+test('change 10: .lesshst and lesshst hold keys, in any case, bare and in a folder', () => {
+  for (const name of ['.lesshst', 'lesshst']) {
+    for (const n of [name, name.toUpperCase(), name.replace('less', 'Less'), name.replace('hst', 'HST')]) {
+      assert.equal(holdsKeys(n), true, `bare ${n}`)
+      assert.equal(holdsKeys(`/home/me/${n}`), true, n)
+      assert.equal(holdsKeys(`/p/app/state/less/${n}`), true, n)
+      assert.equal(holdsKeys(`/p/app/${n}/`), true, `${n}/`)
+    }
+  }
+  // Those the rule already caught stay caught.
+  for (const n of ['.lesshst_history', '.lesshsthistory', '.LESSHST_HISTORY']) assert.equal(holdsKeys(`/p/app/${n}`), true, n)
+})
+
+test('change 10: the near misses of lesshst stay near misses', () => {
+  for (const n of ['.lesshst.bak', 'lesshst.txt', 'my-lesshst', '.lesskey', '.LESSKEY', 'lesshst_', '.lesshst.']) {
+    assert.equal(holdsKeys(`/p/app/${n}`), false, n)
+    assert.equal(holdsKeys(n), false, `bare ${n}`)
   }
 })
 

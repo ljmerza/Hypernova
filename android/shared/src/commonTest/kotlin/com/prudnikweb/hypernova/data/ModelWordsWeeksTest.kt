@@ -109,7 +109,7 @@ class ModelWordsWeeksTest {
     @Test fun keepsOrderAndLabels() {
         val wire = listOf(LlmWeekRecord("Opus", 10.0, null), LlmWeekRecord(" Haiku 4.5 ", 20.0, null), LlmWeekRecord("Sonnet", 30.0, null))
         assertEquals(listOf("Opus", " Haiku 4.5 ", "Sonnet"), LlmWeeks.build(wire, free, NOW).map { it.caption })
-        assertEquals(emptyList<LlmWeek>(), LlmWeeks.build(emptyList(), held("model", "Haiku limit", null), NOW))
+        assertEquals(emptyList<LlmWeek>(), LlmWeeks.build(emptyList(), held("llm_window", "Haiku limit", null), NOW))
     }
 
     @Test fun modelLimitFillsTheSameFamily() {
@@ -121,7 +121,7 @@ class ModelWordsWeeksTest {
             LlmWeekRecord("Opus", 30.0, weekReset),
             LlmWeekRecord("HAIKU", 40.0, null),
         )
-        val got = LlmWeeks.build(wire, held("model", "Haiku limit", lifts), NOW)
+        val got = LlmWeeks.build(wire, held("llm_window", "Haiku limit", lifts), NOW)
         assertEquals(
             listOf(
                 LlmWeek("Haiku", 1f, lifts),
@@ -138,7 +138,7 @@ class ModelWordsWeeksTest {
         val weekReset = NOW + 3 * 24 * HOUR
         val rolled = NOW - HOUR
         val wire = listOf(LlmWeekRecord("Haiku", 10.0, weekReset), LlmWeekRecord("Haiku 4.5", 10.0, rolled), LlmWeekRecord("Haiku", 10.0, null))
-        val got = LlmWeeks.build(wire, held("model", "  haiku limit", null), NOW)
+        val got = LlmWeeks.build(wire, held("llm_window", "  haiku limit", null), NOW)
         assertEquals(
             listOf(LlmWeek("Haiku", 1f, weekReset), LlmWeek("Haiku 4.5", 1f, rolled + WEEK), LlmWeek("Haiku", 1f, null)),
             got,
@@ -146,7 +146,7 @@ class ModelWordsWeeksTest {
     }
 
     @Test fun noCreditStateAlsoHolds() {
-        val got = LlmWeeks.build(listOf(LlmWeekRecord("Haiku", 10.0, null)), held("model", "Haiku limit", null, state = Identity.CREDIT_OUT), NOW)
+        val got = LlmWeeks.build(listOf(LlmWeekRecord("Haiku", 10.0, null)), held("llm_window", "Haiku limit", null, state = Identity.CREDIT_OUT), NOW)
         assertEquals(1f, got[0].percentUsed)
     }
 
@@ -155,30 +155,48 @@ class ModelWordsWeeksTest {
         val wire = listOf(LlmWeekRecord("Haiku", 10.0, r))
         val plain = listOf(LlmWeek("Haiku", 0.1f, r))
         // usage credits paying past it
-        assertEquals(plain, LlmWeeks.build(wire, held("model", "Haiku limit", NOW + HOUR, credits = true), NOW))
+        assertEquals(plain, LlmWeeks.build(wire, held("llm_window", "Haiku limit", NOW + HOUR, credits = true), NOW))
         // another model's limit
-        assertEquals(plain, LlmWeeks.build(wire, held("model", "Opus limit", NOW + HOUR), NOW))
+        assertEquals(plain, LlmWeeks.build(wire, held("llm_window", "Opus limit", NOW + HOUR), NOW))
         // a five-hour limit, a weekly one, a credits one
         assertEquals(plain, LlmWeeks.build(wire, held("short_window", "Haiku limit", NOW + HOUR), NOW))
         assertEquals(plain, LlmWeeks.build(wire, held("weekly_window", "Haiku limit", NOW + HOUR), NOW))
         assertEquals(plain, LlmWeeks.build(wire, held("prepaid", "Haiku limit", NOW + HOUR), NOW))
         // an account that isn't held
-        assertEquals(plain, LlmWeeks.build(wire, held("model", "Haiku limit", NOW + HOUR, state = Identity.FINE), NOW))
-        assertEquals(plain, LlmWeeks.build(wire, held("model", "Haiku limit", NOW + HOUR, state = Identity.SIGNED_OUT), NOW))
+        assertEquals(plain, LlmWeeks.build(wire, held("llm_window", "Haiku limit", NOW + HOUR, state = Identity.FINE), NOW))
+        assertEquals(plain, LlmWeeks.build(wire, held("llm_window", "Haiku limit", NOW + HOUR, state = Identity.SIGNED_OUT), NOW))
         assertEquals(plain, LlmWeeks.build(wire, free, NOW))
         // a limit whose reset has passed, or is exactly now
-        assertEquals(plain, LlmWeeks.build(wire, held("model", "Haiku limit", NOW - HOUR), NOW))
-        assertEquals(plain, LlmWeeks.build(wire, held("model", "Haiku limit", NOW), NOW))
+        assertEquals(plain, LlmWeeks.build(wire, held("llm_window", "Haiku limit", NOW - HOUR), NOW))
+        assertEquals(plain, LlmWeeks.build(wire, held("llm_window", "Haiku limit", NOW), NOW))
         // a limit with no words, or none at all
-        assertEquals(plain, LlmWeeks.build(wire, held("model", "   ", NOW + HOUR), NOW))
-        assertEquals(plain, LlmWeeks.build(wire, held("model", null, NOW + HOUR), NOW))
+        assertEquals(plain, LlmWeeks.build(wire, held("llm_window", "   ", NOW + HOUR), NOW))
+        assertEquals(plain, LlmWeeks.build(wire, held("llm_window", null, NOW + HOUR), NOW))
         // a label that only starts with the same letters
-        assertEquals(plain, LlmWeeks.build(wire, held("model", "Haikus limit", NOW + HOUR), NOW))
+        assertEquals(plain, LlmWeeks.build(wire, held("llm_window", "Haikus limit", NOW + HOUR), NOW))
+    }
+
+    @Test fun onlyLlmWindowIsOneModelsLimit() {
+        val r = NOW + 2 * 24 * HOUR
+        val wire = listOf(LlmWeekRecord("Haiku", 10.0, r), LlmWeekRecord("haiku 4.5", 20.0, null))
+        val plain = listOf(LlmWeek("Haiku", 0.1f, r), LlmWeek("haiku 4.5", 0.2f, null))
+        val words = listOf("model", "short_window", "weekly_window", "prepaid", "", " ", "llm", "LLM_WINDOW", "llm_window ", "five_hour", "seven_day", "credits")
+        for (word in words) {
+            assertEquals("bucket \"$word\"", plain, LlmWeeks.build(wire, held(word, "Haiku limit", NOW + HOUR), NOW))
+            assertEquals("bucket \"$word\", no reset", plain, LlmWeeks.build(wire, held(word, "Haiku", null), NOW))
+            assertEquals("bucket \"$word\", no credits state", plain, LlmWeeks.build(wire, held(word, "haiku limit", null, state = Identity.CREDIT_OUT), NOW))
+        }
+        // the same limit under the server's word fills both weeks
+        val lifts = NOW + HOUR
+        assertEquals(
+            listOf(LlmWeek("Haiku", 1f, lifts), LlmWeek("haiku 4.5", 1f, lifts)),
+            LlmWeeks.build(wire, held("llm_window", "Haiku limit", lifts), NOW),
+        )
     }
 
     @Test fun emptyWeekLabelIsNeverFilled() {
         val wire = listOf(LlmWeekRecord(" ", 10.0, null))
-        assertEquals(0.1f, LlmWeeks.build(wire, held("model", " ", null), NOW)[0].percentUsed)
+        assertEquals(0.1f, LlmWeeks.build(wire, held("llm_window", " ", null), NOW)[0].percentUsed)
     }
 
     // ── whole and tail ──
@@ -217,7 +235,7 @@ class ModelWordsWeeksTest {
 
     @Test fun ofThenTrail() {
         val lifts = NOW + 2 * HOUR
-        val weeks = LlmWeeks.build(listOf(LlmWeekRecord("Haiku", 5.0, NOW + 4 * 24 * HOUR)), held("model", "Haiku limit", lifts), NOW)
+        val weeks = LlmWeeks.build(listOf(LlmWeekRecord("Haiku", 5.0, NOW + 4 * 24 * HOUR)), held("llm_window", "Haiku limit", lifts), NOW)
         assertEquals(LlmWeeks.Tail.Capped(2 * HOUR), LlmWeeks.tail(weeks[0], NOW))
     }
 }
