@@ -45,7 +45,7 @@ Open decisions, follow-ups and known findings. Newest first within each part. Re
 - **Desktop:** the Isolated sessions page stays selected if Settings is closed some way other than its Go back.
 - **Activity totals:** a call skipped by a question stays counted if the daemon restarts between the call and its result.
 - **Agents board:** it counts a helper's tool calls when Claude Code gives no count. Whether a helper's reply can be paused by a question, and so hold skipped calls, isn't measured.
-- **Claude Code 2.1.346** is out and not yet checked against Hypernova. The last checked version is 2.1.345; see `.claude/skills/claude-code-release/`.
+- **"Auto mode can't check actions in this session"** (seen on Claude Code 2.1.346): a terminal session in auto mode on a provider can stop on this page, and the phones aren't told. See `.claude/skills/claude-code-release/checked.md`.
 - **Mac server:**
   - list `isolated` in `missingFeatures`, so clients hide Isolated sessions on a Mac instead of getting the 501 (a daemon-platform CHANGE);
   - `get.sh`'s `head -c 0` check prints "illegal byte count" on a Mac, so that check doesn't really test zero length there.
