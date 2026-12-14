@@ -50,7 +50,7 @@ class SessionSheetTest {
         DesktopRig.reset()
         d = FakeDaemon("vega", lan = true)
         d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices").put("llm", "claude-opus") }))
-        d.ok("GET", "/api/chats/s1/spend", JSONObject().put("spend", JSONObject().put("llm", "claude-opus").put("windowTokens", JSONObject().put("percentUsed", 42).put("precise", true))))
+        d.ok("GET", "/api/chats/s1/spend", JSONObject().put("spend", JSONObject().put("llm", "claude-opus").put("windowTokens", JSONObject().put("consumed", 84_200).put("bucket", 200_000).put("percentUsed", 42).put("precise", true))))
     }
 
     @After fun tearDown() {
@@ -85,6 +85,7 @@ class SessionSheetTest {
         up()
         openSheet()
         inSheet(word(Str.session_sheet_tab_overview)).assertIsDisplayed()
+        inSheet("Context: 84k of 200k tokens, 42% full").assertIsDisplayed()
         tab(Str.session_sheet_title)
         inSheet(word(Str.session_sheet_id)).performScrollTo().assertIsDisplayed()
         // Both can be read: the chat's still here.

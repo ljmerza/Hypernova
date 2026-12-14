@@ -779,6 +779,8 @@
     <!-- The session sheet (ui/session/SessionSheet.kt), opened from the chat's usage strip. -->
     <string name="session_sheet_title">Session</string>
     <string name="session_sheet_open">Show the session</string>
+    <string name="session_sheet_context">Context: %1$s of %2$s tokens, %3$d%% full</string>
+    <string name="session_sheet_context_about">Context: about %1$s of %2$s tokens, %3$d%% full</string>
     <string name="session_sheet_usage">Usage</string>
     <string name="session_sheet_permissions">Permissions</string>
     <string name="session_sheet_agents">Agents</string>

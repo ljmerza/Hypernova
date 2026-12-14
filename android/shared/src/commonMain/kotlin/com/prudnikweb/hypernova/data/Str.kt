@@ -676,6 +676,8 @@ enum class Str {
     session_sheet_branch,
     session_sheet_branch_said,
     session_sheet_clean,
+    session_sheet_context,
+    session_sheet_context_about,
     session_sheet_detached,
     session_sheet_detached_said,
     session_sheet_effort_unknown,

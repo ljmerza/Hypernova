@@ -42,11 +42,11 @@ class SessionSheetTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun sheet(hub: com.prudnikweb.hypernova.data.Station, id: String) {
+    private fun sheet(hub: com.prudnikweb.hypernova.data.Station, id: String, usage: com.prudnikweb.hypernova.data.ChatSpend? = null) {
         val s = hub.chat(id)!!
         rule.setContent {
             Harness(spy) {
-                SessionSheet(hub, s, usage = null, onModel = {}, onSwitchAgent = {}, onRetried = {}, onDismiss = { dismissed++ })
+                SessionSheet(hub, s, usage = usage, onModel = {}, onSwitchAgent = {}, onRetried = {}, onDismiss = { dismissed++ })
             }
         }
         rule.waitForIdle()
@@ -76,6 +76,26 @@ class SessionSheetTest {
         rule.onNodeWithText(str(R.string.session_sheet_where), useUnmergedTree = true).assertExists()
         rule.onNodeWithText("j-zeta", useUnmergedTree = true).assertExists()
         // No picture of this tab: its "Started" is a wall-clock time.
+    }
+
+    private fun spend(used: Long?, size: Long?, percent: Int?, exact: Boolean) =
+        com.prudnikweb.hypernova.data.ChatSpend("claude-opus-5-5", "Opus 5.5", used, size, percent, exact, 0L, 0L, 0L, 0L, 0L, null, true)
+
+    /** The context's size goes under the model: the strip has only how full it is. */
+    @Test fun theModelSaysHowBigItsContextIs() {
+        sheet(DemoStation(), Samples.ZETA, spend(84_200L, 200_000L, 42, exact = true))
+        rule.onNodeWithText("Context: 84k of 200k tokens, 42% full", useUnmergedTree = true).assertExists()
+        rule.snap("sheet_overview_context")
+    }
+
+    @Test fun aWorkedOutContextSaysAbout() {
+        sheet(DemoStation(), Samples.ZETA, spend(310_000L, 1_000_000L, 31, exact = false))
+        rule.onNodeWithText("Context: about 310k of 1M tokens, 31% full", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun anUnknownContextHasNoLine() {
+        sheet(DemoStation(), Samples.ZETA, spend(null, null, null, exact = false))
+        rule.onNodeWithText("Context:", substring = true, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun itKeepsOneHeightFromTabToTab() {

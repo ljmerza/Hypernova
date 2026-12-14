@@ -714,6 +714,8 @@ val Str.id: Int
         Str.session_sheet_branch -> R.string.session_sheet_branch
         Str.session_sheet_branch_said -> R.string.session_sheet_branch_said
         Str.session_sheet_clean -> R.string.session_sheet_clean
+        Str.session_sheet_context -> R.string.session_sheet_context
+        Str.session_sheet_context_about -> R.string.session_sheet_context_about
         Str.session_sheet_detached -> R.string.session_sheet_detached
         Str.session_sheet_detached_said -> R.string.session_sheet_detached_said
         Str.session_sheet_effort_unknown -> R.string.session_sheet_effort_unknown

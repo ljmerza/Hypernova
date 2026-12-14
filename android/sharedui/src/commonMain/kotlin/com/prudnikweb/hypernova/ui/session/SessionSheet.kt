@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.data.Strings
+import com.prudnikweb.hypernova.data.compactCount
 import com.prudnikweb.hypernova.ui.components.choiceShape
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 
@@ -318,10 +320,19 @@ private fun SheetTabs(tab: SheetTab, onTab: (SheetTab) -> Unit) {
     TabRow(tabs.map { stringResource(it.label) }, tabs.indexOf(tab), { i -> onTab(tabs[i]) }, Modifier.fillMaxWidth())
 }
 
+/** The context as the session sheet says it, "about" while its size is worked out rather than Claude Code's own; null while it's unknown. */
+private fun contextWords(res: Strings, usage: ChatSpend?): String? {
+    val used = usage?.windowUsed ?: return null
+    val size = usage.windowSize?.takeIf { it > 0 } ?: return null
+    val percent = usage.windowPercent ?: return null
+    val words = if (usage.windowExact) Str.session_sheet_context else Str.session_sheet_context_about
+    return res.getString(words, compactCount(res, used), compactCount(res, size), percent)
+}
+
 /**
  * The model, as the status line's panel had it: its chip and a way to another one (or, where it
  * can't be changed from here, [changeModel] false, the chip alone), its full id when that says more,
- * and the way to the other agent (where [change]).
+ * its context's size and how much of it is used ([contextWords]), and the way to the other agent (where [change]).
  */
 @Composable
 private fun ModelPart(hub: Station, s: Chat, usage: ChatSpend?, change: Boolean, changeModel: Boolean, onModel: () -> Unit, onSwitchAgent: (String) -> Unit) {
@@ -335,6 +346,10 @@ private fun ModelPart(hub: Station, s: Chat, usage: ChatSpend?, change: Boolean,
     if (id != null) {
         Spacer(Modifier.height(6.dp))
         Prose(id, style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
+    }
+    contextWords(res, usage)?.let {
+        Spacer(Modifier.height(6.dp))
+        Prose(it, style = Lettering.fine, color = Hue.textMuted, modifier = Modifier.padding(start = 4.dp))
     }
     // The other agent goes on from here (docs/PROTOCOL.md, "Switching agents"): Codex once it's on
     // this Mac, and back to Claude from any Codex session.
