@@ -8,6 +8,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,14 +50,18 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.max
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.Aside
@@ -91,13 +97,16 @@ import com.prudnikweb.hypernova.ui.LocalLauncher
 import com.prudnikweb.hypernova.ui.LocalLifeScope
 import com.prudnikweb.hypernova.ui.theme.LocalMovement
 import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.data.MenuOffer
 import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.ui.components.ScreenFrame
 import com.prudnikweb.hypernova.ui.later.SendLaterSheet
+import com.prudnikweb.hypernova.data.Servers
 import com.prudnikweb.hypernova.data.SessionCarry
+import com.prudnikweb.hypernova.ui.home.SessionMenu
 import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.chat.TIME_LABEL_GAP
@@ -226,6 +235,7 @@ private fun SessionView(
     var laterOpen by rememberSaveable(sessionId) { mutableStateOf<String?>(null) }
     var scheduling by remember(sessionId) { mutableStateOf<String?>(null) }
     var menuKey by rememberSaveable(sessionId) { mutableStateOf<String?>(null) }
+    var sessionMenuOpen by rememberSaveable(sessionId) { mutableStateOf(false) }
     var continuing by remember(sessionId) { mutableStateOf(false) }
     val shownAsk: MutableState<String?> = rememberSaveable(sessionId) { mutableStateOf(null) }
     var followedOpening by rememberSaveable { mutableIntStateOf(opening) }
@@ -249,6 +259,9 @@ private fun SessionView(
     val linked = reach.condition == ReachState.Open
     val working = chatWorking(hub, chat, posts)
     val linkWords = reachWord(reach.condition, reach.issue)
+    // The session's own menu, as Home offers it: only while the server's list is fresh and the menu has something.
+    val menuOffered = Servers.fresh(reach.condition) && MenuOffer.of(chat).any
+    val sessionMenuShown = sessionMenuOpen && menuOffered
     val panel = panelOf(chat, posts, delivering, if (linked) null else linkWords)
     val termAsk = TerminalAsk.of(chat)
     val rows = remember(posts, termAsk) { chatListRows(posts, termAsk) }
@@ -453,7 +466,22 @@ private fun SessionView(
                     leadIsKey = true,
                     middle = {
                         Column {
-                            ConsoleTitle(chat.name, look)
+                            val nameSpan = remember { TouchSpan() }
+                            val nameTap = if (menuOffered) {
+                                Modifier.touchSpan(
+                                    nameTarget, nameSpan,
+                                    Modifier.clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClickLabel = stringResource(R.string.session_menu),
+                                        role = Role.Button,
+                                        onClick = { sessionMenuOpen = true },
+                                    ),
+                                )
+                            } else {
+                                Modifier
+                            }
+                            Box(nameTap) { ConsoleTitle(chat.name, look) }
                             ConsoleWhere(
                                 chat.workspace, look,
                                 place = hub.computer.name.takeIf { it.isNotBlank() },
@@ -673,7 +701,12 @@ private fun SessionView(
                 onCompact = { quickSend("/compact") },
             )
         }
-        ModelPickerHost(hub, chat, pickingModel, onDismiss = { pickingModel = false })
+        if (sessionMenuShown) {
+            SessionMenu(hub, chat, onDismiss = { sessionMenuOpen = false })
+        } else {
+            // The menu brings its own model picker; two at once would both show a switch's questions.
+            ModelPickerHost(hub, chat, pickingModel, onDismiss = { pickingModel = false })
+        }
         moveTo?.let { to ->
             EngineMoveSheet(
                 hub, chat, to,
@@ -788,6 +821,30 @@ private suspend fun showEndOf(list: LazyListState, index: Int) {
     val overBy = item.offset + item.size - (info.viewportEndOffset - info.afterContentPadding)
     if (overBy > 0) list.scrollBy(overBy.toFloat())
 }
+
+// Gives [click] an area at least [least] each way, grown evenly up and down and only towards the end side, while
+// the layout around it still sees the content's own size: a finger finds the name even with the list under it.
+private class TouchSpan { var limits = Constraints(); var width = 0; var height = 0 }
+
+private val nameTarget = 48.dp
+
+private fun Modifier.touchSpan(least: Dp, span: TouchSpan, click: Modifier): Modifier = this
+    .layout { measurable, constraints ->
+        span.limits = constraints
+        val grown = measurable.measure(Constraints())
+        val lift = (grown.height - span.height) / 2
+        layout(span.width, span.height) { grown.placeRelative(0, -lift) }
+    }
+    .then(click)
+    .layout { measurable, _ ->
+        val own = measurable.measure(span.limits)
+        span.width = own.width
+        span.height = own.height
+        val leastPx = least.roundToPx()
+        val w = max(own.width, leastPx)
+        val h = max(own.height, leastPx)
+        layout(w, h) { own.placeRelative(0, (h - own.height) / 2) }
+    }
 
 // The list's padding, read while it measures so the keyboard's slide only lays the list out again.
 private class ChatListRoom(
