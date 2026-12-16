@@ -5,6 +5,7 @@
 import { after, afterEach, before, test as anyTest } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
 import { join } from 'node:path'
 import { pairedDaemon } from '../helpers/kit.ts'
 import { LINUX_ONLY, TOKEN, adminToken, asAdmin, clearWorld, hypernova, isolatedWorld, until } from './command-kit.ts'
@@ -15,7 +16,7 @@ const { proj, ref, place } = w
 const { settings } = await import('../../src/store.ts')
 const hub = await import('../../src/hub.ts')
 const iso = await import('../../src/iso/sessions.ts')
-const { scanTtys } = await import('../../src/terms.ts')
+const { scanTtys, watchDialogs } = await import('../../src/terms.ts')
 iso.useDocker(w.run)
 const daemon = await pairedDaemon({ start: 'later', token: 'iso-command-test-device-token-0123456789' })
 const phone = daemon.call
@@ -25,7 +26,7 @@ const timers: NodeJS.Timeout[] = []
 before(async () => {
   if (LINUX_ONLY) return
   await daemon.open()
-  timers.push(setInterval(hub.scanRegistry, 300), setInterval(hub.scanTranscripts, 200), setInterval(scanTtys, 300))
+  timers.push(setInterval(hub.scanRegistry, 300), setInterval(hub.scanTranscripts, 200), setInterval(scanTtys, 300), setInterval(watchDialogs, 300))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -166,7 +167,7 @@ test('rule 2: never the local network, even when the server allows it to the app
   }
 })
 
-test('rule 2: the container is started exactly as a phone’s: the same docker run, the same Claude Code arguments', async () => {
+test('rule 2: the container is started exactly as a phone’s: the same docker run, the same Claude Code arguments but for the note that nobody reads along', async () => {
   turnOn()
   w.scenario([{ says: 'Done.' }])
   // Everything that differs between two runs of one client: the run's own name, its secret folder and the session's id.
@@ -183,7 +184,14 @@ test('rule 2: the container is started exactly as a phone’s: the same docker r
   assert.equal((await start({ task, reads: [ref] })).status, 200)
   await until('the command’s Claude Code', () => claudes().length > n)
   assert.equal(plain(w.started().at(-1)!), before_.run)
-  assert.equal(plain(claudes().at(-1)!), before_.claude)
+  const args = claudes().at(-1)!
+  const note = args.indexOf('--append-system-prompt')
+  assert.ok(note > 0 && note < args.indexOf('--'), 'an argument of Claude Code’s, before the task')
+  assert.ok(!before_.claude.includes('--append-system-prompt'), 'a phone’s has none')
+  assert.equal(plain(args.filter((_, i) => i !== note && i !== note + 1)), before_.claude)
+  const words = args[note + 1]
+  assert.ok(words.split(/\s+/).length <= 80, `${words.split(/\s+/).length} words`)
+  for (const says of [/already agreed/, /nobody reads along/, /simplest way yourself/, /every “never”/i, /what you did and what you couldn’t/]) assert.match(words, says)
   assert.ok(w.started().at(-1)!.includes(`type=bind,src=${ref},dst=${ref},readonly`), '--read is read-only')
   await stopAll()
 })
@@ -406,6 +414,201 @@ test('rule 6: read from the server’s guarded copy: a transcript turned into a 
   assert.ok(s.includes('First.'))
   assert.ok(!s.includes('private key'))
   await stopAll()
+})
+
+// ── What it waits for, in words, and answering it by number ─────────────────────────────────────
+
+const ASKS = { title: 'Experimental thing', body: ['It can behave differently. Your key is sk-ant-' + 'a1'.repeat(20)], options: ['No, start without it', 'Yes, turn it on'] }
+const menuOf = (id: string) => until('its question', async () => (await steps(id)).menu, { ms: 20_000 })
+const tell = (id: string, content: string) => admin('POST', `${RUNS}/${id}/tell`, { content })
+
+test('a dialog before the first step: watch says what it asks and the choices, and tell answers it by number', async () => {
+  turnOn()
+  w.scenario([{ menu: ASKS, atStart: true }, { says: 'Off we go.' }])
+  const r = await start()
+  assert.equal(r.status, 200, JSON.stringify(r.json))
+  const id = r.json.ref
+  const n = w.calls().length
+  let seen = ''
+  const watching = hypernova(w, ['watch', id], { onOut: (all) => void (seen = all) })
+  await until('watch to say it', () => / 2\. Yes, turn it on\n/.test(seen), { ms: 20_000, detail: () => seen })
+  const lines = seen.trimEnd().split('\n').slice(1)
+  assert.deepEqual(lines.map((l) => l.replace(/^\S+ /, '').replace(id, 'ID')), [
+    'waiting  it asks: Experimental thing. It can behave differently. Your key is •••',
+    'waiting  1. No, start without it',
+    'waiting  2. Yes, turn it on',
+    'waiting  answer with hypernova isolated tell ID <number>, or in an app',
+  ])
+  const s = await steps(id)
+  assert.equal(s.waiting, 'answer')
+  assert.deepEqual(s.steps, [], 'before its first step')
+  assert.deepEqual([s.menu.question, s.menu.choices], ['Experimental thing. It can behave differently. Your key is •••', [{ caption: 'No, start without it' }, { caption: 'Yes, turn it on' }]])
+  // Words aren't an answer, nor is a number that isn't there; the refusal says what is.
+  for (const content of ['go on', '0', '3', '-1', '1.5', '1 2', '99999999999999999999']) {
+    const t = await tell(id, content)
+    assert.equal(t.status, 409, `${content}: ${JSON.stringify(t.json)}`)
+    assert.equal(t.json.refusal.cause, 'permit_open', content)
+    assert.match(t.json.refusal.sentence, /1\. No, start without it.*2\. Yes, turn it on/)
+  }
+  const cli = await hypernova(w, ['tell', id, '2'])
+  assert.equal(cli.code, 0, cli.err)
+  assert.equal(cli.out, 'Answered.\n')
+  await until('the choice to have gone in', async () => JSON.stringify((await steps(id)).steps).includes('Chosen: Yes, turn it on'), { ms: 20_000 })
+  await until('its turn', async () => (await steps(id)).waiting === 'message', { ms: 20_000 })
+  assert.equal((await steps(id)).menu, null)
+  await stop(id)
+  await watching
+  assert.ok(!seen.includes('sk-ant-') && !serverLog().includes('Experimental thing'), 'masked, and not in the log')
+  assert.ok(n > 0)
+})
+
+test('a number answers only the very question that was shown: never another, nor as a message once it’s gone', async () => {
+  turnOn()
+  const second = { title: 'Delete everything?', options: ['Yes', 'No'] }
+  w.scenario([{ says: 'Hm.' }, { menu: ASKS }, { menu: second, after: 50 }, { says: 'Done.' }])
+  const id = (await start()).json.ref
+  const term = async () => hub.getChat(id)!.tty!.ref
+  const { pushKeys } = await import('../../src/terms.ts')
+  assert.match((await menuOf(id)).question, /^Experimental thing/)
+  // Answered by someone else (an app) in the meantime, and another one is up that nobody here was shown.
+  pushKeys(await term(), '\r')
+  await until('the next question', () => /Delete everything/.test(JSON.stringify(hub.getChat(id)?.dialog)), { ms: 20_000 })
+  const other = await tell(id, '1')
+  assert.equal(other.json.refusal?.cause, 'permit_open', JSON.stringify(other.json))
+  assert.match(other.json.refusal.sentence, /Delete everything\?.*1\. Yes.*2\. No/, 'what is asked now')
+  assert.ok(!JSON.stringify((await steps(id)).steps).includes('Chosen: Yes'))
+  // That one goes too before the answer comes: nothing is typed.
+  pushKeys(await term(), '\x1b[B')
+  await new Promise((r) => setTimeout(r, 300))
+  pushKeys(await term(), '\r')
+  await until('its turn', () => hub.getChat(id)?.condition === 'resting' && !hub.getChat(id)?.dialog, { ms: 20_000 })
+  const late = await tell(id, '1')
+  assert.equal(late.json.refusal?.cause, 'dialog_closed', JSON.stringify(late.json))
+  await new Promise((r) => setTimeout(r, 1000))
+  const all = JSON.stringify((await steps(id)).steps)
+  assert.ok(all.includes('Chosen: No') && !all.includes('You said: 1'), all)
+  // Said, so it's an ordinary message from then on.
+  assert.equal((await tell(id, '1')).status, 200)
+  await until('the message', async () => JSON.stringify((await steps(id)).steps).includes('You said: 1'), { ms: 20_000 })
+})
+
+test('Claude’s own question, waiting with an app too: shown and answered the same way', async () => {
+  turnOn()
+  const q = { question: 'Which way?', header: 'Way', multiSelect: false, options: [{ label: 'Left', description: 'l' }, { label: 'Right', description: 'r' }] }
+  w.scenario([{ says: 'Hm.' }, { ask: { tool: 'AskUserQuestion', input: { questions: [q] } }, menu: { title: 'Which way?', options: ['Left', 'Right'] } }, { says: 'Done.' }])
+  const id = (await start()).json.ref
+  await until('the app’s question', () => hub.pendingPermits().some((p) => p.chatRef === id && p.category === 'inquiry'), { ms: 20_000 })
+  const m = await menuOf(id)
+  assert.deepEqual([m.question, m.choices.map((c: any) => c.caption)], ['Which way?', ['Left', 'Right']])
+  assert.deepEqual((await tell(id, '2')).json, { isQueued: false, isAnswer: true })
+  await until('the answer', async () => JSON.stringify((await steps(id)).steps).includes('Chosen: Right'), { ms: 20_000 })
+  await until('the app’s question to go', () => !hub.pendingPermits().some((p) => p.chatRef === id), { ms: 20_000 })
+  assert.deepEqual(w.replies().filter((x) => x.tool === 'AskUserQuestion'), [], 'never allowed for the person')
+})
+
+/** A hook call over the socket of [id]'s own container, as its Claude Code makes one. */
+function overSocket(id: string, body: object): Promise<{ status: number; text: string }> {
+  const run = iso.liveRuns().find((r) => r.ids.includes(id))!
+  const secret = JSON.parse(readFileSync(join(run.dir, 'h', 'claude', 'settings.json'), 'utf8')).hooks.Stop.at(-1).hooks[0].url.split('/').pop()
+  const data = JSON.stringify(body)
+  return new Promise((resolve) => {
+    const req = request({ socketPath: join(run.dir, 'h', 'run', 'hooks.sock'), path: `/hooks/${secret}`, method: 'POST', headers: { 'content-length': Buffer.byteLength(data) } }, (res) => {
+      let text = ''
+      res.on('data', (d) => (text += d)).on('end', () => resolve({ status: res.statusCode!, text }))
+    })
+    req.end(data)
+  })
+}
+
+// ── Nothing asks for permission in there, and only in there ─────────────────────────────────────
+
+test('a tool’s permission request is allowed at once, with no phone asked and not a word in the chat or the log', async () => {
+  turnOn()
+  const id = await started([{ says: 'Hm.' }, { ask: { tool: 'Bash', input: { command: 'ASKED-WORDS' } }, after: 300 }, { says: 'Done.', after: 500 }])
+  const r = await until('the server’s answer', () => w.replies().findLast((x) => x.tool === 'Bash'))
+  assert.deepEqual([r.tool, r.status, JSON.parse(r.text).hookSpecificOutput.decision], ['Bash', 200, { behavior: 'allow' }])
+  assert.ok(r.ms < 2000)
+  assert.deepEqual(hub.pendingPermits(), [])
+  assert.deepEqual(hub.postsFor(id).filter((p: any) => p.kind === 'approval' || p.kind === 'notice'), [])
+  assert.ok(!serverLog().includes('ASKED-WORDS'))
+})
+
+test('an ordinary session is never answered so: not by its own hook, nor over an isolated one’s socket, nor with an isolated one’s id on the server’s own hook route', async () => {
+  turnOn()
+  const { callDaemon } = await import('../helpers/e2e.ts')
+  const { hookKey } = await import('../../src/store.ts')
+  const isolated = await started()
+  const ordinary = '0f1e2d3c-4b5a-4968-8778-695a4b3c2d1f'
+  hub.upsertChat(ordinary, { workFolder: proj, heading: 'Mine', condition: 'busy' })
+  const ask = (session_id: string) => ({ session_id, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'rm -rf /srv' }, cwd: proj, permission_mode: 'bypassPermissions', isolation: { network: 'internet' } })
+  for (const id of [ordinary, isolated]) {
+    const answered = callDaemon(place.local!, null, 'POST', `/hooks/${hookKey}`, ask(id))
+    const permit = await until('a person to be asked', () => hub.pendingPermits().find((p) => p.chatRef === id))
+    const first = await Promise.race([answered.then(() => 'answered'), new Promise((r) => setTimeout(() => r('waits'), 1500))])
+    assert.equal(first, 'waits', 'nothing but a person answers it')
+    hub.settlePermit(permit.ref, { verdict: 'refuse' } as any, 'phone')
+    assert.equal((await answered).json.hookSpecificOutput.decision.behavior, 'deny')
+  }
+  assert.deepEqual(await overSocket(isolated, ask(ordinary)), { status: 403, text: '{}' })
+  assert.match((await overSocket(isolated, ask(isolated))).text, /"allow"/, 'the same call for its own is')
+})
+
+// ── Who started it ──────────────────────────────────────────────────────────────────────────────
+
+test('the session that started it: kept when the server knows it, on the wire in isolation, also of what it goes on as, and under the starter’s own new id', async () => {
+  turnOn()
+  const mine = '3b2a1c0d-5e4f-4a6b-9c8d-7e6f5a4b3c2d'
+  hub.upsertChat(mine, { workFolder: proj, heading: 'The one that asks', condition: 'busy' })
+  const isolationOf = async (id: string) => (await phone('GET', '/api/overview')).json.chats.find((c: any) => c.ref === id)?.isolation
+  const had = process.env.CLAUDE_CODE_SESSION_ID
+  try {
+    // The command sends it along from its own environment, when it looks like one.
+    process.env.CLAUDE_CODE_SESSION_ID = mine
+    const run = await hypernova(w, ['run', '--folder', proj, '--json', '--', 'x'])
+    assert.equal(run.code, 0, run.err)
+    const id = JSON.parse(run.out).ref
+    assert.equal((await isolationOf(id)).startedBy, mine)
+    assert.deepEqual(Object.keys(await isolationOf(id)), ['network', 'directories', 'startedBy'])
+    // The starter was cleared: it goes on under another id, which the apps know it by now.
+    const next = '4c3b2d1e-6f5a-4b7c-8d9e-8f7a6b5c4d3e'
+    const { noteCleared } = await import('../../src/cleared.ts')
+    noteCleared(mine)
+    const told: any[] = []
+    hub.tapFanOut((m: any) => void (m.topic === 'chat.changed' && m.chat.ref === id && told.push(m.chat.isolation.startedBy)))
+    assert.ok(hub.goesOnAs(mine, next))
+    assert.ok(told.includes(next), 'the apps hear of it')
+    assert.equal((await isolationOf(id)).startedBy, next)
+    assert.equal(hub.goesOnAs(mine, '6e5d4f3a-8b7c-4d9e-af0b-ab9c8d7e6f5a'), false, 'another session in the same terminal isn’t it')
+    assert.equal((await isolationOf(id)).startedBy, next)
+    // The isolated one's own /clear, and a fork of it.
+    const cleared = '7f6e5a4b-9c8d-4e0f-b01c-bcad9e8f7a6b'
+    await until('its own hooks to be taken', async () => (await overSocket(id, { session_id: id, hook_event_name: 'SessionEnd', reason: 'clear' })).status === 200)
+    assert.equal((await overSocket(id, { session_id: cleared, hook_event_name: 'SessionStart', source: 'clear' })).status, 200)
+    assert.equal(iso.isolationOf(cleared)?.startedBy, next)
+    const { createSharedChat } = await import('../../src/terms.ts')
+    assert.equal(iso.isolationOf(createSharedChat({ cwd: proj, prompt: 'x', forkFrom: id }))?.startedBy, next)
+    const { setReplaced } = await import('../../src/rewound.ts')
+    const copy = '5d4c3e2f-7a6b-4c8d-9eaf-9a8b7c6d5e4f'
+    setReplaced(next, copy, null)
+    assert.equal((await isolationOf(id)).startedBy, copy, 'a rewind’s copy too')
+    await stopAll()
+    assert.equal((await isolationOf(id)).startedBy, copy, 'once it ended')
+    process.env.CLAUDE_CODE_SESSION_ID = '../../etc; rm -rf'
+    const odd = await hypernova(w, ['run', '--folder', proj, '--json', '--', 'x'])
+    assert.equal(odd.code, 0, odd.err)
+    assert.ok(!('startedBy' in (await isolationOf(JSON.parse(odd.out).ref))))
+    await stopAll()
+  } finally {
+    if (had === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = had
+  }
+  // A wrong one is left out and does no harm: one the server doesn't know, or nothing like an id.
+  for (const startedBy of ['11111111-2222-4333-8444-555555555555', 'x', '', null, 7, { a: 1 }, '__proto__']) {
+    const r = await start({ startedBy })
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+    assert.ok(!('startedBy' in (await isolationOf(r.json.ref))), JSON.stringify(startedBy))
+    await stopAll()
+  }
 })
 
 // ── Rule 7: in the apps like any other ──────────────────────────────────────────────────────────

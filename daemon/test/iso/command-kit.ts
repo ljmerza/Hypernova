@@ -25,6 +25,13 @@ export type World = {
   started: () => string[][]
   scenario: (steps: object[]) => void
   containers: () => string[]
+  volumes: () => string[]
+  /** The folders of the runs there are on the server. */
+  runFolders: () => string[]
+  /** Holds the stand-in's [what] (`volume`, `run`, `ready`, `firewall`) at its next call: [held] once it waits, then [go]. */
+  hold: (what: string) => { held: () => Promise<unknown>; go: () => void }
+  /** What the server answered the stand-in Claude Code's hooks. */
+  replies: () => { tool: string; status: number; text: string; ms: number }[]
 }
 
 /** Call at the top of a test file, before any server module is loaded. */
@@ -54,6 +61,15 @@ export async function isolatedWorld(prefix: string): Promise<World> {
     }),
     started: () => calls().filter((c) => c[0] === 'run' && c.includes('-d')),
     scenario: (steps) => writeFileSync(place.at('docker', 'scenario.json'), JSON.stringify(steps)),
+    volumes: () => (existsSync(place.at('docker', 'volumes')) ? readdirSync(place.at('docker', 'volumes')) : []),
+    runFolders: () => (existsSync(join(place.support, 'iso', 'runs')) ? readdirSync(join(place.support, 'iso', 'runs')) : []),
+    hold: (what) => {
+      rmSync(place.at('docker', `held-${what}`), { force: true })
+      writeFileSync(place.at('docker', `hold-${what}`), '')
+      return { held: () => until(`Docker to wait at ${what}`, () => existsSync(place.at('docker', `held-${what}`))), go: () => rmSync(place.at('docker', `hold-${what}`), { force: true }) }
+    },
+    replies: () => (existsSync(place.at('docker', 'replies.jsonl'))
+      ? readFileSync(place.at('docker', 'replies.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []),
     containers: () => (existsSync(place.at('docker', 'containers')) ? readdirSync(place.at('docker', 'containers')) : []),
   }
 }

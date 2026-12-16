@@ -568,9 +568,12 @@ Session = {
   movedFrom?: string,      // when this conversation changed agent: movedFrom is the session it
   movedTo?: string,        // came from, movedTo the one it went on in (see Switching agents);
                            // both missing on every other session
-  isolation?: {network: "internet" | "lan", directories: {location: string, isWritable: boolean}[]},
+  isolation?: {network: "internet" | "lan", directories: {location: string, isWritable: boolean}[],
+               startedBy?: string},
                            // a session that runs in a container (see Isolated sessions): its network and
-                           // folders, the project folder first; missing on every other session
+                           // folders, the project folder first; missing on every other session. startedBy: the
+                           // ref of the session that started it (see From the server's command); absent when
+                           // unknown, never null or empty
   heading: string,              // the custom title, else the AI title, else the first prompt; keys masked
                               // (see Reading transcripts)
   workFolder: string,
@@ -4300,7 +4303,9 @@ settings (below, "From the apps").
 - **The home's public address:** the firewall refuses it, so a router's hairpin can't turn it into a
   LAN address. The server learns it itself: one plain HTTPS GET to `https://api.ipify.org/` with a
   generic user agent and nothing else, kept in `<support>/iso/home-address.json`, asked again every ten
-  minutes while a session runs and pushed into each firewall when it changes. A failed lookup keeps the
+  minutes while a session runs and pushed into each firewall when it changes. A container still being made is
+  left alone by that: its start ends with a look of its own, gives the firewall the address the home has by
+  then, and is refused (500 `isolated_failed`) when the firewall doesn't take it, before Claude Code runs. A failed lookup keeps the
   last address; with none ever learnt a start is refused and running sessions stop (`firewall_stale`).
   The setting `isolatedHomeAddresses` (addresses, or names resolved on the server) overrides it, and
   then nothing is asked.
@@ -4317,11 +4322,22 @@ settings (below, "From the apps").
   output-styles and rules folders through overlays (what the session changes there is thrown away),
   `plugins/data` hidden, and this project's memory. `~/.claude.json` is a fresh one with only the
   owner's user MCP servers and this folder's.
+- **Nothing asks for permission in there.** An ask rule beats Claude Code's Bypass, so none reaches the session:
+  `permissions.ask` is left out of the owner's `settings.json`, and a managed settings file, read-only in the container
+  (`/etc/claude-code/managed-settings.json`), makes its own permission rules the only ones that count
+  (`allowManagedPermissionRulesOnly`). They're the deny rules of the owner's settings, the project's
+  `.claude/settings.json` and its `.claude/settings.local.json` as they are at the start; none of those files is changed.
+  What Claude Code still asks about (a hook that says ask, an `rm` of a system folder) comes over the container's own hook
+  socket, which answers a tool's `PermissionRequest` with allow at once: no permit is opened and nothing is put in the chat. A
+  question (`AskUserQuestion`) and a plan (`ExitPlanMode`) stay the person's. No other session is ever answered like that.
+  `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` is left out of its settings and environment, so Code Mode's question before the first
+  prompt doesn't come up.
 - **The session on the wire:** in every list like any other, with `Session.isolation`. Its transcript is
   read from the server's own copy, made through a guard, never from the file the session writes. The
   flag is sticky: a resume, a fork, a Rewind's copy and a send to an ended one all come back in a new
   container; switching agents is refused (409 `isolated_unsupported`).
-- **At the end:** the container and everything of it are removed. The end check looks at the files of
+- **At the end:** the container and everything of it are removed, also when the end comes while it's still being made: the
+  start is refused (500 `isolated_failed`), and the end is done only once the making has stopped and nothing is left. The end check looks at the files of
   each writable folder that make the owner's own tools run something without being asked
   (`.claude/settings*.json`, `.claude/hooks/*`, `.claude/skills/*`, `.claude/commands/*` and
   `.claude/agents/*`, in the folder and in any folder inside it, `.mcp.json`, `.envrc`, `.npmrc`, `.gitattributes`,
@@ -4388,28 +4404,41 @@ answer `feature_missing` like the rest.
 
 - **Allowed** only while `isolatedCommand` is on (above), which only a paired device turns on, and `isolated` is.
   `POST /api/isolated/command {isOn: false}` turns it off; `true` is 403 `paired_device_only`.
-- **Starting:** `POST /api/isolated/runs {folder, task, reads?, minutes?}` answers `{ref, folder, reads, network,
+- **Starting:** `POST /api/isolated/runs {folder, task, reads?, minutes?, startedBy?}` answers `{ref, folder, reads, network,
   startedTime, endBy}`. It makes the request above (`isIsolated`, `confirmIsolated`) with `isolatedNetwork: "internet"`
   and each of `reads` read-only, and hands it to the same route, so every check, refusal and end check is the same.
   Any other key is 400 `isolated_run_wrong`: the local network can't be asked for, whatever `isolatedLocalNetwork`
   says. 403 `isolated_off`, 403 `isolated_command_off`, and 409 `isolated_run_busy` (with `runningIn`) while another
   one it started runs or is ending.
+- **Nobody reads along**, so Claude Code gets a few words beside its own instructions (`--append-system-prompt`;
+  `ALONE_NOTE` in `iso/sessions.ts`): the task is agreed, it picks the simplest way itself where a rule says to offer or
+  wait, every limit and "never" still holds, and it ends with what it did and couldn't. An app's session gets none.
+- **Who started it:** `startedBy` is the session whose shell the command was typed in (`CLAUDE_CODE_SESSION_ID`, sent when it
+  looks like an id). The server keeps it when it knows that session and gives it as `isolation.startedBy`; anything else
+  is left out, never refused. It stays with the isolated session through a resume, a `/clear` and a fork. When the one
+  that started it goes on under another id (a `/clear`, a rewind's copy), it names that one, and the apps get the
+  session again after a `/clear`. It's a label: no check reads it.
 - **The time limit:** `minutes` is a whole number from 1 to 240, 30 when absent. It's kept with the container's own
   record (`endBy`), looked at every second and again as soon as a restarted server has taken its containers
   back. Then the container is ended, its check's `cause` is `time_limit` and the chat gets a notice saying so. A
   message doesn't move it. While the server itself is stopped nothing ends the container: the next start does.
 - **Following:** `GET /api/isolated/runs/{chat}/steps?after=&journal=` answers `{session, journal, steps, next, isMore,
-  waiting, ended}`, at most 500 steps at once, from `after` on when `journal` is still the one given, else from the
+  waiting, menu, ended}`, at most 500 steps at once, from `after` on when `journal` is still the one given, else from the
   start. A step is `{key, step, time, content, tool?, helper?}`: `step` is `asked`, `says`, `tool`, `failed` or `problem`,
   `helper` names the subagent that did it, and `key` stays the same across a restart. `waiting` is `message` (its turn
-  is done), `answer` (a question or a dialog, which only an app can answer) or null. `ended` is null until its
+  is done), `answer` (a question or a dialog) or null. `menu` is what it asks then, also before its first step:
+  `{ref, question, choices}`, each choice `{caption, detail?, isTicked?}` in the order of its numbers, from 1; null when nothing
+  is up or it couldn't be read (only an app can answer then). `ended` is null until its
   container and everything of it are gone, then `{time, cause, why, checks}` (checks as the apps get them). Steps are read
   from the server's own copy of the transcript. Escapes, control and invisible characters are taken out, secrets
   masked as in titles and commands, the sign-in token's value too, and each text cut to 2000 characters. After
   20,000 steps one `problem` says no more are shown.
 - **Telling:** `POST /api/isolated/runs/{chat}/tell {content}` types into its terminal and answers `{isQueued}`. It never
   resumes or forks: 409 `isolated_run_ended` once it ended, `isolated_run_starting` while it, or the server, starts
-  (the command tries again for a minute), `permit_open` while it waits on a question.
+  (the command tries again for a minute). While a menu is up, `content` is the number of a choice: it's picked in the terminal
+  and the answer is `{isQueued: false, isAnswer: true}`, only if that menu is the last one a `steps` or a refusal here gave
+  and is still on the screen. Anything else is 409 `permit_open`, its sentence naming what is asked and the choices. A number
+  after that menu went away is 409 `dialog_closed`, and nothing is typed.
 - **Stopping:** `POST /api/isolated/runs/{chat}/stop` answers once the container is gone and the end check has run; its
   check's `cause` is `closed`. 500 `isolated_failed` when Docker can't be seen to have removed it.
 - **Only its own:** every other session, and an id that's none, is the same 404 `isolated_run_unknown`. The book of the

@@ -13,7 +13,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { freshToken, loadJson, locateClaude, storeJson, workspaceSlug, HOME, CLAUDE_DIR, STATE_DIR, JOURNAL_DIR } from '../util.ts'
 import { claudeConfigFile } from '../agent-settings.ts'
 import { CHECKS_FILE, HOME_ADDRESS_FILE, ISO_DIR, QUARANTINE_DIR, RUNS_DIR, STICKY_FILE, TOKEN_FILE, containerName, labelArgs, ownFilter, volumeName, LABEL_RUN } from './paths.ts'
-import { prepareHome, seedTranscripts, type PreparedHome } from './home.ts'
+import { CODE_MODE, prepareHome, seedTranscripts, type PreparedHome } from './home.ts'
 import { docker, execArgs, mountProblems, overlayVolumeArgs, runArgs, waitReady, CLAUDE_IN, type DockerRun, type Folder, type Network, type RunSpec } from './container.ts'
 import { openHookSocket, type HookSocket } from './hooksock.ts'
 import { endCheck, snapshot, type FolderResult } from './endcheck.ts'
@@ -39,7 +39,8 @@ export { Refusal as IsoRefusal }
 
 // ── The sticky flag ────────────────────────────────────────────────────────────────────────────
 
-export type StickyEntry = { cwd: string; network: Network; folders: Folder[]; madeTime: number }
+/** [startedBy]: the session that started it with the server's command, when it said so and the server knew it. A label only. */
+export type StickyEntry = { cwd: string; network: Network; folders: Folder[]; madeTime: number; startedBy?: string }
 let sticky: Record<string, StickyEntry> | null = null
 const book = (): Record<string, StickyEntry> => (sticky ??= loadJson<Record<string, StickyEntry>>(STICKY_FILE, {}))
 
@@ -53,9 +54,22 @@ function markSticky(id: string, e: StickyEntry): void {
   storeJson(STICKY_FILE, book())
 }
 /** What the wire says of an isolated session (Session.isolation), or null. */
-export function isolationOf(id: string): { network: Network; directories: { location: string; isWritable: boolean }[] } | null {
+export function isolationOf(id: string): { network: Network; directories: { location: string; isWritable: boolean }[]; startedBy?: string } | null {
   const e = stickyOf(id)
-  return e ? { network: e.network, directories: e.folders.map((f) => ({ location: f.path, isWritable: f.writable })) } : null
+  return e ? { network: e.network, directories: e.folders.map((f) => ({ location: f.path, isWritable: f.writable })), ...(e.startedBy ? { startedBy: e.startedBy } : {}) } : null
+}
+/** Session [from] goes on as [to] (a /clear): what it started names [to] from now on. The sessions that changed. */
+export function starterWentOn(from: string, to: string): string[] {
+  if (!UUID.test(to)) return []
+  for (const r of runs.values()) {
+    if (r.startedBy !== from) continue
+    r.startedBy = to
+    if (existsSync(join(r.dir, 'state.json'))) saveState(r)
+  }
+  const theirs = Object.keys(book()).filter((id) => book()[id].startedBy === from)
+  for (const id of theirs) book()[id] = { ...book()[id], startedBy: to }
+  if (theirs.length > 0) storeJson(STICKY_FILE, book())
+  return theirs
 }
 /** The transcript an isolated session is read from: the server's own copy. */
 export const mirrorPathFor = (cwd: string, id: string): string => join(MIRROR_DIR, 'projects', workspaceSlug(cwd), `${id}.jsonl`)
@@ -125,6 +139,12 @@ type Run = {
   startedTime: number
   lastHeld: number
   ending: boolean
+  /** Its container is made and its firewall has the newest address: what is run in it may be, and the ten-minute look is for it. */
+  isUp: boolean
+  /** Over once [prepare] no longer touches anything of it, however that went. */
+  made: Promise<void>
+  /** Its end, once one was asked: everything of it is gone when it's done. */
+  end: Promise<void> | null
   offsets: Map<string, number>
   stoppedFor: string | null
   /** The home's public addresses its firewall refuses now; null when not known (a run adopted after a restart). */
@@ -133,6 +153,8 @@ type Run = {
   admit: AdmitState
   /** When the server ends it at the latest; only the server's own command sets one (iso/command.ts), null for the apps' sessions. */
   endBy: number | null
+  /** The session that started it (StickyEntry.startedBy). */
+  startedBy: string | null
   /** It was ended, but Docker couldn't be seen to have removed its container. */
   isLeft?: boolean
 }
@@ -194,7 +216,7 @@ export function checkFolders(cwd: string, extras: Folder[]): Folder[] {
 const shellQuote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`
 
 /** Starts a run's folder now (its terminal can start at once and waits for it); the container comes in [prepare]. */
-function beginRun(cwd: string, network: Network, folders: Folder[], endBy: number | null = null): Run {
+function beginRun(cwd: string, network: Network, folders: Folder[], o: { endBy?: number; startedBy?: string } = {}): Run {
   const ref = randomBytes(8).toString('base64url').replace(/[^A-Za-z0-9]/g, '').toLowerCase().slice(0, 10).padEnd(10, '0')
   mkdirSync(RUNS_DIR, { recursive: true, mode: 0o700 })
   const dir = join(RUNS_DIR, ref)
@@ -206,7 +228,8 @@ function beginRun(cwd: string, network: Network, folders: Folder[], endBy: numbe
   const r: Run = {
     ref, name: containerName(ref), dir, cwd, slug: workspaceSlug(cwd), network, folders, secret: freshToken(24), ids: new Set(), bound: false,
     image: '', ready: Promise.resolve(), sock: null, volumes: [], overlays: [], stopWatch: null, startedTime: Date.now(), lastHeld: Date.now(),
-    ending: false, offsets: new Map(), stoppedFor: null, homePublic: null, admit: { clearedFrom: null }, endBy,
+    ending: false, isUp: false, made: Promise.resolve(), end: null, offsets: new Map(), stoppedFor: null, homePublic: null, admit: { clearedFrom: null },
+    endBy: o.endBy ?? null, startedBy: o.startedBy ?? null,
   }
   runs.set(ref, r)
   return r
@@ -215,7 +238,7 @@ function beginRun(cwd: string, network: Network, folders: Folder[], endBy: numbe
 function saveState(r: Run): void {
   storeJson(join(r.dir, 'state.json'), {
     ref: r.ref, name: r.name, cwd: r.cwd, network: r.network, folders: r.folders, secret: r.secret, ids: [...r.ids], image: r.image,
-    volumes: r.volumes, overlays: r.overlays, startedTime: r.startedTime, offsets: Object.fromEntries(r.offsets), ...(r.endBy === null ? {} : { endBy: r.endBy }),
+    volumes: r.volumes, overlays: r.overlays, startedTime: r.startedTime, offsets: Object.fromEntries(r.offsets), ...(r.endBy === null ? {} : { endBy: r.endBy }), ...(r.startedBy === null ? {} : { startedBy: r.startedBy }),
   })
 }
 
@@ -240,6 +263,18 @@ function seedFrom(r: Run, ids: string[]): void {
   }
 }
 
+/** Starts making the run's container; its end waits until that has stopped (doEnd), so nothing is made after it. */
+function beginPrepare(r: Run, seedIds: string[]): Promise<void> {
+  const p = prepare(r, seedIds)
+  r.made = p.then(() => {}, () => {})
+  return p
+}
+
+/** Throws once [r]'s end was asked: called after every wait of [prepare], before it makes anything more. */
+function stillWanted(r: Run): void {
+  if (r.ending) throw new IsoRefusal(500, 'isolated_failed', 'The isolated session was ended while it was starting.')
+}
+
 /** Prepares the run's container: everything before Claude Code starts in it. */
 async function prepare(r: Run, seedIds: string[]): Promise<void> {
   const h = host
@@ -251,10 +286,9 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
   if (!claude) throw new IsoRefusal(409, 'claude_missing','Claude Code isn’t installed on this server.')
   if (!hasToken()) throw new IsoRefusal(409, 'isolated_token_missing', 'Isolated sessions have no sign-in yet. Run hypernova isolated token --setup on the server.')
   // The home's public address, refused by its firewall: never started without it (iso/net.ts).
-  const home_ = await homePublic(h.setting('isolatedHomeAddresses'), { file: HOME_ADDRESS_FILE, url: addressService() })
-  if (!home_.known) {
-    throw new IsoRefusal(503, 'isolated_address_unknown', 'The server couldn’t learn this home’s public address, so it can’t keep an isolated session off it. Try again, or set isolatedHomeAddresses on the server.')
-  }
+  const home_ = await lookPublic(h)
+  if (!home_.known) throw addressUnknown()
+  stillWanted(r)
   const claudeBin = realpathSync(claude)
   const { uid, gid } = uidGid()
   let home: PreparedHome
@@ -277,12 +311,15 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
     },
     refused: (why) => h.log('isolated hook refused', r.ref, why),
   })
+  stillWanted(r)
   const volumes: { name: string; dst: string }[] = []
   for (const o of home.overlays) {
     const name = volumeName(r.ref, o.folder)
-    const made = await run_(overlayVolumeArgs(name, r.ref, [...r.ids][0] ?? '', o))
-    if (made.code !== 0) throw new IsoRefusal(500, 'isolated_failed', 'Docker refused a volume for the isolated session.')
+    // Noted first, so it's removed at the end also when Docker made it without saying so.
     r.volumes.push(name)
+    const made = await run_(overlayVolumeArgs(name, r.ref, [...r.ids][0] ?? '', o))
+    stillWanted(r)
+    if (made.code !== 0) throw new IsoRefusal(500, 'isolated_failed', 'Docker refused a volume for the isolated session.')
     r.overlays.push(o.folder)
     volumes.push({ name, dst: join(HOME, '.claude', o.folder) })
   }
@@ -306,10 +343,13 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
   r.homePublic = spec.homePublic
   saveState(r)
   const started = await run_(runArgs(spec), { timeoutMs: 120_000 })
+  stillWanted(r)
   if (started.code !== 0) throw new IsoRefusal(500, 'isolated_failed', `Docker couldn’t start the isolated session: ${started.stderr.trim().split('\n').pop() ?? ''}`)
   const ready = await waitReady(run_, r.name, uid)
+  stillWanted(r)
   if (!ready.ok) throw new IsoRefusal(500, 'isolated_failed', `The isolated session’s container didn’t start: ${ready.why}.`)
   const inspected = await run_(['inspect', r.name])
+  stillWanted(r)
   let problems: string[]
   try {
     problems = mountProblems(spec, JSON.parse(inspected.stdout)[0])
@@ -317,6 +357,7 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
     problems = ['docker inspect gave nothing']
   }
   if (problems.length > 0) throw new IsoRefusal(500, 'isolated_failed', `The isolated session’s mounts weren’t as asked: ${problems.join('; ')}.`)
+  await bringUp(r, h)
   r.stopWatch = startWatch({
     runDir: r.dir, writable: r.folders.filter((f) => f.writable).map((f) => f.path), limits: limitsFromEnv(),
     stop: (why) => {
@@ -328,6 +369,24 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
   // The token's file is named here, by the server: the relay never works out the server's folder for itself.
   writeFileSync(join(r.dir, 'relay.json'), JSON.stringify({ name: r.name, uid, gid, cwd: r.cwd, home: HOME, program: CLAUDE_IN, tokenFile: TOKEN_FILE }), { mode: 0o600 })
   writeFileSync(join(r.dir, 'ready'), 'ok\n', { mode: 0o600 })
+}
+
+/**
+ * The last step before Claude Code may start: its firewall gets the address the home has by now, if that changed while the
+ * container was being made, or the start fails. From then on the ten-minute look keeps it current (refreshHomePublic): nothing
+ * is awaited between finding the two the same and [isUp], so no change falls in between.
+ */
+async function bringUp(r: Run, h: IsoHost): Promise<void> {
+  for (;;) {
+    await lookPublic(h)
+    stillWanted(r)
+    if (!newestPublic.known) throw addressUnknown()
+    const now = newestPublic.addresses
+    if (r.homePublic?.join(',') === now.join(',')) break
+    if (!(await pushPublic(r, now))) throw new IsoRefusal(500, 'isolated_failed', 'The home’s public address changed while the isolated session was starting, and its firewall didn’t take the new one. Try again.')
+    h.log('isolated firewall: the home’s public address changed during the start of', r.ref)
+  }
+  r.isUp = true
 }
 
 function failRun(r: Run, why: string): void {
@@ -343,7 +402,7 @@ function bind(r: Run, id: string): void {
   r.sock?.ids.add(id)
   r.bound = true
   runBySession.set(id, r)
-  if (!isIsolated(id)) markSticky(id, { cwd: r.cwd, network: r.network, folders: r.folders, madeTime: Date.now() })
+  if (!isIsolated(id)) markSticky(id, { cwd: r.cwd, network: r.network, folders: r.folders, madeTime: Date.now(), ...(r.startedBy === null ? {} : { startedBy: r.startedBy }) })
   if (r.endBy !== null) noteCommandSession(id, { run: r.ref, cwd: r.cwd, reads: r.folders.slice(1).map((f) => f.path), startedTime: r.startedTime, endBy: r.endBy })
   if (existsSync(join(r.dir, 'state.json'))) saveState(r)
 }
@@ -371,8 +430,8 @@ function childHead(r: Run, id: string): Buffer | null {
 
 // ── Starting ───────────────────────────────────────────────────────────────────────────────────
 
-/** [endBy]: when the server ends it at the latest, for a start by the server's own command; absent for the apps'. */
-export type IsoStartAsk = { cwd: string; network: Network; folders: Folder[]; endBy?: number }
+/** [endBy]: when the server ends it at the latest, and [startedBy]: the session that asked, for a start by the server's own command; absent for the apps'. */
+export type IsoStartAsk = { cwd: string; network: Network; folders: Folder[]; endBy?: number; startedBy?: string }
 /**
  * The run a client's start is for, known only to what that start itself does ([startNew]'s [during], and everything it awaits):
  * each start binds to its own container, however many go on at once, and no other start sees one. [isOpen] ends with it.
@@ -390,18 +449,19 @@ const armedRun = (): Run | null => {
 /** A new isolated session from a client: the run is prepared and waits for the start that follows (in [during]). */
 export async function startNew(ask: IsoStartAsk, during: () => Promise<void>): Promise<void> {
   const folders = checkFolders(ask.cwd, ask.folders)
-  const r = beginRun(folders[0].path, ask.network, folders, ask.endBy ?? null)
-  try {
-    r.ready = prepare(r, [])
-    await r.ready
-  } catch (e) {
-    failRun(r, e instanceof Error ? e.message : 'failed')
-    await endRun(r, 'failed_to_start')
-    throw e
-  }
-  const mine: Arming = { run: r, isOpen: true }
+  const r = beginRun(folders[0].path, ask.network, folders, ask)
   starting.add(r)
+  const mine: Arming = { run: r, isOpen: true }
   try {
+    try {
+      r.ready = beginPrepare(r, [])
+      await r.ready
+      stillWanted(r)
+    } catch (e) {
+      failRun(r, e instanceof Error ? e.message : 'failed')
+      await endRun(r, 'failed_to_start')
+      throw e
+    }
     await arming.run(mine, during)
   } finally {
     mine.isOpen = false
@@ -485,6 +545,25 @@ export function isoArgs(args: string[], folders: Folder[]): string[] {
 }
 
 /**
+ * What a session the server's command started is told beside Claude Code's own instructions (the apps' sessions have a person
+ * who reads along): the owner's own rules go in with it, and some of them say to wait for a choice, which nobody is there to make.
+ */
+export const ALONE_NOTE = 'You run by yourself in a container. The owner has already agreed to the task, and nobody reads along to choose an option or approve a plan. ' +
+  'Where a rule says to offer approaches or wait, pick the simplest way yourself and go on. Every limit in the task and every “never” in the owner’s rules still holds; ' +
+  'what needs the owner’s yes beyond the task stays undone. ' +
+  'End by saying what you did and what you couldn’t.'
+
+/** [args] with [ALONE_NOTE] for Claude Code, joined to an --append-system-prompt there already (only the last one counts). */
+export function withAloneNote(args: string[]): string[] {
+  const end = args.indexOf('--')
+  const head = end >= 0 ? args.slice(0, end) : args
+  const i = head.lastIndexOf('--append-system-prompt')
+  const tail = end >= 0 ? args.slice(end) : []
+  if (i >= 0 && i + 1 < head.length) return [...head.slice(0, i + 1), `${head[i + 1]}\n\n${ALONE_NOTE}`, ...head.slice(i + 2), ...tail]
+  return [...head, '--append-system-prompt', ALONE_NOTE, ...tail]
+}
+
+/**
  * The holder's start for [o] when it must run isolated (a client's isolated start, or any start of a session that
  * ran isolated, resumed or forked): the program the holder runs and its arguments. Null for every other start.
  */
@@ -493,6 +572,8 @@ export function isoStart(o: TermStart): { file: string; args: string[]; envNames
   let r: Run
   const armed = armedRun()
   if (armed && !armed.bound) {
+    // Ended in the meantime: refused, never started anywhere else.
+    stillWanted(armed)
     r = armed
     bind(r, o.sessionId)
   } else {
@@ -511,21 +592,22 @@ export function isoStart(o: TermStart): { file: string; args: string[]; envNames
       folders = []
       host?.log('isolated resume refused', o.sessionId.slice(0, 8), err instanceof Error ? err.message : err)
     }
-    r = beginRun(e.cwd, e.network, folders.length > 0 ? folders : e.folders)
+    r = beginRun(e.cwd, e.network, folders.length > 0 ? folders : e.folders, { startedBy: e.startedBy })
     bind(r, o.sessionId)
     if (folders.length === 0) {
       failRun(r, 'A folder of this isolated session can’t be used any more.')
       void endRun(r, 'folder_refused')
     } else {
       const seeds = [...new Set([from, o.sessionId].filter((x): x is string => !!x))]
-      r.ready = prepare(r, seeds).catch((err) => {
+      r.ready = beginPrepare(r, seeds).catch((err) => {
         failRun(r, err instanceof Error ? err.message : 'failed')
         host?.log('isolated start failed', r.ref, err instanceof Error ? err.message : err)
         void endRun(r, 'failed_to_start')
       })
     }
   }
-  return { file: join(r.dir, 'bin', 'claude'), args: isoArgs(o.args, r.folders), envNames: Object.keys(o.env ?? {}) }
+  const args = isoArgs(o.args, r.folders)
+  return { file: join(r.dir, 'bin', 'claude'), args: r.endBy === null ? args : withAloneNote(args), envNames: Object.keys(o.env ?? {}).filter((n) => n !== CODE_MODE) }
 }
 
 // ── Mirroring, the registry, liveness ──────────────────────────────────────────────────────────
@@ -644,30 +726,52 @@ const addressService = (): string => process.env.HYPERNOVA_ISO_ADDRESS_URL || AD
 const PUBLIC_EVERY_MS = 10 * 60_000
 let publicCheckedTime = Date.now()
 
-/** Looks the home's public addresses up again; a running session whose firewall has others gets the new ones. */
+/** What the latest look said ([asked]: which look), so one that began earlier and took longer doesn't undo it. */
+let newestPublic: { addresses: string[]; known: boolean; asked: number } = { addresses: [], known: false, asked: 0 }
+let looks = 0
+/** The home's public addresses: asked now when [fresh], else the kept ones while they're fresh. */
+async function lookPublic(h: IsoHost, fresh = false): Promise<{ addresses: string[]; known: boolean }> {
+  const asked = ++looks
+  const found = await homePublic(h.setting('isolatedHomeAddresses'), { file: HOME_ADDRESS_FILE, url: addressService(), fresh })
+  if (asked > newestPublic.asked) newestPublic = { ...found, asked }
+  return found
+}
+const addressUnknown = (): Refusal =>
+  new IsoRefusal(503, 'isolated_address_unknown', 'The server couldn’t learn this home’s public address, so it can’t keep an isolated session off it. Try again, or set isolatedHomeAddresses on the server.')
+
+/** Has run [r]'s firewall refuse [now] as the home's public addresses; whether it took them. */
+async function pushPublic(r: Run, now: string[]): Promise<boolean> {
+  const done = await run_(['exec', '-u', '0', r.name, '/iso-image/firewall.sh', 'public', now.join(',')], { timeoutMs: 30_000 })
+  if (done.code === 0) r.homePublic = now
+  return done.code === 0
+}
+
+/**
+ * Looks the home's public addresses up again; a running session whose firewall has others gets the new ones. One whose
+ * container is still being made is left alone: there may be nothing to change yet, and its start ends with a look of its
+ * own ([bringUp]).
+ */
 export async function refreshHomePublic(): Promise<number> {
   const h = host
   if (!h) return 0
   // Asked again now; a failed lookup keeps the last address, so nothing changes in the firewalls.
-  const found = await homePublic(h.setting('isolatedHomeAddresses'), { file: HOME_ADDRESS_FILE, url: addressService(), fresh: true })
-  const now = found.addresses
+  await lookPublic(h, true)
   let pushed = 0
   for (const r of runs.values()) {
-    if (r.ending) continue
-    if (!found.known) {
+    if (r.ending || !r.isUp) continue
+    const now = newestPublic.addresses
+    if (!newestPublic.known) {
       // Never learnt (nothing kept, nothing set): fail closed.
       h.log('isolated firewall: the home’s public address isn’t known', r.ref, '- stopping it')
       r.stoppedFor = 'firewall_stale'
       void endRun(r, 'firewall_stale')
       continue
     }
-    if (r.ending || (r.homePublic && r.homePublic.join(',') === now.join(','))) continue
-    const done = await run_(['exec', '-u', '0', r.name, '/iso-image/firewall.sh', 'public', now.join(',')], { timeoutMs: 30_000 })
-    if (done.code === 0) {
-      r.homePublic = now
+    if (r.homePublic && r.homePublic.join(',') === now.join(',')) continue
+    if (await pushPublic(r, now)) {
       pushed++
       h.log('isolated firewall: the home’s public addresses for', r.ref, 'now', now.length)
-    } else {
+    } else if (!r.ending) {
       // A firewall that can't be kept current isn't one to keep running behind.
       h.log('isolated firewall: couldn’t update', r.ref, '- stopping it')
       r.stoppedFor = 'firewall_stale'
@@ -690,11 +794,24 @@ export function stopTicking(): void {
 
 export { endChecks, type CheckRecord } from './checks.ts'
 
-/** Ends run [r]: the container stopped, the end check, every object and folder of it removed. Never throws. */
-export async function endRun(r: Run, why: string): Promise<void> {
-  if (r.ending) return
+/**
+ * Ends run [r]: the container stopped, the end check, every object and folder of it removed. Never throws. Done only once all
+ * of that is, also for whoever asks a second time; the first one's [why] stands.
+ */
+export function endRun(r: Run, why: string): Promise<void> {
+  if (r.end) return r.end
   r.ending = true
+  return (r.end = doEnd(r, why))
+}
+
+async function doEnd(r: Run, why: string): Promise<void> {
   const h = host
+  if (!r.isUp) {
+    // Still being made: what there is of its container goes now, so nothing waits for it, and the rest once the making has
+    // stopped (it does at its next step, stillWanted): a container Docker was just creating is there only then.
+    await run_(['rm', '-f', r.name], { timeoutMs: 60_000 }).catch(() => null)
+    await r.made
+  }
   r.stopWatch?.()
   try {
     await run_(['rm', '-f', r.name], { timeoutMs: 60_000 })
@@ -851,8 +968,8 @@ function fromState(ref: string, st: Record<string, any>): Run | null {
     folders: st.folders, secret: st.secret, ids: new Set(Array.isArray(st.ids) ? st.ids : []), bound: Array.isArray(st.ids) && st.ids.length > 0,
     image: typeof st.image === 'string' ? st.image : '', ready: Promise.resolve(), sock: null, volumes: Array.isArray(st.volumes) ? st.volumes : [],
     overlays: Array.isArray(st.overlays) ? st.overlays : [], stopWatch: null, startedTime: Number(st.startedTime) || Date.now(), lastHeld: Date.now(),
-    ending: false, offsets: new Map(Object.entries(st.offsets ?? {}).map(([k, v]) => [k, Number(v) || 0])), stoppedFor: null, homePublic: null, admit: { clearedFrom: null },
-    endBy: Number.isFinite(st.endBy) ? st.endBy : null,
+    ending: false, isUp: true, made: Promise.resolve(), end: null, offsets: new Map(Object.entries(st.offsets ?? {}).map(([k, v]) => [k, Number(v) || 0])), stoppedFor: null, homePublic: null, admit: { clearedFrom: null },
+    endBy: Number.isFinite(st.endBy) ? st.endBy : null, startedBy: typeof st.startedBy === 'string' ? st.startedBy : null,
   }
   return r
 }

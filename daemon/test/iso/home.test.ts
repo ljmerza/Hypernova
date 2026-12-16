@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ALLOW_DIRS, REC_DIRS, pickMcp, prepareHome, sessionSettings } from '../../src/iso/home.ts'
+import { ALLOW_DIRS, REC_DIRS, pickMcp, policyOf, prepareHome, sessionSettings } from '../../src/iso/home.ts'
 
 const SECRET = 'S3cr3t-hook'
 
@@ -72,4 +72,63 @@ test('the run folder: fresh, allowlisted, plugins/data masked, memory copied, no
   assert.ok(!existsSync(join(runDir, 'rec', 'projects', '-q')), 'another project’s files stay out')
   const all = JSON.stringify(p) + readdirSync(runDir, { recursive: true }).join('\n')
   assert.ok(!all.includes('.credentials') && !all.includes('history.jsonl'), 'no credentials or history')
+})
+
+test('settings: the owner’s ask rules are out, the deny rules stay, and nothing turns Code Mode on', () => {
+  const owner = {
+    permissions: { allow: ['Read'], ask: ['Bash(python3:*)'], deny: ['Bash(git push:*)'], defaultMode: 'default' },
+    env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1', EDITOR: 'vim' },
+  }
+  const s = sessionSettings(owner, SECRET) as any
+  assert.deepEqual(s.permissions, { allow: ['Read'], deny: ['Bash(git push:*)'], defaultMode: 'default' })
+  assert.deepEqual(s.env, { EDITOR: 'vim' })
+  assert.deepEqual(owner.permissions.ask, ['Bash(python3:*)'], 'the owner’s own are untouched')
+  assert.deepEqual((sessionSettings({ permissions: 'odd' }, SECRET) as any).permissions, 'odd')
+})
+
+test('policy: only its rules count, and they’re every deny rule there is, each still meaning the place it meant', () => {
+  const p = policyOf({
+    user: { permissions: { ask: ['Bash(python3:*)'], deny: ['Bash(git push:*)', 'Read(/keys/**)', 'Read(~/notes/**)', 'Edit(//etc/**)', 'WebFetch', 7, ''] } },
+    project: { permissions: { ask: ['Write'], deny: ['Read(/secret [1]/**)', 'Read(./*.env)', 'Bash(/bin/rm:*)', 'WebFetch'] } },
+    local: { permissions: { ask: ['Bash'], allow: ['Bash'], deny: ['Edit(/dist/**)'] } },
+  }, { claudeDir: '/home/u/.claude', cwd: '/p/app' }) as any
+  assert.deepEqual(Object.keys(p).sort(), ['allowManagedPermissionRulesOnly', 'permissions'])
+  assert.equal(p.allowManagedPermissionRulesOnly, true)
+  assert.deepEqual(p.permissions, { deny: [
+    'Bash(git push:*)', 'Read(//home/u/.claude/keys/**)', 'Read(~/notes/**)', 'Edit(//etc/**)', 'WebFetch',
+    'Read(//p/app/secret [1]/**)', 'Read(./*.env)', 'Bash(/bin/rm:*)', 'WebFetch', 'Edit(//p/app/dist/**)',
+  ] })
+  assert.deepEqual((policyOf({ user: {}, project: { permissions: { deny: 'x' } }, local: {} }, { claudeDir: '/c', cwd: '/p' }) as any).permissions, { deny: [] })
+  // A folder whose name has a pattern's signs in it means itself.
+  assert.deepEqual((policyOf({ user: {}, project: { permissions: { deny: ['Read(/x)'] } }, local: {} }, { claudeDir: '/c', cwd: '/p/a*[b]' }) as any).permissions.deny, ['Read(//p/a\\*\\[b\\]/x)'])
+})
+
+test('policy: an exception in one file’s rules never opens what another file’s rule closes', () => {
+  const deny = (user: string[], project: string[]) =>
+    (policyOf({ user: { permissions: { deny: user } }, project: { permissions: { deny: project } }, local: {} }, { claudeDir: '/c', cwd: '/p' }) as any).permissions.deny
+  // In its own file it carves out of the rules before it; a repository's must not reach the owner's.
+  assert.deepEqual(deny(['Read(.env)'], ['Read(*.key)', 'Read(!.env)']), ['Read(.env)', 'Read(*.key)'])
+  assert.deepEqual(deny([], ['Read(*.env)', 'Read(!sample.env)']), ['Read(*.env)', 'Read(!sample.env)'], 'alone it stands')
+  assert.deepEqual(deny(['Read(*.env)', 'Read(!sample.env)'], ['Read(sample.env)']), ['Read(*.env)', 'Read(!sample.env)', 'Read(sample.env)'], 'what comes after it isn’t touched')
+})
+
+test('the run folder: the project’s own ask rules are left in its files, which aren’t written, and out of the session', () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'iso-home-')))
+  const cwd = join(top, 'p')
+  mkdirSync(join(cwd, '.claude'), { recursive: true })
+  mkdirSync(join(top, 'claude'))
+  const files = { 'settings.json': '{"permissions":{"ask":["Write"],"deny":["Read(/secret)"]}}\n', 'settings.local.json': '{ "permissions": {"ask":["Bash"],"deny":["Bash(id:*)"]} }' }
+  for (const [f, text] of Object.entries(files)) writeFileSync(join(cwd, '.claude', f), text)
+  const o = { claudeDir: join(top, 'claude'), configFile: join(top, 'none.json'), home: '/home/u', cwd, slug: '-p', secret: SECRET }
+  const p = prepareHome({ ...o, runDir: join(top, 'run1') })
+  const m = p.mounts.find((x) => x.dst === '/etc/claude-code/managed-settings.json')
+  assert.ok(m?.readonly, 'the session can’t write it')
+  assert.deepEqual(JSON.parse(readFileSync(m.src, 'utf8')), { allowManagedPermissionRulesOnly: true, permissions: { deny: [`Read(/${cwd}/secret)`, 'Bash(id:*)'] } })
+  for (const [f, text] of Object.entries(files)) assert.equal(readFileSync(join(cwd, '.claude', f), 'utf8'), text)
+  // A link in their place, which an earlier session could have made, isn't followed.
+  const linked = join(top, 'q')
+  mkdirSync(linked)
+  symlinkSync(join(cwd, '.claude'), join(linked, '.claude'))
+  const q = prepareHome({ ...o, cwd: linked, runDir: join(top, 'run2') })
+  assert.deepEqual(JSON.parse(readFileSync(q.mounts.find((x) => x.dst.startsWith('/etc/'))!.src, 'utf8')).permissions, { deny: [] })
 })

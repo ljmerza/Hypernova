@@ -564,6 +564,17 @@ const servers = openServers({
     // Only ever typed into the session's own terminal, in its container.
     send: (id, text) => iso.duringIsolatedSend(() => sending.promptSession(id, text, { noFork: true, typeOnly: true })),
     condition: (id) => hub.getChat(id)?.condition ?? null,
+    isSession: (id) => !!hub.getChat(id),
+    // On its record (terms.ts, watchDialogs), or still only on its screen while an app's ask for the same is open.
+    menu: async (id) => {
+      const s = hub.getChat(id)
+      if (!s?.tty || s.dialog) return s?.dialog ?? null
+      return hub.pendingPermits().some((p) => p.chatRef === id) ? terms.menuShown(s.tty.ref) : null
+    },
+    pick: async (id, menu, choice) => {
+      const term = hub.getChat(id)?.tty?.ref
+      return !!term && (await terms.pickInDialog(term, menu, { choice })).ok
+    },
     log: (...parts) => log(...parts),
   }), isolatedLocalRoute],
   servePreview: (req, res, token, rest, setCookie) => servePeek(req, res, token, rest, setCookie),

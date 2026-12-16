@@ -24,11 +24,11 @@ import type { Blocker, LimitNotice } from './blockers.ts'
 /** A session's heldUp (the Session.blocked rows); the server's pieces keep their own block (own-names.ts converts). */
 import { blockOf, fileOut, heldUpOf, type HeldUp as Blocked } from './own-names.ts'
 import { endedByRestart, predatesBoot, rememberOpen, restartsOnBoot, beginAfterBoot } from './reboot.ts'
-import { bringBack, replacedOf, setReplaced, stoppedProcess } from './rewound.ts'
+import { bringBack, replacedOf, setReplaced, stoppedProcess, wentOn } from './rewound.ts'
 import { deletedOf, setDeleted, undelete } from './deleted.ts'
 import { offeredByResume } from './resume-offer.ts'
 import { openHeadless } from './headless.ts'
-import { isolationOf, mirrorPathFor, stickyOf } from './iso/sessions.ts'
+import { isolationOf, mirrorPathFor, starterWentOn, stickyOf } from './iso/sessions.ts'
 import { getIdentity, noteObstacle, noteBackendFine, noteCapAlert, noteSignin, stillObstructs, allowanceStale } from './account.ts'
 import { folderAccess } from './files.ts'
 import { bypassRefusedForRoot } from './platform.ts'
@@ -184,6 +184,8 @@ records.upsertSession = ((id: string, patch: Record<string, unknown>) => {
 function withIsolation<T>(v: T): T {
   const ref = (v as { ref?: unknown } | null)?.ref
   const iso = typeof ref === 'string' ? isolationOf(ref) : null
+  // The one that started it, under the id the apps know it by now (a rewind's copy; a /clear's: goesOnAs).
+  if (iso?.startedBy) iso.startedBy = wentOn(iso.startedBy)
   if (iso) (v as Record<string, unknown>).isolation = iso
   const pending = typeof ref === 'string' ? pendingName(ref) : null
   if (pending !== null) (v as Record<string, unknown>).pendingHeading = pending
@@ -318,7 +320,7 @@ const registry = openRegistry({
   signedOut: () => accountNow().condition === 'signed_out',
   jobEnd: (job) => jobEnd(job),
   seeJobs: (jobs) => deaths.see(jobs),
-  linkCleared: (from, to) => linkCleared(from, to),
+  linkCleared: (from, to) => goesOnAs(from, to),
   moveHeld: (from, to) => moveHeld(from, to),
   forgetBlocked: (id) => forgetBlocked(id),
   // The session's engineOutdated, under the wire's names (Session.agentOutdated rows); util.ts keeps its own.
@@ -397,6 +399,15 @@ export function listChatRecs(): ChatRecord[] {
 }
 export function listChats(): Chat[] {
   return (records.listSessions() as unknown as Chat[]).map(withIsolation)
+}
+/** The terminal or job that ran [from] now runs [to]; true if that was /clear's doing (cleared.ts). What [from] started names [to] then. */
+export function goesOnAs(from: string, to: string): boolean {
+  if (!linkCleared(from, to)) return false
+  for (const id of starterWentOn(from, to)) {
+    const r = getChat(id)
+    if (r) fanOut({ topic: 'chat.changed', chat: view(r) })
+  }
+  return true
 }
 export function upsertChat(id: string, patch: Partial<ChatRecord> & { workFolder?: string }): ChatRecord {
   return asRec(records.upsertSession(id, patch as never))

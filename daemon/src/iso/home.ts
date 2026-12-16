@@ -2,10 +2,11 @@
 // per start with copies of three small files (settings.json with our hooks and nothing secret), one overlay per
 // allowed folder (so what the session changes stays in its layer), empty folders for what Claude Code writes,
 // plugins/data masked, this project's memory copied in, and only this session's MCP servers. Nothing else of the
-// owner's ~/.claude, and never ~/.claude.json, enters the container.
+// owner's ~/.claude, and never ~/.claude.json, enters the container. No ask rule does either ([sessionSettings], [policyOf]):
+// nothing asks in there, and the container is the limit.
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readAt } from './guard.ts'
+import { openRecordFile, readAt } from './guard.ts'
 
 /** Folders of ~/.claude the session sees, each through its own overlay. */
 export const ALLOW_DIRS = ['skills', 'plugins', 'agents', 'commands', 'hooks', 'lib', 'writing_style', 'output-styles', 'rules'] as const
@@ -29,6 +30,8 @@ const HTTP_EVENTS: Record<string, number> = {
 const TOOL_EVENTS = new Set(['PermissionRequest', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied'])
 /** Settings keys that run a helper to make a credential, or carry one. */
 const HELPER_KEYS = ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'otelHeadersHelper', 'statusLine', 'disableAllHooks']
+/** What turns the experimental Code Mode on, which asks before the first prompt (and is read only from the owner's settings and the environment). */
+export const CODE_MODE = 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE'
 const SECRET_NAME = /TOKEN|KEY|SECRET|PASSWORD|PASSWD|AUTH|CREDENTIAL|COOKIE|SESSION/i
 
 type Json = Record<string, unknown>
@@ -54,7 +57,23 @@ export function readConfig(path: string, max = CONFIG_MAX): Buffer | null {
 }
 
 function readJson(path: string, max = CONFIG_MAX): Json {
-  const b = readConfig(path, max)
+  return asJson(readConfig(path, max))
+}
+
+/** A file of the project's, which an earlier session could have written: read through the guard. */
+function readProjectJson(cwd: string, name: string): Json {
+  const f = openRecordFile(cwd, ['.claude'], name, undefined, CONFIG_MAX)
+  if (!('fd' in f)) return {}
+  try {
+    return asJson(readAt(f.fd, 0, f.size))
+  } catch {
+    return {}
+  } finally {
+    closeSync(f.fd)
+  }
+}
+
+function asJson(b: Buffer | null): Json {
   if (!b) return {}
   try {
     const v = JSON.parse(b.toString('utf8'))
@@ -67,15 +86,19 @@ function readJson(path: string, max = CONFIG_MAX): Json {
 const loopbackHook = (h: unknown): boolean =>
   isObj(h) && typeof h.url === 'string' && /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/hooks\//.test(h.url)
 
-/** The owner's settings for an isolated session: the server's own hooks and the tap out, nothing that carries or makes a credential, our hooks in. */
+/**
+ * The owner's settings for an isolated session: the server's own hooks and the tap out, nothing that carries or makes a
+ * credential, no ask rule (it beats Bypass) and nothing that turns Code Mode on, our hooks in. Deny rules stay.
+ */
 export function sessionSettings(owner: Json, secret: string): Json {
   const out: Json = JSON.parse(JSON.stringify(owner))
   for (const k of HELPER_KEYS) delete out[k]
   if (isObj(out.env)) {
     const env: Json = {}
-    for (const [k, v] of Object.entries(out.env)) if (!SECRET_NAME.test(k)) env[k] = v
+    for (const [k, v] of Object.entries(out.env)) if (!SECRET_NAME.test(k) && k !== CODE_MODE) env[k] = v
     out.env = env
   }
+  if (isObj(out.permissions)) delete out.permissions.ask
   const hooks: Json = {}
   if (isObj(out.hooks)) {
     for (const [event, groups] of Object.entries(out.hooks)) {
@@ -100,6 +123,33 @@ export function sessionSettings(owner: Json, secret: string): Json {
   out.hooks = hooks
   out.skipDangerousModePermissionPrompt = true
   return out
+}
+
+const PATH_RULE = /^(Read|Edit|Write|NotebookEdit|MultiEdit|Glob|Grep)\((.*)\)$/s
+const denyOf = (settings: Json): string[] =>
+  isObj(settings.permissions) && Array.isArray(settings.permissions.deny) ? settings.permissions.deny.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : []
+
+/**
+ * Claude Code's managed settings for the session (/etc/claude-code, read-only there), so that no settings file's ask rule counts,
+ * the project's own among them, with none of those files changed: permission rules are taken from here alone
+ * (`allowManagedPermissionRulesOnly`), and here are the deny rules of them all. A path that begins with one `/` hangs on the
+ * file it's written in, so it's written out whole. An exception (`Read(!x)`) carves out of the rules before it in its own file
+ * only: where another file's path rules come first it's left out, so a "never" can only get wider by being put here.
+ */
+export function policyOf(s: { user: Json; project: Json; local: Json }, at: { claudeDir: string; cwd: string }): Json {
+  const deny: string[] = []
+  let hasPathsBefore = false
+  for (const [settings, base] of [[s.user, at.claudeDir], [s.project, at.cwd], [s.local, at.cwd]] as const) {
+    const rules = denyOf(settings).flatMap((rule) => {
+      const [, tool, path] = PATH_RULE.exec(rule) ?? []
+      if (tool === undefined) return [rule]
+      if (path.startsWith('!')) return hasPathsBefore ? [] : [rule]
+      return [/^\/(?!\/)/.test(path) ? `${tool}(/${base.replace(/[\\*?[\]]/g, '\\$&')}${path})` : rule]
+    })
+    if (rules.some((rule) => PATH_RULE.test(rule))) hasPathsBefore = true
+    deny.push(...rules)
+  }
+  return { allowManagedPermissionRulesOnly: true, permissions: { deny } }
 }
 
 /** This session's MCP servers from the owner's config file: the user's and this folder's, nothing else. */
@@ -141,7 +191,11 @@ export function prepareHome(o: HomeOptions): PreparedHome {
     const b = readConfig(src)
     if (b) writeFileSync(at('claude', f), b, { mode: 0o600 })
   }
-  writeFileSync(at('claude', 'settings.json'), `${JSON.stringify(sessionSettings(readJson(join(o.claudeDir, 'settings.json')), o.secret), null, 2)}\n`, { mode: 0o600 })
+  const owner = readJson(join(o.claudeDir, 'settings.json'))
+  writeFileSync(at('claude', 'settings.json'), `${JSON.stringify(sessionSettings(owner, o.secret), null, 2)}\n`, { mode: 0o600 })
+  const policy = policyOf({ user: owner, project: readProjectJson(o.cwd, 'settings.json'), local: readProjectJson(o.cwd, 'settings.local.json') }, { claudeDir: dst, cwd: o.cwd })
+  writeFileSync(at('cfg', 'managed-settings.json'), `${JSON.stringify(policy, null, 2)}\n`, { mode: 0o600 })
+  mounts.push({ kind: 'bind', src: at('cfg', 'managed-settings.json'), dst: '/etc/claude-code/managed-settings.json', readonly: true })
 
   for (const d of ALLOW_DIRS) {
     const lower = join(o.claudeDir, d)

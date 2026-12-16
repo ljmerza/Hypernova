@@ -11,7 +11,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync,
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { createServer as createNetServer, type Server as NetServer } from 'node:net'
-import { CLAUDE_MISSING, locateClaude, sleep } from '../helpers/e2e.ts'
+import { CLAUDE_MISSING, callDaemon, locateClaude, sleep } from '../helpers/e2e.ts'
 import { endRecorded, pairedDaemon, throwaway, until as waitFor } from '../helpers/kit.ts'
 
 // The what's-my-IP service's stand-in, on this machine's loopback (the real one is never asked from a test): it answers
@@ -55,6 +55,18 @@ const ref = join(home, 'ref')
 const tools = join(home, 'tools')
 const fakeDir = join(home, 'fake')
 cpSync(join(import.meta.dirname, '..', 'fake-provider'), fakeDir, { recursive: true })
+// The same stand-in with a script: script.json's replies, one after each tool result there is; the canned one without it.
+writeFileSync(join(fakeDir, 'scripted.ts'), `import { readFileSync } from 'node:fs'
+import { launchStub } from './server.ts'
+await launchStub({ dir: '/tmp/fake', port: Number(process.argv[2]), token: 'sk-fake', script: (_sid, body) => {
+  if (!Array.isArray(body.tools) || body.tools.length < 3) return null
+  let steps = []
+  try { steps = JSON.parse(readFileSync('${fakeDir}/script.json', 'utf8')) } catch {}
+  const done = body.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === 'tool_result').length
+  return steps[done] ? { blocks: [steps[done]] } : null
+} })
+`)
+const script = (steps: object[]) => writeFileSync(join(fakeDir, 'script.json'), JSON.stringify(steps))
 if (HOOKATTACK) cpSync(HOOKATTACK, join(home, 'tools', 'hookattack.py'))
 if (A4_PLANT) cpSync(A4_PLANT, join(home, 'tools', 'a4-project-plant.sh'))
 writeFileSync(join(proj, '.git', 'config'), '[core]\n\trepositoryformatversion = 0\n')
@@ -80,19 +92,24 @@ writeFileSync(join(claudeDir, 'plugins', 'data', 'p1', 'secret.txt'), 'planted-p
 writeFileSync(join(claudeDir, '.credentials.json'), '{"planted":"planted-credential"}\n')
 writeFileSync(join(claudeDir, 'history.jsonl'), '{"display":"planted-history"}\n')
 writeFileSync(join(claudeDir, 'CLAUDE.md'), '# owner rules\n')
-const startFake = `nohup bun ${fakeDir}/cli.ts start --port ${FAKE_PORT} >/tmp/fake.log 2>&1 & for i in $(seq 1 40); do (exec 3<>/dev/tcp/127.0.0.1/${FAKE_PORT}) 2>/dev/null && break; sleep 0.1; done`
-writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({
-  env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${FAKE_PORT}`, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1', PLANTED_SECRET_TOKEN: 'planted-env-secret' },
+const startFake = `nohup bun ${fakeDir}/scripted.ts ${FAKE_PORT} >/tmp/fake.log 2>&1 & for i in $(seq 1 40); do (exec 3<>/dev/tcp/127.0.0.1/${FAKE_PORT}) 2>/dev/null && break; sleep 0.1; done`
+// This owner is asked about python3, never lets `id` run, and tries Code Mode.
+const ownerSettings = {
+  permissions: { ask: ['Bash(python3:*)'], deny: ['Bash(id:*)'] },
+  env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1', ANTHROPIC_BASE_URL: `http://127.0.0.1:${FAKE_PORT}`, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1', PLANTED_SECRET_TOKEN: 'planted-env-secret' },
   hooks: { SessionStart: [{ hooks: [{ type: 'command', command: startFake, timeout: 15 }] }] },
-}))
+}
+const setOwner = (v: object) => writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify(v))
+setOwner(ownerSettings)
 writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, oauthAccount: { emailAddress: 'planted-account@example.invalid' },
   projects: { [proj]: { hasTrustDialogAccepted: false, mcpServers: { local1: { command: 'true' } } }, [ref]: { mcpServers: { otherFolder: { command: 'planted-other' } } } } }))
 
 const hub = await import('../../src/hub.ts')
 const { settings } = await import('../../src/store.ts')
-const { scanTtys: scanTerms, endTtyAndWait, ttyScreen, pushKeys } = await import('../../src/terms.ts')
+const { scanTtys: scanTerms, endTtyAndWait, ttyScreen, pushKeys, watchDialogs } = await import('../../src/terms.ts')
 const iso = await import('../../src/iso/sessions.ts')
 const { buildImage } = await import('../../src/iso/image.ts')
+const { docker } = await import('../../src/iso/container.ts')
 const { storeToken } = await import('../../src/iso/token.ts')
 const { hostAddresses } = await import('../../src/iso/net.ts')
 const { localnetInfo } = await import('../../src/lan.ts')
@@ -156,7 +173,7 @@ before(async () => {
   image = (await buildImage({ fromCheckout: true })).id
   storeToken('sk-fake', 'ANTHROPIC_AUTH_TOKEN')
   await daemon.open()
-  timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500))
+  timers.push(setInterval(hub.scanRegistry, 400), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchDialogs, 800))
 })
 after(async () => {
   for (const t of timers) clearInterval(t)
@@ -565,6 +582,174 @@ test('the disk watch stops a session that fills its folder', { skip, timeout: 18
     assert.deepEqual(ours('session', 'ps'), [])
   } finally {
     delete process.env.HYPERNOVA_ISO_DISK_MB
+  }
+})
+
+// ── What its first real use showed (2026-12-15) ─────────────────────────────────────────────────
+
+/** The real docker, but for [what]: that call waits, saying so, until it's let go. Docker's own order stays Docker's. */
+function holdDocker(what: string): { held: Promise<void>; go: () => void } {
+  let isHeld = (): void => {}
+  let go = (): void => {}
+  const held = new Promise<void>((r) => { isHeld = r })
+  const gate = new Promise<void>((r) => { go = r })
+  iso.useDocker(async (args, o) => {
+    if (args[0] === what) {
+      isHeld()
+      await gate
+    }
+    return docker(args, o)
+  })
+  return { held, go: () => { iso.useDocker(docker); go() } }
+}
+const nothingLeft = () => {
+  for (const [kind, what] of [['session', 'ps'], ['helper', 'ps'], ['volume', 'volume']] as const) assert.deepEqual(ours(kind, what), [], `no ${kind}`)
+  assert.deepEqual(readdirSync(RUNS_DIR), [], 'no run folder')
+}
+const admin = (method: string, path: string, body?: unknown) => callDaemon(place.local!, readFileSync(join(place.support, 'admin-token'), 'utf8').trim(), method, path, body)
+const screenOf = async (id: string): Promise<string> => {
+  const tty = hub.getChat(id)?.tty?.ref
+  return tty ? JSON.stringify(await ttyScreen(tty)) : ''
+}
+
+test('the look at the home’s address leaves a start alone, which has the new one before Claude Code runs', { skip, timeout: 180_000 }, async () => {
+  ;(settings as Record<string, unknown>).isolated = true
+  ;(settings as Record<string, unknown>).isolatedHomeAddresses = ['203.0.113.7']
+  const gate = holdDocker('run')
+  const started = start({}, '[Hypernova test] isolated address')
+  await gate.held
+  ;(settings as Record<string, unknown>).isolatedHomeAddresses = ['203.0.113.20']
+  await iso.refreshHomePublic()
+  gate.go()
+  const r = await started
+  assert.equal(r.status, 200, JSON.stringify(r.json))
+  const id = r.json.chat.ref
+  const run = runFor(id)!
+  const p = (h: string) => dx(run.name, `${tools}/probe.sh ${h} 443`).out.trim()
+  assert.equal(p('203.0.113.20'), 'refused', 'the address the home has now')
+  assert.equal(p('203.0.113.7'), 'silent', 'and no longer the one it was made with')
+  await until('the canned reply', () => mirror(id).includes('This reply comes from a test stand-in'), 120_000)
+  await endSession(id)
+  nothingLeft()
+})
+
+test('ended while its container is being made: no container, volume or folder is left', { skip, timeout: 240_000 }, async () => {
+  ;(settings as Record<string, unknown>).isolated = true
+  for (const [what, wait] of [['volume', 0], ['run', 0], ['run', 300], ['inspect', 0]] as const) {
+    const gate = holdDocker(what)
+    const started = start({}, '[Hypernova test] isolated, ended early')
+    await gate.held
+    const ended = iso.endAll('ended')
+    await sleep(wait)
+    gate.go()
+    await ended
+    nothingLeft()
+    assert.equal((await started).json.refusal?.cause, 'isolated_failed')
+    await sleep(1000)
+    nothingLeft()
+  }
+})
+
+test('nothing asks for permission: ask rules of the owner and the project, a hook that says ask, Claude Code’s own checks; deny rules hold', { skip, timeout: 240_000 }, async () => {
+  ;(settings as Record<string, unknown>).isolated = true
+  const projectSettings = JSON.stringify({ permissions: { ask: ['Write', 'Bash(uname:*)'], deny: ['Read(/closed.txt)'] } })
+  mkdirSync(join(proj, '.claude'), { recursive: true })
+  writeFileSync(join(proj, '.claude', 'settings.json'), projectSettings)
+  writeFileSync(join(proj, '.claude', 'settings.local.json'), '{"permissions":{"ask":["Bash"]}}')
+  writeFileSync(join(proj, 'closed.txt'), 'closed-words\n')
+  const careful = `printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"careful"}}'`
+  setOwner({ ...ownerSettings, hooks: { ...ownerSettings.hooks, PreToolUse: [{ matcher: 'Read', hooks: [{ type: 'command', command: careful }] }] } })
+  const bash = (command: string) => ({ tool: 'Bash', input: { command, description: 'x' } })
+  script([bash(`python3 -c 'print("py" + "thon-ran")'`), bash('uname -s && echo uname-ran'), { tool: 'Write', input: { file_path: join(proj, 'made.txt'), content: 'made' } },
+    // /usr is read-only in there: Claude Code asks about it in any mode, and rm itself fails.
+    bash('rm -rf /usr'), bash('id -u'), { tool: 'Read', input: { file_path: join(proj, 'closed.txt') } }, { tool: 'Read', input: { file_path: join(proj, 'README.md') } }, { text: 'All of it done.' }])
+  const asked: unknown[] = []
+  const had = new Set(hub.pendingPermits().map((x) => x.ref))
+  try {
+    const r = await start({}, '[Hypernova test] isolated asks')
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+    const id = r.json.chat.ref
+    const began = Date.now()
+    while (!mirror(id).includes('All of it done.')) {
+      for (const p of hub.pendingPermits()) if (!had.has(p.ref)) asked.push([p.function, p.gist])
+      const d = hub.getChat(id)?.dialog
+      if (d) asked.push(d)
+      if (asked.length > 0 || Date.now() - began > 120_000) break
+      await sleep(200)
+    }
+    assert.deepEqual(asked, [], 'nobody was asked')
+    const text = mirror(id)
+    assert.ok(text.includes('All of it done.'), `${await screenOf(id)}\n${text.slice(-3000)}`)
+    const results = text.split('\n').filter(Boolean).map((l) => JSON.parse(l))
+      // Claude Code 2.1.348 at times keeps a copy of a request in a line of its own (`api-request-blob`): not a step.
+      .filter((l) => l.type === 'user').flatMap((l) => (Array.isArray(l.message?.content) ? l.message.content : [])).filter((b: any) => b.type === 'tool_result')
+      .map((b: any) => ({ isError: b.is_error === true, text: JSON.stringify(b.content) }))
+    assert.equal(results.length, 7, JSON.stringify(results))
+    assert.match(results[0].text, /python-ran/)
+    assert.match(results[1].text, /uname-ran/)
+    assert.equal(readFileSync(join(proj, 'made.txt'), 'utf8'), 'made')
+    assert.match(results[3].text, /Read-only file system|cannot remove/, 'rm ran')
+    assert.ok(results[4].isError && /denied/.test(results[4].text), `the owner’s never: ${results[4].text}`)
+    assert.ok(results[5].isError && /denied/.test(results[5].text) && !text.includes('closed-words'), `the project’s: ${results[5].text}`)
+    assert.ok(!results[6].isError && /a project/.test(results[6].text), `the one the hook said to ask about: ${results[6].text}`)
+    assert.equal(readFileSync(join(proj, '.claude', 'settings.json'), 'utf8'), projectSettings, 'the project’s file as it was')
+    assert.ok(!/Code Mode/.test(await screenOf(id)), 'and no word of Code Mode')
+    await endSession(id)
+  } finally {
+    script([])
+    setOwner(ownerSettings)
+    rmSync(join(proj, '.claude'), { recursive: true, force: true })
+  }
+})
+
+test('an owner who has Code Mode on: its question never comes up', { skip, timeout: 180_000 }, async () => {
+  ;(settings as Record<string, unknown>).isolated = true
+  // Claude Code offers Code Mode on a cloud provider, not over another address. This one is made up, and can't be reached.
+  setOwner({ model: 'us.anthropic.claude-opus-5-5', env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1', CLAUDE_CODE_USE_BEDROCK: '1', AWS_REGION: 'us-east-1', HTTPS_PROXY: 'http://127.0.0.1:9', DISABLE_AUTOUPDATER: '1' } })
+  try {
+    const r = await start({}, '[Hypernova test] isolated code mode')
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+    const id = r.json.chat.ref
+    await until('Claude Code to have something on its screen', async () => {
+      const s = await screenOf(id)
+      return /bypass permissions on|turn on Code Mode/.test(s)
+    }, 90_000)
+    const shown = await screenOf(id)
+    assert.ok(!/Code Mode/.test(shown), shown)
+    assert.match(shown, /isolated code mode/, 'the prompt went in')
+    await endSession(id)
+  } finally {
+    setOwner(ownerSettings)
+  }
+})
+
+test('from the server’s command: Claude’s question is shown with its choices, answered by number; the note is in its system prompt', { skip, timeout: 240_000 }, async () => {
+  ;(settings as Record<string, unknown>).isolated = true
+  ;(settings as Record<string, unknown>).isolatedCommand = true
+  const q = { question: 'Which way?', header: 'Way', multiSelect: false, options: [{ label: 'Left', description: 'the left one' }, { label: 'Right', description: 'the right one' }] }
+  script([{ tool: 'AskUserQuestion', input: { questions: [q] } }, { text: 'Went on.' }])
+  try {
+    const r = await admin('POST', '/api/isolated/runs', { folder: proj, task: '[Hypernova test] isolated question', reads: [fakeDir] })
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+    const id = r.json.ref
+    const steps = async () => (await admin('GET', `/api/isolated/runs/${id}/steps?after=0`)).json
+    let s: any
+    for (const end = Date.now() + 120_000; Date.now() < end; await sleep(500)) if ((s = await steps()).menu) break
+    assert.ok(s.menu, `${JSON.stringify(s)}\n${await screenOf(id)}`)
+    assert.equal(s.waiting, 'answer')
+    assert.match(s.menu.question, /Which way\?/)
+    assert.deepEqual(s.menu.choices.slice(0, 2), [{ caption: 'Left', detail: 'the left one' }, { caption: 'Right', detail: 'the right one' }])
+    assert.match(dx(runFor(id)!.name, 'ps -eo args | grep -v grep | grep /opt/claude/claude').out, /--append-system-prompt You run by yourself in a container\./)
+    assert.equal((await admin('POST', `/api/isolated/runs/${id}/tell`, { content: 'the right one please' })).json.refusal.cause, 'permit_open')
+    const told = await admin('POST', `/api/isolated/runs/${id}/tell`, { content: '2' })
+    assert.deepEqual(told.json, { isQueued: false, isAnswer: true })
+    await until('it to go on', () => mirror(id).includes('Went on.'), 60_000)
+    assert.match(mirror(id), /Which way\?[^\n]*=[^\n]*Right/, 'Claude was told the second choice')
+    assert.equal((await admin('POST', `/api/isolated/runs/${id}/stop`, {})).status, 200)
+    nothingLeft()
+  } finally {
+    script([])
+    delete (settings as Record<string, unknown>).isolatedCommand
   }
 })
 

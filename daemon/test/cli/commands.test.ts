@@ -225,7 +225,7 @@ test('auto-update: usage and a daemon too old', async (t) => {
 test('auto-update: on, with everything to say', async (t) => {
   const at = Date.UTC(2026, 10, 1, 12, 0)
   const next = Date.UTC(2026, 10, 9, 18, 30)
-  const update = { automatic: true, present: false, cause: 'installed from a checkout', condition: 'setting_up', aim: 'v0.29.0', previous: { from: 'v0.28.0', to: 'v0.28.99', at }, failure: { marker: 'v0.29.0', because: 'checksum mismatch', remedy: next } }
+  const update = { automatic: true, present: false, cause: 'installed from a checkout', condition: 'setting_up', aim: 'v0.29.0', previous: { startPoint: 'v0.28.0', toward: 'v0.28.99', moment: at }, failure: { marker: 'v0.29.0', because: 'checksum mismatch', remedy: next } }
   const k = await kit(t, { status: { update } })
   assert.equal(await cmdAutoUpdate(k.m, k.host, {}, ['on']), 0)
   assert.deepEqual(k.d!.requests.find((r) => r.method === 'POST')!.body, { autoUpdate: true })

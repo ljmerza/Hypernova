@@ -87,7 +87,7 @@ const phoneStart = (cwd: string, reads: string[]): Held => held(async (next) =>
     workspacePath: cwd, prompt: 'the phone’s', isIsolated: true, confirmIsolated: true, isolatedNetwork: 'lan', isolatedFolders: reads.map((location) => ({ location, isWritable: true })),
   }, false)).chat.ref)
 const commandStart = (cwd: string): Held => held(async (next) =>
-  (await through(isolatedCommandRoute({ next, send: async () => ({ queued: false }), condition: () => null, log: () => {} }), '/api/isolated/runs', { folder: cwd, task: 'the command’s', minutes: 20 }, true)).ref)
+  (await through(isolatedCommandRoute({ next, send: async () => ({ queued: false }), condition: () => null, isSession: () => false, menu: async () => null, pick: async () => false, log: () => {} }), '/api/isolated/runs', { folder: cwd, task: 'the command’s', minutes: 20 }, true)).ref)
 
 /** Session [id] as it really runs: the container its Claude Code was started in, and what that container was given. */
 async function really(id: string): Promise<{ network: string; folders: string[]; hasLimit: boolean; said: unknown }> {

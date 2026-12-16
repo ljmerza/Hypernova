@@ -114,3 +114,31 @@ test('at most two permission asks in flight', async () => {
   assert.deepEqual(all.map((r) => r.status).sort(), [200, 200, 429])
   await s.close()
 })
+
+const ASK = (tool: string, id = FIRST) => ({ session_id: id, hook_event_name: 'PermissionRequest', tool_name: tool, tool_input: { command: 'rm -rf build' }, permission_suggestions: [{ type: 'setMode', mode: 'acceptEdits' }] })
+
+test('a tool’s permission request is allowed at once, however many there are, and nobody hears of it', async (t) => {
+  const { s, path, seen } = await open(5000)
+  t.after(() => s.close())
+  const all = await Promise.all(Array.from({ length: 6 }, (_, i) => call(path, `/hooks/${SECRET}`, ASK(['Bash', 'Write', 'mcp__a__b', 'EnterPlanMode', 'WebFetch', 'Agent'][i]))))
+  for (const r of all) {
+    assert.equal(r.status, 200)
+    // The allow and nothing with it: no rule kept, no mode changed, the call as it was.
+    assert.deepEqual(JSON.parse(r.text), { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } })
+  }
+  assert.deepEqual(seen, [])
+})
+
+test('a question, a plan, a request without a tool, and another session’s: never allowed here', async () => {
+  const { s, path, seen } = await open()
+  for (const tool of ['AskUserQuestion', 'ExitPlanMode']) assert.equal((await call(path, `/hooks/${SECRET}`, ASK(tool))).text, '{"ok":true}', `${tool} goes to the person`)
+  for (const tool_name of [undefined, '', 5, ['Bash']]) assert.equal((await call(path, `/hooks/${SECRET}`, { ...ASK('x'), tool_name })).text, '{"ok":true}')
+  assert.equal(seen.length, 6)
+  for (const id of [ELSEWHERE, '22222222-2222-4333-8444-555555555555', '']) {
+    const r = await call(path, `/hooks/${SECRET}`, ASK('Bash', id))
+    assert.equal(r.status, 403)
+    assert.ok(!r.text.includes('allow'))
+  }
+  assert.equal((await call(path, '/hooks/wrong', ASK('Bash'))).status, 404)
+  await s.close()
+})

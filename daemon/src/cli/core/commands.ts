@@ -662,7 +662,7 @@ export async function cmdAutoUpdate(m: Machine, _host: CliHost, _flags: CommandF
           ? 'It won’t try that release again until auto-update is turned off and on.'
           : `It tries again after ${new Date(f.remedy).toLocaleString()}.`)
     }
-    if (u.previous) printRow(m, 'info', `Last updated itself from ${u.previous.from} to ${u.previous.to}, ${new Date(u.previous.at).toLocaleString()}.`)
+    if (u.previous) printRow(m, 'info', `Last updated itself from ${u.previous.startPoint} to ${u.previous.toward}, ${new Date(u.previous.moment).toLocaleString()}.`)
     return 0
   } catch (e) {
     daemonFailure(m, e)

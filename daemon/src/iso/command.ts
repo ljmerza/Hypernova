@@ -29,12 +29,27 @@ const QUIET_MS = 5000
 /** How long what was read of a session is kept once nobody asks. */
 const FORGET_MS = 10 * 60_000
 
+/** A menu as the screen reader gives it (terms.ts), as far as this needs it. */
+export type ShownMenu = {
+  ref: string
+  heading: string | null
+  mainText: string[]
+  alternatives: { caption: string; subline: string | null; ticked?: boolean }[]
+  permission: { invocation: string | null; inquiry: string } | null
+}
+
 export type CommandHost = {
   /** The sending piece's routes, which start a session (http/send.ts). */
   next: Route
   /** Types [text] into session [id]'s own terminal, and nowhere else: never a resume or a fork. */
   send: (id: string, text: string) => Promise<{ queued: boolean }>
   condition: (id: string) => string | null
+  /** Whether the server knows [id] as a session. */
+  isSession: (id: string) => boolean
+  /** The menu or dialog up in session [id]'s own terminal now, or null. */
+  menu: (id: string) => Promise<ShownMenu | null>
+  /** Picks [choice] (from 0) in that terminal if [menu] is still the one up; false, and nothing pressed, when it isn't. */
+  pick: (id: string, menu: string, choice: number) => Promise<boolean>
   log: (...parts: unknown[]) => void
 }
 
@@ -55,7 +70,8 @@ export const commandStatus = (): Record<string, unknown> => ({ isCommandOn: comm
 
 // ── Starting ───────────────────────────────────────────────────────────────────────────────────
 
-const START_KEYS = new Set(['folder', 'reads', 'minutes', 'task'])
+const START_KEYS = new Set(['folder', 'reads', 'minutes', 'task', 'startedBy'])
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 let starting = false
 
 /** A response nobody is sent: what the start's route answered. */
@@ -91,8 +107,10 @@ async function start(h: CommandHost, call: Exchange): Promise<Record<string, unk
       workspacePath: b.folder, prompt: b.task, isIsolated: true, confirmIsolated: true, isolatedNetwork: 'internet',
       isolatedFolders: reads.map((location) => ({ location, isWritable: false })),
     }
+    // A label, taken only when it names a session there is: never a reason to refuse, and no right to anything.
+    const startedBy = typeof b.startedBy === 'string' && SESSION_ID.test(b.startedBy) && h.isSession(b.startedBy) ? b.startedBy : undefined
     const got = kept()
-    const route = isolatedStartRoute({ next: h.next, on: isolatedOn, localNetwork: () => false, endBy })
+    const route = isolatedStartRoute({ next: h.next, on: isolatedOn, localNetwork: () => false, endBy, startedBy })
     await route({ ...call, method: 'POST', path: '/api/chats', url: new URL('/api/chats', call.url), res: got.res, body: async () => ask })
     const id = got.body()?.chat?.ref
     const r = typeof id === 'string' ? commandRunOf(id) : null
@@ -113,7 +131,8 @@ async function start(h: CommandHost, call: Exchange): Promise<Record<string, unk
 
 // ── Following ──────────────────────────────────────────────────────────────────────────────────
 
-type Followed = { journal: string; reader: StepReader; askedTime: number; restingSince: number | null }
+/** [shown]: the last menu whoever follows it was shown; a number answers that one only. */
+type Followed = { journal: string; reader: StepReader; askedTime: number; restingSince: number | null; shown: string | null }
 const followed = new Map<string, Followed>()
 
 /** The server's copies of [r]'s transcripts: its sessions', then their helpers'. Once it ended, those it had then. */
@@ -126,18 +145,20 @@ function copiesOf(r: CommandRun): string[] {
   ])
 }
 
+/** The sign-in's value, to be taken out of every word that leaves. */
+const token = (): string[] => [readToken()?.value ?? ''].filter(Boolean)
+
 function follow(r: CommandRun): Followed {
   const now = Date.now()
   for (const [k, f] of followed) if (now - f.askedTime > FORGET_MS) followed.delete(k)
   let f = followed.get(r.run)
   if (!f) {
-    const token = readToken()?.value
     const reader = new StepReader({
-      root: MIRROR_DIR, files: () => copiesOf(r), known: token ? [token] : [], since: r.startedTime,
+      root: MIRROR_DIR, files: () => copiesOf(r), known: token(), since: r.startedTime,
       // What a person adds later, by going on with the session from an app, is theirs.
       upTo: (file) => (r.ended ? r.ended.copied[file] ?? 0 : null),
     })
-    followed.set(r.run, (f = { journal: freshToken(6), reader, askedTime: now, restingSince: null }))
+    followed.set(r.run, (f = { journal: freshToken(6), reader, askedTime: now, restingSince: null, shown: null }))
   }
   f.askedTime = now
   return f
@@ -151,8 +172,24 @@ const WHY: Record<string, string> = {
   failed_to_start: 'it couldn’t start',
 }
 
-/** What it waits for now: `message` (its turn is done), `answer` (a question or a dialog, which only an app can answer), or null. */
-function waitingFor(h: CommandHost, r: CommandRun, f: Followed): 'message' | 'answer' | null {
+/** [m] in words for the one who follows: what it asks, and each choice in order, all the session's own words made plain. */
+function wireMenu(m: ShownMenu): { ref: string; question: string; choices: { caption: string; detail?: string; isTicked?: boolean }[] } {
+  const plain = (t: string, max: number): string => plainWords(t, { max, known: token() })
+  const asked = [m.heading, ...m.mainText, m.permission?.invocation, m.permission?.inquiry].filter((t): t is string => typeof t === 'string' && t.trim() !== '')
+  return {
+    ref: m.ref,
+    question: plain(asked.map((t, i) => (i < asked.length - 1 && !/[.?!:…]\s*$/.test(t) ? `${t}.` : t)).join(' '), 2000),
+    choices: m.alternatives.map((a) => ({
+      caption: plain(a.caption, 300), ...(a.subline ? { detail: plain(a.subline, 300) } : {}), ...(a.ticked === undefined ? {} : { isTicked: a.ticked }),
+    })),
+  }
+}
+/** The menu up in [r]'s own container now, or null. */
+const menuUp = async (h: CommandHost, r: CommandRun): Promise<ShownMenu | null> => (isLive(r) ? h.menu(r.ids.at(-1)!) : null)
+
+/** What it waits for now: `message` (its turn is done), `answer` (a question or a dialog, [menu] when it could be read), or null. */
+function waitingFor(h: CommandHost, r: CommandRun, f: Followed, menu: ShownMenu | null): 'message' | 'answer' | null {
+  if (menu) return 'answer'
   const state = isLive(r) ? h.condition(r.ids.at(-1)!) : null
   if (state !== 'resting') f.restingSince = null
   if (state === 'your_turn') return 'answer'
@@ -166,9 +203,10 @@ function waitingFor(h: CommandHost, r: CommandRun, f: Followed): 'message' | 'an
 const plainDeep = (v: unknown): unknown =>
   typeof v === 'string' ? plainWords(v, { max: 300 }) : Array.isArray(v) ? v.map(plainDeep) : isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainDeep(x)])) : v
 
-function stepsOf(h: CommandHost, r: CommandRun, url: URL): Record<string, unknown> {
+async function stepsOf(h: CommandHost, r: CommandRun, url: URL): Promise<Record<string, unknown>> {
   // Its folder is gone and no end is on record: nothing more of it is known.
   if (!r.ended && !holdsPlace(r)) noteCommandEnd(r.run, { time: Date.now(), cause: 'server_restarted', copied: {} })
+  const menu = await menuUp(h, r)
   const f = follow(r)
   // Over once its container's things are gone too: the next can start then.
   const end = holdsPlace(r) ? null : r.ended
@@ -180,10 +218,12 @@ function stepsOf(h: CommandHost, r: CommandRun, url: URL): Record<string, unknow
   const steps: Step[] = f.reader.steps.slice(from, from + PAGE)
   const next = from + steps.length
   const isMore = next < f.reader.steps.length
+  const isShown = menu !== null && !end && !isMore
+  if (isShown) f.shown = menu.ref
   const cause = end?.cause === 'ended' ? 'closed' : end?.cause
   return {
     session: wireRun(r), journal: f.journal, steps, next, isMore,
-    waiting: isMore ? null : waitingFor(h, r, f),
+    waiting: isMore ? null : waitingFor(h, r, f, end ? null : menu), menu: isShown ? wireMenu(menu) : null,
     ended: !end || isMore ? null : {
       time: end.time, cause, why: `${WHY[cause!] ?? `stopped by the server (${cause})`}${end.left ? `, but ${notRemoved(end.left)}` : ''}`,
       checks: endChecks().filter((c) => c.ref === r.run).map((c) => plainDeep(wireCheck(c))),
@@ -202,6 +242,34 @@ function mustRun(r: CommandRun): void {
 const soon = (): Refusal => new Refusal(409, 'isolated_run_starting', 'It, or the server, is still starting. Try again in a moment.')
 const over = (): Refusal => new Refusal(409, 'isolated_run_ended', 'That isolated session has ended. hypernova isolated run starts a new one.')
 
+/** The question up now, with its choices, as the refusal of anything that doesn't answer it. */
+function asks(m: ShownMenu): Refusal {
+  const { question, choices } = wireMenu(m)
+  const list = choices.map((c, i) => `${i + 1}. ${c.caption}`).join('  ')
+  return new Refusal(409, 'permit_open', `It’s waiting for an answer, not a message: ${plainWords(question, { max: 300 })}  ${list}  Tell it the number of a choice, or answer in an app.`)
+}
+const closed = (): Refusal => new Refusal(409, 'dialog_closed', 'That question isn’t up any more, so nothing was sent. hypernova isolated watch shows where it is now.')
+
+/** [text] as the answer to the menu up in [r]'s terminal, if one is; null when none is, and it's a message. Never a menu the one who follows wasn't shown. */
+async function answerMenu(h: CommandHost, r: CommandRun, id: string, text: string): Promise<Record<string, unknown> | null> {
+  const f = follow(r)
+  const menu = await menuUp(h, r)
+  const number = /^\d{1,3}$/.test(text) ? Number(text) : null
+  if (!menu) {
+    // A number meant for a question that went away is no message.
+    if (number === null || f.shown === null) return null
+    f.shown = null
+    throw closed()
+  }
+  const wasShown = f.shown === menu.ref
+  f.shown = menu.ref
+  if (number === null || number < 1 || number > menu.alternatives.length || !wasShown) throw asks(menu)
+  if (!(await h.pick(id, menu.ref, number - 1))) throw closed()
+  f.shown = null
+  h.log('isolated command: answered a question in', r.run, id8(r.ids[0]))
+  return { isQueued: false, isAnswer: true }
+}
+
 async function tell(h: CommandHost, r: CommandRun, call: Exchange): Promise<Record<string, unknown>> {
   const b = await call.body()
   const text = isObj(b) && typeof b.content === 'string' ? b.content.trim() : ''
@@ -209,7 +277,10 @@ async function tell(h: CommandHost, r: CommandRun, call: Exchange): Promise<Reco
   mustRun(r)
   if (!isolatedOn() || !commandOn()) throw new Refusal(403, 'isolated_command_off', `Steering isolated sessions from the server’s own command is off; stop still works. ${COMMAND_NEEDS_DEVICE}`)
   const id = r.ids.at(-1)!
-  if (runOf(id)?.ref !== r.run || h.condition(id) === 'launching') throw soon()
+  if (runOf(id)?.ref !== r.run) throw soon()
+  const answered = await answerMenu(h, r, id, text)
+  if (answered) return answered
+  if (h.condition(id) === 'launching') throw soon()
   try {
     const sent = await h.send(id, text)
     h.log('isolated command: message to', r.run, id8(r.ids[0]))
@@ -263,7 +334,7 @@ export function isolatedCommandRoute(h: CommandHost): Route {
     if (call.method !== (m[2] === 'steps' ? 'GET' : 'POST')) return false
     const r = commandRunOf(m[1])
     if (!r) throw unknown()
-    answer(call.res, 200, m[2] === 'steps' ? stepsOf(h, r, call.url) : m[2] === 'tell' ? await tell(h, r, call) : await stop(h, r))
+    answer(call.res, 200, m[2] === 'steps' ? await stepsOf(h, r, call.url) : m[2] === 'tell' ? await tell(h, r, call) : await stop(h, r))
     return true
   }
 }

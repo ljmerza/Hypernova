@@ -43,7 +43,8 @@
           "location": "/home/me/Projects/notes",
           "isWritable": false
         }
-      ]
+      ],
+      "startedBy": "00000000-0000-4000-8000-000000000002"
     }
   }
 }

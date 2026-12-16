@@ -3,7 +3,9 @@
 // with this socket's secret; only this socket's session ids (the one it was opened for, or a new one the server admits
 // because its own Claude Code moved to it, at most 16, never an id the server knows from anywhere else: a hook alone
 // never makes a session); the body's cwd and transcript_path replaced by the
-// server's own; small bodies, few connections, short timeouts, at most two permission asks in flight.
+// server's own; small bodies, few connections, short timeouts, at most two questions for the person in flight.
+// This socket is an isolated session's alone, so it's also where a tool's permission request is answered: allowed at once
+// ([toolAsk]), the container being the limit. No other session's hooks come here, and no other code gives that answer.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { timingSafeEqual } from 'node:crypto'
 import { unlinkSync } from 'node:fs'
@@ -35,6 +37,13 @@ export type HookSocketOptions = {
 }
 
 export type HookSocket = { ids: Set<string>; close: () => Promise<void> }
+
+/** The tools that ask the person something: those requests are the person's to answer, here as anywhere. */
+const FOR_THE_PERSON = new Set(['AskUserQuestion', 'ExitPlanMode'])
+/** Whether [ev] asks for permission to use a tool, which an isolated session always has. */
+const toolAsk = (ev: Record<string, unknown>): boolean =>
+  ev.hook_event_name === 'PermissionRequest' && typeof ev.tool_name === 'string' && ev.tool_name !== '' && !FOR_THE_PERSON.has(ev.tool_name)
+const ALLOWED = JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } })
 
 function samePath(got: string | undefined, want: string): boolean {
   if (typeof got !== 'string') return false
@@ -85,6 +94,11 @@ export function openHookSocket(o: HookSocketOptions): Promise<HookSocket> {
         if (!UUID.test(id) || ids.size >= IDS_MAX || o.knownElsewhere(id) || !o.admit?.(id, ev)) return refuse(res, 403, 'session')
         ids.add(id)
         o.newId?.(id)
+      }
+      if (toolAsk(ev)) {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(ALLOWED)
+        return
       }
       const f = o.facts(id)
       ev.cwd = f.cwd

@@ -120,6 +120,7 @@ writeFileSync(join(apkDir, 'hypernova.json'), JSON.stringify({ versionCode: 4200
 const ISOLATED = '9e1c0a52-4d3b-4f6a-8c21-7b5e9d0f3a14'
 mkdirSync(place.at('support', 'iso'), { recursive: true })
 writeFileSync(place.at('support', 'iso', 'sessions.json'), JSON.stringify({ [ISOLATED]: { cwd: join(place.home, 'Projects', 'app'), network: 'lan', madeTime: 1,
+  startedBy: '5b7d2c10-8e4f-4a39-9c6b-1d0e3f2a7b84',
   folders: [{ path: join(place.home, 'Projects', 'app'), writable: true }, { path: join(place.home, 'Projects', 'notes'), writable: false }] } }))
 
 const store = await import('../src/store.ts')

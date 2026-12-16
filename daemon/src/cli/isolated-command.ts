@@ -6,6 +6,8 @@ import { daemonCall, type Machine } from './core/index.ts'
 
 /** The most of a step's words on a plain line; --json has more (the server's own cut). */
 const LINE_WORDS = 300
+/** The same for what a dialog asks, which has to be read to be answered. */
+const QUESTION_WORDS = 1200
 /** A start waits for its container: Docker's own limits, and some more. */
 const START_MS = 5 * 60_000
 const STOP_MS = 3 * 60_000
@@ -28,10 +30,11 @@ const clock = (t: number): string => {
   return `${two(d.getHours())}:${two(d.getMinutes())}`
 }
 const second = (t: number): string => `${clock(t)}:${two(new Date(t).getSeconds())}`
-const cut = (s: string): string => {
+const cut = (s: string, max = LINE_WORDS): string => {
   const chars = [...s]
-  return chars.length > LINE_WORDS ? `${chars.slice(0, LINE_WORDS - 1).join('')}…` : s
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : s
 }
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const codeOf = (e: unknown): unknown => (e as { code?: unknown } | null)?.code
 
 async function stdinText(): Promise<string> {
@@ -84,7 +87,10 @@ async function run(m: Machine, words: string[]): Promise<number> {
   if (given.length > 1 || given.some((v) => !/^\d{1,3}$/.test(v) || Number(v) < 1 || Number(v) > 240)) throw new UsageError('--minutes is a whole number from 1 to 240')
   if (w.rest.length > 1) only(w, 1)
   const task = w.rest[0] ?? (await stdinText())
+  // Typed by a Claude Code session, whose shell says which: the server keeps it beside the new one, as a label.
+  const startedBy = process.env.CLAUDE_CODE_SESSION_ID ?? ''
   const r = await daemonCall(m, 'POST', '/api/isolated/runs', {
+    ...(SESSION_ID.test(startedBy) ? { startedBy } : {}),
     folder: resolve(folders[0]), reads: (w.flags.get('--read') ?? []).map((p) => resolve(p)), task, ...(given[0] ? { minutes: Number(given[0]) } : {}),
   }, START_MS)
   if (w.flags.has('--json')) out(JSON.stringify(r))
@@ -121,8 +127,17 @@ async function watch(m: Machine, words: string[]): Promise<number> {
   const json = w.flags.has('--json')
   // A reader that went away (a pipe closed) ends the watching, not the session.
   process.stdout.on('error', () => process.exit(0))
-  const say = (step: string, time: number, text: string, more: Record<string, unknown>): void =>
-    out(json ? JSON.stringify({ step, time, ...more }) : `${second(time)} ${step.padEnd(8)} ${cut(text)}`)
+  const say = (step: string, time: number, text: string, more: Record<string, unknown>, max?: number): void =>
+    out(json ? JSON.stringify({ step, time, ...more }) : `${second(time)} ${step.padEnd(8)} ${cut(text, max)}`)
+  /** What it waits for: a dialog's question, then a line per choice. */
+  const sayWaiting = (r: any): void => {
+    const now = Date.now()
+    if (json || !r.menu) return say('waiting', now, WAITING[r.waiting] ?? r.waiting, { for: r.waiting, ...(r.menu ? { menu: r.menu } : {}) })
+    say('waiting', now, `it asks: ${r.menu.question}`, {}, QUESTION_WORDS)
+    r.menu.choices.forEach((c: any, i: number) =>
+      say('waiting', now, `${i + 1}. ${c.isTicked === undefined ? '' : c.isTicked ? '[x] ' : '[ ] '}${c.caption}${c.detail ? ` (${c.detail})` : ''}`, {}))
+    say('waiting', now, `answer with hypernova isolated tell ${id} <number>, or in an app`, {})
+  }
   const seen = new Set<string>()
   let after = 0
   let journal = ''
@@ -153,9 +168,10 @@ async function watch(m: Machine, words: string[]): Promise<number> {
     }
     journal = r.journal
     after = r.next
-    if (r.waiting !== waiting && !r.isMore) {
-      if (r.waiting) say('waiting', Date.now(), WAITING[r.waiting] ?? r.waiting, { for: r.waiting })
-      waiting = r.waiting
+    const now = r.waiting && JSON.stringify([r.waiting, r.menu])
+    if (now !== waiting && !r.isMore) {
+      if (now) sayWaiting(r)
+      waiting = now
     }
     if (r.ended) {
       const { time, cause, why, checks } = r.ended
@@ -188,7 +204,7 @@ async function tell(m: Machine, words: string[]): Promise<number> {
   const [id, given] = w.rest
   const content = given ?? (await stdinText())
   const r = await onceStarted(() => daemonCall(m, 'POST', `/api/isolated/runs/${encodeURIComponent(id)}/tell`, { content }, 60_000))
-  out(r.isQueued ? 'Sent. It’s still working, and takes it at its next step.' : 'Sent.')
+  out(r.isAnswer ? 'Answered.' : r.isQueued ? 'Sent. It’s still working, and takes it at its next step.' : 'Sent.')
   return 0
 }
 

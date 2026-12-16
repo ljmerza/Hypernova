@@ -68,8 +68,8 @@ export function isolatedChatRoute(o: { next: Route[] }): Route {
   }
 }
 
-/** [endBy]: for the server's own command (iso/command.ts), when the session is ended at the latest; the apps' have no limit. */
-export function isolatedStartRoute(o: { next: Route; on: () => boolean; localNetwork: () => boolean; endBy?: number }): Route {
+/** [endBy], [startedBy]: for the server's own command (iso/command.ts), when the session is ended at the latest and which session asked; the apps' have neither. */
+export function isolatedStartRoute(o: { next: Route; on: () => boolean; localNetwork: () => boolean; endBy?: number; startedBy?: string }): Route {
   return async (call: Exchange) => {
     if (call.method !== 'POST' || call.path !== '/api/chats') return false
     const body = await call.body()
@@ -79,7 +79,7 @@ export function isolatedStartRoute(o: { next: Route; on: () => boolean; localNet
     if (!ask) return false
     if (typeof b.workspacePath !== 'string' || b.workspacePath === '') throw new Refusal(400, 'isolated_folders_wrong', 'An isolated session needs its project folder.')
     let handled = false
-    await startNew({ cwd: b.workspacePath, network: ask.network, folders: ask.folders, endBy: o.endBy }, async () => {
+    await startNew({ cwd: b.workspacePath, network: ask.network, folders: ask.folders, endBy: o.endBy, startedBy: o.startedBy }, async () => {
       handled = await o.next(call)
     })
     return handled

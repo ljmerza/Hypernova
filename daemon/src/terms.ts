@@ -13,7 +13,6 @@ import { CLAUDE_DIR, HOME, STATE_DIR, locateClaude, log } from './util.ts'
 import { managedFor, getBackend, isClaudeEffort, runsInSdk, paysByPlan, providerEnv, storeManaged, settings, storeSettings, useBackend } from './store.ts'
 import * as hub from './hub.ts'
 import { undelete } from './deleted.ts'
-import { linkCleared } from './cleared.ts'
 import { moveHeld } from './held.ts'
 import { rulesInEffect } from './permission-rules.ts'
 import { whyFromRules } from './why.ts'
@@ -57,7 +56,7 @@ const holders = openHolders({
   // The server's own one-off run in a person's folder (folder-trust.ts) is never made a session.
   upsertSession: (id, patch) => (hub.isQuietChat(id) ? ({ ref: id, ...patch } as any) : (hub.upsertChat(id, patch as any) as any)),
   isSdk: (id) => runsInSdk(id),
-  linkCleared: (from, to) => linkCleared(from, to),
+  linkCleared: (from, to) => hub.goesOnAs(from, to),
   moveHeld: (from, to) => moveHeld(from, to),
   carryClearedTitle: (from, to) => hub.carryClearedTitle(from, to),
   codexBinary: () => codexExecutable().path ?? null,
@@ -115,6 +114,11 @@ function startClaudeTerm(o: { sessionId: string; cwd: string; args: string[]; en
   return id
 }
 
+const menuOn = (lines: string[]) => {
+  const m = dialogOf(lines)
+  return mcpOwnMenu(m, lines) ? null : m
+}
+
 const sessions = openSessions({
   // Every screen the sessions piece reads also gives the session its spinner's word (spinner-link.ts).
   holders: {
@@ -144,10 +148,7 @@ const sessions = openSessions({
   promptTitle: (prompt) => titleFromPrompt(prompt),
   // A person's own /mcp (its list, a server's page, its tools) isn't a menu for the phones: it's not a question Claude asks, and a
   // page prints a server's whole command line.
-  readMenu: (lines) => {
-    const m = dialogOf(lines)
-    return mcpOwnMenu(m, lines) ? null : (m as any)
-  },
+  readMenu: (lines) => menuOn(lines) as any,
   maskText: (text) => hideSecrets(text),
   noteScreenTokens: (id, tokens, seconds) => hub.noteScreenTokens(id, tokens, seconds),
   noteDialogOnScreen: (id, dialog) => hub.noteDialogOnScreen(id, dialog),
@@ -226,6 +227,11 @@ export const enterText = (id: string, text: string, replace = false, clientId?: 
 export const unqueue = (id: string) => sessions.unqueue(id)
 export const changeTtyMode = (id: string, mode: string) => sessions.switchTermMode(id, mode)
 export const drawnForTyping = (id: string): Promise<void> => sessions.drawnForTyping(id)
+/** The menu on terminal [id]'s screen now, also one an open ask keeps off its session; null when there's none. */
+export async function menuShown(id: string): Promise<ReturnType<typeof menuOn>> {
+  const text = await holders.screen(id)
+  return text == null ? null : menuOn(text.split('\n'))
+}
 export const watchDialogs = (): Promise<void> => sessions.watchMenus()
 export const menusQuiet: Set<string> = sessions.menusQuiet
 /** The callers' pick (choice, alt, cancel) in the terminal piece's words (selection, alternate, backOut). */
