@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.data.Isolation
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.COMPUTER_RESTART
 import com.prudnikweb.hypernova.data.ChatStage
@@ -8,6 +9,7 @@ import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.TextHits
+import com.prudnikweb.hypernova.data.starterOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -172,5 +174,29 @@ class AllHomeTest {
         assertEquals(listOf("vega", "atlas", "pico", "mini"), picks.map { it.name })
         assertEquals(listOf(true, false, false, false), picks.map { it.enabled })
         assertEquals(ReachState.Cut, picks[1].state)
+    }
+
+    // The rows Home draws (data/Family.kt, FamilyTest): Home's own groups, sort and folds in it, for one computer as for all.
+    @Test fun aStartedSessionSitsUnderItsStarterOnItsOwnComputerInTheSortsOrder() {
+        fun kid(id: String, name: String, state: ChatState, at: Long) =
+            s(id, name, state, at).copy(isolation = Isolation(Isolation.INTERNET, emptyList(), startedBy = "m"))
+        val sessions = listOf(s("m", "main"), kid("1", "alpha", ChatState.Busy, 1), kid("2", "beta", ChatState.Resting, 2), kid("3", "asks", ChatState.YourTurn, 3))
+        val parts = listOf(part("0", "vega", sessions), part("b", "atlas", sessions))
+        fun reads(cards: List<HomeCard<String>>, sort: HomeSort, folded: Set<String> = emptySet()) =
+            AllHome.rows(cards, sort, folded) { c -> starterOf(c.session, { id -> sessions.firstOrNull { it.ref == id } }) }
+                .map { (g, rows) -> g to rows.map { (if (it.under) "+" else "") + (it.item.name?.plus(":") ?: "") + it.item.session.name } }
+        assertEquals(
+            listOf(
+                HomeGroup.NeedsInput to listOf("atlas:asks", "vega:asks"),
+                HomeGroup.Completed to listOf("atlas:main", "+atlas:alpha", "+atlas:beta", "vega:main", "+vega:alpha", "+vega:beta"),
+            ),
+            reads(AllHome.cards(parts), HomeSort.Name),
+        )
+        val one = sessions.map { HomeCard(null, null, "hub", it) }
+        assertEquals(HomeGroup.Completed to listOf("main", "+beta", "+alpha"), reads(one, HomeSort.Recent).last())
+        assertEquals(
+            listOf(HomeGroup.NeedsInput to listOf("asks"), HomeGroup.Working to listOf("alpha"), HomeGroup.Completed to listOf("beta", "main")),
+            reads(one, HomeSort.Name, setOf(HomeGroup.Completed.key)),
+        )
     }
 }

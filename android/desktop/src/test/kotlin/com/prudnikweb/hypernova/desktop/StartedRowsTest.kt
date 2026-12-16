@@ -1,0 +1,117 @@
+package com.prudnikweb.hypernova.desktop
+
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.rightClick
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.live.FakeDaemon
+import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
+import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
+import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
+import com.prudnikweb.hypernova.desktop.DesktopRig.row
+import com.prudnikweb.hypernova.desktop.DesktopRig.shell
+import com.prudnikweb.hypernova.desktop.DesktopRig.until
+import com.prudnikweb.hypernova.desktop.ui.RootScreen
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import javax.imageio.ImageIO
+
+/** An isolated session under the one that started it (data/Family.kt) in the window's list, through the real screen and hub. */
+@OptIn(ExperimentalTestApi::class)
+class StartedRowsTest {
+    private lateinit var d: FakeDaemon
+    private val before = "Alpha release"
+    private val starter = "Release notes"
+    private val child = "Check the links"
+    private val after = "Zeta cleanup"
+
+    private fun sessions(childAsks: Boolean) = listOf(
+        session("s1", state = "resting", title = before),
+        session("s2", state = "resting", title = starter),
+        session("s3", state = if (childAsks) "your_turn" else "busy", title = child) {
+            put("isolation", JSONObject().put("network", "internet").put("directories", JSONArray()).put("startedBy", "s2"))
+        },
+        session("s4", state = "resting", title = after),
+    )
+
+    @Before fun fresh() {
+        DesktopRig.reset()
+        d = FakeDaemon("vega", lan = true)
+    }
+
+    @After fun tearDown() {
+        DesktopRig.reset()
+        d.close()
+    }
+
+    private fun ComposeUiTest.up(childAsks: Boolean = false) {
+        d.snapshot = snapshot("vega", sessions = sessions(childAsks))
+        setContent { RootScreen(shell, reduced = true) }
+        pairedWith(d)
+        until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 4 }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.box(name: String) = row(name).fetchSemanticsNode().boundsInRoot
+
+    private fun ComposeUiTest.picture(name: String) {
+        val image = onAllNodes(isRoot()).onLast().captureToImage().toAwtImage()
+        ImageIO.write(image, "png", File("build/renders/$name.png").also { it.parentFile.mkdirs() })
+    }
+
+    @Test fun itSitsIndentedRightBelowItsStarter() = runDesktopComposeUiTest(1200, 900) {
+        up()
+        picture("55-started-rows")
+        val tops = listOf(before, starter, child, after).map { box(it).top }
+        assertEquals("in this order down the list", tops.sorted(), tops)
+        assertTrue("indented", box(child).left > box(starter).left)
+        assertEquals("the others aren't", box(starter).left, box(after).left)
+    }
+
+    @Test fun theArrowKeysWalkTheRowsAsTheyAreDrawn() = runDesktopComposeUiTest(1200, 900) {
+        up()
+        for (name in listOf(before, starter, child, after)) {
+            onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.DirectionDown) }
+            waitForIdle()
+            row(name).assertIsSelected()
+        }
+    }
+
+    @Test fun oneThatNeedsThePersonStandsAloneAndSaysWhoStartedIt() = runDesktopComposeUiTest(1200, 900) {
+        up(childAsks = true)
+        picture("56-started-needs-input")
+        assertTrue("above its starter, in Needs input", box(child).top < box(before).top)
+        assertEquals("not indented", box(starter).left, box(child).left)
+        onNode(hasText("from", substring = true) and hasText(starter, substring = true), useUnmergedTree = true).assertExists()
+    }
+
+    /** The menu is the child's own, not its starter's. */
+    @Test fun theOtherButtonOnAChildOpensItsOwnMenu() = runDesktopComposeUiTest(1200, 900) {
+        up()
+        row(child).performMouseInput { rightClick(center) }
+        waitForIdle()
+        onNode(hasText(DesktopStrings.getString(Str.session_rename)) and hasClickAction() and hasAnyAncestor(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, child))).assertExists()
+    }
+}

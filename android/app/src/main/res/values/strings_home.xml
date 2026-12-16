@@ -200,4 +200,8 @@
     <string name="iso_sum_on">On · %1$s</string>
     <string name="iso_sum_setup">Needs set-up</string>
     <string name="iso_open_settings">Open Isolated sessions settings</string>
+    <!-- An isolated session and the session that started it (sharedui's ui/home/FamilyParts.kt; owner, 2026-12-15): "from" is a label, its name after it. -->
+    <string name="iso_from">from</string>
+    <string name="iso_started_by">Started by %1$s</string>
+    <string name="iso_started">Isolated sessions</string>
 </resources>

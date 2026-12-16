@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.data.FamilyRow
 import com.prudnikweb.hypernova.data.HomeSearch
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.Issue
@@ -8,6 +9,7 @@ import com.prudnikweb.hypernova.data.Servers
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TextHits
+import com.prudnikweb.hypernova.data.familyRows
 import com.prudnikweb.hypernova.data.onHome
 
 /*
@@ -77,6 +79,16 @@ object AllHome {
      */
     internal fun <H> groups(cards: List<HomeCard<H>>, sort: HomeSort = HomeSort.DEFAULT): List<Pair<HomeGroup, List<HomeCard<H>>>> =
         homeGroupsOf(cards, { it.session }, { it.name }, sort)
+
+    /**
+     * [groups] as the rows Home draws, with one computer as with all: an isolated session sits under the one that started
+     * it where that's in view ([familyRows]). [folded]: the folded groups' keys; [starterOf]: who started a card's session,
+     * asked of its own computer.
+     */
+    internal fun <H> rows(
+        cards: List<HomeCard<H>>, sort: HomeSort, folded: Set<String>, starterOf: (HomeCard<H>) -> Chat?,
+    ): List<Pair<HomeGroup, List<FamilyRow<HomeCard<H>>>>> =
+        familyRows(groups(cards, sort), sort.comparator({ it.session }, { it.name }), { it.key in folded }, { it.session }, starterOf, { it.server })
 
     /** The card [key] names, so what it does goes to its own computer's hub (null: it's gone). */
     fun <H> cardOf(cards: List<HomeCard<H>>, key: String): HomeCard<H>? = cards.firstOrNull { it.key == key }

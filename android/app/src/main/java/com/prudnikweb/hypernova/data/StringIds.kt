@@ -1268,6 +1268,10 @@ val Str.id: Int
         Str.iso_sum_on -> R.string.iso_sum_on
         Str.iso_sum_setup -> R.string.iso_sum_setup
         Str.iso_open_settings -> R.string.iso_open_settings
+        Str.iso_from -> R.string.iso_from
+        Str.iso_started_by -> R.string.iso_started_by
+        Str.iso_started -> R.string.iso_started
+        Str.view_chat -> R.string.view_chat
         Str.pending_name_note -> R.string.pending_name_note
         Str.pending_name_said -> R.string.pending_name_said
     }

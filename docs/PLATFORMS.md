@@ -198,6 +198,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Three groups, what a card says, state chips | There | Two panes instead of cards |
 | Allow and Deny on the card | Partly | In the pane, with Allow only beside the whole command (rule 3 of "The desktop app"), on purpose and stricter than the phone. A question or a plan is answered on the phone |
 | The logo goes to the list at its top | There | From a session, History, New session and Settings: the same `HomeMark` |
+| An isolated session under the session that started it, or by itself with "from" and its name | There | `familyRows` (`data/Family.kt`) and the line, the indent and the "from" line (`ui/home/FamilyParts.kt`) are shared; each list draws the rows it's given. The groups don't fold here |
 | Search, filter, sort | Not yet | The list is A to Z in each group |
 | Unread dot | Not yet | |
 | Usage cards | Not yet | Only the chart's week behind the list |

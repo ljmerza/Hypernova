@@ -188,6 +188,8 @@ fun ChatCard(
     place: String? = server,
     defaultModel: String? = null,
     stateTag: Boolean = true,
+    starter: String? = null,
+    under: Boolean = false,
 ) {
     val L = atlasConsoleLook()
     val res = LocalContext.current.resources
@@ -211,9 +213,13 @@ fun ChatCard(
     val state = cardState(res, L, s, block, ask, working, elapsed)
 
     val where = place?.let { if (offline) res.getString(R.string.servers_tag_offline, it) else it }
+    // Change 13: a card the list shows right under its starter says whose it is in its first line's words; one that
+    // stands by itself draws the from line instead (heard there, so not twice).
+    val startedBy = if (starter != null && under) startedBySaid(starter) else null
     val spokenTitle = listOfNotNull(
         state.said,
         s.name,
+        startedBy,
         if (where != null) res.getString(R.string.console_where_said, s.workspace, where) else s.workspace,
         if (unread) res.getString(R.string.unread_said) else null,
     ).joinToString(". ")
@@ -263,6 +269,10 @@ fun ChatCard(
             Answers(L, ask, onAnswer, onClick)
         }
         Spacer(Modifier.height(8.dp))
+        if (starter != null && !under) {
+            StartedFrom(starter, L)
+            Spacer(Modifier.height(4.dp))
+        }
         s.isolation?.let {
             IsolatedLine(L, it)
             Spacer(Modifier.height(4.dp))

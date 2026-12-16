@@ -11,6 +11,9 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 import com.prudnikweb.hypernova.data.ChatSpend
 import com.prudnikweb.hypernova.data.ChatCalls
 import com.prudnikweb.hypernova.data.WentBack
+import com.prudnikweb.hypernova.data.startedFrom
+import com.prudnikweb.hypernova.data.starterOf
+import com.prudnikweb.hypernova.ui.home.startedBySaid
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -94,7 +97,7 @@ import com.prudnikweb.hypernova.ui.console.ConsoleRow
  * not just usage, it's all the information about this session and what you can change"). Under
  * its header a summary line, always in view, then tabs (owner, 2026-10-30; [SheetTab]): Overview
  * (the model, the plan's windows), Permissions (the mode, the blocked calls), Agents (the agents
- * at work) and Session (its time and git line, where it runs, the Home card's menu), each scrolling in the sheet. What
+ * at work, the isolated sessions it started) and Session (its time and git line, where it runs, the Home card's menu), each scrolling in the sheet. What
  * changes here, changes at once: the sheet stays open and shows it.
  *
  * [usage]: the screen's, null until the Mac has answered (the model's id). [onModel] opens the
@@ -204,6 +207,13 @@ internal fun ColumnScope.SessionSheetBody(
                     SheetTab.Agents -> {
                         SheetSeam(stringResource(Str.session_sheet_agents), trail = if (atWork > 0) consoleCase(stringResource(Str.workers_live, atWork)) else null)
                         AgentsPart(agents, atWork, onOpen = { id -> onDismiss(); opener.agent(session.ref, id) })
+                        // The isolated sessions it started (StartedPart.kt): no seam when there are none.
+                        val started = hub.startedFrom(session.ref)
+                        if (started.isNotEmpty()) {
+                            val going = started.count { it.occupied }
+                            SheetSeam(stringResource(Str.iso_started), trail = if (going > 0) consoleCase(stringResource(Str.workers_live, going)) else null)
+                            StartedPart(hub, started, onOpen = { id -> onDismiss(); opener.chat(id) })
+                        }
                         // Its background commands (ShellsPart.kt): no seam when it has none, or the Mac doesn't say.
                         val shells = sheetShells(hub.workers(session.ref))
                         if (shells.isNotEmpty()) {
@@ -224,6 +234,10 @@ internal fun ColumnScope.SessionSheetBody(
                         // An isolated session: its container, network and folders, then its end checks (IsolatedPart.kt).
                         session.isolation?.let { iso ->
                             SheetSeam(stringResource(Str.iso_sheet_seam))
+                            // The session that started it, when it's known here (data/Family.kt).
+                            hub.starterOf(session)?.let { by ->
+                                if (by.name.isNotBlank()) SheetLink(startedBySaid(by.name), null, { onDismiss(); opener.chat(by.ref) })
+                            }
                             IsolatedPart(hub, session.ref, iso)
                         }
                         // The Home card's long-press menu.

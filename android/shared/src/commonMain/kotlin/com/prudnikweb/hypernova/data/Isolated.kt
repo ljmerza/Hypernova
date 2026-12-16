@@ -12,9 +12,12 @@ import org.json.JSONObject
 @Immutable
 data class IsolatedFolder(val location: String, val isWritable: Boolean)
 
-/** A session that runs in a container: its [network] ([INTERNET] or [LAN]) and its folders. */
+/**
+ * A session that runs in a container: its [network] ([INTERNET] or [LAN]) and its folders. [startedBy]: the id of the
+ * session that started it, when the server says it (who that is: [starterOf]).
+ */
 @Immutable
-data class Isolation(val network: String, val directories: List<IsolatedFolder>) {
+data class Isolation(val network: String, val directories: List<IsolatedFolder>, val startedBy: String? = null) {
     val isLan: Boolean get() = network == LAN
 
     /** The extra folders (all but the project folder). */
@@ -34,7 +37,7 @@ data class Isolation(val network: String, val directories: List<IsolatedFolder>)
                 val at = (d.opt("location") as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 IsolatedFolder(at, d.opt("isWritable") == true)
             }
-            return Isolation(network, dirs)
+            return Isolation(network, dirs, startedBy = (o.opt("startedBy") as? String)?.takeIf { it.isNotBlank() })
         }
     }
 }

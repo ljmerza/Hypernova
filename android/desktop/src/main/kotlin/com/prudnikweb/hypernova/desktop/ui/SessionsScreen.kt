@@ -14,6 +14,7 @@ import com.prudnikweb.hypernova.ui.components.ConditionChip
 import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.theme.Lettering
+import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalScrollbarStyle
@@ -82,6 +83,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.HoldUp
 import com.prudnikweb.hypernova.data.DialResult
@@ -99,6 +101,9 @@ import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.onHome
 import com.prudnikweb.hypernova.data.reachIssueText
 import com.prudnikweb.hypernova.data.rememberFullText
+import com.prudnikweb.hypernova.data.FamilyRow
+import com.prudnikweb.hypernova.data.familyRows
+import com.prudnikweb.hypernova.data.starterOf
 import com.prudnikweb.hypernova.desktop.APP_NAME
 import com.prudnikweb.hypernova.desktop.CardOffer
 import com.prudnikweb.hypernova.desktop.Group
@@ -117,9 +122,13 @@ import com.prudnikweb.hypernova.desktop.rowHasChip
 import com.prudnikweb.hypernova.desktop.rowLine
 import com.prudnikweb.hypernova.desktop.shellMark
 import com.prudnikweb.hypernova.desktop.reviewMark
+import com.prudnikweb.hypernova.desktop.listOrder
 import com.prudnikweb.hypernova.ui.home.SessionMenuHost
 import com.prudnikweb.hypernova.ui.home.SessionMenuState
 import com.prudnikweb.hypernova.ui.home.rememberSessionMenu
+import com.prudnikweb.hypernova.ui.home.StartedFrom
+import com.prudnikweb.hypernova.ui.home.familyJoin
+import com.prudnikweb.hypernova.ui.home.startedBySaid
 import com.prudnikweb.hypernova.ui.session.WaitingNameLine
 import com.prudnikweb.hypernova.ui.session.isolatedTag
 import kotlinx.coroutines.delay
@@ -148,7 +157,9 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     val server = Kernel.activeId.orEmpty()
     val link = hub.reach
     // As the phone's Home: what's ended is in History (Session.onHome).
-    val groups = groupsOf(hub.chats.filter { it.onHome })
+    // An isolated session sits under the one that started it (data/Family.kt); the keys walk the rows as they're drawn.
+    val rows = familyRows(groupsOf(hub.chats.filter { it.onHome }), listOrder, folded = { false }, session = { it }, starterOf = { hub.starterOf(it) })
+    val groups = rows.map { (g, r) -> g to r.map { it.item } }
     val onSessions = shell.page == Page.Sessions
     val onStats = shell.page == Page.Statistics || shell.page == Page.Scheduled
     val history = shell.historyOf(server)
@@ -263,7 +274,7 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 Unit
             }
             val sessionList = @Composable { m: Modifier ->
-                if (onSessions) SessionList(hub, groups, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, m, onRow)
+                if (onSessions) SessionList(hub, rows, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, m, onRow)
                 else HistoryList(hub, history, past, full, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, m, ::walk, onRow)
             }
             // Nothing to choose from, nothing to say beside it.
@@ -292,13 +303,14 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
 
 /** The groups and their rows. It scrolls by itself: [state] is kept for this server, and only the logo moves it. */
 @Composable
-private fun SessionList(hub: Station, groups: List<Pair<Group, List<Chat>>>, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, modifier: Modifier = Modifier, onChoose: (String) -> Unit) {
+private fun SessionList(hub: Station, rows: List<Pair<Group, List<FamilyRow<Chat>>>>, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, modifier: Modifier = Modifier, onChoose: (String) -> Unit) {
     // A frame first: coming back from another screen this is mid-layout, and a list can't be moved until it's laid out.
     if (shell.toTop) LaunchedEffect(Unit) {
         withFrameNanos { }
         state.scrollToItem(0)
         shell.toTop = false
     }
+    val look = atlasConsoleLook()
     Box(modifier.testTag(LIST_TAG)) {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -307,15 +319,16 @@ private fun SessionList(hub: Station, groups: List<Pair<Group, List<Chat>>>, sta
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (groups.isEmpty() && hub.reach.condition == ReachState.Open) {
+            if (rows.isEmpty() && hub.reach.condition == ReachState.Open) {
                 item(key = "none") { NoSessions(Modifier.widthIn(max = COLUMN).fillMaxWidth()) }
             }
-            for ((group, members) in groups) {
+            for ((group, members) in rows) {
                 item(key = group.name) { GroupSeam(group, members.size, Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) }
-                items(members, key = { it.ref }) { s ->
+                items(members, key = { it.item.ref }) { row ->
+                    val s = row.item
                     SessionRow(
-                        hub, s, chosen = s.ref == chosen, marked = s.ref == cursor, onChoose = { onChoose(s.ref) },
-                        Modifier.widthIn(max = COLUMN).fillMaxWidth().graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f }.then(menu.onRow(s)),
+                        hub, row, chosen = s.ref == chosen, marked = s.ref == cursor, onChoose = { onChoose(s.ref) },
+                        Modifier.widthIn(max = COLUMN).fillMaxWidth().familyJoin(row, look).graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f }.then(menu.onRow(s)),
                     )
                 }
             }
@@ -564,7 +577,8 @@ private fun GroupSeam(group: Group, count: Int, modifier: Modifier = Modifier) {
  * arrow keys walk them (SessionsScreen), and Tab goes on to what's in the pane.
  */
 @Composable
-private fun SessionRow(hub: Station, s: Chat, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier) {
+private fun SessionRow(hub: Station, row: FamilyRow<Chat>, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier) {
+    val s = row.item
     val ask = hub.approval(s.ref)
     val offer = remember(ask, s) { CardOffer.of(ask, s) }
     val line = rowLine(offer, s)
@@ -595,7 +609,10 @@ private fun SessionRow(hub: Station, s: Chat, chosen: Boolean, marked: Boolean, 
                 },
             )
             Spacer(Modifier.height(6.dp))
-            Prose(s.name, style = Lettering.headline, maxLines = 2)
+            // Under its starter the place says whose it is; a screen reader hears it with the name.
+            val whose = row.starterName?.takeIf { row.under }?.let { startedBySaid(it) }
+            Prose(s.name, if (whose == null) Modifier else Modifier.semantics { contentDescription = "${s.name}. $whose" }, style = Lettering.headline, maxLines = 2)
+            row.from?.let { StartedFrom(it, atlasConsoleLook(), Modifier.padding(top = 2.dp)) }
             // A rename waiting for the session's prompt: the new name under the one it has (PendingName.kt).
             s.pendingName?.let {
                 Spacer(Modifier.height(2.dp))

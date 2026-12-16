@@ -112,6 +112,8 @@ import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import com.prudnikweb.hypernova.ui.components.screenSides
 import com.prudnikweb.hypernova.data.storage
 import androidx.compose.ui.res.stringResource
+import com.prudnikweb.hypernova.data.FamilyRow
+import com.prudnikweb.hypernova.data.starterOf
 
 /** Home's bottom bar's tabs. */
 enum class Pane { Chats, Past, Options }
@@ -142,6 +144,9 @@ private const val CLOCK_STEP_MS = 30_000L
 
 /** How long after the first Back on Sessions the next one goes through. */
 private const val BACK_AGAIN_MS = 2_000L
+
+/** The list's gap between its items, which the line joining a started session to its starter crosses too. */
+private val ITEM_GAP = 8.dp
 
 @Composable
 fun StartScreen(
@@ -383,8 +388,8 @@ fun StartScreen(
             Pane.Chats -> CompositionLocalProvider(LocalAttentionFrom provides everywhere?.pickedName) {
                 val view = if (everywhere != null) HomeFolds.ALL else ReadState.server(hub) ?: HomeFolds.ONE
                 val folds = HomeFoldPref.folded(context, view)
-                val groups = if (everywhere != null) AllHome.groups(cards, sort)
-                else homeGroupsOf(cards, { it.session }, sort = sort)
+                // The groups as rows: a session another one started sits right under it (the host decides which row goes where).
+                val groups = AllHome.rows(cards, sort, folds) { c -> c.hub.starterOf(c.session) }
                 val topPad = contentTop + (if (searchShows) 52.dp else 0.dp)
                 val chipWords = filterChipWords(filter, project, everywhere)
                 val opener = LocalLauncher.current
@@ -392,7 +397,7 @@ fun StartScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize().hazeSource(LocalFrost.current, zIndex = Layer.BODY, key = HOME_ORIGIN),
                     contentPadding = PaddingValues(top = topPad, bottom = navBottom + 84.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(ITEM_GAP),
                 ) {
                     if (narrowing) item(key = "filter") {
                         FilterChip(
@@ -458,17 +463,18 @@ fun StartScreen(
                             Button(stringResource(R.string.filter_clear), onClick = clear)
                         }
                     }
-                    for ((group, inGroup) in groups) {
+                    for ((group, rows) in groups) {
                         val folded = group.key in folds
                         item(key = group.key) {
                             GroupHeading(
-                                group, inGroup.size, Modifier.animateItem(), folded = folded,
+                                group, rows.size, Modifier.animateItem(), folded = folded,
                                 onToggle = { HomeFoldPref.toggle(context, view, group.key) },
                             )
                         }
-                        if (!folded) for (c in inGroup) item(key = c.key) {
+                        if (!folded) for (row in rows) item(key = row.item.key) {
+                            val c = row.item
                             CardItem(
-                                c, group, now, typed,
+                                row, look, now, typed,
                                 hit = if (typed) hitsOf(c)?.of(c.session.ref) else null,
                                 codex = c.session.codex && (if (everywhere != null) c.hub.bothEngines else bothAgentsHere),
                                 defaultModel = if (c.session.codex) codexNames[c.hub] else claudeNames[c.hub],
@@ -559,11 +565,11 @@ private fun HomeNote(text: String, modifier: Modifier = Modifier) {
     Prose(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Lettering.fine, color = Hue.textDim)
 }
 
-/** One card in the list, with its ask, swipes, menu and read state. */
+/** One card in the list (its row: under its starter or not), with its ask, swipes, menu and read state. */
 @Composable
 private fun LazyItemScope.CardItem(
-    c: HomeCard<Station>,
-    group: HomeGroup,
+    row: FamilyRow<HomeCard<Station>>,
+    look: ConsoleLook,
     now: Long,
     typed: Boolean,
     hit: TextHit?,
@@ -574,8 +580,11 @@ private fun LazyItemScope.CardItem(
     val context = LocalContext.current
     val toast = LocalFlash.current
     val appScope = LocalLifeScope.current
+    val c = row.item
     val s = c.session
     val h = c.hub
+    // What the card does goes by its session's own group, not the heading it's drawn under.
+    val group = homeGroup(s)
     val approval = h.approval(s.ref)
     val ask = remember(approval, s, c.offline) { if (c.offline) null else CardAsk.of(approval, s) }
     val serverKey = ReadState.server(h)
@@ -603,6 +612,7 @@ private fun LazyItemScope.CardItem(
     val modifier = Modifier
         .screenSides()
         .animateItem()
+        .familyJoin(row, look, ITEM_GAP)
         .then(cardSwipe(left, right, onSwipe))
         .then(if (c.offline) Modifier.alpha(OFFLINE_ALPHA) else Modifier)
     val menu: (@Composable (onDismiss: () -> Unit) -> Unit)? =
@@ -634,6 +644,8 @@ private fun LazyItemScope.CardItem(
         place = c.name ?: h.computer.name.takeIf { it.isNotBlank() },
         defaultModel = defaultModel,
         stateTag = false,
+        starter = row.starterName,
+        under = row.under,
     )
     menuPage?.let { page ->
         SessionMenu(h, s, onDismiss = { menuPage = null }, start = MenuPage.valueOf(page))
