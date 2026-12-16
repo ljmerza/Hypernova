@@ -94,3 +94,18 @@ The first is the owner's (2026-12-16); the rest are suggestions, most useful fir
 - **What it reached:** a list of the addresses it talked to and the tries that were refused, with the end checks.
 - **Several at a time,** with a limit and a queue.
 - **One secret, for one session:** a token given by name that goes when it ends, instead of none or a file in the folder.
+
+### From Grok Bot, done locally
+
+Grok Bot (xAI's, part of its subscription) gives a person always-on agents that work on a computer in the cloud. Read from its own documentation on 2026-12-16 (docs.grok.com/grok-bot). The owner's idea is the same on one's own computer. Most useful first; none is started.
+
+- **One that lasts.** A named isolated computer for each project that keeps its files, tools and sign-ins between tasks, sleeps when nothing happens and wakes with the next message. Grok Bot's agents all share one computer and its sign-ins, and its documentation warns about that; here each would have its own.
+- **Watch its screen and take over.** See its browser from the phone, do the one step only a person can (a sign-in, a code, a CAPTCHA), then hand it back. Needs "A browser of its own".
+- **Start by itself:** at a time, when a pull request opens or its checks fail, or from a web address another program on the home network calls. With a most per day.
+- **Secrets it can use and never see.** The server adds a token or password on the way out, to the one site it's for. Goes further than "One secret, for one session".
+- **Ask only before what leaves.** Everything inside goes without asking, as now; a push, a pull request or a message to somebody waits for Allow once, Always or No on the phone. Grok Bot has a second model look at risky steps first, which could be a later choice.
+- **Start over clean.** Rebuild the computer and keep the project's files, when its tools are in a mess.
+- **Its own notes.** What it learned about the project, kept between tasks, to read, correct and delete from the phone.
+- **A list of its runs:** when, why it started, how it ended, what it used.
+- **Files both ways:** send it some from the phone, and get what it made back.
+- **Share a setup as a file:** its tools, instructions and times, without secrets or history. Builds on "A preset for each project".
