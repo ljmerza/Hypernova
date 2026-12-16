@@ -8,7 +8,6 @@ import com.prudnikweb.hypernova.data.AlwaysDraft
 import com.prudnikweb.hypernova.data.AlwaysScope
 import com.prudnikweb.hypernova.data.Ruling
 import com.prudnikweb.hypernova.data.HoldUp
-import com.prudnikweb.hypernova.data.DeleteKind
 import com.prudnikweb.hypernova.data.PastEntry
 import com.prudnikweb.hypernova.data.PastSearch
 import com.prudnikweb.hypernova.data.Station
@@ -164,20 +163,10 @@ fun historyModel(sessions: List<Chat>, query: String, project: String?, hits: Te
 }
 
 /**
- * Rename, as [MenuOffer] has it, but not in History: the server types /rename into the session (daemon/src/http.ts), and
- * writing in an ended one resumes it. A session in History starts nothing here.
+ * What a session's menu offers in this window: [MenuOffer], but no Rename in History: the server types /rename into the
+ * session (daemon/src/http.ts), and writing in an ended one resumes it. A session in History starts nothing here.
  */
-fun offersRename(s: Chat, offer: MenuOffer = MenuOffer.of(s)): Boolean = offer.rename && !s.inHistory
-
-/** What Remove from list's confirm says it will do: the phone's words for each [DeleteKind]. */
-fun removeBody(kind: DeleteKind): String = when (kind) {
-    DeleteKind.Codex -> Ui.session_delete_body_codex
-    DeleteKind.RunningJob -> Ui.session_delete_body_running
-    DeleteKind.Terminal -> Ui.session_delete_body_terminal
-    DeleteKind.Forget -> Ui.session_delete_body_plain
-    DeleteKind.LeaveOpen -> Ui.session_delete_body_leave_open
-    DeleteKind.Job, DeleteKind.None, DeleteKind.OpenElsewhere -> Ui.session_delete_body
-}.text()
+fun deskMenuOffer(s: Chat): MenuOffer = MenuOffer.of(s).let { if (s.inHistory) it.copy(rename = false) else it }
 
 /** A permission mode's name where it's chosen ("Ask first"), and Codex's. */
 fun paneModeTitle(mode: String): String = when (mode) {

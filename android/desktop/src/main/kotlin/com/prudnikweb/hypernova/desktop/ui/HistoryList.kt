@@ -64,6 +64,7 @@ import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.components.Ribbon
+import com.prudnikweb.hypernova.ui.home.SessionMenuState
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.desktop.Ui
@@ -87,8 +88,8 @@ private const val BOX_EDGE_ALPHA = 0.1f
  * History on the left pane, as [model] (worked out by the caller) has it: a heading with how many sessions ended, a
  * search ([view]'s query, with the server's full-text answer [full] said while it looks) and project chips that stay
  * put, then every ended session by the day it ended. A row is [chosen] by its session's id or [cursor]-marked; a click
- * gives [onChoose] its id; the arrows from the search box go to [onArrow]. While [stale] the rows are drawn faint;
- * [now] is when ages count from.
+ * gives [onChoose] its id, and the other mouse button on a row opens the window's session [menu] on it; the arrows from
+ * the search box go to [onArrow]. While [stale] the rows are drawn faint; [now] is when ages count from.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -101,6 +102,7 @@ internal fun HistoryList(
     chosen: String?,
     cursor: String?,
     now: Long,
+    menu: SessionMenuState,
     modifier: Modifier = Modifier,
     onArrow: (Int) -> Boolean,
     onChoose: (String) -> Unit,
@@ -175,6 +177,7 @@ internal fun HistoryList(
                             chosen = line.entry.chat.ref == chosen,
                             marked = line.entry.chat.ref == cursor,
                             now = now,
+                            menu = menu,
                             onChoose = onChoose,
                             modifier = fill.alpha(if (stale) STALE_ALPHA else 1f),
                         )
@@ -272,7 +275,10 @@ private fun ClearMark(onClear: () -> Unit) {
     )
 }
 
-/** A History row: the project with (when it must say so) the agent and the age, the name, and a find or its last line. */
+/**
+ * A History row: the project with (when it must say so) the agent and the age, the name, and a find or its last line.
+ * The card wears [menu]'s row action for its session, outside its click, so the other mouse button opens the menu.
+ */
 @Composable
 private fun EndedSessionCard(
     hub: Station,
@@ -280,11 +286,12 @@ private fun EndedSessionCard(
     chosen: Boolean,
     marked: Boolean,
     now: Long,
+    menu: SessionMenuState,
     onChoose: (String) -> Unit,
     modifier: Modifier,
 ) {
     val chat = line.entry.chat
-    RowCard(chosen = chosen, marked = marked, onChoose = { onChoose(chat.ref) }, modifier = modifier) {
+    RowCard(chosen = chosen, marked = marked, onChoose = { onChoose(chat.ref) }, modifier = modifier.then(menu.onRow(chat))) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Ribbon(
                 chat.workspace,

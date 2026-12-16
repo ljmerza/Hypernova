@@ -24,7 +24,6 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.graphics.toAwtImage
 import com.prudnikweb.hypernova.data.Kernel
-import com.prudnikweb.hypernova.data.DeleteKind
 import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.live.FakeDaemon
@@ -50,7 +49,7 @@ import org.junit.Test
 import java.io.File
 import javax.imageio.ImageIO
 
-/** The phone's session menu in the pane, through the real screen and hub. */
+/** The pane's own buttons, which open the shared session menu's pages, through the real screen and hub. */
 @OptIn(ExperimentalTestApi::class)
 class SessionActionsTest {
     private lateinit var d: FakeDaemon
@@ -88,6 +87,8 @@ class SessionActionsTest {
         until("the sessions") { Kernel.running?.chats?.isNotEmpty() == true }
         waitForIdle()
     }
+
+    private fun word(key: Str) = DesktopStrings.text(key)
 
     private fun ComposeUiTest.inActions(word: String) = onNode(hasText(word) and hasAnyAncestor(hasTestTag(ACTIONS_TAG)))
 
@@ -201,8 +202,8 @@ class SessionActionsTest {
         up()
         choose(resting)
         press(Ui.session_remove.text())
-        onNode(hasText(Ui.session_delete_q.format(resting))).assertIsDisplayed()
-        onNode(hasText(Ui.session_delete_body_plain.text())).assertIsDisplayed()
+        onNode(hasText(DesktopStrings.getString(Str.session_delete_q, resting))).assertIsDisplayed()
+        onNode(hasText(word(Str.session_delete_body_plain))).assertIsDisplayed()
         // The way out has the focus, so a stray Enter removes nothing.
         onNodeWithText(Ui.abort.text()).assertIsFocused()
         pictureOfTheCard("51-remove-asks")
@@ -217,7 +218,7 @@ class SessionActionsTest {
         press(Ui.session_remove.text())
         onNodeWithText(Ui.abort.text()).performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
-        onNode(hasText(Ui.session_delete_q.format(resting))).assertDoesNotExist()
+        onNode(hasText(DesktopStrings.getString(Str.session_delete_q, resting))).assertDoesNotExist()
         assertEquals(0, d.count("DELETE", "/api/chats/s1"))
     }
 
@@ -226,7 +227,7 @@ class SessionActionsTest {
         up()
         choose(resting)
         press(Ui.session_remove.text())
-        press(Ui.session_remove_short.text())
+        press(word(Str.session_remove_short))
         until("the remove") { d.count("DELETE", "/api/chats/s1") == 1 }
         until("ended") { Kernel.running?.chat("s1")?.stage == ChatStage.Over }
         waitForIdle()
@@ -241,24 +242,24 @@ class SessionActionsTest {
         up()
         choose(held)
         press(Ui.session_remove.text())
-        onNode(hasText(Ui.session_delete_body_terminal.text())).assertIsDisplayed()
+        onNode(hasText(word(Str.session_delete_body_terminal))).assertIsDisplayed()
     }
 
     @Test fun aRunningJobSaysItStops() = runDesktopComposeUiTest(1200, 900) {
         up()
         choose(job)
         press(Ui.session_remove.text())
-        onNode(hasText(Ui.session_delete_body_running.text())).assertIsDisplayed()
+        onNode(hasText(word(Str.session_delete_body_running))).assertIsDisplayed()
     }
 
     @Test fun aTerminalItDoesntHoldSaysWhyAndSendsNothing() = runDesktopComposeUiTest(1200, 900) {
         up()
         choose(elsewhere)
         press(Ui.session_remove.text())
-        onNode(hasText(Ui.session_delete_cant_q.format(elsewhere))).assertIsDisplayed()
-        onNode(hasText(Ui.session_delete_cant_body.text())).assertIsDisplayed()
-        onNodeWithText(Ui.session_remove_short.text()).assertDoesNotExist()
-        press(Ui.documents_ok.text())
+        onNode(hasText(DesktopStrings.getString(Str.session_delete_cant_q, elsewhere))).assertIsDisplayed()
+        onNode(hasText(word(Str.session_delete_cant_body))).assertIsDisplayed()
+        onNodeWithText(word(Str.session_remove_short)).assertDoesNotExist()
+        press(word(Str.documents_ok))
         assertEquals(0, d.count("DELETE", "/api/chats/s5"))
     }
 
@@ -268,9 +269,9 @@ class SessionActionsTest {
         up()
         choose(elsewhere)
         press(Ui.session_remove.text())
-        onNode(hasText(Ui.session_delete_q.format(elsewhere))).assertIsDisplayed()
-        onNode(hasText(Ui.session_delete_body_leave_open.text())).assertIsDisplayed()
-        press(Ui.session_remove_short.text())
+        onNode(hasText(DesktopStrings.getString(Str.session_delete_q, elsewhere))).assertIsDisplayed()
+        onNode(hasText(word(Str.session_delete_body_leave_open))).assertIsDisplayed()
+        press(word(Str.session_remove_short))
         until("the remove") { d.count("DELETE", "/api/chats/s5") == 1 }
     }
 
@@ -279,20 +280,10 @@ class SessionActionsTest {
         up()
         choose(resting)
         press(Ui.session_remove.text())
-        press(Ui.session_remove_short.text())
+        press(word(Str.session_remove_short))
         until("the refusal") { shell.toast != null }
         assertEquals("Unpushed work in its worktree.", shell.toast)
         row(resting).assertExists()
-    }
-
-    /** Every kind's body, by the phone's own rule ([DeleteKind]), and the same word for word as ui/home/SessionMenu.kt's. */
-    @Test fun eachKindHasThePhonesBody() {
-        val words = mapOf(
-            DeleteKind.Codex to Ui.session_delete_body_codex, DeleteKind.RunningJob to Ui.session_delete_body_running,
-            DeleteKind.Terminal to Ui.session_delete_body_terminal, DeleteKind.Forget to Ui.session_delete_body_plain,
-            DeleteKind.Job to Ui.session_delete_body, DeleteKind.LeaveOpen to Ui.session_delete_body_leave_open,
-        )
-        for ((kind, word) in words) assertEquals(kind.name, word.text(), removeBody(kind))
     }
 
     // ─── Rename ───
@@ -302,19 +293,19 @@ class SessionActionsTest {
         up()
         choose(resting)
         press(Ui.session_rename.text())
-        onNodeWithText(Ui.store.text()).assertIsNotEnabled()
-        render("52-rename")
-        val field = onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text()))
+        onNodeWithText(word(Str.store)).assertIsNotEnabled()
+        pictureOfTheCard("52-rename")
+        val field = onNode(hasSetTextAction() and hasContentDescription(word(Str.session_name)))
         field.performTextClearance()
         field.performTextInput("  Contents ")
         waitForIdle()
-        onNodeWithText(Ui.store.text()).assertIsEnabled().performClick()
+        onNodeWithText(word(Str.store)).assertIsEnabled().performClick()
         until("the rename") { d.count("POST", "/api/chats/s1/retitle") == 1 }
         assertEquals("Contents", d.calls("POST", "/api/chats/s1/retitle").last().json.getString("handle"))
         until("the new name") { Kernel.running?.chat("s1")?.name == "Contents" }
         waitForIdle()
         row("Contents").assertExists()
-        onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text())).assertDoesNotExist()
+        onNode(hasSetTextAction() and hasContentDescription(word(Str.session_name))).assertDoesNotExist()
     }
 
     @Test fun aRefusedRenameStaysOpenWithTheServersWords() = runDesktopComposeUiTest(1200, 900) {
@@ -322,25 +313,25 @@ class SessionActionsTest {
         up()
         choose(resting)
         press(Ui.session_rename.text())
-        onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text())).performTextInput("x")
+        onNode(hasSetTextAction() and hasContentDescription(word(Str.session_name))).performTextInput("x")
         waitForIdle()
-        press(Ui.store.text())
-        until("the refusal") { runCatching { inPane("There's text in its box.").assertExists() }.isSuccess }
-        onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text())).assertExists()
+        press(word(Str.store))
+        until("the refusal") { runCatching { onNodeWithText("There's text in its box.").assertExists() }.isSuccess }
+        onNode(hasSetTextAction() and hasContentDescription(word(Str.session_name))).assertExists()
     }
 
     @Test fun inAnEmptyNameEnterSavesNothingAndEscapeLeaves() = runDesktopComposeUiTest(1200, 900) {
         up()
         choose(resting)
         press(Ui.session_rename.text())
-        val field = onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text()))
+        val field = onNode(hasSetTextAction() and hasContentDescription(word(Str.session_name)))
         field.performTextClearance()
         field.performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
         assertEquals(0, d.count("POST", "/api/chats/s1/retitle"))
         field.performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
-        onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text())).assertDoesNotExist()
+        onNode(hasSetTextAction() and hasContentDescription(word(Str.session_name))).assertDoesNotExist()
         inPane(resting).assertIsDisplayed()
     }
 
@@ -365,15 +356,15 @@ class SessionActionsTest {
         inPane(Ui.session_rename.text()).assertIsDisplayed()
         onNode(hasText(DesktopStrings.text(Str.pending_name_note), substring = true)).assertDoesNotExist()
         press(Ui.session_rename.text())
-        val field = onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text()))
+        val field = onNode(hasSetTextAction() and hasContentDescription(word(Str.session_name)))
         field.performTextClearance()
         field.performTextInput(later)
         waitForIdle()
-        onNodeWithText(Ui.store.text()).assertIsEnabled().performClick()
+        onNodeWithText(word(Str.store)).assertIsEnabled().performClick()
         until("the rename") { d.count("POST", "/api/chats/s9/retitle") == 1 }
         until("pending") { Kernel.running?.chat("s9")?.pendingName == later }
         waitForIdle()
-        onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text())).assertDoesNotExist()
+        onNode(hasSetTextAction() and hasContentDescription(word(Str.session_name))).assertDoesNotExist()
         row(asks).assertExists()
         val said = DesktopStrings.getString(Str.pending_name_said, later)
         onNode(hasContentDescription(said) and hasAnyAncestor(hasTestTag(com.prudnikweb.hypernova.desktop.ui.LIST_TAG))).assertExists()

@@ -69,6 +69,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -106,6 +107,7 @@ import com.prudnikweb.hypernova.desktop.RowLine
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.desktop.cardDuration
+import com.prudnikweb.hypernova.desktop.deskMenuOffer
 import com.prudnikweb.hypernova.desktop.groupsOf
 import com.prudnikweb.hypernova.desktop.historyModel
 import com.prudnikweb.hypernova.desktop.itemIndexOf
@@ -115,6 +117,9 @@ import com.prudnikweb.hypernova.desktop.rowHasChip
 import com.prudnikweb.hypernova.desktop.rowLine
 import com.prudnikweb.hypernova.desktop.shellMark
 import com.prudnikweb.hypernova.desktop.reviewMark
+import com.prudnikweb.hypernova.ui.home.SessionMenuHost
+import com.prudnikweb.hypernova.ui.home.SessionMenuState
+import com.prudnikweb.hypernova.ui.home.rememberSessionMenu
 import com.prudnikweb.hypernova.ui.session.WaitingNameLine
 import com.prudnikweb.hypernova.ui.session.isolatedTag
 import kotlinx.coroutines.delay
@@ -163,6 +168,7 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     val chosenId = (if (onSessions) shell.chosen(server) else history.chosen)?.let { hub.replacedBy(it) ?: it }
     val chosen = chosenId?.let(hub::chat)
     val list = if (onSessions) shell.listOf(server) else history.list
+    val menu = rememberSessionMenu(hub, ::deskMenuOffer)
     val scope = rememberCoroutineScope()
     val keys = remember { FocusRequester() }
     var hasKeys by remember { mutableStateOf(false) }
@@ -194,6 +200,12 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
             showRow(next)
             return true
         }
+        /** The menu key, or Shift+F10: the menu of the row the keys are on. False where there's none. */
+        fun menuHere(): Boolean {
+            if (onStats || shell.newSession) return false
+            val s = if (twoPanes || chosenId != null) chosen else cursor?.takeIf { it in order }?.let(hub::chat)
+            return s != null && menu.open(s)
+        }
         Column(
             Modifier.fillMaxSize()
                 .focusRequester(keys)
@@ -222,6 +234,8 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                             choose(null)
                             true
                         }
+                        Key.Menu -> menuHere()
+                        Key.F10 -> e.isShiftPressed && menuHere()
                         Key.PageUp, Key.PageDown -> ChatKeys.page?.invoke(e.key == Key.PageDown) != null
                         else -> false
                     }
@@ -249,8 +263,8 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 Unit
             }
             val sessionList = @Composable { m: Modifier ->
-                if (onSessions) SessionList(hub, groups, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, m, onRow)
-                else HistoryList(hub, history, past, full, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, m, ::walk, onRow)
+                if (onSessions) SessionList(hub, groups, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, m, onRow)
+                else HistoryList(hub, history, past, full, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, m, ::walk, onRow)
             }
             // Nothing to choose from, nothing to say beside it.
             val nothing = (if (onSessions) groups.isEmpty() else past.endedCount == 0) && chosenId == null
@@ -259,17 +273,18 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 when {
                     onStats -> if (shell.page == Page.Statistics) ActivityPane(hub, shell) else ScheduledPane(hub, shell)
                     !twoPanes && shell.newSession -> form(Modifier.fillMaxSize().widthIn(max = PANE_MAX)) { shell.newSession = false; runCatching { keys.requestFocus() } }
-                    !twoPanes && chosenId != null -> SessionPane(hub, chosenId, chosen, shell, stale, onBack = { choose(null); runCatching { keys.requestFocus() } }, Modifier.fillMaxSize().widthIn(max = PANE_MAX))
+                    !twoPanes && chosenId != null -> SessionPane(hub, chosenId, chosen, shell, menu, stale, onBack = { choose(null); runCatching { keys.requestFocus() } }, Modifier.fillMaxSize().widthIn(max = PANE_MAX))
                     !twoPanes || (nothing && !shell.newSession) -> sessionList(Modifier.fillMaxSize())
                     // A session sheet beside the chat takes more of a big window, and gives it back as it goes.
                     else -> Row(Modifier.widthIn(max = LIST_MAX + PANE_MAX + if (ChatKeys.sheetAt.value != null) SHEET_WIDTH else 0.dp).fillMaxHeight()) {
                         sessionList(Modifier.width(listWidth).fillMaxHeight())
                         if (shell.newSession) form(Modifier.weight(1f).fillMaxHeight(), null)
-                        else SessionPane(hub, chosenId, chosen, shell, stale, onBack = null, Modifier.weight(1f).fillMaxHeight())
+                        else SessionPane(hub, chosenId, chosen, shell, menu, stale, onBack = null, Modifier.weight(1f).fillMaxHeight())
                     }
                 }
             }
         }
+        SessionMenuHost(menu)
         // Keys from the first moment, with nothing to click first. And whatever had the focus can go with what's on screen, a pill that was just pressed, say: then they come back here.
         LaunchedEffect(hasKeys) { if (!hasKeys) runCatching { keys.requestFocus() } }
     }
@@ -277,7 +292,7 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
 
 /** The groups and their rows. It scrolls by itself: [state] is kept for this server, and only the logo moves it. */
 @Composable
-private fun SessionList(hub: Station, groups: List<Pair<Group, List<Chat>>>, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, modifier: Modifier = Modifier, onChoose: (String) -> Unit) {
+private fun SessionList(hub: Station, groups: List<Pair<Group, List<Chat>>>, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, modifier: Modifier = Modifier, onChoose: (String) -> Unit) {
     // A frame first: coming back from another screen this is mid-layout, and a list can't be moved until it's laid out.
     if (shell.toTop) LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -300,7 +315,7 @@ private fun SessionList(hub: Station, groups: List<Pair<Group, List<Chat>>>, sta
                 items(members, key = { it.ref }) { s ->
                     SessionRow(
                         hub, s, chosen = s.ref == chosen, marked = s.ref == cursor, onChoose = { onChoose(s.ref) },
-                        Modifier.widthIn(max = COLUMN).fillMaxWidth().graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f },
+                        Modifier.widthIn(max = COLUMN).fillMaxWidth().graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f }.then(menu.onRow(s)),
                     )
                 }
             }

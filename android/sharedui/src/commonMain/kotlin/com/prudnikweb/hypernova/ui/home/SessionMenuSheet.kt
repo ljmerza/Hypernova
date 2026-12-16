@@ -72,10 +72,10 @@ typealias MenuOffer = com.prudnikweb.hypernova.data.MenuOffer
  * Stop a `claude agents` job or a Codex session, and Remove from list ([DeleteKind]), which asks first,
  * saying what it will close and that the conversation stays in History. The Mac's own words come back when it can't (Claude Code keeps a worktree with
  * unpushed work). [start]: the page it opens on (the chat's session sheet lists the actions itself,
- * then opens Rename or Delete here).
+ * then opens Rename or Delete here). [offer]: what it has. A screen opens it through [SessionMenuState].
  */
 @Composable
-internal fun SessionMenu(hub: Station, s: Chat, onDismiss: () -> Unit, start: MenuPage = MenuPage.Actions) {
+internal fun SessionMenu(hub: Station, s: Chat, onDismiss: () -> Unit, start: MenuPage = MenuPage.Actions, offer: MenuOffer = MenuOffer.of(s)) {
     val res = wordsNow()
     val toast = LocalFlash.current
     val appScope = LocalLifeScope.current
@@ -86,9 +86,10 @@ internal fun SessionMenu(hub: Station, s: Chat, onDismiss: () -> Unit, start: Me
             Spacer(Modifier.height(6.dp))
             Prose(s.name, style = Lettering.fine, color = Hue.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
-            MenuActions(hub, s, { page = it }, onDismiss, mcp = true, change = true)
+            MenuActions(hub, s, { page = it }, onDismiss, mcp = true, change = true, offer = offer)
         }
-        MenuPage.Rename -> RenameSheet(hub, s, onDismiss)
+        // Gone with the offer: where an ended session isn't renamed, one that ends under the form takes it away.
+        MenuPage.Rename -> if (offer.rename) RenameSheet(hub, s, onDismiss) else LaunchedEffect(Unit) { onDismiss() }
         // The session sheet's own pickers (owner, 2026-11-13), on the card's own server's hub.
         MenuPage.Mode -> PopupSheet(stringResource(Str.level), onDismiss) {
             // Its name over the picker, and the session's under it, as the menu has them.
@@ -198,11 +199,10 @@ private fun RestartConfirm(hub: Station, s: Chat, onDismiss: () -> Unit) {
  * which the Home card's menu has and the session sheet has on its own tabs.
  */
 @Composable
-internal fun MenuActions(hub: Station, s: Chat, onPage: (MenuPage) -> Unit, onDismiss: () -> Unit, mcp: Boolean = false, change: Boolean = false) {
-    val res = wordsNow()
-    val toast = LocalFlash.current
-    val appScope = LocalLifeScope.current
-    val offer = MenuOffer.of(s)
+internal fun MenuActions(
+    hub: Station, s: Chat, onPage: (MenuPage) -> Unit, onDismiss: () -> Unit, mcp: Boolean = false, change: Boolean = false, offer: MenuOffer = MenuOffer.of(s),
+) {
+    val end = rememberEndSession(hub)
     val restart: @Composable () -> Unit = {
         DrawerAction(ChatMark.Restart, stringResource(Str.session_restart_full), { onPage(MenuPage.Restart) })
         // Under its words: the row's own padding and icon, then its gap.
@@ -218,11 +218,20 @@ internal fun MenuActions(hub: Station, s: Chat, onPage: (MenuPage) -> Unit, onDi
     if (offer.stop) {
         DrawerAction(ChatMark.Halt, stringResource(Str.session_stop), {
             onDismiss()
-            appScope.launch { hub.stopSession(s.ref).onFailure { toast(it.message ?: res.getString(Str.err_stop_session)) } }
+            end(s)
         })
     }
     if (offer.restart && s.agentOutdated == null) restart()
     if (offer.delete) DrawerAction(ChatMark.Delete, stringResource(Str.session_remove), { onPage(MenuPage.Delete) }, color = Hue.alarm)
+}
+
+/** End session, which goes at once. The server's words come back when it can't. */
+@Composable
+internal fun rememberEndSession(hub: Station): (Chat) -> Unit {
+    val res = wordsNow()
+    val toast = LocalFlash.current
+    val appScope = LocalLifeScope.current
+    return { s -> appScope.launch { hub.stopSession(s.ref).onFailure { toast(it.message ?: res.getString(Str.err_stop_session)) } } }
 }
 
 /**

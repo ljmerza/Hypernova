@@ -651,6 +651,7 @@ enum class Str {
     session_delete_cant_body,
     session_delete_cant_q,
     session_delete_q,
+    session_menu,
     session_menu_mode,
     session_name,
     session_outdated,

@@ -24,14 +24,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -89,9 +92,9 @@ internal fun Modal(onDismiss: () -> Unit, content: @Composable ColumnScope.() ->
     }
 }
 
-/** Asks first: the phone's AffirmDialog. The focus starts on the way out, so a stray Enter does nothing. [cancel] null: only [confirm], for what's only said. */
+/** Asks first: the phone's AffirmDialog. The focus starts on the way out, so a stray Enter does nothing. */
 @Composable
-internal fun ConfirmModal(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, danger: Boolean = false, cancel: String? = Ui.abort.text()) {
+internal fun ConfirmModal(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, danger: Boolean = false) {
     val focus = remember { FocusRequester() }
     Modal(onDismiss) {
         // In here: the popup's own content, not yet there when this composes.
@@ -101,18 +104,15 @@ internal fun ConfirmModal(title: String, body: String, confirm: String, onConfir
         Prose(body, style = Lettering.fine, color = Hue.textMuted)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            if (cancel != null) Capsule(cancel, onDismiss, Modifier.focusRequester(focus), kind = CapsuleKind.Faint)
-            Capsule(
-                confirm, onConfirm, if (cancel == null) Modifier.focusRequester(focus) else Modifier,
-                kind = if (danger) CapsuleKind.Risky else CapsuleKind.Main,
-            )
+            Capsule(Ui.abort.text(), onDismiss, Modifier.focusRequester(focus), kind = CapsuleKind.Faint)
+            Capsule(confirm, onConfirm, kind = if (danger) CapsuleKind.Risky else CapsuleKind.Main)
         }
     }
 }
 
 /**
  * A floating card's window ([UiOverlays]): over the whole window, dimmed, as [Modal]. Outside the card or Escape puts it away, and it has the keys and the pointer while
- * it's up. The card is the phone's own (FrostedDialog, FrostedSheet); it arrives at once, as a mouse hasn't a thumb to rise to, in the middle of the window.
+ * it's up, starting on the first thing in it: a form's box, a question's way out, a menu's first row. The card is the phone's own (FrostedDialog, FrostedSheet); it arrives at once, as a mouse hasn't a thumb to rise to, in the middle of the window.
  */
 internal object DeskOverlays : UiOverlays {
     @Composable
@@ -128,6 +128,12 @@ internal object DeskOverlays : UiOverlays {
                 } else false
             },
         ) {
+            val focus = LocalFocusManager.current
+            LaunchedEffect(Unit) {
+                // A frame first: what isn't laid out yet can't be found.
+                withFrameNanos { }
+                focus.moveFocus(FocusDirection.Next)
+            }
             Box(
                 Modifier.fillMaxSize().background(Hue.ground.copy(alpha = 0.6f)).then(if (tint != null) Modifier.background(tint.copy(alpha = 0.05f)) else Modifier)
                     .pointerInput(Unit) { detectTapGestures { onDismiss() } }

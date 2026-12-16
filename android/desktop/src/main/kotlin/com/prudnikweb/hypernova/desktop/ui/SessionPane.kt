@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -78,6 +79,7 @@ import androidx.compose.runtime.DisposableEffect
 import com.prudnikweb.hypernova.ui.components.popupFrost
 import com.prudnikweb.hypernova.ui.home.MenuPage
 import com.prudnikweb.hypernova.ui.home.SessionMenu
+import com.prudnikweb.hypernova.ui.home.SessionMenuState
 import com.prudnikweb.hypernova.ui.session.ModelPickerHost
 import com.prudnikweb.hypernova.ui.session.WaitingNameLine
 import com.prudnikweb.hypernova.ui.session.SessionSheet
@@ -110,10 +112,10 @@ internal val PANE_MAX = 800.dp
  * it says so and waits, so an Allow can't move under the pointer onto something nobody picked.
  */
 @Composable
-internal fun SessionPane(hub: Station, chosen: String?, session: Chat?, shell: Shell, stale: Boolean, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun SessionPane(hub: Station, chosen: String?, session: Chat?, shell: Shell, menu: SessionMenuState, stale: Boolean, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
     Box(modifier.testTag(PANE_TAG)) {
         when {
-            session != null -> key(session.ref) { Details(hub, session, shell, stale, onBack) }
+            session != null -> key(session.ref) { Details(hub, session, shell, menu, stale, onBack) }
             chosen != null -> PaneWords(Ui.desk_pane_gone.text(), Ui.desk_pane_gone_body.text(), onBack)
             else -> PaneWords(Ui.desk_pane_none.text(), null, onBack)
         }
@@ -146,7 +148,7 @@ private fun BackPill(onBack: () -> Unit) {
  * What has ended is the same: opening it only reads it, and only writing in it resumes it, which the box and the note say.
  */
 @Composable
-private fun Details(hub: Station, s: Chat, shell: Shell, stale: Boolean, onBack: (() -> Unit)?) {
+private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState, stale: Boolean, onBack: (() -> Unit)?) {
     val following = remember { ChatFollowing() }
     val opener = LocalLauncher.current
     val links = remember(opener) { LinkHandler(opener) }
@@ -191,7 +193,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, stale: Boolean, onBack:
             ) {
                 if (onBack != null) BackPill(onBack)
                 val card = Modifier.widthIn(max = PANE_MAX).fillMaxWidth().graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f }
-                PaneAsk(hub, s, shell, askMax, card.heightIn(max = rest.coerceAtLeast(0.dp)))
+                PaneAsk(hub, s, shell, menu, askMax, card.heightIn(max = rest.coerceAtLeast(0.dp)))
                 // The top bar, between what it is and the chat: what Settings chose. A click opens the session sheet.
                 ChatAllowance(
                     hub, s, usage, agentsAtWork(s, sheetAgents(hub.workers(s.ref))), git, onCompact = { quick("/compact") },
@@ -200,7 +202,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, stale: Boolean, onBack:
                 )
                 ChatList(hub, s, shell, following, box, Modifier.weight(1f).widthIn(max = PANE_MAX).fillMaxWidth()) {
                     Facts(s, Modifier.fillMaxWidth())
-                    SessionActions(hub, s, shell, Modifier.fillMaxWidth())
+                    SessionActions(hub, s, shell, menu, Modifier.fillMaxWidth())
                     val note = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                     Prose(if (s.inHistory) Ui.desk_pane_in_history.text() else Ui.desk_pane_phone_only.text(), note, style = Lettering.fine, color = Hue.textDim)
                 }
@@ -231,7 +233,8 @@ private fun Details(hub: Station, s: Chat, shell: Shell, stale: Boolean, onBack:
                     atBlocked = open == SheetAt.Blocked, atAgents = open == SheetAt.Agents, onCompact = { quick("/compact") },
                 )
             }
-            ModelPickerHost(hub, s, modelOpen, onDismiss = { modelOpen = false })
+            // The menu brings its own model picker; two at once would both show a switch's questions.
+            if (menu.shown?.ref != s.ref) ModelPickerHost(hub, s, modelOpen, onDismiss = { modelOpen = false })
             LinkAsk(
                 links, shell::say,
                 browse = { url, done ->
@@ -246,9 +249,9 @@ private fun Details(hub: Station, s: Chat, shell: Shell, stale: Boolean, onBack:
     }
 }
 
-/** Its project and short id, its name, what it's doing, its state, and what it asks, in full, with Deny and Allow. */
+/** Its project and short id, its name, which opens its menu, what it's doing, its state, and what it asks, in full, with Deny and Allow. */
 @Composable
-private fun PaneAsk(hub: Station, s: Chat, shell: Shell, askMax: Dp, modifier: Modifier = Modifier) {
+private fun PaneAsk(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState, askMax: Dp, modifier: Modifier = Modifier) {
     val ask = hub.approval(s.ref)
     val offer = remember(ask, s) { CardOffer.of(ask, s) }
     val needs = s.condition == ChatState.YourTurn
@@ -261,7 +264,8 @@ private fun PaneAsk(hub: Station, s: Chat, shell: Shell, askMax: Dp, modifier: M
                 trailContent = { Prose(s.tag, style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1) },
             )
             Spacer(Modifier.height(8.dp))
-            Prose(s.name, Modifier.semantics { heading() }, style = Lettering.headline)
+            // Tab doesn't stop at it: the keyboard's way to the menu is its own key (SessionsScreen).
+            Prose(s.name, Modifier.focusProperties { canFocus = false }.then(menu.onName(s)).semantics { heading() }, style = Lettering.headline)
             // A rename waiting for this answer: the new name under the one it has (PendingName.kt).
             s.pendingName?.let { WaitingNameLine(it, Modifier.padding(top = 2.dp)) }
             Spacer(Modifier.height(4.dp))

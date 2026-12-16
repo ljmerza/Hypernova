@@ -689,6 +689,7 @@ val Str.id: Int
         Str.session_delete_cant_body -> R.string.session_delete_cant_body
         Str.session_delete_cant_q -> R.string.session_delete_cant_q
         Str.session_delete_q -> R.string.session_delete_q
+        Str.session_menu -> R.string.session_menu
         Str.session_menu_mode -> R.string.session_menu_mode
         Str.session_name -> R.string.session_name
         Str.session_outdated -> R.string.session_outdated
