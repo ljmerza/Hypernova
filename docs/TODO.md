@@ -71,3 +71,26 @@ Open decisions, follow-ups and known findings. Newest first within each part. Re
 - **The Nebrio rename:** a new app id, `nebrio`/`nb` commands, internal names (service, folders, keychain), and two releases. It moves to a new repo with fresh history.
 - **A fresh licence audit** of the final tree just before that repo is created, with images and other binary files measured too.
 - **An iPhone version, maybe later.** Apple's push service would be the one cloud exception.
+
+## Ideas for isolated sessions
+
+The first is the owner's (2026-12-16); the rest are suggestions, most useful first. None is started.
+
+- **Open only the ports its MCP servers need.** A session gets the owner's MCP servers, but one that talks to a program on this computer or the local network (chrome-devtools and its browser on port 9222, say) can't reach it: the firewall refuses it, and `127.0.0.1` in the container is the container itself.
+  - The server reads each MCP server's entry (its URL, or an address or port among its arguments and variables) and lists what it found: name, address, port. A port it can't find can be typed in.
+  - A setting per MCP server, "Open its port in isolated sessions", off at first, turned on from a paired app with a confirm. New session and `hypernova isolated run` say which ports will be open.
+  - Each opens that one address and port and nothing else. One on this computer's loopback is passed in by a small forwarder at the same `127.0.0.1:<port>`, as the hooks are, so the MCP server's settings needn't change.
+  - Never Hypernova's own ports, Docker's, or file sharing. A changed entry asks again.
+  - The confirm says what the port means. A browser's debugging port is full control of every account signed in there, so it offers the next idea instead.
+- **A browser of its own.** A throwaway browser in the container, with chrome-devtools already pointed at it, for testing web pages without the owner's signed-in one.
+- **Finish from the phone.** When it's done: its commits and changes, then "Bring the branch into the project", "Push and open a pull request" or "Throw away".
+- **Copy and branch by itself.** Starting one on a project makes the copy from the newest main, on a new branch, instead of by hand (the guide's step 1).
+- **A preset for each project:** network, ports, folders, minutes and tools, chosen once.
+- **Only named websites.** A third network choice between the internet and nothing: GitHub and the package registries, say, so what it reads can't be sent just anywhere.
+- **Stop by itself when it's done,** some minutes after its last word, and "15 more minutes" from a notification before its time is up. Now a finished one stays open until somebody stops it.
+- **The project's own tools.** Language versions and packages by project: the image has Python 3.12 without `ensurepip`, whatever the project uses.
+- **Test services beside it:** a throwaway database or cache that only it can reach and that goes with it.
+- **Look at what it runs:** open a web page it serves from the phone, through the server.
+- **What it reached:** a list of the addresses it talked to and the tries that were refused, with the end checks.
+- **Several at a time,** with a limit and a queue.
+- **One secret, for one session:** a token given by name that goes when it ends, instead of none or a file in the folder.
