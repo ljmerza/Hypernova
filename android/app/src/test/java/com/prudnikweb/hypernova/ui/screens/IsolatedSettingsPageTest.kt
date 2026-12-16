@@ -58,6 +58,7 @@ import org.robolectric.annotation.Config
 class IsolatedSettingsPageTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val daemons = mutableListOf<FakeDaemon>()
+    private var shown = false
 
     @Before fun setUp() {
         resetPrefs()
@@ -76,7 +77,8 @@ class IsolatedSettingsPageTest {
         val deadline = System.nanoTime() + timeoutMs * 1_000_000
         while (true) {
             shadowOf(Looper.getMainLooper()).idle()
-            rule.waitForIdle()
+            // Only once something is drawn: before that Compose waits two seconds for a first screen, each time.
+            if (shown) rule.waitForIdle()
             if (cond()) return
             if (System.nanoTime() > deadline) fail("timed out waiting for: $what")
             Thread.sleep(3)
@@ -121,6 +123,7 @@ class IsolatedSettingsPageTest {
 
     private fun show(): StationViewModel {
         val vm = StationViewModel(AndroidCore.app)
+        shown = true
         rule.setContent { CompositionLocalProvider(LocalMovement provides MotionChoices(subdued = true)) { RootScreen(vm) {} } }
         rule.waitForIdle()
         return vm

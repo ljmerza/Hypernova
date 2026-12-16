@@ -22,6 +22,7 @@ import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
+import com.prudnikweb.hypernova.widget.WidgetPush
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -72,6 +73,11 @@ class NotifyActionsTest {
     @After fun forget() {
         for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         shadowOf(Looper.getMainLooper()).idle()
+        // An answer draws the widget off the main thread, and WidgetPush outlives a test: a picture dropped halfway at its end
+        // would keep every later one in this process from being drawn. One more asked for and done means none is.
+        var isDone = false
+        WidgetPush.repaint(app) { isDone = true }
+        until("the widget's last picture") { isDone }
         nm.allNotifications.clear()
         vega.close()
     }
