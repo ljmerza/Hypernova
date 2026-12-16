@@ -24,7 +24,7 @@ export const MINUTES_DEFAULT = 30
 export const MINUTES_MAX = 240
 /** The most steps in one answer. */
 const PAGE = 500
-/** How long a session has to rest after a message nothing came of before it counts as waiting. */
+/** How long a session has to rest, with nothing new of it read, before its turn counts as done without the turn's end in its transcript. */
 const QUIET_MS = 5000
 /** How long what was read of a session is kept once nobody asks. */
 const FORGET_MS = 10 * 60_000
@@ -131,8 +131,11 @@ async function start(h: CommandHost, call: Exchange): Promise<Record<string, unk
 
 // ── Following ──────────────────────────────────────────────────────────────────────────────────
 
-/** [shown]: the last menu whoever follows it was shown; a number answers that one only. */
-type Followed = { journal: string; reader: StepReader; askedTime: number; restingSince: number | null; shown: string | null }
+/**
+ * [shown]: the last menu whoever follows it was shown; a number answers that one only. [newTime]: when something new of it came.
+ * [turnsBefore]: the ends of turns read while it last worked, or when it was last told something: none of them is this turn's.
+ */
+type Followed = { journal: string; reader: StepReader; askedTime: number; restingSince: number | null; newTime: number; turnsBefore: number; shown: string | null }
 const followed = new Map<string, Followed>()
 
 /** The server's copies of [r]'s transcripts: its sessions', then their helpers'. Once it ended, those it had then. */
@@ -158,7 +161,7 @@ function follow(r: CommandRun): Followed {
       // What a person adds later, by going on with the session from an app, is theirs.
       upTo: (file) => (r.ended ? r.ended.copied[file] ?? 0 : null),
     })
-    followed.set(r.run, (f = { journal: freshToken(6), reader, askedTime: now, restingSince: null, shown: null }))
+    followed.set(r.run, (f = { journal: freshToken(6), reader, askedTime: now, restingSince: null, newTime: now, turnsBefore: 0, shown: null }))
   }
   f.askedTime = now
   return f
@@ -187,16 +190,26 @@ function wireMenu(m: ShownMenu): { ref: string; question: string; choices: { cap
 /** The menu up in [r]'s own container now, or null. */
 const menuUp = async (h: CommandHost, r: CommandRun): Promise<ShownMenu | null> => (isLive(r) ? h.menu(r.ids.at(-1)!) : null)
 
-/** What it waits for now: `message` (its turn is done), `answer` (a question or a dialog, [menu] when it could be read), or null. */
+/**
+ * What it waits for now: `message` (its turn is done), `answer` (a question or a dialog, [menu] when it could be read), or null.
+ * Looking at rest isn't enough for `message`: its hook says so before its last words are in its transcript, and so does the start
+ * after a compaction in the middle of a turn. The turn's end has to be read too, or nothing new come for a while.
+ */
 function waitingFor(h: CommandHost, r: CommandRun, f: Followed, menu: ShownMenu | null): 'message' | 'answer' | null {
   if (menu) return 'answer'
   const state = isLive(r) ? h.condition(r.ids.at(-1)!) : null
-  if (state !== 'resting') f.restingSince = null
+  if (state !== 'resting') {
+    f.restingSince = null
+    f.turnsBefore = f.reader.turnsRead
+  }
   if (state === 'your_turn') return 'answer'
   if (state !== 'resting') return null
   f.restingSince ??= Date.now()
-  const last = f.reader.steps.at(-1)
-  return last !== undefined && (last.step !== 'asked' || Date.now() - f.restingSince > QUIET_MS) ? 'message' : null
+  if (f.reader.steps.length === 0 || f.reader.isBehind) return null
+  if (f.reader.isAtTurnEnd && f.reader.turnsRead > f.turnsBefore) return 'message'
+  if (Date.now() - Math.max(f.restingSince, f.newTime) <= QUIET_MS) return null
+  f.reader.closeTurn()
+  return 'message'
 }
 
 /** Every text in [v] made plain: names of files the session made are its words too. */
@@ -210,9 +223,13 @@ async function stepsOf(h: CommandHost, r: CommandRun, url: URL): Promise<Record<
   const f = follow(r)
   // Over once its container's things are gone too: the next can start then.
   const end = holdsPlace(r) ? null : r.ended
-  // Read before the state is looked at, and all of it once it ended.
-  if (end) f.reader.readAll()
-  else f.reader.read()
+  // All of it once it ended.
+  if (end) {
+    f.reader.readAll()
+    f.reader.closeTurn()
+  } else if (f.reader.read().length > 0) f.newTime = Date.now()
+  // Before the steps are taken: it may add the turn's report.
+  const waiting = waitingFor(h, r, f, end ? null : menu)
   const after = Number(url.searchParams.get('after') ?? 0)
   const from = url.searchParams.get('journal') === f.journal && Number.isInteger(after) && after >= 0 ? after : 0
   const steps: Step[] = f.reader.steps.slice(from, from + PAGE)
@@ -223,7 +240,7 @@ async function stepsOf(h: CommandHost, r: CommandRun, url: URL): Promise<Record<
   const cause = end?.cause === 'ended' ? 'closed' : end?.cause
   return {
     session: wireRun(r), journal: f.journal, steps, next, isMore,
-    waiting: isMore ? null : waitingFor(h, r, f, end ? null : menu), menu: isShown ? wireMenu(menu) : null,
+    waiting: isMore ? null : waiting, menu: isShown ? wireMenu(menu) : null,
     ended: !end || isMore ? null : {
       time: end.time, cause, why: `${WHY[cause!] ?? `stopped by the server (${cause})`}${end.left ? `, but ${notRemoved(end.left)}` : ''}`,
       checks: endChecks().filter((c) => c.ref === r.run).map((c) => plainDeep(wireCheck(c))),
@@ -281,6 +298,10 @@ async function tell(h: CommandHost, r: CommandRun, call: Exchange): Promise<Reco
   const answered = await answerMenu(h, r, id, text)
   if (answered) return answered
   if (h.condition(id) === 'launching') throw soon()
+  // The turn this begins isn't done until an end of its own is read.
+  const f = follow(r)
+  f.turnsBefore = f.reader.turnsRead
+  f.newTime = Date.now()
   try {
     const sent = await h.send(id, text)
     h.log('isolated command: message to', r.run, id8(r.ids[0]))

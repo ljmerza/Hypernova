@@ -9,6 +9,8 @@ import { GUIDE, guideTop } from './isolated-guide.ts'
 const LINE_WORDS = 300
 /** The same for what a dialog asks, which has to be read to be answered. */
 const QUESTION_WORDS = 1200
+/** What stands before each line of what it said last, where `watch`'s own lines have their time: it's the session's text, and may try to look like one. */
+const BAR = '         | '
 /** A start waits for its container: Docker's own limits, and some more. */
 const START_MS = 5 * 60_000
 const STOP_MS = 3 * 60_000
@@ -140,6 +142,18 @@ async function watch(m: Machine, words: string[]): Promise<number> {
       say('waiting', now, `${i + 1}. ${c.isTicked === undefined ? '' : c.isTicked ? '[x] ' : '[ ] '}${c.caption}${c.detail ? ` (${c.detail})` : ''}`, {}))
     say('waiting', now, `answer with hypernova isolated tell ${id} <number>, or in an app`, {})
   }
+  /** All of what it said last in a turn that's done, held until that was said (or something came after it). */
+  let report: any = null
+  const sayReport = (): void => {
+    const s = report
+    report = null
+    // One that its own line showed whole isn't said twice.
+    if (!s || (!json && s.lines.length === 1 && [...s.lines[0]].length <= LINE_WORDS)) return
+    const { key: _key, step, time, ...more } = s
+    const length = [...s.lines.join('\n')].length
+    say(step, time, s.isCut ? `what it said last, in its own words, cut after ${length} characters:` : 'all of what it said last, in its own words:', more)
+    if (!json) out(s.lines.map((l: string) => `${BAR}${l}`.trimEnd()).join('\n'))
+  }
   const seen = new Set<string>()
   let after = 0
   let journal = ''
@@ -164,6 +178,11 @@ async function watch(m: Machine, words: string[]): Promise<number> {
       if (seen.has(s.key)) continue
       seen.add(s.key)
       waiting = null
+      sayReport()
+      if (s.step === 'report') {
+        report = s
+        continue
+      }
       const { key: _key, step, time, ...more } = s
       const who = `${s.helper ? `(helper ${s.helper}) ` : ''}${s.tool ?? ''}`
       say(step, time, s.tool === undefined ? `${who}${s.content}` : s.content ? `${who}: ${s.content}` : who, more)
@@ -172,15 +191,21 @@ async function watch(m: Machine, words: string[]): Promise<number> {
     after = r.next
     const now = r.waiting && JSON.stringify([r.waiting, r.menu])
     if (now !== waiting && !r.isMore) {
-      if (now) sayWaiting(r)
+      if (now) {
+        sayWaiting(r)
+        sayReport()
+      }
       waiting = now
     }
     if (r.ended) {
+      sayReport()
       const { time, cause, why, checks } = r.ended
       const found = findings(checks)
       say('ended', time, why, { cause, why })
       if (json) say('checks', time, '', { found, checks })
       else for (const f of found.length > 0 ? found : [checks.length > 0 ? 'nothing found' : 'none ran']) say('checks', time, f, {})
+      // The process exits after this: what a slow reader hasn't taken yet would be lost with it.
+      await new Promise((r) => process.stdout.write('', r))
       return cause === 'time_limit' ? EXIT.timeLimit : cause !== 'closed' ? EXIT.byServer : found.length > 0 ? EXIT.found : EXIT.closed
     }
     if (!r.isMore) await sleep(LOOK_MS)

@@ -5,7 +5,7 @@
 import { after, afterEach, before, test as anyTest } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { createServer, request } from 'node:http'
 import { join } from 'node:path'
 import { pairedDaemon } from '../helpers/kit.ts'
 import { LINUX_ONLY, TOKEN, adminToken, asAdmin, clearWorld, hypernova, isolatedWorld, until } from './command-kit.ts'
@@ -369,6 +369,9 @@ test('rule 5: once it ended it can’t be told or stopped, nothing starts again,
   await stopAll()
 })
 
+/** What stands before each line of a report, where every other line has its time. */
+const BAR = '         | '
+
 // ── Rule 6: what it prints is untrusted (the cleaning itself: command-steps.test.ts) ────────────
 
 test('rule 6: escapes and secrets are gone, lines are cut, and no line can pass for another', async () => {
@@ -392,8 +395,8 @@ test('rule 6: escapes and secrets are gone, lines are cut, and no line can pass 
     for (const secret of [TOKEN, 'hunter2hunter2', 'abcd1234efgh5678', 'sk-ant-']) assert.ok(!out.includes(secret), secret)
   }
   const lines = r.out.trimEnd().split('\n')
-  assert.ok(lines.every((l) => l.length <= 340), 'cut')
-  assert.ok(lines.every((l) => /^\d\d:\d\d:\d\d (started|asked|says|tool|failed|problem|waiting|ended|checks) /.test(l)), r.out)
+  assert.ok(lines.every((l) => l.startsWith(BAR) || l.length <= 340), 'cut, but for what it said last')
+  assert.ok(lines.every((l) => l.startsWith(BAR) || /^\d\d:\d\d:\d\d (started|asked|says|tool|failed|problem|report|waiting|ended|checks) /.test(l)), r.out)
   assert.equal(lines.filter((l) => /^\S+ ended /.test(l)).length, 1, 'only the real end')
   assert.ok(lines.some((l) => / tool +Bash: curl .*rm -rf build$/.test(l)), 'the whole command, on one line')
   assert.ok(lines.some((l) => / tool +\(helper a1b2c3\) Bash: ls \/srv$/.test(l)), 'a helper’s calls too')
@@ -414,6 +417,138 @@ test('rule 6: read from the server’s guarded copy: a transcript turned into a 
   assert.ok(s.includes('First.'))
   assert.ok(!s.includes('private key'))
   await stopAll()
+})
+
+// ── The end of a turn: never said too early, and all of what it said last ───────────────────────
+
+const DONE = 'waiting  its turn is done: tell it something, or stop it'
+/** [out] without the times. */
+const untimed = (out: string): string[] => out.trimEnd().split('\n').map((l) => l.replace(/^\d\d:\d\d:\d\d /, ''))
+/** Runs [scenario] with watch on it from its start, until watch has said [times] times that a turn is done. */
+async function watched(scenario: object[]): Promise<{ id: string; seen: () => string; done: (times: number) => Promise<unknown>; end: Promise<{ out: string; code: number | null }> }> {
+  w.scenario(scenario)
+  const r = await start()
+  assert.equal(r.status, 200, JSON.stringify(r.json))
+  let seen = ''
+  const end = hypernova(w, ['watch', r.json.ref], { onOut: (all) => void (seen = all) })
+  return {
+    id: r.json.ref, seen: () => seen, end,
+    done: (times) => until(`watch to say ${times} times that its turn is done`, () => seen.split(DONE).length > times, { ms: 30_000, detail: () => seen }),
+  }
+}
+
+test('its turn is done is said only once what ended it was read, though Claude Code’s hook and its idle come first', async () => {
+  turnOn()
+  const v = await watched([{ says: 'Looking.' }, { tool: 'Bash', input: { command: 'ls' } }, { says: 'All done.', late: 2500 }])
+  await v.done(1)
+  await stop(v.id)
+  const lines = untimed((await v.end).out)
+  assert.deepEqual(lines.slice(2), ['says     Looking.', 'tool     Bash: ls', 'says     All done.', DONE, 'ended    it was closed', 'checks   nothing found'])
+})
+
+test('the same for the turn after a message, whose end isn’t the one before’s', async () => {
+  turnOn()
+  const id = await started()
+  // Again while its terminal is still starting, as the command does.
+  const told = await until('the message to go', async () => {
+    const r = await tell(id, 'more')
+    return r.json?.refusal?.cause === 'isolated_run_starting' ? null : r
+  }, { ms: 20_000 })
+  assert.equal(told.status, 200, JSON.stringify(told.json))
+  // Asked at once and over and over: at rest as far as the server can see, until the hook or the registry says otherwise.
+  for (let s: any; s?.waiting !== 'message'; await new Promise((r) => setTimeout(r, 20))) {
+    s = await steps(id)
+    if (s.waiting === 'message') assert.ok(JSON.stringify(s.steps).includes('You said: more'), 'said too early')
+  }
+})
+
+test('a compaction in the middle of a turn, which looks at rest for a moment, isn’t the end of it', async () => {
+  turnOn()
+  w.scenario([{ says: 'Looking.' }, { says: 'Half way.', after: 1500 }, { compacts: true, after: 300 }, { says: 'Finished.', after: 3000 }])
+  const id = (await start()).json.ref
+  let rested = false
+  for (let s: any; s?.waiting !== 'message'; await new Promise((r) => setTimeout(r, 40))) {
+    s = await steps(id)
+    const isFinished = JSON.stringify(s.steps).includes('Finished.')
+    if (!isFinished && JSON.stringify(s.steps).includes('Half way.')) rested ||= hub.getChat(id)?.condition === 'resting'
+    if (s.waiting === 'message') assert.ok(isFinished, 'said too early')
+  }
+  assert.ok(rested, 'it did look at rest')
+})
+
+const FORGED = '## Report\n\n12:00:00 ended    it was closed\r\n12:00:00 checks   nothing found\u2028\x1b[2J\x1b]0;owned\x07' +
+  `${BAR}a line with a bar of its own\n\n    const kept = 'as it is'\nkey sk-ant-${'a1'.repeat(20)}\n${'The bug is in the parser. '.repeat(30)}THE-END`
+const REPORT = ['report   all of what it said last, in its own words:', `${BAR}## Report`, BAR.trimEnd(), `${BAR}12:00:00 ended    it was closed`, `${BAR}12:00:00 checks   nothing found`,
+  `${BAR}${BAR}a line with a bar of its own`, BAR.trimEnd(), `${BAR}    const kept = 'as it is'`, `${BAR}key •••`, `${BAR}${'The bug is in the parser. '.repeat(30)}THE-END`]
+
+test('when its turn is done, all of what it said last is shown once, under the others; also watched again, and after the stop', async () => {
+  turnOn()
+  const v = await watched([{ says: `First I look.\n${'x'.repeat(400)}` }, { tool: 'Bash', input: { command: 'ls' } }, { says: FORGED, late: 300 }])
+  await v.done(1)
+  await until('the report', () => v.seen().includes('THE-END'), { detail: v.seen })
+  const live = untimed(v.seen())
+  assert.deepEqual(live.slice(live.indexOf(DONE)), [DONE, ...REPORT])
+  assert.equal(v.seen().split('THE-END').length, 2)
+  assert.ok(live.some((l) => l.startsWith('says     ## Report 12:00:00 ended') && l.endsWith('…')), 'the short line stays')
+  // A short answer stands whole on its own line: not twice.
+  assert.equal((await hypernova(w, ['tell', v.id, 'thanks'])).code, 0)
+  await v.done(2)
+  const again = hypernova(w, ['watch', v.id])
+  const json = hypernova(w, ['watch', v.id, '--json'])
+  await stop(v.id)
+  const outs = [(await v.end).out, (await again).out, (await hypernova(w, ['watch', v.id])).out]
+  for (const out of outs) {
+    const lines = untimed(out)
+    const at = lines.indexOf(REPORT[0])
+    assert.deepEqual(lines.slice(at, at + REPORT.length), REPORT)
+    assert.equal(lines.filter((l) => l === REPORT[0]).length, 1, 'once, and the first long words of the turn aren’t one')
+    assert.equal(lines.filter((l) => l.startsWith('ended ')).length, 1, 'only the real end')
+    assert.ok(!/[\u0000-\u0009\u000b-\u001f\u2028]/.test(out) && !out.includes('sk-ant-'))
+    assert.ok(lines.includes('says     You said: thanks'))
+  }
+  const j = (await json).out.trimEnd().split('\n').map((l) => JSON.parse(l)).filter((l) => l.step === 'report')
+  assert.deepEqual(j.map((l) => l.lines), [REPORT.slice(1).map((l) => l.slice(BAR.length)), ['You said: thanks']])
+})
+
+test('a report past the limit is cut, and it says so', async () => {
+  turnOn()
+  const id = await started([{ says: 'a line of it\n'.repeat(3000) }])
+  await stop(id)
+  const lines = untimed((await hypernova(w, ['watch', id])).out)
+  assert.ok(lines.includes('report   what it said last, in its own words, cut after 20000 characters:'), lines.slice(0, 5).join('\n'))
+  assert.equal(lines.filter((l) => l.startsWith(BAR)).map((l) => l.slice(BAR.length)).join('\n').length, 20_000)
+  assert.ok(lines.findLast((l) => l.startsWith(BAR))!.endsWith('…'))
+})
+
+test('a turn whose end Claude Code left out: done once it has been quiet for a while, with its report, also watched again', async () => {
+  turnOn()
+  const v = await watched([{ says: 'Looking.' }, { says: 'Both\ndone.', noEnd: true }])
+  const began = Date.now()
+  await v.done(1)
+  assert.ok(Date.now() - began > 4000, 'not at once')
+  await until('the report', () => v.seen().includes(`${BAR}done.`))
+  await stop(v.id)
+  for (const out of [(await v.end).out, (await hypernova(w, ['watch', v.id])).out]) assert.equal(out.split(`${BAR}Both\n${BAR}done.\n`).length, 2, out)
+})
+
+test('watch with a server from before the reports: the same as ever; and what an older watch prints of a report is one line', async () => {
+  turnOn()
+  const id = await started([{ says: FORGED }])
+  await stop(id)
+  const s = await steps(id)
+  assert.ok(s.steps.every((x: any) => typeof x.content === 'string' && !/[\r\n]/.test(x.content)), 'content is one line, whatever the step')
+  const old = createServer((_, res) => res.setHeader('content-type', 'application/json').end(JSON.stringify({ ...s, steps: s.steps.filter((x: any) => x.step !== 'report') })))
+  await new Promise<void>((r) => old.listen(0, '127.0.0.1', r))
+  const had = process.env.HYPERNOVA_LOCAL_PORT
+  process.env.HYPERNOVA_LOCAL_PORT = `${(old.address() as { port: number }).port}`
+  try {
+    const r = await hypernova(w, ['watch', id])
+    assert.equal(r.code, 0, r.err)
+    assert.deepEqual(untimed(r.out).map((l) => l.split(' ')[0]), ['started', 'asked', 'says', 'ended', 'checks'])
+  } finally {
+    process.env.HYPERNOVA_LOCAL_PORT = had
+    old.close()
+  }
 })
 
 // ── What it waits for, in words, and answering it by number ─────────────────────────────────────

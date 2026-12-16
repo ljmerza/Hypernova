@@ -731,7 +731,7 @@ test('from the server’s command: Claude’s question is shown with its choices
   const script1 = join(place.support, 'bin', 'hypernova-session-start.sh')
   setOwner({ ...ownerSettings, hooks: { SessionStart: [...ownerSettings.hooks.SessionStart, { hooks: [{ type: 'command', command: `[ -f "${script1}" ] && bash "${script1}" || :`, timeout: 5 }] }] } })
   const q = { question: 'Which way?', header: 'Way', multiSelect: false, options: [{ label: 'Left', description: 'the left one' }, { label: 'Right', description: 'the right one' }] }
-  script([{ tool: 'AskUserQuestion', input: { questions: [q] } }, { text: 'Went on.' }])
+  script([{ tool: 'AskUserQuestion', input: { questions: [q] } }, { text: 'Went on.\n\n- and said so' }])
   try {
     const r = await admin('POST', '/api/isolated/runs', { folder: proj, task: '[Hypernova test] isolated question', reads: [fakeDir] })
     assert.equal(r.status, 200, JSON.stringify(r.json))
@@ -747,7 +747,16 @@ test('from the server’s command: Claude’s question is shown with its choices
     assert.equal((await admin('POST', `/api/isolated/runs/${id}/tell`, { content: 'the right one please' })).json.refusal.cause, 'permit_open')
     const told = await admin('POST', `/api/isolated/runs/${id}/tell`, { content: '2' })
     assert.deepEqual(told.json, { isQueued: false, isAnswer: true })
-    await until('it to go on', () => mirror(id).includes('Went on.'), 60_000)
+    // Claude Code says it's idle before its last words are in the file: its turn is done only once those, and its end, were read.
+    let doneAt = 0
+    for (const end = Date.now() + 60_000; doneAt === 0 && Date.now() < end; await sleep(50)) {
+      s = await steps()
+      if (s.waiting === 'message') doneAt = Date.now()
+    }
+    const last = s.steps.slice(-2)
+    assert.deepEqual(last.map((x: any) => x.step), ['says', 'report'], JSON.stringify(s))
+    assert.deepEqual(last[1].lines, ['Went on.', '', '- and said so'])
+    assert.ok(doneAt - last[0].time < 4500, 'its end is in the transcript: no waiting for it to be quiet')
     assert.match(mirror(id), /Which way\?[^\n]*=[^\n]*Right/, 'Claude was told the second choice')
     const inThere = dx(runFor(id)!.name, `cat ${home}/.claude/settings.json; cat ${home}/.claude/projects/*/${id}.jsonl`).out
     assert.ok(inThere.includes('SessionStart') && inThere.includes('Went on.'), 'its settings and its records')

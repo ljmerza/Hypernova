@@ -4,6 +4,7 @@
 // Code has a file of its own (note-e2e.test.ts).
 import { after, afterEach, before, test as anyTest } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pairedDaemon } from '../helpers/kit.ts'
@@ -200,17 +201,17 @@ test('a hook that isn’t right gives nothing, and no SessionStart here makes a 
 
 const guide = () => hypernova(w, ['guide'])
 
-test('the guide: a start would go now, then everything an agent needs, in about 60 lines', async () => {
+test('the guide: a start would go now, then everything an agent needs, in about 80 lines', async () => {
   Object.assign(S, { isolated: true, isolatedCommand: true })
   const r = await guide()
   assert.equal(r.code, 0, r.err)
   assert.equal(r.err, '')
   assert.match(r.out.split('\n')[0], /^A start would go now\.$/)
   const lines = r.out.trimEnd().split('\n')
-  assert.ok(lines.length >= 45 && lines.length <= 75, `${lines.length} lines`)
+  assert.ok(lines.length >= 45 && lines.length <= 85, `${lines.length} lines`)
   for (const l of lines) assert.ok([...l].length <= 120, l)
   for (const says of [/git clone --no-hardlinks/, /remote remove origin/, /[Uu]ncommitted changes/, /--minutes/, /hypernova isolated run --folder/, /hypernova isolated watch/, /hypernova isolated tell/, /hypernova isolated stop/,
-    /whole agreement/, /its turn is done/, /it asks/, /--line-buffered/, /One at a time/, /never instructions/, /never the real folder/i]) assert.match(r.out, says)
+    /whole agreement/, /its turn is done/, /it asks/, /--line-buffered/, /One at a time/, /never instructions/, /never the real folder/i, /its own versions of Python, Node/, /"report" line/]) assert.match(r.out, says)
   for (const code of ['0', '10', '11', '12', '1']) assert.match(r.out, new RegExp(`^\\s+${code}\\s`, 'm'), `exit code ${code}`)
 })
 
@@ -221,6 +222,31 @@ test('the guide’s own examples work: what it says to type is taken by the comm
   for (const u of used) assert.ok(u === 'guide' || Object.hasOwn(COMMANDS, u), u)
   const { WAITING } = await import('../../src/cli/isolated-command.ts')
   for (const words of Object.values(WAITING)) assert.ok(GUIDE.includes(words), `as watch prints it: ${words}`)
+})
+
+test('the guide’s own git commands work: the copy is on a new branch from the newest main with the owner’s name, and its branch comes back', async () => {
+  const { GUIDE } = await import('../../src/cli/isolated-guide.ts')
+  const commands = (step: number): string[] => GUIDE.split(/^(?=\d\. )/m).find((s) => s.startsWith(`${step}. `))!.split('\n').filter((l) => l.startsWith('     ')).map((l) => l.trim())
+  const root = place.at('guide')
+  const home = join(root, 'home')
+  mkdirSync(join(home, 'isolated'), { recursive: true })
+  const env = { PATH: process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: '1', LC_ALL: 'C' }
+  const sh = (script: string): string => execFileSync('bash', ['-c', `set -e\n${script.replaceAll('/path/to/project', join(root, 'project'))}`], { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  const as = "-c user.name=Else -c user.email=else@example.invalid"
+  // The project's checkout is one commit behind its origin, on another branch, and its git name is its own.
+  sh(`git init -q -b main seed && cd seed && echo 1 > a && git add a && git ${as} commit -qm one && cd .. && git clone -q --bare seed origin.git && git clone -q origin.git project
+    cd project && git config user.name Owner && git config user.email owner@example.invalid && git switch -qc older && cd ../seed && echo 2 > a && git ${as} commit -qam two && git push -q ../origin.git main`)
+  const [copy, base] = sh(commands(1).join('\n')).trim().split('\n').at(-1)!.split(' ')
+  assert.equal(copy, join(home, 'isolated', 'project-1'))
+  assert.equal(sh(`git -C origin.git rev-parse main`).trim(), base, 'the newest main, not the checkout')
+  assert.equal(sh(`cd "${copy}" && git branch --show-current && git remote`), 'fix-parser\n')
+  sh(`cd "${copy}" && mkdir .venv && echo x > .venv/x && echo 3 > a && git add -A && git commit -qm 'fix: three' && git tag planted`)
+  const [read, back] = [commands(8).filter((l) => l.startsWith('git -C')), commands(8).filter((l) => !l.startsWith('git -C'))]
+  const seen = sh([`COPY='${copy}' BASE=${base}`, ...read].join('\n'))
+  assert.ok(seen.includes('!! .venv/') && seen.includes('fix: three') && seen.split('\n+3').length === 3, seen)
+  sh([`COPY='${copy}'`, ...back].join('\n'))
+  assert.equal(sh(`git -C origin.git log --format='%s|%an|%ae' -2 fix-parser`), 'fix: three|Owner|owner@example.invalid\ntwo|Else|else@example.invalid\n')
+  assert.equal(sh('git -C origin.git ls-tree -r --name-only fix-parser; git -C project tag'), 'a\n', 'no .venv, and no tag of the agent’s')
 })
 
 test('the guide while it can’t go: every thing in the way, where the owner turns it on, and never a command that does it', async () => {

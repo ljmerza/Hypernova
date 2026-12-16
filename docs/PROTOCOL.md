@@ -4425,15 +4425,24 @@ answer `feature_missing` like the rest.
   message doesn't move it. While the server itself is stopped nothing ends the container: the next start does.
 - **Following:** `GET /api/isolated/runs/{chat}/steps?after=&journal=` answers `{session, journal, steps, next, isMore,
   waiting, menu, ended}`, at most 500 steps at once, from `after` on when `journal` is still the one given, else from the
-  start. A step is `{key, step, time, content, tool?, helper?}`: `step` is `asked`, `says`, `tool`, `failed` or `problem`,
-  `helper` names the subagent that did it, and `key` stays the same across a restart. `waiting` is `message` (its turn
-  is done), `answer` (a question or a dialog) or null. `menu` is what it asks then, also before its first step:
+  start. A step is `{key, step, time, content, tool?, helper?, lines?, isCut?}`: `step` is `asked`, `says`, `tool`, `failed`,
+  `problem` or `report`, `helper` names the subagent that did it, and `key` stays the same across a restart. `content` is
+  always one line. `waiting` is `message` (its turn is done, and everything up to its end is in the steps), `answer` (a question
+  or a dialog) or null. `menu` is what it asks then, also before its first step:
   `{ref, question, choices}`, each choice `{caption, detail?, isTicked?}` in the order of its numbers, from 1; null when nothing
   is up or it couldn't be read (only an app can answer then). `ended` is null until its
   container and everything of it are gone, then `{time, cause, why, checks}` (checks as the apps get them). Steps are read
   from the server's own copy of the transcript. Escapes, control and invisible characters are taken out, secrets
   masked as in titles and commands, the sign-in token's value too, and each text cut to 2000 characters. After
   20,000 steps one `problem` says no more are shown.
+- **The end of a turn** is read from the transcript: Claude Code's last line of a turn (`system`, `turn_duration`). Its Stop hook
+  and its registry's `idle` come about 0.1 s before the turn's last words are in the file (measured on 2.1.348), the server
+  copies the file each second, and a compaction in the middle of a turn looks at rest for up to a second: none of those alone
+  makes `waiting` `message`. Without that line it's `message` after 5 seconds at rest with nothing new.
+  Then comes one `report`: all of what the session itself said last in that turn, a `says` before. `lines` has it whole, each
+  line cleaned and masked like any text, at most 20,000 characters in all, with `isCut: true` when it was longer; `content` is its
+  start on one line, for a command that doesn't know `report`: it prints that line. An older server sends no `report`,
+  and `watch` then shows the cut `says` only.
 - **Telling:** `POST /api/isolated/runs/{chat}/tell {content}` types into its terminal and answers `{isQueued}`. It never
   resumes or forks: 409 `isolated_run_ended` once it ended, `isolated_run_starting` while it, or the server, starts
   (the command tries again for a minute). While a menu is up, `content` is the number of a choice: it's picked in the terminal

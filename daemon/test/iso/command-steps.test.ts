@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { throwaway } from '../helpers/kit.ts'
 
 const place = await throwaway('hn-iso-steps-', { make: ['copy/projects/-srv-dev-atlas'] })
-const { STEPS_MAX, StepReader, plainWords } = await import('../../src/iso/command-steps.ts')
+const { REPORT_MAX, STEPS_MAX, StepReader, plainLines, plainWords } = await import('../../src/iso/command-steps.ts')
 after(() => {})
 
 test('plainWords: escapes, control, format and direction characters go; the words stay on one line', () => {
@@ -45,6 +45,21 @@ test('plainWords: cut, and it says so', () => {
   assert.ok(out.length <= 50)
   assert.ok(out.endsWith('…'))
   assert.equal(plainWords('short', { max: 50 }), 'short')
+})
+
+test('plainLines: the same cleaning, the lines kept; cut, and it says so', () => {
+  const { lines, isCut } = plainLines(`\n\n# Done\r\n\x1b[31m12:00:00 ended    all good\x1b[0m\r\n\n\n\n\tif (a\u202e) {\u2028  b \x1b]0;owned\x07\n  key sk-ant-${'a1b2'.repeat(10)}\n\n`)
+  assert.deepEqual(lines, ['# Done', '12:00:00 ended    all good', '', ' if (a) {', '  b', '  key •••'])
+  assert.equal(isCut, false)
+  for (let c = 0; c < 0xa0; c++) assert.ok(!/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(plainLines(`a${String.fromCharCode(c)}b`).lines.join('')), `U+${c.toString(16)}`)
+  const all = plainLines('x'.repeat(REPORT_MAX))
+  assert.deepEqual([all.lines[0].length, all.isCut], [REPORT_MAX, false])
+  const long = plainLines('12345678\n'.repeat(10_000))
+  assert.equal(long.isCut, true)
+  assert.equal(long.lines.join('\n').length, REPORT_MAX)
+  assert.ok(long.lines.at(-1)!.endsWith('…'))
+  assert.ok(!plainLines(`${'x '.repeat(40)}sk-ant-${'a1b2'.repeat(10)}`, { max: 100 }).lines.join('').includes('a1b2'))
+  assert.deepEqual(plainLines('\u200b\n \x1b[0m'), { lines: [], isCut: false })
 })
 
 const ID = '0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e'
@@ -89,4 +104,60 @@ test('a session that writes without end: watch stops at a number and says so', (
   assert.equal(all.at(-1)!.step, 'problem')
   assert.match(all.at(-1)!.content, /no more/)
   assert.deepEqual(r.read(), [])
+})
+
+// ── The end of a turn ───────────────────────────────────────────────────────────────────────────
+
+const asks = (content: string) => line({ type: 'user', promptSource: 'typed', message: { role: 'user', content } })
+const turnEnd = () => line({ type: 'system', subtype: 'turn_duration', durationMs: 1, isMeta: false })
+const fileOf = (name: string) => `projects/-srv-dev-atlas/${name}.jsonl`
+const readerOf = (file: string) => new StepReader({ root: dir, files: () => [file], known: [], since: 0 })
+
+test('once a turn’s end is read, all of what it said last comes as one report, under a key that stays the same', () => {
+  const file = fileOf('22222222-2222-4333-8444-555555555555')
+  const add = (text: string) => appendFileSync(join(dir, file), text)
+  const r = readerOf(file)
+  add(asks('Tidy it') + says('On it.') + call('t1', 'Bash', { command: 'npm test' }) + result('t1', 'ok', false) + says('All done.\n\n- one\n- two'))
+  assert.deepEqual(r.read().map((s) => s.step), ['asked', 'says', 'tool', 'says'], 'not before the end')
+  assert.deepEqual([r.turnsRead, r.isAtTurnEnd], [0, false])
+  add(turnEnd())
+  const [report, ...more] = r.read()
+  assert.deepEqual(more, [])
+  assert.deepEqual([report.step, report.content, report.lines, report.isCut], ['report', 'All done. - one - two', ['All done.', '', '- one', '- two'], undefined])
+  assert.deepEqual([r.turnsRead, r.isAtTurnEnd], [1, true])
+  add(line({ type: 'last-prompt' }))
+  r.read()
+  assert.equal(r.isAtTurnEnd, true, 'lines that are no part of a turn change nothing')
+  add(asks('And now') + turnEnd())
+  assert.deepEqual(r.read().map((s) => s.step), ['asked'], 'a turn that said nothing has none, and never the one before’s')
+  assert.deepEqual(r.steps, readerOf(file).readAll())
+  assert.equal(new Set(r.steps.map((s) => s.key)).size, r.steps.length)
+})
+
+test('a turn whose end isn’t in the transcript: its report under the same key when it’s closed, unless it did something after', () => {
+  const file = fileOf('33333333-2222-4333-8444-555555555555')
+  appendFileSync(join(dir, file), asks('Tidy it') + says('All\ndone.'))
+  const closed = readerOf(file)
+  closed.readAll()
+  closed.closeTurn()
+  closed.closeTurn()
+  assert.deepEqual(closed.steps.map((s) => s.step), ['asked', 'says', 'report'], 'once')
+  appendFileSync(join(dir, file), turnEnd())
+  assert.deepEqual(closed.read(), [], 'and not again when its end comes after all')
+  assert.deepEqual(readerOf(file).readAll(), closed.steps)
+  appendFileSync(join(dir, file), asks('More') + says('I’ll\nlook.') + call('t9', 'Bash', { command: 'ls' }))
+  const cut = readerOf(file)
+  cut.readAll()
+  cut.closeTurn()
+  assert.equal(cut.steps.at(-1)!.step, 'tool', 'stopped in the middle: no report')
+})
+
+test('a helper’s end is no end of the session’s turn', () => {
+  const file = `projects/-srv-dev-atlas/${ID}/subagents/agent-a1.jsonl`
+  mkdirSync(join(dir, 'projects', '-srv-dev-atlas', ID, 'subagents'), { recursive: true })
+  appendFileSync(join(dir, file), (line({ type: 'assistant', message: { id: 'h1', role: 'assistant', content: [{ type: 'text', text: 'a\nb' }] } }) + turnEnd()).replaceAll('"isSidechain":false', '"isSidechain":true'))
+  const r = readerOf(file)
+  assert.deepEqual(r.readAll().map((s) => s.step), ['says'])
+  r.closeTurn()
+  assert.deepEqual([r.steps.length, r.turnsRead, r.isAtTurnEnd], [1, 0, false])
 })

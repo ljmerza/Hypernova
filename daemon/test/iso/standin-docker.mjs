@@ -131,10 +131,21 @@ const picked = (m) => new Promise((r) => {
   menu = { ...m, at: 0, done: r }
   draw()
 })
+/** As Claude Code writes it at the very end of a turn; a step with `noEnd` leaves it out. */
+const turnEnd = () => put({ type: 'system', subtype: 'turn_duration', durationMs: 1, isMeta: false })
 async function play(steps) {
   status('busy')
   for (const s of steps) {
     await pause(s.after ?? 40)
+    // The real order of a turn's end: its Stop hook, its word that it's idle, and only then (here `late` ms later) its last words in the file.
+    if (s.late) {
+      hook({ hook_event_name: 'Stop', last_assistant_message: s.says })
+      await pause(50)
+      status('idle')
+      await pause(s.late)
+    }
+    // A compaction in the middle of a turn starts the session again, while its registry goes on saying busy.
+    if (s.compacts) hook({ hook_event_name: 'SessionStart', source: 'compact' })
     const file = s.helper ? join(id, 'subagents', `agent-${s.helper}.jsonl`) : undefined
     if (s.raw) put(s.raw, file)
     const hangUp = s.ask ? hook({ hook_event_name: 'PermissionRequest', tool_name: s.ask.tool, tool_input: s.ask.input ?? {} }) : null
@@ -151,6 +162,7 @@ async function play(steps) {
     if (s.write) writeFileSync(s.write.to, s.write.text)
     if (s.exit) process.exit(0)
   }
+  if (!steps.at(-1)?.noEnd) turnEnd()
   status('idle')
 }
 const rule = '─'.repeat(60)

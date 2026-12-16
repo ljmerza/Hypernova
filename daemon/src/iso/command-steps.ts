@@ -11,10 +11,12 @@ import { LINE_MAX, readAt, splitCapped } from './guard.ts'
 
 /** The most of one step's words that leave the server (the command cuts its plain lines shorter still). */
 export const WORDS_MAX = 2000
+/** The most of a finished turn's last words, shown whole (a `report`). */
+export const REPORT_MAX = 20_000
 /** The most steps of one session that are kept; past it, one more says so. */
 export const STEPS_MAX = 20_000
-/** How much of a text is looked at: enough that a secret at the cut is masked whole. */
-const LOOKED_AT = 16_000
+/** How much of a text is looked at past the most that's shown of it: enough that a secret at the cut is masked whole. */
+const LOOKED_PAST = 14_000
 const MASK = '•••'
 
 /** An escape's whole string (a title, a link, a clipboard write), which stripColour takes only in part, and a C1 one. */
@@ -24,26 +26,48 @@ const SPACES = /[\s\x85\u2028\u2029]+/g
 /** Control, invisible and direction characters, and halves of a pair. */
 const UNSEEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/gu
 
-/** [text] on one line: no escape, control or invisible character, every secret the server can tell masked ([known]: exact ones), cut to [max]. */
-export function plainWords(text: string, o: { max?: number; known?: readonly string[] } = {}): string {
-  const max = o.max ?? WORDS_MAX
-  const isLong = text.length > LOOKED_AT
-  let t = stripColour(text.slice(0, LOOKED_AT).replace(ESCAPE_STRING, '').replace(C1_CODES, ''))
+/** The start of [text], enough for [max] characters of it: no escape, control (but the line ends and tabs) or invisible character, every secret the server can tell masked ([known]: exact ones). */
+function cleaned(text: string, max: number, known: readonly string[]): string {
+  let t = stripColour(text.slice(0, max + LOOKED_PAST).replace(ESCAPE_STRING, '').replace(C1_CODES, ''))
   // Invisible characters go first, so none can split a secret; the line ends stay for the masking, which reads them.
   t = t.replace(/\r\n?|[\v\f\x85\u2028\u2029]/g, '\n').replace(UNSEEN, (c) => (c === '\n' || c === '\t' ? c : ''))
-  for (const k of o.known ?? []) if (k.length >= 8) t = t.split(k).join(MASK)
-  t = maskText(maskCommandLine(t)).replace(SPACES, ' ').trim()
+  for (const k of known) if (k.length >= 8) t = t.split(k).join(MASK)
+  return maskText(maskCommandLine(t))
+}
+
+/** [text] cleaned, on one line, cut to [max]. */
+export function plainWords(text: string, o: { max?: number; known?: readonly string[] } = {}): string {
+  const max = o.max ?? WORDS_MAX
+  const t = cleaned(text, max, o.known ?? []).replace(SPACES, ' ').trim()
   const chars = [...t]
-  return chars.length > max || isLong ? `${chars.slice(0, max - 1).join('')}…` : t
+  return chars.length > max || text.length > max + LOOKED_PAST ? `${chars.slice(0, max - 1).join('')}…` : t
+}
+
+/** [text] cleaned, its lines kept, cut to [max] characters in all; [isCut] when it was longer. */
+export function plainLines(text: string, o: { max?: number; known?: readonly string[] } = {}): { lines: string[]; isCut: boolean } {
+  const max = o.max ?? REPORT_MAX
+  const t = cleaned(text, max, o.known ?? []).replace(/[^\S\n]/g, ' ').replace(/ +$/gm, '').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '')
+  const chars = [...t]
+  const isCut = chars.length > max || text.length > max + LOOKED_PAST
+  const shown = isCut ? `${chars.slice(0, max - 1).join('')}…` : t
+  return { lines: shown === '' ? [] : shown.split('\n'), isCut }
 }
 
 /**
  * One step. [key]: its own for good, the same after the server restarts. [step]: `asked` (a message to it), `says`, `tool` (a call),
- * `failed` (that call failed), `problem` (an error or a warning of Claude Code's). [helper]: the helper that did it.
+ * `failed` (that call failed), `problem` (an error or a warning of Claude Code's), `report` (its turn is done, and this is all of
+ * what it said last, a `says` before: [lines], [isCut] past REPORT_MAX). [content] is always one line. [helper]: the helper that did it.
  */
-export type Step = { key: string; step: 'asked' | 'says' | 'tool' | 'failed' | 'problem'; time: number; content: string; tool?: string; helper?: string }
+export type Step = {
+  key: string; step: 'asked' | 'says' | 'tool' | 'failed' | 'problem' | 'report'; time: number; content: string
+  tool?: string; helper?: string; lines?: string[]; isCut?: true
+}
 
-type Followed = { at: number; st: ReadState; seen: Set<string>; said: Map<string, string>; count: number }
+/** [last]: what it said last in this turn and the number of that step, until it's reported. [isBehind]: there's more of the file than was read. */
+type Followed = {
+  at: number; st: ReadState; seen: Set<string>; said: Map<string, string>; count: number
+  last: { ref: string; step: number; time: number } | null; isBehind: boolean
+}
 
 const HELPER_FILE = /\/subagents\/(?:agent-)?([A-Za-z0-9._-]{1,64})\.jsonl$/
 
@@ -60,6 +84,9 @@ function callWords(ev: ToolEv): string {
 /** Follows the copies of one run's transcripts and turns what's new in them into steps. */
 export class StepReader {
   readonly steps: Step[] = []
+  /** How many ends of a turn were read, and whether one is the last thing the session itself did. */
+  turnsRead = 0
+  isAtTurnEnd = false
   #followed = new Map<string, Followed>()
   #o: { root: string; files: () => string[]; upTo?: (file: string) => number | null; known: readonly string[]; since: number }
 
@@ -90,6 +117,16 @@ export class StepReader {
     }
   }
 
+  /** Whether there's more than what was read. */
+  get isBehind(): boolean {
+    return this.steps.length <= STEPS_MAX && [...this.#followed.values()].some((f) => f.isBehind)
+  }
+
+  /** For a turn that's over without its end in the transcript: what it said last is its report, if it did nothing after. */
+  closeTurn(): void {
+    for (const [file, f] of this.#followed) if (f.last?.step === f.count - 1) this.#report(file, f)
+  }
+
   #read = (): number => [...this.#followed.values()].reduce((n, f) => n + f.at, 0)
 
   #readFile(file: string): void {
@@ -101,12 +138,13 @@ export class StepReader {
     }
     try {
       let f = this.#followed.get(file)
-      if (!f) this.#followed.set(file, (f = { at: 0, st: freshReadState(HELPER_FILE.test(file)), seen: new Set(), said: new Map(), count: 0 }))
+      if (!f) this.#followed.set(file, (f = { at: 0, st: freshReadState(HELPER_FILE.test(file)), seen: new Set(), said: new Map(), count: 0, last: null, isBehind: false }))
       const size = Math.min(fstatSync(fd).size, this.#o.upTo?.(file) ?? Infinity)
       if (size <= f.at) return
       const data = readAt(fd, f.at, Math.min(size - f.at, LINE_MAX + 1))
       const { lines, rest } = splitCapped(data)
       f.at += data.length - rest.length
+      f.isBehind = f.at < size
       for (const line of lines) {
         if (this.steps.length > STEPS_MAX) return
         this.#readLine(file, f, line.toString('utf8'))
@@ -134,17 +172,37 @@ export class StepReader {
       if (ev && !now.includes(ev)) now.push(ev)
     }
     for (const ev of now) this.#take(file, f, ev)
+    const { type, subtype, isSidechain } = (line ?? {}) as Record<string, unknown>
+    if (isSidechain || HELPER_FILE.test(file)) return
+    // Claude Code writes this as the last thing of a turn, after its Stop hooks: its Stop hook, and its own word that it's idle, come
+    // before the turn's last words are in the file (measured on 2.1.348: about 0.1 s).
+    if (type === 'system' && subtype === 'turn_duration') {
+      this.turnsRead++
+      this.isAtTurnEnd = true
+      this.#report(file, f)
+    } else if (type === 'user' || type === 'assistant') this.isAtTurnEnd = false
+  }
+
+  /** What it said last in this turn, whole, once. Its key is the `says` step's own, so it's the same whenever the turn's end is seen. */
+  #report(file: string, f: Followed): void {
+    const { last } = f
+    f.last = null
+    const text = last && f.said.get(last.ref)
+    if (!text) return
+    const { lines, isCut } = plainLines(text, { known: this.#o.known })
+    if (lines.length > 0) this.#add(file, `${last.step}:report`, { step: 'report', content: text, time: last.time, lines, ...(isCut ? { isCut } : {}) })
   }
 
   #take(file: string, f: Followed, ev: Ev): void {
     const before = f.said.get(ev.id)
-    const add = (step: Step['step'], content: string, tool?: string): void => this.#add(file, f, { step, content, tool, time: ev.ts })
+    const add = (step: Step['step'], content: string, tool?: string): void => this.#add(file, `${f.count++}`, { step, content, tool, time: ev.ts })
     switch (ev.kind) {
       case 'user':
       case 'assistant': {
         if (before === ev.text || ev.text.trim() === '') return
         f.said.set(ev.id, ev.text)
         add(ev.kind === 'user' ? 'asked' : 'says', before !== undefined && ev.text.startsWith(before) ? ev.text.slice(before.length) : ev.text)
+        if (!HELPER_FILE.test(file)) f.last = ev.kind === 'user' ? null : { ref: ev.id, step: f.count - 1, time: ev.ts }
         return
       }
       case 'tool': {
@@ -169,7 +227,7 @@ export class StepReader {
     }
   }
 
-  #add(file: string, f: Followed, s: { step: Step['step']; content: string; tool?: string; time: number }): void {
+  #add(file: string, number: string, s: Pick<Step, 'step' | 'content' | 'tool' | 'time' | 'lines' | 'isCut'>): void {
     if (this.steps.length > STEPS_MAX) return
     const now = Date.now()
     const helper = HELPER_FILE.exec(file)?.[1]
@@ -179,9 +237,10 @@ export class StepReader {
       return
     }
     this.steps.push({
-      key: `${file.slice(file.indexOf('/') + 1)}:${f.count++}`, step: s.step, time, content: plainWords(s.content, { known: this.#o.known }),
+      key: `${file.slice(file.indexOf('/') + 1)}:${number}`, step: s.step, time, content: plainWords(s.content, { known: this.#o.known }),
       ...(s.tool === undefined ? {} : { tool: plainWords(s.tool, { max: 80, known: this.#o.known }) }),
       ...(helper === undefined ? {} : { helper }),
+      ...(s.lines === undefined ? {} : { lines: s.lines }), ...(s.isCut ? { isCut: s.isCut } : {}),
     })
   }
 }
