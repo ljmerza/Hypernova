@@ -16,13 +16,21 @@ const THEIR_INTERRUPT = { hooks: [{ type: 'command', command: 'say stopped' }] }
 const ADDED = 'hooks: added Interrupt'
 const TOOK_OUT = 'hooks: took out Interrupt, which this Claude Code doesn\'t know'
 
-function ourGroup(event: string, url = URL_NOW) {
+/** Change 3: our SessionStart entry is a command running our script (from `support`), timeout 5. */
+const ELSEWHERE = '/elsewhere/hypernova'
+function startCommand(support: string): string {
+  const p = `"${path.join(support, 'bin', 'hypernova-session-start.sh').replace(/["\\$`]/g, (c) => '\\' + c)}"`
+  return `[ -f ${p} ] && bash ${p} || :`
+}
+
+function ourGroup(event: string, url = URL_NOW, support = ELSEWHERE) {
+  if (event === 'SessionStart') return { hooks: [{ type: 'command', command: startCommand(support), timeout: 5 }] }
   const hook = { type: 'http', url, timeout: event === 'PermissionRequest' ? 660 : 10 }
   return TOOL.has(event) ? { matcher: '*', hooks: [hook] } : { hooks: [hook] }
 }
 
-function fullInstall(extra: Record<string, unknown> = {}): Record<string, unknown> {
-  return { ...Object.fromEntries([...REQUIRED, ...OPTIONAL].map((e) => [e, [ourGroup(e)]])), ...extra }
+function fullInstall(extra: Record<string, unknown> = {}, support = ELSEWHERE): Record<string, unknown> {
+  return { ...Object.fromEntries([...REQUIRED, ...OPTIONAL].map((e) => [e, [ourGroup(e, URL_NOW, support)]])), ...extra }
 }
 
 function backups(f: FakeIntegration): string[] {
@@ -241,7 +249,7 @@ test('syncInterrupt both ways on one file: true, false, true ends with one group
 
 test('atStart with interruptKnown true on an installed file adds ours', () => {
   const f = fakeIntegration({ interruptIs: true })
-  f.writeSettings({ hooks: fullInstall() })
+  f.writeSettings({ hooks: fullInstall({}, f.support) })
   openIntegration(f.host).atStart()
   assert.deepEqual(hooksOf(f).Interrupt, [OUR_INTERRUPT])
   assert.deepEqual(logLines(f), [ADDED])
@@ -249,7 +257,7 @@ test('atStart with interruptKnown true on an installed file adds ours', () => {
 
 test('atStart with interruptKnown false takes ours out', () => {
   const f = fakeIntegration({ interruptIs: false })
-  f.writeSettings({ hooks: fullInstall({ Interrupt: [OUR_INTERRUPT, THEIR_INTERRUPT] }) })
+  f.writeSettings({ hooks: fullInstall({ Interrupt: [OUR_INTERRUPT, THEIR_INTERRUPT] }, f.support) })
   openIntegration(f.host).atStart()
   assert.deepEqual(hooksOf(f).Interrupt, [THEIR_INTERRUPT])
   assert.deepEqual(logLines(f), [TOOK_OUT])
@@ -258,7 +266,7 @@ test('atStart with interruptKnown false takes ours out', () => {
 test('atStart runs syncInterrupt after addMissingHooks, and heals a stale Interrupt url first', () => {
   const f = fakeIntegration({ interruptIs: true })
   const stale = { hooks: [{ type: 'http', url: PREFIX + 'old', timeout: 10 }] }
-  f.writeSettings({ hooks: fullInstall({ StopFailure: undefined, Interrupt: [stale] }) })
+  f.writeSettings({ hooks: fullInstall({ StopFailure: undefined, Interrupt: [stale] }, f.support) })
   openIntegration(f.host).atStart()
   assert.deepEqual(hooksOf(f).Interrupt, [OUR_INTERRUPT])
   assert.deepEqual(logLines(f), ['hooks: the secret brought up to date', 'hooks: added StopFailure'])
@@ -266,7 +274,7 @@ test('atStart runs syncInterrupt after addMissingHooks, and heals a stale Interr
 
 test('atStart in a devCopy does not ask interruptKnown', () => {
   const f = fakeIntegration({ interruptIs: true, devCopy: true })
-  const text = f.writeSettings({ hooks: fullInstall() })
+  const text = f.writeSettings({ hooks: fullInstall({}, f.support) })
   openIntegration(f.host).atStart()
   assert.equal(f.readSettingsText(), text)
   assert.equal(f.interrupt.asked, 0)

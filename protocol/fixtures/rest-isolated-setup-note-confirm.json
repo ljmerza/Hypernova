@@ -1,0 +1,7 @@
+{
+  "status": 403,
+  "refusal": {
+    "cause": "confirm_needed",
+    "sentence": "A short note then goes into the context of every new Claude Code session on this server, in every project: that it can start an isolated agent, and to do it only when you ask for it or agree to it. The note asks; it can’t make a session keep to that. Your own files aren’t changed. Turn it on?"
+  }
+}

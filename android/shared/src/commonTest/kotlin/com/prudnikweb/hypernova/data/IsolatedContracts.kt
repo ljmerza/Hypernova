@@ -28,8 +28,8 @@ object IsolatedContracts {
             assertFalse(s.isReady)
             assertEquals("isolated_off", s.obstacle)
             assertTrue(s.guidance!!.contains("hypernova isolated on"))
-            assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK, SetupField.COMMAND), s.fields.map { it.field })
-            assertEquals(listOf(SetupField.TOGGLE, SetupField.STATUS, SetupField.STATUS, SetupField.TOGGLE, SetupField.TOGGLE), s.fields.map { it.widget })
+            assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK, SetupField.COMMAND, SetupField.NOTE), s.fields.map { it.field })
+            assertEquals(listOf(SetupField.TOGGLE, SetupField.STATUS, SetupField.STATUS, SetupField.TOGGLE, SetupField.TOGGLE, SetupField.TOGGLE), s.fields.map { it.widget })
             val toggle = s.field(SetupField.ISOLATED)!!
             assertFalse(toggle.isOn)
             assertTrue(toggle.wantsConfirm)
@@ -47,6 +47,10 @@ object IsolatedContracts {
             val command = s.field(SetupField.COMMAND)!!
             assertFalse(command.isOn)
             assertTrue(command.wantsConfirm)
+            val note = s.field(SetupField.NOTE)!!
+            assertEquals("Tell agents about it", note.heading)
+            assertFalse(note.isOn)
+            assertTrue(note.wantsConfirm)
         },
         "rest-isolated-setup-local-network" to { o -> assertTrue(IsolatedSetup.read(o).localNetwork) },
         "rest-isolated-setup-local-network-confirm" to { o ->
@@ -54,6 +58,7 @@ object IsolatedContracts {
             assertTrue(words, words.contains("every machine on this server’s network, this server included"))
         },
         "rest-isolated-setup-command-confirm" to { o -> assertTrue(refused(o, 403, "confirm_needed").startsWith("Any program running as you on this server")) },
+        "rest-isolated-setup-note-confirm" to { o -> assertTrue(refused(o, 403, "confirm_needed").startsWith("A short note then goes into the context of every new Claude Code session")) },
         "rest-isolated-setup-ports-gone" to { o -> assertTrue(refused(o, 400, "setting_wrong").contains("Allow local network")) },
         "rest-isolated-setup-confirm" to { o -> assertTrue(refused(o, 403, "confirm_needed").endsWith("Turn them on?")) },
         "rest-isolated-setup-wrong" to { o -> assertTrue(refused(o, 400, "setting_wrong").contains("on (true) or off (false)")) },

@@ -25,6 +25,11 @@ const OPTIONAL: Record<string, number> = { StopFailure: 10, SubagentStop: 10, Pe
 /** Neither required nor optional: named only while the installed Claude Code knows it (2.1.335 and later). */
 const INTERRUPT = 'Interrupt'
 const INTERRUPT_TIMEOUT = 10
+/** SessionStart is a command hook (Claude Code skips http hooks there): it runs our script, whose answer counts. */
+const SESSION_START = 'SessionStart'
+const SESSION_START_TIMEOUT = 5
+const SESSION_SCRIPT_NAME = 'hypernova-session-start.sh'
+const SESSION_SCRIPT_MARK = '/bin/' + SESSION_SCRIPT_NAME
 const TOOL_HOOKS = new Set(['PermissionRequest', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied'])
 
 export const SETTINGS_REFUSAL =
@@ -118,6 +123,47 @@ export function withoutTapBlock(text: string): string {
 
 const INPUT_LINE = /^input=\$\(cat\)[ \t]*$/m
 
+/** A path inside double quotes for a shell line: `" \ $` and backtick escaped. */
+function dq(p: string): string {
+  return `"${p.replace(/["\\$`]/g, (c) => '\\' + c)}"`
+}
+
+/** A bash single-quoted word. */
+function sq(s: string): string {
+  return `'${s.replace(/'/g, `'\\''`)}'`
+}
+
+/**
+ * Our SessionStart script. Fixed text but for the URL, which reaches curl through a config file on a
+ * pipe (never its arguments), so standard input stays free for the body.
+ */
+export function sessionStartScript(url: string): string {
+  const conf = 'url = "' + url.replace(/[\\"]/g, (c) => '\\' + c).replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t') + '"'
+  return [
+    '#!/bin/bash',
+    '# Hypernova: Claude Code runs this at the start of each session. It hands the session\'s details to the',
+    '# Hypernova server on this computer and prints the few words it answers for the session\'s context.',
+    'exec 2>/dev/null',
+    'LC_ALL=C',
+    `conf=${sq(conf)}`,
+    `start=${sq('{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"')}`,
+    `end=${sq('"}}')}`,
+    "out=$(curl -q --silent --globoff --noproxy '*' --connect-timeout 1 --max-time 1 --request POST " +
+      "--header 'Content-Type: application/json' --header 'Expect:' --data-binary @- --write-out '%{http_code}' " +
+      '--config <(printf \'%s\\n\' "$conf"))',
+    '[ $? -eq 0 ] || exit 0',
+    'n=${#out}',
+    '[ "$n" -ge 3 ] || exit 0',
+    'code=${out:$((n - 3))}',
+    'body=${out:0:$((n - 3))}',
+    'case "$code" in 2[0-9][0-9]) ;; *) exit 0 ;; esac',
+    "case \"$body\" in *$'\\n'*|*$'\\r'*) exit 0 ;; esac",
+    'case "$body" in "$start"*"$end") printf \'%s\' "$body" ;; esac',
+    'exit 0',
+    '',
+  ].join('\n')
+}
+
 type ShellBlock = { start: number; end: number; sep: number; created: boolean }
 
 export function openIntegration(host: IntegrationHost): HookSetup {
@@ -125,6 +171,9 @@ export function openIntegration(host: IntegrationHost): HookSetup {
   const statusDir = path.join(host.supportDir, 'statusline')
   const scriptPath = path.join(host.supportDir, 'bin', 'statusline.sh')
   const ownCommand = `bash "${scriptPath.replace(/["\\$`]/g, (c) => '\\' + c)}"`
+  const sessionScript = path.join(host.supportDir, 'bin', SESSION_SCRIPT_NAME)
+  // Missing script: nothing printed, success. Plain sh.
+  const sessionCommand = `[ -f ${dq(sessionScript)} ] && bash ${dq(sessionScript)} || :`
 
   fs.mkdirSync(statusDir, { recursive: true, mode: 0o700 })
 
@@ -200,7 +249,37 @@ export function openIntegration(host: IntegrationHost): HookSetup {
   }
 
   function isOurs(entry: unknown): boolean {
-    return isObj(entry) && typeof entry.url === 'string' && entry.url.startsWith(host.loopbackHookPrefix)
+    if (!isObj(entry)) return false
+    if (typeof entry.url === 'string' && entry.url.startsWith(host.loopbackHookPrefix)) return true
+    return entry.type === 'command' && typeof entry.command === 'string' &&
+      (entry.command.includes(sessionScript) || entry.command.includes(SESSION_SCRIPT_MARK))
+  }
+
+  function isOurCommandEntry(entry: unknown): boolean {
+    return isOurs(entry) && (entry as Json).type === 'command'
+  }
+
+  function writeSessionScript(): void {
+    fs.mkdirSync(path.dirname(sessionScript), { recursive: true, mode: 0o755 })
+    host.writeTextAtomic(sessionScript, sessionStartScript(url), 0o700)
+  }
+
+  /** Our part of SessionStart is exactly the one current entry, once, in a plain group. */
+  function sessionStartRight(value: unknown): boolean {
+    if (!Array.isArray(value)) return false
+    let ours = 0
+    let right = false
+    for (const g of value) {
+      if (!isObj(g) || !Array.isArray(g.hooks)) continue
+      for (const h of g.hooks) {
+        if (!isOurs(h)) continue
+        ours++
+        const e = h as Json
+        right = !('matcher' in g) && Object.keys(e).length === 3 &&
+          e.type === 'command' && e.command === sessionCommand && e.timeout === SESSION_START_TIMEOUT
+      }
+    }
+    return ours === 1 && right
   }
 
   function eventHasOurs(value: unknown): boolean {
@@ -208,6 +287,7 @@ export function openIntegration(host: IntegrationHost): HookSetup {
   }
 
   function groupFor(event: string, timeout: number): Json {
+    if (event === SESSION_START) return { hooks: [{ type: 'command', command: sessionCommand, timeout: SESSION_START_TIMEOUT }] }
     const hook = { type: 'http', url, timeout }
     return TOOL_HOOKS.has(event) ? { matcher: '*', hooks: [hook] } : { hooks: [hook] }
   }
@@ -514,6 +594,7 @@ export function openIntegration(host: IntegrationHost): HookSetup {
     }
     if (!existing) settings.hooks = hooks
     installInterrupt(hooks)
+    writeSessionScript()
     installStatusLine(settings)
     writeSettingsIfChanged(settings, before)
     installShellBlock()
@@ -539,6 +620,11 @@ export function openIntegration(host: IntegrationHost): HookSetup {
     uninstallStatusLine(settings)
     writeSettingsIfChanged(settings, before)
     try {
+      fs.unlinkSync(sessionScript)
+    } catch (e) {
+      if ((e as { code?: unknown }).code !== 'ENOENT') logFailure('left the session start script alone:', e)
+    }
+    try {
       removeShellBlock()
     } catch (e) {
       logFailure('left the rc file alone:', e)
@@ -553,15 +639,24 @@ export function openIntegration(host: IntegrationHost): HookSetup {
     if (!isObj(hooks)) return false
     if (!allRequiredOurs(hooks)) return false
     const missing = Object.keys(OPTIONAL).filter((ev) => !eventHasOurs(hooks[ev]) && (hooks[ev] === undefined || Array.isArray(hooks[ev])))
-    if (missing.length === 0) return false
+    // allRequiredOurs: SessionStart is an array holding one of ours.
+    const fixStart = !sessionStartRight(hooks[SESSION_START])
+    if (missing.length === 0 && !fixStart) return false
+    if (fixStart) writeSessionScript()
     backup(host.settingsFile, 'settings')
     for (const ev of missing) {
       const groups = (hooks[ev] as unknown[] | undefined) ?? []
       groups.push(groupFor(ev, OPTIONAL[ev]!))
       hooks[ev] = groups
     }
+    if (fixStart) {
+      const { groups } = stripOurs(hooks[SESSION_START] as unknown[])
+      groups.push(groupFor(SESSION_START, SESSION_START_TIMEOUT))
+      hooks[SESSION_START] = groups
+    }
     writeSettings(settings)
-    host.log('hooks: added ' + missing.join(', '))
+    if (missing.length > 0) host.log('hooks: added ' + missing.join(', '))
+    if (fixStart) host.log('hooks: brought SessionStart up to date')
     return true
   }
 
@@ -627,7 +722,10 @@ export function openIntegration(host: IntegrationHost): HookSetup {
       healStaleSecret()
       addMissingHooks()
       syncInterrupt()
-      const sl = readSettingsTolerant().statusLine
+      const now = readSettingsTolerant()
+      const start = isObj(now.hooks) ? now.hooks[SESSION_START] : undefined
+      if (Array.isArray(start) && start.some((g) => isObj(g) && Array.isArray(g.hooks) && g.hooks.some(isOurCommandEntry))) writeSessionScript()
+      const sl = now.statusLine
       if (isObj(sl) && typeof sl.command === 'string' && isOurCommand(sl.command)) writeOwnScript()
     } catch (e) {
       logFailure('left the hooks alone:', e)

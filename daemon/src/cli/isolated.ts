@@ -5,12 +5,14 @@ import { daemonCall, type Machine } from './core/index.ts'
 import { ISOLATED_WHY_NOT, isolatedHere } from '../iso/here.ts'
 import { COMMANDS, UsageError, runLine } from './isolated-command.ts'
 
-const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--setup] | on | off | status | run | watch | tell | stop | command off>
+const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--setup] | on | off | status | guide | run | watch | tell | stop | command off>
   image    build the isolated sessions' image from this installed server (Docker needed)
   token    store the sign-in token from \`claude setup-token\`, read from stdin (never shown)
            --setup: run \`claude setup-token\` here and store the token it prints, in one step
   on, off  let isolated sessions start, or not (off unless turned on)
   status   whether they're on, whether the image and the token are there, and the one started from here that runs
+
+  guide    how an agent starts one, follows it and takes its work over, whole; and whether a start would go now
 
   run --folder <dir> [--read <dir>]... [--minutes N] [--json] [--] "<task>"
            start one from here (the task from stdin if not given): the folder writable, each --read read-only, the
@@ -88,6 +90,7 @@ export async function runIsolated(m: Machine, words: string[]): Promise<number> 
       for (const x of r.running ?? []) out(`  ${runLine(x)}`)
       return 0
     }
+    case 'guide':
     case 'run':
     case 'watch':
     case 'tell':

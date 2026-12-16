@@ -61,6 +61,7 @@ import { isolatedChatRoute, isolatedStartRoute } from './iso/route.ts'
 import { dropRetiredSettings, isolatedSetupRoute, localNetworkOn } from './iso/setup.ts'
 import { isolatedChecksRoute } from './iso/checks.ts'
 import { commandStatus, isolatedCommandRoute } from './iso/command.ts'
+import { isSessionStart, startAnswer } from './iso/note.ts'
 import { refuseIsolatedHere } from './iso/here.ts'
 import { recordedImage } from './iso/image.ts'
 import { RUNS_DIR } from './iso/paths.ts'
@@ -579,7 +580,10 @@ const servers = openServers({
   }), isolatedLocalRoute],
   servePreview: (req, res, token, rest, setCookie) => servePeek(req, res, token, rest, setCookie),
   hookPathOk: (path) => hookSecretOk(path),
-  handleHook: (ev, req, res) => onHookCall(ev, req, res),
+  // A session's start is only answered, with the isolated sessions' note or nothing: no record is made or moved by it.
+  handleHook: async (ev, req, res) => (isSessionStart(ev)
+    ? startAnswer({ isIsolated: iso.isIsolated, isNobodys: (id) => hub.isQuietChat(id) || hub.headlessHook(id), log }, ev)
+    : onHookCall(ev, req, res)),
   qaPage: () => qaHtml(),
   qaState: () => qaNow(),
   qaSave: (body) => qaStore(body),

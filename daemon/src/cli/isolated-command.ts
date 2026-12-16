@@ -3,6 +3,7 @@
 // (iso/command.ts), which holds every rule; `watch` writes one whole line per step, for a person or a program.
 import { resolve } from 'node:path'
 import { daemonCall, type Machine } from './core/index.ts'
+import { GUIDE, guideTop } from './isolated-guide.ts'
 
 /** The most of a step's words on a plain line; --json has more (the server's own cut). */
 const LINE_WORDS = 300
@@ -116,7 +117,8 @@ function findings(checks: any[]): string[] {
   return list
 }
 
-const WAITING: Record<string, string> = {
+/** What `watch` says it waits for; the guide (isolated-guide.ts) says what to do at each. */
+export const WAITING: Record<string, string> = {
   message: 'its turn is done: tell it something, or stop it',
   answer: 'it has a question that only an app can answer',
 }
@@ -224,4 +226,12 @@ async function command(m: Machine, words: string[]): Promise<number> {
   return 0
 }
 
-export const COMMANDS: Record<string, (m: Machine, words: string[]) => Promise<number>> = { run, watch, tell, stop, command }
+/** `hypernova isolated guide`: the whole way, for an agent to read. It's there whatever the settings say, and says at its top whether a start would go. */
+async function guide(m: Machine, words: string[]): Promise<number> {
+  only(read(words, {}), 0)
+  const status = await daemonCall(m, 'GET', '/api/isolated', undefined, 5000).catch(() => null)
+  out(`${guideTop(status)}\n\n${GUIDE}`)
+  return 0
+}
+
+export const COMMANDS: Record<string, (m: Machine, words: string[]) => Promise<number>> = { run, watch, tell, stop, command, guide }

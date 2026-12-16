@@ -17,6 +17,8 @@ test('settings: loopback hooks, helpers, the status line and secret env out; our
     hooks: {
       PreToolUse: [{ matcher: '*', hooks: [{ type: 'http', url: 'http://127.0.0.1:47322/hooks/real-secret', timeout: 10 }, { type: 'command', command: 'mine.sh' }] }],
       Stop: [{ hooks: [{ type: 'http', url: 'http://localhost:47322/hooks/x' }] }],
+      // The server's own start hook is a command, and its script isn't in the container.
+      SessionStart: [{ hooks: [{ type: 'command', command: '[ ! -f "$HOME/.local/share/hypernova/bin/hypernova-session-start.sh" ] || bash "$HOME/.local/share/hypernova/bin/hypernova-session-start.sh"', timeout: 5 }, { type: 'command', command: 'bash ~/bin/session-start.sh' }] }],
     },
   }
   const s = sessionSettings(owner, SECRET) as any
@@ -31,8 +33,11 @@ test('settings: loopback hooks, helpers, the status line and secret env out; our
   assert.equal(s.hooks.PreToolUse[1].matcher, '*')
   assert.equal(s.hooks.Stop.length, 1, 'the loopback Stop hook replaced by ours')
   assert.equal(s.hooks.PermissionRequest[0].hooks[0].timeout, 660)
-  assert.equal(s.hooks.SessionStart[0].hooks[0].type, 'command', 'SessionStart is a command (no http hook there)')
-  assert.match(s.hooks.SessionStart[0].hooks[0].command, new RegExp(`/hooks/${SECRET}$`))
+  assert.ok(!text.includes('hypernova-session-start'), 'the server’s own start hook is out: no note in here')
+  assert.deepEqual(s.hooks.SessionStart[0].hooks, [{ type: 'command', command: 'bash ~/bin/session-start.sh' }], 'the owner’s own one kept')
+  assert.equal(s.hooks.SessionStart[1].hooks[0].type, 'command', 'SessionStart is a command (no http hook there)')
+  assert.match(s.hooks.SessionStart[1].hooks[0].command, /-o \/dev\/null /, 'its answer is thrown away')
+  assert.match(s.hooks.SessionStart[1].hooks[0].command, new RegExp(`/hooks/${SECRET}$`))
 })
 
 test('MCP: only the user’s servers and this folder’s, never another folder’s or anything else', () => {

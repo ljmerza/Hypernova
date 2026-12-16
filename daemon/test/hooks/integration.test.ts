@@ -13,13 +13,21 @@ const OPTIONAL = ['StopFailure', 'SubagentStop', 'PermissionDenied']
 const TOOL = new Set(['PermissionRequest', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied'])
 const START_MARK = '# >>> hypernova shared terminals'
 
-function ourGroup(event: string, url = URL_NOW) {
+/** Change 3: our SessionStart entry is a command running our script (from `support`), timeout 5. */
+const ELSEWHERE = '/elsewhere/hypernova'
+function startCommand(support: string): string {
+  const p = `"${path.join(support, 'bin', 'hypernova-session-start.sh').replace(/["\\$`]/g, (c) => '\\' + c)}"`
+  return `[ -f ${p} ] && bash ${p} || :`
+}
+
+function ourGroup(event: string, url = URL_NOW, support = ELSEWHERE) {
+  if (event === 'SessionStart') return { hooks: [{ type: 'command', command: startCommand(support), timeout: 5 }] }
   const hook = { type: 'http', url, timeout: event === 'PermissionRequest' ? 660 : 10 }
   return TOOL.has(event) ? { matcher: '*', hooks: [hook] } : { hooks: [hook] }
 }
 
-function fullInstall(url = URL_NOW, events = [...REQUIRED, ...OPTIONAL]): Record<string, unknown> {
-  return Object.fromEntries(events.map((e) => [e, [ourGroup(e, url)]]))
+function fullInstall(url = URL_NOW, events = [...REQUIRED, ...OPTIONAL], support = ELSEWHERE): Record<string, unknown> {
+  return Object.fromEntries(events.map((e) => [e, [ourGroup(e, url, support)]]))
 }
 
 const OTHERS = {
@@ -52,7 +60,7 @@ test('install writes one group per event with our URL and timeout, ours last; st
   const st = openIntegration(f.host).install()
   const s = f.readSettings()
   const hooks = s.hooks as Record<string, unknown[]>
-  for (const e of [...REQUIRED, ...OPTIONAL]) assert.deepEqual(hooks[e]!.at(-1), ourGroup(e), e)
+  for (const e of [...REQUIRED, ...OPTIONAL]) assert.deepEqual(hooks[e]!.at(-1), ourGroup(e, URL_NOW, f.support), e)
   assert.deepEqual(hooks.PreToolUse!.slice(0, 2), OTHERS.hooks.PreToolUse)
   assert.deepEqual(hooks.PostCompact, OTHERS.hooks.PostCompact)
   assert.deepEqual(st, { hooks: { installed: true }, statusLine: { installed: true, supported: true }, shell: { installed: true, supported: true } })
@@ -179,7 +187,7 @@ test('the status folder is made with mode 0700 on open', () => {
 test('addMissingHooks: adds the optional events to an older install, only when every required one is there', () => {
   const f = fakeIntegration()
   const i = openIntegration(f.host)
-  f.writeSettings({ x: 1, hooks: { ...fullInstall(URL_NOW, REQUIRED), SubagentStop: [ourGroup('SubagentStop')] } })
+  f.writeSettings({ x: 1, hooks: { ...fullInstall(URL_NOW, REQUIRED, f.support), SubagentStop: [ourGroup('SubagentStop')] } })
   assert.equal(i.addMissingHooks(), true)
   const hooks = f.readSettings().hooks as Record<string, unknown[]>
   assert.deepEqual(hooks.StopFailure, [ourGroup('StopFailure')])
@@ -242,10 +250,10 @@ test('atStart with devCopy does nothing at all', () => {
 
 test('atStart heals the secret, adds missing hooks and rewrites our own script; never throws', () => {
   const f = fakeIntegration()
-  f.writeSettings({ hooks: fullInstall(PREFIX + 'stale', REQUIRED), statusLine: { type: 'command', command: `bash "${f.support}/bin/statusline.sh"` } })
+  f.writeSettings({ hooks: fullInstall(PREFIX + 'stale', REQUIRED, f.support), statusLine: { type: 'command', command: `bash "${f.support}/bin/statusline.sh"` } })
   const i = openIntegration(f.host)
   i.atStart()
-  assert.deepEqual(f.readSettings().hooks, fullInstall(URL_NOW, [...REQUIRED, ...OPTIONAL]))
+  assert.deepEqual(f.readSettings().hooks, fullInstall(URL_NOW, [...REQUIRED, ...OPTIONAL], f.support))
   assert.ok(fs.readFileSync(path.join(f.support, 'bin', 'statusline.sh'), 'utf8').startsWith('#!/bin/bash\n'))
   const g = fakeIntegration()
   g.writeSettings('not json')

@@ -4358,16 +4358,17 @@ settings (below, "From the apps").
   the settings as data, each `{field, heading, about, widget, …}`: `isolated` (`widget: "toggle"`,
   `setTo`), `token` (`"status"`, `condition` `stored` or `absent`, `invocation` the server command,
   `hypernova isolated token --setup`, which the apps show with Copy while it's absent; never its value), `image` (`"status"`, `condition` `built`, `building`, `build_failed` or `absent`,
-  `canBuild`), `isolatedLocalNetwork` (`"toggle"`, "Allow local network", off by default) and
+  `canBuild`), `isolatedLocalNetwork` (`"toggle"`, "Allow local network", off by default),
   `isolatedCommand` (`"toggle"`, "Allow starting from the server", off by default; below, "From the server's
-  command"). An app shows a toggle it doesn't know, but can't change it: one that's to switch it sends the
+  command") and `isolatedNote` (`"toggle"`, "Tell agents about it", off by default; below, "The note at a session's
+  start"). An app shows a toggle it doesn't know, but can't change it: one that's to switch it sends the
   `PUT` for its `field` as for the others.
   `wantsConfirm` marks the ones whose turning on asks first. `PUT /api/isolated/setup {field, setTo,
-  sure?}` changes `isolated`, `isolatedLocalNetwork` or `isolatedCommand` and answers the same; turning `isolatedCommand` on
-  with the admin token instead of a paired device's is 403 `paired_device_only`, confirmed or not (off is taken
+  sure?}` changes `isolated`, `isolatedLocalNetwork`, `isolatedCommand` or `isolatedNote` and answers the same; turning
+  `isolatedCommand` or `isolatedNote` on with the admin token instead of a paired device's is 403 `paired_device_only`, confirmed or not (off is taken
   from either); turning any of them on without `sure: true` is 403 `confirm_needed` with what it does (for the local network: that a session can reach
   every machine on the server's network, the server included; for the command: that any program running as the
-  owner can then start one); a bad value is 400 `setting_wrong`. An
+  owner can then start one; for the note: that it goes into every new Claude Code session's context, and only asks); a bad value is 400 `setting_wrong`. An
   older app's `isolatedHostPorts` (a list of server ports, gone) is 400 `setting_wrong` saying so, and
   nothing is stored; a server that kept one in its settings drops it at its next start, so it's gone
   from the file at the next save. `POST /api/isolated/image
@@ -4445,8 +4446,28 @@ answer `feature_missing` like the rest.
   ones it started is `<support>/iso/command.json`. Once its container ended, a session can't be told or stopped here,
   and what a person adds by going on with it in an app is never shown: it's an isolated session of theirs then, with
   no time limit.
-- **Status:** `GET /api/isolated` adds `isCommandOn` and `running` (the one started here while it runs) to `isOn`, `hasImage`,
-  `hasToken` and `runCount`, which counts the apps' too.
+- **Status:** `GET /api/isolated` adds `isCommandOn`, `running` (the one started here while it runs) and `obstacles` to `isOn`,
+  `hasImage`, `hasToken` and `runCount`, which counts the apps' too. `obstacles` is everything that keeps a start from going
+  now, a sentence each with what the owner turns on and where; empty when nothing does. `hypernova isolated guide` prints it above
+  its instructions.
+
+#### The note at a session's start
+
+While `isolatedNote` is on, the server answers Claude Code's `SessionStart` hook with a few words for the session's context
+(`hookSpecificOutput.additionalContext`; `NOTE` in `daemon/src/iso/note.ts`, at most 110 words): that a separate Claude Code agent can
+run in a container here, what for, that it's started only when the owner asks for it or agrees to it in that conversation,
+that it gets a copy of the project, that whoever starts it watches and stops it, and that `hypernova isolated guide` says how.
+No file of the owner's has it.
+
+- **Given** at `source` `startup`, `clear` and `compact`, when the context is empty of it. Not at `resume`, whose context still has it
+  (measured on 2.1.348), nor at a source the server doesn't know.
+- **Only while it can be used:** `isolated` and `isolatedCommand` are on too, and a start is ready to go (`isReady`). Else the answer is `{}`.
+- **Never** to an isolated session (its hooks come over its container's own socket, which gives none; the installed hook isn't among
+  its settings; and its id is refused here as well), a subagent (`agent_id`), the server's own look-ups (they run with
+  hooks off), or a `claude -p` or Agent SDK run the server didn't start: nobody is there to agree. A session the server
+  runs through the Agent SDK for a person gets it.
+- **Nothing else comes of it:** a `SessionStart` on the server's hook route makes no session and changes none.
+- **A server that's stopped, hangs or answers wrong** costs the start of a session at most a second, and shows nothing (Hooks, below).
 
 ### Held prompts
 
@@ -8105,13 +8126,14 @@ attached file.
 
 **Global `http` hooks** are registered in `~/.claude/settings.json`, each one pointing at
 `http://127.0.0.1:47322/hooks/<secret>`. Entries are recognised by that URL prefix, so uninstalling
-removes precisely those entries and no others.
+removes precisely those entries and no others. `SessionStart` alone is a `command` hook, recognised by its script's name (below).
 
 | Hook | Timeout (s) | Required | What it does |
 |---|---|---|---|
 | PermissionRequest | 660 | yes | An approval (see Approvals). For a plan approval, the answer echoes the plan back as `updatedInput`, because an interactive plan dialog closes only that way. |
 | PreToolUse | 10 | yes | For a Read of a file that was attached, answers `allow` (see Attachments); for everything else it only observes. |
-| PostToolUse, PostToolUseFailure, UserPromptSubmit, Stop, Notification, SessionStart, SessionEnd | 10 | yes | Observes |
+| PostToolUse, PostToolUseFailure, UserPromptSubmit, Stop, Notification, SessionEnd | 10 | yes | Observes |
+| SessionStart | 5 | yes | A `command` hook. The answer is the isolated sessions' note, or nothing (see The note at a session's start) |
 | StopFailure | 10 | no | Claude Code fires it instead of Stop when an API error ended the turn (with its `error`, `error_details`, `last_assistant_message`). The session stops `resting` with `heldUp` (see Account); because its message is Claude Code's error, `latestWords` is left unchanged. |
 | SubagentStop | 10 | no | An agent's turn ended (`agent_id`, `last_assistant_message`, `background_tasks`). It ends that agent, unless it waits on its own background work (see Agents and workflows) |
 | PermissionDenied | 10 | no | Matcher `*`; auto mode's classifier refused a call (`tool_name`, `tool_input`, `tool_use_id`, `reason`). The call goes on the session's Blocked tab (see Blocked calls), and the daemon answers `{}` |
@@ -8119,6 +8141,13 @@ removes precisely those entries and no others.
 
 - **Matcher:** `*` on PermissionRequest, PreToolUse, PostToolUse, PostToolUseFailure and
   PermissionDenied.
+- **SessionStart** runs `<support>/bin/hypernova-session-start.sh`, since Claude Code calls no `http` hook there (measured on
+  2.1.348: "HTTP hooks are not supported for SessionStart"). The script posts the event to the same address with `curl`, for at
+  most one second, and prints the answer only when it's whole and exactly a `SessionStart` one with `additionalContext`; else, and with
+  the server or `curl` or the script itself gone, nothing, with exit code 0. The secret is in the script (0700), not in the settings
+  file or on a command line. An install from before, whose `SessionStart` is an `http` entry, counts as installed, and is brought up
+  to date when the daemon starts, where every required hook is still there (not by a daemon on its own `HYPERNOVA_SUPPORT`):
+  whoever took one out keeps it out. Uninstalling deletes the script.
 - **Optional hooks** are installed together with the others, and added to an older install when the
   daemon starts (at the same moment the shell block is rewritten; not by a daemon running on its own
   `HYPERNOVA_SUPPORT`). The integration counts as installed even without them, so an older install

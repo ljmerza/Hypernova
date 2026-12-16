@@ -726,6 +726,10 @@ test('an owner who has Code Mode on: its question never comes up', { skip, timeo
 test('from the server’s command: Claude’s question is shown with its choices, answered by number; the note is in its system prompt', { skip, timeout: 240_000 }, async () => {
   ;(settings as Record<string, unknown>).isolated = true
   ;(settings as Record<string, unknown>).isolatedCommand = true
+  // New sessions are told of isolated ones, by the server's own hook in the owner's settings: never this one (iso/note.ts).
+  ;(settings as Record<string, unknown>).isolatedNote = true
+  const script1 = join(place.support, 'bin', 'hypernova-session-start.sh')
+  setOwner({ ...ownerSettings, hooks: { SessionStart: [...ownerSettings.hooks.SessionStart, { hooks: [{ type: 'command', command: `[ -f "${script1}" ] && bash "${script1}" || :`, timeout: 5 }] }] } })
   const q = { question: 'Which way?', header: 'Way', multiSelect: false, options: [{ label: 'Left', description: 'the left one' }, { label: 'Right', description: 'the right one' }] }
   script([{ tool: 'AskUserQuestion', input: { questions: [q] } }, { text: 'Went on.' }])
   try {
@@ -745,11 +749,16 @@ test('from the server’s command: Claude’s question is shown with its choices
     assert.deepEqual(told.json, { isQueued: false, isAnswer: true })
     await until('it to go on', () => mirror(id).includes('Went on.'), 60_000)
     assert.match(mirror(id), /Which way\?[^\n]*=[^\n]*Right/, 'Claude was told the second choice')
+    const inThere = dx(runFor(id)!.name, `cat ${home}/.claude/settings.json; cat ${home}/.claude/projects/*/${id}.jsonl`).out
+    assert.ok(inThere.includes('SessionStart') && inThere.includes('Went on.'), 'its settings and its records')
+    assert.ok(!/hypernova-session-start|shut in a container|isolated guide/.test(inThere), 'no note in there, nor the hook that asks for it')
     assert.equal((await admin('POST', `/api/isolated/runs/${id}/stop`, {})).status, 200)
     nothingLeft()
   } finally {
     script([])
+    setOwner(ownerSettings)
     delete (settings as Record<string, unknown>).isolatedCommand
+    delete (settings as Record<string, unknown>).isolatedNote
   }
 })
 

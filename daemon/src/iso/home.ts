@@ -83,8 +83,10 @@ function asJson(b: Buffer | null): Json {
   }
 }
 
+/** A hook of the server's own: the http ones by their address, and the command at a session's start (hooks/integration.ts) by its script. */
 const loopbackHook = (h: unknown): boolean =>
-  isObj(h) && typeof h.url === 'string' && /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/hooks\//.test(h.url)
+  isObj(h) && ((typeof h.url === 'string' && /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/hooks\//.test(h.url)) ||
+    (typeof h.command === 'string' && h.command.includes('/bin/hypernova-session-start.sh')))
 
 /**
  * The owner's settings for an isolated session: the server's own hooks and the tap out, nothing that carries or makes a

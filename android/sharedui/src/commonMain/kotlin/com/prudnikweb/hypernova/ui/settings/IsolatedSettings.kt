@@ -53,8 +53,8 @@ private class Pending(val words: String, val go: suspend () -> Result<IsolatedSe
  * since 2026-12-09, titled by the host, so no heading here): the server's fields drawn from
  * their description (docs/PROTOCOL.md, "Isolated sessions", "From the apps"): a toggle, a state with the server command
  * that changes it (the token's value is never shown, only whether it's set), the image with Build when the server can build
- * it from here, "Allow local network" and "Allow starting from the server". Turning a switch on, and building, ask the
- * server's confirm.
+ * it from here, "Allow local network", "Allow starting from the server" and "Tell agents about it". Turning a switch on, and
+ * building, ask the server's confirm.
  */
 @Composable
 fun IsolatedSettings(hub: Station, modifier: Modifier = Modifier) {
@@ -141,7 +141,7 @@ fun IsolatedSettingsRow(readiness: IsolatedReadiness, onOpen: () -> Unit, modifi
 }
 
 /** The switches this app can change; another server's toggle is shown as it is. */
-private val SWITCHES = setOf(SetupField.ISOLATED, SetupField.LOCAL_NETWORK, SetupField.COMMAND)
+private val SWITCHES = setOf(SetupField.ISOLATED, SetupField.LOCAL_NETWORK, SetupField.COMMAND, SetupField.NOTE)
 
 @Composable
 private fun FieldPart(
@@ -159,6 +159,7 @@ private fun FieldPart(
                     SetupField.ISOLATED -> run({ calls.turnOn(want) }, { calls.turnOn(want, sure = true) })
                     SetupField.LOCAL_NETWORK -> run({ calls.allowLocalNetwork(want) }, { calls.allowLocalNetwork(want, sure = true) })
                     SetupField.COMMAND -> run({ calls.allowCommand(want) }, { calls.allowCommand(want, sure = true) })
+                    SetupField.NOTE -> run({ calls.tellAgents(want) }, { calls.tellAgents(want, sure = true) })
                 }
             },
             Modifier.fillMaxWidth(), detail = f.about, enabled = !busy && f.field in SWITCHES,

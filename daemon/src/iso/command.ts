@@ -15,7 +15,7 @@ import { refuseIsolatedHere } from './here.ts'
 import { RUNS_DIR } from './paths.ts'
 import { isolatedStartRoute } from './route.ts'
 import { MIRROR_DIR, TIME_LIMIT, endRun, liveRuns, runOf } from './sessions.ts'
-import { COMMAND_NEEDS_DEVICE, commandOn, isolatedOn, turnCommandOff } from './setup.ts'
+import { COMMAND_NEEDS_DEVICE, commandObstacles, commandOn, isolatedOn, turnCommandOff } from './setup.ts'
 import { readToken } from './token.ts'
 import { listRealDir } from './guard.ts'
 import { freshToken, workspaceSlug } from '../util.ts'
@@ -65,8 +65,8 @@ const holdsPlace = (r: CommandRun): boolean => (!r.ended && existsSync(join(RUNS
 
 const wireRun = (r: CommandRun): Record<string, unknown> => ({ ref: r.ids[0], folder: r.cwd, reads: r.reads, network: 'internet', startedTime: r.startedTime, endBy: r.endBy })
 
-/** What `hypernova isolated status` says of the command: whether it's allowed, and its session if one runs. Never the apps' own. */
-export const commandStatus = (): Record<string, unknown> => ({ isCommandOn: commandOn(), running: openCommandRuns().filter(holdsPlace).map(wireRun) })
+/** What `hypernova isolated status` says of the command: whether it's allowed, what keeps a start from going now, and its session if one runs. Never the apps' own. */
+export const commandStatus = (): Record<string, unknown> => ({ isCommandOn: commandOn(), obstacles: commandObstacles(), running: openCommandRuns().filter(holdsPlace).map(wireRun) })
 
 // ── Starting ───────────────────────────────────────────────────────────────────────────────────
 

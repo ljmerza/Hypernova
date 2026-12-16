@@ -43,6 +43,14 @@
       "setTo": false,
       "wantsConfirm": true,
       "about": "Lets hypernova isolated run, and so any program running as you on this server, start and steer one isolated session at a time, with the internet only and a time limit. It shows in the apps like any other."
+    },
+    {
+      "field": "isolatedNote",
+      "heading": "Tell agents about it",
+      "widget": "toggle",
+      "setTo": false,
+      "wantsConfirm": true,
+      "about": "Gives each new Claude Code session on this server a short note: that it can start an isolated agent, only when you ask for it or agree, and where to read how. It does nothing while isolated sessions or Allow starting from the server are off, or while they aren’t ready."
     }
   ]
 }

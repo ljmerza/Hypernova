@@ -44,6 +44,9 @@ export const localNetworkOn = (): boolean => S().isolatedLocalNetwork === true
 export const commandOn = (): boolean => S().isolatedCommand === true
 /** Only a person at a paired device turns the command on: the admin token, which any program of the owner's can read, doesn't. */
 export const COMMAND_NEEDS_DEVICE = 'Only a paired phone or desktop app can turn this on: in an app’s Settings, on this server’s Isolated sessions page, “Allow starting from the server”.'
+/** Whether new Claude Code sessions are told of it (iso/note.ts). */
+export const noteOn = (): boolean => S().isolatedNote === true
+const NOTE_NEEDS_DEVICE = 'Only a paired phone or desktop app can turn this on: in an app’s Settings, on this server’s Isolated sessions page, “Tell agents about it”.'
 export function turnCommandOff(): void {
   S().isolatedCommand = false
   storeSettings()
@@ -85,6 +88,20 @@ function guidance(o: Obstacle | null): string | null {
   }
 }
 
+/**
+ * Everything that keeps the server's own command from starting one now, in words for an agent to pass on (`hypernova isolated
+ * guide`): what the owner turns on and where, never a command that would turn it on.
+ */
+export function commandObstacles(): string[] {
+  const all: string[] = []
+  if (!isolatedOn()) all.push('Isolated sessions are off: in an app, Settings, this server’s Isolated sessions page, “Isolated sessions”.')
+  if (!commandOn()) all.push('“Allow starting from the server” is off: in an app, Settings, the same Isolated sessions page. Only an app can turn it on.')
+  if (!locateClaude()) all.push('Claude Code isn’t installed where the server looks for it.')
+  if (!recordedImage()) all.push(building ? 'Their image is being built, which takes a few minutes.' : 'Their image isn’t built yet: that page builds it, or says how.')
+  if (!hasToken()) all.push('They have no sign-in yet: that page shows the command the owner runs for it.')
+  return all
+}
+
 /** The answer to GET /api/isolated/setup: whether a start can go, why not, and the fields. */
 export function setupView(): Record<string, unknown> {
   const o = obstacle()
@@ -114,6 +131,10 @@ export function setupView(): Record<string, unknown> {
       {
         field: 'isolatedCommand', heading: 'Allow starting from the server', widget: 'toggle', setTo: commandOn(), wantsConfirm: true,
         about: 'Lets hypernova isolated run, and so any program running as you on this server, start and steer one isolated session at a time, with the internet only and a time limit. It shows in the apps like any other.',
+      },
+      {
+        field: 'isolatedNote', heading: 'Tell agents about it', widget: 'toggle', setTo: noteOn(), wantsConfirm: true,
+        about: 'Gives each new Claude Code session on this server a short note: that it can start an isolated agent, only when you ask for it or agree, and where to read how. It does nothing while isolated sessions or Allow starting from the server are off, or while they aren’t ready.',
       },
     ],
   }
@@ -145,6 +166,13 @@ function change(b: Record<string, unknown>, byDevice: boolean): void {
       throw new Refusal(403, 'confirm_needed', 'Any program running as you on this server, an assistant in a terminal too, can then start an isolated session without asking you: one at a time, with the internet only, for at most four hours. It can change anything in the folder it’s given and send what it reads to any site. Allow it?')
     }
     S().isolatedCommand = b.setTo
+  } else if (b.field === 'isolatedNote') {
+    if (typeof b.setTo !== 'boolean') wrong('Tell agents about it is on (true) or off (false).')
+    if (b.setTo && !byDevice) throw new Refusal(403, 'paired_device_only', NOTE_NEEDS_DEVICE)
+    if (b.setTo && !noteOn() && !sure) {
+      throw new Refusal(403, 'confirm_needed', 'A short note then goes into the context of every new Claude Code session on this server, in every project: that it can start an isolated agent, and to do it only when you ask for it or agree to it. The note asks; it can’t make a session keep to that. Your own files aren’t changed. Turn it on?')
+    }
+    S().isolatedNote = b.setTo
   } else if (b.field === 'isolatedHostPorts') {
     // An older app's port list: there's none any more.
     wrong('Server ports are gone. An isolated session reaches this server like any machine on its network while Allow local network is on.')
