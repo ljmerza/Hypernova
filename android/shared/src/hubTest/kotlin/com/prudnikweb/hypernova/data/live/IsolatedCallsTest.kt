@@ -54,7 +54,7 @@ class IsolatedCallsTest {
         assertFalse(s.isReady)
         assertEquals("isolated_off", s.obstacle)
         assertTrue(s.guidance!!.contains("off"))
-        assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK), s.fields.map { it.field })
+        assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK, SetupField.COMMAND), s.fields.map { it.field })
         assertEquals("absent", s.field(SetupField.TOKEN)!!.condition)
         assertEquals("hypernova isolated token --setup", s.field(SetupField.TOKEN)!!.invocation)
         assertEquals("hypernova isolated token --setup", s.tokenCommand)
@@ -96,6 +96,25 @@ class IsolatedCallsTest {
         val wrong = rig.call { iso.allowLocalNetwork(false) }.exceptionOrNull()
         assertTrue(wrong is AgentSettingRefused)
         assertEquals("setting_wrong", (wrong as AgentSettingRefused).code)
+    }
+
+    @Test fun allowingTheServersCommandAsksTheServersConfirmThenSendsSureAndOffAsksNothing() {
+        connect()
+        answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup-command-confirm")
+        val e = rig.call { iso.allowCommand(true) }.exceptionOrNull()
+        assertTrue(e.toString(), e is IsolatedConfirmAsked)
+        assertTrue((e as IsolatedConfirmAsked).words.startsWith("Any program running as you on this server"))
+        assertEquals(false, sent("PUT", IsolatedCalls.SETUP).getBoolean("sure"))
+        answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup")
+        rig.call { iso.allowCommand(true, sure = true) }.getOrThrow()
+        val on = sent("PUT", IsolatedCalls.SETUP)
+        assertEquals("isolatedCommand", on.getString("field"))
+        assertEquals(true, on.getBoolean("setTo"))
+        assertEquals(true, on.getBoolean("sure"))
+        rig.call { iso.allowCommand(false) }.getOrThrow()
+        val off = sent("PUT", IsolatedCalls.SETUP)
+        assertEquals(false, off.getBoolean("setTo"))
+        assertEquals(false, off.getBoolean("sure"))
     }
 
     @Test fun theImageFromACheckoutIsRefusedInTheServersWords() {

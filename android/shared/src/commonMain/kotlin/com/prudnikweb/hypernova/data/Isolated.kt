@@ -96,6 +96,7 @@ data class SetupField(
         const val TOKEN = "token"
         const val IMAGE = "image"
         const val LOCAL_NETWORK = "isolatedLocalNetwork"
+        const val COMMAND = "isolatedCommand"
         const val TOGGLE = "toggle"
         const val STATUS = "status"
     }
@@ -252,6 +253,10 @@ class IsolatedCalls(private val station: Station) {
 
     suspend fun allowLocalNetwork(on: Boolean, sure: Boolean = false): Result<IsolatedSetup> =
         change(JSONObject().put("field", SetupField.LOCAL_NETWORK).put("setTo", on), sure)
+
+    /** Whether the server's own command, and so any program of its owner's there, may start one. */
+    suspend fun allowCommand(on: Boolean, sure: Boolean = false): Result<IsolatedSetup> =
+        change(JSONObject().put("field", SetupField.COMMAND).put("setTo", on), sure)
 
     suspend fun buildImage(sure: Boolean = false): Result<IsolatedSetup> =
         station.agentExt("POST", IMAGE, JSONObject().put("sure", sure)).map(IsolatedSetup::read).asked()

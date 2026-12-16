@@ -1,0 +1,211 @@
+// `hypernova isolated run`, `watch`, `tell` and `stop` (docs/LINUX.md; docs/PROTOCOL.md, "From the server's command"): start one
+// isolated session from this computer, follow it, send it a message, end it. They only ask the server's local API
+// (iso/command.ts), which holds every rule; `watch` writes one whole line per step, for a person or a program.
+import { resolve } from 'node:path'
+import { daemonCall, type Machine } from './core/index.ts'
+
+/** The most of a step's words on a plain line; --json has more (the server's own cut). */
+const LINE_WORDS = 300
+/** A start waits for its container: Docker's own limits, and some more. */
+const START_MS = 5 * 60_000
+const STOP_MS = 3 * 60_000
+/** How long `tell` and `stop` wait for a session or a server that's still starting, and `watch` for a server that doesn't answer (a restart). */
+const STARTING_MS = 60_000
+const AWAY_MS = 90_000
+const LOOK_MS = 1000
+
+/** `watch`'s exit codes: how the session ended. */
+export const EXIT = { closed: 0, found: 10, timeLimit: 11, byServer: 12 } as const
+
+/** Words that don't fit a command: the caller prints the usage and exits 2. */
+export class UsageError extends Error {}
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+const out = (line: string): void => void process.stdout.write(`${line}\n`)
+const two = (n: number): string => `${n}`.padStart(2, '0')
+const clock = (t: number): string => {
+  const d = new Date(t)
+  return `${two(d.getHours())}:${two(d.getMinutes())}`
+}
+const second = (t: number): string => `${clock(t)}:${two(new Date(t).getSeconds())}`
+const cut = (s: string): string => {
+  const chars = [...s]
+  return chars.length > LINE_WORDS ? `${chars.slice(0, LINE_WORDS - 1).join('')}…` : s
+}
+const codeOf = (e: unknown): unknown => (e as { code?: unknown } | null)?.code
+
+async function stdinText(): Promise<string> {
+  if (process.stdin.isTTY) process.stderr.write('Type it, then press Ctrl+D: ')
+  let text = ''
+  process.stdin.setEncoding('utf8')
+  for await (const chunk of process.stdin) text += chunk
+  return text
+}
+
+type Words = { flags: Map<string, string[]>; rest: string[] }
+/** [known]: each flag and whether a value follows it. Everything after `--` is plain. */
+function read(words: string[], known: Record<string, boolean>): Words {
+  const flags = new Map<string, string[]>()
+  const rest: string[] = []
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]
+    if (w === '--') {
+      rest.push(...words.slice(i + 1))
+      break
+    }
+    if (!w.startsWith('-') || w === '-') {
+      rest.push(w)
+      continue
+    }
+    if (!Object.hasOwn(known, w)) throw new UsageError(`unknown option ${w}`)
+    const had = flags.get(w) ?? []
+    if (known[w]) {
+      const v = words[++i]
+      if (v === undefined || v === '--') throw new UsageError(`${w} needs a value`)
+      flags.set(w, [...had, v])
+    } else flags.set(w, had)
+  }
+  return { flags, rest }
+}
+const only = (w: Words, n: number): string[] => {
+  if (w.rest.length !== n) throw new UsageError(w.rest.length < n ? 'something is missing' : 'too many words: put a task or a message in quotes')
+  return w.rest
+}
+
+/** The one line that says what a session has: `status` and `run` print it. */
+export const runLine = (r: any): string =>
+  `${r.ref}  ${r.folder}${r.reads.length > 0 ? ` (reads ${r.reads.join(', ')})` : ''}, internet only, stops at ${clock(r.endBy)} at the latest`
+
+async function run(m: Machine, words: string[]): Promise<number> {
+  const w = read(words, { '--folder': true, '--read': true, '--minutes': true, '--json': false })
+  const folders = w.flags.get('--folder') ?? []
+  if (folders.length !== 1) throw new UsageError('run needs one --folder')
+  const given = w.flags.get('--minutes') ?? []
+  if (given.length > 1 || given.some((v) => !/^\d{1,3}$/.test(v) || Number(v) < 1 || Number(v) > 240)) throw new UsageError('--minutes is a whole number from 1 to 240')
+  if (w.rest.length > 1) only(w, 1)
+  const task = w.rest[0] ?? (await stdinText())
+  const r = await daemonCall(m, 'POST', '/api/isolated/runs', {
+    folder: resolve(folders[0]), reads: (w.flags.get('--read') ?? []).map((p) => resolve(p)), task, ...(given[0] ? { minutes: Number(given[0]) } : {}),
+  }, START_MS)
+  if (w.flags.has('--json')) out(JSON.stringify(r))
+  else {
+    out(`Started ${runLine(r)}`)
+    out(`Follow it with: hypernova isolated watch ${r.ref}`)
+  }
+  return 0
+}
+
+/** Every thing an end check found, one line each. */
+function findings(checks: any[]): string[] {
+  const list: string[] = []
+  for (const d of checks.flatMap((c) => c.directories ?? [])) {
+    for (const q of d.quarantined) list.push(`set aside ${q.location} (${q.edit})`)
+    for (const p of d.stripped) list.push(`setuid bit taken off ${p}`)
+    for (const c of d.claudeMdChanges) list.push(`${c.location} ${c.edit}`)
+    for (const c of d.watchedChanges) list.push(`look at ${c.location} (${c.edit})`)
+    for (const p of d.outsideLinks) list.push(`look at ${p} (a link leading outside)`)
+    for (const p of d.specials) list.push(`look at ${p} (not an ordinary file)`)
+    if (d.isCut) list.push('the folder was too big to check whole')
+  }
+  return list
+}
+
+const WAITING: Record<string, string> = {
+  message: 'its turn is done: tell it something, or stop it',
+  answer: 'it has a question that only an app can answer',
+}
+
+async function watch(m: Machine, words: string[]): Promise<number> {
+  const w = read(words, { '--json': false })
+  const id = only(w, 1)[0]
+  const json = w.flags.has('--json')
+  // A reader that went away (a pipe closed) ends the watching, not the session.
+  process.stdout.on('error', () => process.exit(0))
+  const say = (step: string, time: number, text: string, more: Record<string, unknown>): void =>
+    out(json ? JSON.stringify({ step, time, ...more }) : `${second(time)} ${step.padEnd(8)} ${cut(text)}`)
+  const seen = new Set<string>()
+  let after = 0
+  let journal = ''
+  let first = true
+  let waiting: string | null = null
+  let awaySince: number | null = null
+  for (;;) {
+    let r: any
+    try {
+      r = await daemonCall(m, 'GET', `/api/isolated/runs/${encodeURIComponent(id)}/steps?after=${after}&journal=${encodeURIComponent(journal)}`, undefined, 30_000)
+    } catch (e) {
+      if (codeOf(e) !== 'not_running' || first) throw e
+      awaySince ??= Date.now()
+      if (Date.now() - awaySince > AWAY_MS) throw e
+      await sleep(LOOK_MS)
+      continue
+    }
+    awaySince = null
+    if (first) say('started', r.session.startedTime, runLine(r.session), r.session)
+    first = false
+    for (const s of r.steps) {
+      if (seen.has(s.key)) continue
+      seen.add(s.key)
+      waiting = null
+      const { key: _key, step, time, ...more } = s
+      const who = `${s.helper ? `(helper ${s.helper}) ` : ''}${s.tool ?? ''}`
+      say(step, time, s.tool === undefined ? `${who}${s.content}` : s.content ? `${who}: ${s.content}` : who, more)
+    }
+    journal = r.journal
+    after = r.next
+    if (r.waiting !== waiting && !r.isMore) {
+      if (r.waiting) say('waiting', Date.now(), WAITING[r.waiting] ?? r.waiting, { for: r.waiting })
+      waiting = r.waiting
+    }
+    if (r.ended) {
+      const { time, cause, why, checks } = r.ended
+      const found = findings(checks)
+      say('ended', time, why, { cause, why })
+      if (json) say('checks', time, '', { found, checks })
+      else for (const f of found.length > 0 ? found : [checks.length > 0 ? 'nothing found' : 'none ran']) say('checks', time, f, {})
+      return cause === 'time_limit' ? EXIT.timeLimit : cause !== 'closed' ? EXIT.byServer : found.length > 0 ? EXIT.found : EXIT.closed
+    }
+    if (!r.isMore) await sleep(LOOK_MS)
+  }
+}
+
+/** [call], again each second while the session, or the server, is still starting. */
+async function onceStarted(call: () => Promise<any>): Promise<any> {
+  const until = Date.now() + STARTING_MS
+  for (;;) {
+    try {
+      return await call()
+    } catch (e) {
+      if (codeOf(e) !== 'isolated_run_starting' || Date.now() > until) throw e
+      await sleep(LOOK_MS)
+    }
+  }
+}
+
+async function tell(m: Machine, words: string[]): Promise<number> {
+  const w = read(words, {})
+  if (w.rest.length !== 1) only(w, 2)
+  const [id, given] = w.rest
+  const content = given ?? (await stdinText())
+  const r = await onceStarted(() => daemonCall(m, 'POST', `/api/isolated/runs/${encodeURIComponent(id)}/tell`, { content }, 60_000))
+  out(r.isQueued ? 'Sent. It’s still working, and takes it at its next step.' : 'Sent.')
+  return 0
+}
+
+async function stop(m: Machine, words: string[]): Promise<number> {
+  const id = only(read(words, {}), 1)[0]
+  await onceStarted(() => daemonCall(m, 'POST', `/api/isolated/runs/${encodeURIComponent(id)}/stop`, {}, STOP_MS))
+  out('Stopped. Its container is gone.')
+  return 0
+}
+
+/** `hypernova isolated command off`: from here it can only be turned off; the server refuses `on` and says where. */
+async function command(m: Machine, words: string[]): Promise<number> {
+  const what = only(read(words, {}), 1)[0]
+  if (what !== 'on' && what !== 'off') throw new UsageError('command is on or off')
+  await daemonCall(m, 'POST', '/api/isolated/command', { isOn: what === 'on' })
+  out('Starting isolated sessions from the server’s own command is off.')
+  return 0
+}
+
+export const COMMANDS: Record<string, (m: Machine, words: string[]) => Promise<number>> = { run, watch, tell, stop, command }

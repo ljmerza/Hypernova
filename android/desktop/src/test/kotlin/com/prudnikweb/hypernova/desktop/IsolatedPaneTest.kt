@@ -8,6 +8,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -102,8 +103,9 @@ class IsolatedPaneTest {
         // A change: the server's own confirm first, as the fixture has it; with sure, the field as asked.
         d.on("PUT", IsolatedCalls.SETUP) { req ->
             val b = req.json
-            if (!b.optBoolean("sure")) {
-                val r = fixture("rest-isolated-setup-local-network-confirm").getJSONObject("refusal")
+            val isCommand = b.getString("field") == "isolatedCommand"
+            if (!b.optBoolean("sure") && !(isCommand && !b.getBoolean("setTo"))) {
+                val r = fixture(if (isCommand) "rest-isolated-setup-command-confirm" else "rest-isolated-setup-local-network-confirm").getJSONObject("refusal")
                 FakeDaemon.refusal(403, r.getString("cause"), r.getString("sentence"))
             } else {
                 fieldOf(b.getString("field")).put("setTo", b.get("setTo"))
@@ -291,6 +293,29 @@ class IsolatedPaneTest {
         assertEquals("isolatedLocalNetwork", b.getString("field"))
         assertEquals(true, b.getBoolean("setTo"))
         until("the switch on") { runCatching { onNode(theSwitch).assertIsOn() }.isSuccess }
+    }
+
+    @Test fun startingFromTheServerAsksTheServersConfirmAndTurnsOffWithoutAsking() = runDesktopComposeUiTest(1200, 1000) {
+        fun sent() = d.calls("PUT", IsolatedCalls.SETUP).map { JSONObject(it.body) }
+        up()
+        settings()
+        openPage()
+        val theSwitch = hasText("Allow starting from the server") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+        until("the switch") { onAllNodes(theSwitch).fetchSemanticsNodes().isNotEmpty() }
+        onNode(theSwitch).performScrollTo().assertIsEnabled().assertIsOff().performClick()
+        val said = fixture("rest-isolated-setup-command-confirm").getJSONObject("refusal").getString("sentence")
+        until("the server's confirm") { runCatching { onNodeWithText(said).assertExists() }.isSuccess }
+        assertEquals(listOf(false), sent().map { it.getBoolean("sure") })
+        onNodeWithText(word(Str.iso_settings_confirm_yes)).performClick()
+        until("the switch on") { runCatching { onNode(theSwitch).assertIsOn() }.isSuccess }
+        assertEquals(listOf(false, true), sent().map { it.getBoolean("sure") })
+        assertTrue(sent().all { it.getString("field") == "isolatedCommand" && it.getBoolean("setTo") })
+        // Off: one call, with nothing asked.
+        onNode(theSwitch).performClick()
+        until("the switch off") { runCatching { onNode(theSwitch).assertIsOff() }.isSuccess }
+        assertEquals(3, sent().size)
+        assertFalse(sent().last().getBoolean("setTo"))
+        assertFalse(sent().last().getBoolean("sure"))
     }
 
     @Test fun cancelSendsNothingAndARefusalKeepsTheWords() = runDesktopComposeUiTest(1200, 1000) {

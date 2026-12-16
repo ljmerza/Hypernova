@@ -60,6 +60,7 @@ import * as iso from './iso/sessions.ts'
 import { isolatedChatRoute, isolatedStartRoute } from './iso/route.ts'
 import { dropRetiredSettings, isolatedSetupRoute, localNetworkOn } from './iso/setup.ts'
 import { isolatedChecksRoute } from './iso/checks.ts'
+import { commandStatus, isolatedCommandRoute } from './iso/command.ts'
 import { refuseIsolatedHere } from './iso/here.ts'
 import { recordedImage } from './iso/image.ts'
 import { RUNS_DIR } from './iso/paths.ts'
@@ -558,7 +559,13 @@ const servers = openServers({
   replacement: (id) => wentOn(id),
   openRoutes: [pairing.open],
   pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn(), localNetwork: () => localNetworkOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), isolatedSetupRoute, isolatedChecksRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)) }), sending.routes, sessionRoutes],
-  localRoutes: [pairing.local, settingsPiece.local, isolatedLocalRoute],
+  localRoutes: [pairing.local, settingsPiece.local, isolatedCommandRoute({
+    next: sending.routes,
+    // Only ever typed into the session's own terminal, in its container.
+    send: (id, text) => iso.duringIsolatedSend(() => sending.promptSession(id, text, { noFork: true, typeOnly: true })),
+    condition: (id) => hub.getChat(id)?.condition ?? null,
+    log: (...parts) => log(...parts),
+  }), isolatedLocalRoute],
   servePreview: (req, res, token, rest, setCookie) => servePeek(req, res, token, rest, setCookie),
   hookPathOk: (path) => hookSecretOk(path),
   handleHook: (ev, req, res) => onHookCall(ev, req, res),
@@ -636,6 +643,9 @@ function connectIsolated(started: { apiPort: number; localPort: number }): void 
       return ports
     },
     log: (...parts) => log(...parts),
+    say: (id, content) => {
+      if (hub.getChat(id)) hub.notice(id, content, 'warn')
+    },
     notify: (content) => hub.fanOut({ topic: 'notice.raised', notice: { ref: `no_${crypto.randomUUID()}`, routineRef: null, executionRef: null, handle: 'Isolated session', content, toward: 'handset', moment: Date.now(), checkFirst: null } }),
   })
 }
@@ -662,7 +672,7 @@ async function isolatedLocalRoute(call: Exchange): Promise<boolean> {
 }
 
 function isolatedStatus(): Record<string, unknown> {
-  return { isOn: isolatedOn(), hasImage: !!recordedImage(), hasToken: hasToken(), runCount: iso.liveRuns().length }
+  return { isOn: isolatedOn(), hasImage: !!recordedImage(), hasToken: hasToken(), runCount: iso.liveRuns().length, ...commandStatus() }
 }
 export { wsTiming, spacedHex as groupedHex, RESEND_GUARD_MS as DEDUP_WINDOW_MS }
 export const { startPairing: startEnrolment, cancelPairing: cancelEnrolment, downloadUrl: appUrl, downloadTarget: appTarget, appInfo: appFacts, announceApp, apkInfo: apkFacts } = pairing

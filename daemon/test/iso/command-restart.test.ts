@@ -1,0 +1,79 @@
+// Rule 3 of `hypernova isolated run` across restarts of the server (docs/PROTOCOL.md, "From the server's command"): the limit
+// is the server's own and comes back with it, also when it passed while the server was down, and so do whose session it is
+// and the one at a time. A real server process, killed and started again; Docker and Claude Code are stand-ins.
+import { after, test as anyTest } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { LINUX_ONLY, SETTINGS, asAdmin, clearWorld, hypernova, isolatedWorld, until } from './command-kit.ts'
+
+const test = (name: string, fn: () => Promise<void>) => anyTest(name, { skip: LINUX_ONLY, timeout: 120_000 }, fn)
+const w = await isolatedWorld('hn-iso-restart-')
+writeFileSync(join(w.place.support, 'settings.json'), JSON.stringify({ ...SETTINGS, isolated: true, isolatedCommand: true }))
+const admin = asAdmin(w)
+const RUNS = '/api/isolated/runs'
+let server: ChildProcess | null = null
+async function up(): Promise<void> {
+  const child = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'command-server.ts')], { env: process.env, stdio: ['ignore', 'ignore', 'inherit'] })
+  server = child
+  await until('the server to answer', async () => (await fetch(`http://127.0.0.1:${w.place.local}/api/health`).catch(() => null))?.ok, { ms: 20_000 })
+}
+async function down(): Promise<void> {
+  const child = server
+  server = null
+  if (!child || child.exitCode !== null) return
+  const gone = new Promise((r) => child.once('exit', r))
+  child.kill('SIGKILL')
+  await gone
+}
+after(async () => {
+  await down()
+  await clearWorld(w)
+})
+
+const stateFile = () => {
+  const runs = join(w.place.support, 'iso', 'runs')
+  return join(runs, readdirSync(runs)[0], 'state.json')
+}
+const steps = async (id: string) => (await admin('GET', `${RUNS}/${id}/steps?after=0`)).json
+
+test('rule 3: the limit outlives a restart, and so do rules 4 and 5; one that passed meanwhile ends it', async () => {
+  await up()
+  w.scenario([{ says: 'Working on it.' }])
+  const run = await admin('POST', RUNS, { folder: w.proj, task: 'x', minutes: 7 })
+  assert.equal(run.status, 200, JSON.stringify(run.json))
+  const { ref: id, endBy } = run.json
+  await until('its turn', async () => (await steps(id)).waiting === 'message', { ms: 20_000 })
+  let seen = ''
+  const watching = hypernova(w, ['watch', id], { onOut: (all) => void (seen = all) })
+  await until('watch to have begun', () => seen.includes('Working on it.'), { ms: 20_000 })
+
+  await down()
+  assert.equal(w.containers().length, 1, 'the container goes on without the server')
+  await up()
+  // At once, before the server has taken its containers back: still one, still its own.
+  assert.equal((await admin('POST', RUNS, { folder: join(w.place.home, 'other'), task: 'y' })).json.refusal?.cause, 'isolated_run_busy')
+  // Told at once too: the command waits until the server has it again.
+  const told = await hypernova(w, ['tell', id, 'still there?'])
+  assert.equal(told.code, 0, told.err)
+  await until('it to be taken back', async () => (await admin('GET', '/api/isolated')).json.runCount === 1, { ms: 20_000 })
+  const back = await steps(id)
+  assert.equal(back.session.endBy, endBy, 'the same limit')
+  assert.ok(JSON.stringify(back.steps).includes('Working on it.'))
+  assert.equal(back.ended, null)
+
+  await down()
+  // As if it had been down until past the limit.
+  const st = JSON.parse(readFileSync(stateFile(), 'utf8'))
+  assert.equal(st.endBy, endBy, 'kept with the run itself')
+  writeFileSync(stateFile(), JSON.stringify({ ...st, endBy: Date.now() - 1000 }))
+  await up()
+  await until('the end', async () => (await steps(id)).ended, { ms: 20_000 })
+  assert.equal((await steps(id)).ended.cause, 'time_limit')
+  assert.deepEqual(w.containers(), [])
+  const r = await watching
+  assert.equal(r.code, 11, r.out + r.err)
+  assert.equal(r.out.match(/Working on it\./g)?.length, 1, 'watch went on over both restarts, and said nothing twice')
+  assert.equal((await admin('POST', RUNS, { folder: w.proj, task: 'z' })).status, 200, 'and the next can start')
+})

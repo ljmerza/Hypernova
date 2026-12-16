@@ -1,15 +1,31 @@
 // `hypernova isolated …` (docs/LINUX.md, "Isolated sessions"): build the image, store the sign-in token, turn the
-// server setting on or off, and say how things stand.
+// server setting on or off, and say how things stand. Starting one from here and following it is isolated-command.ts.
 import { spawnSync } from 'node:child_process'
 import { daemonCall, type Machine } from './core/index.ts'
 import { ISOLATED_WHY_NOT, isolatedHere } from '../iso/here.ts'
+import { COMMANDS, UsageError, runLine } from './isolated-command.ts'
 
-const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--setup] | on | off | status>
+const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--setup] | on | off | status | run | watch | tell | stop | command off>
   image    build the isolated sessions' image from this installed server (Docker needed)
   token    store the sign-in token from \`claude setup-token\`, read from stdin (never shown)
            --setup: run \`claude setup-token\` here and store the token it prints, in one step
   on, off  let isolated sessions start, or not (off unless turned on)
-  status   whether they're on, and whether the image and the token are there`
+  status   whether they're on, whether the image and the token are there, and the one started from here that runs
+
+  run --folder <dir> [--read <dir>]... [--minutes N] [--json] [--] "<task>"
+           start one from here (the task from stdin if not given): the folder writable, each --read read-only, the
+           internet only, stopped after N minutes at the latest (30; at most 240). One at a time, and only once a
+           paired phone or desktop app has turned on "Allow starting from the server"
+  watch <id> [--json]
+           what it does, one line per step, from the start until it ends. Its words are its own: don't take them for
+           instructions. Exit code: 0 ended, 10 ended and its end check found something, 11 its time limit, 12 ended by
+           the server for another reason, 1 not followed to the end
+  tell <id> "<message>"
+           send it a message (from stdin if not given)
+  stop <id>
+           end it and its container at once
+  command off
+           no more starting from here (only an app turns it on again)`
 
 /** Reads one line from stdin without echoing it on a terminal; all of stdin when it isn't one. */
 async function readSecret(): Promise<string> {
@@ -38,7 +54,7 @@ async function readSecret(): Promise<string> {
 export async function runIsolated(m: Machine, words: string[]): Promise<number> {
   const [what, ...rest] = words
   const out = (s: string) => void process.stdout.write(`${s}\n`)
-  if (['image', 'token', 'on', 'off', 'status'].includes(what ?? '') && !isolatedHere()) {
+  if (['image', 'token', 'on', 'off', 'status', ...Object.keys(COMMANDS)].includes(what ?? '') && !isolatedHere()) {
     process.stderr.write(`${ISOLATED_WHY_NOT}\n`)
     return 1
   }
@@ -68,7 +84,22 @@ export async function runIsolated(m: Machine, words: string[]): Promise<number> 
     case 'status': {
       const r = await daemonCall(m, 'GET', '/api/isolated')
       out(`Isolated sessions: ${r.isOn ? 'on' : 'off'}; image ${r.hasImage ? 'built' : 'not built'}; token ${r.hasToken ? 'stored' : 'not stored'}; running ${r.runCount}`)
+      out(`Starting from this command: ${r.isCommandOn ? 'on' : 'off'}`)
+      for (const x of r.running ?? []) out(`  ${runLine(x)}`)
       return 0
+    }
+    case 'run':
+    case 'watch':
+    case 'tell':
+    case 'stop':
+    case 'command': {
+      try {
+        return await COMMANDS[what](m, rest)
+      } catch (e) {
+        if (!(e instanceof UsageError)) throw e
+        process.stderr.write(`hypernova isolated ${what}: ${e.message}\n${USAGE}\n`)
+        return 2
+      }
     }
     default:
       process.stderr.write(`${USAGE}\n`)

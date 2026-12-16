@@ -1,0 +1,269 @@
+// Isolated sessions from this computer (docs/PROTOCOL.md, "From the server's command"; docs/SECURITY-MODEL.md, risk 28): the
+// local API behind `hypernova isolated run`, `watch`, `tell` and `stop` (src/cli/isolated-command.ts), for the admin token
+// only. A start is the apps' own: the same request through the same route (iso/route.ts), with the internet only, the
+// folders to read read-only, and a time limit the server keeps (iso/sessions.ts, checkTimeLimits). One at a time, only
+// while a paired device has allowed it (iso/setup.ts, `isolatedCommand`), and only a session started here can be followed,
+// told something or stopped here: the book of them is command-book.ts. Their words are never logged.
+import type { ServerResponse } from 'node:http'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { Refusal, answer, type Exchange, type Route } from '../http/kit.ts'
+import { commandRunOf, noteCommandEnd, openCommandRuns, type CommandRun } from './command-book.ts'
+import { StepReader, plainWords, type Step } from './command-steps.ts'
+import { endChecks, wireCheck } from './checks.ts'
+import { refuseIsolatedHere } from './here.ts'
+import { RUNS_DIR } from './paths.ts'
+import { isolatedStartRoute } from './route.ts'
+import { MIRROR_DIR, TIME_LIMIT, endRun, liveRuns, runOf } from './sessions.ts'
+import { COMMAND_NEEDS_DEVICE, commandOn, isolatedOn, turnCommandOff } from './setup.ts'
+import { readToken } from './token.ts'
+import { listRealDir } from './guard.ts'
+import { freshToken, workspaceSlug } from '../util.ts'
+
+export const MINUTES_DEFAULT = 30
+export const MINUTES_MAX = 240
+/** The most steps in one answer. */
+const PAGE = 500
+/** How long a session has to rest after a message nothing came of before it counts as waiting. */
+const QUIET_MS = 5000
+/** How long what was read of a session is kept once nobody asks. */
+const FORGET_MS = 10 * 60_000
+
+export type CommandHost = {
+  /** The sending piece's routes, which start a session (http/send.ts). */
+  next: Route
+  /** Types [text] into session [id]'s own terminal, and nowhere else: never a resume or a fork. */
+  send: (id: string, text: string) => Promise<{ queued: boolean }>
+  condition: (id: string) => string | null
+  log: (...parts: unknown[]) => void
+}
+
+const unknown = (): Refusal => new Refusal(404, 'isolated_run_unknown', 'That isn’t a session hypernova isolated run started. hypernova isolated status lists the one running.')
+const wrong = (why: string): Refusal => new Refusal(400, 'isolated_run_wrong', why)
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const id8 = (id: string): string => id.slice(0, 8)
+
+/** Whether [r]'s own container runs now and isn't being ended. */
+const isLive = (r: CommandRun): boolean => !r.ended && liveRuns().some((x) => x.ref === r.run && !x.ending)
+/** Whether [r] still holds the one place there is: until its end is on record and its container's things are gone. */
+const holdsPlace = (r: CommandRun): boolean => (!r.ended && existsSync(join(RUNS_DIR, r.run))) || liveRuns().some((x) => x.ref === r.run)
+
+const wireRun = (r: CommandRun): Record<string, unknown> => ({ ref: r.ids[0], folder: r.cwd, reads: r.reads, network: 'internet', startedTime: r.startedTime, endBy: r.endBy })
+
+/** What `hypernova isolated status` says of the command: whether it's allowed, and its session if one runs. Never the apps' own. */
+export const commandStatus = (): Record<string, unknown> => ({ isCommandOn: commandOn(), running: openCommandRuns().filter(holdsPlace).map(wireRun) })
+
+// ── Starting ───────────────────────────────────────────────────────────────────────────────────
+
+const START_KEYS = new Set(['folder', 'reads', 'minutes', 'task'])
+let starting = false
+
+/** A response nobody is sent: what the start's route answered. */
+function kept(): { res: ServerResponse; body: () => any } {
+  let text = ''
+  const res = { statusCode: 200, setHeader: () => res, end: (t?: string) => { text = t ?? ''; return res } }
+  return { res: res as unknown as ServerResponse, body: () => JSON.parse(text) }
+}
+
+async function start(h: CommandHost, call: Exchange): Promise<Record<string, unknown>> {
+  if (!isolatedOn()) throw new Refusal(403, 'isolated_off', 'Isolated sessions are off on this server. Turn them on with hypernova isolated on.')
+  if (!commandOn()) throw new Refusal(403, 'isolated_command_off', `Starting isolated sessions from the server’s own command is off. ${COMMAND_NEEDS_DEVICE}`)
+  const given = await call.body()
+  const b = isObj(given) ? given : {}
+  const other = Object.keys(b).find((k) => !START_KEYS.has(k))
+  if (other !== undefined) throw wrong(`A start takes a folder, folders to read, minutes and a task, not ${plainWords(other, { max: 40 })}. Its network is always the internet only.`)
+  const minutes = b.minutes === undefined ? MINUTES_DEFAULT : b.minutes
+  if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > MINUTES_MAX) throw wrong(`The time limit is a whole number of minutes, from 1 to ${MINUTES_MAX}.`)
+  const reads = b.reads === undefined ? [] : b.reads
+  if (!Array.isArray(reads) || reads.some((r) => typeof r !== 'string')) throw wrong('The folders to read are a list of paths.')
+  if (typeof b.folder !== 'string' || b.folder === '') throw wrong('An isolated session needs its folder.')
+  if (typeof b.task !== 'string' || b.task.trim() === '') throw wrong('An isolated session needs a task.')
+  const now = openCommandRuns().find(holdsPlace)
+  if (starting || now || liveRuns().some((r) => r.endBy !== null)) {
+    throw new Refusal(409, 'isolated_run_busy', now
+      ? `One isolated session at a time from this command: ${now.ids[0]} still runs. Stop it first, or wait for its end.`
+      : 'One isolated session at a time from this command: another is just starting or ending.', now ? { runningIn: now.ids[0] } : undefined)
+  }
+  starting = true
+  try {
+    const endBy = Date.now() + minutes * 60_000
+    const ask = {
+      workspacePath: b.folder, prompt: b.task, isIsolated: true, confirmIsolated: true, isolatedNetwork: 'internet',
+      isolatedFolders: reads.map((location) => ({ location, isWritable: false })),
+    }
+    const got = kept()
+    const route = isolatedStartRoute({ next: h.next, on: isolatedOn, localNetwork: () => false, endBy })
+    await route({ ...call, method: 'POST', path: '/api/chats', url: new URL('/api/chats', call.url), res: got.res, body: async () => ask })
+    const id = got.body()?.chat?.ref
+    const r = typeof id === 'string' ? commandRunOf(id) : null
+    if (!r) {
+      // The session isn't in the container made for it: neither is left as it is.
+      for (const x of liveRuns()) if (x.endBy !== null && x.ids[0]) void endRun(runOf(x.ids[0])!, 'failed_to_start')
+      throw new Refusal(500, 'isolated_failed', 'The isolated session didn’t start as asked, so the server ended it.')
+    }
+    h.log('isolated command: started', r.run, id8(r.ids[0]), 'for', minutes, 'min')
+    return wireRun(r)
+  } catch (e) {
+    h.log('isolated command: a start was refused:', e instanceof Refusal ? e.code : 'failed')
+    throw e
+  } finally {
+    starting = false
+  }
+}
+
+// ── Following ──────────────────────────────────────────────────────────────────────────────────
+
+type Followed = { journal: string; reader: StepReader; askedTime: number; restingSince: number | null }
+const followed = new Map<string, Followed>()
+
+/** The server's copies of [r]'s transcripts: its sessions', then their helpers'. Once it ended, those it had then. */
+function copiesOf(r: CommandRun): string[] {
+  if (r.ended) return Object.keys(r.ended.copied).filter((f) => r.ids.some((id) => f.includes(`/${id}.jsonl`) || f.includes(`/${id}/`)))
+  const slug = workspaceSlug(r.cwd)
+  return r.ids.flatMap((id) => [
+    `projects/${slug}/${id}.jsonl`,
+    ...(listRealDir(MIRROR_DIR, ['projects', slug, id, 'subagents']) ?? []).filter((n) => n.endsWith('.jsonl')).sort().map((n) => `projects/${slug}/${id}/subagents/${n}`),
+  ])
+}
+
+function follow(r: CommandRun): Followed {
+  const now = Date.now()
+  for (const [k, f] of followed) if (now - f.askedTime > FORGET_MS) followed.delete(k)
+  let f = followed.get(r.run)
+  if (!f) {
+    const token = readToken()?.value
+    const reader = new StepReader({
+      root: MIRROR_DIR, files: () => copiesOf(r), known: token ? [token] : [], since: r.startedTime,
+      // What a person adds later, by going on with the session from an app, is theirs.
+      upTo: (file) => (r.ended ? r.ended.copied[file] ?? 0 : null),
+    })
+    followed.set(r.run, (f = { journal: freshToken(6), reader, askedTime: now, restingSince: null }))
+  }
+  f.askedTime = now
+  return f
+}
+
+const notRemoved = (name: string): string => `Docker didn’t remove its container, which may still run: docker rm -f ${name}`
+const WHY: Record<string, string> = {
+  closed: 'it was closed', [TIME_LIMIT]: 'stopped at its time limit', too_much_disk: 'stopped: it filled its disk',
+  too_many_files: 'stopped: it made too many files', disk_nearly_full: 'stopped: the server’s disk is nearly full', inodes_nearly_gone: 'stopped: the server’s disk is nearly full',
+  firewall_stale: 'stopped: its firewall couldn’t be kept current', server_restarted: 'ended with the server', server_stopped: 'ended with the server',
+  failed_to_start: 'it couldn’t start',
+}
+
+/** What it waits for now: `message` (its turn is done), `answer` (a question or a dialog, which only an app can answer), or null. */
+function waitingFor(h: CommandHost, r: CommandRun, f: Followed): 'message' | 'answer' | null {
+  const state = isLive(r) ? h.condition(r.ids.at(-1)!) : null
+  if (state !== 'resting') f.restingSince = null
+  if (state === 'your_turn') return 'answer'
+  if (state !== 'resting') return null
+  f.restingSince ??= Date.now()
+  const last = f.reader.steps.at(-1)
+  return last !== undefined && (last.step !== 'asked' || Date.now() - f.restingSince > QUIET_MS) ? 'message' : null
+}
+
+/** Every text in [v] made plain: names of files the session made are its words too. */
+const plainDeep = (v: unknown): unknown =>
+  typeof v === 'string' ? plainWords(v, { max: 300 }) : Array.isArray(v) ? v.map(plainDeep) : isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainDeep(x)])) : v
+
+function stepsOf(h: CommandHost, r: CommandRun, url: URL): Record<string, unknown> {
+  // Its folder is gone and no end is on record: nothing more of it is known.
+  if (!r.ended && !holdsPlace(r)) noteCommandEnd(r.run, { time: Date.now(), cause: 'server_restarted', copied: {} })
+  const f = follow(r)
+  // Over once its container's things are gone too: the next can start then.
+  const end = holdsPlace(r) ? null : r.ended
+  // Read before the state is looked at, and all of it once it ended.
+  if (end) f.reader.readAll()
+  else f.reader.read()
+  const after = Number(url.searchParams.get('after') ?? 0)
+  const from = url.searchParams.get('journal') === f.journal && Number.isInteger(after) && after >= 0 ? after : 0
+  const steps: Step[] = f.reader.steps.slice(from, from + PAGE)
+  const next = from + steps.length
+  const isMore = next < f.reader.steps.length
+  const cause = end?.cause === 'ended' ? 'closed' : end?.cause
+  return {
+    session: wireRun(r), journal: f.journal, steps, next, isMore,
+    waiting: isMore ? null : waitingFor(h, r, f),
+    ended: !end || isMore ? null : {
+      time: end.time, cause, why: `${WHY[cause!] ?? `stopped by the server (${cause})`}${end.left ? `, but ${notRemoved(end.left)}` : ''}`,
+      checks: endChecks().filter((c) => c.ref === r.run).map((c) => plainDeep(wireCheck(c))),
+    },
+  }
+}
+
+// ── Telling and stopping ───────────────────────────────────────────────────────────────────────
+
+/** Throws unless [r]'s own container runs now: it ended, or the server has only just started and takes it back in a moment. */
+function mustRun(r: CommandRun): void {
+  if (isLive(r)) return
+  if (!r.ended && existsSync(join(RUNS_DIR, r.run)) && !liveRuns().some((x) => x.ref === r.run)) throw soon()
+  throw over()
+}
+const soon = (): Refusal => new Refusal(409, 'isolated_run_starting', 'It, or the server, is still starting. Try again in a moment.')
+const over = (): Refusal => new Refusal(409, 'isolated_run_ended', 'That isolated session has ended. hypernova isolated run starts a new one.')
+
+async function tell(h: CommandHost, r: CommandRun, call: Exchange): Promise<Record<string, unknown>> {
+  const b = await call.body()
+  const text = isObj(b) && typeof b.content === 'string' ? b.content.trim() : ''
+  if (text === '') throw wrong('There’s no message to send.')
+  mustRun(r)
+  if (!isolatedOn() || !commandOn()) throw new Refusal(403, 'isolated_command_off', `Steering isolated sessions from the server’s own command is off; stop still works. ${COMMAND_NEEDS_DEVICE}`)
+  const id = r.ids.at(-1)!
+  if (runOf(id)?.ref !== r.run || h.condition(id) === 'launching') throw soon()
+  try {
+    const sent = await h.send(id, text)
+    h.log('isolated command: message to', r.run, id8(r.ids[0]))
+    return { isQueued: sent.queued }
+  } catch (e) {
+    mustRun(r)
+    if (e instanceof Refusal && ['tty_missing', 'still_launching'].includes(e.code)) throw soon()
+    if (e instanceof Refusal && e.code === 'permit_open') throw new Refusal(409, 'permit_open', 'It’s waiting on a question that only an app can answer. Answer it there first.')
+    throw e
+  }
+}
+
+async function stop(h: CommandHost, r: CommandRun): Promise<Record<string, unknown>> {
+  mustRun(r)
+  const run = r.ids.map(runOf).find((x) => x?.ref === r.run)
+  if (!run) throw over()
+  h.log('isolated command: stopped', r.run, id8(r.ids[0]))
+  await endRun(run, 'ended')
+  if (run.isLeft) throw new Refusal(500, 'isolated_failed', `It was ended, but ${notRemoved(run.name)}.`)
+  return { ref: r.ids[0], isStopped: true }
+}
+
+// ── The routes ─────────────────────────────────────────────────────────────────────────────────
+
+const ONE = /^\/api\/isolated\/runs\/([^/]+)\/(steps|tell|stop)$/
+
+/** The local API's routes for the command: the admin token only, never on the apps' route. */
+export function isolatedCommandRoute(h: CommandHost): Route {
+  return async (call: Exchange) => {
+    const isMine = call.path === '/api/isolated/command' || call.path === '/api/isolated/runs' || call.path.startsWith('/api/isolated/runs/')
+    if (!isMine) return false
+    if (!call.admin) throw new Refusal(401, 'admin_only', 'Only the server’s own command can do this.')
+    refuseIsolatedHere()
+    if (call.path === '/api/isolated/command' && call.method === 'POST') {
+      const b = await call.body()
+      if (b?.isOn === true) throw new Refusal(403, 'paired_device_only', COMMAND_NEEDS_DEVICE)
+      if (b?.isOn !== false) throw wrong('isOn is false: the command can only be turned off from here.')
+      turnCommandOff()
+      answer(call.res, 200, commandStatus())
+      return true
+    }
+    if (call.path === '/api/isolated/runs' && call.method === 'POST') {
+      answer(call.res, 200, await start(h, call))
+      return true
+    }
+    const m = ONE.exec(call.path)
+    if (!m) {
+      if (call.path.startsWith('/api/isolated/runs/')) throw unknown()
+      return false
+    }
+    if (call.method !== (m[2] === 'steps' ? 'GET' : 'POST')) return false
+    const r = commandRunOf(m[1])
+    if (!r) throw unknown()
+    answer(call.res, 200, m[2] === 'steps' ? stepsOf(h, r, call.url) : m[2] === 'tell' ? await tell(h, r, call) : await stop(h, r))
+    return true
+  }
+}

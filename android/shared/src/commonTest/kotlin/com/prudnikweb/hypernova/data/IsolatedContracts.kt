@@ -28,8 +28,8 @@ object IsolatedContracts {
             assertFalse(s.isReady)
             assertEquals("isolated_off", s.obstacle)
             assertTrue(s.guidance!!.contains("hypernova isolated on"))
-            assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK), s.fields.map { it.field })
-            assertEquals(listOf(SetupField.TOGGLE, SetupField.STATUS, SetupField.STATUS, SetupField.TOGGLE), s.fields.map { it.widget })
+            assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK, SetupField.COMMAND), s.fields.map { it.field })
+            assertEquals(listOf(SetupField.TOGGLE, SetupField.STATUS, SetupField.STATUS, SetupField.TOGGLE, SetupField.TOGGLE), s.fields.map { it.widget })
             val toggle = s.field(SetupField.ISOLATED)!!
             assertFalse(toggle.isOn)
             assertTrue(toggle.wantsConfirm)
@@ -44,12 +44,16 @@ object IsolatedContracts {
             assertFalse(net.isOn)
             assertTrue(net.wantsConfirm)
             assertFalse(s.localNetwork)
+            val command = s.field(SetupField.COMMAND)!!
+            assertFalse(command.isOn)
+            assertTrue(command.wantsConfirm)
         },
         "rest-isolated-setup-local-network" to { o -> assertTrue(IsolatedSetup.read(o).localNetwork) },
         "rest-isolated-setup-local-network-confirm" to { o ->
             val words = refused(o, 403, "confirm_needed")
             assertTrue(words, words.contains("every machine on this server’s network, this server included"))
         },
+        "rest-isolated-setup-command-confirm" to { o -> assertTrue(refused(o, 403, "confirm_needed").startsWith("Any program running as you on this server")) },
         "rest-isolated-setup-ports-gone" to { o -> assertTrue(refused(o, 400, "setting_wrong").contains("Allow local network")) },
         "rest-isolated-setup-confirm" to { o -> assertTrue(refused(o, 403, "confirm_needed").endsWith("Turn them on?")) },
         "rest-isolated-setup-wrong" to { o -> assertTrue(refused(o, 400, "setting_wrong").contains("on (true) or off (false)")) },

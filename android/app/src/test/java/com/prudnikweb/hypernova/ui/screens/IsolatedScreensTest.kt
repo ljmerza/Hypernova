@@ -13,7 +13,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
@@ -95,7 +97,9 @@ class IsolatedScreensTest {
             return when {
                 path == IsolatedCalls.SETUP && method == "GET" -> Result.success(setup)
                 path == IsolatedCalls.SETUP && !sure && body?.optString("field") == SetupField.LOCAL_NETWORK -> refused("rest-isolated-setup-local-network-confirm")
-                path == IsolatedCalls.SETUP && !sure -> refused("rest-isolated-setup-confirm")
+                // The real server asks only before turning it on.
+                path == IsolatedCalls.SETUP && !sure && body?.optString("field") == SetupField.COMMAND && body.optBoolean("setTo") -> refused("rest-isolated-setup-command-confirm")
+                path == IsolatedCalls.SETUP && !sure && body?.optString("field") != SetupField.COMMAND -> refused("rest-isolated-setup-confirm")
                 path == IsolatedCalls.SETUP -> Result.success(setup.also { s -> fieldOf(s, body!!.getString("field")).put("setTo", body.get("setTo")) })
                 path.endsWith("/restore") && !sure -> refused("rest-isolated-restore-confirm")
                 path.endsWith("/restore") -> Result.success(ScreenFixtures.json("rest-isolated-restore").also { checks = it })
@@ -107,7 +111,7 @@ class IsolatedScreensTest {
         /** Turns the server's "Allow local network" on in what it answers. */
         fun allowLocalNetwork(): IsoHub = apply { fieldOf(setup, SetupField.LOCAL_NETWORK).put("setTo", true) }
 
-        private fun fieldOf(s: JSONObject, name: String): JSONObject {
+        fun fieldOf(s: JSONObject, name: String): JSONObject {
             val a = s.getJSONArray("fields")
             return (0 until a.length()).map { a.getJSONObject(it) }.first { it.getString("field") == name }
         }
@@ -491,6 +495,54 @@ class IsolatedScreensTest {
         assertEquals(true, b.getBoolean("setTo"))
         rule.waitForIdle()
         rule.onNode(theSwitch).assertIsOn()
+    }
+
+    private val commandSwitch = hasText("Allow starting from the server") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+
+    @Test fun startingFromTheServerAsksTheServersConfirmAndOnlyAYesSendsSure() {
+        val hub = IsoHub()
+        settings(hub)
+        rule.onNode(commandSwitch).near().assertIsEnabled().assertIsOff().performClick()
+        rule.waitForIdle()
+        val words = ScreenFixtures.json("rest-isolated-setup-command-confirm").getJSONObject("refusal").getString("sentence")
+        assertTrue(words, words.startsWith("Any program running as you on this server"))
+        rule.onNodeWithText(words).assertExists()
+        assertEquals(SetupField.COMMAND, hub.bodies.last()!!.getString("field"))
+        assertEquals(false, hub.bodies.last()!!.getBoolean("sure"))
+        // No: nothing more is sent, and it stays off.
+        val sent = hub.bodies.size
+        rule.onNodeWithText(str(R.string.iso_confirm_no)).performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithText(words).assertCountEquals(0)
+        assertEquals(sent, hub.bodies.size)
+        rule.onNode(commandSwitch).assertIsOff().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.iso_settings_confirm_yes)).performClick()
+        rule.waitUntil(3_000) { hub.bodies.lastOrNull()?.optBoolean("sure") == true }
+        assertEquals(1, hub.bodies.count { it?.optBoolean("sure") == true })
+        assertEquals(SetupField.COMMAND, hub.bodies.last()!!.getString("field"))
+        assertEquals(true, hub.bodies.last()!!.getBoolean("setTo"))
+        rule.waitForIdle()
+        rule.onNode(commandSwitch).assertIsOn()
+    }
+
+    @Test fun startingFromTheServerTurnsOffWithoutAsking() {
+        val hub = IsoHub().apply { fieldOf(setup, SetupField.COMMAND).put("setTo", true) }
+        settings(hub)
+        rule.onNode(commandSwitch).near().assertIsEnabled().assertIsOn().performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(isDialog()).assertCountEquals(0)
+        val b = hub.bodies.last()!!
+        assertEquals(SetupField.COMMAND, b.getString("field"))
+        assertEquals(false, b.getBoolean("setTo"))
+        assertEquals(false, b.getBoolean("sure"))
+        rule.onNode(commandSwitch).assertIsOff()
+    }
+
+    @Test fun aToggleThisAppDoesntKnowIsStillShownButCantBeSwitched() {
+        val hub = IsoHub().apply { fieldOf(setup, SetupField.COMMAND).put("field", "isolatedSomethingNewer") }
+        settings(hub)
+        rule.onNode(commandSwitch).near().assertIsNotEnabled()
     }
 
     private fun settings(hub: IsoHub) {

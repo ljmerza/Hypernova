@@ -2050,6 +2050,8 @@ test('isolated sessions from the apps: setup, its confirms, end checks, Restore,
   contract('rest-isolated-setup-confirm', await refused(call('PUT', '/api/isolated/setup', { field: 'isolated', setTo: true }), 403))
   contract('rest-isolated-setup-wrong', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedLocalNetwork', setTo: 'yes' }), 400))
   contract('rest-isolated-setup-local-network-confirm', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedLocalNetwork', setTo: true }), 403))
+  // The server's own command (iso/command.ts): turning it on asks, with the server's words.
+  contract('rest-isolated-setup-command-confirm', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedCommand', setTo: true }), 403))
   // An older app's port list: there's none any more, and nothing is stored.
   contract('rest-isolated-setup-ports-gone', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedHostPorts', setTo: [1883], sure: true }), 400))
   try {

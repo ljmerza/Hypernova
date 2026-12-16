@@ -40,6 +40,15 @@ export const isolatedOn = (): boolean => S().isolated === true
 /** "Allow local network": whether a session may reach this server's network, and the server like any machine on it. */
 export const localNetworkOn = (): boolean => S().isolatedLocalNetwork === true
 
+/** Whether the server's own command may start one (iso/command.ts). */
+export const commandOn = (): boolean => S().isolatedCommand === true
+/** Only a person at a paired device turns the command on: the admin token, which any program of the owner's can read, doesn't. */
+export const COMMAND_NEEDS_DEVICE = 'Only a paired phone or desktop app can turn this on: in an app’s Settings, on this server’s Isolated sessions page, “Allow starting from the server”.'
+export function turnCommandOff(): void {
+  S().isolatedCommand = false
+  storeSettings()
+}
+
 /** Settings an older server kept and this one doesn't read. Dropped from memory at start, so the next save leaves them out. */
 const RETIRED = ['isolatedHostPorts']
 export function dropRetiredSettings(): void {
@@ -102,6 +111,10 @@ export function setupView(): Record<string, unknown> {
         field: 'isolatedLocalNetwork', heading: 'Allow local network', widget: 'toggle', setTo: localNetworkOn(), wantsConfirm: true,
         about: 'Lets a session reach other machines on this server’s network, and this server like any of them. Hypernova itself and file sharing stay closed.',
       },
+      {
+        field: 'isolatedCommand', heading: 'Allow starting from the server', widget: 'toggle', setTo: commandOn(), wantsConfirm: true,
+        about: 'Lets hypernova isolated run, and so any program running as you on this server, start and steer one isolated session at a time, with the internet only and a time limit. It shows in the apps like any other.',
+      },
     ],
   }
 }
@@ -111,7 +124,7 @@ function wrong(why: string): never {
 }
 
 /** PUT /api/isolated/setup {field, setTo, sure?}: one field changed. */
-function change(b: Record<string, unknown>): void {
+function change(b: Record<string, unknown>, byDevice: boolean): void {
   const sure = b.sure === true
   if (b.field === 'isolated') {
     if (typeof b.setTo !== 'boolean') wrong('Isolated sessions are on (true) or off (false).')
@@ -125,6 +138,13 @@ function change(b: Record<string, unknown>): void {
       throw new Refusal(403, 'confirm_needed', 'With this on, an isolated session can reach every machine on this server’s network, this server included, on any port but Hypernova’s own and file sharing, without asking. Allow it?')
     }
     S().isolatedLocalNetwork = b.setTo
+  } else if (b.field === 'isolatedCommand') {
+    if (typeof b.setTo !== 'boolean') wrong('Allow starting from the server is on (true) or off (false).')
+    if (b.setTo && !byDevice) throw new Refusal(403, 'paired_device_only', COMMAND_NEEDS_DEVICE)
+    if (b.setTo && !commandOn() && !sure) {
+      throw new Refusal(403, 'confirm_needed', 'Any program running as you on this server, an assistant in a terminal too, can then start an isolated session without asking you: one at a time, with the internet only, for at most four hours. It can change anything in the folder it’s given and send what it reads to any site. Allow it?')
+    }
+    S().isolatedCommand = b.setTo
   } else if (b.field === 'isolatedHostPorts') {
     // An older app's port list: there's none any more.
     wrong('Server ports are gone. An isolated session reaches this server like any machine on its network while Allow local network is on.')
@@ -186,7 +206,7 @@ export const isolatedSetupRoute: Route = async (call: Exchange) => {
     }
     if (call.method !== 'PUT') return false
     const b = await call.body()
-    change(isObj(b) ? b : {})
+    change(isObj(b) ? b : {}, call.deviceId !== null && !call.admin)
     keepImage()
     answer(call.res, 200, setupView())
     return true

@@ -4342,11 +4342,16 @@ settings (below, "From the apps").
   the settings as data, each `{field, heading, about, widget, …}`: `isolated` (`widget: "toggle"`,
   `setTo`), `token` (`"status"`, `condition` `stored` or `absent`, `invocation` the server command,
   `hypernova isolated token --setup`, which the apps show with Copy while it's absent; never its value), `image` (`"status"`, `condition` `built`, `building`, `build_failed` or `absent`,
-  `canBuild`) and `isolatedLocalNetwork` (`"toggle"`, "Allow local network", off by default).
+  `canBuild`), `isolatedLocalNetwork` (`"toggle"`, "Allow local network", off by default) and
+  `isolatedCommand` (`"toggle"`, "Allow starting from the server", off by default; below, "From the server's
+  command"). An app shows a toggle it doesn't know, but can't change it: one that's to switch it sends the
+  `PUT` for its `field` as for the others.
   `wantsConfirm` marks the ones whose turning on asks first. `PUT /api/isolated/setup {field, setTo,
-  sure?}` changes `isolated` or `isolatedLocalNetwork` and answers the same; turning either on without
-  `sure: true` is 403 `confirm_needed` with what it does (for the local network: that a session can reach
-  every machine on the server's network, the server included); a bad value is 400 `setting_wrong`. An
+  sure?}` changes `isolated`, `isolatedLocalNetwork` or `isolatedCommand` and answers the same; turning `isolatedCommand` on
+  with the admin token instead of a paired device's is 403 `paired_device_only`, confirmed or not (off is taken
+  from either); turning any of them on without `sure: true` is 403 `confirm_needed` with what it does (for the local network: that a session can reach
+  every machine on the server's network, the server included; for the command: that any program running as the
+  owner can then start one); a bad value is 400 `setting_wrong`. An
   older app's `isolatedHostPorts` (a list of server ports, gone) is 400 `setting_wrong` saying so, and
   nothing is stored; a server that kept one in its settings drops it at its next start, so it's gone
   from the file at the next save. `POST /api/isolated/image
@@ -4363,7 +4368,7 @@ settings (below, "From the apps").
   After a failed build none is tried by itself for an hour; `POST /api/isolated/image` still builds at once.
 - **End checks:** `GET /api/chats/{chat}/isolated-checks` answers `{checks}`, oldest first, each
   `{ref, endedTime, cause, directories}`; `cause` is `closed`, or the server's code (`firewall_stale`,
-  `too_much_disk`, `server_restarted`, …). Each directory is `{location, quarantined, putBack, stripped,
+  `too_much_disk`, `server_restarted`, `time_limit` for one the server's command started, …). Each directory is `{location, quarantined, putBack, stripped,
   outsideLinks, specials, watchedChanges, claudeMdChanges, isCut}`: `quarantined` items are `{location,
   edit, restoredTime}` (`edit` `changed`, `new` or `removed`; `restoredTime` null until put back), the
   two change lists `{location, edit}`, the rest paths inside the folder. The server's quarantine folder
@@ -4373,6 +4378,46 @@ settings (below, "From the apps").
   the owner's tools may run code from it); 404 `check_missing`; 409 `isolated_running` while the session
   runs again; 409 `restore_refused` when it's already back, isn't in that check, or the way back isn't a
   plain folder.
+
+#### From the server's command
+
+`hypernova isolated run`, `watch`, `tell` and `stop` (docs/LINUX.md) start one isolated session from the server
+itself, follow it, send it a message and end it (`daemon/src/iso/command.ts`). Their routes are on the local API
+only, with the admin token; no app uses them, and the API and the local route don't have them. On a Mac they
+answer `feature_missing` like the rest.
+
+- **Allowed** only while `isolatedCommand` is on (above), which only a paired device turns on, and `isolated` is.
+  `POST /api/isolated/command {isOn: false}` turns it off; `true` is 403 `paired_device_only`.
+- **Starting:** `POST /api/isolated/runs {folder, task, reads?, minutes?}` answers `{ref, folder, reads, network,
+  startedTime, endBy}`. It makes the request above (`isIsolated`, `confirmIsolated`) with `isolatedNetwork: "internet"`
+  and each of `reads` read-only, and hands it to the same route, so every check, refusal and end check is the same.
+  Any other key is 400 `isolated_run_wrong`: the local network can't be asked for, whatever `isolatedLocalNetwork`
+  says. 403 `isolated_off`, 403 `isolated_command_off`, and 409 `isolated_run_busy` (with `runningIn`) while another
+  one it started runs or is ending.
+- **The time limit:** `minutes` is a whole number from 1 to 240, 30 when absent. It's kept with the container's own
+  record (`endBy`), looked at every second and again as soon as a restarted server has taken its containers
+  back. Then the container is ended, its check's `cause` is `time_limit` and the chat gets a notice saying so. A
+  message doesn't move it. While the server itself is stopped nothing ends the container: the next start does.
+- **Following:** `GET /api/isolated/runs/{chat}/steps?after=&journal=` answers `{session, journal, steps, next, isMore,
+  waiting, ended}`, at most 500 steps at once, from `after` on when `journal` is still the one given, else from the
+  start. A step is `{key, step, time, content, tool?, helper?}`: `step` is `asked`, `says`, `tool`, `failed` or `problem`,
+  `helper` names the subagent that did it, and `key` stays the same across a restart. `waiting` is `message` (its turn
+  is done), `answer` (a question or a dialog, which only an app can answer) or null. `ended` is null until its
+  container and everything of it are gone, then `{time, cause, why, checks}` (checks as the apps get them). Steps are read
+  from the server's own copy of the transcript. Escapes, control and invisible characters are taken out, secrets
+  masked as in titles and commands, the sign-in token's value too, and each text cut to 2000 characters. After
+  20,000 steps one `problem` says no more are shown.
+- **Telling:** `POST /api/isolated/runs/{chat}/tell {content}` types into its terminal and answers `{isQueued}`. It never
+  resumes or forks: 409 `isolated_run_ended` once it ended, `isolated_run_starting` while it, or the server, starts
+  (the command tries again for a minute), `permit_open` while it waits on a question.
+- **Stopping:** `POST /api/isolated/runs/{chat}/stop` answers once the container is gone and the end check has run; its
+  check's `cause` is `closed`. 500 `isolated_failed` when Docker can't be seen to have removed it.
+- **Only its own:** every other session, and an id that's none, is the same 404 `isolated_run_unknown`. The book of the
+  ones it started is `<support>/iso/command.json`. Once its container ended, a session can't be told or stopped here,
+  and what a person adds by going on with it in an app is never shown: it's an isolated session of theirs then, with
+  no time limit.
+- **Status:** `GET /api/isolated` adds `isCommandOn` and `running` (the one started here while it runs) to `isOn`, `hasImage`,
+  `hasToken` and `runCount`, which counts the apps' too.
 
 ### Held prompts
 

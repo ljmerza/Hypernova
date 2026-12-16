@@ -4,9 +4,10 @@
 // check, the disk watch), binds it to the session ids it runs, mirrors what the session writes through the guard,
 // reads its own registry, and ends it (the end check, then every object and folder of it removed). The flag is
 // sticky: a session that ran isolated always comes back in a container.
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync, appendFileSync, openSync, closeSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, appendFileSync, openSync, closeSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { execFile } from 'node:child_process'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { freshToken, loadJson, locateClaude, storeJson, workspaceSlug, HOME, CLAUDE_DIR, STATE_DIR, JOURNAL_DIR } from '../util.ts'
@@ -24,6 +25,7 @@ import { hostAddresses, homePublic, ADDRESS_SERVICE } from './net.ts'
 import { hasToken } from './token.ts'
 import { addEndCheck, foundIn, noticeWords, type CheckFolder, type CheckRecord } from './checks.ts'
 import { admits, noteEvent, CHILD_HEAD_MAX, type AdmitState } from './admit.ts'
+import { noteCommandEnd, noteCommandSession } from './command-book.ts'
 import { Refusal } from '../http/kit.ts'
 const IsoRefusal = Refusal
 
@@ -76,6 +78,8 @@ export type IsoHost = {
   log(...parts: unknown[]): void
   /** Raises one notice for the owner (an end check that found something). */
   notify?(content: string): void
+  /** Says [content] in session [id]'s own chat. */
+  say?(id: string, content: string): void
 }
 let host: IsoHost | null = null
 export function connectIso(h: IsoHost): void {
@@ -127,6 +131,10 @@ type Run = {
   homePublic: string[] | null
   /** Which new session ids its hook socket may take (iso/admit.ts). */
   admit: AdmitState
+  /** When the server ends it at the latest; only the server's own command sets one (iso/command.ts), null for the apps' sessions. */
+  endBy: number | null
+  /** It was ended, but Docker couldn't be seen to have removed its container. */
+  isLeft?: boolean
 }
 const runs = new Map<string, Run>()
 const runBySession = new Map<string, Run>()
@@ -134,8 +142,8 @@ const runBySession = new Map<string, Run>()
 /** The run holding [id] now, if any. */
 export const runOf = (id: string): Run | undefined => runBySession.get(id)
 /** Every run's container name (tests, the CLI's status). */
-export const liveRuns = (): { ref: string; name: string; ids: string[]; dir: string }[] =>
-  [...runs.values()].map((r) => ({ ref: r.ref, name: r.name, ids: [...r.ids], dir: r.dir }))
+export const liveRuns = (): { ref: string; name: string; ids: string[]; dir: string; endBy: number | null; ending: boolean }[] =>
+  [...runs.values()].map((r) => ({ ref: r.ref, name: r.name, ids: [...r.ids], dir: r.dir, endBy: r.endBy, ending: r.ending }))
 
 function uidGid(): { uid: number; gid: number } {
   return { uid: process.getuid?.() ?? 1000, gid: process.getgid?.() ?? 1000 }
@@ -186,7 +194,7 @@ export function checkFolders(cwd: string, extras: Folder[]): Folder[] {
 const shellQuote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`
 
 /** Starts a run's folder now (its terminal can start at once and waits for it); the container comes in [prepare]. */
-function beginRun(cwd: string, network: Network, folders: Folder[]): Run {
+function beginRun(cwd: string, network: Network, folders: Folder[], endBy: number | null = null): Run {
   const ref = randomBytes(8).toString('base64url').replace(/[^A-Za-z0-9]/g, '').toLowerCase().slice(0, 10).padEnd(10, '0')
   mkdirSync(RUNS_DIR, { recursive: true, mode: 0o700 })
   const dir = join(RUNS_DIR, ref)
@@ -198,7 +206,7 @@ function beginRun(cwd: string, network: Network, folders: Folder[]): Run {
   const r: Run = {
     ref, name: containerName(ref), dir, cwd, slug: workspaceSlug(cwd), network, folders, secret: freshToken(24), ids: new Set(), bound: false,
     image: '', ready: Promise.resolve(), sock: null, volumes: [], overlays: [], stopWatch: null, startedTime: Date.now(), lastHeld: Date.now(),
-    ending: false, offsets: new Map(), stoppedFor: null, homePublic: null, admit: { clearedFrom: null },
+    ending: false, offsets: new Map(), stoppedFor: null, homePublic: null, admit: { clearedFrom: null }, endBy,
   }
   runs.set(ref, r)
   return r
@@ -207,7 +215,7 @@ function beginRun(cwd: string, network: Network, folders: Folder[]): Run {
 function saveState(r: Run): void {
   storeJson(join(r.dir, 'state.json'), {
     ref: r.ref, name: r.name, cwd: r.cwd, network: r.network, folders: r.folders, secret: r.secret, ids: [...r.ids], image: r.image,
-    volumes: r.volumes, overlays: r.overlays, startedTime: r.startedTime, offsets: Object.fromEntries(r.offsets),
+    volumes: r.volumes, overlays: r.overlays, startedTime: r.startedTime, offsets: Object.fromEntries(r.offsets), ...(r.endBy === null ? {} : { endBy: r.endBy }),
   })
 }
 
@@ -336,6 +344,7 @@ function bind(r: Run, id: string): void {
   r.bound = true
   runBySession.set(id, r)
   if (!isIsolated(id)) markSticky(id, { cwd: r.cwd, network: r.network, folders: r.folders, madeTime: Date.now() })
+  if (r.endBy !== null) noteCommandSession(id, { run: r.ref, cwd: r.cwd, reads: r.folders.slice(1).map((f) => f.path), startedTime: r.startedTime, endBy: r.endBy })
   if (existsSync(join(r.dir, 'state.json'))) saveState(r)
 }
 
@@ -362,13 +371,26 @@ function childHead(r: Run, id: string): Buffer | null {
 
 // ── Starting ───────────────────────────────────────────────────────────────────────────────────
 
-export type IsoStartAsk = { cwd: string; network: Network; folders: Folder[] }
-let armed: Run | null = null
+/** [endBy]: when the server ends it at the latest, for a start by the server's own command; absent for the apps'. */
+export type IsoStartAsk = { cwd: string; network: Network; folders: Folder[]; endBy?: number }
+/**
+ * The run a client's start is for, known only to what that start itself does ([startNew]'s [during], and everything it awaits):
+ * each start binds to its own container, however many go on at once, and no other start sees one. [isOpen] ends with it.
+ */
+type Arming = { run: Run; isOpen: boolean }
+const arming = new AsyncLocalStorage<Arming>()
+/** The runs whose start is going on, so the tick leaves them be. */
+const starting = new Set<Run>()
+/** The run of the start this is part of, while it goes on; null anywhere else. */
+const armedRun = (): Run | null => {
+  const a = arming.getStore()
+  return a?.isOpen ? a.run : null
+}
 
 /** A new isolated session from a client: the run is prepared and waits for the start that follows (in [during]). */
 export async function startNew(ask: IsoStartAsk, during: () => Promise<void>): Promise<void> {
   const folders = checkFolders(ask.cwd, ask.folders)
-  const r = beginRun(folders[0].path, ask.network, folders)
+  const r = beginRun(folders[0].path, ask.network, folders, ask.endBy ?? null)
   try {
     r.ready = prepare(r, [])
     await r.ready
@@ -377,17 +399,19 @@ export async function startNew(ask: IsoStartAsk, during: () => Promise<void>): P
     await endRun(r, 'failed_to_start')
     throw e
   }
-  armed = r
+  const mine: Arming = { run: r, isOpen: true }
+  starting.add(r)
   try {
-    await during()
+    await arming.run(mine, during)
   } finally {
-    armed = null
+    mine.isOpen = false
+    starting.delete(r)
     if (!r.bound) await endRun(r, 'never_started')
   }
 }
 
-/** Whether a client start is being made isolated right now (while [startNew]'s [during] runs). */
-export const startArmed = (): boolean => armed !== null
+/** Whether this is part of a client start being made isolated (within [startNew]'s [during]); another start at the same time isn't. */
+export const startArmed = (): boolean => armedRun() !== null
 
 let sendingIsolated = 0
 /** Runs [f], a request about an isolated session, with [isolatedSendOn] true meanwhile. */
@@ -467,6 +491,7 @@ export function isoArgs(args: string[], folders: Folder[]): string[] {
 export function isoStart(o: TermStart): { file: string; args: string[]; envNames: string[] } | null {
   const from = resumedFrom(o.args)
   let r: Run
+  const armed = armedRun()
   if (armed && !armed.bound) {
     r = armed
     bind(r, o.sessionId)
@@ -571,6 +596,20 @@ function readRegistry(r: Run): void {
   }
 }
 
+/** Why a run ended at its time limit, on the wire and in `hypernova isolated watch`. */
+export const TIME_LIMIT = 'time_limit'
+
+/** Ends every run past its time limit (one still being prepared, once it's started): looked at each tick, so also after a restart. */
+export function checkTimeLimits(now: number = Date.now()): void {
+  for (const r of runs.values()) {
+    if (r.endBy === null || r.ending || !r.bound || now < r.endBy) continue
+    const id = [...r.ids].at(-1) ?? ''
+    host?.log('isolated command: time limit reached,', r.ref, id.slice(0, 8))
+    r.stoppedFor = TIME_LIMIT
+    void endRun(r, TIME_LIMIT).then(() => host?.say?.(id, 'This isolated session was started from the server and has reached its time limit, so the server ended it.'))
+  }
+}
+
 const HELD_GRACE_MS = 8000
 const UNBOUND_MS = 120_000
 
@@ -578,6 +617,7 @@ function tick(): void {
   const h = host
   if (!h) return
   const now = Date.now()
+  checkTimeLimits(now)
   for (const r of runs.values()) {
     if (r.ending) continue
     if (r.bound) {
@@ -589,7 +629,7 @@ function tick(): void {
       }
       if ([...r.ids].some((id) => h.held(id))) r.lastHeld = now
       else if (now - r.lastHeld > HELD_GRACE_MS) void endRun(r, r.stoppedFor ?? 'ended')
-    } else if (now - r.startedTime > UNBOUND_MS && armed !== r) void endRun(r, 'never_started')
+    } else if (now - r.startedTime > UNBOUND_MS && !starting.has(r)) void endRun(r, 'never_started')
   }
   if (now - publicCheckedTime > PUBLIC_EVERY_MS && runs.size > 0) {
     publicCheckedTime = now
@@ -658,6 +698,7 @@ export async function endRun(r: Run, why: string): Promise<void> {
   r.stopWatch?.()
   try {
     await run_(['rm', '-f', r.name], { timeoutMs: 60_000 })
+    if (r.endBy !== null) r.isLeft = !(await sureGone(r))
   } catch {}
   try {
     await r.sock?.close()
@@ -689,6 +730,14 @@ export async function endRun(r: Run, why: string): Promise<void> {
     }
   }
   for (const v of r.volumes) await run_(['volume', 'rm', '-f', v], { timeoutMs: 60_000 }).catch(() => null)
+  if (r.endBy !== null) {
+    // Before its folder goes: a server stopped in between finds the folder at its next start, and the end on record.
+    try {
+      noteCommandEnd(r.ref, { time: Date.now(), cause: why, copied: copiedBy(r), ...(r.isLeft ? { left: r.name } : {}) })
+    } catch (e) {
+      h?.log('isolated command: the end couldn’t be kept', r.ref, e instanceof Error ? e.message : e)
+    }
+  }
   await removeRunDir(r.dir, r.image, r.ref)
   runs.delete(r.ref)
   for (const id of r.ids) {
@@ -697,6 +746,30 @@ export async function endRun(r: Run, why: string): Promise<void> {
     if (h && c !== null && c !== 'over') h.update(id, { condition: 'over', busyWith: null })
   }
   h?.log('isolated session ended', r.ref, why)
+}
+
+/** For a run with a time limit: whether its container is really gone, Docker asked again to remove it while it isn't. */
+async function sureGone(r: Run): Promise<boolean> {
+  for (let i = 0; i < 5; i++) {
+    const there = await run_(['ps', '-a', '-q', '--filter', `name=^/${r.name}$`], { timeoutMs: 30_000 })
+    if (there.code === 0 && there.stdout.trim() === '') return true
+    host?.log('isolated command: Docker hasn’t removed', r.name, '- trying again')
+    await new Promise((done) => setTimeout(done, 1000))
+    await run_(['rm', '-f', r.name], { timeoutMs: 60_000 })
+  }
+  const last = await run_(['ps', '-a', '-q', '--filter', `name=^/${r.name}$`], { timeoutMs: 30_000 })
+  return last.code === 0 && last.stdout.trim() === ''
+}
+
+/** How much of the server's copy of each of [r]'s transcripts there is now (file under MIRROR_DIR → bytes). */
+function copiedBy(r: Run): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const file of r.offsets.keys()) {
+    try {
+      out[file] = statSync(join(MIRROR_DIR, file)).size
+    } catch {}
+  }
+  return out
 }
 
 /** Removes a run's folder; the overlays' work folders are root's, so a labelled helper container removes those first. */
@@ -779,6 +852,7 @@ function fromState(ref: string, st: Record<string, any>): Run | null {
     image: typeof st.image === 'string' ? st.image : '', ready: Promise.resolve(), sock: null, volumes: Array.isArray(st.volumes) ? st.volumes : [],
     overlays: Array.isArray(st.overlays) ? st.overlays : [], stopWatch: null, startedTime: Number(st.startedTime) || Date.now(), lastHeld: Date.now(),
     ending: false, offsets: new Map(Object.entries(st.offsets ?? {}).map(([k, v]) => [k, Number(v) || 0])), stoppedFor: null, homePublic: null, admit: { clearedFrom: null },
+    endBy: Number.isFinite(st.endBy) ? st.endBy : null,
   }
   return r
 }

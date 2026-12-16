@@ -55,7 +55,7 @@ test('on a Mac: the setup, turning on, the image and a start are refused; an ord
 
 test('on a Mac: hypernova isolated says why and exits 1, for each of its commands; usage still answers', () => {
   const cli = join(SRC, 'cli', 'hypernova.ts')
-  for (const words of [['status'], ['on'], ['off'], ['image'], ['token', '--setup'], ['token']]) {
+  for (const words of [['status'], ['on'], ['off'], ['image'], ['token', '--setup'], ['token'], ['run', '--folder', '/nowhere', 'x'], ['watch', 'x'], ['tell', 'x', 'y'], ['stop', 'x']]) {
     const r = spawnSync(process.execPath, ['--import', AS_MAC, cli, 'isolated', ...words], { env, encoding: 'utf8', timeout: 60_000, input: '' })
     assert.equal(r.status, 1, `${words.join(' ')}: ${r.stdout}${r.stderr}`)
     assert.equal(r.stderr, `${ISOLATED_WHY_NOT}\n`, words.join(' '))

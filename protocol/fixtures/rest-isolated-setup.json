@@ -35,6 +35,14 @@
       "setTo": false,
       "wantsConfirm": true,
       "about": "Lets a session reach other machines on this server’s network, and this server like any of them. Hypernova itself and file sharing stay closed."
+    },
+    {
+      "field": "isolatedCommand",
+      "heading": "Allow starting from the server",
+      "widget": "toggle",
+      "setTo": false,
+      "wantsConfirm": true,
+      "about": "Lets hypernova isolated run, and so any program running as you on this server, start and steer one isolated session at a time, with the internet only and a time limit. It shows in the apps like any other."
     }
   ]
 }

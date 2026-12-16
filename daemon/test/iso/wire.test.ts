@@ -44,7 +44,7 @@ test('setup: off by default, with why and how; the fields as data, no token valu
   assert.equal(r.json.isReady, false)
   assert.equal(r.json.obstacle, 'isolated_off')
   assert.match(r.json.guidance, /off/)
-  assert.deepEqual(r.json.fields.map((f: any) => [f.field, f.widget]), [['isolated', 'toggle'], ['token', 'status'], ['image', 'status'], ['isolatedLocalNetwork', 'toggle']])
+  assert.deepEqual(r.json.fields.map((f: any) => [f.field, f.widget]), [['isolated', 'toggle'], ['token', 'status'], ['image', 'status'], ['isolatedLocalNetwork', 'toggle'], ['isolatedCommand', 'toggle']])
   assert.equal(fieldOf(r.json, 'isolated').setTo, false)
   assert.equal(fieldOf(r.json, 'token').condition, 'absent')
   assert.equal(fieldOf(r.json, 'token').invocation, 'hypernova isolated token --setup')
