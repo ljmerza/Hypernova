@@ -477,8 +477,10 @@ class SessionFilesTest {
         opens("index.html")
         inPane("index.html").performClick()
         opens(FilesWords.viewAsWebPage)
+        // The toast clears itself after Shell.TOAST_MS: the clock stands still while it's read, or a slow run can pass it.
+        mainClock.autoAdvance = false
         onNodeWithText(FilesWords.viewAsWebPage).performClick()
-        waitForIdle()
+        waitUntil(timeoutMillis = 5_000) { shell.toast != null }
         assertEquals(Ui.desk_preview_on_phone.text(), shell.toast)
     }
 
