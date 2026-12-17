@@ -112,15 +112,6 @@ fun WorkerScreen(hub: Station, sessionId: String, agentId: String, onBack: () ->
     }
 }
 
-internal enum class AgentEmpty { Loading, Starting, Error, Nothing }
-
-internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): AgentEmpty = when {
-    !loaded && starting -> AgentEmpty.Starting
-    error != null -> AgentEmpty.Error
-    !loaded -> AgentEmpty.Loading
-    else -> AgentEmpty.Nothing
-}
-
 // ─── State ──────────────────────────────────────────────────────────────────
 
 /** Which session the screen has already gone back for; plain memory, not state, so writing it redraws nothing. */

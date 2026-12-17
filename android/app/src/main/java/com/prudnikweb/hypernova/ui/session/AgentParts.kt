@@ -355,6 +355,15 @@ private fun KeepEndInView(listState: LazyListState, following: MutableState<Bool
     }
 }
 
+internal enum class AgentEmpty { Loading, Starting, Error, Nothing }
+
+internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): AgentEmpty = when {
+    !loaded && starting -> AgentEmpty.Starting
+    error != null -> AgentEmpty.Error
+    !loaded -> AgentEmpty.Loading
+    else -> AgentEmpty.Nothing
+}
+
 @Composable
 private fun EmptyFeedItem(feed: AgentFeed, modifier: Modifier) {
     when (agentEmpty(feed.loaded, feed.error, feed.starting)) {
