@@ -328,6 +328,10 @@ A menu on the desktop is a small square list at the pointer or under its button,
 
 On the desktop an ask's **Always** opens the phone's own sheet for editing Claude Code's rule and choosing where it goes, as a floating card over the window (`UiOverlays`), not a second confirm of the desktop's own; it's the confirm, so nothing is sent until its "Always allow". An ask with no rule to edit keeps a plain confirm that says what Always means.
 
+## Allow for this session (the desktop)
+
+On an ask whose server offers it, the desktop's card has one more button after Allow: the phone's "Allow … for this session", drawn as a faint capsule (outlined in `muted`) so Allow stays the one filled button. The buttons sit side by side; in a narrow window the faint one wraps under them, right-aligned.
+
 ## Motion
 - Easing: expo-out, `cubic-bezier(.16, 1, .3, 1)`.
 - Durations: 150ms for hover and press, 180ms for dialogs, 500ms for reveals, 600ms for sections.

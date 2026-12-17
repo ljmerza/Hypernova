@@ -7,6 +7,7 @@ import com.prudnikweb.hypernova.data.AllowRule
 import com.prudnikweb.hypernova.data.AlwaysDraft
 import com.prudnikweb.hypernova.data.AlwaysScope
 import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.HoldUp
 import androidx.compose.ui.input.key.Key
 import com.prudnikweb.hypernova.data.PastEntry
@@ -25,6 +26,7 @@ import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.data.WorkingWord
 import com.prudnikweb.hypernova.data.inHistory
 import com.prudnikweb.hypernova.ui.fx.durationWords
+import com.prudnikweb.hypernova.ui.chat.approvalSessionWord
 import com.prudnikweb.hypernova.ui.home.HomeGroup
 import com.prudnikweb.hypernova.ui.session.isolatedFacts
 import java.time.Instant
@@ -284,8 +286,14 @@ fun agoWords(ms: Long): String {
 sealed interface CardOffer {
     val id: String
 
-    /** The whole command, unmasked and uncut ([text]): Deny and Allow, and Always where the ask [always] offers it. */
-    data class Whole(override val id: String, val tool: String, val text: String, val terminal: TerminalAsk? = null, val always: AlwaysOffer? = null) : CardOffer
+    /**
+     * The whole command, unmasked and uncut ([text]): Deny and Allow, Always where the ask [always] offers it, and "Allow …
+     * for this session" where the server offers it for this tool ([forChat], the phone's `canForChat`).
+     */
+    data class Whole(
+        override val id: String, val tool: String, val text: String, val terminal: TerminalAsk? = null, val always: AlwaysOffer? = null,
+        val forChat: Boolean = false,
+    ) : CardOffer
 
     /** A tool whose command can't be read whole here: masked and on one line ([detail]), Deny only. */
     data class NotWhole(override val id: String, val tool: String, val detail: String, val terminal: TerminalAsk? = null) : CardOffer
@@ -301,7 +309,7 @@ sealed interface CardOffer {
         }
 
         fun of(a: PermitRecord): CardOffer = when (a.category) {
-            "call" -> AllowRule.answerable(a)?.let { Whole(a.ref, a.function, it, always = AlwaysOffer.of(a)) }
+            "call" -> AllowRule.answerable(a)?.let { Whole(a.ref, a.function, it, always = AlwaysOffer.of(a), forChat = a.canForChat) }
                 ?: NotWhole(a.ref, a.function, masked(AllowRule.detail(a).first))
             else -> InChat(a.ref, plan = a.category == "proposal")
         }
@@ -343,6 +351,16 @@ suspend fun answerAlways(hub: Station, offer: CardOffer.Whole): Boolean {
     val always = offer.always ?: return false
     return hub.answerApproval(offer.id, if (always.rules.isEmpty()) Ruling.Remember else Ruling.AlwaysAs(always.scope, always.rules))
 }
+
+/** The button's words for [tool], the phone's own: "Allow page fetches for this session". */
+fun forChatWords(tool: String): String = DesktopStrings.getString(Str.let_chat, DesktopStrings.getString(approvalSessionWord(tool)))
+
+/** What the phone's row says once it's answered ([com.prudnikweb.hypernova.data.Settlement.GrantedForChat]): "This session now allows all page fetches". */
+fun forChatDoneWords(tool: String): String = DesktopStrings.getString(Str.chat_permitted, DesktopStrings.getString(approvalSessionWord(tool)))
+
+/** Sends a card's "Allow … for this session", where it's offered. True once the server has it. */
+suspend fun answerForChat(hub: Station, offer: CardOffer.Whole): Boolean =
+    offer.forChat && hub.answerApproval(offer.id, Ruling.ForChat)
 
 /** Sends a card's Allow or Deny: an approval's through the approval route, a terminal dialog's as its Yes or No. True once the server has it. */
 suspend fun answerCard(hub: Station, sessionId: String, offer: CardOffer, allow: Boolean, say: (String) -> Unit): Boolean {
