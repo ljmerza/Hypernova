@@ -81,6 +81,92 @@ val Str.id: Int
         Str.worker_condition_complete -> R.string.worker_condition_complete
         Str.worker_condition_halted -> R.string.worker_condition_halted
         Str.worker_task -> R.string.worker_task
+        // The notices above Home's list.
+        Str.backend_dropped_heading -> R.string.backend_dropped_heading
+        Str.backend_no_reset -> R.string.backend_no_reset
+        Str.backend_panel_capped_detail -> R.string.backend_panel_capped_detail
+        Str.backend_panel_invalid_secret -> R.string.backend_panel_invalid_secret
+        Str.backend_panel_invalid_secret_detail -> R.string.backend_panel_invalid_secret_detail
+        Str.backend_panel_no_funds_detail -> R.string.backend_panel_no_funds_detail
+        Str.backend_put_funds -> R.string.backend_put_funds
+        Str.backend_repair -> R.string.backend_repair
+        Str.backend_repair_secret -> R.string.backend_repair_secret
+        Str.backend_unresponsive_note -> R.string.backend_unresponsive_note
+        Str.blank_calm_detail -> R.string.blank_calm_detail
+        Str.blank_calm_heading -> R.string.blank_calm_heading
+        Str.blank_detail -> R.string.blank_detail
+        Str.blank_detail_both -> R.string.blank_detail_both
+        Str.blank_detail_codex -> R.string.blank_detail_codex
+        Str.blank_detail_codex_off -> R.string.blank_detail_codex_off
+        Str.blank_heading -> R.string.blank_heading
+        Str.blank_view_past -> R.string.blank_view_past
+        Str.clears_in -> R.string.clears_in
+        Str.dialing_to -> R.string.dialing_to
+        Str.diallog_view -> R.string.diallog_view
+        Str.identity_allowance_tether -> R.string.identity_allowance_tether
+        Str.identity_breather_detail -> R.string.identity_breather_detail
+        Str.identity_breather_detail_auto -> R.string.identity_breather_detail_auto
+        Str.identity_breather_heading -> R.string.identity_breather_heading
+        Str.identity_comes_in -> R.string.identity_comes_in
+        Str.identity_fresh_on -> R.string.identity_fresh_on
+        Str.identity_funds_cap_detail -> R.string.identity_funds_cap_detail
+        Str.identity_funds_detail -> R.string.identity_funds_detail
+        Str.identity_funds_detail_cap -> R.string.identity_funds_detail_cap
+        Str.identity_funds_detail_client -> R.string.identity_funds_detail_client
+        Str.identity_funds_heading -> R.string.identity_funds_heading
+        Str.identity_llm_detail -> R.string.identity_llm_detail
+        Str.identity_llm_heading -> R.string.identity_llm_heading
+        Str.identity_llm_heading_bare -> R.string.identity_llm_heading_bare
+        Str.identity_log_in -> R.string.identity_log_in
+        Str.identity_log_in_again -> R.string.identity_log_in_again
+        Str.identity_log_in_computer -> R.string.identity_log_in_computer
+        Str.identity_logged_out_detail -> R.string.identity_logged_out_detail
+        Str.identity_logged_out_heading -> R.string.identity_logged_out_heading
+        Str.identity_logged_out_lapsed -> R.string.identity_logged_out_lapsed
+        Str.identity_logged_out_rejected -> R.string.identity_logged_out_rejected
+        Str.identity_logged_out_revoked -> R.string.identity_logged_out_revoked
+        Str.identity_move_llm -> R.string.identity_move_llm
+        Str.identity_no_plan_concluded -> R.string.identity_no_plan_concluded
+        Str.identity_no_plan_cover -> R.string.identity_no_plan_cover
+        Str.identity_no_plan_detail -> R.string.identity_no_plan_detail
+        Str.identity_no_plan_maybe -> R.string.identity_no_plan_maybe
+        Str.identity_no_plan_org -> R.string.identity_no_plan_org
+        Str.identity_on_freeze_detail -> R.string.identity_on_freeze_detail
+        Str.identity_on_freeze_heading -> R.string.identity_on_freeze_heading
+        Str.identity_on_funds_detail -> R.string.identity_on_funds_detail
+        Str.identity_on_funds_heading -> R.string.identity_on_funds_heading
+        Str.identity_proceed_on -> R.string.identity_proceed_on
+        Str.identity_proceed_subscription -> R.string.identity_proceed_subscription
+        Str.identity_put_backend -> R.string.identity_put_backend
+        Str.identity_put_money -> R.string.identity_put_money
+        Str.identity_renew -> R.string.identity_renew
+        Str.identity_renew_brief -> R.string.identity_renew_brief
+        Str.identity_see_details -> R.string.identity_see_details
+        Str.identity_sevenday_detail -> R.string.identity_sevenday_detail
+        Str.identity_sevenday_heading -> R.string.identity_sevenday_heading
+        Str.identity_unclear_heading -> R.string.identity_unclear_heading
+        Str.identity_verify -> R.string.identity_verify
+        Str.logon_booting -> R.string.logon_booting
+        Str.logon_broke -> R.string.logon_broke
+        Str.logon_finishing -> R.string.logon_finishing
+        Str.logon_insert -> R.string.logon_insert
+        Str.logon_nothing_to_insert -> R.string.logon_nothing_to_insert
+        Str.logon_on_computer -> R.string.logon_on_computer
+        Str.logon_passcode_cue -> R.string.logon_passcode_cue
+        Str.logon_steps -> R.string.logon_steps
+        Str.logon_view_page -> R.string.logon_view_page
+        Str.pending_stray_heading -> R.string.pending_stray_heading
+        Str.reader_identity_allowance_tether -> R.string.reader_identity_allowance_tether
+        Str.reattempting_in -> R.string.reattempting_in
+        Str.reattempting_now -> R.string.reattempting_now
+        Str.redo_now -> R.string.redo_now
+        Str.signin_choice_title -> R.string.signin_choice_title
+        Str.signin_console -> R.string.signin_console
+        Str.signin_console_detail -> R.string.signin_console_detail
+        Str.signin_subscription -> R.string.signin_subscription
+        Str.signin_subscription_detail -> R.string.signin_subscription_detail
+        Str.unable_contact -> R.string.unable_contact
+        Str.view_chat_brief -> R.string.view_chat_brief
         Str.ccs_title -> R.string.ccs_title
         Str.ccs_too_old -> R.string.ccs_too_old
         Str.ccs_failed_title -> R.string.ccs_failed_title
@@ -1395,4 +1481,6 @@ val Plural.id: Int
         Plural.top_bar_week_pace_under_said -> R.plurals.top_bar_week_pace_under_said
         Plural.rounds -> R.plurals.rounds
         Plural.engine_messages -> R.plurals.engine_messages
+        Plural.backend_dropped_note -> R.plurals.backend_dropped_note
+        Plural.backend_panel_suspended -> R.plurals.backend_panel_suspended
     }

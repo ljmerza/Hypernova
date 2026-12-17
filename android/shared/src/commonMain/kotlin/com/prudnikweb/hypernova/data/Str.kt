@@ -1061,6 +1061,24 @@ enum class Str {
     engine_too_lengthy, starter_level_spoken, starter_llm_spoken,
     // An agent's own page's words, for when it moves to the shared drawing (ui/session/WorkerScreen.kt).
     worker_blank, worker_byline_spoken, worker_condition_broke, worker_condition_complete, worker_condition_halted, worker_task,
+    // The notices above Home's list: unreachable, account, provider, deleted provider, gone prompt, nothing on Home. For when they move to the shared drawing (ui/home/HomeNotices.kt).
+    backend_dropped_heading, backend_no_reset, backend_panel_capped_detail, backend_panel_invalid_secret,
+    backend_panel_invalid_secret_detail, backend_panel_no_funds_detail, backend_put_funds, backend_repair,
+    backend_repair_secret, backend_unresponsive_note, blank_calm_detail, blank_calm_heading, blank_detail, blank_detail_both,
+    blank_detail_codex, blank_detail_codex_off, blank_heading, blank_view_past, clears_in, dialing_to, diallog_view,
+    identity_allowance_tether, identity_breather_detail, identity_breather_detail_auto, identity_breather_heading,
+    identity_comes_in, identity_fresh_on, identity_funds_cap_detail, identity_funds_detail, identity_funds_detail_cap,
+    identity_funds_detail_client, identity_funds_heading, identity_llm_detail, identity_llm_heading,
+    identity_llm_heading_bare, identity_log_in, identity_log_in_again, identity_log_in_computer, identity_logged_out_detail,
+    identity_logged_out_heading, identity_logged_out_lapsed, identity_logged_out_rejected, identity_logged_out_revoked,
+    identity_move_llm, identity_no_plan_concluded, identity_no_plan_cover, identity_no_plan_detail, identity_no_plan_maybe,
+    identity_no_plan_org, identity_on_freeze_detail, identity_on_freeze_heading, identity_on_funds_detail,
+    identity_on_funds_heading, identity_proceed_on, identity_proceed_subscription, identity_put_backend, identity_put_money,
+    identity_renew, identity_renew_brief, identity_see_details, identity_sevenday_detail, identity_sevenday_heading,
+    identity_unclear_heading, identity_verify, logon_booting, logon_broke, logon_finishing, logon_insert,
+    logon_nothing_to_insert, logon_on_computer, logon_passcode_cue, logon_steps, logon_view_page, pending_stray_heading,
+    reader_identity_allowance_tether, reattempting_in, reattempting_now, redo_now, signin_choice_title, signin_console,
+    signin_console_detail, signin_subscription, signin_subscription_detail, unable_contact, view_chat_brief,
 }
 
 enum class Plural {
@@ -1117,4 +1135,6 @@ enum class Plural {
     ccs_read_minutes, ccs_read_hours, ccs_problem_count, ccs_more,
     chart_left_out,
     engine_messages,
+    backend_dropped_note,
+    backend_panel_suspended,
 }
