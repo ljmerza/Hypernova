@@ -330,7 +330,7 @@ On the desktop an ask's **Always** opens the phone's own sheet for editing Claud
 
 ## Allow for this session (the desktop)
 
-On an ask whose server offers it, the desktop's card has one more button after Allow: the phone's "Allow … for this session", drawn as a faint capsule (outlined in `muted`) so Allow stays the one filled button. The buttons sit side by side; in a narrow window the faint one wraps under them, right-aligned.
+On an ask whose server offers it, the desktop's card has one more button after Allow: the phone's "Allow … for this session", drawn as a faint button (outlined in `muted`) so Allow stays the one filled button. The buttons sit side by side; in a narrow window the faint one wraps under them, right-aligned.
 
 ## Motion
 - Easing: expo-out, `cubic-bezier(.16, 1, .3, 1)`.
