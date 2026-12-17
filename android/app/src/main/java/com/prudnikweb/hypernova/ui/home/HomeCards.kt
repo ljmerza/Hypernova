@@ -100,6 +100,9 @@ import com.prudnikweb.hypernova.ui.session.isolatedTag
 import com.prudnikweb.hypernova.data.Isolation
 import com.prudnikweb.hypernova.ui.session.pendingNameNote
 import com.prudnikweb.hypernova.ui.session.pendingNameSaid
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
 
 // ─── The completed card's stamp ─────────────────────────────────────────────
 
@@ -190,11 +193,15 @@ fun ChatCard(
     stateTag: Boolean = true,
     starter: String? = null,
     under: Boolean = false,
+    foldMark: (@Composable () -> Unit)? = null,
 ) {
     val L = atlasConsoleLook()
     val res = LocalContext.current.resources
     var menuOpen by rememberSaveable(s.ref) { mutableStateOf(false) }
     val haptics = rememberHaptics()
+    // Change 15: whether a pointer is down on the fold mark, so the card's own tap and long press leave it alone. Only
+    // used when the mark is given; without it the card is built exactly as before.
+    val markPress = remember { MarkPress() }
 
     // The card's clock: moves on by itself while working with a known turn start.
     val working = isWorking(s, block)
@@ -230,10 +237,12 @@ fun ChatCard(
         L,
         modifier.fillMaxWidth(),
         edge = if (s.condition == ChatState.YourTurn) L.ask else null,
-        onClick = onClick,
+        onClick = if (foldMark == null) onClick else {
+            { if (!markPress.down) onClick() }
+        },
         onClickLabel = res.getString(R.string.view_chat),
         onLongClick = if (menu != null) {
-            { haptics.longPress(); menuOpen = true }
+            { if (foldMark == null || !markPress.down) { haptics.longPress(); menuOpen = true } }
         } else null,
         onLongClickLabel = res.getString(R.string.session_menu),
     ) {
@@ -281,10 +290,50 @@ fun ChatCard(
             PendingNameLine(L, it)
             Spacer(Modifier.height(4.dp))
         }
-        LastLine(L, res, s, now, waiting, codex, ask, held, completed, defaultModel)
+        if (foldMark == null) {
+            LastLine(L, res, s, now, waiting, codex, ask, held, completed, defaultModel)
+        } else {
+            // Change 15: the list's agents mark at the end of the last line, centred on it at its own size; the
+            // last line takes the rest of the width. The mark is its own target and its own item for a reader.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                LastLine(L, res, s, now, waiting, codex, ask, held, completed, defaultModel, Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .semantics(mergeDescendants = true) {}
+                        .pointerInput(markPress) { guardMark(markPress) },
+                    contentAlignment = Alignment.Center,
+                ) { foldMark() }
+            }
+        }
     }
     if (menuOpen && menu != null) menu { menuOpen = false }
 }
+
+/** Change 15: whether a pointer is down on the fold mark right now. Plain (not state): nothing draws from it. */
+private class MarkPress {
+    var down = false
+}
+
+/**
+ * Change 15: the fold mark's pointer guard. Runs after the mark's own handling (Main pass, children first) and before
+ * the card's: it consumes every change on the mark, so the card's clickable neither presses, taps nor long-presses
+ * for it (whether or not the mark consumes them itself). As a backstop it also notes that a pointer is down on the
+ * mark ([MarkPress.down], cleared in the Final pass, after the card has had the event), and the card's tap and long
+ * press do nothing while it is.
+ */
+private suspend fun PointerInputScope.guardMark(press: MarkPress) {
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent(PointerEventPass.Main)
+            if (e.changes.any { it.pressed }) press.down = true
+            e.changes.forEach { it.consume() }
+            val f = awaitPointerEvent(PointerEventPass.Final)
+            if (f.changes.none { it.pressed }) press.down = false
+        }
+    }
+}
+
 
 /**
  * The first line without the state's tag (Change 2): [ConsoleTitleLine]'s layout with the tag's box and the 8 dp
@@ -594,7 +643,7 @@ private fun PendingNameLine(L: ConsoleLook, name: String) {
 @Composable
 private fun LastLine(
     L: ConsoleLook, res: Resources, s: Chat, now: Long, waiting: Int, codex: Boolean, ask: CardAsk?, held: Int,
-    completed: Boolean, defaultModel: String?,
+    completed: Boolean, defaultModel: String?, modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
     val defaultWord = res.getString(R.string.console_effort_default)
     val model = cardModel(s, defaultModel, defaultWord)
@@ -640,7 +689,7 @@ private fun LastLine(
     said += "$ageSaid."
     val spoken = said.joinToString(" ")
     Row(
-        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
+        modifier.clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ConsolePairs(pairs, L, Modifier.weight(1f), end = ConsolePair("", age, L.dim), oneLine = true)

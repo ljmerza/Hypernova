@@ -114,6 +114,14 @@ import com.prudnikweb.hypernova.data.storage
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.FamilyRow
 import com.prudnikweb.hypernova.data.starterOf
+import com.prudnikweb.hypernova.data.foldedRows
+import com.prudnikweb.hypernova.data.agentsOf
+import com.prudnikweb.hypernova.data.WorkerView
+import com.prudnikweb.hypernova.data.SessionAgents
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.FoldedRow
+import com.prudnikweb.hypernova.data.AgentsFetched
+import com.prudnikweb.hypernova.data.AgentFoldState
 
 /** Home's bottom bar's tabs. */
 enum class Pane { Chats, Past, Options }
@@ -131,6 +139,7 @@ class Everywhere(
     val pickedName: String,
     val onOpen: (server: String, id: String) -> Unit,
     val onNewSession: (server: String) -> Unit,
+    val onOpenAgent: (server: String, sessionId: String, agentId: String) -> Unit = { _, _, _ -> },
 )
 
 /** Where the account notice sits in Home's list: after the filter chip's item and the offline notice's, when they're there. */
@@ -162,6 +171,7 @@ fun StartScreen(
     tabState: MutableState<Pane> = rememberSaveable { mutableStateOf(Pane.Chats) },
     toTop: MutableState<Boolean> = remember { mutableStateOf(false) },
     settingsDot: Boolean = false,
+    onOpenAgent: (sessionId: String, agentId: String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val toast = LocalFlash.current
@@ -319,6 +329,15 @@ fun StartScreen(
         if (everywhere != null && server != null) everywhere.onOpen(server, c.session.ref) else onOpen(c.session.ref)
     }
     val newSession: () -> Unit = { if (everywhere != null) picker = true else onNewSession() }
+    val openingAgent: (HomeCard<Station>, WorkerView) -> Unit = { c, a ->
+        val server = c.server
+        if (everywhere != null && server != null) everywhere.onOpenAgent(server, c.session.ref, a.ref)
+        else onOpenAgent(c.session.ref, a.ref)
+    }
+
+    // ── The agents fold ──
+    // One fetch record for the list, kept across tab switches like the list's scroll.
+    val fetched = remember { AgentsFetched() }
 
     // ── The mark and toTop ──
     val onMark: () -> Unit = {
@@ -389,7 +408,46 @@ fun StartScreen(
                 val view = if (everywhere != null) HomeFolds.ALL else ReadState.server(hub) ?: HomeFolds.ONE
                 val folds = HomeFoldPref.folded(context, view)
                 // The groups as rows: a session another one started sits right under it (the host decides which row goes where).
-                val groups = AllHome.rows(cards, sort, folds) { c -> c.hub.starterOf(c.session) }
+                val familyRows = AllHome.rows(cards, sort, folds) { c -> c.hub.starterOf(c.session) }
+                // The server a card is on, for its agents fold: each card's own with "All servers"; with one server the
+                // one the list already keeps its folds and read marks under.
+                val foldServer: (HomeCard<Station>) -> String = { c -> c.server ?: view }
+                val agentsOfCard: (HomeCard<Station>) -> SessionAgents = { c ->
+                    agentsOf(c.session, c.hub.workers(c.session.ref), fetched.of(c.session.ref))
+                }
+                // The rows through the host's fold. foldedRows asks `open` by a session's id alone, so each starter's run
+                // of rows (it and those under it, all on one server) goes through with its own server's state.
+                val groups = familyRows.map { (group, rows) ->
+                    group to familyRuns(rows).flatMap { run ->
+                        val state = AgentFoldState.of(Kernel.platform.storage, foldServer(run.first().item))
+                        val open = state.open
+                        foldedRows(
+                            listOf(group to run),
+                            key = { c -> c.session.ref },
+                            agentsOf = agentsOfCard,
+                            open = { id -> id in open },
+                            searching = typed,
+                        ).single().second
+                    }
+                }
+                // What each group's heading counts: its rows as the host gives them, those under another one included,
+                // whether shut under their starter or not.
+                val counts = familyRows.associate { (group, rows) -> group to rows.size }
+                // Fetching: each open row with agents, shown, loads them while its server's link is open; again when
+                // its running count changes or the link opens again.
+                for ((group, rows) in groups) {
+                    if (group.key in folds) continue
+                    for (fr in rows) {
+                        if (!fr.open || fr.agentCount <= 0) continue
+                        val c = fr.row.item
+                        val linkOpen = c.live && c.hub.reach.condition == ReachState.Open
+                        key(c.key) {
+                            LaunchedEffect(c.session.busyWorkerCount, linkOpen) {
+                                if (linkOpen) fetched.load(c.hub, c.session.ref)
+                            }
+                        }
+                    }
+                }
                 val topPad = contentTop + (if (searchShows) 52.dp else 0.dp)
                 val chipWords = filterChipWords(filter, project, everywhere)
                 val opener = LocalLauncher.current
@@ -467,20 +525,47 @@ fun StartScreen(
                         val folded = group.key in folds
                         item(key = group.key) {
                             GroupHeading(
-                                group, rows.size, Modifier.animateItem(), folded = folded,
+                                group, counts[group] ?: rows.size, Modifier.animateItem(), folded = folded,
                                 onToggle = { HomeFoldPref.toggle(context, view, group.key) },
                             )
                         }
-                        if (!folded) for (row in rows) item(key = row.item.key) {
-                            val c = row.item
-                            CardItem(
-                                row, look, now, typed,
-                                hit = if (typed) hitsOf(c)?.of(c.session.ref) else null,
-                                codex = c.session.codex && (if (everywhere != null) c.hub.bothEngines else bothAgentsHere),
-                                defaultModel = if (c.session.codex) codexNames[c.hub] else claudeNames[c.hub],
-                                onOpen = { opening(c) },
-                            )
+                        if (folded) continue
+                        // A starter's own agents come after the sessions under it; each of those has its own after it.
+                        var trailing: Pair<FoldedRow<HomeCard<Station>>, Dp>? = null
+                        fun agentItems(fr: FoldedRow<HomeCard<Station>>, indent: Dp) {
+                            val c = fr.row.item
+                            for (a in fr.agents) item(key = "agent:" + c.key + ":" + a.ref) {
+                                AgentFoldRow(
+                                    a, now, onOpen = { openingAgent(c, a) },
+                                    modifier = Modifier.animateItem().screenSides(), indent = indent,
+                                )
+                            }
                         }
+                        for (fr in rows) {
+                            if (!fr.row.under) {
+                                trailing?.let { (t, indent) -> agentItems(t, indent) }
+                                trailing = null
+                            }
+                            val c = fr.row.item
+                            item(key = c.key) {
+                                CardItem(
+                                    fr.row, look, now, typed,
+                                    hit = if (typed) hitsOf(c)?.of(c.session.ref) else null,
+                                    codex = c.session.codex && (if (everywhere != null) c.hub.bothEngines else bothAgentsHere),
+                                    defaultModel = if (c.session.codex) codexNames[c.hub] else claudeNames[c.hub],
+                                    onOpen = { opening(c) },
+                                    foldMark = if (!fr.folds) null else {
+                                        {
+                                            AgentsMark(fr.count, fr.open, onToggle = {
+                                                AgentFoldState.of(Kernel.platform.storage, foldServer(c)).toggle(c.session.ref)
+                                            })
+                                        }
+                                    },
+                                )
+                            }
+                            if (fr.row.under) agentItems(fr, 32.dp) else trailing = fr to 16.dp
+                        }
+                        trailing?.let { (t, indent) -> agentItems(t, indent) }
                     }
                 }
             }
@@ -576,6 +661,7 @@ private fun LazyItemScope.CardItem(
     codex: Boolean,
     defaultModel: String?,
     onOpen: () -> Unit,
+    foldMark: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val toast = LocalFlash.current
@@ -646,10 +732,18 @@ private fun LazyItemScope.CardItem(
         stateTag = false,
         starter = row.starterName,
         under = row.under,
+        foldMark = foldMark,
     )
     menuPage?.let { page ->
         SessionMenu(h, s, onDismiss = { menuPage = null }, start = MenuPage.valueOf(page))
     }
+}
+
+/** [rows] cut into runs: each row that isn't under another, with the rows right under it. */
+private fun <T> familyRuns(rows: List<FamilyRow<T>>): List<List<FamilyRow<T>>> {
+    val runs = mutableListOf<MutableList<FamilyRow<T>>>()
+    for (r in rows) if (r.under && runs.isNotEmpty()) runs.last() += r else runs += mutableListOf(r)
+    return runs
 }
 
 /** What the filter chip says: the project alone without the home filter, else "Showing: …" with the pieces and the project. */
