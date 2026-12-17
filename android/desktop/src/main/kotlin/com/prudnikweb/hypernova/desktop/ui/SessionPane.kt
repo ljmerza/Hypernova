@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,6 +66,9 @@ import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.desktop.alwaysWords
 import com.prudnikweb.hypernova.desktop.answerAlways
 import com.prudnikweb.hypernova.desktop.answerCard
+import com.prudnikweb.hypernova.desktop.answerForChat
+import com.prudnikweb.hypernova.desktop.forChatDoneWords
+import com.prudnikweb.hypernova.desktop.forChatWords
 import com.prudnikweb.hypernova.desktop.doingLine
 import com.prudnikweb.hypernova.desktop.factsOf
 import com.prudnikweb.hypernova.desktop.inChatWords
@@ -340,11 +345,13 @@ private fun PaneAsk(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 Prose(why, style = Lettering.fine, color = Hue.textMuted)
             }
             Spacer(Modifier.height(12.dp))
+            // With "Allow … for this session" there's one more button: the chip keeps its own width and the buttons have the rest, side by side where they fit and wrapping where they don't.
+            val roomy = offer is CardOffer.Whole && offer.forChat
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { StateChip(s, block) }
+                if (roomy) StateChip(s, block) else Box(Modifier.weight(1f)) { StateChip(s, block) }
                 if (offer is CardOffer.Whole || offer is CardOffer.NotWhole) {
                     Spacer(Modifier.width(8.dp))
-                    PaneAskPills(hub, s.ref, offer, shell)
+                    if (roomy) Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { PaneAskPills(hub, s.ref, offer, shell) } else PaneAskPills(hub, s.ref, offer, shell)
                 }
             }
         }
@@ -410,18 +417,22 @@ private fun NotWholeCommand(offer: CardOffer.NotWhole) {
 }
 
 /**
- * Deny, and Allow only beside a whole command ([CardOffer]). While an answer goes it says "Allowing…" or
+ * Deny, and Allow only beside a whole command ([CardOffer]), and beside it "Allow … for this session" where the ask offers it. While an answer goes it says "Allowing…" or
  * "Denying…" in their place; one that didn't get through brings them back, and says so on the card and in the toast.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PaneAskPills(hub: Station, sessionId: String, offer: CardOffer, shell: Shell) {
     var going by remember(offer.id) { mutableStateOf<Boolean?>(null) }
     var failed by remember(offer.id) { mutableStateOf(false) }
+    // Whether the answer going is "for this session": it says the phone's words for it, not "Allowing…".
+    var forSession by remember(offer.id) { mutableStateOf(false) }
     var askingAlways by remember(offer.id) { mutableStateOf(false) }
     val always = (offer as? CardOffer.Whole)?.takeIf { it.always != null }
-    fun send(allow: Boolean, answer: suspend () -> Boolean = { answerCard(hub, sessionId, offer, allow, shell::say) }) {
+    fun send(allow: Boolean, session: Boolean = false, answer: suspend () -> Boolean = { answerCard(hub, sessionId, offer, allow, shell::say) }) {
         if (going != null) return
         going = allow
+        forSession = session
         failed = false
         Kernel.jobs.launch {
             val ok = runCatching { answer() }.getOrDefault(false)
@@ -436,7 +447,7 @@ private fun PaneAskPills(hub: Station, sessionId: String, offer: CardOffer, shel
     if (now != null) {
         Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterEnd) {
             Prose(
-                if (now) Ui.tile_letting.text() else Ui.tile_refusing.text(),
+                if (forSession) forChatDoneWords((offer as? CardOffer.Whole)?.tool.orEmpty()) else if (now) Ui.tile_letting.text() else Ui.tile_refusing.text(),
                 style = Lettering.fine, color = if (now) Hue.highlight else Hue.textMuted, maxLines = 1,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
@@ -451,10 +462,21 @@ private fun PaneAskPills(hub: Station, sessionId: String, offer: CardOffer, shel
             )
             Spacer(Modifier.height(6.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val buttons: @Composable () -> Unit = {
             Capsule(Ui.refuse.text(), { send(false) }, kind = CapsuleKind.Risky)
             if (always != null) Capsule(Ui.forever.text(), { askingAlways = true }, kind = CapsuleKind.Neutral)
             if (offer is CardOffer.Whole) Capsule(Ui.let.text(), { send(true) }, kind = CapsuleKind.Main)
+            // Last and quiet, so Tab reaches it after Allow, and Enter on a button sends that one alone.
+            if (offer is CardOffer.Whole && offer.forChat) Capsule(forChatWords(offer.tool), { send(true, session = true) { answerForChat(hub, offer) } }, kind = CapsuleKind.Faint)
+        }
+        // Side by side, wrapping under in a narrow window only where there's the session's button too; with the three, as before.
+        if (offer is CardOffer.Whole && offer.forChat) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) { buttons() }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
         }
     }
     if (askingAlways && always != null) {
