@@ -279,7 +279,6 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 
 ### The agents fold: what the list knows
 
-
 What the list knows of a session's agents without opening it is `Chat.busyWorkerCount`, how many run, which an older server leaves out (read as 0). A session whose agents have all ended, and which this device hasn't opened, has no mark until it is opened once: its board is then on `Station.workers`. A count of all of them on every session would take a field in `Chats.kt`, `WireRecords.kt` and `HubState.kt`, which were left as they are for this piece.
 
 ## The server on a Mac (2026-11-01)
