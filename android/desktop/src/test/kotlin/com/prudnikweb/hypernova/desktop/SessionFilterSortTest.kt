@@ -63,7 +63,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * The session list's filter and sort (owner, 2026-12-17), the phone's own rules on the desktop's list: two keys beside the search
+ * The session list's filter and sort (owner, 2026-12-16), the phone's own rules on the desktop's list: two keys beside the search
  * box, a box under each, a line saying what's shown. Through the real screen and hub over real mutual TLS, as
  * SessionSearchTest does (docs/PLATFORMS.md, the Home table).
  */

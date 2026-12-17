@@ -91,7 +91,7 @@ import androidx.compose.ui.unit.DpOffset
 import kotlin.math.roundToInt
 
 /*
- * The Sessions list's filter and sort (owner, 2026-12-17): the phone's rules (ui/home/HomeFilter.kt, HomeSort.kt) and its
+ * The Sessions list's filter and sort (owner, 2026-12-16): the phone's rules (ui/home/HomeFilter.kt, HomeSort.kt) and its
  * choices (HomeFilterChoices.kt), drawn for a pointer: two square keys beside the search box, a small box under each, and a
  * line under the search box that says what's shown. Nothing here decides which sessions show: SessionsScreen applies the rules.
  */
