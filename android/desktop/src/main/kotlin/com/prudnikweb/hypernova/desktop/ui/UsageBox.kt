@@ -81,7 +81,7 @@ import com.prudnikweb.hypernova.ui.usage.fullestUsage
 import kotlin.math.roundToInt
 
 /*
- * The phone's usage on the desktop (owner, 2026-12-17): one quiet mark by the server's name in the top bar, how full the fullest window is
+ * The phone's usage on the desktop (owner, 2026-12-16): one quiet mark by the server's name in the top bar, how full the fullest window is
  * beside it, and a box under it with the phone's own sections (`ui/home/AllowanceCards.kt` in `sharedui` builds them, `ui/usage/` draws
  * them). The same at every width: it never takes room from the list or the chat. Nothing is shown while the server has said nothing.
  */

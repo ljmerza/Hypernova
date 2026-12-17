@@ -28,7 +28,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Pictures of the unread point and the usage mark with its box (owner, 2026-12-17), in desktop/build/renders for someone to look at:
+ * Pictures of the unread point and the usage mark with its box (owner, 2026-12-16), in desktop/build/renders for someone to look at:
  * a wide window, an ordinary one and a narrow one. The data is invented. SessionUnreadTest and UsageMarkTest say what they do.
  */
 @OptIn(ExperimentalTestApi::class)

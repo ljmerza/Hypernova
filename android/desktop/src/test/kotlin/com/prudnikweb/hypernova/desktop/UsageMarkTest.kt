@@ -51,7 +51,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * The phone's usage on the desktop (owner, 2026-12-17): one quiet mark in the top bar, by the server's name, with how full the
+ * The phone's usage on the desktop (owner, 2026-12-16): one quiet mark in the top bar, by the server's name, with how full the
  * fullest window is, and under it the box with the phone's own sections. Through the real screen and hub over real mutual TLS.
  */
 @OptIn(ExperimentalTestApi::class)

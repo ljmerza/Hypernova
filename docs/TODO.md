@@ -37,6 +37,9 @@ Open decisions, follow-ups and known findings. Newest first within each part. Re
   - `shot-statistics.jpg` wasn't retaken, because two of the demo servers have no usage data and the page shows an update warning; the demo needs `activity-*.json` for them.
   - The new `shot-home.jpg` shows the "Hidden gestures" tips card, which has no dismiss control; the screenshot walk should open and close it first.
 - **Isolated sessions:**
+  - `watch` says "its turn is done" while a command the agent started in the background still runs and will wake it: it should say it waits for that;
+  - Claude Code's own notice in its terminal ("Autocompact now defaults to 400k tokens") comes up in a session and waits for a person: settle it before the start, as the other first questions are;
+  - `/tmp` in the container is noexec, which breaks programs that unpack a library there (Java, and two of our own keychain tests): say so in the guide, or point `TMPDIR` at a folder that allows it;
   - not yet tried on a real phone against a real server;
   - the first real run of `hypernova isolated token --setup` will prove the token screen's reader;
   - an image built before the local-network switch keeps the server closed until it's built again, which a server with automatic updates now does by itself when an app opens them;

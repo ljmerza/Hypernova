@@ -41,7 +41,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * The phone's unread point on the session list (owner, 2026-12-17): a Completed row whose latest reply came after the session was
+ * The phone's unread point on the session list (owner, 2026-12-16): a Completed row whose latest reply came after the session was
  * last opened on this computer has the mint point before its title, and a screen reader hears "Unread reply". Through the real
  * screen and hub over real mutual TLS, as SessionSearchTest does. The rules and the marks are the phone's (data/Unread.kt).
  */
