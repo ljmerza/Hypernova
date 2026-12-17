@@ -6,7 +6,13 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.positionInRoot
+import java.awt.image.BufferedImage
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.graphics.toAwtImage
@@ -103,13 +109,27 @@ object DesktopRig {
         waitForIdle()
     }
 
-    /** The window's picture so far, in build/renders for someone to look at. */
+    /** The window's top layer: what's over the window (a menu box, a pop-up) where there is something, else the window. Keys and clicks go there. */
+    @OptIn(ExperimentalTestApi::class)
+    fun ComposeUiTest.top(): SemanticsNodeInteraction = onAllNodes(isRoot()).onLast()
+
+    /** The window's picture so far, with what's over it, in build/renders for someone to look at. */
     @OptIn(ExperimentalTestApi::class)
     fun ComposeUiTest.render(name: String): File {
         waitForIdle()
         val dir = File(System.getProperty("hypernova.renders") ?: "build/renders").apply { mkdirs() }
         val out = File(dir, "$name.png")
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", out)
+        val roots = onAllNodes(isRoot())
+        val picture = roots.onFirst().captureToImage().toAwtImage().let { under ->
+            BufferedImage(under.width, under.height, BufferedImage.TYPE_INT_ARGB).also { it.createGraphics().drawImage(under, 0, 0, null) }
+        }
+        // A box over the window is a root of its own: it goes on top, where it stands.
+        if (roots.fetchSemanticsNodes().size > 1) {
+            val over = roots.onLast()
+            val at = over.fetchSemanticsNode().positionInRoot.takeIf { it.isValid() } ?: Offset.Zero
+            picture.createGraphics().drawImage(over.captureToImage().toAwtImage(), at.x.toInt(), at.y.toInt(), null)
+        }
+        ImageIO.write(picture, "png", out)
         return out
     }
 }

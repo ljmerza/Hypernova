@@ -12,14 +12,22 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.Servers
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.ui.components.MenuAnchor
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import com.prudnikweb.hypernova.ui.platform.stringResource
+
+/** Where a session menu opens where a menu is a box ([MenuAnchor]): [anchor], and [from], the row or the name it was opened from, where Rename's field stands. */
+internal class MenuPlace(val anchor: MenuAnchor, val from: Rect?)
 
 /**
  * A screen's session menu ([SessionMenu]), whatever opens it: when it's offered, which session it's open on and at which
@@ -35,19 +43,35 @@ internal class SessionMenuState(
     internal var page by page
         private set
 
+    /** Where it opens where a menu is a box, not a sheet: nothing to say, nothing set. Not kept over a screen's making again. */
+    internal var place by mutableStateOf<MenuPlace?>(null)
+        private set
+    private val rows = HashMap<String, Rect>()
+    private val names = HashMap<String, Rect>()
+
     /** What [s]'s menu has now. Null when that's nothing, or while the server's list isn't current enough to act on ([Servers.fresh]). */
     fun offer(s: Chat): MenuOffer? = offerOf(s).takeIf { it.any && Servers.fresh(hub.reach.condition) }
 
-    /** Opens it on [s], at [page]. False, and nothing opens, where it isn't offered. */
-    fun open(s: Chat, page: MenuPage = MenuPage.Actions): Boolean {
+    /**
+     * Opens it on [s], at [page]. False, and nothing opens, where it isn't offered. As a box, it opens at [at] (the pointer's place in the window) or,
+     * with none, under [from] (the name it was opened from), else under its row or its name: where the keys are.
+     */
+    fun open(s: Chat, page: MenuPage = MenuPage.Actions, at: Offset? = null, from: Rect? = null): Boolean {
         if (offer(s) == null) return false
         this.page = page
-        at = s.ref
+        val stands = from ?: rows[s.ref] ?: names[s.ref]
+        place = when {
+            at != null -> MenuPlace(MenuAnchor.Point(at), stands)
+            stands != null -> MenuPlace(MenuAnchor.Under(stands), stands)
+            else -> null
+        }
+        this.at = s.ref
         return true
     }
 
     fun close() {
         at = null
+        place = null
     }
 
     /** End session, which has no page: it goes at once, as from the menu. */
@@ -63,7 +87,12 @@ internal class SessionMenuState(
         val label = stringResource(Str.session_menu)
         val haptics by rememberUpdatedState(rememberHaptics())
         val now by rememberUpdatedState(s)
-        return remember(this, s.ref, label) { SharedUi.platform.input.messageMenu(Modifier, label, pressed = { haptics.longPress() }, open = { open(now) }) }
+        return remember(this, s.ref, label) {
+            val input = SharedUi.platform.input
+            // Where a box would open: under this row for the keys, at the pointer for the mouse.
+            val track = if (input.menusAtPointer) Modifier.onGloballyPositioned { rows[s.ref] = it.boundsInWindow() } else Modifier
+            input.menuAt(track, label, pressed = { haptics.longPress() }, open = { at -> open(now, at = at) })
+        }
     }
 
     /** What opens it on a session's name: a plain press. */
@@ -71,8 +100,11 @@ internal class SessionMenuState(
     fun onName(s: Chat): Modifier {
         if (offer(s) == null) return Modifier
         val press = remember { MutableInteractionSource() }
-        return SharedUi.platform.input.pillPointer(Modifier, press, true)
-            .clickable(press, indication = null, onClickLabel = stringResource(Str.session_menu), role = Role.Button) { open(s) }
+        val input = SharedUi.platform.input
+        val track = if (input.menusAtPointer) Modifier.onGloballyPositioned { names[s.ref] = it.boundsInWindow() } else Modifier
+        return input.pillPointer(Modifier, press, true)
+            .then(track)
+            .clickable(press, indication = null, onClickLabel = stringResource(Str.session_menu), role = Role.Button) { open(s, from = names[s.ref]) }
     }
 }
 
@@ -89,5 +121,5 @@ internal fun rememberSessionMenu(hub: Station, offerOf: (Chat) -> MenuOffer = Me
 @Composable
 internal fun SessionMenuHost(menu: SessionMenuState) {
     val s = menu.shown ?: return
-    SessionMenu(menu.hub, s, onDismiss = menu::close, start = menu.page, offer = menu.offer(s) ?: return)
+    SessionMenu(menu.hub, s, onDismiss = menu::close, start = menu.page, offer = menu.offer(s) ?: return, place = menu.place)
 }

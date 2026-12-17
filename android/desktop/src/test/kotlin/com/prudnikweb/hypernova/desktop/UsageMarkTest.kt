@@ -34,6 +34,7 @@ import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.usage
 import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
+import com.prudnikweb.hypernova.desktop.DesktopRig.top
 import com.prudnikweb.hypernova.desktop.DesktopRig.render
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
@@ -182,12 +183,12 @@ class UsageMarkTest {
         up()
         open()
         box().assertExists()
-        onRoot().performMouseInput { click(Offset(40f, 700f)) }
+        top().performMouseInput { click(Offset(40f, 700f)) }
         waitForIdle()
         box().assertDoesNotExist()
         open()
         box().assertExists()
-        onRoot().performKeyInput { pressKey(Key.Escape) }
+        top().performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
         box().assertDoesNotExist()
         open()
@@ -200,10 +201,10 @@ class UsageMarkTest {
         up()
         mark().performSemanticsAction(SemanticsActions.RequestFocus)
         waitForIdle()
-        onRoot().performKeyInput { pressKey(Key.Enter) }
+        top().performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
         box().assertExists()
-        onRoot().performKeyInput { pressKey(Key.Escape) }
+        top().performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
         box().assertDoesNotExist()
     }

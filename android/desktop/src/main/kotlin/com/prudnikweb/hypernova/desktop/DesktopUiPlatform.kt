@@ -84,6 +84,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
@@ -241,6 +244,35 @@ private object DeskInput : UiInput {
             }
         }
         .semantics { onLongClick(label) { open(); true } }
+
+    /** A menu is a small box at the pointer (MenuBox), not a sheet. */
+    override val menusAtPointer: Boolean = true
+
+    /** [messageMenu], told where the press was in the window: the place its element is, and where the other button went down in it. */
+    override fun menuAt(modifier: Modifier, label: String, pressed: () -> Unit, open: (at: Offset?) -> Unit): Modifier {
+        val where = FloatArray(4) { Float.NaN }
+        return messageMenu(
+            modifier
+                .onGloballyPositioned { val p = it.positionInWindow(); where[0] = p.x; where[1] = p.y }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) {
+                            val at = e.changes.first().position
+                            where[2] = at.x
+                            where[3] = at.y
+                        }
+                    }
+                },
+            label, pressed,
+        ) {
+            val at = if (where.any { it.isNaN() }) null else Offset(where[0] + where[2], where[1] + where[3])
+            // A press that isn't this one's (the screen reader's action) says nothing of where.
+            where[2] = Float.NaN
+            where[3] = Float.NaN
+            open(at)
+        }
+    }
 
     /** A pointer is exact: a pill is as tall as it's drawn. */
     override val minTouchTarget: Dp = 0.dp

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
@@ -146,6 +147,11 @@ interface UiInput {
     fun messageMenu(modifier: Modifier, label: String, pressed: () -> Unit, open: () -> Unit): Modifier
     /** Whether that press leaves no way to select a message's words: the phone's menu then offers a page for it, and a mouse needs none. */
     val menuTakesThePress: Boolean
+    /** Whether a menu is a small box at the pointer or under a button ([com.prudnikweb.hypernova.ui.components.MenuBox]), not a sheet: where there's a pointer. */
+    val menusAtPointer: Boolean get() = false
+    /** As [messageMenu], and [open] is told where the press was, in the window's pixels: null where there's no pointer to say (a long press). */
+    fun menuAt(modifier: Modifier, label: String, pressed: () -> Unit, open: (at: Offset?) -> Unit): Modifier =
+        messageMenu(modifier, label, pressed) { open(null) }
 }
 
 /** This device's way of telling the time. */
@@ -166,6 +172,12 @@ interface UiOverlays {
      * [content] gets whether the card should be on screen yet, for its arrival.
      */
     @Composable fun Window(onDismiss: () -> Unit, pane: String, tint: Color?, content: @Composable (shown: Boolean) -> Unit)
+    /**
+     * A layer over the whole window with nothing drawn on it, for a menu box ([com.prudnikweb.hypernova.ui.components.MenuBox]), where [UiInput.menusAtPointer]: [content] fills it.
+     * [focusable]: the keys and the focus are the layer's while it's up (and go back where they were after), else they stay with the window. Escape in it calls [onEscape].
+     * Nothing draws one where menus are sheets.
+     */
+    @Composable fun MenuLayer(focusable: Boolean, onEscape: () -> Unit, content: @Composable () -> Unit) {}
 }
 
 /** What one system's picked files are, for [com.prudnikweb.hypernova.ui.session.EncloseState]: a content:// address on the phone, a file on a computer. */

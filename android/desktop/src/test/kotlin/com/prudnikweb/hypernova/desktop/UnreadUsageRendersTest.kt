@@ -17,6 +17,7 @@ import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.usage
 import com.prudnikweb.hypernova.desktop.DesktopRig.choose
 import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
+import com.prudnikweb.hypernova.desktop.DesktopRig.top
 import com.prudnikweb.hypernova.desktop.DesktopRig.render
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
@@ -82,7 +83,7 @@ class UnreadUsageRendersTest {
         waitForIdle()
         assertTrue(render("unread-usage-$shot-box").length() > 0)
         // The box goes with a click outside; a session opened is read, so its point is gone, and the box under the mark again beside the chat.
-        onRoot().performKeyInput { pressKey(Key.Escape) }
+        top().performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
         choose("Landing page copy")
         render("unread-usage-$shot-chat")

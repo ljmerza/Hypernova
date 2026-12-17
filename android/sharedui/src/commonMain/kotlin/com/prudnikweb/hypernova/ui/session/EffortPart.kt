@@ -78,9 +78,14 @@ internal fun EffortPart(hub: Station, s: Chat) {
  * (owner, 2026-11-13): the levels, [shown] marked, and a pick types `/effort` ([Station.setEffort]). It stays open for the
  * Mac's answer: where Claude Code asked "Change effort level?", its own words with Switch and Keep ([ChangeAskedPart]); a
  * refusal, said there. Done, [onShown] has the new level and it closes ([onClose]); an answer after it closed is a toast.
+ * [frame] draws the levels, the one chosen, what a pick calls, the way out and what goes above them: the sheet, unless a system draws them another way.
  */
 @Composable
-internal fun EffortPicker(hub: Station, s: Chat, shown: String?, onShown: (String) -> Unit, onClose: () -> Unit) {
+internal fun EffortPicker(
+    hub: Station, s: Chat, shown: String?, onShown: (String) -> Unit, onClose: () -> Unit,
+    frame: @Composable (chosen: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit, top: (@Composable () -> Unit)?) -> Unit =
+        { chosen, onPick, onDismiss, top -> EffortSheet(chosen, onPick, onDismiss, withDefault = false, top = top) },
+) {
     val toast = LocalFlash.current
     val appScope = LocalLifeScope.current
     val nextTurn = stringResource(Str.effort_next_turn)
@@ -115,14 +120,13 @@ internal fun EffortPicker(hub: Station, s: Chat, shown: String?, onShown: (Strin
                 }
         }
     }
-    EffortSheet(
+    // A running session has no "default" to go back to: the levels alone.
+    frame(
         shown,
         // It stays open for the Mac's answer, as the model picker does: Claude Code may ask "Change effort level?" first.
-        onPick = { level -> if (level != null && level != shown) change(level, confirm = false) else close() },
-        onDismiss = close,
-        // A running session has no "default" to go back to: the levels alone.
-        withDefault = false,
-        top = if (going != null || asked != null || refused != null) ({
+        { level -> if (level != null && level != shown) change(level, confirm = false) else close() },
+        close,
+        if (going != null || asked != null || refused != null) ({
             ChangeAskedPart(
                 asked?.second?.let { it.title to it.warning },
                 going = going?.let { claudeEffortTitle(it) },

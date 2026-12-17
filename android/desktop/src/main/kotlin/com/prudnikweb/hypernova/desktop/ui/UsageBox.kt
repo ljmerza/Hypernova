@@ -74,6 +74,8 @@ import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.usage.FullestUsage
 import com.prudnikweb.hypernova.ui.usage.UsageClock
+import com.prudnikweb.hypernova.ui.components.MenuAnchor
+import com.prudnikweb.hypernova.ui.components.MenuBox
 import com.prudnikweb.hypernova.ui.usage.UsagePanel
 import com.prudnikweb.hypernova.ui.usage.UsageSection
 import com.prudnikweb.hypernova.ui.usage.UsageTone
@@ -193,37 +195,16 @@ private fun toneOf(tone: UsageTone): Color = when (tone) {
 }
 
 /**
- * The open box, over the window: a click outside puts it away, and it's under its mark, starting where the mark does and kept inside the
- * window. It's the same size at every width, and as much of it as there is room for scrolls inside.
+ * The open box ([MenuBox], the desktop's one way to open one): under its mark, starting where the mark does and kept inside the window; a click outside or
+ * Escape puts it away. It's the same size at every width, and as much of it as there is room for scrolls inside.
  */
 @Composable
 internal fun UsageLayer(box: UsageBox, usage: UsageNow?, now: Long) {
     if (!box.open || usage == null) return
     val anchor = box.anchor ?: return
-    val density = LocalDensity.current
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
-        val margin = with(density) { EDGE.roundToPx() }
-        val wide = with(density) { BOX_WIDTH.roundToPx() }.coerceAtMost(constraints.maxWidth - 2 * margin)
-        val x = (anchor.left - origin.x).roundToInt().coerceIn(margin, (constraints.maxWidth - wide - margin).coerceAtLeast(margin))
-        val y = (anchor.bottom - origin.y).roundToInt() + with(density) { 4.dp.roundToPx() }
-        val room = with(density) { (constraints.maxHeight - y - margin).coerceAtLeast(120).toDp() }
-        // Under it: a click anywhere else only puts the box away.
-        Box(Modifier.fillMaxSize().pointerInput(origin) { detectTapGestures { box.close() } })
-        Column(
-            Modifier
-                .offset { IntOffset(x, y) }
-                .width(with(density) { wide.toDp() })
-                .heightIn(max = room)
-                .testTag(USAGE_TAG)
-                .background(Hue.ground800)
-                .border(1.dp, Hue.text.copy(alpha = 0.25f))
-                .onPreviewKeyEvent { e ->
-                    if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) box.close().let { true } else false
-                },
-        ) {
-            Spacer(Modifier.height(4.dp))
-            UsagePanel(usage.sections, now, usage.clock, atlasUsageLook())
-        }
+    // Nothing in it takes the focus: the keyboard's way to it is the mark's, and Escape reaches the screen's keys.
+    MenuBox(MenuAnchor.Under(anchor), onDismiss = { box.close() }, modifier = Modifier.testTag(USAGE_TAG), width = BOX_WIDTH, focusIn = false, scroll = false) {
+        Spacer(Modifier.height(4.dp))
+        UsagePanel(usage.sections, now, usage.clock, atlasUsageLook())
     }
 }

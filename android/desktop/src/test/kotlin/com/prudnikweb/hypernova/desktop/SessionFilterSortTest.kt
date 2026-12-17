@@ -40,6 +40,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.choose
 import com.prudnikweb.hypernova.desktop.DesktopRig.inPane
 import com.prudnikweb.hypernova.desktop.DesktopRig.main
 import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
+import com.prudnikweb.hypernova.desktop.DesktopRig.top
 import com.prudnikweb.hypernova.desktop.DesktopRig.render
 import com.prudnikweb.hypernova.desktop.DesktopRig.row
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
@@ -166,12 +167,12 @@ class SessionFilterSortTest {
     }
 
     private fun ComposeUiTest.key(k: Key) {
-        onRoot().performKeyInput { pressKey(k) }
+        top().performKeyInput { pressKey(k) }
         waitForIdle()
     }
 
     private fun ComposeUiTest.ctrlF() {
-        onRoot().performKeyInput {
+        top().performKeyInput {
             keyDown(Key.CtrlLeft)
             pressKey(Key.F)
             keyUp(Key.CtrlLeft)

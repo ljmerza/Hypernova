@@ -1,5 +1,10 @@
 package com.prudnikweb.hypernova.ui.home
 
+import androidx.compose.ui.platform.LocalDensity
+import com.prudnikweb.hypernova.ui.components.MenuAnchor
+import com.prudnikweb.hypernova.ui.components.MenuBox
+import com.prudnikweb.hypernova.ui.components.MenuWidth
+import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.components.PopupDialog
 import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.components.TextInput
@@ -10,6 +15,8 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 
 import com.prudnikweb.hypernova.data.Str
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -75,11 +82,19 @@ typealias MenuOffer = com.prudnikweb.hypernova.data.MenuOffer
  * then opens Rename or Delete here). [offer]: what it has. A screen opens it through [SessionMenuState].
  */
 @Composable
-internal fun SessionMenu(hub: Station, s: Chat, onDismiss: () -> Unit, start: MenuPage = MenuPage.Actions, offer: MenuOffer = MenuOffer.of(s)) {
+internal fun SessionMenu(
+    hub: Station, s: Chat, onDismiss: () -> Unit, start: MenuPage = MenuPage.Actions, offer: MenuOffer = MenuOffer.of(s), place: MenuPlace? = null,
+) {
     val res = wordsNow()
     val toast = LocalFlash.current
     val appScope = LocalLifeScope.current
     var page by rememberSaveable(s.ref) { mutableStateOf(start) }
+    // Where menus are boxes and this one was opened at a place: its list, the second lists from it and Rename's field are a box (SessionMenuBox.kt).
+    val boxed = place != null && SharedUi.platform.input.menusAtPointer
+    if (boxed && place != null && page.inBox() && (page != MenuPage.Rename || offer.rename)) {
+        if (page == MenuPage.Rename) RenameSheet(hub, s, onDismiss, place) else SessionMenuBox(hub, s, place, page, offer, { page = it }, onDismiss)
+        return
+    }
     when (page) {
         MenuPage.Actions -> PopupSheet(s.name, onDismiss) {
             Prose(consoleCase(s.workspace), style = Lettering.caption, color = Hue.textDim)
@@ -274,7 +289,7 @@ private fun ChangeRows(s: Chat, onPage: (MenuPage) -> Unit) {
  * closes as for any rename, and the name shows as waiting ([WaitingNameLine]).
  */
 @Composable
-private fun RenameSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {
+private fun RenameSheet(hub: Station, s: Chat, onDismiss: () -> Unit, place: MenuPlace? = null) {
     val res = wordsNow()
     val appScope = LocalLifeScope.current
     // A rename still waiting is what it would be called: that's the name to change.
@@ -296,7 +311,7 @@ private fun RenameSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {
         }
         Unit
     }
-    PopupSheet(stringResource(Str.session_rename), onDismiss) {
+    val form: @Composable ColumnScope.() -> Unit = {
         TextInput(
             value, { value = it.take(NAME_CAP); error = null },
             said = stringResource(Str.session_name),
@@ -309,6 +324,15 @@ private fun RenameSheet(hub: Station, s: Chat, onDismiss: () -> Unit) {
             Spacer(Modifier.weight(1f))
             Button(stringResource(Str.abort), onDismiss, kind = ButtonKind.Quiet)
             Button(stringResource(Str.store), save, kind = ButtonKind.Main, enabled = canSave)
+        }
+    }
+    if (place == null) {
+        PopupSheet(stringResource(Str.session_rename), onDismiss, content = form)
+    } else {
+        // As a field in a box, where the name stands: as wide as it is, within reason.
+        val room = place.from?.let { with(LocalDensity.current) { it.width.toDp() } } ?: MenuWidth
+        MenuBox(place.from?.let { MenuAnchor.On(it) } ?: place.anchor, onDismiss, pane = s.name, width = room.coerceIn(300.dp, 440.dp)) {
+            Column(Modifier.padding(12.dp), content = form)
         }
     }
 }

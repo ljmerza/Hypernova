@@ -145,4 +145,20 @@ internal object DeskOverlays : UiOverlays {
             }
         }
     }
+
+    /** A menu box's layer: the whole window and nothing drawn on it, which takes the keys only while [focusable]; Escape in it is [onEscape]. */
+    @Composable
+    override fun MenuLayer(focusable: Boolean, onEscape: () -> Unit, content: @Composable () -> Unit) {
+        Popup(
+            popupPositionProvider = WholeWindow,
+            onDismissRequest = {},
+            properties = PopupProperties(focusable = focusable, dismissOnBackPress = false, dismissOnClickOutside = false),
+            onKeyEvent = { e ->
+                if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) {
+                    onEscape()
+                    true
+                } else false
+            },
+        ) { content() }
+    }
 }

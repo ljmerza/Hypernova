@@ -320,6 +320,10 @@ Not moved, with why (`KIT_ALLOWED` says each one's reason): the message box's an
 - **The icons** (`res/drawable`, VectorDrawables, no raster, from `docs/concepts/icons/` on the `art-concepts` branch): **launcher:** a ground of radial `#3A2C86` to `#141650` to `#050718`; the foreground's soft violet glow, then three layers of arms (violet, blue, and in front cream to teal to blue), then a white to amber core. The arms stay inside the safe zone (r 33 of 108); only the glow passes it. **Monochrome:** the arms and core as one shape, for themed icons. **Notification:** redrawn for 24dp, heavier and with a shorter sweep. **Android 12's splash** shows the whole adaptive icon (`@mipmap/ic_launcher`): the foreground alone showed its glow cut off in a hard ring on the page. **Shortcuts** never carried the logo: New session is the accent's plus, a project the working mark.
 - **Wordmark:** `hypernova/` in light lower case, with the slash in mint.
 
+## Menu box (the desktop)
+
+A menu on the desktop is a small square list at the pointer or under its button, not the phone's sheet: ground 800, a 1dp outline at 25% ink, rows 32dp tall with a 16dp mark, a tick in the choice's own place where the row is a choice, a line and red for what ends or removes something. It stays 8dp inside the window, turns to the other side of a point or a button where there's no room, and a second list opens beside its row, or in its place with a way back. It takes the app's own look and has no shadow, no arrival and no scrim colour: the window stays as it was. The phone keeps its sheets.
+
 ## Motion
 - Easing: expo-out, `cubic-bezier(.16, 1, .3, 1)`.
 - Durations: 150ms for hover and press, 180ms for dialogs, 500ms for reveals, 600ms for sections.
