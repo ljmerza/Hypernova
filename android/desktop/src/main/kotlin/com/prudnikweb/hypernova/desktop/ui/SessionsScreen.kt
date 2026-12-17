@@ -251,6 +251,9 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoPanes = maxWidth >= TWO_PANES
         val listWidth = (maxWidth * 0.42f).coerceIn(LIST_MIN, LIST_MAX)
+        // What a session's pane has to itself, for the side pane to stand beside the chat in (SessionPane): the window less the list.
+        val oneRoom = minOf(maxWidth, PANE_MAX)
+        val twoRoom = maxWidth - listWidth
         /** An arrow key: the next row chosen, or marked in one pane. False if there's nowhere to go. */
         fun walk(step: Int): Boolean {
             if (onStats) return false
@@ -351,13 +354,13 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 when {
                     onStats -> if (shell.page == Page.Statistics) ActivityPane(hub, shell) else ScheduledPane(hub, shell)
                     !twoPanes && shell.newSession -> form(Modifier.fillMaxSize().widthIn(max = PANE_MAX)) { shell.newSession = false; runCatching { keys.requestFocus() } }
-                    !twoPanes && chosenId != null -> SessionPane(hub, chosenId, chosen, shell, menu, stale, onBack = { choose(null); runCatching { keys.requestFocus() } }, Modifier.fillMaxSize().widthIn(max = PANE_MAX))
+                    !twoPanes && chosenId != null -> SessionPane(hub, chosenId, chosen, shell, menu, stale, onBack = { choose(null); runCatching { keys.requestFocus() } }, room = oneRoom, Modifier.fillMaxSize().widthIn(max = PANE_MAX))
                     !twoPanes || (nothing && !shell.newSession) -> sessionList(Modifier.fillMaxSize())
                     // A session sheet beside the chat takes more of a big window, and gives it back as it goes.
-                    else -> Row(Modifier.widthIn(max = LIST_MAX + PANE_MAX + if (ChatKeys.sheetAt.value != null) SHEET_WIDTH else 0.dp).fillMaxHeight()) {
+                    else -> Row(Modifier.widthIn(max = LIST_MAX + PANE_MAX + if (SidePane.shown.value != null) shell.side.width else 0.dp).fillMaxHeight()) {
                         sessionList(Modifier.width(listWidth).fillMaxHeight())
                         if (shell.newSession) form(Modifier.weight(1f).fillMaxHeight(), null)
-                        else SessionPane(hub, chosenId, chosen, shell, menu, stale, onBack = null, Modifier.weight(1f).fillMaxHeight())
+                        else SessionPane(hub, chosenId, chosen, shell, menu, stale, onBack = null, room = twoRoom, Modifier.weight(1f).fillMaxHeight())
                     }
                 }
             }

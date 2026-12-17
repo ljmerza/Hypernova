@@ -73,9 +73,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.prudnikweb.hypernova.ui.LocalLauncher
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import com.prudnikweb.hypernova.ui.components.popupFrost
 import com.prudnikweb.hypernova.ui.home.MenuPage
 import com.prudnikweb.hypernova.ui.home.SessionMenu
@@ -109,16 +108,20 @@ internal val PANE_MAX = 800.dp
 
 /**
  * The right pane: [session], or why there's none. It's never another session than the one chosen: if [chosen] goes,
- * it says so and waits, so an Allow can't move under the pointer onto something nobody picked.
+ * it says so and waits, so an Allow can't move under the pointer onto something nobody picked. [room] is the width the window has
+ * for the pane were the side pane open: what decides whether that stands beside the chat.
  */
 @Composable
-internal fun SessionPane(hub: Station, chosen: String?, session: Chat?, shell: Shell, menu: SessionMenuState, stale: Boolean, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun SessionPane(hub: Station, chosen: String?, session: Chat?, shell: Shell, menu: SessionMenuState, stale: Boolean, onBack: (() -> Unit)?, room: Dp, modifier: Modifier = Modifier) {
+    // The side pane is the session on screen's: it goes when the pane does (Settings, History, nothing chosen), and doesn't come back with the next.
+    DisposableEffect(Unit) { onDispose { SidePane.close() } }
     Box(modifier.testTag(PANE_TAG)) {
         when {
-            session != null -> key(session.ref) { Details(hub, session, shell, menu, stale, onBack) }
+            session != null -> key(session.ref) { Details(hub, session, shell, menu, stale, onBack, room) }
             chosen != null -> PaneWords(Ui.desk_pane_gone.text(), Ui.desk_pane_gone_body.text(), onBack)
             else -> PaneWords(Ui.desk_pane_none.text(), null, onBack)
         }
+        if (session == null) LaunchedEffect(Unit) { SidePane.close() }
     }
 }
 
@@ -148,7 +151,7 @@ private fun BackPill(onBack: () -> Unit) {
  * What has ended is the same: opening it only reads it, and only writing in it resumes it, which the box and the note say.
  */
 @Composable
-private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState, stale: Boolean, onBack: (() -> Unit)?) {
+private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState, stale: Boolean, onBack: (() -> Unit)?, room: Dp) {
     val following = remember { ChatFollowing() }
     val opener = LocalLauncher.current
     val links = remember(opener) { LinkHandler(opener) }
@@ -161,19 +164,32 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
     val usage = rememberChatAllowance(s.ref, "$tail|${chatWorking(hub, s, items)}|${s.llm}")
     val edits = remember(items) { fileEdits(items) }
     val git = rememberTopBarGit(s, edits, linked) { EditsRepo.fetch(it) }
-    var sheet by ChatKeys.sheetAt
+    val side = SidePane.shown.value
+    val sheet = (side as? Side.Sheet)?.at
     var modelOpen by remember { mutableStateOf(false) }
-    // Escape puts the sheet away before it goes on to the window's keys, and the window's keys open it (SessionsScreen).
+    // Escape goes back a step in the pane, then puts it away, before it goes on to the window's keys; Ctrl+I opens the sheet or puts it away (SessionsScreen).
     DisposableEffect(Unit) {
-        val escape = { (sheet != null).also { if (it) sheet = null } }
-        val toggle = { sheet = if (sheet == null) SheetAt.Overview else null }
+        val escape = {
+            when (SidePane.shown.value) {
+                null -> false
+                is Side.Changes -> {
+                    if (SidePane.back?.invoke() != true) SidePane.close()
+                    true
+                }
+                is Side.Sheet -> {
+                    SidePane.close()
+                    true
+                }
+            }
+        }
+        val toggle = { if (SidePane.shown.value is Side.Sheet) SidePane.close() else SidePane.openSheet(SheetAt.Overview) }
         ChatKeys.escape = escape
         ChatKeys.sheet = toggle
         onDispose {
             if (ChatKeys.escape === escape) ChatKeys.escape = null
             if (ChatKeys.sheet === toggle) ChatKeys.sheet = null
-            // Choosing another session folds it, as leaving the phone's chat does.
-            sheet = null
+            // Choosing another session folds the sheet, as leaving the phone's chat does. What changed stays, and shows the next one's.
+            if (SidePane.shown.value is Side.Sheet) SidePane.close()
         }
     }
     val quick = rememberQuickSend(hub, s.ref, onBusy = shell::say)
@@ -183,12 +199,18 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
             val statusMax = maxHeight * STATUS_SHARE
             // The box always has its room, in the smallest window too: the card gives way, what's asked scrolling above its pills.
             val rest = maxHeight - BOX_ROOM - if (onBack != null) BACK_ROOM else 0.dp
-            val window = LocalWindowInfo.current.containerSize.width / LocalDensity.current.density
-            val beside = window >= SHEET_BESIDE.value
-            val open = sheet
+            // The pane stands beside the chat where the chat keeps its CHAT_MIN (by the room there is, not by this region: it grows when the pane opens); narrower, What changed takes the chat's place and the sheet comes up over it.
+            val wide = shell.side.width
+            val region = maxWidth
+            val beside = room >= CHAT_MIN + wide
+            val inPlace = side is Side.Changes && !beside
             Row(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            if (inPlace) Box(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+                Column(Modifier.widthIn(max = PANE_MAX).fillMaxSize().testTag(CHANGES_TAG).popupFrost(null, radius = 20.dp).padding(18.dp)) {
+                    ChangesSide(hub, s, inPlace = true)
+                }
+            } else Column(
+                Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = if (side != null && beside) 4.dp else 16.dp, top = 8.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (onBack != null) BackPill(onBack)
@@ -197,7 +219,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 // The top bar, between what it is and the chat: what Settings chose. A click opens the session sheet.
                 ChatAllowance(
                     hub, s, usage, agentsAtWork(s, sheetAgents(hub.workers(s.ref))), git, onCompact = { quick("/compact") },
-                    onOpen = { sheet = SheetAt.Overview }, onAgents = { sheet = SheetAt.Agents }, onBlocked = { sheet = SheetAt.Blocked },
+                    onOpen = { SidePane.openSheet(SheetAt.Overview) }, onAgents = { SidePane.openSheet(SheetAt.Agents) }, onBlocked = { SidePane.openSheet(SheetAt.Blocked) },
                     more = stripMore(s), modifier = Modifier.widthIn(max = PANE_MAX).fillMaxWidth(),
                 )
                 ChatList(hub, s, shell, following, box, Modifier.weight(1f).widthIn(max = PANE_MAX).fillMaxWidth()) {
@@ -210,27 +232,29 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 ChatTopLine(hub, s, status, Modifier.widthIn(max = PANE_MAX).fillMaxWidth().heightIn(max = statusMax))
                 ChatBox(hub, s, shell, box, Modifier.widthIn(max = PANE_MAX).fillMaxWidth())
             }
-            // The session sheet beside the chat where there's room, so both can be read; else over it as the phone's card. The content is the same.
-            if (open != null && beside) key(open) {
+            // The one side pane beside the chat where there's room, so both can be read: the line to drag, then the session sheet or What changed.
+            // The sheet comes up over the chat as the phone's card where there's none; the content is the same.
+            if (beside && side != null) {
+                SideHandle(shell.side, room, region)
+                if (side is Side.Changes) SidePanel(wide, CHANGES_TAG) { ChangesSide(hub, s, inPlace = false) }
+            }
+            if (beside && sheet != null) key(sheet) {
                 var menuPage by remember { mutableStateOf<MenuPage?>(null) }
-                Column(
-                    Modifier.width(SHEET_WIDTH).fillMaxHeight().padding(top = 8.dp, end = 16.dp, bottom = 16.dp).testTag(SHEET_TAG)
-                        .popupFrost(null, radius = 20.dp).padding(start = 18.dp, end = 18.dp, top = 16.dp),
-                ) {
+                SidePanel(wide, SHEET_TAG) {
                     SessionSheetBody(
                         hub, s, usage, onModel = { modelOpen = true }, onSwitchAgent = { shell.say(Ui.desk_switch_on_phone.text()) },
-                        onRetried = {},onEmptied = { sheet = null }, onDismiss = { sheet = null }, onMenu = { menuPage = it },
-                        atBlocked = open == SheetAt.Blocked, atAgents = open == SheetAt.Agents, onCompact = { quick("/compact") },
+                        onRetried = {},onEmptied = { SidePane.close() }, onDismiss = { SidePane.close() }, onMenu = { menuPage = it },
+                        atBlocked = sheet == SheetAt.Blocked, atAgents = sheet == SheetAt.Agents, onCompact = { quick("/compact") },
                     )
                 }
                 menuPage?.let { SessionMenu(hub, s, { menuPage = null }, start = it) }
             }
             }
-            if (open != null && !beside) key(open) {
+            if (!beside && sheet != null) key(sheet) {
                 SessionSheet(
                     hub, s, usage, onModel = { modelOpen = true }, onSwitchAgent = { shell.say(Ui.desk_switch_on_phone.text()) },
-                    onRetried = {},onEmptied = { sheet = null }, onDismiss = { sheet = null },
-                    atBlocked = open == SheetAt.Blocked, atAgents = open == SheetAt.Agents, onCompact = { quick("/compact") },
+                    onRetried = {},onEmptied = { SidePane.close() }, onDismiss = { SidePane.close() },
+                    atBlocked = sheet == SheetAt.Blocked, atAgents = sheet == SheetAt.Agents, onCompact = { quick("/compact") },
                 )
             }
             // The menu brings its own model picker; two at once would both show a switch's questions.
@@ -443,12 +467,6 @@ private fun PaneAskPills(hub: Station, sessionId: String, offer: CardOffer, shel
 
 /** The tag of the session sheet's panel, for the tests. */
 const val SHEET_TAG = "session-sheet"
-
-/** How wide the sheet is beside the chat: all its tabs in view, as a mouse can't drag a row sideways. */
-internal val SHEET_WIDTH = 580.dp
-
-/** From a window this wide the sheet goes beside the chat: the list, a readable chat and the sheet. Under it, the sheet comes up over the chat. */
-private val SHEET_BESIDE = 1560.dp
 
 /** Which part of the session sheet a click on the top bar opens. */
 internal enum class SheetAt { Overview, Agents, Blocked }

@@ -70,7 +70,6 @@ import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Chat
-import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.platform.UiScreens
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.prudnikweb.hypernova.ui.platform.Browser
@@ -92,6 +91,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import com.prudnikweb.hypernova.desktop.ui.DeskOverlays
+import com.prudnikweb.hypernova.desktop.ui.SidePane
 import com.prudnikweb.hypernova.ui.platform.UiImages
 import com.prudnikweb.hypernova.ui.platform.UiOverlays
 
@@ -361,13 +361,12 @@ private object DeskImages : UiImages {
     }
 }
 
-/** No What changed here yet: it says so, and the row is ready to go on. */
+/** What changed opens in the side pane beside the chat ([SidePane]), which the session on screen draws; the row that asked is done. */
 private object DeskScreens : UiScreens {
     @Composable
     override fun WhatChanged(hub: Station, s: Chat, onDismiss: () -> Unit) {
-        val toast = LocalFlash.current
         LaunchedEffect(Unit) {
-            toast(Ui.desk_changes_on_phone.text())
+            SidePane.openChanges()
             onDismiss()
         }
     }

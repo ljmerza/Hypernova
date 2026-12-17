@@ -78,6 +78,8 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
 
     /** The owner's own scale, if he has chosen one. */
     val zoom = Zoom(platform.storage.prefs(Zoom.PREFS))
+    /** How wide the side pane beside the chat is, kept on this computer. */
+    val side = SideWidth(platform.storage.prefs(Zoom.PREFS))
     /** The level, on screen for a moment after it changes. */
     var zoomNote by mutableStateOf<String?>(null)
         private set
