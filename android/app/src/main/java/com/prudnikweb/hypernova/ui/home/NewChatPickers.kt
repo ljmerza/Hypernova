@@ -97,54 +97,6 @@ import androidx.compose.ui.res.stringResource
 
 // ─── The chips ───────────────────────────────────────────────────────────────
 
-/** The look the pop-up provides; a pop-up's own when drawn outside one. */
-@Composable
-private fun nspLook(): ConsoleLook = LocalConsole.current ?: popupConsoleLook()
-
-/** A choice on a sheet, as a chip that opens a list: one stop to a screen reader, saying [said]. */
-@Composable
-internal fun ChooseTag(said: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color? = null, content: @Composable RowScope.() -> Unit) {
-    val look = nspLook()
-    val view = LocalView.current
-    val change = stringResource(R.string.starter_alter)
-    val source = remember { MutableInteractionSource() }
-    val held by source.collectIsPressedAsState()
-    val tap = {
-        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        onClick()
-    }
-    Row(
-        modifier
-            .heightIn(min = 48.dp)
-            .clearAndSetSemantics {
-                contentDescription = said
-                role = Role.Button
-                onClick(label = change) { tap(); true }
-            }
-            .clickable(interactionSource = source, indication = null, onClick = tap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            Modifier
-                .background(if (held) look.pressed else look.panel)
-                .border(1.dp, tint?.let { it.copy(alpha = it.alpha * 0.67f) } ?: look.line)
-                .heightIn(min = 36.dp)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            content()
-            Emblem(Mark.Caret, Modifier.rotate(90f), size = 10.dp, color = Hue.textDim)
-        }
-    }
-}
-
-/** A chip's words: small, semi-bold, wrapping whole. */
-@Composable
-internal fun TagText(text: String, color: Color = Hue.text, modifier: Modifier = Modifier) {
-    Prose(text, modifier, style = Lettering.fine.copy(fontWeight = FontWeight.SemiBold), color = color)
-}
-
 /** The chips in a flowing row: the project, the first model variant, the first effort variant, the first mode variant. */
 @Composable
 internal fun TagLine(
@@ -206,15 +158,6 @@ internal fun chipVariants(model: List<Int>, effort: List<Int>, mode: List<Int>, 
 }
 
 // ─── Shared drawing ──────────────────────────────────────────────────────────
-
-/** A small square badge holding [glyph] in [color]. */
-@Composable
-private fun NspBadge(glyph: Mark, color: Color) {
-    Box(
-        Modifier.size(30.dp).border(1.dp, color.copy(alpha = color.alpha * 0.6f)),
-        contentAlignment = Alignment.Center,
-    ) { Emblem(glyph, size = 14.dp, color = color) }
-}
 
 /** A quiet chevron, pointing down while [down], else to the end. */
 @Composable
@@ -741,74 +684,3 @@ private fun NspFolderLine(glyph: Mark, name: String, second: String?, chosen: Bo
         Spacer(Modifier.width(12.dp))
     }
 }
-
-// ─── Part 4: the mode picker ─────────────────────────────────────────────────
-
-private const val TAP_NOW = 0
-private const val TAP_ASK = 1
-private const val TAP_NOTHING = 2
-
-/** What a tap on [mode] does while [current] is chosen, [case] the think-twice case found (null: none could be read). */
-private fun nspModeTap(mode: String, current: String, case: Fault?): Int = when {
-    mode == current || !needsDoubleCheck(mode) -> TAP_NOW
-    case != null -> TAP_ASK
-    nspBypass(mode) -> TAP_NOTHING
-    else -> TAP_NOW
-}
-
-/** Bypass: the mode drawn with the struck shield. */
-private fun nspBypass(mode: String): Boolean = modeMark(mode) == Mark.GuardOff
-
-/** The permission-mode picker: a row for each of [modes], [mode] chosen; Auto and Bypass ask to think twice first. */
-@Composable
-internal fun ModeDrawer(mode: String, onPick: (String) -> Unit, onDismiss: () -> Unit, modes: List<String> = CHOOSABLE) {
-    val context = LocalContext.current
-    var askId by rememberSaveable { mutableStateOf<String?>(null) }
-    var askMode by rememberSaveable { mutableStateOf<String?>(null) }
-    val title = stringResource(R.string.level)
-    ChatDrawer(title = title, onDismiss = onDismiss) {
-        val asked = askMode
-        val case = askId?.let { Faults.lookup(context, it) }
-        if (asked != null && case != null) {
-            DoubleCheckCard(
-                mode = asked,
-                incident = case,
-                onKeep = { askId = null; askMode = null },
-                onGoOn = { askId = null; askMode = null; onPick(asked) },
-            )
-            return@ChatDrawer
-        }
-        Prose(title, Modifier.padding(bottom = 10.dp), style = Lettering.banner, color = Hue.text)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (m in modes) NspModeRow(m, m == mode) {
-                val found = if (m != mode && needsDoubleCheck(m)) Faults.next(context) else null
-                when (nspModeTap(m, mode, found)) {
-                    TAP_NOW -> onPick(m)
-                    TAP_ASK -> { askId = found?.ref; askMode = m }
-                    else -> {}
-                }
-            }
-        }
-    }
-}
-
-/** A mode row: a badge with the mode's glyph, its name and line, the chosen mark. */
-@Composable
-private fun NspModeRow(mode: String, chosen: Boolean, onClick: () -> Unit) {
-    val tone = modeColour(mode)
-    val title = modeName(mode)
-    val line = modeRow(mode)
-    SelectRow(onClick = onClick, chosen = chosen, radio = true, said = title + DOT + line) {
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.clearAndSetSemantics {}) { NspBadge(modeMark(mode), tone ?: if (chosen) Hue.highlight else Hue.textMuted) }
-        Column(Modifier.weight(1f).padding(start = 10.dp, top = 8.dp, bottom = 8.dp).clearAndSetSemantics {}) {
-            Prose(title, style = Lettering.main, color = tone ?: Hue.text)
-            Prose(line, style = Lettering.fine, color = Hue.textDim)
-        }
-        Spacer(Modifier.width(8.dp))
-        PickedMark(chosen)
-        Spacer(Modifier.width(12.dp))
-    }
-}
-
-private const val DOT = ". "
