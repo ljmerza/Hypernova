@@ -30,7 +30,6 @@
     <string name="desk_changes_pick">Choose a file to see its lines.</string>
     <string name="desk_files_pick">Choose a file to read it here.</string>
     <string name="desk_pane_resize">Drag to change the width</string>
-    <string name="desk_switch_on_phone">Switching agents is on your phone.</string>
     <string name="desk_files_on_phone">Files open on your phone.</string>
     <string name="desk_terminal_on_phone">A session\'s live terminal is on your phone.</string>
     <string name="desk_settings_on_phone">That\'s in the phone\'s app, for now.</string>

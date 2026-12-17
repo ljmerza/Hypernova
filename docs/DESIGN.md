@@ -329,6 +329,10 @@ A menu on the desktop is a small square list at the pointer or under its button,
 
 On the desktop an ask's **Always** opens the phone's own sheet for editing Claude Code's rule and choosing where it goes, as a floating card over the window (`UiOverlays`), not a second confirm of the desktop's own; it's the confirm, so nothing is sent until its "Always allow". An ask with no rule to edit keeps a plain confirm that says what Always means.
 
+## Switching agents (the desktop)
+
+The phone's switch sheet (`EngineMoveSheet`) opens on the desktop as a floating card over the window (`UiOverlays`), centred and at most 560 dp wide, with Escape, a click outside and Cancel putting it away; the session sheet it was opened from goes away first, as on the phone. The "Carried on in …" and "Carried on from …" line (`MoveLine`) is drawn in the pane under the session's card, in the dim accent with a caret, aligned with the card's own text.
+
 ## Allow for this session (the desktop)
 
 On an ask whose server offers it, the desktop's card has one more button after Allow: the phone's "Allow … for this session", drawn as a faint button (outlined in `muted`) so Allow stays the one filled button. The buttons sit side by side; in a narrow window the faint one wraps under them, right-aligned.
