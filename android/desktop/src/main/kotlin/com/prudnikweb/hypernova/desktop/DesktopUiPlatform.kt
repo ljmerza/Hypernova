@@ -13,8 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
@@ -72,6 +74,7 @@ import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.platform.UiScreens
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.window.WindowState
 import com.prudnikweb.hypernova.ui.platform.Browser
 import com.prudnikweb.hypernova.ui.platform.IncidentSource
 import kotlinx.coroutines.Dispatchers
@@ -159,6 +162,9 @@ private object DeskFonts : UiFonts {
 /** The window's [Shell], for what the platform's seams do through it. */
 internal val LocalShell = staticCompositionLocalOf<Shell?> { null }
 
+/** The window's own state, for what follows it ([UiDevice.onScreen]): given by `main` round the root; none in a test, where the window is taken to be showing. */
+internal val LocalWindowState = staticCompositionLocalOf<WindowState?> { null }
+
 private object NoHaptics : Haptics {
     override fun longPress() {}
     override fun tick() {}
@@ -201,6 +207,12 @@ private object DeskDevice : UiDevice {
 
     @Composable
     override fun incidents(): IncidentSource = DeskIncidents
+
+    @Composable
+    override fun onScreen(): State<Boolean> {
+        val window = LocalWindowState.current
+        return remember(window) { derivedStateOf { window?.isMinimized != true } }
+    }
 
     /** Nothing here is recreated in place: closing the window ends the app. */
     @Composable

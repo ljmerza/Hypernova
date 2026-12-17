@@ -1,6 +1,7 @@
 package com.prudnikweb.hypernova.desktop
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -166,7 +167,9 @@ fun main() {
                 }
                 onDispose { platform.alerts.opened = {} }
             }
-            Scaled(scale) { Root(shell, platform.tokens) }
+            CompositionLocalProvider(LocalWindowState provides state) {
+                Scaled(scale) { Root(shell, platform.tokens) }
+            }
         }
     }
     // OkHttp's threads would keep the process a minute longer.

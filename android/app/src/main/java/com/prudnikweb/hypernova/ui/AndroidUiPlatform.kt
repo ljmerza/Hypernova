@@ -38,6 +38,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Paint
@@ -53,6 +56,8 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.Plural
@@ -180,6 +185,13 @@ private object PhoneDevice : UiDevice {
                 override fun byId(id: String?) = Faults.lookup(context, id)
             }
         }
+    }
+
+    @Composable
+    override fun onScreen(): State<Boolean> {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        val state = lifecycle.currentStateFlow.collectAsState()
+        return remember(state) { derivedStateOf { state.value.isAtLeast(Lifecycle.State.STARTED) } }
     }
 
     @Composable

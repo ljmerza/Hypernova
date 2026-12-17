@@ -4,6 +4,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -87,6 +88,8 @@ interface UiDevice {
     @Composable fun browser(): Browser
     /** The think-twice card's cases. */
     @Composable fun incidents(): IncidentSource
+    /** Whether the app is on screen now: on the phone, its activity is at least started; on the desktop, its window is showing and not minimised. A screen that keeps fetching waits while it's false. */
+    @Composable fun onScreen(): State<Boolean>
     /** A glow round a filled capsule: its own shape, blurred, outside it. */
     fun blurOutside(paint: Paint, radius: Float)
 }

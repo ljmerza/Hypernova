@@ -2,6 +2,7 @@ package com.prudnikweb.hypernova.ui.platform
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
@@ -15,6 +16,10 @@ fun rememberHaptics(): Haptics = SharedUi.platform.device.haptics()
 
 @Composable
 fun rememberCopier(): Copier = SharedUi.platform.device.copier()
+
+/** Whether the app is on screen now ([UiDevice.onScreen]): read it where a loop would otherwise go on while nobody looks. */
+@Composable
+fun rememberOnScreen(): State<Boolean> = SharedUi.platform.device.onScreen()
 
 @Composable
 fun windowHeightDp(): Int = SharedUi.platform.device.windowHeightDp()
