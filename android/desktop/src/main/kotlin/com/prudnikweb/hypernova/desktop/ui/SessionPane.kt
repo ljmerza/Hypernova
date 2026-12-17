@@ -79,6 +79,8 @@ import com.prudnikweb.hypernova.ui.components.popupFrost
 import com.prudnikweb.hypernova.ui.home.MenuPage
 import com.prudnikweb.hypernova.ui.home.SessionMenu
 import com.prudnikweb.hypernova.ui.home.SessionMenuState
+import com.prudnikweb.hypernova.data.Post
+import com.prudnikweb.hypernova.ui.session.AlwaysSheet
 import com.prudnikweb.hypernova.ui.session.ModelPickerHost
 import com.prudnikweb.hypernova.ui.session.WaitingNameLine
 import com.prudnikweb.hypernova.ui.session.SessionSheet
@@ -456,17 +458,35 @@ private fun PaneAskPills(hub: Station, sessionId: String, offer: CardOffer, shel
         }
     }
     if (askingAlways && always != null) {
-        ConfirmModal(
-            Ui.always_confirm_title.text(), alwaysWords(always, always.always!!), Ui.always_save.text(),
-            onConfirm = {
-                askingAlways = false
-                send(true) { answerAlways(hub, always) }
-            },
-            onDismiss = { askingAlways = false },
-            danger = true,
-        )
+        // Claude Code's rule to edit and where it goes: the phone's own sheet, which is the confirm. The ask's row in the chat has what it needs.
+        val item = remember(offer.id) { alwaysItem(hub, sessionId, always) }
+        if (item != null) {
+            AlwaysSheet(
+                item,
+                onDismiss = { askingAlways = false },
+                onSave = { saved ->
+                    askingAlways = false
+                    send(true) { hub.answerApproval(offer.id, saved) }
+                },
+            )
+        } else {
+            // No rule to edit (Claude Code's own "don't ask again"): what Always means, and the whole command.
+            ConfirmModal(
+                Ui.always_confirm_title.text(), alwaysWords(always, always.always!!), Ui.always_save.text(),
+                onConfirm = {
+                    askingAlways = false
+                    send(true) { answerAlways(hub, always) }
+                },
+                onDismiss = { askingAlways = false },
+                danger = true,
+            )
+        }
     }
 }
+
+/** The ask's row in the chat, which the rule sheet is given: only where Claude Code suggested a rule to edit. */
+private fun alwaysItem(hub: Station, sessionId: String, offer: CardOffer.Whole): Post.Permit? =
+    if (offer.always?.rules.isNullOrEmpty()) null else hub.posts(sessionId).filterIsInstance<Post.Permit>().firstOrNull { it.permitId == offer.id && it.settled == null }
 
 /** The tag of the session sheet's panel, for the tests. */
 const val SHEET_TAG = "session-sheet"

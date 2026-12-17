@@ -4,6 +4,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -88,13 +92,16 @@ class ApproveTest {
         until("the hub to have it") { Kernel.running?.approval("s1") == null }
     }
 
-    @Test fun alwaysConfirmsSayingItsRuleAndWhereAndSendsThemOnlyWhenPressed() = runDesktopComposeUiTest(900, 700) {
-        onlySession(
-            approval("a1", "s1", summary = "Bash: npm test") {
-                put("function", "Bash").put("toolArgs", JSONObject().put("command", "npm test"))
-                put("canRemember", true).put("alwaysRules", org.json.JSONArray(listOf("Bash(npm test *)"))).put("alwaysScope", "project")
-            },
-        )
+    private fun withRule() = onlySession(
+        approval("a1", "s1", summary = "Bash: npm test") {
+            put("function", "Bash").put("toolArgs", JSONObject().put("command", "npm test"))
+            put("canRemember", true).put("alwaysRules", org.json.JSONArray(listOf("Bash(npm test *)"))).put("alwaysScope", "project")
+        },
+    )
+
+    /** The phone's own sheet for Always (`AlwaysSheet`), which is the confirm: Claude Code's rule, where it goes, and what that means. */
+    @Test fun alwaysOpensThePhonesRuleSheetSayingItsRuleAndWhereAndSendsThemOnlyWhenSaved() = runDesktopComposeUiTest(900, 700) {
+        withRule()
         d.ok("POST", "/api/permits/a1")
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
@@ -102,13 +109,17 @@ class ApproveTest {
         choose("Migrate the payments table")
         onNodeWithText(Ui.forever.text()).performClick()
         waitForIdle()
-        onNodeWithText(Ui.always_confirm_title.text()).assertIsDisplayed()
-        // The rule, where it goes, and the whole command.
-        onNodeWithText(Ui.desk_always_project.format("Bash(npm test *)") + "\n\n" + Ui.always_scope_project_body.text() + "\n\nnpm test").assertIsDisplayed()
-        // Cancel, which has the focus: nothing goes.
-        onNodeWithText(Ui.abort.text()).assertIsFocused().performClick()
+        onNodeWithText(DesktopStrings.getString(Str.verify_forever_heading)).assertIsDisplayed()
+        // The rule in a box to edit, where it goes, and the whole command.
+        onNode(hasSetTextAction() and hasText("Bash(npm test *)")).assertIsDisplayed()
+        onNodeWithText(Ui.always_scope_project_body.text()).assertIsDisplayed()
+        // The whole command is on the card and in the sheet.
+        assertEquals(2, onAllNodesWithText("$ npm test").fetchSemanticsNodes().size)
+        // Cancel: nothing goes.
+        onNodeWithText(Ui.abort.text()).performClick()
         waitForIdle()
         assertEquals(0, d.count("POST", "/api/permits/a1"))
+        onNodeWithText(DesktopStrings.getString(Str.verify_forever_heading)).assertDoesNotExist()
         onNodeWithText(Ui.forever.text()).performClick()
         waitForIdle()
         onNodeWithText(Ui.always_save.text()).performClick()
@@ -117,6 +128,35 @@ class ApproveTest {
         assertEquals("remember", sent.getString("verdict"))
         assertEquals("project", sent.getString("reach"))
         assertEquals("Bash(npm test *)", sent.getJSONArray("policies").getString(0))
+    }
+
+    @Test fun theRuleCanBeEditedAndWhereItGoesChosenInTheSheet() = runDesktopComposeUiTest(900, 700) {
+        withRule()
+        d.ok("POST", "/api/permits/a1")
+        setContent { RootScreen(shell, reduced = true) }
+        pairedWith(d)
+        waitForIdle()
+        choose("Migrate the payments table")
+        onNodeWithText(Ui.forever.text()).performClick()
+        waitForIdle()
+        onNode(hasSetTextAction() and hasText("Bash(npm test *)")).performTextReplacement("Bash(npm *)")
+        waitForIdle()
+        onNodeWithText(DesktopStrings.getString(Str.always_scope_everywhere)).performClick()
+        waitForIdle()
+        onNodeWithText(Ui.always_scope_everywhere_body.text()).assertIsDisplayed()
+        // A rule that isn't one can't be saved.
+        onNode(hasSetTextAction() and hasText("Bash(npm *)")).performTextReplacement("bash npm")
+        waitForIdle()
+        onNodeWithText(DesktopStrings.getString(Str.always_bad_rule)).assertIsDisplayed()
+        onNodeWithText(Ui.always_save.text()).assertIsNotEnabled()
+        onNode(hasSetTextAction() and hasText("bash npm")).performTextReplacement("Bash(npm *)")
+        waitForIdle()
+        onNodeWithText(Ui.always_save.text()).performClick()
+        until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
+        val sent = lastAnswer("a1").json
+        assertEquals("remember", sent.getString("verdict"))
+        assertEquals("everywhere", sent.getString("reach"))
+        assertEquals(listOf("Bash(npm *)"), (0 until sent.getJSONArray("policies").length()).map { sent.getJSONArray("policies").getString(it) })
     }
 
     @Test fun alwaysWithNoRuleSaysWhatItMeansAndSendsPlainAlways() = runDesktopComposeUiTest(900, 700) {
