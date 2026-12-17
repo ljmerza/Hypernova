@@ -77,7 +77,7 @@ Open decisions, follow-ups and known findings. Newest first within each part. Re
 
 ## Ideas for isolated sessions
 
-The first is the owner's (2026-12-16); the rest are suggestions, most useful first. None is started.
+The first two are the owner's (2026-12-16 and 2026-12-17); the rest are suggestions, most useful first. None is started.
 
 - **Open only the ports its MCP servers need.** A session gets the owner's MCP servers, but one that talks to a program on this computer or the local network (chrome-devtools and its browser on port 9222, say) can't reach it: the firewall refuses it, and `127.0.0.1` in the container is the container itself.
   - The server reads each MCP server's entry (its URL, or an address or port among its arguments and variables) and lists what it found: name, address, port. A port it can't find can be typed in.
@@ -85,6 +85,11 @@ The first is the owner's (2026-12-16); the rest are suggestions, most useful fir
   - Each opens that one address and port and nothing else. One on this computer's loopback is passed in by a small forwarder at the same `127.0.0.1:<port>`, as the hooks are, so the MCP server's settings needn't change.
   - Never Hypernova's own ports, Docker's, or file sharing. A changed entry asks again.
   - The confirm says what the port means. A browser's debugging port is full control of every account signed in there, so it offers the next idea instead.
+- **Test what it builds, end to end, and show it.** The owner's (2026-12-17): a session that works on a feature runs the app the way a person would, checks it works, and takes pictures for the pull request. It needs the MCP ports above or a browser of its own, and the app's own services running.
+  - The hard part: many projects run in containers, and the session is one. Giving it Docker's socket is out, since that is root on this computer.
+  - Safer: the server starts them for it. The session asks for a project's compose file or a listed image by name; the server runs them on that session's own network, with no mounts, privileges or ports of its choosing, and stops them with it. Builds on "Test services beside it".
+  - Or a container runtime made for nesting, so Docker inside is its own (Sysbox is one; not checked here). Heavier, and one more thing to install.
+  - Pictures come back with its end report. How they reach a pull request (committed to the branch, or uploaded) is still open.
 - **A browser of its own.** A throwaway browser in the container, with chrome-devtools already pointed at it, for testing web pages without the owner's signed-in one.
 - **Finish from the phone.** When it's done: its commits and changes, then "Bring the branch into the project", "Push and open a pull request" or "Throw away".
 - **Copy and branch by itself.** Starting one on a project makes the copy from the newest main, on a new branch, instead of by hand (the guide's step 1).
