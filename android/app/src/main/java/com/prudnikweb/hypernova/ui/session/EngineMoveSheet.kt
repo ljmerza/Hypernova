@@ -53,14 +53,12 @@ import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.ui.components.EntryCaption
 import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Lettering
-import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.ui.LocalLauncher
 import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.home.ModeDrawer
 import com.prudnikweb.hypernova.data.MoveRefused
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
 import com.prudnikweb.hypernova.ui.theme.Prose
-import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.components.Segments
 import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.data.Station
@@ -74,9 +72,12 @@ import com.prudnikweb.hypernova.ui.home.modeColour
 import com.prudnikweb.hypernova.ui.components.modeMark
 import com.prudnikweb.hypernova.ui.home.modeName
 import com.prudnikweb.hypernova.ui.home.modeWording
-import androidx.compose.ui.res.pluralStringResource
-import com.prudnikweb.hypernova.data.storage
-import androidx.compose.ui.res.stringResource
+import com.prudnikweb.hypernova.ui.platform.wordsNow
+import com.prudnikweb.hypernova.ui.platform.pluralStringResource
+import com.prudnikweb.hypernova.ui.platform.stringResource
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.Plural
+import com.prudnikweb.hypernova.data.Str
 
 // ─── The moved line ─────────────────────────────────────────────────────────
 
@@ -85,7 +86,7 @@ internal fun MoveLine(hub: Station, s: Chat, modifier: Modifier = Modifier) {
     val wentTo = s.movedTo
     val other = wentTo ?: s.movedFrom ?: return
     val otherCodex = hub.chat(other)?.codex ?: !s.codex
-    val words = stringResource(if (wentTo != null) R.string.engine_proceeded_in else R.string.engine_proceeded_from, engineName(otherCodex))
+    val words = stringResource(if (wentTo != null) Str.engine_proceeded_in else Str.engine_proceeded_from, engineName(otherCodex))
     val launcher = LocalLauncher.current
     Row(
         modifier
@@ -93,7 +94,7 @@ internal fun MoveLine(hub: Station, s: Chat, modifier: Modifier = Modifier) {
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClickLabel = stringResource(R.string.view_chat),
+                onClickLabel = stringResource(Str.view_chat),
                 role = Role.Button,
             ) { if (wentTo != null) launcher.moveChat(other) else launcher.chat(other) }
             .semantics(mergeDescendants = true) { contentDescription = words },
@@ -110,8 +111,8 @@ internal fun MoveLine(hub: Station, s: Chat, modifier: Modifier = Modifier) {
 @Composable
 internal fun EngineMoveSheet(hub: Station, s: Chat, to: String, onSwitched: (String) -> Unit, onDismiss: () -> Unit) {
     val toCodex = to == EngineKind.CODEX
-    val context = LocalContext.current
-    val memory = remember { ChatDefaults.recall(context.storage) }
+    val words = wordsNow()
+    val memory = remember { ChatDefaults.recall(Kernel.platform.storage) }
     val scope = rememberCoroutineScope()
     val switched by rememberUpdatedState(onSwitched)
 
@@ -176,7 +177,7 @@ internal fun EngineMoveSheet(hub: Station, s: Chat, to: String, onSwitched: (Str
                 if (stopFirst) {
                     hub.halt(s.ref)
                     if (!restsInTime { hub.chat(s.ref)?.let(::stillWorking) ?: false }) {
-                        error = context.getString(R.string.engine_halt_expiry, thisName)
+                        error = words.getString(Str.engine_halt_expiry, thisName)
                         return@launch
                     }
                 }
@@ -189,7 +190,7 @@ internal fun EngineMoveSheet(hub: Station, s: Chat, to: String, onSwitched: (Str
                             refused?.causeWord == CAUSE_MOVED_ON && toward != null -> switched(toward)
                             refused?.causeWord == CAUSE_OCCUPIED -> { refusedBusy = true; error = e.message ?: e.toString() }
                             refused?.causeWord == CAUSE_OVERFLOW ->
-                                error = context.getString(R.string.engine_too_lengthy, kilobytes(refused.byteCap ?: sentCap))
+                                error = words.getString(Str.engine_too_lengthy, kilobytes(refused.byteCap ?: sentCap))
                             else -> error = e.message ?: e.toString()
                         }
                     }
@@ -199,7 +200,7 @@ internal fun EngineMoveSheet(hub: Station, s: Chat, to: String, onSwitched: (Str
         }
     }
 
-    val title = stringResource(if (toCodex) R.string.engine_move_to_codex else R.string.engine_move_to_claude)
+    val title = stringResource(if (toCodex) Str.engine_move_to_codex else Str.engine_move_to_claude)
     ChatDrawer(title = title, onDismiss = onDismiss) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = Spacing.side, vertical = 8.dp),
@@ -207,16 +208,16 @@ internal fun EngineMoveSheet(hub: Station, s: Chat, to: String, onSwitched: (Str
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Prose(title, Modifier.semantics { heading() }, style = Lettering.banner, color = Hue.text)
-                Prose(stringResource(R.string.engine_move_note, otherName), style = Lettering.fine, color = Hue.textMuted)
+                Prose(stringResource(Str.engine_move_note, otherName), style = Lettering.fine, color = Hue.textMuted)
             }
 
             Column {
-                EntryCaption(stringResource(R.string.engine_bring))
+                EntryCaption(stringResource(Str.engine_bring))
                 Segments(
                     options = listOf(
-                        CARRY_LATEST to stringResource(R.string.engine_bring_lately),
-                        CARRY_WHOLE to stringResource(R.string.engine_bring_all),
-                        CARRY_NOTHING to stringResource(R.string.engine_bring_none),
+                        CARRY_LATEST to stringResource(Str.engine_bring_lately),
+                        CARRY_WHOLE to stringResource(Str.engine_bring_all),
+                        CARRY_NOTHING to stringResource(Str.engine_bring_none),
                     ),
                     value = carry,
                     onChange = { carry = it },
@@ -225,25 +226,25 @@ internal fun EngineMoveSheet(hub: Station, s: Chat, to: String, onSwitched: (Str
             }
 
             if (drafting) {
-                BusyLine(stringResource(R.string.engine_looking))
+                BusyLine(stringResource(Str.engine_looking))
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MultiLineInput(
                         value = text,
                         onValueChange = { text = it; error = null },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = stringResource(R.string.engine_bring_blank, otherName),
-                        error = if (over) stringResource(R.string.engine_too_lengthy, kilobytes(cap)) else null,
+                        placeholder = stringResource(Str.engine_bring_blank, otherName),
+                        error = if (over) stringResource(Str.engine_too_lengthy, kilobytes(cap)) else null,
                         minLines = 4,
                         maxLines = 10,
-                        said = stringResource(R.string.engine_bring),
+                        said = stringResource(Str.engine_bring),
                     )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        val count = if (turns > 0 && carry != CARRY_NOTHING) pluralStringResource(R.plurals.engine_messages, turns, turns) else null
+                        val count = if (turns > 0 && carry != CARRY_NOTHING) pluralStringResource(Plural.engine_messages, turns, turns) else null
                         Prose(count ?: "", Modifier.weight(1f), style = Lettering.fine, color = Hue.textDim)
                         Spacer(Modifier.width(12.dp))
                         Prose(
-                            stringResource(R.string.engine_bulk, kilobytes(bytes), kilobytes(cap)),
+                            stringResource(Str.engine_bulk, kilobytes(bytes), kilobytes(cap)),
                             style = Lettering.codeSmall,
                             color = if (over) Hue.caution else Hue.textDim,
                         )
@@ -252,14 +253,14 @@ internal fun EngineMoveSheet(hub: Station, s: Chat, to: String, onSwitched: (Str
             }
 
             Column {
-                EntryCaption(stringResource(R.string.engine_starts_with, otherName))
+                EntryCaption(stringResource(Str.engine_starts_with, otherName))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (toCodex) {
-                        val name = codexLlmName(models, model, stringResource(R.string.llm_caption_standard))
+                        val name = codexLlmName(models, model, stringResource(Str.llm_caption_standard))
                         val shownEffort = effort ?: models?.byValue(model)?.usualEffort
                         val effortWords = shownEffort?.let { effortName(it) }
-                        val said = if (effortWords != null) stringResource(R.string.engine_llm_reasoning_spoken, name, effortWords)
-                        else stringResource(R.string.starter_llm_spoken, name)
+                        val said = if (effortWords != null) stringResource(Str.engine_llm_reasoning_spoken, name, effortWords)
+                        else stringResource(Str.starter_llm_spoken, name)
                         ChooseTag(said = said, onClick = { openSheet = SHEET_MODEL }, modifier = Modifier.weight(1f, fill = false)) {
                             TagText(name, modifier = Modifier.weight(1f, fill = false).align(Alignment.CenterVertically))
                             if (effortWords != null) {
@@ -276,7 +277,7 @@ internal fun EngineMoveSheet(hub: Station, s: Chat, to: String, onSwitched: (Str
                         }
                     }
                     val tint = modeColour(mode)
-                    ChooseTag(said = stringResource(R.string.starter_level_spoken, modeWording(mode)), onClick = { openSheet = SHEET_MODE }, tint = tint) {
+                    ChooseTag(said = stringResource(Str.starter_level_spoken, modeWording(mode)), onClick = { openSheet = SHEET_MODE }, tint = tint) {
                         Emblem(modeMark(mode), Modifier.align(Alignment.CenterVertically), color = tint ?: Hue.textMuted)
                         Spacer(Modifier.width(6.dp))
                         TagText(modeName(mode), color = tint ?: Hue.text, modifier = Modifier.align(Alignment.CenterVertically))
@@ -284,17 +285,17 @@ internal fun EngineMoveSheet(hub: Station, s: Chat, to: String, onSwitched: (Str
                 }
             }
 
-            if (mustStop) Prose(stringResource(R.string.engine_halt_first, thisName), style = Lettering.fine, color = Hue.caution)
+            if (mustStop) Prose(stringResource(Str.engine_halt_first, thisName), style = Lettering.fine, color = Hue.caution)
             error?.let { Prose(it, style = Lettering.fine, color = Hue.alarm) }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(stringResource(R.string.abort), onDismiss, Modifier.weight(1f), kind = ButtonKind.Quiet)
+                Button(stringResource(Str.abort), onDismiss, Modifier.weight(1f), kind = ButtonKind.Quiet)
                 Button(
                     text = stringResource(
                         when {
-                            moving -> R.string.engine_moving
-                            mustStop -> R.string.engine_halt_and_move
-                            else -> R.string.engine_move
+                            moving -> Str.engine_moving
+                            mustStop -> Str.engine_halt_and_move
+                            else -> Str.engine_move
                         },
                     ),
                     onClick = ::press,
