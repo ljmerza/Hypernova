@@ -199,7 +199,8 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Allow and Deny on the card | Partly | In the pane, with Allow only beside the whole command (rule 3 of "The desktop app"), on purpose and stricter than the phone. A question or a plan is answered on the phone |
 | The logo goes to the list at its top | There | From a session, History, New session and Settings: the same `HomeMark` |
 | An isolated session under the session that started it, or by itself with "from" and its name | There | `familyRows` (`data/Family.kt`) and the line, the indent and the "from" line (`ui/home/FamilyParts.kt`) are shared; each list draws the rows it's given. The groups don't fold here |
-| Search, filter, sort | Not yet | The list is A to Z in each group |
+| Search | There | A box over the list that stays while it scrolls (History's `SearchBox`, the phone's "Search sessions"), through `HomeSearch.find` and the server's full-text hits as on the phone, with the snippet in place of a plain last line and the same dim notes. The open session stays open when the search doesn't find it. Ctrl+F (Cmd+F on a Mac) puts the cursor in the box, the arrows walk the rows shown, Enter opens the marked one in a narrow window, Escape clears and then gives the keys back; a Tab press doesn't stop at it. The words are kept for each server while the window is open and the logo clears them; nothing is saved. `SessionSearchTest` |
+| Filter and sort | Not yet | The list is A to Z in each group |
 | Unread dot | Not yet | |
 | Usage cards | Not yet | Only the chart's week behind the list |
 | Cards above the sessions (account, providers, prompts for gone sessions, outdated jobs) | Not yet | Tray alerts say an account needs its owner |

@@ -73,6 +73,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -85,7 +86,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.data.FullText
 import com.prudnikweb.hypernova.data.HoldUp
+import com.prudnikweb.hypernova.data.HomeSearch
+import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.DialResult
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.PastSearch
@@ -113,6 +117,8 @@ import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.desktop.cardDuration
 import com.prudnikweb.hypernova.desktop.deskMenuOffer
+import com.prudnikweb.hypernova.desktop.findKey
+import com.prudnikweb.hypernova.desktop.findShows
 import com.prudnikweb.hypernova.desktop.groupsOf
 import com.prudnikweb.hypernova.desktop.historyModel
 import com.prudnikweb.hypernova.desktop.itemIndexOf
@@ -158,12 +164,17 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     val link = hub.reach
     // As the phone's Home: what's ended is in History (Session.onHome).
     // An isolated session sits under the one that started it (data/Family.kt); the keys walk the rows as they're drawn.
-    val rows = familyRows(groupsOf(hub.chats.filter { it.onHome }), listOrder, folded = { false }, session = { it }, starterOf = { hub.starterOf(it) })
-    val groups = rows.map { (g, r) -> g to r.map { it.item } }
     val onSessions = shell.page == Page.Sessions
     val onStats = shell.page == Page.Statistics || shell.page == Page.Scheduled
     val history = shell.historyOf(server)
-    val full = rememberFullText(hub, if (shell.page == Page.History) history.query else "")
+    val words = shell.searchOf(server)
+    // The search narrows what's shown; what the server found inside conversations joins it (data/HomeSearch.kt).
+    val full = rememberFullText(hub, when (shell.page) { Page.History -> history.query; Page.Sessions -> words; else -> "" })
+    val typed = onSessions && words.isNotBlank()
+    val home = hub.chats.filter { it.onHome }
+    val shown = remember(hub.chats, words, typed, full.hits) { if (typed) HomeSearch.find(home, words, full.hits) else home }
+    val rows = familyRows(groupsOf(shown), listOrder, folded = { false }, session = { it }, starterOf = { hub.starterOf(it) })
+    val groups = rows.map { (g, r) -> g to r.map { it.item } }
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             delay(30_000)
@@ -182,6 +193,15 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     val menu = rememberSessionMenu(hub, ::deskMenuOffer)
     val scope = rememberCoroutineScope()
     val keys = remember { FocusRequester() }
+    val box = remember { FocusRequester() }
+    // Tab goes on from the list to the pane as it did: the box is reached by the mouse and by Ctrl+F, not by a Tab press. It's set for the press alone.
+    var tabbing by remember { mutableStateOf(false) }
+    LaunchedEffect(tabbing) {
+        if (tabbing) {
+            withFrameNanos { }
+            tabbing = false
+        }
+    }
     var hasKeys by remember { mutableStateOf(false) }
     // In one pane the arrows can't choose as they go, or the list would be gone at the first press: they move this, and Enter chooses.
     var cursor by remember(server, shell.page) { mutableStateOf<String?>(null) }
@@ -221,8 +241,16 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
             Modifier.fillMaxSize()
                 .focusRequester(keys)
                 .onFocusChanged { hasKeys = it.hasFocus }
+                .onPreviewKeyEvent { e ->
+                    if (e.key == Key.Tab && e.type == KeyEventType.KeyDown) tabbing = true
+                    false
+                }
                 .onKeyEvent { e ->
                     if (e.type == KeyEventType.KeyDown && e.isCtrlPressed && e.key == Key.I) return@onKeyEvent ChatKeys.sheet?.invoke() != null
+                    // Where the list is shown with its box; in one pane with a session open, it isn't.
+                    if (e.type == KeyEventType.KeyDown && onSessions && findKey(e.key, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed)) {
+                        return@onKeyEvent runCatching { box.requestFocus() }.isSuccess
+                    }
                     if (e.type != KeyEventType.KeyDown || e.isCtrlPressed || e.isAltPressed || e.isMetaPressed) return@onKeyEvent false
                     when (e.key) {
                         // In the form they're the box's, even at its first and last line.
@@ -274,11 +302,14 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 Unit
             }
             val sessionList = @Composable { m: Modifier ->
-                if (onSessions) SessionList(hub, rows, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, m, onRow)
+                if (onSessions) {
+                    val find = ListFind(home.isNotEmpty(), words, { shell.search(server, it) }, full, box, ::walk, { tabbing }) { runCatching { keys.requestFocus() } }
+                    SessionList(hub, rows, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, find, m, onRow)
+                }
                 else HistoryList(hub, history, past, full, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, m, ::walk, onRow)
             }
-            // Nothing to choose from, nothing to say beside it.
-            val nothing = (if (onSessions) groups.isEmpty() else past.endedCount == 0) && chosenId == null
+            // Nothing to choose from, nothing to say beside it. By what the server has, not by what the search leaves: the panes mustn't change as somebody types.
+            val nothing = (if (onSessions) home.isEmpty() else past.endedCount == 0) && chosenId == null
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 val form = @Composable { m: Modifier, back: (() -> Unit)? -> NewSessionPane(hub, shell, server, back, m) }
                 when {
@@ -301,9 +332,32 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     }
 }
 
-/** The groups and their rows. It scrolls by itself: [state] is kept for this server, and only the logo moves it. */
+/**
+ * What the list's search has: whether the server has sessions at all (else there's no box), the [words] typed and what
+ * the server found inside conversations ([full], empty unless words are typed), where the cursor goes ([box]), and
+ * the arrows from the box ([onArrow], answering whether it used them).
+ */
+private class ListFind(
+    val hasSessions: Boolean,
+    val words: String,
+    val onWords: (String) -> Unit,
+    val full: FullText,
+    val box: FocusRequester,
+    val onArrow: (Int) -> Boolean,
+    /** Whether a Tab press is moving the focus just now. */
+    val tabbing: () -> Boolean,
+    /** The keys go back to the list (Escape on an empty box). */
+    val toList: () -> Unit,
+) {
+    val typed: Boolean get() = words.isNotBlank()
+}
+
+/**
+ * The groups and their rows, under the search box. The list scrolls by itself: [state] is kept for this server, and
+ * only the logo moves it. The box and what it says stay put.
+ */
 @Composable
-private fun SessionList(hub: Station, rows: List<Pair<Group, List<FamilyRow<Chat>>>>, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, modifier: Modifier = Modifier, onChoose: (String) -> Unit) {
+private fun SessionList(hub: Station, rows: List<Pair<Group, List<FamilyRow<Chat>>>>, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, find: ListFind, modifier: Modifier = Modifier, onChoose: (String) -> Unit) {
     // A frame first: coming back from another screen this is mid-layout, and a list can't be moved until it's laid out.
     if (shell.toTop) LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -311,33 +365,68 @@ private fun SessionList(hub: Station, rows: List<Pair<Group, List<FamilyRow<Chat
         shell.toTop = false
     }
     val look = atlasConsoleLook()
-    Box(modifier.testTag(LIST_TAG)) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            state = state,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+    // Narrowing starts the list at its top, as the phone's does; coming back to words kept for this server doesn't move it.
+    var seen by remember { mutableStateOf(find.words) }
+    LaunchedEffect(find.words) {
+        if (find.words != seen) {
+            seen = find.words
+            state.scrollToItem(0)
+        }
+    }
+    Column(modifier.testTag(LIST_TAG)) {
+        if (find.hasSessions) Column(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (rows.isEmpty() && hub.reach.condition == ReachState.Open) {
-                item(key = "none") { NoSessions(Modifier.widthIn(max = COLUMN).fillMaxWidth()) }
+            val line = Modifier.widthIn(max = COLUMN).fillMaxWidth()
+            var boxHas by remember { mutableStateOf(false) }
+            SearchBox(
+                find.words, find.onWords, Ui.home_search.text(), find.onArrow,
+                // Before the box's own Escape: with words it clears them, and with none it gives the keys back and goes no further, so the open session stays.
+                line.onFocusChanged { boxHas = it.hasFocus }.focusProperties { canFocus = boxHas || !find.tabbing() }.focusRequester(find.box).onPreviewKeyEvent { e ->
+                    val back = e.type == KeyEventType.KeyDown && e.key == Key.Escape && find.words.isEmpty()
+                    if (back) find.toList()
+                    back
+                },
+            )
+            val note = when {
+                find.full.searching -> Ui.history_searching.text()
+                find.full.hits?.partial == true -> Ui.history_partial.text()
+                else -> null
             }
-            for ((group, members) in rows) {
-                item(key = group.name) { GroupSeam(group, members.size, Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) }
-                items(members, key = { it.item.ref }) { row ->
-                    val s = row.item
-                    SessionRow(
-                        hub, row, chosen = s.ref == chosen, marked = s.ref == cursor, onChoose = { onChoose(s.ref) },
-                        Modifier.widthIn(max = COLUMN).fillMaxWidth().familyJoin(row, look).graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f }.then(menu.onRow(s)),
-                    )
+            note?.let { Prose(it, line.semantics { liveRegion = LiveRegionMode.Polite }, style = Lettering.fine, color = Hue.textDim) }
+            if (find.typed && rows.isEmpty() && !find.full.searching) Prose(Ui.home_no_match.text(), line, style = Lettering.fine, color = Hue.textDim)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                state = state,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (!find.hasSessions && hub.reach.condition == ReachState.Open) {
+                    item(key = "none") { NoSessions(Modifier.widthIn(max = COLUMN).fillMaxWidth()) }
+                }
+                for ((group, members) in rows) {
+                    item(key = group.name) { GroupSeam(group, members.size, Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) }
+                    items(members, key = { it.item.ref }) { row ->
+                        val s = row.item
+                        SessionRow(
+                            hub, row, chosen = s.ref == chosen, marked = s.ref == cursor, onChoose = { onChoose(s.ref) },
+                            hit = if (find.typed) find.full.hits?.of(s.ref) else null,
+                            modifier = Modifier.widthIn(max = COLUMN).fillMaxWidth().familyJoin(row, look).graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f }.then(menu.onRow(s)),
+                        )
+                    }
                 }
             }
+            VerticalScrollbar(
+                rememberScrollbarAdapter(state),
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 4.dp, horizontal = 2.dp),
+                style = LocalScrollbarStyle.current.copy(unhoverColor = Hue.text.copy(alpha = 0.12f), hoverColor = Hue.text.copy(alpha = 0.3f)),
+            )
         }
-        VerticalScrollbar(
-            rememberScrollbarAdapter(state),
-            Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 4.dp, horizontal = 2.dp),
-            style = LocalScrollbarStyle.current.copy(unhoverColor = Hue.text.copy(alpha = 0.12f), hoverColor = Hue.text.copy(alpha = 0.3f)),
-        )
     }
 }
 
@@ -577,7 +666,7 @@ private fun GroupSeam(group: Group, count: Int, modifier: Modifier = Modifier) {
  * arrow keys walk them (SessionsScreen), and Tab goes on to what's in the pane.
  */
 @Composable
-private fun SessionRow(hub: Station, row: FamilyRow<Chat>, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier) {
+private fun SessionRow(hub: Station, row: FamilyRow<Chat>, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, hit: TextHit? = null, modifier: Modifier = Modifier) {
     val s = row.item
     val ask = hub.approval(s.ref)
     val offer = remember(ask, s) { CardOffer.of(ask, s) }
@@ -618,7 +707,11 @@ private fun SessionRow(hub: Station, row: FamilyRow<Chat>, chosen: Boolean, mark
                 Spacer(Modifier.height(2.dp))
                 WaitingNameLine(it)
             }
-            if (line.text.isNotBlank()) {
+            // What the search found inside its conversation, in place of a plain line (a question, a block or work under way stay).
+            if (hit != null && findShows(offer, s, block)) {
+                Spacer(Modifier.height(4.dp))
+                Prose(foundSnippet(hit), style = Lettering.codeSmall, color = Hue.textMuted, maxLines = 2)
+            } else if (line.text.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 val color = when (line.tone) {
                     RowLine.Tone.Ask -> Hue.caution

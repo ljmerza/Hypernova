@@ -8,6 +8,7 @@ import com.prudnikweb.hypernova.data.AlwaysDraft
 import com.prudnikweb.hypernova.data.AlwaysScope
 import com.prudnikweb.hypernova.data.Ruling
 import com.prudnikweb.hypernova.data.HoldUp
+import androidx.compose.ui.input.key.Key
 import com.prudnikweb.hypernova.data.PastEntry
 import com.prudnikweb.hypernova.data.PastSearch
 import com.prudnikweb.hypernova.data.Station
@@ -92,6 +93,17 @@ fun neighbour(order: List<String>, from: String?, step: Int): String? {
         else -> order[(at + step).coerceIn(0, order.lastIndex)]
     }
 }
+
+/** Whether this key press is the search's key: Ctrl+F, or Cmd+F on a Mac. */
+fun findKey(key: Key, ctrl: Boolean, alt: Boolean, meta: Boolean, mac: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac")): Boolean =
+    key == Key.F && !alt && if (mac) meta && !ctrl else ctrl && !meta
+
+/**
+ * Whether a row found by the text inside its conversation shows what was found in place of its line. Not over a question,
+ * a block, a dead job or work under way: they say more than a find does (the phone's card, HomeCards.kt, `TwoLines`).
+ */
+fun findShows(offer: CardOffer?, s: Chat, block: HoldUp?): Boolean =
+    offer == null && block == null && !s.diedLine && (s.condition == ChatState.YourTurn || !s.occupied)
 
 /** A row of the list's one line, and what it's about. */
 data class RowLine(val text: String, val tone: Tone) {

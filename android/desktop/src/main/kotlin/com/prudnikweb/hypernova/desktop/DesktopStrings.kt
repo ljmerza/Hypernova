@@ -340,6 +340,8 @@ enum class Ui {
     past_today,
     past_yesterday,
     past_no_match,
+    home_search,
+    home_no_match,
     past_none_in,
     history_searching,
     history_partial,

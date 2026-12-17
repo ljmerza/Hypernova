@@ -444,7 +444,8 @@ class PanesTest {
         onNodeWithText(Ui.desk_pane_none.text()).assertDoesNotExist()
     }
 
-    @Test fun narrowAndTheSessionGoesThereIsStillAWayBack() = runDesktopComposeUiTest(600, 500) {
+    // 560 tall, not 500: the list has its search box over it now, and the last row must still fit.
+    @Test fun narrowAndTheSessionGoesThereIsStillAWayBack() = runDesktopComposeUiTest(600, 560) {
         up()
         choose(toc)
         d.push(msg("chat.gone") { put("ref", "s3") })
@@ -483,7 +484,8 @@ class PanesTest {
         inPane(stream).assertIsDisplayed()
     }
 
-    @Test fun zoomedUpANarrowWindowIsOnePane() = runDesktopComposeUiTest(1920, 1080) {
+    // 1260 tall, not 1080 (360 dp at 3 times, now 420): the list has its search box over it, and the second row must still fit.
+    @Test fun zoomedUpANarrowWindowIsOnePane() = runDesktopComposeUiTest(1920, 1260) {
         // 640 dp wide at 3 times: what's narrow goes by dp, not pixels.
         up(scale = 3f)
         onNodeWithText(Ui.desk_pane_none.text()).assertDoesNotExist()

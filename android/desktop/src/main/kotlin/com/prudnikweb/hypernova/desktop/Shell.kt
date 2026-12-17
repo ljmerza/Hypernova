@@ -92,14 +92,17 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
 
     /**
      * The logo, wherever it's shown (owner, 2026-11-03: "reset back to the home screen"): the Sessions list at its top, with
-     * what was over it or beside it gone. The server on screen stays, and History keeps its own place for when it's next opened.
+     * what was over it or beside it gone, and its search emptied. The server on screen stays, and History keeps its own place for when it's next opened.
      */
     fun goHome() {
         settings = false
         isolatedPage = false
         newSession = false
         page = Page.Sessions
-        Kernel.activeId?.let { choose(it, null) }
+        Kernel.activeId?.let {
+            choose(it, null)
+            search(it, "")
+        }
         toTop = true
     }
 
@@ -112,7 +115,16 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
 
     private val histories = HashMap<String, HistoryView>()
 
+    /** What's typed in each server's session search, for as long as the window is open: nothing here is saved. */
+    private val searches = mutableStateMapOf<String, String>()
+
     fun historyOf(server: String): HistoryView = histories.getOrPut(server) { HistoryView() }
+
+    fun searchOf(server: String): String = searches[server].orEmpty()
+
+    fun search(server: String, words: String) {
+        if (words.isEmpty()) searches.remove(server) else searches[server] = words
+    }
 
     fun chosen(server: String): String? = chosen[server]
 
@@ -172,7 +184,7 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
                 val p = Enroller.enrol(platform, parsed)
                 Kernel.enrolled(p)
                 // A first look at this server: nothing of an earlier pairing's stands.
-                Kernel.activeId?.let { chosen.remove(it); lists.remove(it); histories.remove(it) }
+                Kernel.activeId?.let { chosen.remove(it); lists.remove(it); histories.remove(it); searches.remove(it) }
                 page = Page.Sessions
                 newSession = false
                 // The code in the field is spent, and it was a credential until now.
