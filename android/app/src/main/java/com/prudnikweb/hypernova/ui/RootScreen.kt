@@ -766,9 +766,14 @@ private fun RouteScreen(vm: StationViewModel, s: RootState, shown: Station, at: 
                             nav.openSession(id)
                         },
                         onNewSession = { server -> s.openSheet(s.focus, server) },
+                        onOpenAgent = { server, sessionId, agentId ->
+                            vm.visit(server)
+                            opener.agent(sessionId, agentId)
+                        },
                     )
                 } else null,
                 settingsDot = vm.agentUpdateWaiting,
+                onOpenAgent = opener.agent,
             )
         }
         is Screen.Chat -> ChatScreen(shown, r.ref, onBack = pop, opening = at.opening)
