@@ -201,7 +201,7 @@ internal fun FilterSortKeys(boxes: ListBoxes, filter: HomeFilter, sort: HomeSort
 
 /** What a key says on hover. */
 @Composable
-private fun Tip(words: String) {
+internal fun Tip(words: String) {
     Box(Modifier.background(Hue.ground800).border(1.dp, Hue.text.copy(alpha = 0.25f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
         Prose(words, style = Lettering.fine, color = Hue.text, maxLines = 1)
     }

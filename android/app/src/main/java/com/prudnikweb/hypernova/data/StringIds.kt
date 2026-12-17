@@ -1006,6 +1006,22 @@ val Str.id: Int
         Str.usage_said_reset -> R.string.usage_said_reset
         Str.usage_said_reset_at -> R.string.usage_said_reset_at
         Str.usage_seven_short -> R.string.usage_seven_short
+        Str.allowance -> R.string.allowance
+        Str.unread_said -> R.string.unread_said
+        Str.usage_agent_claude -> R.string.usage_agent_claude
+        Str.usage_agent_codex -> R.string.usage_agent_codex
+        Str.allowance_unclear_remark -> R.string.allowance_unclear_remark
+        Str.usage_model_week -> R.string.usage_model_week
+        Str.usage_numbers_from -> R.string.usage_numbers_from
+        Str.allowance_dated_logged_out -> R.string.allowance_dated_logged_out
+        Str.allowance_dated_no_plan -> R.string.allowance_dated_no_plan
+        Str.allowance_dated_on_freeze -> R.string.allowance_dated_on_freeze
+        Str.allowance_dated -> R.string.allowance_dated
+        Str.engine_allowance_logged_out -> R.string.engine_allowance_logged_out
+        Str.engine_allowance_off -> R.string.engine_allowance_off
+        Str.engine_allowance_none -> R.string.engine_allowance_none
+        Str.engine_allowance_capped -> R.string.engine_allowance_capped
+        Str.servers_tag_offline -> R.string.servers_tag_offline
         Str.pending_amend -> R.string.pending_amend
         Str.pending_documents_vanished -> R.string.pending_documents_vanished
         Str.pending_vanished_cue -> R.string.pending_vanished_cue

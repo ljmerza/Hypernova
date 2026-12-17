@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -77,6 +78,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -92,6 +94,9 @@ import com.prudnikweb.hypernova.data.HomeSearch
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.DialResult
 import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.MarkReadOnScreen
+import com.prudnikweb.hypernova.data.ReadState
+import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.PastSearch
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Reach
@@ -110,6 +115,7 @@ import com.prudnikweb.hypernova.data.familyRows
 import com.prudnikweb.hypernova.data.starterOf
 import com.prudnikweb.hypernova.data.bothEngines
 import com.prudnikweb.hypernova.desktop.APP_NAME
+import com.prudnikweb.hypernova.desktop.DesktopStrings
 import com.prudnikweb.hypernova.desktop.CardOffer
 import com.prudnikweb.hypernova.desktop.Page
 import com.prudnikweb.hypernova.desktop.RowLine
@@ -138,6 +144,7 @@ import com.prudnikweb.hypernova.ui.home.StartedFrom
 import com.prudnikweb.hypernova.ui.home.familyJoin
 import com.prudnikweb.hypernova.ui.home.filterAgentWord
 import com.prudnikweb.hypernova.ui.home.filterGroupWord
+import com.prudnikweb.hypernova.ui.home.homeGroup
 import com.prudnikweb.hypernova.ui.home.homeGroups
 import com.prudnikweb.hypernova.ui.home.startedBySaid
 import com.prudnikweb.hypernova.ui.session.WaitingNameLine
@@ -150,8 +157,8 @@ import java.time.ZoneId
 private val COLUMN = 720.dp
 /** Under this, in dp, one pane at a time: the list, or the chosen session with a way back. */
 internal val TWO_PANES = 760.dp
-/** Enough for the buttons and the widest the logo, name and chip are with an ordinary server's name. */
-private val TOP_BAR_ONE_LINE = 1020.dp
+/** Enough for the buttons, the logo, the usage mark and the link's longest word, and 24dp of a server's name (it gives way with an ellipsis); measured. */
+internal val TOP_BAR_ONE_LINE = 1140.dp
 private val LIST_MIN = 340.dp
 private val LIST_MAX = 460.dp
 /** Off-link cards stay, as last heard, and step back. */
@@ -161,6 +168,8 @@ const val LIST_TAG = "session-list"
 /** The tags of the filter's box and the sort's, for the tests. */
 const val FILTER_TAG = "filter-box"
 const val SORT_TAG = "sort-box"
+/** The tag of the usage box, for the tests. */
+const val USAGE_TAG = "usage-box"
 
 /**
  * The sessions on one server, with its link's state at the top. The list on the left, the chosen session on the right,
@@ -196,6 +205,10 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
         }
     }
     val zone = remember { ZoneId.systemDefault() }
+    val usage = rememberUsage(hub, server, now)
+    val usageBox = remember { UsageBox() }
+    // The unread marks begin when this server is first on screen: what finished before is read, as on the phone (data/Unread.kt).
+    remember(hub) { ReadState.server(hub)?.let { ReadState.of(Kernel.platform.storage, it).since() } }
     val past = remember(hub.chats, history.query, history.project, full.hits, PastSearch.dateOf(now, zone)) {
         historyModel(hub.chats, history.query, history.project, full.hits, now, zone)
     }
@@ -203,6 +216,8 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     // A rewind's copy goes on as the session it replaced.
     val chosenId = (if (onSessions) shell.chosen(server) else history.chosen)?.let { hub.replacedBy(it) ?: it }
     val chosen = chosenId?.let(hub::chat)
+    // The chat that's drawn is read, up to what it has now, while the window has the focus; the form over the pane, or another page, shows none.
+    MarkReadOnScreen(Kernel.platform.storage, hub, chosenId.takeIf { !onStats && !shell.newSession }, LocalWindowInfo.current.isWindowFocused)
     val list = if (onSessions) shell.listOf(server) else history.list
     val menu = rememberSessionMenu(hub, ::deskMenuOffer)
     val scope = rememberCoroutineScope()
@@ -258,8 +273,9 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 .onPreviewKeyEvent { e ->
                     if (e.key == Key.Tab && e.type == KeyEventType.KeyDown) tabbing = true
                     // Before the search box's own Escape: it puts the open box away, whoever has the keys.
-                    if (e.key == Key.Escape && e.type == KeyEventType.KeyDown && boxes.open != null) {
+                    if (e.key == Key.Escape && e.type == KeyEventType.KeyDown && (boxes.open != null || usageBox.open)) {
                         boxes.close()
+                        usageBox.close()
                         return@onPreviewKeyEvent true
                     }
                     false
@@ -300,7 +316,7 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 }
                 .focusable(),
         ) {
-            TopBar(hub, statuses, shell)
+            TopBar(hub, statuses, shell, usage, usageBox)
             // Over the list, not in it: scrolled down, a card that came in above would never be seen.
             if (link.condition == ReachState.Unenrolled || link.condition == ReachState.Cut) {
                 Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), contentAlignment = Alignment.TopCenter) {
@@ -347,6 +363,7 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
             }
         }
         SessionMenuHost(menu)
+        UsageLayer(usageBox, usage, now)
         if (onSessions) {
             FilterSortLayer(
                 boxes, filter, sort,
@@ -398,6 +415,7 @@ private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FamilyRow<
         shell.toTop = false
     }
     val look = atlasConsoleLook()
+    val marks = ReadState.server(hub)?.let { ReadState.of(Kernel.platform.storage, it) }
     // Narrowing starts the list at its top, as the phone's does; coming back to words kept for this server doesn't move it.
     var seen by remember { mutableStateOf(find.words) }
     LaunchedEffect(find.words) {
@@ -477,6 +495,7 @@ private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FamilyRow<
                         SessionRow(
                             hub, row, chosen = s.ref == chosen, marked = s.ref == cursor, onChoose = { onChoose(s.ref) },
                             hit = if (find.typed) find.full.hits?.of(s.ref) else null,
+                            unread = marks != null && homeGroup(s) == HomeGroup.Completed && ReadState.unread(marks, s),
                             modifier = Modifier.widthIn(max = COLUMN).fillMaxWidth().familyJoin(row, look).graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f }.then(menu.onRow(s)),
                         )
                     }
@@ -497,7 +516,7 @@ private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FamilyRow<
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TopBar(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
+private fun TopBar(hub: Station, statuses: List<ServerStatus>, shell: Shell, usage: UsageNow?, usageBox: UsageBox) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         val oneLine = maxWidth >= TOP_BAR_ONE_LINE
         val buttons = @Composable {
@@ -528,12 +547,14 @@ private fun TopBar(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
         }
         Column(Modifier.fillMaxWidth()) {
             if (oneLine) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Identity(hub, shell, Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Identity(hub, shell, usage, usageBox, Modifier.weight(1f))
+                    // The buttons stand 4dp apart; 8dp between them and the name's part.
+                    Spacer(Modifier.width(4.dp))
                     buttons()
                 }
             } else {
-                Identity(hub, shell, Modifier.fillMaxWidth())
+                Identity(hub, shell, usage, usageBox, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
             }
@@ -547,11 +568,11 @@ private fun TopBar(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
 
 /** The logo, which is the way home, the name and the link's chip, on one line whatever they say. */
 @Composable
-private fun Identity(hub: Station, shell: Shell, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Identity(hub: Station, shell: Shell, usage: UsageNow?, usageBox: UsageBox, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         HomeMark(shell::goHome, target = 32.dp)
         Prose(APP_NAME, style = Lettering.logotype, maxLines = 1)
-        ServerLink(hub, Modifier.weight(1f))
+        ServerLink(hub, Modifier.weight(1f), usage?.let { { UsageMark(it, usageBox) } })
     }
 }
 
@@ -599,18 +620,23 @@ private fun linkWords(link: Reach): LinkWords = when (link.condition) {
 
 /** The server's name and its link: `◆ vega  LINKED  LOCAL`. */
 @Composable
-private fun ServerLink(hub: Station, modifier: Modifier = Modifier) {
+private fun ServerLink(hub: Station, modifier: Modifier = Modifier, usageMark: (@Composable () -> Unit)? = null) {
     val link = hub.reach
     val words = linkWords(link)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         ComputerMoon(link.condition, animateColorAsState(words.color, tween(800), label = "link"))
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(4.dp))
         // A long name gives way, not the link's word.
         Prose(hub.computer.name, Modifier.weight(1f, fill = false), style = Lettering.fine, color = Hue.textMuted, maxLines = 1)
-        Spacer(Modifier.width(8.dp))
+        // By the name: the usage, quiet, as the phone's key is, and nothing while the server has said nothing of it.
+        usageMark?.let {
+            Spacer(Modifier.width(4.dp))
+            it()
+        }
+        Spacer(Modifier.width(6.dp))
         Prose(words.word.uppercase(), style = Lettering.caption, color = words.color, maxLines = 1)
         if (link.condition == ReachState.Open) {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             val route = if (hub.computer.over == Computer.OVER_REMOTE) Ui.diallog_lane_base else Ui.diallog_lane_nearby
             Prose(route.text().uppercase(), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
         }
@@ -735,7 +761,7 @@ private fun GroupSeam(group: HomeGroup, count: Int, modifier: Modifier = Modifie
  * arrow keys walk them (SessionsScreen), and Tab goes on to what's in the pane.
  */
 @Composable
-private fun SessionRow(hub: Station, row: FamilyRow<Chat>, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, hit: TextHit? = null, modifier: Modifier = Modifier) {
+private fun SessionRow(hub: Station, row: FamilyRow<Chat>, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, hit: TextHit? = null, unread: Boolean = false, modifier: Modifier = Modifier) {
     val s = row.item
     val ask = hub.approval(s.ref)
     val offer = remember(ask, s) { CardOffer.of(ask, s) }
@@ -769,7 +795,20 @@ private fun SessionRow(hub: Station, row: FamilyRow<Chat>, chosen: Boolean, mark
             Spacer(Modifier.height(6.dp))
             // Under its starter the place says whose it is; a screen reader hears it with the name.
             val whose = row.starterName?.takeIf { row.under }?.let { startedBySaid(it) }
-            Prose(s.name, if (whose == null) Modifier else Modifier.semantics { contentDescription = "${s.name}. $whose" }, style = Lettering.headline, maxLines = 2)
+            val title = @Composable { m: Modifier ->
+                Prose(s.name, if (whose == null) m else m.semantics { contentDescription = "${s.name}. $whose" }, style = Lettering.headline, maxLines = 2)
+            }
+            // A finished one with a reply not read here: the phone's mint point before its title, and a screen reader hears it.
+            if (unread) {
+                val said = DesktopStrings.text(Str.unread_said)
+                Row {
+                    Box(Modifier.padding(top = 7.dp).size(6.dp).background(atlasConsoleLook().live).semantics { contentDescription = said })
+                    Spacer(Modifier.width(6.dp))
+                    title(Modifier.weight(1f))
+                }
+            } else {
+                title(Modifier)
+            }
             row.from?.let { StartedFrom(it, atlasConsoleLook(), Modifier.padding(top = 2.dp)) }
             // A rename waiting for the session's prompt: the new name under the one it has (PendingName.kt).
             s.pendingName?.let {
