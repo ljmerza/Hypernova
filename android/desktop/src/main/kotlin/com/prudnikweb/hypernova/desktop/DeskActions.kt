@@ -25,6 +25,12 @@ interface DeskActions {
     fun pickFiles(title: String): List<File> = emptyList()
     /** A picture on the clipboard, saved in a file of its own to attach, or null when there's none. */
     fun clipboardImage(): File? = null
+    /** The system's save dialog, asked where [name] goes: the file chosen, none if it was put away. */
+    fun saveAs(title: String, name: String): File? = null
+    /** Opens [file] in the computer's own program for it; false when this system can't. Only for what `harmlessToOpen` lets through. */
+    fun openFile(file: File): Boolean = false
+    /** Shows [file] in the file manager, where it is; false when this system can't. */
+    fun showFile(file: File): Boolean = false
 }
 
 /** AWT's way, and on Linux the system's own way when AWT says it has none. */
@@ -59,6 +65,31 @@ object RealDesk : DeskActions {
 
     override fun copy(text: String) {
         runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }
+    }
+
+    override fun saveAs(title: String, name: String): File? {
+        if (GraphicsEnvironment.isHeadless()) return null
+        val dialog = FileDialog(null as Frame?, title, FileDialog.SAVE)
+        dialog.file = name
+        dialog.isVisible = true
+        val file = dialog.file ?: return null
+        return File(dialog.directory ?: return null, file)
+    }
+
+    // The same two ways as a folder: AWT's, then the system's own. What this is handed was judged by harmlessToOpen first.
+    override fun openFile(file: File): Boolean = openFolder(file)
+
+    override fun showFile(file: File): Boolean {
+        val shown = runCatching {
+            if (!GraphicsEnvironment.isHeadless() && Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE_FILE_DIR)) {
+                Desktop.getDesktop().browseFileDirectory(file)
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+        // Where AWT can't point at the file, its folder is opened: a folder runs nothing.
+        return shown || file.parentFile?.let { openFolder(it) } == true
     }
 
     override fun pickFiles(title: String): List<File> {

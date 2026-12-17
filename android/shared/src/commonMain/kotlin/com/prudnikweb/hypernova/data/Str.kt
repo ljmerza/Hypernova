@@ -327,6 +327,7 @@ enum class Str {
     quit_status,
     home_mark_label,
     documents,
+    parent_folder,
     short_span,
     documents_ok,
     banner_cap,

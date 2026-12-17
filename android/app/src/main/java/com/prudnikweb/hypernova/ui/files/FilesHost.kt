@@ -34,7 +34,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -45,24 +44,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Screen
-import com.prudnikweb.hypernova.data.files.FileTransfer
 import com.prudnikweb.hypernova.data.files.cacheFolderName
-import com.prudnikweb.hypernova.data.files.tidyFetched
 import com.prudnikweb.hypernova.ui.LocalLauncher
 import com.prudnikweb.hypernova.ui.Launcher
 import com.prudnikweb.hypernova.ui.chat.looksLikeWeb
-import com.prudnikweb.hypernova.ui.chat.chatLook
-import com.prudnikweb.hypernova.ui.chat.markdownDocument
-import com.prudnikweb.hypernova.ui.chat.rememberChatCalls
-import com.prudnikweb.hypernova.data.ViewerTextStore
 import com.prudnikweb.hypernova.data.storage
-import com.prudnikweb.hypernova.ui.changes.colourCode
 import com.prudnikweb.hypernova.ui.changes.phoneChangesLook
-import com.prudnikweb.hypernova.ui.viewer.readingRows
 import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.MarkButton
 import com.prudnikweb.hypernova.ui.components.ScreenFrame
@@ -75,11 +65,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** The phone's frame for the shared folder browser and file view (`ui/files` in `:sharedui`): top bar, back gesture, the system's parts. */
-internal fun phoneFilesLook() = FilesLook(
-    ink = Hue.text, muted = Hue.textMuted, faint = Hue.textDim, accent = Hue.highlight, warning = Hue.caution, danger = Hue.alarm, rule = Hue.rule,
-    heading = Lettering.main, body = Lettering.fine, small = Lettering.fine.copy(fontSize = 12.sp, lineHeight = 16.sp), code = Lettering.codeSmall,
-    side = Spacing.side,
-)
+internal fun phoneFilesLook() = atlasFilesLook()
 
 /** How much of the screen's foot the system's navigation bar covers, which the page keeps clear. */
 @Composable
@@ -197,42 +183,29 @@ private fun PickServerFiles(hub: Station, route: Screen.Documents, key: String, 
 fun DocumentViewer(hub: Station, path: String, onBack: () -> Unit) {
     val opener = LocalLauncher.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val bottom = navigationBarRoom()
     val name = path.takeLastWhile { it != '/' }
-    val transfer = remember(path) { FileTransfer(scope, name, null, downloadFolder(context.cacheDir, path), { t, r, s, p -> hub.fetch(path, t, r, s, p) }) }
     val handOff = rememberPhoneHandOff()
-    LaunchedEffect(path) { withContext(Dispatchers.IO) { tidyFetched(File(context.cacheDir, DOWNLOADS), System.currentTimeMillis()) } }
-    // Reading draws Markdown as the chat draws a reply, with wide tables and code scrolling sideways.
-    val chat = chatLook()
-    val chatCalls = rememberChatCalls()
-    val state = rememberFileViewState(
-        path = path,
-        read = { hub.document(it) },
-        decodePicture = ::decodeForScreen,
-        prepareReading = { text ->
-            val document = markdownDocument(text);
-            { readingRows(document, chat, chatCalls, side = Spacing.side, tone = Hue.textMuted) }
-        },
-        transfer = transfer,
-    )
     val look = remember { phoneFilesLook() }
-    // Code in the Changes screen's colours; the text's zoom and wrapping kept for the next file.
     val colours = remember { phoneChangesLook() }
-    val colourLine = remember(path, colours) { { line: String -> colourCode(line, path, colours) } }
     val storage = remember(context) { context.storage }
-    val text by remember(storage) { ViewerTextStore.state(storage) }
     ScreenFrame(
         sourceKey = "file:$path",
         title = name,
         subtitle = viewerSubtitle(path, stringResource(R.string.enclose_byline), ::shortHome),
         onBack = onBack,
     ) { top, source ->
-        FileView(
-            state = state,
-            transfer = transfer,
+        FileViewHost(
+            hub = hub,
+            path = path,
+            line = null,
             look = look,
             steps = troubleSteps(hub, opener),
+            colours = colours,
+            storage = storage,
+            downloads = File(context.cacheDir, DOWNLOADS),
+            decodePicture = ::decodeForScreen,
+            side = Spacing.side,
             note = handOff.note,
             onHandOff = handOff::run,
             onOpenSaved = handOff::openSaved,
@@ -241,11 +214,6 @@ fun DocumentViewer(hub: Station, path: String, onBack: () -> Unit) {
             onOpenOther = { opener.documents(it, it.substringAfterLast('/')) },
             modifier = Modifier.then(source),
             contentPadding = PaddingValues(top = top, bottom = bottom),
-            colourLine = colourLine,
-            textZoom = text.zoom,
-            onTextZoom = { ViewerTextStore.set(storage, text.copy(zoom = it)) },
-            wrap = text.wrap,
-            onWrap = { ViewerTextStore.set(storage, text.copy(wrap = it)) },
         )
     }
 }

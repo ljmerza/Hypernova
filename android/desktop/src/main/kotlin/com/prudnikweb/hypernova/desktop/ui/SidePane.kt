@@ -51,12 +51,18 @@ import com.prudnikweb.hypernova.ui.theme.Hue
 import java.awt.Cursor
 
 /**
- * What the one pane at the right of the chat holds. There is one: the session sheet and What changed share it, so
- * opening one puts the other away. Project files come into it next.
+ * What the one pane at the right of the chat holds. There is one: the session sheet, What changed and the project's files share
+ * it, so opening one puts the others away.
  */
 internal sealed interface Side {
     data class Sheet(val at: SheetAt) : Side
     data object Changes : Side
+
+    /**
+     * The project's files: [root] is the top folder, [start] the one shown first, [openAt] a file read at once ([line] when it
+     * was named with one). [serial] makes each request its own, so a second one for the same folder starts again.
+     */
+    data class Files(val root: String, val title: String, val start: String, val openAt: String?, val line: Int?, val serial: Int) : Side
 }
 
 /** The pane's state, for the session on screen and the keys. */
@@ -77,6 +83,13 @@ internal object SidePane {
     fun openChanges() {
         takeKeys = true
         shown.value = Side.Changes
+    }
+
+    private var requests = 0
+
+    fun openFiles(root: String, title: String, start: String = root, openAt: String? = null, line: Int? = null) {
+        takeKeys = true
+        shown.value = Side.Files(root, title, start, openAt, line, ++requests)
     }
 
     fun close() {

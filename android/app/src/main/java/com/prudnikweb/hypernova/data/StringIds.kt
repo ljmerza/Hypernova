@@ -432,6 +432,7 @@ val Str.id: Int
         Str.quit_status -> R.string.quit_status
         Str.home_mark_label -> R.string.home_mark_label
         Str.documents -> R.string.documents
+        Str.parent_folder -> R.string.parent_folder
         Str.short_span -> R.string.short_span
         Str.documents_ok -> R.string.documents_ok
         Str.banner_cap -> R.string.banner_cap
