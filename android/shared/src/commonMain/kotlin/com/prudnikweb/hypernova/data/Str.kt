@@ -1054,6 +1054,11 @@ enum class Str {
     filter_active, filter_state, filter_review, filter_needs_you, filter_working, filter_completed,
     filter_agent, filter_agent_claude, filter_agent_codex, filter_project, filter_server, filter_all, filter_clear,
     sort_name, sort_recent, sort_project, sort_server,
+    // The switch-agent sheet's words, for when it moves to the shared drawing (ui/session/EngineMoveSheet.kt).
+    engine_bring, engine_bring_all, engine_bring_blank, engine_bring_lately, engine_bring_none, engine_bulk,
+    engine_halt_and_move, engine_halt_expiry, engine_halt_first, engine_llm_reasoning_spoken, engine_looking,
+    engine_move, engine_move_note, engine_moving, engine_proceeded_from, engine_proceeded_in, engine_starts_with,
+    engine_too_lengthy, starter_level_spoken, starter_llm_spoken,
 }
 
 enum class Plural {
@@ -1107,4 +1112,5 @@ enum class Plural {
     pr_codex_files,
     ccs_read_minutes, ccs_read_hours, ccs_problem_count, ccs_more,
     chart_left_out,
+    engine_messages,
 }

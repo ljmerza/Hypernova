@@ -42,6 +42,25 @@ class WordsTest {
         for (n in listOf("facts_since_minutes", "facts_since_hours", "facts_since_days", "filter_waiting_hidden")) assertTrue(n, DesktopStrings.hasPlural(n))
     }
 
+    /** By name, as the phone's switch-agent sheet (EngineMoveSheet.kt) reads them: a key missing from [Str] fails here, not in the sheet when it moves. */
+    @Test fun theSwitchAgentSheetsWordsAreThere() {
+        val strs = listOf(
+            "engine_bring", "engine_bring_all", "engine_bring_blank", "engine_bring_lately", "engine_bring_none", "engine_bulk",
+            "engine_halt_and_move", "engine_halt_expiry", "engine_halt_first", "engine_llm_reasoning_spoken", "engine_looking",
+            "engine_move", "engine_move_note", "engine_moving", "engine_proceeded_from", "engine_proceeded_in", "engine_starts_with",
+            "engine_too_lengthy", "starter_level_spoken", "starter_llm_spoken",
+        )
+        for (n in strs) {
+            val k = Str.entries.firstOrNull { it.name == n }
+            assertTrue("$n is in Str", k != null)
+            assertEquals(n, DesktopStrings.forDesktop(XmlStrings.text(k!!)), DesktopStrings.text(k))
+        }
+        val messages = Plural.entries.firstOrNull { it.name == "engine_messages" }
+        assertTrue("engine_messages is in Plural", messages != null)
+        assertEquals("1 message", DesktopStrings.quantityText(messages!!, 1).format(1))
+        assertEquals("3 messages", DesktopStrings.quantityText(messages, 3).format(3))
+    }
+
     @Test fun thisAppsOwnWordsDontSayTheNameItIsAboutToLose() {
         val own = DesktopStrings::class.java.classLoader.getResourceAsStream("desktop/strings_desktop.xml")!!.bufferedReader().readText()
         assertFalse("the name is in AppName.kt", own.contains(APP_NAME))

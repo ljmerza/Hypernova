@@ -55,6 +55,26 @@ val Str.id: Int
         Str.sort_recent -> R.string.sort_recent
         Str.sort_project -> R.string.sort_project
         Str.sort_server -> R.string.sort_server
+        Str.engine_bring -> R.string.engine_bring
+        Str.engine_bring_all -> R.string.engine_bring_all
+        Str.engine_bring_blank -> R.string.engine_bring_blank
+        Str.engine_bring_lately -> R.string.engine_bring_lately
+        Str.engine_bring_none -> R.string.engine_bring_none
+        Str.engine_bulk -> R.string.engine_bulk
+        Str.engine_halt_and_move -> R.string.engine_halt_and_move
+        Str.engine_halt_expiry -> R.string.engine_halt_expiry
+        Str.engine_halt_first -> R.string.engine_halt_first
+        Str.engine_llm_reasoning_spoken -> R.string.engine_llm_reasoning_spoken
+        Str.engine_looking -> R.string.engine_looking
+        Str.engine_move -> R.string.engine_move
+        Str.engine_move_note -> R.string.engine_move_note
+        Str.engine_moving -> R.string.engine_moving
+        Str.engine_proceeded_from -> R.string.engine_proceeded_from
+        Str.engine_proceeded_in -> R.string.engine_proceeded_in
+        Str.engine_starts_with -> R.string.engine_starts_with
+        Str.engine_too_lengthy -> R.string.engine_too_lengthy
+        Str.starter_level_spoken -> R.string.starter_level_spoken
+        Str.starter_llm_spoken -> R.string.starter_llm_spoken
         Str.ccs_title -> R.string.ccs_title
         Str.ccs_too_old -> R.string.ccs_too_old
         Str.ccs_failed_title -> R.string.ccs_failed_title
@@ -1366,4 +1386,5 @@ val Plural.id: Int
         Plural.top_bar_week_pace_over_said -> R.plurals.top_bar_week_pace_over_said
         Plural.top_bar_week_pace_under_said -> R.plurals.top_bar_week_pace_under_said
         Plural.rounds -> R.plurals.rounds
+        Plural.engine_messages -> R.plurals.engine_messages
     }
