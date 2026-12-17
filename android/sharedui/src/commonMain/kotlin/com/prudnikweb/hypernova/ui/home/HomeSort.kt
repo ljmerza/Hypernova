@@ -1,18 +1,12 @@
 package com.prudnikweb.hypernova.ui.home
 
-import android.content.Context
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableStateOf
 import com.prudnikweb.hypernova.data.KeyValue
-import com.prudnikweb.hypernova.data.AndroidPrefs
-import com.prudnikweb.hypernova.data.PrefsKeyValue
 import com.prudnikweb.hypernova.data.Chat
 
 /**
  * How Home's sessions are ordered within each of its groups (owner, 2026-11-01), chosen from the sort
  * button beside the filter (HomeSortSheet.kt) and kept
- * on this phone ([HomeSortPref]). The groups keep their order (Needs input, Working, Completed); this
+ * on this phone (HomeSortPref.kt) or this computer. The groups keep their order (Needs input, Working, Completed); this
  * is the order inside each. Every order ends with the name, any case, then the id, so equal keys
  * never swap.
  */
@@ -61,22 +55,4 @@ internal enum class HomeSort {
         /** The choices the sort sheet offers: Server only with "All servers". */
         fun offered(all: Boolean): List<HomeSort> = if (all) entries else entries - Server
     }
-}
-
-/** Home's sort, kept on this phone. One state for the whole app (as HomeFilterPref). */
-internal object HomeSortPref {
-    private const val PREFS = "hypernova_ui"
-    private var current: MutableState<HomeSort>? = null
-
-    fun state(context: Context): State<HomeSort> = holder(context)
-
-    fun set(context: Context, value: HomeSort) {
-        HomeSort.save(store(context), value)
-        holder(context).value = value
-    }
-
-    private fun store(context: Context): KeyValue = PrefsKeyValue(AndroidPrefs(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)))
-
-    private fun holder(context: Context): MutableState<HomeSort> = current
-        ?: mutableStateOf(HomeSort.load(store(context))).also { current = it }
 }

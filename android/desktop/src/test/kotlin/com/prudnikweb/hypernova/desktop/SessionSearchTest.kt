@@ -287,6 +287,9 @@ class SessionSearchTest {
         box().assertIsFocused()
         key(Key.Tab)
         box().assertIsNotFocused()
+        // It goes on to the filter key and the sort key beside the box (SessionFilterSortTest), and then out of the line.
+        key(Key.Tab)
+        key(Key.Tab)
         // From the list, a Tab goes on to the top bar, never to the box: PanesTest has the whole round.
         key(Key.DirectionDown)
         key(Key.Tab)

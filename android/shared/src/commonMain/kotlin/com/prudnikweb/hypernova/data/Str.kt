@@ -1033,6 +1033,10 @@ enum class Str {
     iso_from, iso_started_by, iso_started, view_chat,
     // A rename waiting for the session's prompt, after an approval, a question or a menu (owner, 2026-12-08).
     pending_name_note, pending_name_said,
+    // Home's filter and sort, drawn by the phone's sheets and the desktop's boxes (ui/home/HomeFilterChoices.kt).
+    filter_active, filter_state, filter_review, filter_needs_you, filter_working, filter_completed,
+    filter_agent, filter_agent_claude, filter_agent_codex, filter_project, filter_server, filter_all, filter_clear,
+    sort_name, sort_recent, sort_project, sort_server,
 }
 
 enum class Plural {

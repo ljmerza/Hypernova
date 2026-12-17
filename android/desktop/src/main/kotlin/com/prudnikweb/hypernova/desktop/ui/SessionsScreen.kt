@@ -108,9 +108,9 @@ import com.prudnikweb.hypernova.data.rememberFullText
 import com.prudnikweb.hypernova.data.FamilyRow
 import com.prudnikweb.hypernova.data.familyRows
 import com.prudnikweb.hypernova.data.starterOf
+import com.prudnikweb.hypernova.data.bothEngines
 import com.prudnikweb.hypernova.desktop.APP_NAME
 import com.prudnikweb.hypernova.desktop.CardOffer
-import com.prudnikweb.hypernova.desktop.Group
 import com.prudnikweb.hypernova.desktop.Page
 import com.prudnikweb.hypernova.desktop.RowLine
 import com.prudnikweb.hypernova.desktop.Shell
@@ -119,7 +119,6 @@ import com.prudnikweb.hypernova.desktop.cardDuration
 import com.prudnikweb.hypernova.desktop.deskMenuOffer
 import com.prudnikweb.hypernova.desktop.findKey
 import com.prudnikweb.hypernova.desktop.findShows
-import com.prudnikweb.hypernova.desktop.groupsOf
 import com.prudnikweb.hypernova.desktop.historyModel
 import com.prudnikweb.hypernova.desktop.itemIndexOf
 import com.prudnikweb.hypernova.desktop.neighbour
@@ -128,12 +127,18 @@ import com.prudnikweb.hypernova.desktop.rowHasChip
 import com.prudnikweb.hypernova.desktop.rowLine
 import com.prudnikweb.hypernova.desktop.shellMark
 import com.prudnikweb.hypernova.desktop.reviewMark
-import com.prudnikweb.hypernova.desktop.listOrder
+import com.prudnikweb.hypernova.ui.home.FilterAgent
+import com.prudnikweb.hypernova.ui.home.HomeFilter
+import com.prudnikweb.hypernova.ui.home.HomeGroup
+import com.prudnikweb.hypernova.ui.home.HomeSort
 import com.prudnikweb.hypernova.ui.home.SessionMenuHost
 import com.prudnikweb.hypernova.ui.home.SessionMenuState
 import com.prudnikweb.hypernova.ui.home.rememberSessionMenu
 import com.prudnikweb.hypernova.ui.home.StartedFrom
 import com.prudnikweb.hypernova.ui.home.familyJoin
+import com.prudnikweb.hypernova.ui.home.filterAgentWord
+import com.prudnikweb.hypernova.ui.home.filterGroupWord
+import com.prudnikweb.hypernova.ui.home.homeGroups
 import com.prudnikweb.hypernova.ui.home.startedBySaid
 import com.prudnikweb.hypernova.ui.session.WaitingNameLine
 import com.prudnikweb.hypernova.ui.session.isolatedTag
@@ -153,6 +158,9 @@ private val LIST_MAX = 460.dp
 internal const val STALE_ALPHA = 0.55f
 /** The tag of the list, for the tests. */
 const val LIST_TAG = "session-list"
+/** The tags of the filter's box and the sort's, for the tests. */
+const val FILTER_TAG = "filter-box"
+const val SORT_TAG = "sort-box"
 
 /**
  * The sessions on one server, with its link's state at the top. The list on the left, the chosen session on the right,
@@ -171,9 +179,15 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     val typed = onSessions && words.isNotBlank()
     // As the phone's Home: what's ended is in History (Session.onHome).
     val home = hub.chats.filter { it.onHome }
-    val shown = remember(hub.chats, words, typed, full.hits) { if (typed) HomeSearch.find(home, words, full.hits) else home }
+    // The filter and the sort are the phone's, kept for every server; the desktop shows one at a time, so no server among them.
+    val filter = shell.filter.forServers(null)
+    val sort = shell.sort.forServers(false)
+    val kept = filter.apply(home)
+    // The search looks among what the filter shows.
+    val shown = remember(hub.chats, words, typed, full.hits, filter) { if (typed) HomeSearch.find(kept, words, full.hits) else kept }
     // An isolated session sits under the one that started it (data/Family.kt); the keys walk the rows as they're drawn.
-    val rows = familyRows(groupsOf(shown), listOrder, folded = { false }, session = { it }, starterOf = { hub.starterOf(it) })
+    val rows = familyRows(homeGroups(shown, sort), sort.comparator<Chat>({ it }), folded = { false }, session = { it }, starterOf = { hub.starterOf(it) })
+    val boxes = remember { ListBoxes() }
     val groups = rows.map { (g, r) -> g to r.map { it.item } }
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -243,6 +257,11 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 .onFocusChanged { hasKeys = it.hasFocus }
                 .onPreviewKeyEvent { e ->
                     if (e.key == Key.Tab && e.type == KeyEventType.KeyDown) tabbing = true
+                    // Before the search box's own Escape: it puts the open box away, whoever has the keys.
+                    if (e.key == Key.Escape && e.type == KeyEventType.KeyDown && boxes.open != null) {
+                        boxes.close()
+                        return@onPreviewKeyEvent true
+                    }
                     false
                 }
                 .onKeyEvent { e ->
@@ -304,7 +323,8 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
             val sessionList = @Composable { m: Modifier ->
                 if (onSessions) {
                     val find = ListFind(home.isNotEmpty(), words, { shell.search(server, it) }, full, box, ::walk, { tabbing }) { runCatching { keys.requestFocus() } }
-                    SessionList(hub, rows, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, find, m, onRow)
+                    val view = ListView(boxes, filter, sort, hidden = home.count { it.condition == ChatState.YourTurn } - kept.count { it.condition == ChatState.YourTurn }, none = home.isNotEmpty() && kept.isEmpty())
+                    SessionList(hub, rows, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, find, view, m, onRow)
                 }
                 else HistoryList(hub, history, past, full, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, m, ::walk, onRow)
             }
@@ -327,6 +347,16 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
             }
         }
         SessionMenuHost(menu)
+        if (onSessions) {
+            FilterSortLayer(
+                boxes, filter, sort,
+                projects = HomeFilter.projects(home, filter.project),
+                agents = hub.bothEngines || home.any { it.codex },
+                onFilter = shell::filterTo, onClear = { shell.filterTo(HomeFilter.NONE) }, onSort = shell::sortTo,
+            )
+        } else {
+            LaunchedEffect(Unit) { boxes.close(restoreFocus = false) }
+        }
         // Keys from the first moment, with nothing to click first. And whatever had the focus can go with what's on screen, a pill that was just pressed, say: then they come back here.
         LaunchedEffect(hasKeys) { if (!hasKeys) runCatching { keys.requestFocus() } }
     }
@@ -352,12 +382,15 @@ private class ListFind(
     val typed: Boolean get() = words.isNotBlank()
 }
 
+/** What the list says of the filter and the sort: the boxes' state, what's chosen, how many that need you it hides, and whether it leaves nothing. */
+private class ListView(val boxes: ListBoxes, val filter: HomeFilter, val sort: HomeSort, val hidden: Int, val none: Boolean)
+
 /**
  * The groups and their rows, under the search box. The list scrolls by itself: [state] is kept for this server, and
  * only the logo moves it. The box and what it says stay put.
  */
 @Composable
-private fun SessionList(hub: Station, rows: List<Pair<Group, List<FamilyRow<Chat>>>>, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, find: ListFind, modifier: Modifier = Modifier, onChoose: (String) -> Unit) {
+private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FamilyRow<Chat>>>>, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, find: ListFind, view: ListView, modifier: Modifier = Modifier, onChoose: (String) -> Unit) {
     // A frame first: coming back from another screen this is mid-layout, and a list can't be moved until it's laid out.
     if (shell.toTop) LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -373,6 +406,14 @@ private fun SessionList(hub: Station, rows: List<Pair<Group, List<FamilyRow<Chat
             state.scrollToItem(0)
         }
     }
+    // So does a filter or a sort that changes, as on the phone.
+    var kept by remember { mutableStateOf(view.filter to view.sort) }
+    LaunchedEffect(view.filter, view.sort) {
+        if (kept != (view.filter to view.sort)) {
+            kept = view.filter to view.sort
+            state.scrollToItem(0)
+        }
+    }
     Column(modifier.testTag(LIST_TAG)) {
         if (find.hasSessions) Column(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
@@ -381,15 +422,35 @@ private fun SessionList(hub: Station, rows: List<Pair<Group, List<FamilyRow<Chat
         ) {
             val line = Modifier.widthIn(max = COLUMN).fillMaxWidth()
             var boxHas by remember { mutableStateOf(false) }
-            SearchBox(
-                find.words, find.onWords, Ui.home_search.text(), find.onArrow,
-                // Before the box's own Escape: with words it clears them, and with none it gives the keys back and goes no further, so the open session stays.
-                line.onFocusChanged { boxHas = it.hasFocus }.focusProperties { canFocus = boxHas || !find.tabbing() }.focusRequester(find.box).onPreviewKeyEvent { e ->
-                    val back = e.type == KeyEventType.KeyDown && e.key == Key.Escape && find.words.isEmpty()
-                    if (back) find.toList()
-                    back
+            var lineHas by remember { mutableStateOf(false) }
+            // A Tab from the box goes on to the keys and the line, and then out; never into them from outside, and a click on them takes
+            // no focus, so the cursor in the box stays where it was. Once one has the focus, the others may have it too.
+            // "A Tab that began in the line" is noted at the key press: while the focus moves the line has none for an instant.
+            var tabFromLine by remember { mutableStateOf(false) }
+            LaunchedEffect(find.tabbing()) { if (!find.tabbing()) tabFromLine = false }
+            val onLine = { tabFromLine || (lineHas && !boxHas) }
+            Column(
+                line.onFocusChanged { lineHas = it.hasFocus }.onPreviewKeyEvent { e ->
+                    if (e.key == Key.Tab && e.type == KeyEventType.KeyDown) tabFromLine = true
+                    false
                 },
-            )
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SearchBox(
+                        find.words, find.onWords, Ui.home_search.text(), find.onArrow,
+                        // Before the box's own Escape: with words it clears them, and with none it gives the keys back and goes no further, so the open session stays.
+                        Modifier.weight(1f).onFocusChanged { boxHas = it.hasFocus }.focusProperties { canFocus = boxHas || !find.tabbing() }.focusRequester(find.box).onPreviewKeyEvent { e ->
+                            val back = e.type == KeyEventType.KeyDown && e.key == Key.Escape && find.words.isEmpty()
+                            if (back) find.toList()
+                            back
+                        },
+                    )
+                    FilterSortKeys(view.boxes, view.filter, view.sort, canFocus = onLine)
+                }
+                if (view.filter.on) FilterLine(filterWords(view.filter), view.hidden, onClear = { shell.filterTo(HomeFilter.NONE) }, canFocus = onLine, modifier = Modifier.fillMaxWidth())
+            }
+            if (view.none && !find.typed) Prose(Ui.filter_none.text(), line, style = Lettering.fine, color = Hue.textDim)
             val note = when {
                 find.full.searching -> Ui.history_searching.text()
                 find.full.hits?.partial == true -> Ui.history_partial.text()
@@ -647,16 +708,24 @@ private fun NoSessions(modifier: Modifier = Modifier) {
     }
 }
 
+/** What the line says is shown: "Showing: Needs you + Working · Codex · hypernova" (the phone's chip, from [HomeFilter.pieces]). */
 @Composable
-private fun GroupSeam(group: Group, count: Int, modifier: Modifier = Modifier) {
+private fun filterWords(filter: HomeFilter): String {
+    val groupWords = HomeGroup.entries.associateWith { filterGroupWord(it) }
+    val agentWords = FilterAgent.entries.associateWith { filterAgentWord(it) }
+    return Ui.filter_showing.format(filter.pieces({ groupWords.getValue(it) }, { agentWords.getValue(it) }, { null }).joinToString(" · "))
+}
+
+@Composable
+private fun GroupSeam(group: HomeGroup, count: Int, modifier: Modifier = Modifier) {
     val (label, color, mark) = when (group) {
-        Group.ReadyForReview -> Triple(Ui.group_review.text(), Hue.highlight, Liveliness.Idle)
-        Group.NeedsInput -> Triple(Ui.group_needs.text(), Hue.caution, Liveliness.Urgent)
-        Group.Working -> Triple(Ui.group_working.text(), Hue.highlight, Liveliness.Busy)
-        Group.Completed -> Triple(Ui.group_done.text(), Hue.textDim, Liveliness.Idle)
+        HomeGroup.ReadyForReview -> Triple(Ui.group_review.text(), Hue.highlight, Liveliness.Idle)
+        HomeGroup.NeedsInput -> Triple(Ui.group_needs.text(), Hue.caution, Liveliness.Urgent)
+        HomeGroup.Working -> Triple(Ui.group_working.text(), Hue.highlight, Liveliness.Busy)
+        HomeGroup.Completed -> Triple(Ui.group_done.text(), Hue.textDim, Liveliness.Idle)
     }
     Ribbon(
-        label, modifier.semantics { heading() }, activity = mark, color = if (group == Group.Completed) Hue.textMuted else color,
+        label, modifier.semantics { heading() }, activity = mark, color = if (group == HomeGroup.Completed) Hue.textMuted else color,
         trailContent = { TallyDots(count.toString(), color) },
     )
 }

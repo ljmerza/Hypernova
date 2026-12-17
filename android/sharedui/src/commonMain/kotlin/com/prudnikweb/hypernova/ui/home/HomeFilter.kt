@@ -1,12 +1,6 @@
 package com.prudnikweb.hypernova.ui.home
 
-import android.content.Context
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableStateOf
 import com.prudnikweb.hypernova.data.KeyValue
-import com.prudnikweb.hypernova.data.AndroidPrefs
-import com.prudnikweb.hypernova.data.PrefsKeyValue
 import com.prudnikweb.hypernova.data.Chat
 
 /** The agent Home's filter keeps: one of the two, or both (null in [HomeFilter.agent]). */
@@ -15,7 +9,7 @@ internal enum class FilterAgent { Claude, Codex }
 /**
  * Home's filter (owner, 2026-11-01): which of Home's sessions the
  * Sessions tab lists, chosen in the filter sheet (HomeFilterSheet.kt) and kept on this phone
- * ([HomeFilterPref]), not per server. Pure: StartScreen.kt applies it after a shortcut's project
+ * (HomeFilterPref.kt) or this computer, not per server. Pure: StartScreen.kt applies it after a shortcut's project
  * and before the search, so a search looks only among what the filter shows.
  *
  * - [groups]: which of Home's groups show, by the rule Home groups them ([homeGroup]: errored,
@@ -123,22 +117,4 @@ internal data class HomeFilter(
         fun projects(sessions: List<Chat>, chosen: String?): List<String> =
             (sessions.map { it.workspace }.filter { it.isNotBlank() } + listOfNotNull(chosen)).distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
     }
-}
-
-/** Home's filter, kept on this phone. One state for the whole app (as CardSwipePref), so the sheet's change reaches Home at once. */
-internal object HomeFilterPref {
-    private const val PREFS = "hypernova_ui"
-    private var current: MutableState<HomeFilter>? = null
-
-    fun state(context: Context): State<HomeFilter> = holder(context)
-
-    fun set(context: Context, value: HomeFilter) {
-        value.save(store(context))
-        holder(context).value = value
-    }
-
-    private fun store(context: Context): KeyValue = PrefsKeyValue(AndroidPrefs(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)))
-
-    private fun holder(context: Context): MutableState<HomeFilter> = current
-        ?: mutableStateOf(HomeFilter.load(store(context))).also { current = it }
 }

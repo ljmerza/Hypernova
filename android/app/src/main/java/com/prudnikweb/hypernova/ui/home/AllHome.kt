@@ -19,16 +19,6 @@ import com.prudnikweb.hypernova.data.onHome
  * the hub ([H]: a Hub in the app, anything in tests); ui/home/StartScreen.kt draws it.
  */
 
-/** One paired computer's part of Home: its id and name, its link, its hub, its sessions and its full-text hits. */
-class ServerPart<H>(
-    val id: String,
-    val name: String,
-    val state: ReachState,
-    val hub: H,
-    val sessions: List<Chat>,
-    val hits: TextHits? = null,
-)
-
 /**
  * A card on Home: its [session] and the computer it's on ([server] null: Home shows one computer,
  * no tag). [live]: that computer's list is current ([Servers.fresh]); otherwise the card is dimmed,

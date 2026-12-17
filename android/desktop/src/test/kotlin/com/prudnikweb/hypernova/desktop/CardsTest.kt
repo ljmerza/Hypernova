@@ -8,6 +8,9 @@ import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.TerminalAsk
 import com.prudnikweb.hypernova.data.TodoNow
 import com.prudnikweb.hypernova.data.Decode
+import com.prudnikweb.hypernova.ui.home.HomeGroup
+import com.prudnikweb.hypernova.ui.home.homeGroup
+import com.prudnikweb.hypernova.ui.home.homeGroups
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -114,24 +117,24 @@ class CardsTest {
     }
 
     @Test fun theGroupsAreThePhones() {
-        assertEquals(Group.NeedsInput, groupOf(session(ChatState.YourTurn)))
-        assertEquals(Group.Working, groupOf(session(ChatState.Busy)))
-        assertEquals("its agents count, though its main agent is idle", Group.Working, groupOf(session(ChatState.Resting, agents = 2)))
-        assertEquals(Group.Completed, groupOf(session(ChatState.Resting)))
-        assertEquals(Group.Completed, groupOf(session(ChatState.Resting, phase = ChatStage.Over)))
+        assertEquals(HomeGroup.NeedsInput, homeGroup(session(ChatState.YourTurn)))
+        assertEquals(HomeGroup.Working, homeGroup(session(ChatState.Busy)))
+        assertEquals("its agents count, though its main agent is idle", HomeGroup.Working, homeGroup(session(ChatState.Resting, agents = 2)))
+        assertEquals(HomeGroup.Completed, homeGroup(session(ChatState.Resting)))
+        assertEquals(HomeGroup.Completed, homeGroup(session(ChatState.Resting, phase = ChatStage.Over)))
     }
 
     @Test fun readyForReviewComesFirstAsInClaudeCode() {
-        assertEquals(listOf(Group.ReadyForReview, Group.NeedsInput, Group.Working, Group.Completed), Group.entries)
+        assertEquals(listOf(HomeGroup.ReadyForReview, HomeGroup.NeedsInput, HomeGroup.Working, HomeGroup.Completed), HomeGroup.entries)
         val review = session(ChatState.Resting, "r", "r").copy(reviewPrs = 6)
-        assertEquals(Group.ReadyForReview, groupOf(review))
-        assertEquals("its agents run, its own agent rests", Group.ReadyForReview, groupOf(review.copy(busyWorkerCount = 1)))
-        assertEquals(Group.NeedsInput, groupOf(review.copy(condition = ChatState.YourTurn, stage = ChatStage.YourTurn)))
-        assertEquals(Group.Working, groupOf(review.copy(condition = ChatState.Busy, stage = ChatStage.Busy)))
-        assertEquals(Group.Completed, groupOf(review.copy(stage = ChatStage.Over)))
-        assertEquals(Group.Completed, groupOf(review.copy(stage = ChatStage.Broke)))
-        val g = groupsOf(listOf(session(ChatState.Resting, "c", "1"), session(ChatState.Busy, "b", "2"), session(ChatState.YourTurn, "n", "3"), review))
-        assertEquals(listOf(Group.ReadyForReview, Group.NeedsInput, Group.Working, Group.Completed), g.map { it.first })
+        assertEquals(HomeGroup.ReadyForReview, homeGroup(review))
+        assertEquals("its agents run, its own agent rests", HomeGroup.ReadyForReview, homeGroup(review.copy(busyWorkerCount = 1)))
+        assertEquals(HomeGroup.NeedsInput, homeGroup(review.copy(condition = ChatState.YourTurn, stage = ChatStage.YourTurn)))
+        assertEquals(HomeGroup.Working, homeGroup(review.copy(condition = ChatState.Busy, stage = ChatStage.Busy)))
+        assertEquals(HomeGroup.Completed, homeGroup(review.copy(stage = ChatStage.Over)))
+        assertEquals(HomeGroup.Completed, homeGroup(review.copy(stage = ChatStage.Broke)))
+        val g = homeGroups(listOf(session(ChatState.Resting, "c", "1"), session(ChatState.Busy, "b", "2"), session(ChatState.YourTurn, "n", "3"), review))
+        assertEquals(listOf(HomeGroup.ReadyForReview, HomeGroup.NeedsInput, HomeGroup.Working, HomeGroup.Completed), g.map { it.first })
         assertEquals(listOf("r"), g[0].second.map { it.name })
         // Its mark says the count as Claude Code's list does.
         assertEquals("6 PRs", reviewMark(review))
@@ -140,22 +143,22 @@ class CardsTest {
     }
 
     @Test fun groupsGoInOrderEmptyOnesOutAToZWithin() {
-        val g = groupsOf(listOf(session(ChatState.Resting, "z", "1"), session(ChatState.Busy, "b", "2"), session(ChatState.Busy, "A", "3")))
-        assertEquals(listOf(Group.Working, Group.Completed), g.map { it.first })
+        val g = homeGroups(listOf(session(ChatState.Resting, "z", "1"), session(ChatState.Busy, "b", "2"), session(ChatState.Busy, "A", "3")))
+        assertEquals(listOf(HomeGroup.Working, HomeGroup.Completed), g.map { it.first })
         assertEquals(listOf("A", "b"), g[0].second.map { it.name })
     }
 
     @Test fun aPlainShellStaysCompletedWithAMarkAndAMonitorIsWorkingWithout() {
         val shell = session(ChatState.Resting).copy(shellsRunning = 2)
-        assertEquals(Group.Completed, groupOf(shell))
+        assertEquals(HomeGroup.Completed, homeGroup(shell))
         assertEquals("2 shells", shellMark(shell))
         assertEquals("1 shell", shellMark(session(ChatState.Resting).copy(shellsRunning = 1)))
         assertEquals(null, shellMark(session(ChatState.Resting)))
         val monitor = session(ChatState.Resting).copy(shellsRunning = 1, monitorsRunning = 1)
-        assertEquals(Group.Working, groupOf(monitor))
+        assertEquals(HomeGroup.Working, homeGroup(monitor))
         assertEquals(null, shellMark(monitor))
         val both = session(ChatState.Resting).copy(shellsRunning = 2, monitorsRunning = 1)
-        assertEquals(Group.Working, groupOf(both))
+        assertEquals(HomeGroup.Working, homeGroup(both))
         assertEquals("1 shell", shellMark(both))
         // An ended session runs nothing as far as anyone can say.
         assertEquals(null, shellMark(session(ChatState.Resting, phase = ChatStage.Over).copy(shellsRunning = 1)))
@@ -192,7 +195,7 @@ class CardsTest {
     }
 
     @Test fun aRowsItemIsCountedPastTheSeams() {
-        val g = groupsOf(listOf(session(ChatState.YourTurn, "n", "1"), session(ChatState.Busy, "a", "2"), session(ChatState.Busy, "b", "3"), session(ChatState.Resting, "c", "4")))
+        val g = homeGroups(listOf(session(ChatState.YourTurn, "n", "1"), session(ChatState.Busy, "a", "2"), session(ChatState.Busy, "b", "3"), session(ChatState.Resting, "c", "4")))
         assertEquals(listOf("1", "2", "3", "4"), orderOf(g))
         // seam, 1, seam, 2, 3, seam, 4
         assertEquals(1, itemIndexOf(g, "1"))

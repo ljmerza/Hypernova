@@ -38,6 +38,23 @@ val Str.id: Int
         Str.pr_save_anyway -> R.string.pr_save_anyway
         Str.pr_save_anyway_body -> R.string.pr_save_anyway_body
         Str.pr_kind_command -> R.string.pr_kind_command
+        Str.filter_active -> R.string.filter_active
+        Str.filter_state -> R.string.filter_state
+        Str.filter_review -> R.string.filter_review
+        Str.filter_needs_you -> R.string.filter_needs_you
+        Str.filter_working -> R.string.filter_working
+        Str.filter_completed -> R.string.filter_completed
+        Str.filter_agent -> R.string.filter_agent
+        Str.filter_agent_claude -> R.string.filter_agent_claude
+        Str.filter_agent_codex -> R.string.filter_agent_codex
+        Str.filter_project -> R.string.filter_project
+        Str.filter_server -> R.string.filter_server
+        Str.filter_all -> R.string.filter_all
+        Str.filter_clear -> R.string.filter_clear
+        Str.sort_name -> R.string.sort_name
+        Str.sort_recent -> R.string.sort_recent
+        Str.sort_project -> R.string.sort_project
+        Str.sort_server -> R.string.sort_server
         Str.ccs_title -> R.string.ccs_title
         Str.ccs_too_old -> R.string.ccs_too_old
         Str.ccs_failed_title -> R.string.ccs_failed_title

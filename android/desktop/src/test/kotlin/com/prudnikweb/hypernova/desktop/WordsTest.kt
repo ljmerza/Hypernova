@@ -39,7 +39,7 @@ class WordsTest {
 
     /** By name, as they aren't in [Plural]: a rename of the phone's fails here rather than in a pane. */
     @Test fun thePanesPluralsAreThere() {
-        for (n in listOf("facts_since_minutes", "facts_since_hours", "facts_since_days")) assertTrue(n, DesktopStrings.hasPlural(n))
+        for (n in listOf("facts_since_minutes", "facts_since_hours", "facts_since_days", "filter_waiting_hidden")) assertTrue(n, DesktopStrings.hasPlural(n))
     }
 
     @Test fun thisAppsOwnWordsDontSayTheNameItIsAboutToLose() {

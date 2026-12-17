@@ -14,9 +14,12 @@ import com.prudnikweb.hypernova.data.EnrolUrl
 import com.prudnikweb.hypernova.data.EnrolUrls
 import com.prudnikweb.hypernova.data.Enroller
 import com.prudnikweb.hypernova.data.Platform
+import com.prudnikweb.hypernova.data.PrefsKeyValue
 import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.issueText
+import com.prudnikweb.hypernova.ui.home.HomeFilter
+import com.prudnikweb.hypernova.ui.home.HomeSort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,6 +32,9 @@ sealed interface PairState {
     /** It didn't pair: what to say, and whether another try with the same link can work. */
     data class Failed(val title: String, val body: String, val link: EnrolUrl?) : PairState
 }
+
+/** Where the session list's filter and sort are kept on this computer: the phone's own file name, and its keys (HomeFilter, HomeSort). */
+internal const val LIST_VIEW_PREFS = "hypernova_ui"
 
 /** What's under the top bar: what's alive, History, Statistics or Scheduled. Settings and pairing go over any of them and come back to it. */
 enum class Page { Sessions, History, Statistics, Scheduled }
@@ -75,6 +81,24 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
     /** The level, on screen for a moment after it changes. */
     var zoomNote by mutableStateOf<String?>(null)
         private set
+
+    private val listView = PrefsKeyValue(platform.storage.prefs(LIST_VIEW_PREFS))
+    /** The Sessions list's filter, kept on this computer between starts, one for every server as on the phone. The logo leaves it. */
+    internal var filter by mutableStateOf(HomeFilter.load(listView))
+        private set
+    /** The Sessions list's sort, kept as the filter is. */
+    internal var sort by mutableStateOf(HomeSort.load(listView))
+        private set
+
+    internal fun filterTo(next: HomeFilter) {
+        next.save(listView)
+        filter = next
+    }
+
+    internal fun sortTo(next: HomeSort) {
+        HomeSort.save(listView, next)
+        sort = next
+    }
 
     /** The session on screen beside the list, per server. Not saved: the window opens on nothing chosen. */
     private val chosen = mutableStateMapOf<String, String>()

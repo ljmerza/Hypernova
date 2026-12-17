@@ -25,6 +25,7 @@ import com.prudnikweb.hypernova.data.PermitRecord
 import com.prudnikweb.hypernova.data.WorkingWord
 import com.prudnikweb.hypernova.data.inHistory
 import com.prudnikweb.hypernova.ui.fx.durationWords
+import com.prudnikweb.hypernova.ui.home.HomeGroup
 import com.prudnikweb.hypernova.ui.session.isolatedFacts
 import java.time.Instant
 import java.time.ZoneId
@@ -35,29 +36,6 @@ import kotlin.math.roundToInt
 /*
  * What a session card says and offers, as plain Kotlin for the tests; ui/SessionsScreen.kt only draws it.
  */
-
-/** The list's groups, as on the phone's Home (StartScreen.kt, docs/DESIGN.md, "Group seams"), in Claude Code's order. */
-enum class Group { ReadyForReview, NeedsInput, Working, Completed }
-
-fun groupOf(s: Chat): Group = when {
-    s.condition == ChatState.YourTurn -> Group.NeedsInput
-    // A `claude agents` job whose pull requests wait for the owner, while its own agent rests and it hasn't ended.
-    s.reviewPrs > 0 && s.condition != ChatState.Busy && s.stage != ChatStage.Over && s.stage != ChatStage.Broke -> Group.ReadyForReview
-    // Still busy when only its subagents run: the same test every list uses.
-    s.occupied -> Group.Working
-    // Idle or done, and what a restart of the server cut short.
-    else -> Group.Completed
-}
-
-/** The list's order: A to Z by name, then id. */
-val listOrder: Comparator<Chat> = compareBy<Chat, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.ref }
-
-/** The sessions by group, empty groups left out; each A to Z by name, then id, so a card moves only when its group changes (the phone's default sort). */
-fun groupsOf(sessions: List<Chat>): List<Pair<Group, List<Chat>>> {
-    return Group.entries.mapNotNull { g ->
-        sessions.filter { groupOf(it) == g }.sortedWith(listOrder).takeIf { it.isNotEmpty() }?.let { g to it }
-    }
-}
 
 /**
  * What a Working card says it's doing: the to-do under way with its tally, else its activity, with the session's own
@@ -70,10 +48,10 @@ fun doingLine(s: Chat): String {
 }
 
 /** The sessions' ids in the list's order, which the arrow keys walk. */
-fun orderOf(groups: List<Pair<Group, List<Chat>>>): List<String> = groups.flatMap { (_, members) -> members.map { it.ref } }
+internal fun orderOf(groups: List<Pair<HomeGroup, List<Chat>>>): List<String> = groups.flatMap { (_, members) -> members.map { it.ref } }
 
 /** Where [id]'s row is among the list's items: each group has a seam before its rows. */
-fun itemIndexOf(groups: List<Pair<Group, List<Chat>>>, id: String): Int? {
+internal fun itemIndexOf(groups: List<Pair<HomeGroup, List<Chat>>>, id: String): Int? {
     var index = 0
     for ((_, members) in groups) {
         index++
