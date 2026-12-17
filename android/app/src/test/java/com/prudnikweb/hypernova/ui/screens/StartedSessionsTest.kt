@@ -21,11 +21,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.AgentFoldState
 import com.prudnikweb.hypernova.data.AndroidCore
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatStage
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.Enrolment
+import com.prudnikweb.hypernova.data.HomeFolds
 import com.prudnikweb.hypernova.data.HostWords
 import com.prudnikweb.hypernova.data.IsolatedFolder
 import com.prudnikweb.hypernova.data.Isolation
@@ -81,6 +83,10 @@ class StartedSessionsTest {
     }
 
     @After fun tearDown() {
+        // No row stays open from a test to the next: the fold is one state per server for the whole run (data/AgentFold.kt).
+        for (scope in listOf(HomeFolds.ONE, HomeFolds.ALL, "vega", "pico") + Kernel.servers.map { it.id }) {
+            AgentFoldState.of(Kernel.platform.storage, scope).let { fold -> fold.open.toList().forEach { fold.set(it, false) } }
+        }
         for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         Kernel.holdReach(true)
         shadowOf(Looper.getMainLooper()).idle()
@@ -155,6 +161,21 @@ class StartedSessionsTest {
     private val done get() = str(R.string.group_done)
     private fun startedBy(name: String = main) = str(R.string.iso_started_by, name)
 
+    /**
+     * [starter]'s agents mark tapped, as a person opens its row: the isolated sessions under a session are shut behind the
+     * mark until then. The mark on that card, by where it is, since two servers can each have one.
+     */
+    private fun openFold(starter: String) {
+        val card = bounds(starter)
+        val mark = hasAnyMark()
+        val at = rule.onAllNodes(mark).fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.center.y in card.top..card.bottom }
+        assertTrue("no agents mark on $starter's card", at >= 0)
+        rule.onAllNodes(mark)[at].performClick()
+        rule.waitForIdle()
+    }
+
+    private fun hasAnyMark() = (1..9).map { n -> hasContentDescription(context.resources.getQuantityString(R.plurals.agents_fold_show, n, n)) }.reduce { a, b -> a or b }
+
     private fun tap(said: String) {
         rule.onNodeWithContentDescription(said).performClick()
         rule.waitForIdle()
@@ -164,6 +185,7 @@ class StartedSessionsTest {
 
     @Test fun theySitUnderTheirStarterInItsGroupInTheListsOrder() {
         home(family())
+        openFold(main)
         assertEquals(
             listOf("$working 1", "Tidy the parser", "$done 5", "Alpha release", main, "  $links", "  $shots", "Zeta cleanup"),
             reads(),
@@ -181,12 +203,14 @@ class StartedSessionsTest {
 
     @Test fun theLineIsntLostAmongTheStarChartsOwn() {
         home(family(), chart = true)
+        openFold(main)
         rule.snap("home_started_over_chart")
     }
 
     @Test fun aWorkingOneUnderACompletedOneIsStillAWorkingOne() {
         // Smart's swipe ends a finished job and leaves a working one alone: each by its own state, not by the group it's drawn in.
         home(DemoStation(sessions = others + starter() + kids().map { it.copy(agentJob = "j-${it.ref}", agentRunning = true) }, approvals = emptyMap()))
+        openFold(main)
         assertEquals(emptyList<String>(), rule.onNode(hasText(links)).customActions())
         assertEquals(listOf(str(R.string.session_stop)), rule.onNode(hasText(shots)).customActions())
     }
@@ -194,6 +218,7 @@ class StartedSessionsTest {
     @Test fun oneThatNeedsTheOwnerStandsInNeedsInputWithWhoseItIsAndGoesBack() {
         val hub = family(ChatState.YourTurn)
         home(hub)
+        openFold(main)
         assertEquals(
             listOf("$needs 1", links, "$working 1", "Tidy the parser", "$done 4", "Alpha release", main, "  $shots", "Zeta cleanup"),
             reads(),
@@ -215,6 +240,7 @@ class StartedSessionsTest {
 
     @Test fun withTheStartersGroupFoldedAWorkingOneStandsInItsOwn() {
         home(family())
+        openFold(main)
         tap(heading(R.string.group_done, 5))
         // The resting one is folded away in its own group, with its starter.
         assertEquals(listOf("$working 2", links, "Tidy the parser", "$done 4"), reads())
@@ -229,6 +255,7 @@ class StartedSessionsTest {
 
     @Test fun aFilterHidesOneWithoutTheOther() {
         home(family())
+        openFold(main)
         HomeFilterPref.set(context, HomeFilter(groups = setOf(HomeGroup.Working)))
         rule.waitForIdle()
         assertEquals(listOf("$working 2", links, "Tidy the parser"), reads())
@@ -284,6 +311,8 @@ class StartedSessionsTest {
             pickedName = "vega", onOpen = { server, id -> spy.opened += "$server:$id" }, onNewSession = {},
         )
         home(vega, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
+        openFold(main)
+        openFold("Zeta cleanup")
         assertEquals(listOf("$done 4", main, "  $links", "Zeta cleanup", "  $shots"), reads())
         assertTrue(said(shots).any { startedBy("Zeta cleanup") in it })
         rule.onNode(hasText(shots)).performClick()
@@ -313,6 +342,7 @@ class StartedSessionsTest {
         val hub = Kernel.allHubs.single()
         assertEquals("s-main", hub.chat("s-links")!!.isolation!!.startedBy)
         home(hub)
+        openFold(main)
         assertEquals(listOf("$done 2", main, "  $links"), reads())
     }
 
