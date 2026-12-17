@@ -40,6 +40,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.render
 import com.prudnikweb.hypernova.desktop.DesktopRig.row
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
+import com.prudnikweb.hypernova.desktop.ui.BOX_TAG
 import com.prudnikweb.hypernova.desktop.ui.LIST_TAG
 import com.prudnikweb.hypernova.desktop.ui.PANE_TAG
 import com.prudnikweb.hypernova.desktop.ui.RootScreen
@@ -291,6 +292,26 @@ class SessionSearchTest {
         key(Key.Tab)
         box().assertIsNotFocused()
         onNodeWithText(Ui.fresh_chat.text()).assertIsFocused()
+    }
+
+    @Test fun controlFFromTheOpenSessionsMessageBoxReachesTheSearchAndLeavesTheWordsThere() = runDesktopComposeUiTest(1200, 800) {
+        up()
+        choose(widget)
+        val message = onNode(hasTestTag(BOX_TAG))
+        message.performTextInput("carry on")
+        waitForIdle()
+        message.assertIsFocused()
+        onRoot().performKeyInput {
+            keyDown(Key.CtrlLeft)
+            pressKey(Key.F)
+            keyUp(Key.CtrlLeft)
+        }
+        waitForIdle()
+        box().assertIsFocused()
+        message.assertIsNotFocused()
+        assertEquals("what was typed there stays there", "carry on", message.typed())
+        assertEquals("and nothing went into the search", "", box().typed())
+        inPane(widget).assertIsDisplayed()
     }
 
     @Test fun commandFOnAMacAndControlFElsewhere() {

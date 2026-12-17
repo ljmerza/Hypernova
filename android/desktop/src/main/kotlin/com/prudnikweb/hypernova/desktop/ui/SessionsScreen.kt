@@ -162,8 +162,6 @@ const val LIST_TAG = "session-list"
 fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     val server = Kernel.activeId.orEmpty()
     val link = hub.reach
-    // As the phone's Home: what's ended is in History (Session.onHome).
-    // An isolated session sits under the one that started it (data/Family.kt); the keys walk the rows as they're drawn.
     val onSessions = shell.page == Page.Sessions
     val onStats = shell.page == Page.Statistics || shell.page == Page.Scheduled
     val history = shell.historyOf(server)
@@ -171,8 +169,10 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     // The search narrows what's shown; what the server found inside conversations joins it (data/HomeSearch.kt).
     val full = rememberFullText(hub, when (shell.page) { Page.History -> history.query; Page.Sessions -> words; else -> "" })
     val typed = onSessions && words.isNotBlank()
+    // As the phone's Home: what's ended is in History (Session.onHome).
     val home = hub.chats.filter { it.onHome }
     val shown = remember(hub.chats, words, typed, full.hits) { if (typed) HomeSearch.find(home, words, full.hits) else home }
+    // An isolated session sits under the one that started it (data/Family.kt); the keys walk the rows as they're drawn.
     val rows = familyRows(groupsOf(shown), listOrder, folded = { false }, session = { it }, starterOf = { hub.starterOf(it) })
     val groups = rows.map { (g, r) -> g to r.map { it.item } }
     val now by produceState(System.currentTimeMillis()) {
