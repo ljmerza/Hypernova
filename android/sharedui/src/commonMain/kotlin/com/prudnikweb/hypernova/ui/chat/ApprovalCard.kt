@@ -142,8 +142,12 @@ private const val ApprovalLongLine = 120
 private fun approvalToolTag(tool: String): String =
     tool.substringAfterLast("__").replace('_', ' ').trim().ifBlank { tool }
 
-/** The words for "all of these this session": web pages, web searches, or file reads. */
-private fun approvalSessionWord(tool: String): Str = when (tool) {
+/**
+ * The words for "all of these this session" by a tool's name: web pages ([Str.chat_action_fetch]) for `WebFetch`, web
+ * searches ([Str.chat_action_find]) for `WebSearch`, else file reads ([Str.chat_action_look]). Internal so the app's other
+ * screens offering "Allow … for this session" take the same word as this card.
+ */
+internal fun approvalSessionWord(tool: String): Str = when (tool) {
     "WebFetch" -> Str.chat_action_fetch
     "WebSearch" -> Str.chat_action_find
     else -> Str.chat_action_look
