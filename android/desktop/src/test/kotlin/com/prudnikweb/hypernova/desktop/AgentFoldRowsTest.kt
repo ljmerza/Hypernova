@@ -31,6 +31,7 @@ import com.prudnikweb.hypernova.desktop.DesktopRig.render
 import com.prudnikweb.hypernova.desktop.DesktopRig.row
 import com.prudnikweb.hypernova.desktop.DesktopRig.shell
 import com.prudnikweb.hypernova.desktop.DesktopRig.until
+import com.prudnikweb.hypernova.desktop.ui.AGENT_TAG
 import com.prudnikweb.hypernova.desktop.ui.LIST_TAG
 import com.prudnikweb.hypernova.desktop.ui.RootScreen
 import com.prudnikweb.hypernova.desktop.ui.SHEET_TAG
@@ -211,12 +212,14 @@ class AgentFoldRowsTest {
         assertEquals("s4", shell.chosen(Kernel.activeId.orEmpty()))
     }
 
-    @Test fun anAgentsRowOpensItsSessionWithTheAgentsTabShowingThatAgent() = runDesktopComposeUiTest(1600, 900) {
+    @Test fun anAgentsRowOpensItsSessionWithThatAgentsPage() = runDesktopComposeUiTest(1600, 900) {
         up()
         open()
         choose(agents[1])
         assertEquals("s2", shell.chosen(Kernel.activeId.orEmpty()))
-        until("the sheet at its Agents tab") { runCatching { onNode(hasText(agents[1]) and hasAnyAncestor(hasTestTag(SHEET_TAG))).assertExists() }.isSuccess }
+        until("the agent's page") { runCatching { onNode(hasText(agents[1]) and hasAnyAncestor(hasTestTag(AGENT_TAG))).assertExists() }.isSuccess }
+        // In the page's place, not the sheet's.
+        onNode(hasTestTag(SHEET_TAG)).assertDoesNotExist()
     }
 
     // ── The keys ─────────────────────────────────────────────────────────────────────────────────

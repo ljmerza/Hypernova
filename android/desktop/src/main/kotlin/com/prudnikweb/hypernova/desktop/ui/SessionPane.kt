@@ -189,7 +189,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                     if (SidePane.back?.invoke() != true) SidePane.close()
                     true
                 }
-                is Side.Sheet -> {
+                is Side.Sheet, is Side.Agent -> {
                     SidePane.close()
                     true
                 }
@@ -201,8 +201,8 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
         onDispose {
             if (ChatKeys.escape === escape) ChatKeys.escape = null
             if (ChatKeys.sheet === toggle) ChatKeys.sheet = null
-            // Choosing another session folds the sheet, as leaving the phone's chat does, and its project's files with it (they're a folder of this one). What changed stays, and shows the next one's.
-            if (SidePane.shown.value is Side.Sheet || SidePane.shown.value is Side.Files) SidePane.close()
+            // Choosing another session folds the sheet, as leaving the phone's chat does, and its project's files and its agent's page with it (they're of this one). What changed stays, and shows the next one's.
+            if (SidePane.shown.value is Side.Sheet || SidePane.shown.value is Side.Files || SidePane.shown.value is Side.Agent) SidePane.close()
         }
     }
     val quick = rememberQuickSend(hub, s.ref, onBusy = shell::say)
@@ -216,11 +216,11 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
             val wide = shell.side.width
             val region = maxWidth
             val beside = room >= CHAT_MIN + wide
-            val inPlace = (side is Side.Changes || side is Side.Files) && !beside
+            val inPlace = (side is Side.Changes || side is Side.Files || side is Side.Agent) && !beside
             Row(Modifier.fillMaxSize()) {
             if (inPlace) Box(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
-                Column(Modifier.widthIn(max = PANE_MAX).fillMaxSize().testTag(if (side is Side.Files) FILES_TAG else CHANGES_TAG).popupFrost(null, radius = 20.dp).padding(18.dp)) {
-                    if (side is Side.Files) FilesSide(hub, s, side, inPlace = true) else ChangesSide(hub, s, inPlace = true)
+                Column(Modifier.widthIn(max = PANE_MAX).fillMaxSize().testTag(if (side is Side.Files) FILES_TAG else if (side is Side.Agent) AGENT_TAG else CHANGES_TAG).popupFrost(null, radius = 20.dp).padding(18.dp)) {
+                    if (side is Side.Files) FilesSide(hub, s, side, inPlace = true) else if (side is Side.Agent) AgentSide(hub, s, side, inPlace = true) else ChangesSide(hub, s, inPlace = true)
                 }
             } else Column(
                 Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = if (side != null && beside) 4.dp else 16.dp, top = 8.dp, bottom = 16.dp),
@@ -253,6 +253,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 SideHandle(shell.side, room, region)
                 if (side is Side.Changes) SidePanel(wide, CHANGES_TAG) { ChangesSide(hub, s, inPlace = false) }
                 if (side is Side.Files) SidePanel(wide, FILES_TAG) { FilesSide(hub, s, side, inPlace = false) }
+                if (side is Side.Agent) SidePanel(wide, AGENT_TAG) { AgentSide(hub, s, side, inPlace = false) }
             }
             if (beside && sheet != null) key(sheet) {
                 var menuPage by remember { mutableStateOf<MenuPage?>(null) }

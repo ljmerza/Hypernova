@@ -4,8 +4,8 @@ import com.prudnikweb.hypernova.data.files.splitLine
 import com.prudnikweb.hypernova.ui.Launcher
 
 /**
- * This window's [Launcher] for one session, with its files opening in the side pane ([SidePane]) where the window's own says
- * they're on the phone: the folder of the project ([documents]) and one file ([document]). A file is named as its path, or as
+ * This window's [Launcher] for one session, with its files and its agents opening in the side pane ([SidePane]) where the window's own says
+ * they're on the phone: the folder of the project ([documents]), one file ([document]) and one of its agents ([agent]). A file is named as its path, or as
  * `path:12` for its line. [project] is the session's folder and [title] its project's name, the file's own folder being the
  * top of what's shown when the file lies outside it. Everything else is the window's.
  */
@@ -23,7 +23,7 @@ internal fun Launcher.withFilesInPane(project: () -> String?, title: () -> Strin
     peek = peek,
     browse = browse,
     tty = tty,
-    agent = agent,
+    agent = { session, agent -> SidePane.openAgent(session, agent) },
     providers = providers,
     provider = provider,
     connectionLog = connectionLog,

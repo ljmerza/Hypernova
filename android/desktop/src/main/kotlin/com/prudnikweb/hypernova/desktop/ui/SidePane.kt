@@ -51,12 +51,15 @@ import com.prudnikweb.hypernova.ui.theme.Hue
 import java.awt.Cursor
 
 /**
- * What the one pane at the right of the chat holds. There is one: the session sheet, What changed and the project's files share
- * it, so opening one puts the others away.
+ * What the one pane at the right of the chat holds. There is one: the session sheet, What changed, the project's files and an
+ * agent's page share it, so opening one puts the others away.
  */
 internal sealed interface Side {
     data class Sheet(val at: SheetAt) : Side
     data object Changes : Side
+
+    /** One agent of the session [session], read: its page, by the agent's id. */
+    data class Agent(val session: String, val agent: String) : Side
 
     /**
      * The project's files: [root] is the top folder, [start] the one shown first, [openAt] a file read at once ([line] when it
@@ -83,6 +86,10 @@ internal object SidePane {
     fun openChanges() {
         takeKeys = true
         shown.value = Side.Changes
+    }
+
+    fun openAgent(session: String, agent: String) {
+        shown.value = Side.Agent(session, agent)
     }
 
     private var requests = 0

@@ -365,19 +365,20 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 runCatching { keys.requestFocus() }
                 Unit
             }
-            // An agent's row opens its session with the Agents tab showing: once the session is the chosen one, so choosing it doesn't put the sheet away.
-            var toAgents by remember { mutableStateOf<String?>(null) }
-            LaunchedEffect(toAgents, chosenId) {
-                if (toAgents != null && toAgents == chosenId) {
-                    SidePane.openSheet(SheetAt.Agents)
-                    toAgents = null
+            // An agent's row opens its session with the agent's page showing: once the session is the chosen one, so choosing it doesn't put the page away.
+            var toAgent by remember { mutableStateOf<Pair<String, String>?>(null) }
+            LaunchedEffect(toAgent, chosenId) {
+                val (session, agent) = toAgent ?: return@LaunchedEffect
+                if (session == chosenId) {
+                    SidePane.openAgent(session, agent)
+                    toAgent = null
                 }
             }
             val sessionList = @Composable { m: Modifier ->
                 if (onSessions) {
                     val find = ListFind(home.isNotEmpty(), words, { shell.search(server, it) }, full, box, ::walk, { tabbing }) { runCatching { keys.requestFocus() } }
                     val view = ListView(boxes, filter, sort, hidden = home.count { it.condition == ChatState.YourTurn } - kept.count { it.condition == ChatState.YourTurn }, none = home.isNotEmpty() && kept.isEmpty())
-                    SessionList(hub, folded, fold, now, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, find, view, m, onAgent = { id -> onRow(id); toAgents = id }, onChoose = onRow)
+                    SessionList(hub, folded, fold, now, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, find, view, m, onAgent = { id, agent -> onRow(id); toAgent = id to agent }, onChoose = onRow)
                 }
                 else HistoryList(hub, history, past, full, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, m, ::walk, onRow)
             }
@@ -444,7 +445,7 @@ private class ListView(val boxes: ListBoxes, val filter: HomeFilter, val sort: H
  * only the logo moves it. The box and what it says stay put.
  */
 @Composable
-private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FoldedRow<Chat>>>>, fold: AgentFoldState, now: Long, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, find: ListFind, view: ListView, modifier: Modifier = Modifier, onAgent: (String) -> Unit, onChoose: (String) -> Unit) {
+private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FoldedRow<Chat>>>>, fold: AgentFoldState, now: Long, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, find: ListFind, view: ListView, modifier: Modifier = Modifier, onAgent: (String, String) -> Unit, onChoose: (String) -> Unit) {
     // A frame first: coming back from another screen this is mid-layout, and a list can't be moved until it's laid out.
     if (shell.toTop) LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -530,7 +531,7 @@ private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FoldedRow<
                     // Its agents, when it's open, go under the row, a child's one step further in; a starter's come after the isolated sessions it started.
                     fun agentsUnder(f: FoldedRow<Chat>) = items(f.agents, key = { "${f.row.item.ref}/${it.ref}" }) { a ->
                         AgentFoldRow(
-                            a, now, onOpen = { onAgent(f.row.item.ref) },
+                            a, now, onOpen = { onAgent(f.row.item.ref, a.ref) },
                             Modifier.widthIn(max = COLUMN).fillMaxWidth().graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f },
                             indent = if (f.row.under) 32.dp else 16.dp,
                         )
