@@ -525,6 +525,9 @@ class SessionFilterSortTest {
     @Test fun anIsolatedSessionUnderItsStarterFollowsTheChosenOrder() = runDesktopComposeUiTest(1200, 1200) {
         d.snapshot = snapshot("vega", sessions = twoChildren(), approvals = listOf(approval("a2", "s2", kind = "inquiry")))
         up(8)
+        // Its isolated sessions are under it once its fold is open (data/AgentFold.kt).
+        DesktopRig.openFold("s5")
+        waitForIdle()
         val archive = "Archive the logs"
         assertTrue("under its starter", above(row(notes), row(archive)))
         assertTrue("by name: Archive, then Check", above(row(archive), row(links)))
@@ -536,6 +539,8 @@ class SessionFilterSortTest {
 
     @Test fun withTheStarterFilteredOutItStandsAloneWithItsFromLine() = runDesktopComposeUiTest(1200, 1200) {
         up()
+        DesktopRig.openFold("s5")
+        waitForIdle()
         assertTrue(above(row(notes), row(links)))
         openFilter()
         inFilter(word(Str.filter_active)).performClick()

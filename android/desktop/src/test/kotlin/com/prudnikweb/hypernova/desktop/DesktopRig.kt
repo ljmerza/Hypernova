@@ -16,6 +16,7 @@ import java.awt.image.BufferedImage
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.graphics.toAwtImage
+import com.prudnikweb.hypernova.data.AgentFoldState
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.live.FakeDaemon
@@ -56,13 +57,22 @@ object DesktopRig {
     /** Back to nothing paired. */
     fun reset() {
         main {
-            for (s in Kernel.servers.map { it.id }) Kernel.forget(s)
+            for (s in Kernel.servers.map { it.id }) {
+                // No row stays open from a test to the next: the fold is kept on the computer (data/AgentFold.kt).
+                AgentFoldState.of(platform.storage, s).let { fold -> fold.open.forEach { fold.set(it, false) } }
+                Kernel.forget(s)
+            }
             shell.cancelAdding()
             shell.dismissToast()
             shell.page = Page.Sessions
             shell.newSession = false
             shell.isolatedPage = false
         }
+    }
+
+    /** A row's fold opened, as a click on its mark does: the isolated sessions under a session are shut until it is. */
+    fun openFold(session: String) {
+        main { AgentFoldState.of(platform.storage, Kernel.activeId.orEmpty()).set(session, true) }
     }
 
     /** The link `hypernova pair` prints for this daemon's listener. */

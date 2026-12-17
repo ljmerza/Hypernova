@@ -1066,6 +1066,8 @@ enum class Plural {
     raw_items,
     worker_action_calls,
     workers_count,
+    agents_fold_show,
+    agents_fold_hide,
     as_hidden,
     as_mcp_not_read,
     query_display_all,

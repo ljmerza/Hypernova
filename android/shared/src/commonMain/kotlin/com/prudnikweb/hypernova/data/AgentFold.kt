@@ -1,0 +1,178 @@
+package com.prudnikweb.hypernova.data
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/*
+ * The fold on a session's row (owner, 2026-12-17: "some kind of icon somewhere that shows there are agents, and you click on
+ * it and it toggles showing them"): a mark with a count on each row that has agents of its own, and under a row that's
+ * open, its isolated sessions (data/Family.kt) and Claude Code's own agents. Which rows are open is kept on the device.
+ * What's drawn is ui/home/AgentsMark.kt and each app's list; the rules are here, once, and unit-tested.
+ *
+ * What the list knows of a session's agents without opening it: [Chat.busyWorkerCount], how many run. Its agents
+ * themselves are on [Station.workers], which is filled when the session is opened and kept up to date after, and in
+ * [AgentsFetched] for a row that is opened without the session ever having been: one `GET /api/chats/{chat}/workers`,
+ * a route that already exists, so no new field and nothing for an older server to lack.
+ */
+
+/** Which rows are open, kept per server (like [HomeFolds] for Home's groups): everything is shut until a row is opened. */
+object AgentFolds {
+    /** The most open rows kept per server: past this the one opened longest ago is forgotten. */
+    const val MOST = 300
+
+    private fun key(scope: String) = "agents_open:$scope"
+
+    /** The session ids open in [scope], oldest opened first. */
+    fun open(kv: KeyValue, scope: String): Set<String> =
+        kv.get(key(scope))?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toCollection(LinkedHashSet()).orEmpty()
+
+    /** [session] opened or shut in [scope]; the others as they were. Nothing kept when none is open. */
+    fun toggle(kv: KeyValue, scope: String, session: String): Set<String> {
+        val was = open(kv, scope)
+        val now = if (session in was) was - session else (was + session).let { all -> if (all.size > MOST) all.drop(all.size - MOST).toCollection(LinkedHashSet()) else all }
+        kv.put(key(scope), now.joinToString(",").ifEmpty { null })
+        return now
+    }
+}
+
+/**
+ * [AgentFolds] for one server, as state a list draws from: [open] changes when a row is opened or shut, and the change is kept
+ * at once. One per server for the life of the app ([of]), on the device's own storage (`hypernova.agents`, [Servers.scoped]).
+ */
+class AgentFoldState(private val kv: KeyValue, private val scope: String) {
+    /** The sessions open now. */
+    var open: Set<String> by mutableStateOf(AgentFolds.open(kv, scope))
+        private set
+
+    /** [session] opened if it was shut and shut if it was open. */
+    fun toggle(session: String) {
+        open = AgentFolds.toggle(kv, scope, session)
+    }
+
+    /** [session] opened or shut, as asked; nothing changes when it already is. */
+    fun set(session: String, on: Boolean) {
+        if ((session in open) != on) toggle(session)
+    }
+
+    /** What's kept, read again: for a test that changed it behind this state's back. */
+    fun reload() {
+        open = AgentFolds.open(kv, scope)
+    }
+
+    companion object {
+        private val states = HashMap<String, AgentFoldState>()
+
+        /** Where [server]'s open rows are kept. */
+        fun keptIn(storage: Storage, server: String): KeyValue = PrefsKeyValue(storage.prefs(Servers.scoped("hypernova.agents", server)))
+
+        @Synchronized
+        fun of(storage: Storage, server: String): AgentFoldState = states.getOrPut(server) { AgentFoldState(keptIn(storage, server), server) }
+    }
+}
+
+/** The finished agents a row lists besides those running: the latest few, as the sheet lists background commands. */
+private const val ENDED_SHOWN = 5
+
+/**
+ * What a session has of Claude Code's agents: [rows], the cards to list (running ones first, oldest first; then the
+ * latest few that ended, newest first), and [count], how many agents the row's mark says. The count is the rows' once
+ * they're known, and until then how many the list was told run, so a mark never waits on a fetch.
+ */
+@Immutable
+class SessionAgents(val rows: List<WorkerView>, val count: Int) {
+    companion object {
+        val None = SessionAgents(emptyList(), 0)
+    }
+}
+
+/**
+ * [session]'s agents from its [board] and, for a session never opened here, what was [fetched] for it (the board's own
+ * entry wins where both have an agent). An old server sends no `busyWorkerCount`, which reads as 0 ([Chat]); a
+ * session that ended has no running count.
+ */
+fun agentsOf(session: Chat, board: WorkerBoard, fetched: List<WorkerRecord> = emptyList()): SessionAgents {
+    val all = if (fetched.isEmpty()) board.workers else fetched.associateBy { it.ref } + board.workers
+    val running = all.values.filter { it.inFlight }.sortedBy { it.launchTime }
+    val ended = all.values.filter { !it.inFlight }.sortedByDescending { it.closeTime ?: it.recentTime }.take(ENDED_SHOWN)
+    val rows = (running + ended).map { it.shown() }
+    val told = if (session.stage == ChatStage.Over) 0 else session.busyWorkerCount.coerceAtLeast(0)
+    return SessionAgents(rows, maxOf(told, rows.size))
+}
+
+/** A list's row with its fold: what the mark says ([count]) and, when it's [open], what goes under the row. */
+@Immutable
+data class FoldedRow<T>(
+    val row: FamilyRow<T>,
+    /** How many isolated sessions it started that sit under it when it's open. */
+    val kids: Int = 0,
+    /** Its agents, to draw under it when it's open. */
+    val agents: List<WorkerView> = emptyList(),
+    val agentCount: Int = 0,
+    val open: Boolean = false,
+) {
+    /** What the mark says: its isolated sessions and its agents. */
+    val count: Int get() = kids + agentCount
+
+    /** The row has a mark. */
+    val folds: Boolean get() = count > 0
+}
+
+/**
+ * [rows] as [familyRows] gives them, each with its fold. A row that's shut hands over no isolated sessions: its mark has
+ * the count, and they come back as rows when it's opened ([open] tells by the session's [key]). [agentsOf] gives a row's
+ * agents. A session that needs the person stands alone in its own group already ([familyRows]), so it isn't counted
+ * under its starter. [searching]: the search shows what it found, rows as they are and no marks, so a session found is
+ * never hidden under a shut row.
+ */
+fun <G, T> foldedRows(
+    rows: List<Pair<G, List<FamilyRow<T>>>>,
+    key: (T) -> String,
+    agentsOf: (T) -> SessionAgents,
+    open: (String) -> Boolean,
+    searching: Boolean = false,
+): List<Pair<G, List<FoldedRow<T>>>> = rows.map { (group, list) ->
+    group to buildList {
+        var i = 0
+        while (i < list.size) {
+            var end = i + 1
+            while (end < list.size && list[end].under) end++
+            val head = list[i]
+            val kids = list.subList(i + 1, end)
+            i = end
+            if (searching) {
+                add(FoldedRow(head))
+                kids.forEach { add(FoldedRow(it)) }
+                continue
+            }
+            fun one(r: FamilyRow<T>, kidCount: Int): FoldedRow<T> {
+                val agents = agentsOf(r.item)
+                val here = open(key(r.item))
+                return FoldedRow(r, kids = kidCount, agents = if (here) agents.rows else emptyList(), agentCount = agents.count, open = here)
+            }
+            val first = one(head, kids.size)
+            add(first)
+            if (first.open) kids.forEach { add(one(it, 0)) }
+        }
+    }
+}
+
+/**
+ * The agents fetched for sessions whose rows were opened here: the same answer a session's own screen asks for
+ * (`GET /api/chats/{chat}/workers`), kept as state so a row draws when it comes. Nothing here is the hub's own board.
+ */
+class AgentsFetched {
+    private val fetched = mutableStateMapOf<String, List<WorkerRecord>>()
+
+    /** What was fetched for [sessionId]; none before the first answer. */
+    fun of(sessionId: String): List<WorkerRecord> = fetched[sessionId].orEmpty()
+
+    /** Asks [hub] for [sessionId]'s agents. A refusal or a missing answer keeps what was there. */
+    suspend fun load(hub: Station, sessionId: String) {
+        hub.agentExt("GET", "/api/chats/${Caller.escape(sessionId)}/workers").onSuccess { answer ->
+            fetched[sessionId] = answer.optJSONArray("workers").eachChild { Decode.worker(it) }
+        }
+    }
+}

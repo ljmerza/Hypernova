@@ -1,0 +1,70 @@
+package com.prudnikweb.hypernova.ui.home
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.WorkerState
+import com.prudnikweb.hypernova.data.WorkerView
+import com.prudnikweb.hypernova.ui.components.diamond
+import com.prudnikweb.hypernova.ui.components.hollowDiamond
+import com.prudnikweb.hypernova.ui.components.struckDiamond
+import com.prudnikweb.hypernova.ui.console.ConsoleRow
+import com.prudnikweb.hypernova.ui.fx.durationWords
+import com.prudnikweb.hypernova.ui.platform.stringResource
+import com.prudnikweb.hypernova.ui.platform.wordsNow
+import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
+
+/*
+ * One of Claude Code's agents under its session's row, when the row is open (owner, 2026-12-17; docs/DESIGN.md, "The agents
+ * mark"): its name, what state it's in and how long it has run or took. Which agents a row has is data/AgentFold.kt's.
+ */
+
+/**
+ * [a] as a row of the list: a diamond for its state (solid and lit while it runs, hollow when it's done, struck when it
+ * didn't finish or was stopped), its name over what it does or how it ended, and at the end how long it has run (to [now])
+ * or took. One target of at least 48dp calling [onOpen]; heard as "name, state, time". [indent]: how far in from the row's edge.
+ */
+@Composable
+fun AgentFoldRow(a: WorkerView, now: Long, onOpen: () -> Unit, modifier: Modifier = Modifier, indent: Dp = 16.dp) {
+    val look = atlasConsoleLook()
+    val res = wordsNow()
+    val state = when {
+        a.inFlight -> a.busyWith?.takeIf { it.isNotBlank() } ?: stringResource(Str.session_sheet_agent_working)
+        a.condition == WorkerState.Broke -> stringResource(Str.worker_broke_brief)
+        a.condition == WorkerState.Halted -> stringResource(Str.action_halted)
+        else -> stringResource(Str.status_agent_done)
+    }
+    val time = durationWords(res, ((a.closeTime ?: now) - a.launchTime).coerceAtLeast(0L))
+    val said = stringResource(Str.session_sheet_agent_said, a.caption, state, time)
+    val tint = when {
+        a.inFlight -> look.live
+        a.condition == WorkerState.Broke -> look.stop
+        else -> look.dim
+    }
+    ConsoleRow(
+        a.caption, look,
+        modifier.fillMaxWidth().padding(start = indent).semantics { contentDescription = said },
+        detail = state, end = time,
+        lead = {
+            Canvas(Modifier.size(12.dp)) {
+                val c = Offset(size.width / 2f, size.height / 2f)
+                val r = size.width / 2f - 1f
+                when {
+                    a.inFlight -> diamond(c, r, tint)
+                    a.condition == WorkerState.Finished -> hollowDiamond(c, r, tint, 1f)
+                    else -> struckDiamond(c, r, tint, 1f)
+                }
+            }
+        },
+        onClick = onOpen, onClickLabel = stringResource(Str.session_sheet_open_agent),
+    )
+}

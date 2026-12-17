@@ -71,6 +71,8 @@ class StartedRowsTest {
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 4 }
+        // The isolated sessions are under their starter once its fold is open (data/AgentFold.kt): what these tests are about.
+        DesktopRig.openFold("s2")
         waitForIdle()
     }
 

@@ -188,7 +188,9 @@ class SessionSearchTest {
 
     @Test fun anIsolatedSessionWhoseStarterWasNotFoundStandsByItselfWithItsFromLine() = runDesktopComposeUiTest(1200, 800) {
         up()
-        // Unnarrowed, it sits under its starter, whose name it doesn't repeat.
+        // Unnarrowed, with its starter's fold open, it sits under it, whose name it doesn't repeat.
+        DesktopRig.openFold("s5")
+        waitForIdle()
         assertTrue(row(links).getBoundsInRoot().top > row(notes).getBoundsInRoot().top)
         type("links")
         row(links).assertIsDisplayed()

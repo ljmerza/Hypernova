@@ -204,4 +204,13 @@
     <string name="iso_from">from</string>
     <string name="iso_started_by">Started by %1$s</string>
     <string name="iso_started">Isolated sessions</string>
+    <!-- The mark on a session's row that folds its agents (sharedui's ui/home/AgentsMark.kt; owner, 2026-12-17): what a screen reader says, and the desktop's hover words. -->
+    <plurals name="agents_fold_show">
+        <item quantity="one">%d agent, show</item>
+        <item quantity="other">%d agents, show</item>
+    </plurals>
+    <plurals name="agents_fold_hide">
+        <item quantity="one">%d agent, hide</item>
+        <item quantity="other">%d agents, hide</item>
+    </plurals>
 </resources>

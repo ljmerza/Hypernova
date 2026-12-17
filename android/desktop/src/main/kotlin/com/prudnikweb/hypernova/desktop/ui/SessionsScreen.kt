@@ -51,6 +51,7 @@ import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -110,8 +111,13 @@ import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.onHome
 import com.prudnikweb.hypernova.data.reachIssueText
 import com.prudnikweb.hypernova.data.rememberFullText
+import com.prudnikweb.hypernova.data.AgentFoldState
+import com.prudnikweb.hypernova.data.AgentsFetched
 import com.prudnikweb.hypernova.data.FamilyRow
+import com.prudnikweb.hypernova.data.FoldedRow
+import com.prudnikweb.hypernova.data.agentsOf
 import com.prudnikweb.hypernova.data.familyRows
+import com.prudnikweb.hypernova.data.foldedRows
 import com.prudnikweb.hypernova.data.starterOf
 import com.prudnikweb.hypernova.data.bothEngines
 import com.prudnikweb.hypernova.desktop.APP_NAME
@@ -147,6 +153,7 @@ import com.prudnikweb.hypernova.ui.home.filterGroupWord
 import com.prudnikweb.hypernova.ui.home.homeGroup
 import com.prudnikweb.hypernova.ui.home.homeGroups
 import com.prudnikweb.hypernova.ui.home.startedBySaid
+import com.prudnikweb.hypernova.ui.home.AgentFoldRow
 import com.prudnikweb.hypernova.ui.session.WaitingNameLine
 import com.prudnikweb.hypernova.ui.session.isolatedTag
 import kotlinx.coroutines.delay
@@ -196,8 +203,17 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     val shown = remember(hub.chats, words, typed, full.hits, filter) { if (typed) HomeSearch.find(kept, words, full.hits) else kept }
     // An isolated session sits under the one that started it (data/Family.kt); the keys walk the rows as they're drawn.
     val rows = familyRows(homeGroups(shown, sort), sort.comparator<Chat>({ it }), folded = { false }, session = { it }, starterOf = { hub.starterOf(it) })
+    // Each row with a mark folds its isolated sessions and its agents (data/AgentFold.kt); what's shut hides its isolated sessions, so the keys walk what's drawn.
+    val fold = remember(server) { AgentFoldState.of(Kernel.platform.storage, server) }
+    val fetched = remember(hub) { AgentsFetched() }
+    val folded = foldedRows(rows, key = { it.ref }, agentsOf = { agentsOf(it, hub.workers(it.ref), fetched.of(it.ref)) }, open = { it in fold.open }, searching = typed)
+    // A row opened for a session this window never opened asks the server for its agents: the answer its own screen asks for, again when the count moves or the link is back.
+    for (f in folded.flatMap { it.second }) if (f.open && f.agentCount > 0) key(f.row.item.ref) {
+        val open = link.condition == ReachState.Open
+        LaunchedEffect(f.row.item.ref, f.row.item.busyWorkerCount, open) { if (open) fetched.load(hub, f.row.item.ref) }
+    }
     val boxes = remember { ListBoxes() }
-    val groups = rows.map { (g, r) -> g to r.map { it.item } }
+    val groups = folded.map { (g, r) -> g to r.map { it.row.item } }
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             delay(30_000)
@@ -263,6 +279,14 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
             showRow(next)
             return true
         }
+        /** The right arrow opens the fold of the row the keys are on and the left one shuts it. False where the row has none (or a search is shown). */
+        fun foldHere(on: Boolean): Boolean {
+            if (onStats || shell.newSession || !onSessions || typed) return false
+            val id = (if (twoPanes || chosenId != null) chosenId else cursor) ?: return false
+            if (folded.none { (_, r) -> r.any { it.row.item.ref == id && it.folds } }) return false
+            fold.set(id, on)
+            return true
+        }
         /** The menu key, or Shift+F10: the menu of the row the keys are on. False where there's none. */
         fun menuHere(): Boolean {
             if (onStats || shell.newSession) return false
@@ -311,6 +335,8 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                             choose(null)
                             true
                         }
+                        Key.DirectionRight -> foldHere(true)
+                        Key.DirectionLeft -> foldHere(false)
                         Key.Menu -> menuHere()
                         Key.F10 -> e.isShiftPressed && menuHere()
                         Key.PageUp, Key.PageDown -> ChatKeys.page?.invoke(e.key == Key.PageDown) != null
@@ -339,11 +365,19 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 runCatching { keys.requestFocus() }
                 Unit
             }
+            // An agent's row opens its session with the Agents tab showing: once the session is the chosen one, so choosing it doesn't put the sheet away.
+            var toAgents by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(toAgents, chosenId) {
+                if (toAgents != null && toAgents == chosenId) {
+                    SidePane.openSheet(SheetAt.Agents)
+                    toAgents = null
+                }
+            }
             val sessionList = @Composable { m: Modifier ->
                 if (onSessions) {
                     val find = ListFind(home.isNotEmpty(), words, { shell.search(server, it) }, full, box, ::walk, { tabbing }) { runCatching { keys.requestFocus() } }
                     val view = ListView(boxes, filter, sort, hidden = home.count { it.condition == ChatState.YourTurn } - kept.count { it.condition == ChatState.YourTurn }, none = home.isNotEmpty() && kept.isEmpty())
-                    SessionList(hub, rows, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, find, view, m, onRow)
+                    SessionList(hub, folded, fold, now, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, find, view, m, onAgent = { id -> onRow(id); toAgents = id }, onChoose = onRow)
                 }
                 else HistoryList(hub, history, past, full, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, m, ::walk, onRow)
             }
@@ -410,7 +444,7 @@ private class ListView(val boxes: ListBoxes, val filter: HomeFilter, val sort: H
  * only the logo moves it. The box and what it says stay put.
  */
 @Composable
-private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FamilyRow<Chat>>>>, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, find: ListFind, view: ListView, modifier: Modifier = Modifier, onChoose: (String) -> Unit) {
+private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FoldedRow<Chat>>>>, fold: AgentFoldState, now: Long, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, find: ListFind, view: ListView, modifier: Modifier = Modifier, onAgent: (String) -> Unit, onChoose: (String) -> Unit) {
     // A frame first: coming back from another screen this is mid-layout, and a list can't be moved until it's laid out.
     if (shell.toTop) LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -493,15 +527,34 @@ private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FamilyRow<
                 }
                 for ((group, members) in rows) {
                     item(key = group.name) { GroupSeam(group, members.size, Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) }
-                    items(members, key = { it.item.ref }) { row ->
-                        val s = row.item
-                        SessionRow(
-                            hub, row, chosen = s.ref == chosen, marked = s.ref == cursor, onChoose = { onChoose(s.ref) },
-                            hit = if (find.typed) find.full.hits?.of(s.ref) else null,
-                            unread = marks != null && homeGroup(s) == HomeGroup.Completed && ReadState.unread(marks, s),
-                            modifier = Modifier.widthIn(max = COLUMN).fillMaxWidth().familyJoin(row, look).graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f }.then(menu.onRow(s)),
+                    // Its agents, when it's open, go under the row, a child's one step further in; a starter's come after the isolated sessions it started.
+                    fun agentsUnder(f: FoldedRow<Chat>) = items(f.agents, key = { "${f.row.item.ref}/${it.ref}" }) { a ->
+                        AgentFoldRow(
+                            a, now, onOpen = { onAgent(f.row.item.ref) },
+                            Modifier.widthIn(max = COLUMN).fillMaxWidth().graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f },
+                            indent = if (f.row.under) 32.dp else 16.dp,
                         )
                     }
+                    var starter: FoldedRow<Chat>? = null
+                    for (folded in members) {
+                        val row = folded.row
+                        val s = row.item
+                        if (!row.under) {
+                            starter?.let(::agentsUnder)
+                            starter = folded
+                        }
+                        item(key = s.ref) {
+                            SessionRow(
+                                hub, row, chosen = s.ref == chosen, marked = s.ref == cursor, onChoose = { onChoose(s.ref) },
+                                hit = if (find.typed) find.full.hits?.of(s.ref) else null,
+                                unread = marks != null && homeGroup(s) == HomeGroup.Completed && ReadState.unread(marks, s),
+                                modifier = Modifier.widthIn(max = COLUMN).fillMaxWidth().familyJoin(row, look).graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f }.then(menu.onRow(s)),
+                                mark = if (folded.folds) ({ FoldMark(folded.count, folded.open) { fold.toggle(s.ref) } }) else null,
+                            )
+                        }
+                        if (row.under) agentsUnder(folded)
+                    }
+                    starter?.let(::agentsUnder)
                 }
             }
             VerticalScrollbar(
@@ -764,14 +817,14 @@ private fun GroupSeam(group: HomeGroup, count: Int, modifier: Modifier = Modifie
  * arrow keys walk them (SessionsScreen), and Tab goes on to what's in the pane.
  */
 @Composable
-private fun SessionRow(hub: Station, row: FamilyRow<Chat>, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, hit: TextHit? = null, unread: Boolean = false, modifier: Modifier = Modifier) {
+private fun SessionRow(hub: Station, row: FamilyRow<Chat>, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, hit: TextHit? = null, unread: Boolean = false, modifier: Modifier = Modifier, mark: (@Composable () -> Unit)? = null) {
     val s = row.item
     val ask = hub.approval(s.ref)
     val offer = remember(ask, s) { CardOffer.of(ask, s) }
     val line = rowLine(offer, s)
     val block = s.stopNow(hub.identity, hub.backends, System.currentTimeMillis())
     val needs = s.condition == ChatState.YourTurn
-    RowCard(chosen, marked, onChoose, modifier, edge = if (needs) Hue.caution else null) {
+    RowCard(chosen, marked, onChoose, modifier, edge = if (needs) Hue.caution else null, trailing = mark) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Ribbon(
                 s.workspace, activity = if (needs) Liveliness.Urgent else if (s.occupied) Liveliness.Busy else Liveliness.Idle,
@@ -841,7 +894,7 @@ private fun SessionRow(hub: Station, row: FamilyRow<Chat>, chosen: Boolean, mark
 
 /** A row of a list, this one or History's: its ring and tint draw over what's there, so choosing one moves nothing. */
 @Composable
-internal fun RowCard(chosen: Boolean, marked: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier, edge: Color? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun RowCard(chosen: Boolean, marked: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier, edge: Color? = null, trailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val shape = RectangleShape
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
@@ -861,7 +914,15 @@ internal fun RowCard(chosen: Boolean, marked: Boolean, onChoose: () -> Unit, mod
             .clickable(hover, indication = null, role = Role.Button, onClick = onChoose)
             .semantics { selected = chosen },
         edge = edge,
-        content = content,
+        // The mark beside what the row says, not over it: the desktop has the width.
+        content = if (trailing == null) content else {
+            {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), content = content)
+                    trailing()
+                }
+            }
+        },
     )
 }
 

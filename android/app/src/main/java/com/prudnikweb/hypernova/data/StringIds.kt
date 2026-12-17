@@ -1346,6 +1346,8 @@ val Plural.id: Int
         Plural.raw_items -> R.plurals.raw_items
         Plural.worker_action_calls -> R.plurals.worker_action_calls
         Plural.workers_count -> R.plurals.workers_count
+        Plural.agents_fold_show -> R.plurals.agents_fold_show
+        Plural.agents_fold_hide -> R.plurals.agents_fold_hide
         Plural.as_hidden -> R.plurals.as_hidden
         Plural.as_mcp_not_read -> R.plurals.as_mcp_not_read
         Plural.query_display_all -> R.plurals.query_display_all
