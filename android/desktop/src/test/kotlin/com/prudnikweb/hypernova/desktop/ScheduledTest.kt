@@ -265,7 +265,8 @@ class ScheduledTest {
         waitForIdle()
         onNodeWithText(Ui.fresh_workspace.text()).performClick()
         waitForIdle()
-        onNode(hasSetTextAction()).performTextInput("fresh")
+        // The list's search box is on screen too.
+        onNode(hasSetTextAction() and !hasContentDescription(Ui.home_search.text())).performTextInput("fresh")
         waitForIdle()
         onNodeWithText(Ui.starter_employ_naming.text()).performClick()
         waitForIdle()
