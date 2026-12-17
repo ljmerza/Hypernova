@@ -72,6 +72,8 @@ Open decisions, follow-ups and known findings. Newest first within each part. Re
 - **The Mac desktop client hasn't been released since 1.5.0's run.** v1.5.1 and v1.6.0's `client-packages / macos` jobs (Intel and Apple silicon) fail their pairing smoke test with "Couldn't pair with atlas: Your server isn't answering", and failed again when re-run (2026-12-17). The Apple-silicon Mac server package was cancelled with them. Not looked into yet.
 - **Two server tests fail only on a Mac** (v1.6.0's `macos-unit`, 2026-12-17): "change 10: .lesshst and lesshst are listed as private and never opened, as .bash_history" and "a client that stops reading is dropped and the others go on" (timed out after 4 minutes). The server didn't change in that release, and the job was cancelled in the two before, so they may be old.
 
+- **A desktop test sometimes fails on a thread** (2026-12-17): `AgentPageTest.anotherSessionPutsItAway` and `AgentFoldRowsTest.anAgentsRowOpensItsSessionWithThatAgentsPage` each failed once in a full `:desktop:test` run with a Compose harness thread error while the agent page fetched every 1.5 s; both pass alone and in their classes. Not explained.
+
 ## Planned
 
 - **The Nebrio rename:** a new app id, `nebrio`/`nb` commands, internal names (service, folders, keychain), and two releases. It moves to a new repo with fresh history.
