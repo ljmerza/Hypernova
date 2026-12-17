@@ -1059,6 +1059,8 @@ enum class Str {
     engine_halt_and_move, engine_halt_expiry, engine_halt_first, engine_llm_reasoning_spoken, engine_looking,
     engine_move, engine_move_note, engine_moving, engine_proceeded_from, engine_proceeded_in, engine_starts_with,
     engine_too_lengthy, starter_level_spoken, starter_llm_spoken,
+    // An agent's own page's words, for when it moves to the shared drawing (ui/session/WorkerScreen.kt).
+    worker_blank, worker_byline_spoken, worker_condition_broke, worker_condition_complete, worker_condition_halted, worker_task,
 }
 
 enum class Plural {

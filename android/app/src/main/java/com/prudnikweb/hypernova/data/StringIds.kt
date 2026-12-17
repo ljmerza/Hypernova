@@ -75,6 +75,12 @@ val Str.id: Int
         Str.engine_too_lengthy -> R.string.engine_too_lengthy
         Str.starter_level_spoken -> R.string.starter_level_spoken
         Str.starter_llm_spoken -> R.string.starter_llm_spoken
+        Str.worker_blank -> R.string.worker_blank
+        Str.worker_byline_spoken -> R.string.worker_byline_spoken
+        Str.worker_condition_broke -> R.string.worker_condition_broke
+        Str.worker_condition_complete -> R.string.worker_condition_complete
+        Str.worker_condition_halted -> R.string.worker_condition_halted
+        Str.worker_task -> R.string.worker_task
         Str.ccs_title -> R.string.ccs_title
         Str.ccs_too_old -> R.string.ccs_too_old
         Str.ccs_failed_title -> R.string.ccs_failed_title

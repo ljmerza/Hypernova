@@ -61,6 +61,14 @@ class WordsTest {
         assertEquals("3 messages", DesktopStrings.quantityText(messages, 3).format(3))
     }
 
+    @Test fun anAgentsOwnPagesWordsAreThere() {
+        for (n in listOf("worker_blank", "worker_byline_spoken", "worker_condition_broke", "worker_condition_complete", "worker_condition_halted", "worker_task")) {
+            val k = Str.entries.firstOrNull { it.name == n }
+            assertTrue("$n is in Str", k != null)
+            assertEquals(n, DesktopStrings.forDesktop(XmlStrings.text(k!!)), DesktopStrings.text(k))
+        }
+    }
+
     @Test fun thisAppsOwnWordsDontSayTheNameItIsAboutToLose() {
         val own = DesktopStrings::class.java.classLoader.getResourceAsStream("desktop/strings_desktop.xml")!!.bufferedReader().readText()
         assertFalse("the name is in AppName.kt", own.contains(APP_NAME))
