@@ -86,6 +86,8 @@ import com.prudnikweb.hypernova.ui.home.SessionMenu
 import com.prudnikweb.hypernova.ui.home.SessionMenuState
 import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.session.AlwaysSheet
+import com.prudnikweb.hypernova.ui.session.EngineMoveSheet
+import com.prudnikweb.hypernova.ui.session.MoveLine
 import com.prudnikweb.hypernova.ui.session.ModelPickerHost
 import com.prudnikweb.hypernova.ui.session.WaitingNameLine
 import com.prudnikweb.hypernova.ui.session.SessionSheet
@@ -176,6 +178,8 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
     val side = SidePane.shown.value
     val sheet = (side as? Side.Sheet)?.at
     var modelOpen by remember { mutableStateOf(false) }
+    // The other agent's switch, as a card over the window: which agent it goes to, as the phone keeps it.
+    var moveTo by remember(s.ref) { mutableStateOf<String?>(null) }
     // Escape goes back a step in the pane, then puts it away, before it goes on to the window's keys; Ctrl+I opens the sheet or puts it away (SessionsScreen).
     DisposableEffect(Unit) {
         val escape = {
@@ -225,6 +229,8 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 if (onBack != null) BackPill(onBack)
                 val card = Modifier.widthIn(max = PANE_MAX).fillMaxWidth().graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f }
                 PaneAsk(hub, s, shell, menu, askMax, card.heightIn(max = rest.coerceAtLeast(0.dp)))
+                // Where the conversation went on, or came from, where the phone has it: under what it is and what it asks.
+                MoveLine(hub, s, Modifier.widthIn(max = PANE_MAX).fillMaxWidth().padding(horizontal = 16.dp))
                 // The top bar, between what it is and the chat: what Settings chose. A click opens the session sheet.
                 ChatAllowance(
                     hub, s, usage, agentsAtWork(s, sheetAgents(hub.workers(s.ref))), git, onCompact = { quick("/compact") },
@@ -252,7 +258,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 var menuPage by remember { mutableStateOf<MenuPage?>(null) }
                 SidePanel(wide, SHEET_TAG) {
                     SessionSheetBody(
-                        hub, s, usage, onModel = { modelOpen = true }, onSwitchAgent = { shell.say(Ui.desk_switch_on_phone.text()) },
+                        hub, s, usage, onModel = { modelOpen = true }, onSwitchAgent = { to -> SidePane.close(); moveTo = to },
                         onRetried = {},onEmptied = { SidePane.close() }, onDismiss = { SidePane.close() }, onMenu = { menuPage = it },
                         atBlocked = sheet == SheetAt.Blocked, atAgents = sheet == SheetAt.Agents, onCompact = { quick("/compact") },
                     )
@@ -262,13 +268,16 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
             }
             if (!beside && sheet != null) key(sheet) {
                 SessionSheet(
-                    hub, s, usage, onModel = { modelOpen = true }, onSwitchAgent = { shell.say(Ui.desk_switch_on_phone.text()) },
+                    hub, s, usage, onModel = { modelOpen = true }, onSwitchAgent = { to -> SidePane.close(); moveTo = to },
                     onRetried = {},onEmptied = { SidePane.close() }, onDismiss = { SidePane.close() },
                     atBlocked = sheet == SheetAt.Blocked, atAgents = sheet == SheetAt.Agents, onCompact = { quick("/compact") },
                 )
             }
             // The menu brings its own model picker; two at once would both show a switch's questions.
             if (menu.shown?.ref != s.ref) ModelPickerHost(hub, s, modelOpen, onDismiss = { modelOpen = false })
+            moveTo?.let { to ->
+                EngineMoveSheet(hub, s, to, onSwitched = { id -> moveTo = null; opener.moveChat(id) }, onDismiss = { moveTo = null })
+            }
             LinkAsk(
                 links, shell::say,
                 browse = { url, done ->

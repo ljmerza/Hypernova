@@ -206,7 +206,6 @@ enum class Ui {
     desk_changes_pick,
     desk_files_pick,
     desk_pane_resize,
-    desk_switch_on_phone,
     desk_terminal_on_phone,
     desk_settings_on_phone,
     desk_diagram_note,
