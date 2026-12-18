@@ -36,6 +36,9 @@ sealed interface PairState {
 /** Where the session list's filter and sort are kept on this computer: the phone's own file name, and its keys (HomeFilter, HomeSort). */
 internal const val LIST_VIEW_PREFS = "hypernova_ui"
 
+/** What the Sessions list's search, and where it's scrolled, are kept under while All servers is shown: no server's id looks like it. */
+internal const val EVERY_SERVER = "*"
+
 /** What's under the top bar: what's alive, History, Statistics or Scheduled. Settings and pairing go over any of them and come back to it. */
 enum class Page { Sessions, History, Statistics, Scheduled }
 
@@ -110,8 +113,18 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
     var page by mutableStateOf(Page.Sessions)
     /** New session is up in the right pane. */
     var newSession by mutableStateOf(false)
-    /** Statistics and Scheduled cover every server, rather than the one on screen's. */
-    var statsAll by mutableStateOf(false)
+    /**
+     * The phone's one "All servers" ([Kernel.all], kept between starts): the Sessions list, Statistics and Scheduled cover every server
+     * rather than the one on screen's. It only shows with two or more paired. Off goes back to the server on screen.
+     */
+    var statsAll: Boolean
+        get() = Kernel.all
+        set(on) {
+            if (on) Kernel.showAll() else Kernel.activeId?.let(Kernel::switchTo)
+        }
+
+    /** New session was asked for while All servers is shown: the box that asks which server first is up. */
+    var pickingServer by mutableStateOf(false)
 
     /** The logo was pressed: the list goes to its top once it's on screen ([goHome]). */
     var toTop by mutableStateOf(false)
@@ -125,10 +138,12 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
         isolatedPage = false
         newSession = false
         page = Page.Sessions
+        pickingServer = false
         Kernel.activeId?.let {
             choose(it, null)
             search(it, "")
         }
+        search(EVERY_SERVER, "")
         toTop = true
     }
 

@@ -137,21 +137,9 @@ internal fun ServerPicker(picks: List<ServerPick>, onPick: (String) -> Unit, onD
     PopupSheet(stringResource(R.string.servers_new_on), onDismiss) {
         Prose(consoleCase(stringResource(R.string.servers_new_on)), style = Lettering.caption, color = Hue.textDim)
         Spacer(Modifier.height(8.dp))
-        for (p in picks) {
-            SelectRow(
-                onClick = { onDismiss(); onPick(p.id) },
-                onClickLabel = stringResource(R.string.servers_new_on_label, p.name),
-                enabled = p.enabled,
-                min = 56.dp,
-            ) {
-                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                    Emblem(Mark.Add, size = 16.dp, color = if (p.enabled) Hue.highlightDim else Hue.textDim)
-                }
-                Spacer(Modifier.width(12.dp))
-                Prose(p.name, style = Lettering.main, color = if (p.enabled) Hue.text else Hue.textDim, maxLines = 1, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(8.dp))
-                ReachChip(p.state, problem = p.problem)
-            }
-        }
+        ServerPickRows(picks, onPick = { id ->
+            onDismiss()
+            onPick(id)
+        })
     }
 }

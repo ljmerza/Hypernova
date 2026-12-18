@@ -157,7 +157,8 @@ fun main() {
             }
             DisposableEffect(window) {
                 platform.alerts.opened = { server ->
-                    server?.let(Kernel::switchTo)
+                    // The server that asked comes on screen; with All servers shown it stays shown ([Kernel.visit]).
+                    server?.let(Kernel::visit)
                     shell.settings = false
                     shell.adding = false
                     state.isMinimized = false

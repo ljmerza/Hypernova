@@ -635,6 +635,8 @@ enum class Str {
     deliver_replies,
     delivering,
     servers_all,
+    servers_new_on,
+    servers_new_on_label,
     chat_permitted,
     session_delete_body,
     session_delete_body_codex,

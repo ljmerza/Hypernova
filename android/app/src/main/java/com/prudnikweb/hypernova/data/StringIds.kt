@@ -261,6 +261,8 @@ val Str.id: Int
         Str.pr_codex -> R.string.pr_codex
         Str.pr_row_codex -> R.string.pr_row_codex
         Str.servers_all -> R.string.servers_all
+        Str.servers_new_on -> R.string.servers_new_on
+        Str.servers_new_on_label -> R.string.servers_new_on_label
         Str.tally_bn -> R.string.tally_bn
         Str.tally_k -> R.string.tally_k
         Str.tally_mn -> R.string.tally_mn

@@ -50,15 +50,24 @@ fun doingLine(s: Chat): String {
     return if (t != null && t.total > 0 && !active.isNullOrEmpty()) "$active ${t.done}/${t.total}" else WorkingWord.line(s.busyWith, s.verb, generic = "")
 }
 
+/** A row of "All servers" names its server; one that isn't linked says so, as the phone's card does ("vega offline"). */
+fun serverTag(name: String, live: Boolean): String = if (live) name else DesktopStrings.getString(Str.servers_tag_offline, name)
+
 /** The sessions' ids in the list's order, which the arrow keys walk. */
-internal fun orderOf(groups: List<Pair<HomeGroup, List<Chat>>>): List<String> = groups.flatMap { (_, members) -> members.map { it.ref } }
+internal fun orderOf(groups: List<Pair<HomeGroup, List<Chat>>>): List<String> = orderOf(groups) { it.ref }
+
+/** The rows' [key]s in the list's order: with "All servers" a row's key is its server's and its session's, as ids repeat across servers. */
+internal fun <T> orderOf(groups: List<Pair<HomeGroup, List<T>>>, key: (T) -> String): List<String> = groups.flatMap { (_, members) -> members.map(key) }
 
 /** Where [id]'s row is among the list's items: each group has a seam before its rows. */
-internal fun itemIndexOf(groups: List<Pair<HomeGroup, List<Chat>>>, id: String): Int? {
+internal fun itemIndexOf(groups: List<Pair<HomeGroup, List<Chat>>>, id: String): Int? = itemIndexOf(groups, id) { it.ref }
+
+/** [itemIndexOf] for rows told apart by their [key]. */
+internal fun <T> itemIndexOf(groups: List<Pair<HomeGroup, List<T>>>, id: String, key: (T) -> String): Int? {
     var index = 0
     for ((_, members) in groups) {
         index++
-        val at = members.indexOfFirst { it.ref == id }
+        val at = members.indexOfFirst { key(it) == id }
         if (at >= 0) return index + at
         index += members.size
     }
