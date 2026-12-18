@@ -25,6 +25,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -51,6 +52,8 @@ import com.prudnikweb.hypernova.data.PrefsTipsLedger
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.TipsLedger
 import com.prudnikweb.hypernova.ui.chat.CodeBlock
+import com.prudnikweb.hypernova.ui.components.MenuAnchor
+import com.prudnikweb.hypernova.ui.components.MenuPointer
 import com.prudnikweb.hypernova.ui.platform.ClockStyle
 import com.prudnikweb.hypernova.ui.platform.AppUpdate
 import com.prudnikweb.hypernova.ui.platform.Copier
@@ -95,6 +98,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -274,18 +279,37 @@ private object DeskInput : UiInput {
     /** A mouse has both: the main button selects a message's words, the other opens its menu. */
     override val menuTakesThePress: Boolean = false
 
-    override fun messageMenu(modifier: Modifier, label: String, pressed: () -> Unit, open: () -> Unit): Modifier = modifier
-        .pointerInput(Unit) {
-            awaitEachGesture {
-                val e = awaitPointerEvent(PointerEventPass.Initial)
-                if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) {
-                    // Before a selection's own menu of one word sees it, under this one.
-                    e.changes.forEach { it.consume() }
-                    open()
+    override fun messageMenu(modifier: Modifier, label: String, pressed: () -> Unit, open: () -> Unit): Modifier {
+        // Where the row is in the window, and so where a press in it was: what MenuPointer is told just before the menu opens.
+        val row = arrayOfNulls<Rect>(1)
+        fun openUnder() {
+            row[0]?.let { MenuPointer.set(MenuAnchor.Under(it)) }
+            open()
+        }
+        return modifier
+            .onGloballyPositioned { row[0] = it.boundsInWindow() }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                    if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) {
+                        // Before a selection's own menu of one word sees it, under this one.
+                        e.changes.forEach { it.consume() }
+                        row[0]?.let { MenuPointer.set(MenuAnchor.Point(it.topLeft + e.changes.first().position)) }
+                        open()
+                    }
                 }
             }
-        }
-        .semantics { onLongClick(label) { open(); true } }
+            // The menu key or Shift+F10, from the words in the row that have the keys (a click in them gives them).
+            .onKeyEvent { e ->
+                val menuKey = e.key == Key.Menu || (e.key == Key.F10 && e.isShiftPressed)
+                if (menuKey && e.type == KeyEventType.KeyDown && row[0] != null) {
+                    openUnder()
+                    true
+                } else false
+            }
+            // The screen reader's action has no pointer: the menu stands under the row.
+            .semantics { onLongClick(label) { openUnder(); true } }
+    }
 
     /** A menu is a small box at the pointer (MenuBox), not a sheet. */
     override val menusAtPointer: Boolean = true

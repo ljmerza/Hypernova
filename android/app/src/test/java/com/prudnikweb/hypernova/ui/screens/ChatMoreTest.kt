@@ -149,6 +149,16 @@ class ChatMoreTest {
         assertTrue("nothing sent", hub.calls.none { it.startsWith("send") })
     }
 
+    @Config(qualifiers = "+h1600dp")
+    @Test fun aMessagesMenuOnThePhoneSetsNoPlaceForABox() {
+        com.prudnikweb.hypernova.ui.components.MenuPointer.set(null)
+        val hub = DemoStation(transcripts = mapOf(Samples.ZETA to conversation))
+        chat(hub, Samples.ZETA)
+        longPress("Sketch the lexer")
+        rule.onNodeWithText(str(R.string.thread_clip)).assertExists()
+        assertEquals(null, com.prudnikweb.hypernova.ui.components.MenuPointer.anchor)
+    }
+
     // ─── C9: Rewind to here ───
 
     @Test fun rewindAsksFirstSayingWhatGoesAndSaysWhenItCant() {
