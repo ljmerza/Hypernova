@@ -58,15 +58,15 @@ import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.platform.Haptics
 import com.prudnikweb.hypernova.ui.theme.LocalMovement
 import com.prudnikweb.hypernova.ui.theme.Easing
-import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.console.tag
 import com.prudnikweb.hypernova.ui.console.title
-import androidx.compose.ui.res.stringResource
 import kotlin.math.abs
 import kotlin.math.min
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.ui.platform.stringResource
 
 /**
  * What Home's attention cards have put away, for as long as the process lives. Each call hands [hidden] (and the wall clock,
@@ -189,7 +189,7 @@ private fun AtnSwipeable(
     val scope = rememberCoroutineScope()
     val offset = remember { Animatable(0f) }
     var width by remember { mutableIntStateOf(0) }
-    val dismissLabel = stringResource(R.string.callout_putaway)
+    val dismissLabel = stringResource(Str.callout_putaway)
 
     val goOut: suspend () -> Unit = {
         val end = width.toFloat().coerceAtLeast(offset.value)
@@ -384,10 +384,10 @@ private fun AtnUndoRow(id: String, title: String, modifier: Modifier) {
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Prose(stringResource(R.string.callout_hidden), style = look.tag, color = look.dim)
+        Prose(stringResource(Str.callout_hidden), style = look.tag, color = look.dim)
         Spacer(Modifier.width(AtnGap))
         Prose(title, Modifier.weight(1f).padding(vertical = 8.dp), style = look.body, color = look.muted)
         Spacer(Modifier.width(AtnGap))
-        Button(stringResource(R.string.callout_revert), { CalloutStore.restore(id) }, kind = ButtonKind.Quiet)
+        Button(stringResource(Str.callout_revert), { CalloutStore.restore(id) }, kind = ButtonKind.Quiet)
     }
 }

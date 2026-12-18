@@ -69,6 +69,8 @@ import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.ui.res.stringResource
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.ui.platform.stringResource
 
 // ─── Spacing ────────────────────────────────────────────────────────────────
 
@@ -78,13 +80,7 @@ private val LineMinHeight = 48.dp
 private val LinePadV = 8.dp
 private val AgeGap = 12.dp
 private val PartGap = 4.dp
-private val ChipGapH = 6.dp
-private val ChipGapV = 4.dp
 private val AimGap = 8.dp
-private val TagPadH = 6.dp
-private val TagPadV = 3.dp
-private val TagGap = 4.dp
-private val TagOutline = 1.dp
 
 private const val TickMs = 5_000L
 private const val ClipLabel = "Hypernova connection log"
@@ -93,6 +89,8 @@ private const val ClipLabel = "Hypernova connection log"
 private const val AgeSample = "000d"
 
 // ─── Words and colours ──────────────────────────────────────────────────────
+
+// A route's and an answer's words and an answer's colour come from LaneTags.kt, shared with the tags.
 
 private val DialKind.wordId: Int
     get() = when (this) {
@@ -104,42 +102,6 @@ private val DialKind.wordId: Int
         DialKind.Pause -> R.string.diallog_sort_stay
         DialKind.Computer -> R.string.diallog_sort_computer
     }
-
-private val LaneKind.wordId: Int
-    get() = when (this) {
-        LaneKind.Near -> R.string.diallog_lane_nearby
-        LaneKind.Far -> R.string.diallog_lane_base
-    }
-
-/** Null for [DialResult.Note], which carries no verdict. */
-private val DialResult.wordId: Int?
-    get() = when (this) {
-        DialResult.Fine -> R.string.diallog_outcome_ok
-        DialResult.Rejected -> R.string.diallog_outcome_declined
-        DialResult.TooSlow -> R.string.diallog_outcome_expiry
-        DialResult.NoRoute -> R.string.diallog_outcome_silent
-        DialResult.NoDns -> R.string.diallog_outcome_no_naming
-        DialResult.AnchorWrong -> R.string.diallog_outcome_anchor_wrong
-        DialResult.AnchorStale -> R.string.diallog_outcome_anchor_lapsed
-        DialResult.BadTls -> R.string.diallog_outcome_tls
-        DialResult.BadHttp -> R.string.diallog_outcome_http
-        DialResult.Shut -> R.string.diallog_outcome_shut
-        DialResult.Broke -> R.string.diallog_outcome_broke
-        DialResult.Passed -> R.string.diallog_outcome_skipped
-        DialResult.Note -> null
-    }
-
-private val DialResult.hue: Color
-    get() = when (this) {
-        DialResult.Fine -> Hue.highlight
-        DialResult.Shut -> Hue.caution
-        DialResult.Passed, DialResult.Note -> Hue.textDim
-        DialResult.Rejected, DialResult.TooSlow, DialResult.NoRoute, DialResult.NoDns, DialResult.AnchorWrong,
-        DialResult.AnchorStale, DialResult.BadTls, DialResult.BadHttp, DialResult.Broke -> Hue.alarm
-    }
-
-@Composable
-private fun answerWord(result: DialResult): String? = result.wordId?.let { stringResource(it) }
 
 // ─── Durations ──────────────────────────────────────────────────────────────
 
@@ -239,7 +201,7 @@ private fun RoundCard(round: List<DialEntry>, now: Long) {
 private fun LogLine(entry: DialEntry, now: Long) {
     val age = DialText.since(now, entry.moment)
     val kindWord = stringResource(entry.category.wordId)
-    val routeWord = entry.lane?.let { stringResource(it.wordId) }
+    val routeWord = entry.lane?.let { stringResource(it.wordKey) }
     val answer = answerWord(entry.outcome)
     val content = entry.content.orNullIfBlank()
     val aim = entry.aim.orNullIfBlank()
@@ -285,55 +247,5 @@ private fun LogLine(entry: DialEntry, now: Long) {
                 }
             }
         }
-    }
-}
-
-// ─── Route tags ─────────────────────────────────────────────────────────────
-
-@Composable
-fun LaneTag(route: LaneKind, modifier: Modifier = Modifier, trail: String? = null, trailColor: Color = Hue.textDim) {
-    val outline = when (route) {
-        LaneKind.Near -> Hue.highlight
-        LaneKind.Far -> kitLook().line
-    }
-    Row(
-        modifier = modifier.border(TagOutline, outline, RectangleShape).padding(horizontal = TagPadH, vertical = TagPadV),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(TagGap),
-    ) {
-        Box(Modifier.testTag("lane-mark-${route.name}")) {
-            when (route) {
-                LaneKind.Near -> HomeNetIcon(Hue.highlight)
-                LaneKind.Far -> Emblem(Mark.World, color = Hue.textDim)
-            }
-        }
-        // A Row hands each unweighted child only the width still free, so the words wrap inside the outline.
-        Prose(stringResource(route.wordId), style = Lettering.caption, color = Hue.textMuted)
-        if (trail != null) Prose(trail, style = Lettering.caption, color = trailColor)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun LaneTriedRow(report: LaneReport, showBase: Boolean, modifier: Modifier = Modifier) {
-    val tries = listOfNotNull(
-        report.forLane(LaneKind.Near),
-        if (showBase) report.forLane(LaneKind.Far) else null,
-    )
-    if (tries.isEmpty()) return
-
-    val shown = tries.map { t -> Triple(t, stringResource(t.lane.wordId), answerWord(t.outcome)) }
-    val sentence = shown.joinToString(", ") { (_, route, answer) ->
-        if (answer == null) route else "$route ${answer.toLowerCase(Locale.current)}"
-    }
-    val said = stringResource(R.string.lane_tried_spoken, sentence)
-
-    FlowRow(
-        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = said },
-        horizontalArrangement = Arrangement.spacedBy(ChipGapH),
-        verticalArrangement = Arrangement.spacedBy(ChipGapV),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        for ((t, _, answer) in shown) LaneTag(t.lane, trail = answer, trailColor = t.outcome.hue)
     }
 }
