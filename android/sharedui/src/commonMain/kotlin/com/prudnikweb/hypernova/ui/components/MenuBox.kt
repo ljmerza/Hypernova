@@ -142,6 +142,9 @@ internal fun menuRoom(anchor: MenuAnchor, win: IntSize, margin: Int, gap: Int): 
 /** The height a box has at its anchor, for what's in it that sizes itself by it (the filter's list of projects). */
 val LocalMenuRoom = compositionLocalOf { 600.dp }
 
+/** True inside a menu box: what draws its own head or list can lay itself out as the box's (side margins, rows), not as a sheet's. */
+val LocalInMenuBox = compositionLocalOf { false }
+
 private object Scrim
 
 /**
@@ -180,7 +183,7 @@ fun MenuBox(
             val beside = across != null && (win.width - (x + first) - margin >= across + gap || x - margin >= across + gap)
             val inPlace = side != null && !beside
             val room = with(density) { menuRoom(anchor, win, margin, gap).toDp() }
-            CompositionLocalProvider(LocalMenuRoom provides room) {
+            CompositionLocalProvider(LocalMenuRoom provides room, LocalInMenuBox provides true) {
             Layout(
                 content = {
                     Box(Modifier.layoutId(Scrim).pointerInput(onOutside, onDismiss) { detectTapGestures { at -> if (!onOutside(at)) onDismiss() } })
