@@ -161,3 +161,54 @@ test('a helper’s end is no end of the session’s turn', () => {
   r.closeTurn()
   assert.deepEqual([r.steps.length, r.turnsRead, r.isAtTurnEnd], [1, 0, false])
 })
+
+// ── Keys ────────────────────────────────────────────────────────────────────────────────────────
+
+test('a step’s key is its own: the same from a rebuilt reader, whatever order the files come in, and never shared', () => {
+  const id = '44444444-2222-4333-8444-555555555555'
+  const main = fileOf(id)
+  const helpers = ['a1', 'b2'].map((h) => `projects/-srv-dev-atlas/${id}/subagents/agent-${h}.jsonl`)
+  mkdirSync(join(dir, 'projects', '-srv-dev-atlas', id, 'subagents'), { recursive: true })
+  const side = (text: string) => says(text).replace('"isSidechain":false', '"isSidechain":true')
+  appendFileSync(join(dir, main), asks('Tidy it') + says('On it.') + call('t1', 'Bash', { command: 'npm test' }) + result('t1', 'boom', true) + says('All done.\nTwo lines.'))
+  for (const h of helpers) appendFileSync(join(dir, h), side(`${h} looks`) + side(`${h} looked`))
+  const of = (files: () => string[]) => new StepReader({ root: dir, files, known: [], since: 0 })
+  const byKey = (steps: { key: string }[]) => new Map(steps.map((s) => [s.key, JSON.stringify(s)]))
+  const first = of(() => [main, ...helpers])
+  first.readAll()
+  first.closeTurn()
+  const keys = first.steps.map((s) => s.key)
+  assert.equal(new Set(keys).size, keys.length, 'no two steps share a key, though both helpers have a step number 0')
+  assert.equal(keys.length, 5 + 4 + 1, 'the session’s five, the helpers’ four, and the report')
+  // Another order of the files, and the helpers coming later than the session's own, make other orders of steps, not other keys.
+  const turned = of(() => [...helpers].reverse().concat(main))
+  turned.readAll()
+  turned.closeTurn()
+  assert.notDeepEqual(turned.steps.map((s) => s.key), keys)
+  assert.deepEqual(byKey(turned.steps), byKey(first.steps))
+  let found = [main]
+  const later = of(() => found)
+  later.readAll()
+  found = [...helpers, main]
+  later.readAll()
+  later.closeTurn()
+  assert.deepEqual(byKey(later.steps), byKey(first.steps))
+  // The end of the turn read afterwards makes the report the closing made, under its key.
+  appendFileSync(join(dir, main), turnEnd())
+  const ended = of(() => [main, ...helpers])
+  assert.deepEqual(byKey(ended.readAll()), byKey(first.steps))
+  assert.equal(first.steps.filter((s) => s.step === 'report')[0].key, `-srv-dev-atlas/${id}.jsonl:4:report`)
+})
+
+test('the key of the one problem that says no more is shown is the same, and no other step has it', () => {
+  const many = 'projects/-srv-dev-atlas/55555555-2222-4333-8444-555555555555.jsonl'
+  appendFileSync(join(dir, many), Array.from({ length: STEPS_MAX + 50 }, () => says('x')).join(''))
+  const keys = [1, 2].map(() => {
+    const r = new StepReader({ root: dir, files: () => [many], known: [], since: 0 })
+    return r.readAll().map((s) => s.key)
+  })
+  assert.deepEqual(keys[0], keys[1])
+  assert.equal(keys[0].length, STEPS_MAX + 1)
+  assert.equal(new Set(keys[0]).size, keys[0].length)
+  assert.equal(keys[0].at(-1), 'no-more')
+})

@@ -149,9 +149,9 @@ async function watch(m: Machine, words: string[]): Promise<number> {
     report = null
     // One that its own line showed whole isn't said twice.
     if (!s || (!json && s.lines.length === 1 && [...s.lines[0]].length <= LINE_WORDS)) return
-    const { key: _key, step, time, ...more } = s
+    const { key, step, time, ...more } = s
     const length = [...s.lines.join('\n')].length
-    say(step, time, s.isCut ? `what it said last, in its own words, cut after ${length} characters:` : 'all of what it said last, in its own words:', more)
+    say(step, time, s.isCut ? `what it said last, in its own words, cut after ${length} characters:` : 'all of what it said last, in its own words:', json ? { key, ...more } : more)
     if (!json) out(s.lines.map((l: string) => `${BAR}${l}`.trimEnd()).join('\n'))
   }
   const seen = new Set<string>()
@@ -183,9 +183,9 @@ async function watch(m: Machine, words: string[]): Promise<number> {
         report = s
         continue
       }
-      const { key: _key, step, time, ...more } = s
+      const { key, step, time, ...more } = s
       const who = `${s.helper ? `(helper ${s.helper}) ` : ''}${s.tool ?? ''}`
-      say(step, time, s.tool === undefined ? `${who}${s.content}` : s.content ? `${who}: ${s.content}` : who, more)
+      say(step, time, s.tool === undefined ? `${who}${s.content}` : s.content ? `${who}: ${s.content}` : who, json ? { key, ...more } : more)
     }
     journal = r.journal
     after = r.next

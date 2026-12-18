@@ -4435,6 +4435,15 @@ answer `feature_missing` like the rest.
   from the server's own copy of the transcript. Escapes, control and invisible characters are taken out, secrets
   masked as in titles and commands, the sign-in token's value too, and each text cut to 2000 characters. After
   20,000 steps one `problem` says no more are shown.
+- **`watch --json`** prints one object per line: `{step, time, …}`, the step's own fields (`content`, `tool?`, `helper?`, `lines?`,
+  `isCut?`) beside them. The lines that come from `steps` (`asked`, `says`, `tool`, `failed`, `problem`, `report`) also carry the
+  step's `key`, exactly as the server gave it; `started`, `waiting`, `ended` and `checks` lines have none. It's for following
+  without repeats across replays: `steps` sends everything again from the start when its `journal` isn't the one the caller has (the server forgets a
+  session's reader 10 minutes after the last look, and a restart makes a new one), and `key` is what tells a step seen already.
+  It's the step's own: the session's file and the step's number in it (`<project>/<session>.jsonl:3`; a helper's file is named
+  in full), `…:3:report` for the report of the `says` step 3, and `no-more` for the one `problem` after 20,000 steps, so the same
+  from any reader of the same files, whatever order the files or the helpers' steps come in, and a report made by the server's closing of a
+  turn has the key the one made from its end line has. No two steps of one run share one. The plain output has no key and is unchanged.
 - **The end of a turn** is read from the transcript: Claude Code's last line of a turn (`system`, `turn_duration`). Its Stop hook
   and its registry's `idle` come about 0.1 s before the turn's last words are in the file (measured on 2.1.348), the server
   copies the file each second, and a compaction in the middle of a turn looks at rest for up to a second: none of those alone
