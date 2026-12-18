@@ -74,6 +74,8 @@ Open decisions, follow-ups and known findings. Newest first within each part. Re
 
 - **A desktop test sometimes fails on a thread** (2026-12-17): `AgentPageTest.anotherSessionPutsItAway` and `AgentFoldRowsTest.anAgentsRowOpensItsSessionWithThatAgentsPage` each failed once in a full `:desktop:test` run with a Compose harness thread error while the agent page fetched every 1.5 s; both pass alone and in their classes. Not explained.
 
+- **`SettingsTabTest.oneServerIsARowThenThePhonesPartsInOrder` fails when run alone** (2026-12-17): its picture catches "Reading Claude Code's status…" instead of the settled info card. It passes in the whole phone suite. Order-dependent; not explained.
+
 ## Planned
 
 - **The Nebrio rename:** a new app id, `nebrio`/`nb` commands, internal names (service, folders, keychain), and two releases. It moves to a new repo with fresh history.
