@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -380,8 +381,8 @@ class SessionActionsTest {
 
     // ─── Rule 3 ───
 
-    /** Nothing here reaches Allow: it stays beside the whole command. */
-    @Test fun allowStaysOnlyBesideTheWholeCommand() = runDesktopComposeUiTest(1200, 900) {
+    /** Nothing here reaches Allow: the card's is the only one. (Was "allowStaysOnlyBesideTheWholeCommand": since 2026-12-18 the card has Allow beside an edit too.) */
+    @Test fun theCardsAllowIsTheOnlyOne() = runDesktopComposeUiTest(1200, 900) {
         d.snapshot = snapshot(
             "vega", sessions = listOf(session("s9", state = "your_turn", title = "An edit")),
             approvals = listOf(approval("a1", "s9", summary = "Edit: /p/a.kt") { put("function", "Edit").put("toolArgs", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b")) }),
@@ -389,7 +390,7 @@ class SessionActionsTest {
         up()
         choose("An edit")
         inPane(Ui.refuse.text()).assertIsDisplayed()
-        onNodeWithText(Ui.let.text()).assertDoesNotExist()
+        assertEquals(1, onAllNodesWithText(Ui.let.text()).fetchSemanticsNodes().size)
         inPane(Ui.session_rename.text()).assertIsDisplayed()
     }
 

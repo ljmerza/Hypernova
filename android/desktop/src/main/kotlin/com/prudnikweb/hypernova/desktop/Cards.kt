@@ -6,6 +6,7 @@ import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.data.AllowRule
 import com.prudnikweb.hypernova.data.AlwaysDraft
 import com.prudnikweb.hypernova.data.AlwaysScope
+import com.prudnikweb.hypernova.data.AskDetail
 import com.prudnikweb.hypernova.data.Ruling
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.HoldUp
@@ -91,12 +92,12 @@ data class RowLine(val text: String, val tone: Tone) {
 }
 
 /**
- * What a row says on its line. A row has no pills: its line can be cut, and Allow goes only beside the whole
- * command ([CardOffer]), which is in the pane beside it.
+ * What a row says on its line. A row has no pills: its line can be cut, and the answers are in the pane beside it,
+ * under the command itself ([CardOffer]).
  */
 fun rowLine(offer: CardOffer?, s: Chat): RowLine = when {
     offer is CardOffer.Whole -> RowLine(AllowRule.oneLine(offer.text), RowLine.Tone.Ask)
-    offer is CardOffer.NotWhole -> RowLine(offer.detail, RowLine.Tone.Ask)
+    offer is CardOffer.Partial -> RowLine(offer.detail, RowLine.Tone.Ask)
     offer is CardOffer.InChat -> RowLine(inChatWords(offer), RowLine.Tone.Ask)
     s.diedLine -> RowLine(Ui.card_job_died.text(), RowLine.Tone.Danger)
     s.condition == ChatState.YourTurn -> RowLine(s.busyWith, RowLine.Tone.Ask)
@@ -278,10 +279,11 @@ fun agoWords(ms: Long): String {
 }
 
 /**
- * What a card offers for what its session waits on. **Allow only beside the whole command as it will run**
- * ([AllowRule]). The phone's alerts, widget and Home cards now offer Allow beside a cut or masked command too (the
- * owner, 2026-11-18, "Alerts always offer Allow", CardAsk.kt); the pills here are in the pane, beside the command
- * itself, and keep their own rule. Deny always, for a tool. A question or a plan is answered in the chat.
+ * What a card offers for what its session waits on. **Deny and Allow for every tool's ask**, whole or not, as the phone's
+ * alerts, widget and Home cards do (the owner, 2026-11-18, "Alerts always offer Allow", CardAsk.kt; for this card, 2026-12-18).
+ * What is cut or masked can be opened in the card itself ([AskDetail], "Show all"), masked as the phone masks it, so what
+ * Allow answers is what can be read there. **Always and "Allow … for this session" only beside the whole command as it will
+ * run** ([AllowRule]), as before: the phone's Home card has neither. A question or a plan is answered in the chat.
  */
 sealed interface CardOffer {
     val id: String
@@ -295,8 +297,14 @@ sealed interface CardOffer {
         val forChat: Boolean = false,
     ) : CardOffer
 
-    /** A tool whose command can't be read whole here: masked and on one line ([detail]), Deny only. */
-    data class NotWhole(override val id: String, val tool: String, val detail: String, val terminal: TerminalAsk? = null) : CardOffer
+    /**
+     * A tool whose command can't be shown whole on the card (too long, masked, characters it can't show, or not a command: an
+     * edit, an MCP tool): Deny and Allow. [detail] is its one masked line, for the row; [full] is what the card shows and can
+     * open ([AskDetail]). No Always, no "for this session".
+     */
+    data class Partial(
+        override val id: String, val tool: String, val detail: String, val terminal: TerminalAsk? = null, val full: AskDetail = AskDetail(detail),
+    ) : CardOffer
 
     /** A question or a plan: nothing to press here, and the chat under the card has it to answer (PermitBlock, as on the phone). */
     data class InChat(override val id: String, val plan: Boolean) : CardOffer
@@ -310,7 +318,7 @@ sealed interface CardOffer {
 
         fun of(a: PermitRecord): CardOffer = when (a.category) {
             "call" -> AllowRule.answerable(a)?.let { Whole(a.ref, a.function, it, always = AlwaysOffer.of(a), forChat = a.canForChat) }
-                ?: NotWhole(a.ref, a.function, masked(AllowRule.detail(a).first))
+                ?: Partial(a.ref, a.function, masked(AllowRule.detail(a).first), full = AskDetail.of(a))
             else -> InChat(a.ref, plan = a.category == "proposal")
         }
 
@@ -319,7 +327,8 @@ sealed interface CardOffer {
             val cmd = t.command?.trim()?.takeIf { it.isNotEmpty() }
             val tool = t.tool.orEmpty()
             val whole = cmd?.let { AllowRule.exactText(it) }
-            return if (whole != null) Whole(t.menuId, tool, whole, t) else NotWhole(t.menuId, tool, masked(cmd ?: t.lines.lastOrNull().orEmpty()), t)
+            val shown = cmd ?: t.lines.lastOrNull().orEmpty()
+            return if (whole != null) Whole(t.menuId, tool, whole, t) else Partial(t.menuId, tool, masked(shown), t, AskDetail.ofCommand(shown))
         }
 
         private fun masked(text: String): String = AllowRule.oneLine(Secrets.shown(text.trim(), command = true)).take(AllowRule.DETAIL_MAX)
@@ -366,11 +375,9 @@ suspend fun answerForChat(hub: Station, offer: CardOffer.Whole): Boolean =
 suspend fun answerCard(hub: Station, sessionId: String, offer: CardOffer, allow: Boolean, say: (String) -> Unit): Boolean {
     val terminal = when (offer) {
         is CardOffer.Whole -> offer.terminal
-        is CardOffer.NotWhole -> offer.terminal
+        is CardOffer.Partial -> offer.terminal
         is CardOffer.InChat -> return false
     }
-    // No Allow for what can't be read, whatever calls this.
-    if (allow && offer !is CardOffer.Whole) return false
     if (terminal != null) {
         val r = hub.pickInDialog(sessionId, offer.id, if (allow) terminal.allow else terminal.deny)
         r.exceptionOrNull()?.message?.let(say)

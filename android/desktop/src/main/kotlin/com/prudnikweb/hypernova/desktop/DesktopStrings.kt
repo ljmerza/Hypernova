@@ -232,7 +232,6 @@ enum class Ui {
     st_enter_key_desc,
     st_enter_send,
     st_enter_newline,
-    desk_not_whole,
     desk_answer_failed,
     desk_from_agent,
     desk_pane_none,

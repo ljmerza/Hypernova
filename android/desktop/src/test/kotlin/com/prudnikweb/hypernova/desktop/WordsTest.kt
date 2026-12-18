@@ -176,7 +176,6 @@ class WordsTest {
     @Test fun thisAppsOwnWordsKeepThePhoneTheyMean() {
         assertTrue(Ui.desk_preview_on_phone.text().endsWith("on your phone."))
         assertTrue(Ui.desk_agent_on_phone.text().endsWith("on your phone."))
-        assertTrue(Ui.desk_not_whole.text().endsWith("on your phone."))
         assertTrue(Ui.desk_pane_phone_only.text().contains("on your phone"))
     }
 

@@ -120,11 +120,10 @@ class AllowForSessionTest {
     }
 
     @Test fun noButtonBesideACommandThatCantBeReadWholeThoughTheServerOffersIt() = runDesktopComposeUiTest(1200, 800) {
-        // Allow isn't offered beside it, so the broader allow isn't either; Deny stays.
+        // Allow is offered beside it since 2026-12-18 (AllowEveryAskTest), but the broader allow isn't: it stays beside the whole command.
         only(ask("WebFetch", JSONObject().put("url", "https://docs.example.org/" + "a".repeat(600)), forChat = true))
         up()
-        onNodeWithText(Ui.desk_not_whole.text()).assertExists()
-        onNodeWithText(Ui.let.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertExists()
         onNodeWithText(button("WebFetch")).assertDoesNotExist()
         onNodeWithText(Ui.refuse.text()).assertExists()
     }

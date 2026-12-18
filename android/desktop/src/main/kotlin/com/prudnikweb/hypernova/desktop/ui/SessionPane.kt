@@ -61,6 +61,7 @@ import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.inHistory
 import com.prudnikweb.hypernova.desktop.CardOffer
+import com.prudnikweb.hypernova.ui.chat.AskDetailBox
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.desktop.alwaysWords
@@ -319,7 +320,7 @@ private fun PaneAsk(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 Column(Modifier.verticalScroll(askScroll)) {
                     when (offer) {
                         is CardOffer.Whole -> WholeCommand(offer)
-                        is CardOffer.NotWhole -> NotWholeCommand(offer)
+                        is CardOffer.Partial -> PartialCommand(offer)
                         is CardOffer.InChat -> Prose(inChatWords(offer), style = Lettering.fine, color = Hue.caution)
                         null -> when {
                             s.diedLine -> Prose(Ui.card_job_died.text(), style = Lettering.codeSmall, color = Hue.alarm)
@@ -359,7 +360,7 @@ private fun PaneAsk(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
             val roomy = offer is CardOffer.Whole && offer.forChat
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (roomy) StateChip(s, block) else Box(Modifier.weight(1f)) { StateChip(s, block) }
-                if (offer is CardOffer.Whole || offer is CardOffer.NotWhole) {
+                if (offer is CardOffer.Whole || offer is CardOffer.Partial) {
                     Spacer(Modifier.width(8.dp))
                     if (roomy) Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { PaneAskPills(hub, s.ref, offer, shell) } else PaneAskPills(hub, s.ref, offer, shell)
                 }
@@ -416,18 +417,20 @@ private fun WholeCommand(offer: CardOffer.Whole) {
     }
 }
 
-/** What can be said of a command that can't be read whole, masked, and why there's no Allow. */
+/**
+ * What can't be shown whole on the card (too long, masked, an edit, an MCP tool's input): a few lines of it, masked, and "Show
+ * all N lines" to open the rest in place, "Fold away" to shut it. Allow answers it all the same (2026-12-18).
+ */
 @Composable
-private fun NotWholeCommand(offer: CardOffer.NotWhole) {
+private fun PartialCommand(offer: CardOffer.Partial) {
+    var open by remember(offer.id) { mutableStateOf(false) }
     Prose(offer.tool.uppercase(), style = Lettering.caption, color = Hue.caution)
     Spacer(Modifier.height(4.dp))
-    Prose(offer.detail, style = Lettering.codeSmall, color = Hue.textMuted, maxLines = 3)
-    Spacer(Modifier.height(6.dp))
-    Prose(Ui.desk_not_whole.text(), style = Lettering.fine, color = Hue.caution)
+    AskDetailBox(offer.full, if (offer.tool.startsWith("Bash", ignoreCase = true)) "$ " else "› ", open, { open = !open })
 }
 
 /**
- * Deny, and Allow only beside a whole command ([CardOffer]), and beside it "Allow … for this session" where the ask offers it. While an answer goes it says "Allowing…" or
+ * Deny and Allow for every tool's ask ([CardOffer]), and beside a whole command Always and "Allow … for this session" where the ask offers them. While an answer goes it says "Allowing…" or
  * "Denying…" in their place; one that didn't get through brings them back, and says so on the card and in the toast.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -475,7 +478,7 @@ private fun PaneAskPills(hub: Station, sessionId: String, offer: CardOffer, shel
         val buttons: @Composable () -> Unit = {
             Capsule(Ui.refuse.text(), { send(false) }, kind = CapsuleKind.Risky)
             if (always != null) Capsule(Ui.forever.text(), { askingAlways = true }, kind = CapsuleKind.Neutral)
-            if (offer is CardOffer.Whole) Capsule(Ui.let.text(), { send(true) }, kind = CapsuleKind.Main)
+            Capsule(Ui.let.text(), { send(true) }, kind = CapsuleKind.Main)
             // Last and quiet, so Tab reaches it after Allow, and Enter on a button sends that one alone.
             if (offer is CardOffer.Whole && offer.forChat) Capsule(forChatWords(offer.tool), { send(true, session = true) { answerForChat(hub, offer) } }, kind = CapsuleKind.Faint)
         }

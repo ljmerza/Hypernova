@@ -186,13 +186,14 @@ class ApproveTest {
         onNodeWithText(Ui.forever.text()).assertDoesNotExist()
     }
 
-    @Test fun noAlwaysWhereAllowIsntOffered() = runDesktopComposeUiTest(900, 700) {
+    /** Was "noAlwaysWhereAllowIsntOffered": Allow is offered beside an edit now, Always still isn't. */
+    @Test fun noAlwaysBesideWhatIsntWhole() = runDesktopComposeUiTest(900, 700) {
         onlySession(tool("a1", "s1", "Edit", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b"), summary = "Edit: /p/a.kt").put("canRemember", true))
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.let.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertExists()
         onNodeWithText(Ui.forever.text()).assertDoesNotExist()
     }
 
@@ -225,28 +226,29 @@ class ApproveTest {
         until("the hub to have it") { Kernel.running?.approval("s1") == null }
     }
 
-    @Test fun whatCantBeReadWholeHasNoAllowAndDenyStillWorks() = runDesktopComposeUiTest(900, 700) {
+    /** Was "whatCantBeReadWholeHasNoAllowAndDenyStillWorks": since 2026-12-18 every tool ask has Allow (AllowEveryAskTest); Deny works as before. */
+    @Test fun anEditHasAllowAndDenyStillWorks() = runDesktopComposeUiTest(900, 700) {
         onlySession(tool("a1", "s1", "Edit", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b"), summary = "Edit: /p/a.kt"))
         d.ok("POST", "/api/permits/a1")
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.desk_not_whole.text()).assertExists()
-        onNodeWithText(Ui.let.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertExists()
         onNodeWithText(Ui.refuse.text()).performClick()
         until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         assertEquals("refuse", lastAnswer("a1").json.getString("verdict"))
     }
 
-    @Test fun aMaskedCommandHasNoAllowAndShowsNoSecret() = runDesktopComposeUiTest(900, 700) {
+    /** Was "aMaskedCommandHasNoAllowAndShowsNoSecret": it has Allow now, and still shows no secret. */
+    @Test fun aMaskedCommandHasAllowAndShowsNoSecret() = runDesktopComposeUiTest(900, 700) {
         val secret = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"
         onlySession(tool("a1", "s1", "Bash", JSONObject().put("command", "curl -H 'Authorization: Bearer $secret' https://x")))
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
-        onNodeWithText(Ui.let.text()).assertDoesNotExist()
+        onNodeWithText(Ui.let.text()).assertExists()
         onNodeWithText(secret, substring = true).assertDoesNotExist()
         // In the row and in the pane.
         assertEquals(2, onAllNodesWithText("•••", substring = true).fetchSemanticsNodes().size)

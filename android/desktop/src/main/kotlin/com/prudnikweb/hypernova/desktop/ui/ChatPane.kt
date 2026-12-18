@@ -182,7 +182,7 @@ internal fun ChatList(hub: Station, s: Chat, shell: Shell, following: ChatFollow
         ChatKeys.page = page
         onDispose { if (ChatKeys.page === page) ChatKeys.page = null }
     }
-    // A tool's ask waiting isn't drawn here: Allow goes only beside the whole command, in the card above (PaneAsk, CardOffer).
+    // A tool's ask waiting isn't drawn here: Deny and Allow are in the card above, beside what it asks (PaneAsk, CardOffer).
     val showsAsk = { ask: Post.Permit -> ask.category != PermitKind.Call }
     val model = chatListRows(items, showsAsk = showsAsk)
     // Send later (ui/later/LaterHost.kt): what waits on the server, and the one opened.

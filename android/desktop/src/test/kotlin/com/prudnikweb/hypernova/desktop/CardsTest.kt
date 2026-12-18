@@ -39,17 +39,17 @@ class CardsTest {
     @Test fun noBlindAllow() {
         // Too long to show whole, a secret that would be masked, an edit (only its path shows).
         val long = "echo " + "x".repeat(500)
-        assertTrue(CardOffer.of(ask("call", "Bash", """{"command":"$long"}""")) is CardOffer.NotWhole)
-        assertTrue(CardOffer.of(ask("call", "Edit", """{"file_path":"/p/a.kt","old_string":"a","new_string":"b"}""")) is CardOffer.NotWhole)
+        assertTrue(CardOffer.of(ask("call", "Bash", """{"command":"$long"}""")) is CardOffer.Partial)
+        assertTrue(CardOffer.of(ask("call", "Edit", """{"file_path":"/p/a.kt","old_string":"a","new_string":"b"}""")) is CardOffer.Partial)
         // Characters that hide or reorder what follows.
-        assertTrue(CardOffer.of(ask("call", "Bash", """{"command":"rm -rf ‮/ safe"}""")) is CardOffer.NotWhole)
-        assertTrue(CardOffer.of(ask("call", "Bash", """{"command":"ls​"}""")) is CardOffer.NotWhole)
+        assertTrue(CardOffer.of(ask("call", "Bash", """{"command":"rm -rf ‮/ safe"}""")) is CardOffer.Partial)
+        assertTrue(CardOffer.of(ask("call", "Bash", """{"command":"ls​"}""")) is CardOffer.Partial)
     }
 
     @Test fun whatsMaskedIsNeverShownAndNeverAllowed() {
         val offer = CardOffer.of(ask("call", "Bash", """{"command":"curl -H 'Authorization: Bearer sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789' https://x"}"""))
-        assertTrue(offer is CardOffer.NotWhole)
-        val detail = (offer as CardOffer.NotWhole).detail
+        assertTrue(offer is CardOffer.Partial)
+        val detail = (offer as CardOffer.Partial).detail
         assertFalse(detail, detail.contains("sk-ant"))
         assertTrue(detail, detail.contains("•••"))
     }
@@ -65,10 +65,10 @@ class CardsTest {
     @Test fun aTerminalsDialogGoesByTheSameRule() {
         assertEquals(CardOffer.Whole("m1", "Bash command", "npm test", terminal("npm test")), CardOffer.of(terminal("npm test")))
         val none = CardOffer.of(terminal(null))
-        assertTrue(none is CardOffer.NotWhole)
+        assertTrue(none is CardOffer.Partial)
         val long = CardOffer.of(terminal("x".repeat(500)))
-        assertTrue(long is CardOffer.NotWhole)
-        assertTrue((long as CardOffer.NotWhole).detail.length <= 400)
+        assertTrue(long is CardOffer.Partial)
+        assertTrue((long as CardOffer.Partial).detail.length <= 400)
     }
 
     /** A hub that records what's asked of it: only its answering calls should ever be reached here. */
@@ -86,19 +86,22 @@ class CardsTest {
         } as Station
     }
 
-    @Test fun allowIsRefusedForWhatCantBeReadWhoeverAsks() = runBlocking {
+    /** Was "allowIsRefusedForWhatCantBeReadWhoeverAsks": since 2026-12-18 only a question or a plan has no Allow here. */
+    @Test fun allowIsRefusedOnlyForAQuestionOrAPlan() = runBlocking {
         val c = Calls()
-        assertFalse(answerCard(c.hub, "s1", CardOffer.NotWhole("ap1", "Bash", "…"), allow = true) { })
-        assertFalse(answerCard(c.hub, "s1", CardOffer.InChat("ap1", plan = false), allow = true) { })
-        assertFalse(answerCard(c.hub, "s1", CardOffer.InChat("ap1", plan = false), allow = false) { })
-        assertTrue("nothing went out", c.approvals.isEmpty())
+        assertTrue(answerCard(c.hub, "s1", CardOffer.Partial("ap1", "Bash", "…"), allow = true) { })
+        assertEquals(listOf("ap1" to Ruling.Grant), c.approvals)
+        assertFalse(answerCard(c.hub, "s1", CardOffer.InChat("ap2", plan = false), allow = true) { })
+        assertFalse(answerCard(c.hub, "s1", CardOffer.InChat("ap2", plan = false), allow = false) { })
+        assertEquals("nothing more went out", 1, c.approvals.size)
     }
 
-    @Test fun denyGoesForAnyToolAndAllowForAWholeCommand() = runBlocking {
+    @Test fun denyAndAllowGoForAnyTool() = runBlocking {
         val c = Calls()
-        assertTrue(answerCard(c.hub, "s1", CardOffer.NotWhole("a", "Bash", "…"), allow = false) { })
+        assertTrue(answerCard(c.hub, "s1", CardOffer.Partial("a", "Bash", "…"), allow = false) { })
         assertTrue(answerCard(c.hub, "s1", CardOffer.Whole("b", "Bash", "ls"), allow = true) { })
-        assertEquals(listOf("a" to Ruling.Refuse, "b" to Ruling.Grant), c.approvals)
+        assertTrue(answerCard(c.hub, "s1", CardOffer.Partial("c", "Edit", "/p/a.kt"), allow = true) { })
+        assertEquals(listOf("a" to Ruling.Refuse, "b" to Ruling.Grant, "c" to Ruling.Grant), c.approvals)
     }
 
     @Test fun aTerminalsDialogIsAnsweredThroughItsMenu() = runBlocking {
@@ -108,12 +111,12 @@ class CardsTest {
         assertTrue(answerCard(c.hub, "s1", whole, allow = false) { })
         assertEquals("its Yes, then its last No", listOf<Int?>(0, 2), c.menus)
         assertTrue("never the approval route", c.approvals.isEmpty())
-        // No Allow for one that can't be read, and Deny still.
+        // One that can't be read whole has Allow too (2026-12-18), through the same menu.
         val notWhole = CardOffer.of(terminal(null))
-        assertFalse(answerCard(c.hub, "s1", notWhole, allow = true) { })
-        assertEquals(listOf<Int?>(0, 2), c.menus)
+        assertTrue(answerCard(c.hub, "s1", notWhole, allow = true) { })
+        assertEquals(listOf<Int?>(0, 2, 0), c.menus)
         assertTrue(answerCard(c.hub, "s1", notWhole, allow = false) { })
-        assertEquals(listOf<Int?>(0, 2, 2), c.menus)
+        assertEquals(listOf<Int?>(0, 2, 0, 2), c.menus)
     }
 
     @Test fun theGroupsAreThePhones() {

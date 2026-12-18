@@ -229,13 +229,14 @@ class PanesTest {
         assertTrue("the command wraps: ${whole.bottom - whole.top}", whole.bottom - whole.top > 40.dp)
     }
 
-    @Test fun whatCantBeReadWholeSaysWhyInThePane() = runDesktopComposeUiTest(1200, 800) {
+    /** Was "whatCantBeReadWholeSaysWhyInThePane": an edit has Allow now, so there's no "can't be read whole" line; its file and its change are in the pane. */
+    @Test fun anEditHasItsFileAndAllowInThePane() = runDesktopComposeUiTest(1200, 800) {
         d.snapshot = snapshot("vega", sessions = sessions(), approvals = listOf(approval("a1", "s1", summary = "Edit: /p/a.kt") { put("function", "Edit").put("toolArgs", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b")) }))
         up()
         choose(migrate)
-        inPane(Ui.desk_not_whole.text()).assertIsDisplayed()
+        inPane("/p/a.kt", substring = true).assertIsDisplayed()
         inPane(Ui.refuse.text()).assertIsDisplayed()
-        onNodeWithText(Ui.let.text()).assertDoesNotExist()
+        inPane(Ui.let.text()).assertIsDisplayed()
     }
 
     @Test fun moreThanOneAskSaysHowManyMore() = runDesktopComposeUiTest(1200, 800) {
