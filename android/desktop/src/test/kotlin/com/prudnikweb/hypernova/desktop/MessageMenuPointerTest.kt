@@ -43,7 +43,7 @@ import org.junit.Test
 
 /**
  * Where a message's menu should stand ([MenuPointer]), set by the desktop's gesture just before it opens the menu: the other mouse button
- * at the pointer, the menu key (or Shift+F10) under the row. Through the real screen over [FakeDaemon] on real mutual TLS. Nothing reads it yet.
+ * at the pointer, the menu key (or Shift+F10) under the row. Through the real screen over [FakeDaemon] on real mutual TLS. What the menu does with it is MessageMenuBoxTest's.
  */
 @OptIn(ExperimentalTestApi::class)
 class MessageMenuPointerTest {
@@ -158,7 +158,7 @@ class MessageMenuPointerTest {
         assertNull(MenuPointer.anchor)
     }
 
-    /** The chat after the other button, as a person sees it, in build/renders: the menu is still the phone's sheet (nothing reads the place yet). */
+    /** The chat after the other button, as a person sees it, in build/renders: the menu is a box at the pointer. */
     private fun ComposeUiTest.picture(name: String) {
         waitForIdle()
         val dir = File(System.getProperty("hypernova.renders") ?: "build/renders").apply { mkdirs() }

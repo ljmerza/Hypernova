@@ -327,7 +327,7 @@ The notices above Home's list are the phone's own cards (`CalloutCard`, a square
 
 ## Menu box (the desktop)
 
-A menu on the desktop is a small square list at the pointer or under its button, not the phone's sheet: ground 800, a 1dp outline at 25% ink, rows 32dp tall with a 16dp mark, a tick in the choice's own place where the row is a choice, a line and red for what ends or removes something. It stays 8dp inside the window, turns to the other side of a point or a button where there's no room, and a second list opens beside its row, or in its place with a way back. It takes the app's own look and has no shadow, no arrival and no scrim colour: the window stays as it was. The phone keeps its sheets.
+A menu on the desktop is a small square list at the pointer or under its button, not the phone's sheet: ground 800, a 1dp outline at 25% ink, rows 32dp tall with a 16dp mark, a tick in the choice's own place where the row is a choice, a line and red for what ends or removes something. It stays 8dp inside the window, turns to the other side of a point or a button where there's no room, and a second list opens beside its row, or in its place with a way back. It takes the app's own look and has no shadow, no arrival and no scrim colour: the window stays as it was. The phone keeps its sheets. A message's menu and a waiting message's menu are the same box, at the pointer for the other mouse button and under the row for the menu key.
 
 ## Always's rule sheet (the desktop)
 
