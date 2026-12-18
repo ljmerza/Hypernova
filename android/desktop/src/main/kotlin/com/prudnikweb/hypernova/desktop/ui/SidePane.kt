@@ -138,11 +138,11 @@ internal fun SideHandle(side: SideWidth, room: Dp, region: Dp) {
     var dragging by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val density = LocalDensity.current
-    // What the drag works from, as of the last frame: the block of list, chat and pane is centered, so the line moves as the layout lets it.
+    // What the drag works from, as of the last frame. The chat and the pane have all the room beside the list (nothing is centered or held to a width), so the line goes as far as the pointer does.
     val now by rememberUpdatedState(
         DragRoom(
             slack = (room - region).coerceAtLeast(0.dp),
-            squeeze = (PANE_MAX - (region - side.width)).coerceAtLeast(0.dp),
+            squeeze = Dp.Infinity,
             most = room - CHAT_MIN,
         ),
     )

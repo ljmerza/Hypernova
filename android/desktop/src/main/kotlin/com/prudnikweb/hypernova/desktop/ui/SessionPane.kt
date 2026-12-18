@@ -113,7 +113,7 @@ import com.prudnikweb.hypernova.ui.chat.LinkHandler
 
 /** The tag of the pane beside the list, for the tests. */
 const val PANE_TAG = "session-pane"
-/** The pane's width at most: past this a line of a command is too long to read. */
+/** The most a pane has when it's the only one on screen (a window under [TWO_PANES] is never wider than this). In two panes the pane has all the room beside the list. */
 internal val PANE_MAX = 800.dp
 
 /**
@@ -220,7 +220,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
             val inPlace = (side is Side.Changes || side is Side.Files || side is Side.Agent) && !beside
             Row(Modifier.fillMaxSize()) {
             if (inPlace) Box(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
-                Column(Modifier.widthIn(max = PANE_MAX).fillMaxSize().testTag(if (side is Side.Files) FILES_TAG else if (side is Side.Agent) AGENT_TAG else CHANGES_TAG).popupFrost(null, radius = 20.dp).padding(18.dp)) {
+                Column(Modifier.fillMaxSize().testTag(if (side is Side.Files) FILES_TAG else if (side is Side.Agent) AGENT_TAG else CHANGES_TAG).popupFrost(null, radius = 20.dp).padding(18.dp)) {
                     if (side is Side.Files) FilesSide(hub, s, side, inPlace = true) else if (side is Side.Agent) AgentSide(hub, s, side, inPlace = true) else ChangesSide(hub, s, inPlace = true)
                 }
             } else Column(
@@ -228,25 +228,25 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (onBack != null) BackPill(onBack)
-                val card = Modifier.widthIn(max = PANE_MAX).fillMaxWidth().graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f }
+                val card = Modifier.fillMaxWidth().graphicsLayer { alpha = if (stale) STALE_ALPHA else 1f }
                 PaneAsk(hub, s, shell, menu, askMax, card.heightIn(max = rest.coerceAtLeast(0.dp)))
                 // Where the conversation went on, or came from, where the phone has it: under what it is and what it asks.
-                MoveLine(hub, s, Modifier.widthIn(max = PANE_MAX).fillMaxWidth().padding(horizontal = 16.dp))
+                MoveLine(hub, s, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
                 // The top bar, between what it is and the chat: what Settings chose. A click opens the session sheet.
                 ChatAllowance(
                     hub, s, usage, agentsAtWork(s, sheetAgents(hub.workers(s.ref))), git, onCompact = { quick("/compact") },
                     onOpen = { SidePane.openSheet(SheetAt.Overview) }, onAgents = { SidePane.openSheet(SheetAt.Agents) }, onBlocked = { SidePane.openSheet(SheetAt.Blocked) },
-                    more = stripMore(s), modifier = Modifier.widthIn(max = PANE_MAX).fillMaxWidth(),
+                    more = stripMore(s), modifier = Modifier.fillMaxWidth(),
                 )
-                ChatList(hub, s, shell, following, box, Modifier.weight(1f).widthIn(max = PANE_MAX).fillMaxWidth()) {
+                ChatList(hub, s, shell, following, box, Modifier.weight(1f).fillMaxWidth()) {
                     Facts(s, Modifier.fillMaxWidth())
                     SessionActions(hub, s, shell, menu, Modifier.fillMaxWidth())
                     val note = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                     Prose(if (s.inHistory) Ui.desk_pane_in_history.text() else Ui.desk_pane_phone_only.text(), note, style = Lettering.fine, color = Hue.textDim)
                 }
                 // The status bar over the box, as on the phone; opened, it keeps to a share of the pane, and the chat has the rest.
-                ChatTopLine(hub, s, status, Modifier.widthIn(max = PANE_MAX).fillMaxWidth().heightIn(max = statusMax))
-                ChatBox(hub, s, shell, box, Modifier.widthIn(max = PANE_MAX).fillMaxWidth())
+                ChatTopLine(hub, s, status, Modifier.fillMaxWidth().heightIn(max = statusMax))
+                ChatBox(hub, s, shell, box, Modifier.fillMaxWidth())
             }
             // The one side pane beside the chat where there's room, so both can be read: the line to drag, then the session sheet or What changed.
             // The sheet comes up over the chat as the phone's card where there's none; the content is the same.

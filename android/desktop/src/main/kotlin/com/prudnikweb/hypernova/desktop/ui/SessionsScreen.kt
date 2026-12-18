@@ -413,8 +413,8 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                     !twoPanes && shell.newSession -> form(Modifier.fillMaxSize().widthIn(max = PANE_MAX)) { shell.newSession = false; runCatching { keys.requestFocus() } }
                     !twoPanes && chosenId != null -> SessionPane(hub, chosenId, chosen, shell, menu, stale, onBack = { choose(null); runCatching { keys.requestFocus() } }, room = oneRoom, Modifier.fillMaxSize().widthIn(max = PANE_MAX))
                     !twoPanes || (nothing && !shell.newSession) -> sessionList(Modifier.fillMaxSize())
-                    // A session sheet beside the chat takes more of a big window, and gives it back as it goes.
-                    else -> Row(Modifier.widthIn(max = LIST_MAX + PANE_MAX + if (SidePane.shown.value != null) shell.side.width else 0.dp).fillMaxHeight()) {
+                    // The list is the sidebar at the window's left and keeps its width; the pane has everything beside it, however wide the window (the owner, 2026-12-18).
+                    else -> Row(Modifier.fillMaxSize()) {
                         sessionList(Modifier.width(listWidth).fillMaxHeight())
                         if (shell.newSession) form(Modifier.weight(1f).fillMaxHeight(), null)
                         else SessionPane(hub, chosenId, chosen, shell, menu, stale, onBack = null, room = twoRoom, Modifier.weight(1f).fillMaxHeight())

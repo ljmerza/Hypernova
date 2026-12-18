@@ -261,7 +261,8 @@ class SessionChangesTest {
         up()
         openChangesFromTheSheet()
         opens("invoice.ts")
-        dragHandle(-330f)
+        // The line follows the pointer one for one now (the pane has all the room beside the list, nothing is centered); it took 330 when the block was centered and the pane grew twice as far.
+        dragHandle(-480f)
         assertTrue("wide enough: ${windowPrefs.getInt("sidePaneDp", 0)}", windowPrefs.getInt("sidePaneDp", 0) >= 900)
         onNodeWithText("invoice.ts").performClick()
         opens("const fresh = 2")

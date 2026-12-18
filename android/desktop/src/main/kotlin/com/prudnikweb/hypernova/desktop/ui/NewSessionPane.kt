@@ -340,7 +340,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (onBack != null) Capsule(Ui.go_previous.text(), onBack, kind = CapsuleKind.Faint, height = 32.dp)
-                FrostedCard(Modifier.widthIn(max = PANE_MAX).fillMaxWidth()) {
+                FrostedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Ribbon(Ui.fresh_chat.text(), Modifier.semantics { heading() })
                         AskArea(
@@ -599,7 +599,7 @@ private fun ThinkTwice(a: DeskIncidents.Asked, onUse: () -> Unit, onKeep: () -> 
 private fun FolderPage(hub: Station, project: String, newName: String, offersNew: Boolean, onPick: (String) -> Unit, onName: (String) -> Unit, onBack: () -> Unit) {
     var browserAt by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().widthIn(max = PANE_MAX).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
         val at = browserAt
         when {
             at != null -> FolderBrowser(hub, at, project, onPick, onBack = { browserAt = null })
