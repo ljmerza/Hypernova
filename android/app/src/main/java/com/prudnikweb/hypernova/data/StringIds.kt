@@ -502,6 +502,7 @@ val Str.id: Int
         Str.engine_level_look_only -> R.string.engine_level_look_only
         Str.engine_level_look_only_blurb -> R.string.engine_level_look_only_blurb
         Str.engine_llms_note -> R.string.engine_llms_note
+        Str.engine_llms_when_on -> R.string.engine_llms_when_on
         Str.engine_move_to_claude -> R.string.engine_move_to_claude
         Str.engine_move_to_codex -> R.string.engine_move_to_codex
         Str.engine_went_on -> R.string.engine_went_on

@@ -2,8 +2,6 @@
 
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.data.ReadState
-import com.prudnikweb.hypernova.data.Servers
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -100,9 +98,11 @@ import com.prudnikweb.hypernova.ui.session.EnterGuard
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
 import com.prudnikweb.hypernova.data.FolderPick
+import com.prudnikweb.hypernova.data.FolderTrustAsked
 import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.MarkButton
 import com.prudnikweb.hypernova.ui.theme.Hue
+import com.prudnikweb.hypernova.data.IsolatedAsk
 import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.Emblem
@@ -113,7 +113,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.ui.LocalLauncher
 import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.LlmCatalog
-import com.prudnikweb.hypernova.data.LlmList
 import com.prudnikweb.hypernova.data.LlmChoice
 import com.prudnikweb.hypernova.ui.theme.Easing
 import com.prudnikweb.hypernova.data.ChatDefaults
@@ -124,7 +123,9 @@ import com.prudnikweb.hypernova.data.WorkspacePick
 import com.prudnikweb.hypernova.data.BackendInfo
 import com.prudnikweb.hypernova.data.BackendText
 import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.ReadState
 import com.prudnikweb.hypernova.ui.components.Ribbon
+import com.prudnikweb.hypernova.data.Servers
 import com.prudnikweb.hypernova.ui.share.ShareStart
 import com.prudnikweb.hypernova.ui.later.StartLaterSheet
 import com.prudnikweb.hypernova.ui.components.TargetInset
@@ -153,11 +154,6 @@ import com.prudnikweb.hypernova.ui.components.screenSides
 import com.prudnikweb.hypernova.data.storage
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
-import com.prudnikweb.hypernova.data.FolderTrustAsked
-import com.prudnikweb.hypernova.data.IsolatedAsk
-import com.prudnikweb.hypernova.ui.home.IsolatedConfirm
-import com.prudnikweb.hypernova.ui.home.IsolatedStartPart
-import com.prudnikweb.hypernova.ui.home.rememberIsolatedReadiness
 
 /** What the project choice holds, in place of a path, when a new folder is to be named rather than an existing one picked. */
 internal const val NEW_WORKSPACE = "\u0000new"
@@ -248,24 +244,13 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
     val account = hub.identity
     val providers = hub.backends
     val stops = remember(account) { account.stopsNewChats(opened) }
-    var providerId by rememberSaveable {
-        mutableStateOf(
-            (if (stops) providers.sparePick(account, null, opened)?.ref else null)
-                ?: remembered.backend?.takeIf { id -> providers.any { it.ref == id } }
-                ?: providers.firstOrNull()?.ref,
-        )
-    }
-    var model by rememberSaveable { mutableStateOf(remembered.llm(providerId)) }
     var claudeModePicked by rememberSaveable(hub) { mutableStateOf<String?>(null) }
-    var effort by rememberSaveable { mutableStateOf(remembered.effort) }
     var words by rememberSaveable { mutableStateOf(ChatDefaults.typed) }
     val claude = hub.claude
     val codex = hub.codex
     var agentPicked by rememberSaveable {
         mutableStateOf(remembered.engine(EngineLead.first(claude, codex), EngineLead.hasClaude(claude), codex?.present == true))
     }
-    var codexModel by rememberSaveable { mutableStateOf(remembered.codexLlm) }
-    var codexEffort by rememberSaveable { mutableStateOf(remembered.codexDepth) }
     var codexModePicked by rememberSaveable(hub) { mutableStateOf<String?>(null) }
     var picker by rememberSaveable { mutableIntStateOf(PICK_NONE) }
     var busy by remember { mutableStateOf(false) }
@@ -280,7 +265,6 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
     val ready = AgentReady.of(claude, codex, account, providers, opened)
     val agent = ready.on(agentPicked).let { if (it == EngineKind.CODEX && codex == null) EngineKind.CLAUDE else it }
     val onCodex = agent == EngineKind.CODEX
-    val provider: BackendInfo? = providers.firstOrNull { it.ref == providerId }
     val claudeMode = claudeModePicked ?: ChatDefaults.startsIn(EngineKind.CLAUDE, hub, remembered)
     val codexMode = codexModePicked ?: ChatDefaults.startsIn(EngineKind.CODEX, hub, remembered)
     val mode = if (onCodex) codexMode else claudeMode
@@ -307,39 +291,15 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
         ShareStart.pullText()?.let { shared -> words = if (words.isBlank()) shared else shared + NEW_LINE + words }
     }
 
-    // Models.
-    var lists by remember(hub) { mutableStateOf<List<LlmList>?>(null) }
-    var loading by remember(hub) { mutableStateOf(true) }
-    LaunchedEffect(hub) {
-        lists = hub.llms(fresh = true).getOrNull()
-        loading = false
-    }
-    val options: List<LlmChoice> = provider?.let { LlmCatalog.forNewSession(it, lists) } ?: LlmCatalog.STOCK
-    val choice: LlmChoice? = options.firstOrNull { it.setTo == model }
-        ?: model?.takeIf { lists == null }?.let { LlmChoice(it, it, it) }
-        ?: options.firstOrNull()
-
-    // Codex's models.
-    val codexInstalled = codex?.present == true
-    val codexOn = codex?.isOn == true
-    var codexModels by remember { mutableStateOf<List<CodexLlm>?>(null) }
-    var codexNote by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(hub, codexInstalled, codexOn) {
-        when {
-            !codexInstalled -> { codexModels = null; codexNote = null }
-            !codexOn -> { codexModels = null; codexNote = context.getString(R.string.engine_llms_when_on) }
-            else -> hub.codexLlms(fresh = true).fold(
-                onSuccess = { list ->
-                    codexModels = list
-                    codexNote = null
-                    if (codexModel != null && list.none { it.setTo == codexModel }) codexModel = null
-                    val m = list.byValue(codexModel)
-                    if (codexEffort != null && (m == null || codexEffort !in m.thinkingLevels)) codexEffort = null
-                },
-                onFailure = { e -> codexModels = null; codexNote = e.message ?: e.toString() },
-            )
-        }
-    }
+    // The models and efforts, Claude Code's and Codex's, with what they're chosen from (NewSessionModels.kt).
+    val choices = rememberModelPicks(hub, remembered, opened)
+    val provider: BackendInfo? = providers.firstOrNull { it.ref == choices.providerId }
+    val options: List<LlmChoice> = choices.options
+    val choice: LlmChoice? = choices.choice
+    val effort = choices.effort
+    val codexModel = choices.codexModel
+    val codexEffort = choices.codexEffort
+    val codexModels: List<CodexLlm>? = choices.codexModels
 
     // ── The box, its files, its voice ──
     val (attach, attachPickers) = rememberEnclose(UNSENT_TEXT, hub)
@@ -691,18 +651,18 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                 )
                 PICK_MODEL -> if (onCodex) {
                     CodexLlmSheet(
-                        codexModels, codexNote, codexModel, codexEffort, withEffort = true,
-                        onDone = { m, e -> codexModel = m; codexEffort = e; closePicker() },
+                        codexModels, choices.codexNote, codexModel, codexEffort, withEffort = true,
+                        onDone = { m, e -> choices.codexModel = m; choices.codexEffort = e; closePicker() },
                         onDismiss = closePicker,
                     )
                 } else {
                     LlmPicker(
-                        providers = providers, lists = lists, loading = loading, providerId = provider?.ref, model = choice?.setTo,
+                        providers = providers, lists = choices.lists, loading = choices.loading, providerId = provider?.ref, model = choice?.setTo,
                         weeks = hub.allowance.perLlm, now = opened,
                         providerTrail = { p ->
                             if (p.shipped) (if (stops) why to true else null) else BackendText.tail(context.strings, p, opened)
                         },
-                        onPick = { pid, v -> providerId = pid; model = v; closePicker() },
+                        onPick = { pid, v -> choices.pick(pid, v); closePicker() },
                         onDismiss = closePicker,
                         forNewSession = true,
                     )
@@ -712,7 +672,7 @@ fun NewChatSheet(hub: Station, initialProject: String?, onStarted: (String) -> U
                 } else {
                     ModeDrawer(claudeMode, { claudeModePicked = it; closePicker() }, closePicker)
                 }
-                PICK_EFFORT -> EffortSheet(effort, { effort = it; closePicker() }, closePicker)
+                PICK_EFFORT -> EffortSheet(effort, { choices.effort = it; closePicker() }, closePicker)
                 PICK_LATER -> StartLaterSheet(
                     hub,
                     post = { whenJson ->

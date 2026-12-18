@@ -253,6 +253,7 @@ enum class Str {
     engine_level_look_only,
     engine_level_look_only_blurb,
     engine_llms_note,
+    engine_llms_when_on,
     engine_move_to_claude,
     engine_move_to_codex,
     engine_went_on,
