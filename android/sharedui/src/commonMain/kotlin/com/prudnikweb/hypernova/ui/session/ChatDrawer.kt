@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +41,10 @@ import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
+import com.prudnikweb.hypernova.ui.components.MenuBox
+import com.prudnikweb.hypernova.ui.components.MenuPointer
+import com.prudnikweb.hypernova.ui.components.MenuRow
+import com.prudnikweb.hypernova.ui.platform.SharedUi
 
 @Composable
 internal fun ChatDrawer(
@@ -55,16 +61,47 @@ internal fun ChatDrawer(
      * its own, such as a lazy list, so the two kinds of scrolling don't fight each other.
      */
     scroll: Boolean = true,
+    /**
+     * A menu rather than a form: where the system's menus are boxes at the pointer and a menu gesture has set where it
+     * should stand, the drawer is a [MenuBox] there (its [title] said, not drawn) and each [DrawerAction] in it a
+     * [MenuRow]. Anywhere else it is the sheet, as without it.
+     */
+    asMenu: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Where the box stands is taken once, when the drawer opens, so a later menu gesture elsewhere doesn't move it.
+    val anchor = remember { MenuPointer.anchor }
+    if (asMenu && anchor != null && SharedUi.platform.input.menusAtPointer) {
+        MenuBox(anchor, onDismiss, pane = title) {
+            CompositionLocalProvider(LocalInMenu provides true) { content() }
+        }
+        return
+    }
+    if (LocalInMenu.current) {
+        // A sheet opened from inside a menu box: its actions are a sheet's rows again.
+        PopupSheet(title, onDismiss, height, scroll) { CompositionLocalProvider(LocalInMenu provides false) { content() } }
+        return
+    }
     PopupSheet(title, onDismiss, height, scroll, content)
 }
+
+/** True inside a drawer drawn as a menu box: its actions are the box's rows. */
+private val LocalInMenu = staticCompositionLocalOf { false }
 
 @Composable
 internal fun DrawerAction(glyph: ChatMark, label: String, onClick: () -> Unit, hint: String? = null, color: Color = Hue.text) {
     val haptics = rememberHaptics()
     val press = { haptics.tick(); onClick() }
     val plain = color == Hue.text
+    if (LocalInMenu.current) {
+        MenuRow(
+            label, press,
+            lead = { ChatEmblem(glyph, size = 16.dp, color = if (plain) Hue.highlightDim else color) },
+            value = hint,
+            danger = !plain,
+        )
+        return
+    }
     val look = LocalConsole.current
     if (look != null) {
         ConsoleRow(

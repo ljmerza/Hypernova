@@ -172,7 +172,7 @@ private fun ActionsPage(
         }
     }
 
-    ChatDrawer(title = stringResource(Str.thread_picker_heading), onDismiss = onDismiss) {
+    ChatDrawer(title = stringResource(Str.thread_picker_heading), onDismiss = onDismiss, asMenu = true) {
         MessageActionsBody(
             author = author,
             time = time,

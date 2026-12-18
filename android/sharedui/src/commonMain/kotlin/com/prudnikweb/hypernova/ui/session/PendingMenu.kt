@@ -55,7 +55,7 @@ internal fun PendingMenu(hub: Station, item: Post.Mine, onDismiss: () -> Unit, s
     val edited by rememberUpdatedState(onEdit)
     val session = sessionId ?: ""
 
-    ChatDrawer(title = stringResource(Str.thread_picker_heading), onDismiss = onDismiss) {
+    ChatDrawer(title = stringResource(Str.thread_picker_heading), onDismiss = onDismiss, asMenu = true) {
         Prose(consoleCase(stringResource(Str.user_self)), style = Lettering.caption, color = Hue.textDim)
         Prose(item.content, style = Lettering.fine, color = Hue.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(12.dp))
