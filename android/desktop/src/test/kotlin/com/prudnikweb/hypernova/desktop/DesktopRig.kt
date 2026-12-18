@@ -18,6 +18,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.graphics.toAwtImage
 import com.prudnikweb.hypernova.data.AgentFoldState
 import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.PrefsTipsLedger
+import com.prudnikweb.hypernova.data.TipIds
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.desktop.ui.LIST_TAG
@@ -67,8 +69,17 @@ object DesktopRig {
             shell.page = Page.Sessions
             shell.newSession = false
             shell.isolatedPage = false
+            // Home's note about the tips is up on a new install: every test starts with it seen, and the ones about it un-see them ([unseeTips]).
+            PrefsTipsLedger(platform.storage.prefs(TIPS_PREFS)).see(TipIds.all)
         }
     }
+
+    /** This computer's tips back to unseen, so Home's note about them is up. */
+    fun unseeTips() {
+        main { platform.storage.prefs(TIPS_PREFS).edit().clear().apply() }
+    }
+
+    private const val TIPS_PREFS = "hypernova.tips"
 
     /** A row's fold opened, as a click on its mark does: the isolated sessions under a session are shut until it is. */
     fun openFold(session: String) {

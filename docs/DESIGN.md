@@ -323,7 +323,7 @@ Not moved, with why (`KIT_ALLOWED` says each one's reason): the message box's an
 
 ## Notices on the desktop
 
-The notices above Home's list are the phone's own cards (`CalloutCard`, a square box with a tone's edge, its title, one line, a stamp and its buttons), drawn in the kit's look and no other. The offline card stands over the list in its column's width (720dp at most); the others come first in the list, as wide as a session's row, under the search and above the sessions. A card's buttons sit side by side and wrap in a narrow window. Nothing swipes: a card can't be put away on the desktop yet.
+The notices above Home's list are the phone's own cards (`CalloutCard`, a square box with a tone's edge, its title, one line, a stamp and its buttons), drawn in the kit's look and no other. The offline card stands over the list in its column's width (720dp at most); the others come first in the list, as wide as a session's row, under the search and above the sessions. A card's buttons sit side by side and wrap in a narrow window. Nothing swipes: a card can't be put away on the desktop yet. The sign-in ending, Claude Code's problems, the jobs on an older Claude Code and the tips' note are the same card (the sign-in's is amber in its last 2 days); a list at its top stays at its top when one comes in above the rows.
 
 ## Menu box (the desktop)
 

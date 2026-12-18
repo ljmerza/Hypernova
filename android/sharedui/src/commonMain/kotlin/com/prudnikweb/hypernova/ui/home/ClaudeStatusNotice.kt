@@ -4,18 +4,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Callout
 import com.prudnikweb.hypernova.data.ClaudeStatusBook
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ReachState
+import com.prudnikweb.hypernova.data.Plural
+import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.hasClaude
 import com.prudnikweb.hypernova.ui.components.CalloutAction
 import com.prudnikweb.hypernova.ui.components.CalloutCard
 import com.prudnikweb.hypernova.ui.components.CalloutStore
 import com.prudnikweb.hypernova.ui.components.Mark
+import com.prudnikweb.hypernova.ui.platform.pluralStringResource
+import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.settings.ClaudeStatusClock
 import com.prudnikweb.hypernova.ui.settings.SettingsLink
 import com.prudnikweb.hypernova.ui.theme.Hue
@@ -36,7 +37,7 @@ internal fun claudeStatusCard(hub: Station): String = "claude-status:" + ClaudeS
  */
 @Composable
 internal fun claudeStatusHubs(hubs: List<Station>): List<Station> {
-    val failed = stringResource(R.string.ccs_failed_unknown)
+    val failed = stringResource(Str.ccs_failed_unknown)
     for (h in hubs) {
         key(ClaudeStatusBook.keyOf(h)) {
             val ready = h.reach.condition == ReachState.Open && h.hasClaude
@@ -54,22 +55,23 @@ internal fun claudeStatusHubs(hubs: List<Station>): List<Station> {
 
 /**
  * The notice in Home's style: how many problems Claude Code on [hub]'s server reports, and Show, which opens that server's page
- * at its Claude Code part. Swiped away it stays away, with an Undo, until the problems change.
+ * at its Claude Code part ([SettingsLink], as the phone's Settings tab reads it) or, where [onShow] is given, what a system that has no
+ * such link does instead. Swiped away it stays away, with an Undo, until the problems change.
  */
 @Composable
-internal fun ClaudeStatusNotice(hub: Station, modifier: Modifier = Modifier) {
+internal fun ClaudeStatusNotice(hub: Station, modifier: Modifier = Modifier, onShow: (() -> Unit)? = null) {
     val s = ClaudeStatusBook.of(hub)?.status ?: return
     if (!s.hasProblems) return
     val server = ClaudeStatusBook.keyOf(hub)
-    val open = { SettingsLink.request(SettingsLink.CLAUDE_CODE, server) }
+    val open = onShow ?: { SettingsLink.request(SettingsLink.CLAUDE_CODE, server) }
     CalloutCard(
         id = claudeStatusCard(hub),
         state = s.problemsKey,
         tone = Hue.caution,
         glyph = Mark.Wrench,
-        title = pluralStringResource(R.plurals.ccs_notice_title, s.problemCount, s.problemCount, hub.computer.name),
-        line = stringResource(R.string.ccs_notice_line),
-        action = CalloutAction(stringResource(R.string.ccs_notice_open), open),
+        title = pluralStringResource(Plural.ccs_notice_title, s.problemCount, s.problemCount, hub.computer.name),
+        line = stringResource(Str.ccs_notice_line),
+        action = CalloutAction(stringResource(Str.ccs_notice_open), open),
         onClick = open,
         modifier = modifier,
     )

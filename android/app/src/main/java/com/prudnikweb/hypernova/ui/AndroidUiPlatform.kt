@@ -64,11 +64,14 @@ import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
+import com.prudnikweb.hypernova.data.TipsLedger
 import com.prudnikweb.hypernova.data.id
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
 import com.prudnikweb.hypernova.ui.components.MermaidBlock
 import com.prudnikweb.hypernova.ui.components.pasteboardText
+import com.prudnikweb.hypernova.ui.home.phoneDate
+import com.prudnikweb.hypernova.ui.tips.TipsSeen
 import com.prudnikweb.hypernova.ui.components.phoneEnterKey
 import com.prudnikweb.hypernova.ui.platform.ClockStyle
 import com.prudnikweb.hypernova.ui.platform.AppUpdate
@@ -175,6 +178,17 @@ private object PhoneDevice : UiDevice {
     }
 
     @Composable
+    override fun tipsLedger(): TipsLedger {
+        val context = LocalContext.current
+        return remember(context) {
+            object : TipsLedger {
+                override fun unseen(): List<String> = TipsSeen.unseen(context)
+                override fun see(ids: Collection<String>) = TipsSeen.see(context, ids)
+            }
+        }
+    }
+
+    @Composable
     override fun windowHeightDp(): Int = LocalConfiguration.current.screenHeightDp
 
     @Composable
@@ -258,6 +272,12 @@ private object PhoneInput : UiInput {
 private object PhoneClock : UiClock {
     @Composable
     override fun style(): ClockStyle = ClockStyle(LocalConfiguration.current.locales[0], DateFormat.is24HourFormat(LocalContext.current))
+
+    @Composable
+    override fun mediumDate(): (Long) -> String {
+        val context = LocalContext.current
+        return remember(context) { { at -> phoneDate(context, at) } }
+    }
 
     override fun bestDatePattern(locale: Locale, skeleton: String): String = DateFormat.getBestDateTimePattern(locale, skeleton)
 }

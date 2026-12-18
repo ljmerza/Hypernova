@@ -185,6 +185,18 @@ val Str.id: Int
         Str.diallog_outcome_broke -> R.string.diallog_outcome_broke
         Str.diallog_outcome_skipped -> R.string.diallog_outcome_skipped
         Str.lane_tried_spoken -> R.string.lane_tried_spoken
+        Str.login_expiry_title_on -> R.string.login_expiry_title_on
+        Str.login_expiry_body -> R.string.login_expiry_body
+        Str.login_expiry_until -> R.string.login_expiry_until
+        Str.login_expiry_ended -> R.string.login_expiry_ended
+        Str.ccs_notice_line -> R.string.ccs_notice_line
+        Str.ccs_notice_open -> R.string.ccs_notice_open
+        Str.jobs_outdated_line -> R.string.jobs_outdated_line
+        Str.jobs_restart_all -> R.string.jobs_restart_all
+        Str.jobs_release_notes -> R.string.jobs_release_notes
+        Str.jobs_restart_body -> R.string.jobs_restart_body
+        Str.tips_note_title -> R.string.tips_note_title
+        Str.tips_note_open -> R.string.tips_note_open
         Str.ccs_title -> R.string.ccs_title
         Str.ccs_too_old -> R.string.ccs_too_old
         Str.ccs_failed_title -> R.string.ccs_failed_title
@@ -1501,4 +1513,11 @@ val Plural.id: Int
         Plural.engine_messages -> R.plurals.engine_messages
         Plural.backend_dropped_note -> R.plurals.backend_dropped_note
         Plural.backend_panel_suspended -> R.plurals.backend_panel_suspended
+        Plural.login_expiry_title_hours -> R.plurals.login_expiry_title_hours
+        Plural.login_expiry_until_hours -> R.plurals.login_expiry_until_hours
+        Plural.ccs_notice_title -> R.plurals.ccs_notice_title
+        Plural.jobs_outdated_title -> R.plurals.jobs_outdated_title
+        Plural.jobs_restart_q -> R.plurals.jobs_restart_q
+        Plural.jobs_restart_refused -> R.plurals.jobs_restart_refused
+        Plural.tips_note_line -> R.plurals.tips_note_line
     }

@@ -21,6 +21,7 @@ import com.prudnikweb.hypernova.data.Fault
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
+import com.prudnikweb.hypernova.data.TipsLedger
 import com.prudnikweb.hypernova.data.Transfer
 import java.util.Locale
 
@@ -91,6 +92,8 @@ interface UiDevice {
     @Composable fun incidents(): IncidentSource
     /** What this app can do about its own newer version: [AppUpdate]. */
     @Composable fun appUpdate(): AppUpdate
+    /** Which of the hidden-gesture tips this install has seen, for Home's note about them: the phone's own set, the desktop's own file. */
+    @Composable fun tipsLedger(): TipsLedger
     /** Whether the app is on screen now: on the phone, its activity is at least started; on the desktop, its window is showing and not minimised. A screen that keeps fetching waits while it's false. */
     @Composable fun onScreen(): State<Boolean>
     /** A glow round a filled capsule: its own shape, blurred, outside it. */
@@ -173,6 +176,8 @@ interface UiInput {
 interface UiClock {
     /** Its locale and whether its clock is 24 hours. */
     @Composable fun style(): ClockStyle
+    /** A date as this device writes it short, with its month named: "4 Dec 2026", "Dec 4, 2026". The phone's own setting, the computer's own format. */
+    @Composable fun mediumDate(): (Long) -> String
     /** This locale's own order for [skeleton]'s fields, as a SimpleDateFormat pattern. */
     fun bestDatePattern(locale: Locale, skeleton: String): String
 }

@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.desktop.ui
 
+import com.prudnikweb.hypernova.ui.LocalLauncher
+import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.components.Liveliness
 import com.prudnikweb.hypernova.ui.link.VersionGap
 import com.prudnikweb.hypernova.ui.components.TallyDots
@@ -49,6 +51,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -99,6 +102,7 @@ import com.prudnikweb.hypernova.data.ReadState
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.PastSearch
 import com.prudnikweb.hypernova.data.Station
+import com.prudnikweb.hypernova.data.TipIds
 import com.prudnikweb.hypernova.data.Reach
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.Computer
@@ -237,6 +241,8 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     MarkReadOnScreen(Kernel.platform.storage, hub, chosenId.takeIf { !onStats && !shell.newSession }, LocalWindowInfo.current.isWindowFocused)
     val list = if (onSessions) shell.listOf(server) else history.list
     val menu = rememberSessionMenu(hub, ::deskMenuOffer)
+    val opener = LocalLauncher.current
+    val tipsSeen = SharedUi.platform.device.tipsLedger()
     val scope = rememberCoroutineScope()
     val keys = remember { FocusRequester() }
     val box = remember { FocusRequester() }
@@ -377,12 +383,22 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 if (onSessions) {
                     val find = ListFind(home.isNotEmpty(), words, { shell.search(server, it) }, full, box, ::walk, { tabbing }) { runCatching { keys.requestFocus() } }
                     val view = ListView(boxes, filter, sort, hidden = home.count { it.condition == ChatState.YourTurn } - kept.count { it.condition == ChatState.YourTurn }, none = home.isNotEmpty() && kept.isEmpty())
+                    val up = notices.copy(blank = notices.blank && link.condition != ReachState.Unenrolled)
                     SessionList(hub, folded, fold, now, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, find, view, m, onAgent = { id, agent -> onRow(id); toAgent = id to agent }, onChoose = onRow,
+                        noticeKeys = up.keys,
                         notices = {
                             homeNoticeItems(
-                                notices.copy(blank = notices.blank && link.condition != ReachState.Unenrolled), hub,
+                                up, hub,
                                 onOpen = onRow, onNewSession = { shell.newSession = true }, onHistory = { shell.page = Page.History },
                                 modifier = Modifier.widthIn(max = COLUMN).fillMaxWidth(),
+                                // Signing in is the phone's for now (`Launcher.signIn`); Show opens this window's Settings, which has the Claude Code part.
+                                onSignIn = { opener.signIn() },
+                                onShowStatus = { shell.settings = true },
+                                // The page is the phone's; as there, asking for it is seeing the tips, so the note goes.
+                                onShowTips = {
+                                    shell.say(Ui.desk_tips_on_phone.text())
+                                    tipsSeen.see(TipIds.all)
+                                },
                             )
                         })
                 }
@@ -451,12 +467,24 @@ private class ListView(val boxes: ListBoxes, val filter: HomeFilter, val sort: H
  * only the logo moves it. The box and what it says stay put.
  */
 @Composable
-private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FoldedRow<Chat>>>>, fold: AgentFoldState, now: Long, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, find: ListFind, view: ListView, modifier: Modifier = Modifier, onAgent: (String, String) -> Unit, onChoose: (String) -> Unit, notices: LazyListScope.() -> Unit = {}) {
+private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FoldedRow<Chat>>>>, fold: AgentFoldState, now: Long, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, find: ListFind, view: ListView, modifier: Modifier = Modifier, onAgent: (String, String) -> Unit, onChoose: (String) -> Unit, noticeKeys: List<String> = emptyList(), notices: LazyListScope.() -> Unit = {}) {
     // A frame first: coming back from another screen this is mid-layout, and a list can't be moved until it's laid out.
     if (shell.toTop) LaunchedEffect(Unit) {
         withFrameNanos { }
         state.scrollToItem(0)
         shell.toTop = false
+    }
+    // A card that comes in above the rows (Claude Code's status is asked for after the list is first drawn; the list itself is made
+    // again when the window goes from "nothing yet" to sessions) would leave the list on the row it began with, the card above the
+    // top of the window. At its top, the list stays at its top. Whether it was is read in the composition with the new card: its
+    // layout hasn't moved yet. A list that was scrolled, or that comes back from Settings where it was left, isn't moved.
+    val atTop by remember(state) { derivedStateOf { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 } }
+    val topNow = atTop
+    LaunchedEffect(noticeKeys) {
+        if (topNow) {
+            withFrameNanos { }
+            state.scrollToItem(0)
+        }
     }
     val look = atlasConsoleLook()
     val marks = ReadState.server(hub)?.let { ReadState.of(Kernel.platform.storage, it) }

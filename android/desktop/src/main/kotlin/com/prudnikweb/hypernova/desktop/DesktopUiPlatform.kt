@@ -46,7 +46,10 @@ import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.EnterKeys
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.Prefs
+import com.prudnikweb.hypernova.data.PrefsTipsLedger
 import com.prudnikweb.hypernova.data.Strings
+import com.prudnikweb.hypernova.data.TipsLedger
 import com.prudnikweb.hypernova.ui.chat.CodeBlock
 import com.prudnikweb.hypernova.ui.platform.ClockStyle
 import com.prudnikweb.hypernova.ui.platform.AppUpdate
@@ -68,6 +71,7 @@ import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.text.DateFormat
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import org.jetbrains.skia.FilterBlurMode
 import org.jetbrains.skia.MaskFilter
@@ -205,6 +209,16 @@ private object DeskDevice : UiDevice {
     /** No update to start: this app is updated with get-client.sh, and says so. */
     @Composable
     override fun appUpdate(): AppUpdate = remember { AppUpdate(begin = null, step = Ui.desk_gap_app_step.text()) }
+
+    /** The one ledger of this computer's prefs file: the note's rule and its card each ask for it, and what one sees the other reads. */
+    private var tips: Pair<Prefs, TipsLedger>? = null
+
+    /** Kept in this computer's own prefs file, one string, so it's read and written as the window's other settings are. */
+    @Composable
+    override fun tipsLedger(): TipsLedger {
+        val prefs = Kernel.platform.storage.prefs("hypernova.tips")
+        return tips?.takeIf { it.first === prefs }?.second ?: PrefsTipsLedger(prefs).also { tips = prefs to it }
+    }
 
     @Composable
     override fun windowHeightDp(): Int = (LocalWindowInfo.current.containerSize.height / LocalDensity.current.density).toInt()
@@ -356,6 +370,9 @@ private object DeskInput : UiInput {
 }
 
 private object DeskClock : UiClock {
+    @Composable
+    override fun mediumDate(): (Long) -> String = remember { { at -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(at)) } }
+
     /** A JVM can't read a 12 or 24 hour setting, so it goes by what this locale's own short time does. */
     private fun is24(locale: Locale): Boolean = (DateFormat.getTimeInstance(DateFormat.SHORT, locale) as? SimpleDateFormat)?.toPattern()?.contains('a') != true
 

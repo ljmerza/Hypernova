@@ -129,6 +129,44 @@ class WordsTest {
         }
     }
 
+    /**
+     * By name, as the four cards that join the notices above Home's list read them (the login-expiry, Claude Code status, outdated-jobs and
+     * tips cards): a key missing from [Str] or [Plural] fails here, held to what the phone says, not in a card.
+     */
+    @Test fun theLoginExpiryStatusOutdatedJobsAndTipsWordsAreThere() {
+        val said = mapOf(
+            "login_expiry_title_on" to "Claude Code's sign-in on %1\$s ends on %2\$s",
+            "login_expiry_body" to "Sign in again before then so its sessions keep replying.",
+            "login_expiry_until" to "Signed in until %1\$s",
+            "login_expiry_ended" to "Sign-in ended on %1\$s",
+            "ccs_notice_line" to "From its own /status. Each is listed on the server's page.",
+            "ccs_notice_open" to "Show",
+            "jobs_outdated_line" to "%1\$s is installed.",
+            "jobs_restart_all" to "Restart all",
+            "jobs_release_notes" to "What's new in %1\$s",
+            "jobs_restart_body" to "Claude Code restarts each one on the version installed now. Any that are working are interrupted.",
+            "tips_note_title" to "Hidden gestures",
+            "tips_note_open" to "Show the tips",
+        )
+        for ((n, text) in said) {
+            val k = Str.entries.firstOrNull { it.name == n }
+            assertTrue("$n is in Str", k != null)
+            assertEquals(n, DesktopStrings.forDesktop(XmlStrings.text(k!!)), DesktopStrings.text(k))
+            assertEquals("$n, as the phone says it", text, XmlStrings.text(k))
+        }
+        val plurals = listOf(
+            "login_expiry_title_hours", "login_expiry_until_hours", "ccs_notice_title", "jobs_outdated_title", "jobs_restart_q",
+            "jobs_restart_refused", "tips_note_line",
+        )
+        for (n in plurals) {
+            val k = Plural.entries.firstOrNull { it.name == n }
+            assertTrue("$n is in Plural", k != null)
+            for (count in listOf(1, 3)) assertEquals("$n $count", DesktopStrings.forDesktop(XmlStrings.quantityText(k!!, count)), DesktopStrings.quantityText(k, count))
+        }
+        assertEquals("3 new tips about holds, swipes and pinches you might not find.", DesktopStrings.quantityText(Plural.entries.first { it.name == "tips_note_line" }, 3).format(3))
+        assertEquals("Claude Code on vega reports 1 problem", DesktopStrings.quantityText(Plural.entries.first { it.name == "ccs_notice_title" }, 1).format(1, "vega"))
+    }
+
     @Test fun thisAppsOwnWordsDontSayTheNameItIsAboutToLose() {
         val own = DesktopStrings::class.java.classLoader.getResourceAsStream("desktop/strings_desktop.xml")!!.bufferedReader().readText()
         assertFalse("the name is in AppName.kt", own.contains(APP_NAME))

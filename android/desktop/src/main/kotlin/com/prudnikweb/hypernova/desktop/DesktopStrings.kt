@@ -208,6 +208,7 @@ enum class Ui {
     desk_pane_resize,
     desk_terminal_on_phone,
     desk_settings_on_phone,
+    desk_tips_on_phone,
     desk_diagram_note,
     request_cue,
     prompt_hint_ended,

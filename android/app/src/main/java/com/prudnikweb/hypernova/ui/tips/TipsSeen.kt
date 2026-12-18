@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.prudnikweb.hypernova.data.tipsUnseen
 
 /**
  * Which tips this phone has seen, by id, kept as a set (not one flag), so an update that adds a tip brings Home's note
@@ -15,7 +16,7 @@ internal object TipsSeen {
     private var kept by mutableStateOf<Set<String>?>(null)
 
     /** The ids of [all] not seen yet, in [all]'s order. */
-    fun unseen(all: Collection<String>, seen: Set<String>): List<String> = all.filter { it !in seen }
+    fun unseen(all: Collection<String>, seen: Set<String>): List<String> = tipsUnseen(all, seen)
 
     fun seen(context: Context): Set<String> = kept ?: read(context).also { kept = it }
 
@@ -45,6 +46,3 @@ internal object TipsSeen {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
-
-/** What the note says, for its dismissal: the unseen tips, so it comes back only when another one is added. */
-internal fun tipsNoteState(unseen: List<String>): String = unseen.sorted().joinToString(",")

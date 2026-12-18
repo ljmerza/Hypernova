@@ -1085,6 +1085,10 @@ enum class Str {
     diallog_outcome_silent, diallog_outcome_no_naming, diallog_outcome_anchor_wrong, diallog_outcome_anchor_lapsed,
     diallog_outcome_tls, diallog_outcome_http, diallog_outcome_shut, diallog_outcome_broke, diallog_outcome_skipped,
     lane_tried_spoken,
+    // The login-expiry, Claude Code status, outdated-jobs and tips cards above Home's list (ui/home), for when they move to the shared drawing.
+    login_expiry_title_on, login_expiry_body, login_expiry_until, login_expiry_ended,
+    ccs_notice_line, ccs_notice_open, jobs_outdated_line, jobs_restart_all, jobs_release_notes, jobs_restart_body,
+    tips_note_title, tips_note_open,
 }
 
 enum class Plural {
@@ -1143,4 +1147,6 @@ enum class Plural {
     engine_messages,
     backend_dropped_note,
     backend_panel_suspended,
+    login_expiry_title_hours, login_expiry_until_hours, ccs_notice_title, jobs_outdated_title, jobs_restart_q, jobs_restart_refused,
+    tips_note_line,
 }
