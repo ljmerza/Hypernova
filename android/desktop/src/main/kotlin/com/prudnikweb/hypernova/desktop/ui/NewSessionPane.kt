@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,7 +77,12 @@ import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.EnterKeys
 import com.prudnikweb.hypernova.data.FolderPick
 import com.prudnikweb.hypernova.data.Folders
+import com.prudnikweb.hypernova.data.FolderTrustAsked
+import com.prudnikweb.hypernova.ui.home.FolderTrustCard
 import com.prudnikweb.hypernova.ui.components.FrostedCard
+import com.prudnikweb.hypernova.data.IsolatedAsk
+import com.prudnikweb.hypernova.ui.home.IsolatedConfirm
+import com.prudnikweb.hypernova.ui.home.IsolatedStartPart
 import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.data.Station
@@ -100,13 +104,8 @@ import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.data.sparePick
 import com.prudnikweb.hypernova.desktop.paneModeLine
 import com.prudnikweb.hypernova.desktop.paneModeTitle
-import com.prudnikweb.hypernova.desktop.whyWords
-import com.prudnikweb.hypernova.data.FolderTrustAsked
-import com.prudnikweb.hypernova.ui.home.FolderTrustCard
-import com.prudnikweb.hypernova.data.IsolatedAsk
-import com.prudnikweb.hypernova.ui.home.IsolatedConfirm
-import com.prudnikweb.hypernova.ui.home.IsolatedStartPart
 import com.prudnikweb.hypernova.ui.home.rememberIsolatedReadiness
+import com.prudnikweb.hypernova.desktop.whyWords
 
 /** The marker for a new project (no path yet). */
 private const val NEW = "\u0000new"
@@ -340,7 +339,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (onBack != null) Capsule(Ui.go_previous.text(), onBack, kind = CapsuleKind.Faint, height = 32.dp)
-                FrostedCard(Modifier.widthIn(max = PANE_MAX).fillMaxWidth()) {
+                FrostedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Ribbon(Ui.fresh_chat.text(), Modifier.semantics { heading() })
                         AskArea(
@@ -599,7 +598,7 @@ private fun ThinkTwice(a: DeskIncidents.Asked, onUse: () -> Unit, onKeep: () -> 
 private fun FolderPage(hub: Station, project: String, newName: String, offersNew: Boolean, onPick: (String) -> Unit, onName: (String) -> Unit, onBack: () -> Unit) {
     var browserAt by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().widthIn(max = PANE_MAX).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
         val at = browserAt
         when {
             at != null -> FolderBrowser(hub, at, project, onPick, onBack = { browserAt = null })
