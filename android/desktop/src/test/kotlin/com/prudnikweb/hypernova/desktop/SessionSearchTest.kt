@@ -264,7 +264,7 @@ class SessionSearchTest {
         until("it's done looking") { runCatching { onNodeWithText(Ui.history_searching.text()).assertDoesNotExist() }.isSuccess }
         onNodeWithText(Ui.home_no_match.text()).assertIsDisplayed()
         assertEquals("No sessions match", Ui.home_no_match.text())
-        onNodeWithText(Ui.desk_no_sessions.text()).assertDoesNotExist()
+        onNodeWithText(DesktopStrings.text(Str.blank_heading)).assertDoesNotExist()
         render("search-2-nothing")
     }
 
@@ -469,7 +469,8 @@ class SessionSearchTest {
         pairedWith(d)
         until("the session list") { Kernel.running?.chats?.isNotEmpty() == true }
         waitForIdle()
-        onNodeWithText(Ui.desk_no_sessions.text()).assertIsDisplayed()
+        // Only an ended session: the phone's blank card says it's calm and points to what ended.
+        onNodeWithText(DesktopStrings.text(Str.blank_calm_heading)).assertIsDisplayed()
         onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(LIST_TAG))).assertDoesNotExist()
     }
 

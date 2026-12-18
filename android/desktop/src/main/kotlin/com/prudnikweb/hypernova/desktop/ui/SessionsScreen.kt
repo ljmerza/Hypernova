@@ -2,7 +2,6 @@ package com.prudnikweb.hypernova.desktop.ui
 
 import com.prudnikweb.hypernova.ui.components.Liveliness
 import com.prudnikweb.hypernova.ui.link.VersionGap
-import com.prudnikweb.hypernova.ui.link.VersionGapNote
 import com.prudnikweb.hypernova.ui.components.TallyDots
 import com.prudnikweb.hypernova.ui.components.FrostedCard
 import com.prudnikweb.hypernova.ui.components.ComputerMoon
@@ -45,6 +44,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollbarAdapter
@@ -93,7 +93,6 @@ import com.prudnikweb.hypernova.data.FullText
 import com.prudnikweb.hypernova.data.HoldUp
 import com.prudnikweb.hypernova.data.HomeSearch
 import com.prudnikweb.hypernova.data.TextHit
-import com.prudnikweb.hypernova.data.DialResult
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.MarkReadOnScreen
 import com.prudnikweb.hypernova.data.ReadState
@@ -104,12 +103,10 @@ import com.prudnikweb.hypernova.data.Reach
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.data.ChatStage
-import com.prudnikweb.hypernova.data.LaneKind
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatState
 import com.prudnikweb.hypernova.data.onHome
-import com.prudnikweb.hypernova.data.reachIssueText
 import com.prudnikweb.hypernova.data.rememberFullText
 import com.prudnikweb.hypernova.data.AgentFoldState
 import com.prudnikweb.hypernova.data.AgentsFetched
@@ -127,7 +124,6 @@ import com.prudnikweb.hypernova.desktop.Page
 import com.prudnikweb.hypernova.desktop.RowLine
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
-import com.prudnikweb.hypernova.desktop.cardDuration
 import com.prudnikweb.hypernova.desktop.deskMenuOffer
 import com.prudnikweb.hypernova.desktop.findKey
 import com.prudnikweb.hypernova.desktop.findShows
@@ -144,6 +140,9 @@ import com.prudnikweb.hypernova.ui.home.HomeFilter
 import com.prudnikweb.hypernova.ui.home.HomeGroup
 import com.prudnikweb.hypernova.ui.home.HomeSort
 import com.prudnikweb.hypernova.ui.home.SessionMenuHost
+import com.prudnikweb.hypernova.ui.home.UnreachableCard
+import com.prudnikweb.hypernova.ui.home.homeNoticeItems
+import com.prudnikweb.hypernova.ui.home.rememberNoticesUp
 import com.prudnikweb.hypernova.ui.home.SessionMenuState
 import com.prudnikweb.hypernova.ui.home.rememberSessionMenu
 import com.prudnikweb.hypernova.ui.home.StartedFrom
@@ -220,6 +219,8 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
             value = System.currentTimeMillis()
         }
     }
+    // The notices above the list, on the phone's rules (ui/home/HomeNoticeList.kt).
+    val notices = rememberNoticesUp(hub, home, now, typed)
     val zone = remember { ZoneId.systemDefault() }
     val usage = rememberUsage(hub, server, now)
     val usageBox = remember { UsageBox() }
@@ -347,15 +348,13 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
         ) {
             TopBar(hub, statuses, shell, usage, usageBox)
             // Over the list, not in it: scrolled down, a card that came in above would never be seen.
-            if (link.condition == ReachState.Unenrolled || link.condition == ReachState.Cut) {
+            if (link.condition == ReachState.Unenrolled || notices.offline) {
                 Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), contentAlignment = Alignment.TopCenter) {
                     val m = Modifier.widthIn(max = COLUMN).fillMaxWidth()
-                    val gap = VersionGap.of(link.issue)
-                    when {
-                        link.condition == ReachState.Unenrolled -> UnpairedCard(hub, shell, m)
-                        // An old or a newer server: what to update, in place of "can't reach" (door-spec.md 2.2, 2.3).
-                        gap != null -> VersionGapNote(gap, hub.computer.name, m, appStep = Ui.desk_gap_app_step.text())
-                        else -> UnreachableCard(hub, hasSessions = order.isNotEmpty(), m)
+                    if (link.condition == ReachState.Unenrolled) UnpairedCard(hub, shell, m) else Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // The phone's own card (HomeNotices.kt): the gap's note in place of "can't reach" when the protocols differ.
+                        UnreachableCard(hub, Modifier.fillMaxWidth())
+                        if (order.isNotEmpty() && VersionGap.of(link.issue) == null) Prose(Ui.desk_stale.text(), style = Lettering.fine, color = Hue.textDim)
                     }
                 }
             }
@@ -378,7 +377,14 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 if (onSessions) {
                     val find = ListFind(home.isNotEmpty(), words, { shell.search(server, it) }, full, box, ::walk, { tabbing }) { runCatching { keys.requestFocus() } }
                     val view = ListView(boxes, filter, sort, hidden = home.count { it.condition == ChatState.YourTurn } - kept.count { it.condition == ChatState.YourTurn }, none = home.isNotEmpty() && kept.isEmpty())
-                    SessionList(hub, folded, fold, now, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, find, view, m, onAgent = { id, agent -> onRow(id); toAgent = id to agent }, onChoose = onRow)
+                    SessionList(hub, folded, fold, now, list, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menu, find, view, m, onAgent = { id, agent -> onRow(id); toAgent = id to agent }, onChoose = onRow,
+                        notices = {
+                            homeNoticeItems(
+                                notices.copy(blank = notices.blank && link.condition != ReachState.Unenrolled), hub,
+                                onOpen = onRow, onNewSession = { shell.newSession = true }, onHistory = { shell.page = Page.History },
+                                modifier = Modifier.widthIn(max = COLUMN).fillMaxWidth(),
+                            )
+                        })
                 }
                 else HistoryList(hub, history, past, full, stale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, m, ::walk, onRow)
             }
@@ -445,7 +451,7 @@ private class ListView(val boxes: ListBoxes, val filter: HomeFilter, val sort: H
  * only the logo moves it. The box and what it says stay put.
  */
 @Composable
-private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FoldedRow<Chat>>>>, fold: AgentFoldState, now: Long, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, find: ListFind, view: ListView, modifier: Modifier = Modifier, onAgent: (String, String) -> Unit, onChoose: (String) -> Unit) {
+private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FoldedRow<Chat>>>>, fold: AgentFoldState, now: Long, state: LazyListState, stale: Boolean, chosen: String?, cursor: String?, shell: Shell, menu: SessionMenuState, find: ListFind, view: ListView, modifier: Modifier = Modifier, onAgent: (String, String) -> Unit, onChoose: (String) -> Unit, notices: LazyListScope.() -> Unit = {}) {
     // A frame first: coming back from another screen this is mid-layout, and a list can't be moved until it's laid out.
     if (shell.toTop) LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -523,9 +529,8 @@ private fun SessionList(hub: Station, rows: List<Pair<HomeGroup, List<FoldedRow<
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (!find.hasSessions && hub.reach.condition == ReachState.Open) {
-                    item(key = "none") { NoSessions(Modifier.widthIn(max = COLUMN).fillMaxWidth()) }
-                }
+                // After the filter's and the search's lines, as on the phone: the account, the providers, the lost prompts, the blank card.
+                notices()
                 for ((group, members) in rows) {
                     item(key = group.name) { GroupSeam(group, members.size, Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) }
                     // Its agents, when it's open, go under the row, a child's one step further in; a starter's come after the isolated sessions it started.
@@ -700,73 +705,6 @@ private fun ServerLink(hub: Station, modifier: Modifier = Modifier, usageMark: (
     }
 }
 
-/** Offline, and why: the server's silence as the link says it, when it tries again, what it tried. */
-@Composable
-private fun UnreachableCard(hub: Station, hasSessions: Boolean, modifier: Modifier = Modifier) {
-    val link = hub.reach
-    val now by produceState(System.currentTimeMillis(), link) {
-        while (true) {
-            value = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
-    FrostedCard(modifier, edge = Hue.alarm) {
-        Column(Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-            Prose(Ui.unable_contact.format(hub.computer.name), style = Lettering.headline)
-            Spacer(Modifier.height(4.dp))
-            Prose(reachIssueText(Kernel.platform.strings, link), style = Lettering.fine, color = Hue.textMuted)
-            link.attempts?.let { tried ->
-                val shown = tried.attempts.groupBy { it.lane }.mapNotNull { (_, list) -> list.lastOrNull() }.sortedBy { it.lane.ordinal }
-                if (shown.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        for (t in shown) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Prose((if (t.lane == LaneKind.Near) Ui.diallog_lane_nearby else Ui.diallog_lane_base).text().uppercase(), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
-                                outcomeWord(t.outcome)?.let {
-                                    Spacer(Modifier.width(6.dp))
-                                    Prose(it.uppercase(), style = Lettering.caption, color = if (t.outcome == DialResult.Passed) Hue.textDim else Hue.alarm, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val retry = when {
-                    link.tryingAgain -> Ui.reattempting_now.text()
-                    link.nextTryTime != null && (link.nextTryTime ?: 0L) - now >= 1_000 -> Ui.reattempting_in.format(cardDuration((link.nextTryTime ?: 0L) - now))
-                    link.nextTryTime != null -> Ui.reattempting_now.text()
-                    else -> null
-                }
-                Prose(retry.orEmpty(), Modifier.weight(1f), style = Lettering.codeSmall, color = Hue.textDim, maxLines = 1)
-                Capsule(Ui.redo_now.text(), hub::tryAgain, kind = CapsuleKind.Neutral, height = 36.dp)
-            }
-            if (hasSessions) {
-                Spacer(Modifier.height(8.dp))
-                Prose(Ui.desk_stale.text(), style = Lettering.fine, color = Hue.textDim)
-            }
-        }
-    }
-}
-
-private fun outcomeWord(r: DialResult): String? = when (r) {
-    DialResult.Fine -> Ui.diallog_outcome_ok.text()
-    DialResult.Rejected -> Ui.diallog_outcome_declined.text()
-    DialResult.TooSlow -> Ui.diallog_outcome_expiry.text()
-    DialResult.NoRoute -> Ui.diallog_outcome_silent.text()
-    DialResult.NoDns -> Ui.diallog_outcome_no_naming.text()
-    DialResult.AnchorWrong -> Ui.diallog_outcome_anchor_wrong.text()
-    DialResult.AnchorStale -> Ui.diallog_outcome_anchor_lapsed.text()
-    DialResult.BadTls -> Ui.diallog_outcome_tls.text()
-    DialResult.BadHttp -> Ui.diallog_outcome_http.text()
-    DialResult.Shut -> Ui.diallog_outcome_shut.text()
-    DialResult.Broke -> Ui.diallog_outcome_broke.text()
-    DialResult.Passed -> Ui.diallog_outcome_skipped.text()
-    DialResult.Note -> null
-}
-
 @Composable
 private fun UnpairedCard(hub: Station, shell: Shell, modifier: Modifier = Modifier) {
     FrostedCard(modifier, edge = Hue.alarm) {
@@ -776,17 +714,6 @@ private fun UnpairedCard(hub: Station, shell: Shell, modifier: Modifier = Modifi
             Prose(Ui.desk_unpaired_body.text(), style = Lettering.fine, color = Hue.textMuted)
             Spacer(Modifier.height(10.dp))
             Capsule(Ui.desk_pair_again.text(), shell::pairAgain, kind = CapsuleKind.Main, height = 36.dp)
-        }
-    }
-}
-
-@Composable
-private fun NoSessions(modifier: Modifier = Modifier) {
-    FrostedCard(modifier) {
-        Column(Modifier.padding(16.dp)) {
-            Prose(Ui.desk_no_sessions.text(), style = Lettering.headline)
-            Spacer(Modifier.height(4.dp))
-            Prose(Ui.desk_no_sessions_body.text(), style = Lettering.fine, color = Hue.textMuted)
         }
     }
 }

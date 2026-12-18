@@ -473,7 +473,7 @@ class SessionFilterSortTest {
         onNodeWithText(Ui.filter_none.text()).assertIsDisplayed()
         onNodeWithText(Ui.home_no_match.text()).assertDoesNotExist()
         onNodeWithText(Ui.group_done.text()).assertDoesNotExist()
-        onNodeWithText(Ui.desk_no_sessions.text()).assertDoesNotExist()
+        onNodeWithText(word(Str.blank_heading)).assertDoesNotExist()
         box().assertIsDisplayed()
         filterKey(on = true).assertIsDisplayed()
         // With words typed, it's the search that found nothing.

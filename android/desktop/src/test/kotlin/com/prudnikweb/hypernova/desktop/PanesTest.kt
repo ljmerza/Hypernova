@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.ReachState
 import com.prudnikweb.hypernova.data.live.FakeDaemon
@@ -377,7 +378,7 @@ class PanesTest {
         until("it gone") { Kernel.running?.chat("s1") == null }
         waitForIdle()
         inPane(Ui.desk_pane_gone.text()).assertIsDisplayed()
-        onNodeWithText(Ui.desk_no_sessions.text()).assertIsDisplayed()
+        onNodeWithText(DesktopStrings.text(Str.blank_heading)).assertIsDisplayed()
     }
 
     private fun ComposeUiTest.up0() {
@@ -392,7 +393,7 @@ class PanesTest {
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
-        onNodeWithText(Ui.desk_no_sessions.text()).assertIsDisplayed()
+        onNodeWithText(DesktopStrings.text(Str.blank_heading)).assertIsDisplayed()
         onNodeWithText(Ui.desk_pane_none.text()).assertDoesNotExist()
     }
 

@@ -35,8 +35,6 @@ class Allowed(NamedTuple):
 ALLOWED = [
     Allowed("phone-desktop-same-name", DESK_UI + "AtlasPlate.kt", ("AtlasChart", "AtlasBackground"),
             "The chart, the one part of Atlas still copied: the phone's fx/Atlas.kt draws on android.graphics."),
-    Allowed("phone-desktop-same-name", DESK_UI + "SessionsScreen.kt", ("UnreachableCard",),
-            "Written after StartScreen's private ones, which still take the phone's HomeGroup and strings."),
 ]
 
 # :shared may hold state for the screens to read, but not draw them (docs/PLATFORMS.md, "The shared module": JetBrains'
