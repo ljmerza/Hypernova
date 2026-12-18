@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -36,6 +37,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.ui.components.LocalInMenuBox
+import com.prudnikweb.hypernova.ui.components.MenuRow
+import com.prudnikweb.hypernova.ui.components.MenuSideMargin
 
 /**
  * One thing that can be done to a message from its long-press sheet.
@@ -103,6 +107,8 @@ private val BoxEndPadding = 12.dp
 private val IconLabelGap = 6.dp
 private val BoxCorner = 12.dp
 private val OutlineWidth = 1.dp
+private val BoxHeadTopRoom = 8.dp
+private val MenuLeadSize = 16.dp
 private const val PreviewLines = 3
 private const val LabelLines = 2
 
@@ -110,6 +116,9 @@ private const val LabelLines = 2
  * What appears when someone long-presses a message: who wrote it ([author]) and when ([time], left out when null or
  * blank), a short [preview] of it, and below a rule a grid of [actions]. A tap on an action calls [onAction] with its
  * id. The body takes the full width it is given, draws no background and doesn't scroll: the host's sheet does that.
+ *
+ * Inside a menu box ([LocalInMenuBox] true, the desktop's box at the pointer) the head keeps [MenuSideMargin] at its
+ * sides and the actions are the box's own [MenuRow]s, one under another, instead of a grid of tiles.
  */
 @Composable
 fun MessageActionsBody(
@@ -121,6 +130,10 @@ fun MessageActionsBody(
     onAction: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalInMenuBox.current) {
+        InMenuBoxBody(author, time, preview, actions, look, onAction, modifier)
+        return
+    }
     Column(modifier.fillMaxWidth()) {
         Header(author, time, preview, look)
         if (actions.isNotEmpty()) {
@@ -130,6 +143,52 @@ fun MessageActionsBody(
             )
             Spacer(Modifier.height(RuleRoom))
             ActionGrid(actions, look, onAction)
+        }
+    }
+}
+
+/**
+ * The body as a menu box draws it: the head inset by [MenuSideMargin] with a little room above, the rule across the
+ * box, then one [MenuRow] per action in the grid's order.
+ */
+@Composable
+private fun InMenuBoxBody(
+    author: String,
+    time: String?,
+    preview: String,
+    actions: List<MessageAction>,
+    look: MessageLook,
+    onAction: (String) -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(BoxHeadTopRoom))
+        Box(Modifier.fillMaxWidth().padding(horizontal = MenuSideMargin)) {
+            Header(author, time, preview, look)
+        }
+        if (actions.isNotEmpty()) {
+            Spacer(Modifier.height(RuleRoom))
+            Box(
+                Modifier.fillMaxWidth().height(RuleThickness).background(look.rule).testTag(MessageActionsTags.Rule),
+            )
+            Spacer(Modifier.height(RuleRoom))
+            Column(Modifier.fillMaxWidth().testTag(MessageActionsTags.Actions)) {
+                actions.forEach { action ->
+                    val tint = if (action.caution) look.caution else look.ink
+                    MenuRow(
+                        label = action.label,
+                        onClick = { onAction(action.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                        lead = {
+                            Box(
+                                Modifier.size(MenuLeadSize).clearAndSetSemantics {},
+                                contentAlignment = Alignment.Center,
+                            ) { action.icon(tint) }
+                        },
+                        danger = action.caution,
+                    )
+                }
+            }
         }
     }
 }

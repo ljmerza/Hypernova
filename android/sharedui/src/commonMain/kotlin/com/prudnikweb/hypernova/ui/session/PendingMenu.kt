@@ -1,7 +1,11 @@
 package com.prudnikweb.hypernova.ui.session
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -20,6 +24,8 @@ import com.prudnikweb.hypernova.data.Post
 import com.prudnikweb.hypernova.ui.LocalLifeScope
 import com.prudnikweb.hypernova.ui.LocalLauncher
 import com.prudnikweb.hypernova.ui.LocalFlash
+import com.prudnikweb.hypernova.ui.components.LocalInMenuBox
+import com.prudnikweb.hypernova.ui.components.MenuSideMargin
 import com.prudnikweb.hypernova.data.Delivery
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.theme.Lettering
@@ -45,6 +51,16 @@ private fun toastUnlessTooLate(toast: (String) -> Unit, failure: Throwable) {
     if (failure !is WaitingTooLate) toast(failure.message ?: "")
 }
 
+/** The room above a waiting message's head inside a menu box. */
+private val BoxHeadTop = 8.dp
+
+/** A waiting message's head: whose it is, over its words. */
+@Composable
+private fun PendingHead(you: String, words: String) {
+    Prose(you, style = Lettering.caption, color = Hue.textDim)
+    Prose(words, style = Lettering.fine, color = Hue.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+}
+
 @Composable
 internal fun PendingMenu(hub: Station, item: Post.Mine, onDismiss: () -> Unit, sessionId: String? = null, onEdit: (WaitingEdit) -> Unit = {}) {
     val scope = LocalLifeScope.current
@@ -56,8 +72,18 @@ internal fun PendingMenu(hub: Station, item: Post.Mine, onDismiss: () -> Unit, s
     val session = sessionId ?: ""
 
     ChatDrawer(title = stringResource(Str.thread_picker_heading), onDismiss = onDismiss, asMenu = true) {
-        Prose(consoleCase(stringResource(Str.user_self)), style = Lettering.caption, color = Hue.textDim)
-        Prose(item.content, style = Lettering.fine, color = Hue.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        val you = consoleCase(stringResource(Str.user_self))
+        if (LocalInMenuBox.current) {
+            // In a menu box the head sits in from the box's edges as the rows do, a little below its top.
+            Spacer(Modifier.height(BoxHeadTop))
+            Row(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.width(MenuSideMargin))
+                Column(Modifier.weight(1f)) { PendingHead(you, item.content) }
+                Spacer(Modifier.width(MenuSideMargin))
+            }
+        } else {
+            PendingHead(you, item.content)
+        }
         Spacer(Modifier.height(12.dp))
 
         val waitingId = item.pendingId

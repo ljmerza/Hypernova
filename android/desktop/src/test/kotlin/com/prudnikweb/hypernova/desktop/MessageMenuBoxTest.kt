@@ -196,15 +196,16 @@ class MessageMenuBoxTest {
         assertTrue("a box, not a sheet across the window: ${b.width}", b.width <= 300f)
     }
 
-    @Test fun itsActionsArePhonesActionsInTheBox() = runDesktopComposeUiTest(1200, 900) {
+    @Test fun itsActionsArePhonesActionsAsRowsOfTheBox() = runDesktopComposeUiTest(1200, 900) {
         up()
         menuOn("The second question")
-        // The phone's actions, drawn by the phone's own MessageActionsBody (a sealed file): they stand inside the box, side by side.
+        // The phone's actions, as the box's own rows (MessageActionsBody in a box): one under another, in the phone's order, each a 32 dp row across the box.
         val b = box()
         val keys = listOf(Str.thread_clip, Str.thread_cite, Str.thread_backtrack)
         val at = keys.map { item(it).fetchSemanticsNode().boundsInWindow }
         for ((k, r) in keys.zip(at)) assertTrue("$k is inside the box $b: $r", r.left >= b.left - 1f && r.right <= b.right + 1f && r.top >= b.top - 1f && r.bottom <= b.bottom + 1f)
-        for (i in 1 until at.size) assertTrue("in order at $i: ${at[i - 1]}, ${at[i]}", at[i].left >= at[i - 1].right - 1f)
+        for (i in 1 until at.size) assertTrue("in order, one under another, at $i: ${at[i - 1]}, ${at[i]}", at[i].top >= at[i - 1].bottom - 1f)
+        for ((k, r) in keys.zip(at)) assertEquals("$k is a row of 32: $r", 32f, r.height, 2f)
         // Not here: a page to select in, as a mouse selects the words where they are.
         onNodeWithText(word(Str.thread_mark)).assertDoesNotExist()
         // Its exact time and who wrote it are the box's head.

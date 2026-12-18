@@ -145,6 +145,9 @@ val LocalMenuRoom = compositionLocalOf { 600.dp }
 /** True inside a menu box: what draws its own head or list can lay itself out as the box's (side margins, rows), not as a sheet's. */
 val LocalInMenuBox = compositionLocalOf { false }
 
+/** The side margin of what isn't a row inside a menu box (a head, a note): a [MenuRow]'s own, so its edges line up with the rows'. */
+val MenuSideMargin = 10.dp
+
 private object Scrim
 
 /**
