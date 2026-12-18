@@ -49,6 +49,7 @@ import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.ui.chat.CodeBlock
 import com.prudnikweb.hypernova.ui.platform.ClockStyle
+import com.prudnikweb.hypernova.ui.platform.AppUpdate
 import com.prudnikweb.hypernova.ui.platform.Copier
 import com.prudnikweb.hypernova.ui.platform.Haptics
 import com.prudnikweb.hypernova.ui.platform.UiClock
@@ -62,6 +63,8 @@ import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.theme.Lettering
 import java.awt.Toolkit
+import java.awt.datatransfer.Clipboard
+import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -171,24 +174,37 @@ private object NoHaptics : Haptics {
     override fun confirm() {}
 }
 
-private object AwtCopier : Copier {
+/** The clipboard behind [board] (the system's, or a test's): none where there is no display. */
+internal class AwtCopier(private val board: () -> Clipboard?) : Copier {
     // No clipboard (no display): nothing to copy to, and nothing worth stopping for.
     override fun copy(label: String, text: String) {
-        runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }
+        runCatching { board()?.setContents(StringSelection(text), null) }
     }
 
     override fun sayCopied(words: String) {}
 
     /** Nothing here shows it. */
     override val saysCopied: Boolean = false
+
+    override fun pasted(): String? = runCatching {
+        val b = board()
+        if (b == null || !b.isDataFlavorAvailable(DataFlavor.stringFlavor)) null
+        else (b.getData(DataFlavor.stringFlavor) as? String)?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
 }
+
+private val systemCopier = AwtCopier { runCatching { Toolkit.getDefaultToolkit().systemClipboard }.getOrNull() }
 
 private object DeskDevice : UiDevice {
     @Composable
     override fun haptics(): Haptics = NoHaptics
 
     @Composable
-    override fun copier(): Copier = AwtCopier
+    override fun copier(): Copier = systemCopier
+
+    /** No update to start: this app is updated with get-client.sh, and says so. */
+    @Composable
+    override fun appUpdate(): AppUpdate = remember { AppUpdate(begin = null, step = Ui.desk_gap_app_step.text()) }
 
     @Composable
     override fun windowHeightDp(): Int = (LocalWindowInfo.current.containerSize.height / LocalDensity.current.density).toInt()

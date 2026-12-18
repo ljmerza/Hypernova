@@ -1079,6 +1079,12 @@ enum class Str {
     logon_nothing_to_insert, logon_on_computer, logon_passcode_cue, logon_steps, logon_view_page, pending_stray_heading,
     reader_identity_allowance_tether, reattempting_in, reattempting_now, redo_now, signin_choice_title, signin_console,
     signin_console_detail, signin_subscription, signin_subscription_detail, unable_contact, view_chat_brief,
+    // A card's put-away words (ui/components/CalloutCard.kt) and the tags of the routes tried (LaneTriedRow, LaneTag), for when they move to the shared drawing.
+    callout_putaway, callout_hidden, callout_revert,
+    diallog_lane_nearby, diallog_lane_base, diallog_outcome_ok, diallog_outcome_declined, diallog_outcome_expiry,
+    diallog_outcome_silent, diallog_outcome_no_naming, diallog_outcome_anchor_wrong, diallog_outcome_anchor_lapsed,
+    diallog_outcome_tls, diallog_outcome_http, diallog_outcome_shut, diallog_outcome_broke, diallog_outcome_skipped,
+    lane_tried_spoken,
 }
 
 enum class Plural {

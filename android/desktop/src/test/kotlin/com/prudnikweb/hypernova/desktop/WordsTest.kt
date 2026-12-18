@@ -105,6 +105,30 @@ class WordsTest {
         assertEquals("Change to Opus", Str.entries.first { it.name == "identity_move_llm" }.let { DesktopStrings.text(it).format("Opus") })
     }
 
+    /**
+     * By name, as the sealed parts that will move to the shared drawing read them (ui/components/CalloutCard.kt; LaneTriedRow and LaneTag in
+     * ui/settings/DialLogScreen.kt): a key missing from [Str] fails here, not in the card when it moves.
+     */
+    @Test fun theCalloutCardsAndTheLaneTagsWordsAreThere() {
+        val said = mapOf(
+            "callout_putaway" to "Put away", "callout_hidden" to "Put away", "callout_revert" to "Bring back",
+            "diallog_lane_nearby" to "LAN", "diallog_lane_base" to "Remote address",
+            "diallog_outcome_ok" to "Worked", "diallog_outcome_declined" to "Rejected", "diallog_outcome_expiry" to "Timed out",
+            "diallog_outcome_silent" to "No route", "diallog_outcome_no_naming" to "Name not found",
+            "diallog_outcome_anchor_wrong" to "Different certificate", "diallog_outcome_anchor_lapsed" to "Outdated certificate",
+            "diallog_outcome_tls" to "TLS error", "diallog_outcome_http" to "Bad reply", "diallog_outcome_shut" to "Shut",
+            "diallog_outcome_broke" to "Didn\u2019t work", "diallog_outcome_skipped" to "Not attempted",
+            "lane_tried_spoken" to "Attempted: %1\$s.",
+        )
+        assertEquals("a line each for the 3 + 2 + 12 + 1 words", 18, said.size)
+        for ((n, text) in said) {
+            val k = Str.entries.firstOrNull { it.name == n }
+            assertTrue("$n is in Str", k != null)
+            assertEquals(n, DesktopStrings.forDesktop(XmlStrings.text(k!!)), DesktopStrings.text(k))
+            assertEquals("$n, as the phone says it", text, XmlStrings.text(k))
+        }
+    }
+
     @Test fun thisAppsOwnWordsDontSayTheNameItIsAboutToLose() {
         val own = DesktopStrings::class.java.classLoader.getResourceAsStream("desktop/strings_desktop.xml")!!.bufferedReader().readText()
         assertFalse("the name is in AppName.kt", own.contains(APP_NAME))

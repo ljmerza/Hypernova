@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.unit.Dp
+import com.prudnikweb.hypernova.data.AppOffer
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Chat
@@ -88,11 +89,20 @@ interface UiDevice {
     @Composable fun browser(): Browser
     /** The think-twice card's cases. */
     @Composable fun incidents(): IncidentSource
+    /** What this app can do about its own newer version: [AppUpdate]. */
+    @Composable fun appUpdate(): AppUpdate
     /** Whether the app is on screen now: on the phone, its activity is at least started; on the desktop, its window is showing and not minimised. A screen that keeps fetching waits while it's false. */
     @Composable fun onScreen(): State<Boolean>
     /** A glow round a filled capsule: its own shape, blurred, outside it. */
     fun blurOutside(paint: Paint, radius: Float)
 }
+
+/**
+ * What a system can do about this app's own newer version. [begin] starts the update for an offer, where the app installs itself (the
+ * phone); null where it can't. [step] is what to do instead, as a line to show beside the note that the app is behind: null where
+ * [begin] is there.
+ */
+class AppUpdate(val begin: ((AppOffer) -> Unit)?, val step: String?)
 
 fun interface Browser {
     /** [onFail] where it can't be opened. */
@@ -123,6 +133,8 @@ interface Copier {
     fun sayCopied(words: String)
     /** Whether the system shows its own confirmation of a copy. Where it doesn't, the app's toast can. */
     val saysCopied: Boolean
+    /** The clipboard's text, as one string: null when there is none (nothing on it, no text, or the system won't say). Never throws. */
+    fun pasted(): String?
 }
 
 /** Fingers and a keyboard, or a pointer and a keyboard: what differs in how a thing is pressed, selected and typed in. */

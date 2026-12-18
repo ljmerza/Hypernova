@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.AppUpgrader
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
@@ -67,8 +68,10 @@ import com.prudnikweb.hypernova.data.id
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
 import com.prudnikweb.hypernova.ui.components.MermaidBlock
+import com.prudnikweb.hypernova.ui.components.pasteboardText
 import com.prudnikweb.hypernova.ui.components.phoneEnterKey
 import com.prudnikweb.hypernova.ui.platform.ClockStyle
+import com.prudnikweb.hypernova.ui.platform.AppUpdate
 import com.prudnikweb.hypernova.ui.platform.Copier
 import com.prudnikweb.hypernova.ui.platform.Haptics
 import com.prudnikweb.hypernova.ui.platform.UiClock
@@ -148,6 +151,8 @@ private class ContextCopier(private val context: Context) : Copier {
     override fun sayCopied(words: String) {
         if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, words, Toast.LENGTH_SHORT).show()
     }
+
+    override fun pasted(): String? = pasteboardText(context)
 }
 
 private object PhoneDevice : UiDevice {
@@ -161,6 +166,12 @@ private object PhoneDevice : UiDevice {
     override fun copier(): Copier {
         val context = LocalContext.current
         return remember(context) { ContextCopier(context) }
+    }
+
+    @Composable
+    override fun appUpdate(): AppUpdate {
+        val context = LocalContext.current
+        return remember(context) { AppUpdate(begin = { offer -> AppUpgrader.begin(context, offer) }, step = null) }
     }
 
     @Composable

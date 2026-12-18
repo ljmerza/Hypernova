@@ -167,6 +167,24 @@ val Str.id: Int
         Str.signin_subscription_detail -> R.string.signin_subscription_detail
         Str.unable_contact -> R.string.unable_contact
         Str.view_chat_brief -> R.string.view_chat_brief
+        Str.callout_putaway -> R.string.callout_putaway
+        Str.callout_hidden -> R.string.callout_hidden
+        Str.callout_revert -> R.string.callout_revert
+        Str.diallog_lane_nearby -> R.string.diallog_lane_nearby
+        Str.diallog_lane_base -> R.string.diallog_lane_base
+        Str.diallog_outcome_ok -> R.string.diallog_outcome_ok
+        Str.diallog_outcome_declined -> R.string.diallog_outcome_declined
+        Str.diallog_outcome_expiry -> R.string.diallog_outcome_expiry
+        Str.diallog_outcome_silent -> R.string.diallog_outcome_silent
+        Str.diallog_outcome_no_naming -> R.string.diallog_outcome_no_naming
+        Str.diallog_outcome_anchor_wrong -> R.string.diallog_outcome_anchor_wrong
+        Str.diallog_outcome_anchor_lapsed -> R.string.diallog_outcome_anchor_lapsed
+        Str.diallog_outcome_tls -> R.string.diallog_outcome_tls
+        Str.diallog_outcome_http -> R.string.diallog_outcome_http
+        Str.diallog_outcome_shut -> R.string.diallog_outcome_shut
+        Str.diallog_outcome_broke -> R.string.diallog_outcome_broke
+        Str.diallog_outcome_skipped -> R.string.diallog_outcome_skipped
+        Str.lane_tried_spoken -> R.string.lane_tried_spoken
         Str.ccs_title -> R.string.ccs_title
         Str.ccs_too_old -> R.string.ccs_too_old
         Str.ccs_failed_title -> R.string.ccs_failed_title
