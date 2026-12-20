@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -95,6 +96,15 @@ import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.data.Workspace
 import com.prudnikweb.hypernova.data.WorkspacePick
 import com.prudnikweb.hypernova.data.BackendInfo
+import com.prudnikweb.hypernova.data.ClaudeEffort
+import com.prudnikweb.hypernova.ui.home.CodexLlmSheet
+import com.prudnikweb.hypernova.ui.home.EffortSheet
+import com.prudnikweb.hypernova.data.LlmCatalog
+import com.prudnikweb.hypernova.ui.home.LlmPicker
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.ui.home.claudeEffortTitle
+import com.prudnikweb.hypernova.ui.home.effortName
+import com.prudnikweb.hypernova.ui.home.rememberModelPicks
 import com.prudnikweb.hypernova.ui.components.Ribbon
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.desktop.Shell
@@ -124,6 +134,9 @@ private class FormLife {
     var onTheirWay: String? = null
 }
 
+/** Which of the model pickers is open. */
+private enum class PickerOpen { Model, Effort, Codex }
+
 /** What the folder page was opened for: the project, or an extra folder for the isolated ask. */
 private enum class PageFor { Project, ExtraFolder }
 
@@ -142,13 +155,13 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
     var newName by remember { mutableStateOf("") }
     var browserFolder by remember { mutableStateOf<String?>(null) }
 
-    val fixedProvider = remember {
-        val account = hub.identity
-        val providers = hub.backends
-        (if (account.stopsNewChats(opened)) providers.sparePick(account, null, opened)?.ref else null)
-            ?: remembered.backend?.takeIf { id -> providers.any { it.ref == id } }
-            ?: providers.firstOrNull()?.ref
-    }
+    // The model and effort choices, and Claude Code's provider with them (the host's rule picks it).
+    val picks = rememberModelPicks(hub, remembered, opened)
+    var pickerOpen by remember { mutableStateOf<PickerOpen?>(null) }
+    var focusBackTo by remember { mutableStateOf<PickerOpen?>(null) }
+    val modelFocus = remember { FocusRequester() }
+    val effortFocus = remember { FocusRequester() }
+    val codexFocus = remember { FocusRequester() }
     var claudePicked by remember(hub) { mutableStateOf<String?>(null) }
     var codexPicked by remember(hub) { mutableStateOf<String?>(null) }
     var box by remember { mutableStateOf(ChatDefaults.typed.let { TextFieldValue(it, TextRange(it.length)) }) }
@@ -166,7 +179,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
     val isolatedReadiness = rememberIsolatedReadiness(hub)
 
     // Everything below reads the states at the moment it's called.
-    fun provider(): BackendInfo? = hub.backends.firstOrNull { it.ref == fixedProvider } ?: hub.backends.firstOrNull()
+    fun provider(): BackendInfo? = hub.backends.firstOrNull { it.ref == picks.providerId } ?: hub.backends.firstOrNull()
     fun ready(): AgentReady = AgentReady.of(hub.claude, hub.codex, hub.identity, hub.backends, opened)
     fun onCodex(): Boolean = hub.codex != null && ready().on(agent) == EngineKind.CODEX
     fun claudeMode(): String = claudePicked ?: ChatDefaults.startsIn(EngineKind.CLAUDE, hub, remembered)
@@ -202,8 +215,8 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                 Result.failure(e)
             }
             result.onSuccess { id ->
-                if (req.engine == EngineKind.CODEX) ChatDefaults.storeCodex(storage, where, null, null, req.askMode)
-                else ChatDefaults.store(storage, where, req.backendRef, null, null)
+                if (req.engine == EngineKind.CODEX) ChatDefaults.storeCodex(storage, where, req.llm, req.depth, req.askMode)
+                else ChatDefaults.store(storage, where, req.backendRef, req.llm, req.depth)
                 box = TextFieldValue("")
                 newName = ""
                 ChatDefaults.typed = ""
@@ -238,11 +251,11 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
             createWorkspace = if (proj == NEW) name else null,
             firstWords = box.text,
             backendRef = if (codex) null else provider()?.ref,
-            llm = null,
+            llm = if (codex) picks.codexModel else picks.choice?.setTo,
             askMode = if (codex) codexMode() else claudeMode(),
             documents = emptyList(),
             engine = if (codex) EngineKind.CODEX else EngineKind.CLAUDE,
-            depth = null,
+            depth = if (codex) picks.codexEffort else picks.effort.takeIf { ClaudeEffort.offered(provider()) },
             isolated = if (codex) null else isolated,
         )
         send(req, whereNow())
@@ -282,6 +295,24 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
             return
         }
         claudePicked = m
+    }
+
+    /** Puts the open picker away; the focus goes back to its control. */
+    fun closePicker() {
+        focusBackTo = pickerOpen
+        pickerOpen = null
+    }
+
+    LaunchedEffect(focusBackTo) {
+        val back = focusBackTo ?: return@LaunchedEffect
+        runCatching {
+            when (back) {
+                PickerOpen.Model -> modelFocus
+                PickerOpen.Effort -> effortFocus
+                PickerOpen.Codex -> codexFocus
+            }.requestFocus()
+        }
+        focusBackTo = null
     }
 
     DisposableEffect(Unit) {
@@ -412,6 +443,22 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                                 isNewProject = project == NEW,
                             )
                         }
+                        Flow {
+                            val modelWord = DesktopStrings.text(Str.llm)
+                            if (codex) {
+                                val shown = (picks.codexModel ?: DesktopStrings.text(Str.effort_default)) +
+                                    (picks.codexEffort?.let { " " + effortName(it) } ?: "")
+                                ChoiceOpener(modelWord, shown, codexFocus) { pickerOpen = PickerOpen.Codex }
+                            } else {
+                                val shown = picks.choice?.let { LlmCatalog.caption(it, picks.options) } ?: DesktopStrings.text(Str.effort_default)
+                                ChoiceOpener(modelWord, shown, modelFocus) { pickerOpen = PickerOpen.Model }
+                                if (ClaudeEffort.offered(provider())) {
+                                    ChoiceOpener(DesktopStrings.text(Str.effort), claudeEffortTitle(picks.effort), effortFocus) {
+                                        pickerOpen = PickerOpen.Effort
+                                    }
+                                }
+                            }
+                        }
                         if (!isolatedOn) Titled(Ui.level.text()) {
                             val modes = if (codex) EngineKind.CODEX_SANDBOXES else ChatDefaults.START_MODES + BYPASS
                             Flow {
@@ -427,7 +474,6 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                                 },
                             )
                         }
-                        Prose(Ui.desk_new_defaults.text(), style = Lettering.fine, color = Hue.textDim)
                         if (subscriptionStops) {
                             val inUse = provider()
                             val why = whyWords(account, hub.computer.name, opened)
@@ -456,6 +502,46 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                             )
                         }
                     }
+                }
+            }
+        }
+
+        pickerOpen?.let { open ->
+            PickerLayer(onClose = ::closePicker) {
+                when (open) {
+                    PickerOpen.Model -> LlmPicker(
+                        providers = hub.backends,
+                        lists = picks.lists,
+                        loading = picks.loading,
+                        providerId = picks.providerId,
+                        model = picks.choice?.setTo,
+                        weeks = hub.allowance.perLlm,
+                        now = opened,
+                        providerTrail = { null },
+                        onPick = { providerId, model ->
+                            picks.pick(providerId, model)
+                            closePicker()
+                        },
+                        onDismiss = ::closePicker,
+                        forNewSession = true,
+                    )
+                    PickerOpen.Effort -> EffortSheet(
+                        picks.effort,
+                        onPick = {
+                            picks.effort = it
+                            closePicker()
+                        },
+                        onDismiss = ::closePicker,
+                    )
+                    PickerOpen.Codex -> CodexLlmSheet(
+                        picks.codexModels, picks.codexNote, picks.codexModel, picks.codexEffort, withEffort = true,
+                        onDone = { model, effort ->
+                            picks.codexModel = model
+                            picks.codexEffort = effort
+                            closePicker()
+                        },
+                        onDismiss = ::closePicker,
+                    )
                 }
             }
         }
@@ -532,6 +618,40 @@ private fun WordPill(word: String, chosen: Boolean, enabled: Boolean, onClick: (
         word, onClick, Modifier.semantics { selected = chosen },
         kind = if (chosen) CapsuleKind.Main else CapsuleKind.Faint, height = 32.dp, enabled = enabled,
     )
+}
+
+/**
+ * A control that opens a picker: [heading] above it and [value] on it, in the form's pills; a reader hears both.
+ * [focus] lets the focus come back to it when its picker goes.
+ */
+@Composable
+private fun ChoiceOpener(heading: String, value: String, focus: FocusRequester, onClick: () -> Unit) {
+    Titled(heading) {
+        Capsule(
+            value, onClick,
+            Modifier.focusRequester(focus).semantics { contentDescription = "$heading, $value" },
+            kind = CapsuleKind.Faint, height = 32.dp,
+        )
+    }
+}
+
+/** Holds one open picker over the form: Escape, or a click outside, puts it away. */
+@Composable
+private fun PickerLayer(onClose: () -> Unit, content: @Composable () -> Unit) {
+    val keys = remember { FocusRequester() }
+    Modal(onClose) {
+        Box(
+            Modifier
+                .onPreviewKeyEvent { e ->
+                    if (e.key != Key.Escape) return@onPreviewKeyEvent false
+                    if (e.type == KeyEventType.KeyDown) onClose()
+                    true
+                }
+                .focusRequester(keys)
+                .focusable(),
+        ) { content() }
+    }
+    LaunchedEffect(Unit) { runCatching { keys.requestFocus() } }
 }
 
 @Composable
