@@ -547,9 +547,8 @@ class ContractTest {
             val e = Caller.refusalOf(409, o.toString())
             val asked = FolderTrustAsked.of(e)!!
             assertEquals("/tmp/hn/untrusted-notes", asked.folder)
-            assertEquals(2, asked.words.size)
-            assertTrue(asked.words[0], asked.words[0].startsWith("Quick safety check: Is this a project you created or one you trust?"))
-            assertEquals("Claude Code'll be able to read, edit, and execute files here.", asked.words[1])
+            // Claude Code 2.1.353's own warning on its trust question (the server sends the current words).
+            assertEquals(listOf("Files here can run code without asking."), asked.words)
             assertTrue(e.sentence!!, e.sentence!!.contains("trust this folder"))
             // Yes sends the same start in that folder, trusting it first; HubCalls.start adds confirmRun.
             val yes = asked.yes(ChatOrder(null, "notes", "Fix it", null, null, "default"))
