@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.components.Capsule
 import com.prudnikweb.hypernova.ui.components.CapsuleKind
@@ -76,6 +77,9 @@ private val SIDE_ROOM = 16.dp
 /** The widest a line of History grows. */
 private val LINE_MAX = 720.dp
 
+/** The widest a row's server name grows before it is cut with an ellipsis. */
+private val SERVER_MAX = 160.dp
+
 /** The scrollbar thumb's strength at rest and under the pointer. */
 private const val THUMB_REST = 0.12f
 private const val THUMB_HOVER = 0.30f
@@ -87,9 +91,12 @@ private const val BOX_EDGE_ALPHA = 0.1f
 /**
  * History on the left pane, as [model] (worked out by the caller) has it: a heading with how many sessions ended, a
  * search ([view]'s query, with the server's full-text answer [full] said while it looks) and project chips that stay
- * put, then every ended session by the day it ended. A row is [chosen] by its session's id or [cursor]-marked; a click
- * gives [onChoose] its id, and the other mouse button on a row opens the window's session [menu] on it; the arrows from
- * the search box go to [onArrow]. While [stale] the rows are drawn faint; [now] is when ages count from.
+ * put, then every ended session by the day it ended. The rows may come from several servers (All servers): each acts on
+ * its own server (its own hub, else [hub]) and shows its server's name when it has one. A row is [chosen] or
+ * [cursor]-marked by its key (the row's id, which names its server in All servers); a click gives [onChoose] that key,
+ * and the other mouse button on a row opens its server's session menu on it ([menuOf] that server, by default [menu]
+ * for every one); the arrows from the search box go to [onArrow]. While [stale] the rows are drawn faint; [now] is when
+ * ages count from.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -103,6 +110,7 @@ internal fun HistoryList(
     cursor: String?,
     now: Long,
     menu: SessionMenuState,
+    menuOf: (Station) -> SessionMenuState = { menu },
     modifier: Modifier = Modifier,
     onArrow: (Int) -> Boolean,
     onChoose: (String) -> Unit,
@@ -172,12 +180,12 @@ internal fun HistoryList(
                             maxLines = 1,
                         )
                         is HistoryLine.Row -> EndedSessionCard(
-                            hub = hub,
+                            hub = line.hub ?: hub,
                             line = line,
-                            chosen = line.entry.chat.ref == chosen,
-                            marked = line.entry.chat.ref == cursor,
+                            chosen = line.key == chosen,
+                            marked = line.key == cursor,
                             now = now,
-                            menu = menu,
+                            menu = menuOf(line.hub ?: hub),
                             onChoose = onChoose,
                             modifier = fill.alpha(if (stale) STALE_ALPHA else 1f),
                         )
@@ -276,8 +284,9 @@ private fun ClearMark(onClear: () -> Unit) {
 }
 
 /**
- * A History row: the project with (when it must say so) the agent and the age, the name, and a find or its last line.
- * The card wears [menu]'s row action for its session, outside its click, so the other mouse button opens the menu.
+ * A History row: the project with (when it has one) its server's name, (when it must say so) the agent, and the age; the
+ * name; and a find or its last line. [hub] is the row's own server. A click gives [onChoose] the row's key. The card
+ * wears [menu]'s (its server's) row action for its session, outside its click, so the other mouse button opens the menu.
  */
 @Composable
 private fun EndedSessionCard(
@@ -291,12 +300,23 @@ private fun EndedSessionCard(
     modifier: Modifier,
 ) {
     val chat = line.entry.chat
-    RowCard(chosen = chosen, marked = marked, onChoose = { onChoose(chat.ref) }, modifier = modifier.then(menu.onRow(chat))) {
+    RowCard(chosen = chosen, marked = marked, onChoose = { onChoose(line.key) }, modifier = modifier.then(menu.onRow(chat))) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Ribbon(
                 chat.workspace,
                 trailContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        line.server?.let { server ->
+                            Prose(
+                                server,
+                                Modifier.widthIn(max = SERVER_MAX),
+                                style = Lettering.caption,
+                                color = Hue.textDim,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
                         if (chat.codex && EngineLead.twoEngines(hub.claude, hub.codex)) {
                             Prose(Ui.engine_worker_codex.text().uppercase(), style = Lettering.caption, color = Hue.textDim, maxLines = 1)
                             Spacer(Modifier.width(8.dp))

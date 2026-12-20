@@ -482,7 +482,7 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                             )
                         })
                 }
-                else HistoryList(hub, history, past, full, paneStale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, m, ::walk, onRow)
+                else HistoryList(hub, history, past, full, paneStale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, modifier = m, onArrow = ::walk, onChoose = onRow)
             }
             // Nothing to choose from, nothing to say beside it. By what the server has, not by what the search leaves: the panes mustn't change as somebody types.
             val nothing = (if (onSessions) !hasSessions else past.endedCount == 0) && chosenId == null

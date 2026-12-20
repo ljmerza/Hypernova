@@ -128,7 +128,12 @@ fun rowHasChip(s: Chat, block: HoldUp?): Boolean = block != null || s.stage == C
 sealed interface HistoryLine {
     val key: String
     data class Day(override val key: String, val label: String) : HistoryLine
-    class Row(val entry: PastEntry, val hit: TextHit?) : HistoryLine {
+    /**
+     * An ended session. In All servers, [hub] is its own server and [server] the name the row shows, and [entry]'s
+     * `rowId` names the server too, so the row is chosen by it; with one server both are null and `rowId` is the
+     * session's id.
+     */
+    class Row(val entry: PastEntry, val hit: TextHit?, val hub: Station? = null, val server: String? = null) : HistoryLine {
         override val key: String get() = entry.rowId
     }
 }
