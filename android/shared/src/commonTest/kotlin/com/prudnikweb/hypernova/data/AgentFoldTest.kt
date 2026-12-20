@@ -15,7 +15,8 @@ class AgentFoldTest {
 
     private enum class G { Working, Done }
 
-    private fun s(id: String, name: String = id, by: String? = null, stage: ChatStage = ChatStage.Resting, busy: Int = 0) = Chat(
+    // An isolated session (with [by]) is working unless said otherwise: the fold lists only those working or waiting.
+    private fun s(id: String, name: String = id, by: String? = null, stage: ChatStage = if (by != null) ChatStage.Busy else ChatStage.Resting, busy: Int = 0) = Chat(
         tag = id.take(2), ref = id, name = name, workspace = "p", condition = ChatState.Resting, llm = "opus", permissionLevel = "default",
         busyWith = "", touchedTime = 0L, stage = stage, busyWorkerCount = busy,
         isolation = by?.let { Isolation(Isolation.INTERNET, emptyList(), startedBy = it) },
@@ -164,7 +165,7 @@ class AgentFoldTest {
     }
 
     @Test fun anIsolatedSessionWithAgentsOfItsOwnHasItsOwnMark() {
-        val own = agentsOf(s("k1"), board(agent("y1")))
+        val own = agentsOf(s("k1", by = "m"), board(agent("y1")))
         assertEquals("Done: a, main [2 open], ├ kid1 [1], └ kid2, z", read(rowsOf(family, mapOf("k1" to own), open = setOf("m"))))
         // Shut, it is hidden with its starter, and the starter's count is what's under it, its agents' not added.
         assertEquals("Done: a, main [2], z", read(rowsOf(family, mapOf("k1" to own))))
@@ -215,6 +216,31 @@ class AgentFoldTest {
 
     @Test fun aSearchStillShowsAnEndedOneItFound() {
         assertEquals("Done: a, main, ├ kid1, └ kid2, z", read(rowsOf(withEnded, searching = true)))
+    }
+
+    @Test fun anIsolatedSessionWhoseTurnFinishedOrThatBrokeIsNeitherCountedNorListed() {
+        // The owner (2026-12-20): only ones that are working or not finished in the drop-down.
+        val rows = listOf(
+            s("m", "main"),
+            s("k1", "kid1", by = "m"),
+            s("k2", "kid2", by = "m", stage = ChatStage.Resting),
+            s("k3", "kid3", by = "m", stage = ChatStage.Broke),
+        )
+        assertEquals("Done: main [1]", read(rowsOf(rows)))
+        assertEquals("Done: main [1 open], └ kid1", read(rowsOf(rows, open = setOf("m"))))
+    }
+
+    @Test fun anIsolatedSessionStartingOrWorkingStillCounts() {
+        // One waiting on the person stands in its own group already (familyRows), so it's never under its starter.
+        for (stage in listOf(ChatStage.Launching, ChatStage.Busy, ChatStage.Unclear)) {
+            val rows = listOf(s("m", "main"), s("k", "kid", by = "m", stage = stage))
+            assertEquals(stage.name, "Done: main [1]", read(rowsOf(rows)))
+        }
+    }
+
+    @Test fun aSessionWhoseIsolatedSessionsAllFinishedHasNoMark() {
+        val rows = listOf(s("m", "main"), s("k1", "kid1", by = "m", stage = ChatStage.Resting), s("k2", "kid2", by = "m", stage = ChatStage.Over))
+        assertEquals("Done: main", read(rowsOf(rows)))
     }
 
     @Test fun aGroupKeepsItsStartersSoNeverEndsUpEmptyByTheFold() {
