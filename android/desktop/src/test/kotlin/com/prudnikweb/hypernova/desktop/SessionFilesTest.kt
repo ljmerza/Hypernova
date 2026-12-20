@@ -108,6 +108,7 @@ class SessionFilesTest {
     private fun history(vararg e: JSONObject) = d.ok("GET", "/api/chats/s1/posts", JSONObject().put("posts", JSONArray(e.toList())))
 
     @Before fun fresh() {
+        DesktopRig.allowSlowCpu()
         DesktopRig.reset()
         d = FakeDaemon("vega", lan = true)
         d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = mine) { put("workspaceName", "invoices").put("workFolder", root).put("llm", "claude-opus") }))
@@ -477,10 +478,11 @@ class SessionFilesTest {
         opens("index.html")
         inPane("index.html").performClick()
         opens(FilesWords.viewAsWebPage)
-        // The toast clears itself after Shell.TOAST_MS: the clock stands still while it's read, or a slow run can pass it.
+        // The toast clears itself after Shell.TOAST_MS on the main dispatcher's own timer, in real time: no test clock holds it.
+        // The click puts it up before it returns, so it is read then, with no frames drawn after the click. Polling for it
+        // (as this test did) waits for something a slow run can start looking for after it has gone.
         mainClock.autoAdvance = false
         onNodeWithText(FilesWords.viewAsWebPage).performClick()
-        waitUntil(timeoutMillis = 5_000) { shell.toast != null }
         assertEquals(Ui.desk_preview_on_phone.text(), shell.toast)
     }
 

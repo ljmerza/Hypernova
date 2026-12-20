@@ -88,6 +88,7 @@ class MessageMenuBoxTest {
     }
 
     @Before fun fresh() {
+        DesktopRig.allowSlowCpu()
         DesktopRig.reset()
         MenuPointer.set(null)
         d = FakeDaemon("vega", lan = true)

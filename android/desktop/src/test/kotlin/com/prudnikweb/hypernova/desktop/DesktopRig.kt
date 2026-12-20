@@ -44,6 +44,18 @@ class StandTray(override var available: Boolean = true) : AlertSurface {
 }
 
 object DesktopRig {
+    /**
+     * The time a test body may take, for a class whose tests each draw a big window and pair for real. [runDesktopComposeUiTest] gives
+     * a body one minute (kotlinx's `runTest` default, read once per process from this property: a class has a process of its own).
+     * One of these is 2 to 5 seconds on a quick machine and about 45 when its one CPU is shared with ten busy programs, as a loaded
+     * runner's is, and past the minute it fails with "the test body did not run to completion" though nothing is wrong. All of it is
+     * work (the handshake, the first composition, a frame of the whole window), not a wait on something that may not come.
+     * Call it before the first test body runs, from `@Before`.
+     */
+    fun allowSlowCpu() {
+        System.setProperty("kotlinx.coroutines.test.default_timeout", "3m")
+    }
+
     val home = Files.createTempDirectory("hypernova-desktop-test")
     /** A test has no tray: what would have shown is kept here. */
     val alerts = StandTray()
@@ -105,7 +117,8 @@ object DesktopRig {
             shell.link = linkOf(d)
             shell.submit()
         }
-        until("linked over mutual TLS") {
+        // The handshake on a cold process: 1.3 seconds here, 10 when the CPU is shared with ten busy programs. The 20 seconds of the others is too near.
+        until("linked over mutual TLS", timeoutMs = 60_000) {
             Kernel.running?.reach?.condition == ReachState.Open && d.issued.isNotEmpty() &&
                 d.calls("GET", "/api/live").any { it.overLan && it.clientCert?.encoded?.contentEquals(d.issued.last().encoded) == true }
         }
