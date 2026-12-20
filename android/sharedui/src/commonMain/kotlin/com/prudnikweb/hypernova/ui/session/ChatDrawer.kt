@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +14,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -41,6 +44,7 @@ import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
+import com.prudnikweb.hypernova.ui.components.MenuAnchor
 import com.prudnikweb.hypernova.ui.components.MenuBox
 import com.prudnikweb.hypernova.ui.components.MenuPointer
 import com.prudnikweb.hypernova.ui.components.MenuRow
@@ -67,8 +71,27 @@ internal fun ChatDrawer(
      * [MenuRow]. Anywhere else it is the sheet, as without it.
      */
     asMenu: Boolean = false,
+    /**
+     * The button a picker opened from. Where the system's menus are boxes, the drawer is a [MenuBox] standing there
+     * (its [title] said, not drawn), whatever [asMenu] and [MenuPointer] say; its content is drawn as it is, not as
+     * menu rows. On the phone it changes nothing.
+     */
+    under: MenuAnchor? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (under != null && SharedUi.platform.input.menusAtPointer) {
+        MenuBox(under, onDismiss, pane = title, width = PickerBoxWidth, focusIn = true, scroll = scroll) {
+            if (height == null) {
+                content()
+            } else {
+                // At most [height] tall; when the box scrolls its content, the part past that scrolls here instead of
+                // being cut off.
+                val inner = Modifier.heightIn(max = height)
+                Column(if (scroll) inner.verticalScroll(rememberScrollState()) else inner, content = content)
+            }
+        }
+        return
+    }
     // Where the box stands is taken once, when the drawer opens, so a later menu gesture elsewhere doesn't move it.
     val anchor = remember { MenuPointer.anchor }
     if (asMenu && anchor != null && SharedUi.platform.input.menusAtPointer) {
@@ -84,6 +107,9 @@ internal fun ChatDrawer(
     }
     PopupSheet(title, onDismiss, height, scroll, content)
 }
+
+/** A picker's box is wider than a menu's: its rows say more. */
+private val PickerBoxWidth = 340.dp
 
 /** True inside a drawer drawn as a menu box: its actions are the box's rows. */
 private val LocalInMenu = staticCompositionLocalOf { false }
