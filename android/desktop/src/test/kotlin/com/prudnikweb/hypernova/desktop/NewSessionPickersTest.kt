@@ -311,7 +311,8 @@ class NewSessionPickersTest {
         up()
         open()
         press(Ui.engine_worker_codex.text())
-        until("the model control") { runCatching { opener(model, word(Str.effort_default)).assertExists() }.isSuccess }
+        // None chosen: Codex's usual model by its name, as the phone's codexLlmName says it.
+        until("the model control") { runCatching { opener(model, "Orbit 2").assertExists() }.isSuccess }
         onAllNodes(startsWithDescription("$effort, ") and hasAnyAncestor(hasTestTag(PANE_TAG))).assertCountEquals(0)
         openerNamed(model).performClick()
         until("Codex's models") { runCatching { pickRow("Orbit 2 mini").assertExists() }.isSuccess }
@@ -383,7 +384,7 @@ class NewSessionPickersTest {
         until("Codex's models") { runCatching { pickRow("Orbit 2 mini").assertExists() }.isSuccess }
         top().performKeyInput { pressKey(Key.Escape) }
         pickerIsAway("Orbit 2 mini")
-        until("the focus is back on Model") { runCatching { opener(model, word(Str.effort_default)).assertIsFocused() }.isSuccess }
+        until("the focus is back on Model") { runCatching { opener(model, "Orbit 2").assertIsFocused() }.isSuccess }
     }
 
     // ─── Pictures ───

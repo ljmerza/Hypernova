@@ -98,6 +98,7 @@ import com.prudnikweb.hypernova.data.WorkspacePick
 import com.prudnikweb.hypernova.data.BackendInfo
 import com.prudnikweb.hypernova.data.ClaudeEffort
 import com.prudnikweb.hypernova.ui.home.CodexLlmSheet
+import com.prudnikweb.hypernova.ui.home.codexLlmName
 import com.prudnikweb.hypernova.ui.home.EffortSheet
 import com.prudnikweb.hypernova.data.LlmCatalog
 import com.prudnikweb.hypernova.ui.home.LlmPicker
@@ -446,7 +447,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                         Flow {
                             val modelWord = DesktopStrings.text(Str.llm)
                             if (codex) {
-                                val shown = (picks.codexModel ?: DesktopStrings.text(Str.effort_default)) +
+                                val shown = codexLlmName(picks.codexModels, picks.codexModel, DesktopStrings.text(Str.effort_default)) +
                                     (picks.codexEffort?.let { " " + effortName(it) } ?: "")
                                 ChoiceOpener(modelWord, shown, codexFocus) { pickerOpen = PickerOpen.Codex }
                             } else {
