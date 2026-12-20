@@ -27,7 +27,7 @@ export type TrustHost = {
   refusedWhy(folder: string): string | null
   /** Claude Code's own file says [folder] itself (not a folder above it) has had its trust question answered Yes. */
   trustedHere(folder: string): Promise<boolean>
-  /** Claude Code counts [folder] trusted: it, or a folder above it. */
+  /** Claude Code counts [folder] trusted: it, or a folder above it. Not what decides a `claude --bg` start: that counts only the folder's own entry (`trustedHere`), 2.1.353. */
   trusted(folder: string): Promise<boolean>
   /** A file or folder is at [path] (a `.git` file counts: a worktree's). */
   exists(path: string): boolean
@@ -223,7 +223,7 @@ export function openFolderTrust(host: TrustHost, clock: TrustClock = realClock):
           host.log('trust: Claude Code asked something else in', folder, `(${seen.kind}); left it unanswered`)
           throw refusal(409, 'trust_refused', 'Claude Code’s question wasn’t the one for this folder alone, so Hypernova didn’t answer it. Nothing was trusted or started.')
         }
-        if (host.inputBox(lines) != null && (await host.trusted(folder))) return 'trusted'
+        if (host.inputBox(lines) != null && (await host.trustedHere(folder))) return 'trusted'
       }
       if (clock.now() >= deadline) throw refusal(409, 'trust_failed', 'Claude Code didn’t ask whether to trust this folder in time, so nothing was trusted or started.')
       await clock.sleep(LOOK_MS)
@@ -275,7 +275,7 @@ export function openFolderTrust(host: TrustHost, clock: TrustClock = realClock):
     const was = running.get(folder)
     if (was) return was
     const p = (async () => {
-      if (await host.trusted(folder)) return
+      if (await host.trustedHere(folder)) return
       await oneOff(folder)
     })().finally(() => running.delete(folder))
     running.set(folder, p)

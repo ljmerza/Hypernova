@@ -59,9 +59,9 @@ type Seen = { started: { cwd: string; args: string[]; cols: number; rows: number
 
 /**
  * A stand-in terminal that shows [screens] in turn: the next one after each key in [advanceOn]. [saves] is whether
- * Enter on Yes makes the folder trusted.
+ * Enter on Yes makes the folder trusted. [parentTrusted]: a folder above it is trusted but it has no entry of its own.
  */
-function fakeHost(o: { screens?: string[]; advanceOn?: string[]; trusted?: boolean; saves?: boolean; refusedWhy?: string | null; gits?: string[]; exitsOnCtrlC?: boolean } = {}) {
+function fakeHost(o: { screens?: string[]; advanceOn?: string[]; trusted?: boolean; parentTrusted?: boolean; saves?: boolean; refusedWhy?: string | null; gits?: string[]; exitsOnCtrlC?: boolean } = {}) {
   const seen: Seen = { started: [], keys: [], ended: [], killed: [], quiet: [] }
   const screens = o.screens ?? [ON_NO, ON_YES, BOX]
   let at = 0
@@ -72,7 +72,7 @@ function fakeHost(o: { screens?: string[]; advanceOn?: string[]; trusted?: boole
     findClaude: () => '/x/claude',
     refusedWhy: () => o.refusedWhy ?? null,
     trustedHere: async () => trusted,
-    trusted: async () => trusted,
+    trusted: async () => trusted || (o.parentTrusted ?? false),
     exists: (p) => gits.has(p),
     guardFlags: () => ['--settings', '{"disableAllHooks":true,"apiKeyHelper":""}', '--strict-mcp-config'],
     env: () => ({}),
@@ -182,6 +182,22 @@ test('a folder already trusted starts nothing', async () => {
   const { host, seen } = fakeHost({ trusted: true })
   await openFolderTrust(host, fakeClock()).trust(FOLDER)
   assert.equal(seen.started.length, 0)
+})
+
+// 2026-12-20, the owner's phone: `claude --bg` 2.1.353 doesn't count a trusted parent, and plain `claude` asks anyway.
+// Counting the parent made the one-off that answers the question never run, so Yes asked the same question for ever.
+test('a folder whose parent is trusted but not itself gets the one-off: its question is answered', async () => {
+  const { host, seen } = fakeHost({ parentTrusted: true })
+  await openFolderTrust(host, fakeClock()).trust(FOLDER)
+  assert.equal(seen.started.length, 1)
+  assert.deepEqual(seen.keys, [DOWN, ENTER, CTRL_C, CTRL_C])
+})
+
+test('an input box with only a parent trusted is not "already trusted": the question is still waited for', async () => {
+  const { host, seen } = fakeHost({ parentTrusted: true, screens: [BOX] })
+  await refusedAs(openFolderTrust(host, fakeClock()).trust(FOLDER), 'trust_failed')
+  assert.equal(seen.started.length, 1)
+  assert.deepEqual(seen.keys, [CTRL_C, CTRL_C])
 })
 
 test('an answer Claude Code didn’t save is a failure, and the terminal still ends', async () => {

@@ -4235,7 +4235,9 @@ home). The server reads that, and the client asks the question instead (2026-12-
 3. **Yes** sends the same start again with `trustWorkspace` (the folder) and `confirmRun: true`. The
    server checks, in order: Codex has no such question (409 `engine_cannot`); `confirmRun` is exactly
    `true` (403 `confirm_run`); `trustWorkspace` is the session's own folder, after links are followed
-   (400 `trust_elsewhere`). Then, unless Claude Code already trusts that folder itself:
+   (400 `trust_elsewhere`). Then, unless Claude Code's own file already has an entry of its own for that
+   folder with the question answered Yes (a trusted parent doesn't count: `claude --bg` 2.1.353 doesn't
+   count it and plain `claude` asks anyway, measured 2026-12-20; counting it made Yes ask for ever):
    - It refuses (409 `trust_refused`, saying why and to run `claude` there once by hand) a folder the
      server never trusts for anyone: the home folder or one that holds it, Claude Code's or the server's
      own folders, and a folder that holds keys or passwords (the lists the Files browser refuses with),
