@@ -15,6 +15,7 @@ import com.prudnikweb.hypernova.ui.session.ChatDrawer
 import com.prudnikweb.hypernova.data.ClaudeEffort
 import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Lettering
+import com.prudnikweb.hypernova.ui.components.MenuAnchor
 import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.components.SelectRow
 import com.prudnikweb.hypernova.data.Str
@@ -54,7 +55,8 @@ internal fun claudeEffortLine(level: String?): String = stringResource(
  * The effort picker, a sheet with one row per Claude Code effort level (and first a Default row, null, when
  * [withDefault]); the row whose level is [effort] is the chosen one. A tap calls [onPick] with the row's level and
  * nothing else: the caller closes the sheet or keeps it. [top], when given, sits between the title and the rows;
- * [onDismiss] is the sheet's own close.
+ * [onDismiss] is the sheet's own close. [under], when given, is where the sheet opens as a box on a platform whose
+ * menus are boxes (a desktop: under the button that opened it); a phone ignores it.
  */
 @Composable
 internal fun EffortSheet(
@@ -62,10 +64,11 @@ internal fun EffortSheet(
     onPick: (String?) -> Unit,
     onDismiss: () -> Unit,
     withDefault: Boolean = true,
+    under: MenuAnchor? = null,
     top: (@Composable () -> Unit)? = null,
 ) {
     val title = stringResource(Str.effort)
-    ChatDrawer(title = title, onDismiss = onDismiss) {
+    ChatDrawer(title = title, onDismiss = onDismiss, under = under) {
         Prose(
             title,
             Modifier.semantics { heading() },

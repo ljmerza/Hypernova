@@ -19,15 +19,16 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.session.ChatDrawer
 import com.prudnikweb.hypernova.data.CodexLlm
+import com.prudnikweb.hypernova.data.EngineKind
 import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.data.LlmNames
+import com.prudnikweb.hypernova.ui.components.MenuAnchor
 import com.prudnikweb.hypernova.ui.components.SelectRow
 import com.prudnikweb.hypernova.ui.components.SplitChoice
 import com.prudnikweb.hypernova.data.Str
@@ -62,12 +63,13 @@ internal fun CodexLlmSheet(
     effort: String?,
     withEffort: Boolean,
     onDone: (model: String?, effort: String?) -> Unit,
+    under: MenuAnchor? = null,
     onDismiss: () -> Unit,
 ) {
     val title = stringResource(Str.llm)
     var picked by rememberSaveable { mutableStateOf(model) }
     var chosenEffort by rememberSaveable { mutableStateOf(effort) }
-    ChatDrawer(title = title, onDismiss = onDismiss) {
+    ChatDrawer(title = title, onDismiss = onDismiss, under = under) {
         Prose(title, Modifier.padding(horizontal = 20.dp).padding(top = 8.dp).semantics { heading() }, style = Lettering.banner)
         Prose(
             stringResource(Str.engine_llms_note),

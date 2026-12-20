@@ -22,20 +22,21 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.data.BackendInfo
 import com.prudnikweb.hypernova.ui.session.ChatDrawer
 import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.MarkFigure
+import com.prudnikweb.hypernova.ui.components.MenuAnchor
 import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.data.LlmCatalog
-import com.prudnikweb.hypernova.data.LlmList
 import com.prudnikweb.hypernova.data.LlmChoice
+import com.prudnikweb.hypernova.data.LlmList
 import com.prudnikweb.hypernova.data.LlmWeek
 import com.prudnikweb.hypernova.data.LlmWeeks
 import com.prudnikweb.hypernova.ui.components.SelectRow
 import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.data.BackendInfo
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.ui.components.LabelChip
@@ -152,6 +153,7 @@ internal fun LlmPicker(
     onDismiss: () -> Unit,
     top: (@Composable () -> Unit)? = null,
     forNewSession: Boolean = false,
+    under: MenuAnchor? = null,
 ) {
     val title = stringResource(Str.llm)
     val offers = remember(providers, lists, forNewSession) {
@@ -186,7 +188,7 @@ internal fun LlmPicker(
         }
     }
 
-    ChatDrawer(title = title, onDismiss = onDismiss, height = if (long) PICKER_TALL else null, scroll = false) {
+    ChatDrawer(title = title, onDismiss = onDismiss, height = if (long) PICKER_TALL else null, scroll = false, under = under) {
         Prose(title, Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 8.dp).semantics { heading() }, style = Lettering.banner)
         if (top != null) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp)) { top() }

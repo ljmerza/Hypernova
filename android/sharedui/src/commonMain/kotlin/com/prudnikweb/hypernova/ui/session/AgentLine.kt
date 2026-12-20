@@ -79,7 +79,7 @@ internal fun CodexLlmPicker(hub: Station, s: Chat, onDismiss: () -> Unit) {
                     .onFailure { flash(it.message ?: "") }
             }
         }
-    }, onDismiss)
+    }, onDismiss = onDismiss)
 }
 
 /** Runs one call to the hub, turning a thrown failure into a failed result (cancellation still cancels). */
