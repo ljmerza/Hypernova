@@ -261,8 +261,9 @@ class StartedSessionsTest {
 
     @Test fun aQuestionIsSeenWhileTheStartersGroupIsFolded() {
         home(family(ChatState.YourTurn))
-        tap(heading(R.string.group_done, 4))
-        assertEquals(listOf("$needs 1", links, "$working 1", "Tidy the parser", "$done 4"), reads())
+        // Its other isolated session finished, so Completed counts the three it shows (the heading counts what it shows).
+        tap(heading(R.string.group_done, 3))
+        assertEquals(listOf("$needs 1", links, "$working 1", "Tidy the parser", "$done 3"), reads())
         assertEquals(1, said(links).count { it == startedBy() + "." })
     }
 

@@ -59,6 +59,14 @@ import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.ui.console.ConsoleBar
 import com.prudnikweb.hypernova.ui.console.ConsoleKey
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
+import com.prudnikweb.hypernova.data.AgentFoldState
+import com.prudnikweb.hypernova.data.AgentsFetched
+import com.prudnikweb.hypernova.data.FoldedRow
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.SessionAgents
+import com.prudnikweb.hypernova.data.WorkerView
+import com.prudnikweb.hypernova.data.agentsOf
+import com.prudnikweb.hypernova.data.foldedRows
 import com.prudnikweb.hypernova.data.Ruling
 import com.prudnikweb.hypernova.data.Callout
 import com.prudnikweb.hypernova.ui.components.CalloutStore
@@ -67,6 +75,7 @@ import com.prudnikweb.hypernova.ui.components.FrostedFoot
 import com.prudnikweb.hypernova.ui.components.FrostedHead
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ReachChip
+import com.prudnikweb.hypernova.data.FamilyRow
 import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Prose
@@ -77,7 +86,6 @@ import com.prudnikweb.hypernova.data.HomeSearch
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.data.ReachState
-import com.prudnikweb.hypernova.ui.link.VersionGap
 import com.prudnikweb.hypernova.ui.LocalLifeScope
 import com.prudnikweb.hypernova.ui.components.LocalAttentionFrom
 import androidx.compose.ui.platform.LocalConfiguration
@@ -100,6 +108,7 @@ import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.TextHits
 import com.prudnikweb.hypernova.ui.theme.Lettering
+import com.prudnikweb.hypernova.ui.link.VersionGap
 import com.prudnikweb.hypernova.ui.components.Layer
 import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 import com.prudnikweb.hypernova.data.bothEngines
@@ -110,18 +119,9 @@ import com.prudnikweb.hypernova.ui.fx.rememberTimeLeftNow
 import com.prudnikweb.hypernova.data.rememberFullText
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import com.prudnikweb.hypernova.ui.components.screenSides
+import com.prudnikweb.hypernova.data.starterOf
 import com.prudnikweb.hypernova.data.storage
 import androidx.compose.ui.res.stringResource
-import com.prudnikweb.hypernova.data.FamilyRow
-import com.prudnikweb.hypernova.data.starterOf
-import com.prudnikweb.hypernova.data.foldedRows
-import com.prudnikweb.hypernova.data.agentsOf
-import com.prudnikweb.hypernova.data.WorkerView
-import com.prudnikweb.hypernova.data.SessionAgents
-import com.prudnikweb.hypernova.data.Kernel
-import com.prudnikweb.hypernova.data.FoldedRow
-import com.prudnikweb.hypernova.data.AgentsFetched
-import com.prudnikweb.hypernova.data.AgentFoldState
 
 /** Home's bottom bar's tabs. */
 enum class Pane { Chats, Past, Options }
@@ -431,8 +431,15 @@ fun StartScreen(
                     }
                 }
                 // What each group's heading counts: its rows as the host gives them, those under another one included,
-                // whether shut under their starter or not.
-                val counts = familyRows.associate { (group, rows) -> group to rows.size }
+                // whether shut under their starter or not, except an isolated session that has stopped going on while its
+                // starter's own row is in the same group (under it or not: a folded group's rows put nothing under
+                // another, and it must count the same folded as open). A search counts every row it found.
+                val counts = familyRows.associate { (group, rows) ->
+                    group to if (typed) rows.size else {
+                        val here = rows.mapTo(HashSet()) { it.item.key }
+                        rows.count { r -> !starterInGroup(r, here) || !agentsOfCard(r.item).done }
+                    }
+                }
                 // Fetching: each open row with agents, shown, loads them while its server's link is open; again when
                 // its running count changes or the link opens again.
                 for ((group, rows) in groups) {
@@ -738,6 +745,10 @@ private fun LazyItemScope.CardItem(
         SessionMenu(h, s, onDismiss = { menuPage = null }, start = MenuPage.valueOf(page))
     }
 }
+
+/** [r]'s session was started by one whose own row is among [keys] (a group's rows' card keys, on [r]'s own server). */
+private fun starterInGroup(r: FamilyRow<HomeCard<Station>>, keys: Set<String>): Boolean =
+    r.under || r.starter?.let { AllHome.key(r.item.server, it.ref) in keys } == true
 
 /** [rows] cut into runs: each row that isn't under another, with the rows right under it. */
 private fun <T> familyRuns(rows: List<FamilyRow<T>>): List<List<FamilyRow<T>>> {
