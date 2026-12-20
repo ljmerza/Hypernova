@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -53,6 +54,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -102,6 +105,7 @@ import com.prudnikweb.hypernova.ui.home.codexLlmName
 import com.prudnikweb.hypernova.ui.home.EffortSheet
 import com.prudnikweb.hypernova.data.LlmCatalog
 import com.prudnikweb.hypernova.ui.home.LlmPicker
+import com.prudnikweb.hypernova.ui.components.MenuAnchor
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.home.claudeEffortTitle
 import com.prudnikweb.hypernova.ui.home.effortName
@@ -163,6 +167,10 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
     val modelFocus = remember { FocusRequester() }
     val effortFocus = remember { FocusRequester() }
     val codexFocus = remember { FocusRequester() }
+    // Each picker's button's bounds in the window (null until it's placed, and once it's gone): its picker opens under it.
+    var modelBounds by remember { mutableStateOf<Rect?>(null) }
+    var effortBounds by remember { mutableStateOf<Rect?>(null) }
+    var codexBounds by remember { mutableStateOf<Rect?>(null) }
     var claudePicked by remember(hub) { mutableStateOf<String?>(null) }
     var codexPicked by remember(hub) { mutableStateOf<String?>(null) }
     var box by remember { mutableStateOf(ChatDefaults.typed.let { TextFieldValue(it, TextRange(it.length)) }) }
@@ -449,12 +457,15 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                             if (codex) {
                                 val shown = codexLlmName(picks.codexModels, picks.codexModel, DesktopStrings.text(Str.effort_default)) +
                                     (picks.codexEffort?.let { " " + effortName(it) } ?: "")
-                                ChoiceOpener(modelWord, shown, codexFocus) { pickerOpen = PickerOpen.Codex }
+                                ChoiceOpener(modelWord, shown, codexFocus, onBounds = { codexBounds = it }) { pickerOpen = PickerOpen.Codex }
                             } else {
                                 val shown = picks.choice?.let { LlmCatalog.caption(it, picks.options) } ?: DesktopStrings.text(Str.effort_default)
-                                ChoiceOpener(modelWord, shown, modelFocus) { pickerOpen = PickerOpen.Model }
+                                ChoiceOpener(modelWord, shown, modelFocus, onBounds = { modelBounds = it }) { pickerOpen = PickerOpen.Model }
                                 if (ClaudeEffort.offered(provider())) {
-                                    ChoiceOpener(DesktopStrings.text(Str.effort), claudeEffortTitle(picks.effort), effortFocus) {
+                                    ChoiceOpener(
+                                        DesktopStrings.text(Str.effort), claudeEffortTitle(picks.effort), effortFocus,
+                                        onBounds = { effortBounds = it },
+                                    ) {
                                         pickerOpen = PickerOpen.Effort
                                     }
                                 }
@@ -525,6 +536,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                         },
                         onDismiss = ::closePicker,
                         forNewSession = true,
+                        under = modelBounds?.let { MenuAnchor.Under(it) },
                     )
                     PickerOpen.Effort -> EffortSheet(
                         picks.effort,
@@ -533,6 +545,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                             closePicker()
                         },
                         onDismiss = ::closePicker,
+                        under = effortBounds?.let { MenuAnchor.Under(it) },
                     )
                     PickerOpen.Codex -> CodexLlmSheet(
                         picks.codexModels, picks.codexNote, picks.codexModel, picks.codexEffort, withEffort = true,
@@ -542,6 +555,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                             closePicker()
                         },
                         onDismiss = ::closePicker,
+                        under = codexBounds?.let { MenuAnchor.Under(it) },
                     )
                 }
             }
@@ -623,14 +637,20 @@ private fun WordPill(word: String, chosen: Boolean, enabled: Boolean, onClick: (
 
 /**
  * A control that opens a picker: [heading] above it and [value] on it, in the form's pills; a reader hears both.
- * [focus] lets the focus come back to it when its picker goes.
+ * [focus] lets the focus come back to it when its picker goes. [onBounds] gets the button's bounds in the window each
+ * time it's placed, and null once it's gone, so its picker can open under it.
  */
 @Composable
-private fun ChoiceOpener(heading: String, value: String, focus: FocusRequester, onClick: () -> Unit) {
+private fun ChoiceOpener(heading: String, value: String, focus: FocusRequester, onBounds: (Rect?) -> Unit, onClick: () -> Unit) {
+    val reportBounds by rememberUpdatedState(onBounds)
+    DisposableEffect(Unit) { onDispose { reportBounds(null) } }
     Titled(heading) {
         Capsule(
             value, onClick,
-            Modifier.focusRequester(focus).semantics { contentDescription = "$heading, $value" },
+            Modifier
+                .onGloballyPositioned { reportBounds(it.boundsInWindow()) }
+                .focusRequester(focus)
+                .semantics { contentDescription = "$heading, $value" },
             kind = CapsuleKind.Faint, height = 32.dp,
         )
     }
