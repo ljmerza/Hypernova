@@ -4228,7 +4228,11 @@ home). The server reads that, and the client asks the question instead (2026-12-
 
 1. `POST /api/chats` answers 409 `folder_untrusted`, its `directory` the session's folder as the client
    sent it, its `caution` Claude Code's own words from its trust screen (`daemon/src/trust/trust.ts`,
-   `TRUST_WORDS`, held against a recorded screen in `daemon/test/fixtures/trust-screens/`). Nothing is
+   `TRUST_WORDS`, held against a recorded screen in `daemon/test/fixtures/trust-screens/`). Since Claude Code 2.1.353
+   (recorded 2026-12-20) the screen is "Trust this folder?", the folder, one warning ("Files here can run code without
+   asking.") and a docs link, with a menu that starts on No; 2.1.337 to 2.1.352 drew "Accessing workspace:" and two
+   longer sentences (`TRUST_WORDS_2_1_337`). The server reads and answers both, since a server's Claude Code and its
+   apps update at different times; `caution` carries the current words. Nothing is
    trusted and nothing starts. The app's new-session sheet and the desktop's new-session pane show it as a
    card: the folder, Claude Code's words, what Yes does, "Yes, I trust this folder" and No.
 2. **No** (or the card dismissed) sends nothing. The words and files stay in the box.

@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { TRUST_WORDS, openFolderTrust, readTrustScreen, repositoryAbove, type TrustHost } from '../../src/trust/trust.ts'
+import { TRUST_WORDS, TRUST_WORDS_2_1_337, openFolderTrust, readTrustScreen, repositoryAbove, type TrustHost } from '../../src/trust/trust.ts'
 
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures', 'trust-screens')
 const fixture = (name: string): string => readFileSync(join(FIXTURES, name), 'utf8')
@@ -39,9 +39,9 @@ test('a long path that wraps over lines still reads as one path', () => {
   assert.deepEqual(readTrustScreen(lines(wrapped), long), { kind: 'folder', picked: false })
 })
 
-test('the words the client shows are Claude Code’s own, as its question draws them', () => {
+test('2.1.337’s words are Claude Code’s own, as its question drew them', () => {
   const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
-  for (const words of TRUST_WORDS) assert.ok(flat(ON_NO).includes(flat(words)), words)
+  for (const words of TRUST_WORDS_2_1_337) assert.ok(flat(ON_NO).includes(flat(words)), words)
 })
 
 test('a folder inside a repository whose root is above it is found, a root and a folder in none are not', () => {
@@ -231,4 +231,45 @@ test('what `claude --bg` says of an untrusted folder becomes the question; anyth
   assert.equal(trust.refusalOf('backgrounded · 1234abcd\n', FOLDER), null)
   const { host: inRepo } = fakeHost({ gits: ['/tmp/hn-trust/.git'] })
   assert.equal(openFolderTrust(inRepo, fakeClock()).refusalOf(said, FOLDER)!.code, 'trust_refused')
+})
+
+// ─── Claude Code 2.1.353's question (test/fixtures/trust-screens/*-2.1.353.txt, recorded 2026-12-20) ───
+// "Trust this folder?", the folder, one warning and a docs link; the menu starts on No. A folder inside a repository,
+// and one under a home folder that is a repository, are asked about the repository instead.
+
+const NEW_NO = fixture('folder-2.1.353.txt')
+const NEW_YES = NEW_NO.replace(' ❯ No, exit', '   No, exit').replace('   Yes, I trust this folder', ' ❯ Yes, I trust this folder')
+
+test('2.1.353: the recorded screens read as the question they are', () => {
+  assert.deepEqual(readTrustScreen(lines(NEW_NO), FOLDER), { kind: 'folder', picked: false })
+  assert.deepEqual(readTrustScreen(lines(NEW_YES), FOLDER), { kind: 'folder', picked: true })
+  assert.deepEqual(readTrustScreen(lines(fixture('repository-2.1.353.txt')), '/tmp/hn-trust/proj/sub'), { kind: 'repository' })
+  assert.deepEqual(readTrustScreen(lines(fixture('home-2.1.353.txt')), '/tmp/hn-trust/home/proj'), { kind: 'repository' })
+})
+
+test('2.1.353: a question for another folder, or that reads differently, is not this folder’s', () => {
+  for (const other of ['/tmp/hn-trust', '/tmp/hn-trust/proj/sub', '/tmp/hn-trust/pro']) {
+    assert.deepEqual(readTrustScreen(lines(NEW_NO), other), { kind: 'other' }, other)
+  }
+  const reworded = NEW_NO.replace('Files here can run code without asking.', 'Files here can run code and upload anything.')
+  assert.deepEqual(readTrustScreen(lines(reworded), FOLDER), { kind: 'other' })
+})
+
+test('2.1.353: the words the client shows are on its question', () => {
+  const flat = (s: string) => s.replace(/\s+/g, ' ')
+  for (const words of TRUST_WORDS) assert.ok(flat(NEW_NO).includes(flat(words)), words)
+})
+
+test('2.1.353: Yes is reached with Down from No, taken with Enter, and Claude Code is left with Ctrl+C twice', async () => {
+  const { host, seen } = fakeHost({ screens: [NEW_NO, NEW_YES, BOX] })
+  await openFolderTrust(host, fakeClock()).trust(FOLDER)
+  assert.deepEqual(seen.keys, [DOWN, ENTER, CTRL_C, CTRL_C])
+})
+
+test('2.1.353: the repository’s question and the home folder’s are never answered', async () => {
+  for (const name of ['repository-2.1.353.txt', 'home-2.1.353.txt']) {
+    const { host, seen } = fakeHost({ screens: [fixture(name)] })
+    await refusedAs(openFolderTrust(host, fakeClock()).trust(FOLDER), 'trust_refused')
+    assert.deepEqual(seen.keys, [CTRL_C, CTRL_C], name)
+  }
 })

@@ -59,10 +59,17 @@ export type TrustClock = { now(): number; sleep(ms: number): Promise<void> }
 export type TrustRefusal = Error & { status: number; code: string; extra?: Record<string, unknown> }
 
 /**
- * What Claude Code's trust question says trusting means, word for word as Claude Code 2.1.337 draws it
- * (test/fixtures/trust-screens/folder.txt). The client shows these with the folder's path.
+ * What Claude Code's trust question says trusting means, word for word as Claude Code 2.1.353 draws it
+ * (test/fixtures/trust-screens/folder-2.1.353.txt, recorded 2026-12-20). The client shows these with the folder's path.
  */
-export const TRUST_WORDS: readonly string[] = Object.freeze([
+export const TRUST_WORDS: readonly string[] = Object.freeze(['Files here can run code without asking.'])
+
+/**
+ * The same as Claude Code 2.1.337 to 2.1.352 drew it (test/fixtures/trust-screens/folder.txt): an older Claude Code's
+ * question is still read and answered, since a server's Claude Code and its apps update at different times. It is
+ * Claude Code's plain question for the folder alone either way; only its words changed.
+ */
+export const TRUST_WORDS_2_1_337: readonly string[] = Object.freeze([
   'Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what\'s in this folder first.',
   'Claude Code\'ll be able to read, edit, and execute files here.',
 ])
@@ -121,8 +128,31 @@ export type TrustScreen =
   /** No trust question on the screen. */
   | { kind: 'none' }
 
-/** Reads Claude Code's trust question off [lines] (test/fixtures/trust-screens/) for [folder]. */
+/** Claude Code 2.1.353's headings: the folder's own question, and the ones that trust a repository (and a home folder). */
+const HEADING = /^Trust this (?:folder|repository|repository and your home folder)\?$/
+const FOLDER_HEADING = 'Trust this folder?'
+
+/**
+ * Claude Code 2.1.353's question (test/fixtures/trust-screens/*-2.1.353.txt): its heading at [h], the folder on the
+ * lines after it (wrapped when long), then one warning with a docs link, and No and Yes, the menu starting on No.
+ */
+function readTrustScreen353(lines: string[], h: number, folder: string): TrustScreen {
+  if (lines[h]!.trim() !== FOLDER_HEADING) return { kind: 'repository' }
+  const w = lines.findIndex((l, i) => i > h && l.trim().startsWith(TRUST_WORDS[0]!))
+  if (w < 0) return { kind: 'other' }
+  const path = lines.slice(h + 1, w).map((l) => l.trim()).join('')
+  if (path !== folder) return { kind: 'other' }
+  const yes = lines.filter((l) => YES_LINE.test(l))
+  if (yes.length !== 1) return { kind: 'other' }
+  const flat = lines.slice(h).join(' ').replace(/\s+/g, ' ')
+  if (!TRUST_WORDS.every((words) => flat.includes(words.replace(/\s+/g, ' ')))) return { kind: 'other' }
+  return { kind: 'folder', picked: YES_PICKED.test(yes[0]!) }
+}
+
+/** Reads Claude Code's trust question off [lines] (test/fixtures/trust-screens/) for [folder]: 2.1.353's, else 2.1.337's. */
 export function readTrustScreen(lines: string[], folder: string): TrustScreen {
+  const h = lines.findIndex((l) => HEADING.test(l.trim()))
+  if (h >= 0) return readTrustScreen353(lines, h, folder)
   const at = lines.findIndex((l) => l.trim() === 'Accessing workspace:')
   if (at < 0) return { kind: 'none' }
   const flat = lines.slice(at).join(' ').replace(/\s+/g, ' ')
@@ -136,7 +166,7 @@ export function readTrustScreen(lines: string[], folder: string): TrustScreen {
   const yes = lines.filter((l) => YES_LINE.test(l))
   if (yes.length !== 1) return { kind: 'other' }
   // The words the client showed the person: a question that reads differently isn't the one they said Yes to.
-  if (!TRUST_WORDS.every((w) => flat.includes(w.replace(/\s+/g, ' ')))) return { kind: 'other' }
+  if (!TRUST_WORDS_2_1_337.every((w) => flat.includes(w.replace(/\s+/g, ' ')))) return { kind: 'other' }
   return { kind: 'folder', picked: YES_PICKED.test(yes[0]!) }
 }
 

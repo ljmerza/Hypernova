@@ -149,7 +149,8 @@ test('Yes: the folder alone is trusted through Claude Code’s own question, the
   // Claude Code's own file: this folder, and nothing above it.
   assert.deepEqual(trusted(), [proj])
   // The question the one-off answered was the real one, with Claude Code's words and this folder's path.
-  const asked = screens.find((s) => s.includes('Accessing workspace:'))
+  // Claude Code 2.1.353 asks "Trust this folder?"; 2.1.337 to 2.1.352 drew "Accessing workspace:".
+  const asked = screens.find((s) => s.includes('Trust this folder?') || s.includes('Accessing workspace:'))
   assert.ok(asked, 'the trust question was on the screen')
   for (const w of TRUST_WORDS) assert.ok(flat(asked).includes(flat(w)), w)
   assert.ok(asked.includes(proj))
