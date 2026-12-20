@@ -87,24 +87,36 @@ class AgentFoldTest {
         assertTrue("nothing to list until it's fetched", a.rows.isEmpty())
     }
 
-    @Test fun theBoardCountsOnceItIsHereFinishedOnesToo() {
+    @Test fun theBoardCountsOnlyTheAgentsRunningOnceItIsHere() {
+        // The list is of what's in progress: a finished agent and one that broke are neither listed nor counted.
         val b = board(agent("a1"), agent("a2", "finished", closed = 5_000L), agent("a3", "broke", closed = 6_000L))
         val a = agentsOf(s("m", busy = 1), b)
-        assertEquals(3, a.count)
-        assertEquals(listOf("a1", "a3", "a2"), a.rows.map { it.ref })
+        assertEquals(1, a.count)
+        assertEquals(listOf("a1"), a.rows.map { it.ref })
     }
 
-    @Test fun runningOnesFirstOldestFirstThenTheLatestEndedNewestFirstAndNotMoreThanFive() {
+    @Test fun runningOnesAreListedOldestFirstAndNoEndedOneIsEver() {
         val ended = (1..7).map { agent("e$it", "finished", launched = 100L * it, closed = 1_000L + it) }
         val b = board(agent("r2", launched = 2_000L), agent("r1", launched = 1_500L), *ended.toTypedArray())
         val a = agentsOf(s("m"), b)
-        assertEquals(listOf("r1", "r2", "e7", "e6", "e5", "e4", "e3"), a.rows.map { it.ref })
-        assertEquals(7, a.count)
+        assertEquals(listOf("r1", "r2"), a.rows.map { it.ref })
+        assertEquals(2, a.count)
+    }
+
+    @Test fun aSessionWhoseAgentsAllFinishedHasNoAgentsToCountOrList() {
+        val a = agentsOf(s("m"), board(agent("a1", "finished", closed = 5_000L), agent("a2", "broke", closed = 6_000L), agent("a3", "halted", closed = 7_000L)))
+        assertEquals(0, a.count)
+        assertTrue(a.rows.isEmpty())
     }
 
     @Test fun aSessionThatEndedHasNoRunningCount() {
         val a = agentsOf(s("m", stage = ChatStage.Over, busy = 3), WorkerBoard.Nothing)
         assertEquals(0, a.count)
+    }
+
+    @Test fun aSessionKnowsItHasEndedSoItsStarterCanLeaveItOut() {
+        assertTrue(agentsOf(s("k", stage = ChatStage.Over), WorkerBoard.Nothing).over)
+        assertFalse(agentsOf(s("k"), WorkerBoard.Nothing).over)
     }
 
     // ═══ The rows ═════════════════════════════════════════════════════════════════════════════════
@@ -115,12 +127,12 @@ class AgentFoldTest {
                 listOf(G.Done to list.sortedBy { it.name }), compareBy { it.name }, { false }, { it },
                 starterOf = { c -> starterOf(c, find = { id -> list.firstOrNull { it.ref == id } }) },
             ),
-            key = { it.ref }, agentsOf = { agents[it.ref] ?: SessionAgents.None }, open = { it in open }, searching = searching,
+            key = { it.ref }, agentsOf = { agents[it.ref] ?: agentsOf(it, WorkerBoard.Nothing) }, open = { it in open }, searching = searching,
         )
 
     private fun read(rows: List<Pair<G, List<FoldedRow<Chat>>>>) = rows.joinToString(" | ") { (g, r) ->
         "$g: " + r.joinToString(", ") { f ->
-            (if (f.row.under) (if (f.row.goesOn) "├ " else "└ ") else "") + f.row.item.name + (if (f.folds) " [${f.count}${if (f.open) " open" else ""}]" else "")
+            (if (f.row.under) (if (f.row.goesOn) "├ " else "└ ") else "") + f.row.item.name + (if (f.folds) " [${f.kids + f.agentCount}${if (f.open) " open" else ""}]" else "")
         }
     }
 
@@ -158,17 +170,18 @@ class AgentFoldTest {
         assertEquals("Done: a, main [2], z", read(rowsOf(family, mapOf("k1" to own))))
     }
 
-    @Test fun whatWasFetchedForASessionNeverOpenedCountsAndListsToo() {
+    @Test fun whatWasFetchedForASessionNeverOpenedCountsAndListsIfItRuns() {
         val got = listOf(agent("f1"), agent("f2", "finished", closed = 3_000L))
         val a = agentsOf(s("m"), WorkerBoard.Nothing, got)
-        assertEquals(listOf("f1", "f2"), a.rows.map { it.ref })
-        assertEquals(2, a.count)
+        assertEquals(listOf("f1"), a.rows.map { it.ref })
+        assertEquals(1, a.count)
     }
 
     @Test fun theBoardsOwnAgentWinsOverTheFetchedOneOfTheSameId() {
+        // The board knows it finished, the fetch (older) says it ran: it is finished, so it is not in the list.
         val a = agentsOf(s("m"), board(agent("f1", "finished", closed = 9_000L)), listOf(agent("f1")))
-        assertEquals(1, a.rows.size)
-        assertEquals(WorkerState.Finished, a.rows[0].condition)
+        assertTrue(a.rows.isEmpty())
+        assertEquals(0, a.count)
     }
 
     @Test fun aShutRowHandsOverNoAgentRows() {
@@ -179,6 +192,29 @@ class AgentFoldTest {
     @Test fun aSearchShowsWhatItFoundWithNoMarksAndNoAgents() {
         val some = agentsOf(s("m"), board(agent("x1")))
         assertEquals("Done: a, main, ├ kid1, └ kid2, z", read(rowsOf(family, mapOf("m" to some), searching = true)))
+    }
+
+    @Test fun aRowWhoseAgentsAllFinishedHasNoMark() {
+        val done = agentsOf(s("a"), board(agent("x1", "finished", closed = 2_000L), agent("x2", "broke", closed = 3_000L)))
+        assertEquals("Done: a, main [2], z", read(rowsOf(family, mapOf("a" to done))))
+    }
+
+    private val withEnded = listOf(s("a"), s("m", "main"), s("k1", "kid1", by = "m"), s("k2", "kid2", by = "m", stage = ChatStage.Over), s("z"))
+
+    @Test fun anIsolatedSessionThatEndedIsNeitherCountedNorListed() {
+        assertEquals("Done: a, main [1], z", read(rowsOf(withEnded)))
+        // Open: the one that goes on is the last under it, so its line ends there.
+        assertEquals("Done: a, main [1 open], └ kid1, z", read(rowsOf(withEnded, open = setOf("m"))))
+    }
+
+    @Test fun aSessionWhoseOnlyIsolatedSessionEndedHasNoMark() {
+        val only = listOf(s("m", "main"), s("k", "kid", by = "m", stage = ChatStage.Over))
+        assertEquals("Done: main", read(rowsOf(only)))
+        assertEquals("Done: main", read(rowsOf(only, open = setOf("m"))))
+    }
+
+    @Test fun aSearchStillShowsAnEndedOneItFound() {
+        assertEquals("Done: a, main, ├ kid1, └ kid2, z", read(rowsOf(withEnded, searching = true)))
     }
 
     @Test fun aGroupKeepsItsStartersSoNeverEndsUpEmptyByTheFold() {

@@ -81,7 +81,8 @@ class AgentPageTest {
             ),
     ).put("pageMark", "m").put("whole", true)
 
-    private fun board() = JSONObject().put(
+    /** [secondRuns]: the second agent still runs, as the list only has agents in progress (2026-12-20); else it finished. */
+    private fun board(secondRuns: Boolean = false) = JSONObject().put(
         "workers",
         JSONArray()
             .put(
@@ -90,9 +91,10 @@ class AgentPageTest {
                     .put("units", 20_100).put("callCount", 3),
             )
             .put(
-                JSONObject().put("ref", "a01").put("chatRef", "s2").put("caption", second).put("variety", "general-purpose").put("progress", "finished")
-                    .put("launchTime", System.currentTimeMillis() - 400_000L).put("closeTime", System.currentTimeMillis() - 100_000L)
-                    .put("recentTime", System.currentTimeMillis() - 100_000L),
+                JSONObject().put("ref", "a01").put("chatRef", "s2").put("caption", second).put("variety", "general-purpose")
+                    .put("progress", if (secondRuns) "in_flight" else "finished")
+                    .put("launchTime", System.currentTimeMillis() - 400_000L).put("recentTime", System.currentTimeMillis() - 100_000L)
+                    .apply { if (!secondRuns) put("closeTime", System.currentTimeMillis() - 100_000L) },
             ),
     )
 
@@ -168,6 +170,7 @@ class AgentPageTest {
     }
 
     @Test fun anAgentsRowInTheListOpensItsSessionAndItsPage() = runDesktopComposeUiTest(1600, 900) {
+        d.ok("GET", "/api/chats/s2/workers", board(secondRuns = true))
         up()
         openFold("s2")
         until("the agents under the row") { runCatching { onNode(hasText(second) and hasAnyAncestor(hasTestTag(LIST_TAG))).assertExists() }.isSuccess }

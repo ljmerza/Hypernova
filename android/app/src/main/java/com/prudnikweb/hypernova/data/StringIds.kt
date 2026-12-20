@@ -1451,6 +1451,10 @@ val Str.id: Int
         Str.iso_started_by -> R.string.iso_started_by
         Str.iso_started -> R.string.iso_started
         Str.view_chat -> R.string.view_chat
+        Str.agents_fold_tag -> R.string.agents_fold_tag
+        Str.agents_fold_show_said -> R.string.agents_fold_show_said
+        Str.agents_fold_hide_said -> R.string.agents_fold_hide_said
+        Str.agents_fold_both -> R.string.agents_fold_both
         Str.pending_name_note -> R.string.pending_name_note
         Str.pending_name_said -> R.string.pending_name_said
     }
@@ -1471,8 +1475,8 @@ val Plural.id: Int
         Plural.raw_items -> R.plurals.raw_items
         Plural.worker_action_calls -> R.plurals.worker_action_calls
         Plural.workers_count -> R.plurals.workers_count
-        Plural.agents_fold_show -> R.plurals.agents_fold_show
-        Plural.agents_fold_hide -> R.plurals.agents_fold_hide
+        Plural.agents_fold_isolated -> R.plurals.agents_fold_isolated
+        Plural.agents_fold_agents -> R.plurals.agents_fold_agents
         Plural.as_hidden -> R.plurals.as_hidden
         Plural.as_mcp_not_read -> R.plurals.as_mcp_not_read
         Plural.query_display_all -> R.plurals.query_display_all

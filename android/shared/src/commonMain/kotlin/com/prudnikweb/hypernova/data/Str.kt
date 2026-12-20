@@ -1051,6 +1051,8 @@ enum class Str {
     iso_sum_off, iso_sum_on, iso_sum_setup, iso_open_settings,
     // An isolated session and the session that started it (owner, 2026-12-15).
     iso_from, iso_started_by, iso_started, view_chat,
+    // The agents mark's words and the tag on an agent's row under it (owner, 2026-12-20).
+    agents_fold_tag, agents_fold_show_said, agents_fold_hide_said, agents_fold_both,
     // A rename waiting for the session's prompt, after an approval, a question or a menu (owner, 2026-12-08).
     pending_name_note, pending_name_said,
     // Home's filter and sort, drawn by the phone's sheets and the desktop's boxes (ui/home/HomeFilterChoices.kt).
@@ -1099,8 +1101,8 @@ enum class Plural {
     raw_items,
     worker_action_calls,
     workers_count,
-    agents_fold_show,
-    agents_fold_hide,
+    agents_fold_isolated,
+    agents_fold_agents,
     as_hidden,
     as_mcp_not_read,
     query_display_all,

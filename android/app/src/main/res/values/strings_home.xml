@@ -204,13 +204,18 @@
     <string name="iso_from">from</string>
     <string name="iso_started_by">Started by %1$s</string>
     <string name="iso_started">Isolated sessions</string>
-    <!-- The mark on a session's row that folds its agents (sharedui's ui/home/AgentsMark.kt; owner, 2026-12-17): what a screen reader says, and the desktop's hover words. -->
-    <plurals name="agents_fold_show">
-        <item quantity="one">%d agent, show</item>
-        <item quantity="other">%d agents, show</item>
+    <!-- The mark on a session's row that folds its agents (sharedui's ui/home/AgentsMark.kt; owner, 2026-12-17, two counts 2026-12-20): what a screen reader says, and the desktop's hover words. "2 isolated sessions, 3 agents, show". -->
+    <plurals name="agents_fold_isolated">
+        <item quantity="one">%d isolated session</item>
+        <item quantity="other">%d isolated sessions</item>
     </plurals>
-    <plurals name="agents_fold_hide">
-        <item quantity="one">%d agent, hide</item>
-        <item quantity="other">%d agents, hide</item>
+    <plurals name="agents_fold_agents">
+        <item quantity="one">%d agent</item>
+        <item quantity="other">%d agents</item>
     </plurals>
+    <string name="agents_fold_both">%1$s, %2$s</string>
+    <string name="agents_fold_show_said">%1$s, show</string>
+    <string name="agents_fold_hide_said">%1$s, hide</string>
+    <!-- The tag on one of Claude Code's or Codex's agents under a session's row, where an isolated session's row says "isolated". -->
+    <string name="agents_fold_tag">sub-agent</string>
 </resources>

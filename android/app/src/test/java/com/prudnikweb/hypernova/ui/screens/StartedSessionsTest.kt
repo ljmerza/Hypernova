@@ -174,7 +174,7 @@ class StartedSessionsTest {
         rule.waitForIdle()
     }
 
-    private fun hasAnyMark() = (1..9).map { n -> hasContentDescription(context.resources.getQuantityString(R.plurals.agents_fold_show, n, n)) }.reduce { a, b -> a or b }
+    private fun hasAnyMark() = hasContentDescription(", show", substring = true)
 
     private fun tap(said: String) {
         rule.onNodeWithContentDescription(said).performClick()

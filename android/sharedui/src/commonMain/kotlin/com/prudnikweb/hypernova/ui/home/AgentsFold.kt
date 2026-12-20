@@ -18,20 +18,24 @@ import com.prudnikweb.hypernova.ui.components.diamond
 import com.prudnikweb.hypernova.ui.components.hollowDiamond
 import com.prudnikweb.hypernova.ui.components.struckDiamond
 import com.prudnikweb.hypernova.ui.console.ConsoleRow
+import com.prudnikweb.hypernova.ui.console.ConsoleTag
 import com.prudnikweb.hypernova.ui.fx.durationWords
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 
 /*
- * One of Claude Code's agents under its session's row, when the row is open (owner, 2026-12-17; docs/DESIGN.md, "The agents
- * mark"): its name, what state it's in and how long it has run or took. Which agents a row has is data/AgentFold.kt's.
+ * One of Claude Code's or Codex's agents under its session's row, when the row is open (owner, 2026-12-17; docs/DESIGN.md,
+ * "The agents mark"): its name, what state it's in (it runs: only agents in progress are listed, 2026-12-20) and how long it
+ * has run. Which agents a row has is data/AgentFold.kt's.
  */
 
 /**
  * [a] as a row of the list: a diamond for its state (solid and lit while it runs, hollow when it's done, struck when it
  * didn't finish or was stopped), its name over what it does or how it ended, and at the end how long it has run (to [now])
- * or took. One target of at least 48dp calling [onOpen]; heard as "name, state, time". [indent]: how far in from the row's edge.
+ * or took, then the tag "sub-agent": an isolated session under the same row says "isolated" on its own card, so the two
+ * kinds read differently at a glance. One target of at least 48dp calling [onOpen]; heard as "name, sub-agent, state,
+ * time". [indent]: how far in from the row's edge.
  */
 @Composable
 fun AgentFoldRow(a: WorkerView, now: Long, onOpen: () -> Unit, modifier: Modifier = Modifier, indent: Dp = 16.dp) {
@@ -44,7 +48,8 @@ fun AgentFoldRow(a: WorkerView, now: Long, onOpen: () -> Unit, modifier: Modifie
         else -> stringResource(Str.status_agent_done)
     }
     val time = durationWords(res, ((a.closeTime ?: now) - a.launchTime).coerceAtLeast(0L))
-    val said = stringResource(Str.session_sheet_agent_said, a.caption, state, time)
+    val tag = stringResource(Str.agents_fold_tag)
+    val said = stringResource(Str.session_sheet_agent_said, a.caption, "$tag, $state", time)
     val tint = when {
         a.inFlight -> look.live
         a.condition == WorkerState.Broke -> look.stop
@@ -65,6 +70,7 @@ fun AgentFoldRow(a: WorkerView, now: Long, onOpen: () -> Unit, modifier: Modifie
                 }
             }
         },
+        trail = { ConsoleTag(tag, look.dim, look, filled = false) },
         onClick = onOpen, onClickLabel = stringResource(Str.session_sheet_open_agent),
     )
 }

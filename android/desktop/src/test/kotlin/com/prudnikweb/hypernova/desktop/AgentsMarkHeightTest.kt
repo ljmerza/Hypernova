@@ -35,7 +35,8 @@ import org.junit.Test
 /**
  * The agents mark on a session's row (ui/home/AgentsMark.kt) with a pointer: a row with agents is as tall as one with the
  * same words and none, the mark is still a 48dp target (a click that is within it but past its drawing toggles the agents and
- * doesn't choose the row), and a click elsewhere on the row chooses it. Through the real screen, as AgentFoldRowsTest.
+ * doesn't choose the row; on the desktop the target is the 32dp pill, so these clicks are 15dp off its centre, just inside its edge, and AgentFoldKindsTest
+ * has the pill's own edge), and a click elsewhere on the row chooses it. Through the real screen, as AgentFoldRowsTest.
  */
 @OptIn(ExperimentalTestApi::class)
 class AgentsMarkHeightTest {
@@ -112,7 +113,7 @@ class AgentsMarkHeightTest {
     @Test fun aClickAboveTheGlyphInsideTheTargetTogglesAndDoesNotChooseTheRow() = runDesktopComposeUiTest(1200, 800) {
         up()
         val m = markBounds()
-        val at = Offset(m.center.x, m.center.y - 16f * density.density)
+        val at = Offset(m.center.x, m.center.y - 15f * density.density)
         assertTrue("on the row", bounds(withAgents).has(at))
         clickAt(at)
         assertTrue("open", markIs("1 agent, hide"))
@@ -122,7 +123,7 @@ class AgentsMarkHeightTest {
     @Test fun aClickBelowTheGlyphInsideTheTargetTogglesAndDoesNotChooseTheRow() = runDesktopComposeUiTest(1200, 800) {
         up()
         val m = markBounds()
-        val at = Offset(m.center.x, m.center.y + 16f * density.density)
+        val at = Offset(m.center.x, m.center.y + 15f * density.density)
         assertTrue("on the row", bounds(withAgents).has(at))
         clickAt(at)
         assertTrue("open", markIs("1 agent, hide"))

@@ -118,7 +118,7 @@ class AgentFoldRowsTest {
     private fun ComposeUiTest.has(name: String) = runCatching { row(name).assertExists() }.isSuccess
 
     private fun ComposeUiTest.open() {
-        mark("5 agents, show").performClick()
+        mark("2 isolated sessions, 3 agents, show").performClick()
         waitForIdle()
         until("its agents") { has(agents.first()) }
     }
@@ -129,7 +129,7 @@ class AgentFoldRowsTest {
         up()
         assertEquals("one mark on the whole list", 1, marks().fetchSemanticsNodes().size)
         // Its two isolated sessions and the three agents that run.
-        mark("5 agents, show").assertExists()
+        mark("2 isolated sessions, 3 agents, show").assertExists()
     }
 
     @Test fun anOldServerWithNoCountAndNothingStartedShowsNoMark() = runDesktopComposeUiTest(1200, 800) {
@@ -159,17 +159,17 @@ class AgentFoldRowsTest {
         up()
         open()
         for (name in listOf(kid1, kid2) + agents) assertTrue(name, has(name))
-        mark("5 agents, hide").assertExists()
+        mark("2 isolated sessions, 3 agents, hide").assertExists()
         val top = { n: String -> row(n).fetchSemanticsNode().boundsInRoot.top }
         // The agents run longest first, as the sheet lists them.
         assertTrue("the isolated sessions right under it, then the agents, then the next session", listOf(main, kid1, kid2, agents[2], agents[1], agents[0], last).map(top).let { it == it.sorted() })
         assertTrue("indented", row(kid1).fetchSemanticsNode().boundsInRoot.left > row(main).fetchSemanticsNode().boundsInRoot.left)
         assertEquals(1, d.count("GET", "/api/chats/s2/workers"))
-        mark("5 agents, hide").performClick()
+        mark("2 isolated sessions, 3 agents, hide").performClick()
         waitForIdle()
         assertFalse(has(kid1))
         assertFalse(has(agents.first()))
-        mark("5 agents, show").assertExists()
+        mark("2 isolated sessions, 3 agents, show").assertExists()
     }
 
     @Test fun anAgentsRowSaysItsNameItsStateAndHowLong() = runDesktopComposeUiTest(1200, 800) {
@@ -189,7 +189,7 @@ class AgentFoldRowsTest {
         val server = Kernel.activeId!!
         val kept = AgentFoldState.keptIn(Kernel.platform.storage, server)
         assertEquals(setOf("s2"), AgentFolds.open(kept, server))
-        mark("5 agents, hide").performClick()
+        mark("2 isolated sessions, 3 agents, hide").performClick()
         waitForIdle()
         assertEquals(emptySet<String>(), AgentFolds.open(kept, server))
     }
@@ -230,11 +230,11 @@ class AgentFoldRowsTest {
         onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.DirectionRight) }
         waitForIdle()
         until("open by the key") { has(kid1) }
-        mark("5 agents, hide").assertExists()
+        mark("2 isolated sessions, 3 agents, hide").assertExists()
         onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.DirectionLeft) }
         waitForIdle()
         assertFalse(has(kid1))
-        mark("5 agents, show").assertExists()
+        mark("2 isolated sessions, 3 agents, show").assertExists()
     }
 
     @Test fun theArrowKeysWalkOnlyTheRowsThatAreShown() = runDesktopComposeUiTest(1200, 800) {

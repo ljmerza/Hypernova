@@ -8,9 +8,11 @@ import androidx.compose.runtime.setValue
 
 /*
  * The fold on a session's row (owner, 2026-12-17: "some kind of icon somewhere that shows there are agents, and you click on
- * it and it toggles showing them"): a mark with a count on each row that has agents of its own, and under a row that's
- * open, its isolated sessions (data/Family.kt) and Claude Code's own agents. Which rows are open is kept on the device.
- * What's drawn is ui/home/AgentsMark.kt and each app's list; the rules are here, once, and unit-tested.
+ * it and it toggles showing them"): a mark on each row that has agents of its own, with a count for its isolated sessions
+ * (data/Family.kt) and one for Claude Code's and Codex's own agents, and under a row that's open, those. Only what is in
+ * progress (owner, 2026-12-20): an agent that finished and an isolated session that ended are neither listed nor counted,
+ * and a row with none left has no mark. The session's own screen still lists finished agents. Which rows are open is kept
+ * on the device. What's drawn is ui/home/AgentsMark.kt and each app's list; the rules are here, once, and unit-tested.
  *
  * What the list knows of a session's agents without opening it: [Chat.busyWorkerCount], how many run. Its agents
  * themselves are on [Station.workers], which is filled when the session is opened and kept up to date after, and in
@@ -73,57 +75,63 @@ class AgentFoldState(private val kv: KeyValue, private val scope: String) {
     }
 }
 
-/** The finished agents a row lists besides those running: the latest few, as the sheet lists background commands. */
-private const val ENDED_SHOWN = 5
-
 /**
- * What a session has of Claude Code's agents: [rows], the cards to list (running ones first, oldest first; then the
- * latest few that ended, newest first), and [count], how many agents the row's mark says. The count is the rows' once
- * they're known, and until then how many the list was told run, so a mark never waits on a fetch.
+ * What a session has of Claude Code's and Codex's agents that are in progress: [rows], the cards to list (running ones,
+ * oldest first), and [count], how many agents the row's mark says. The count is the rows' once they're known, and until
+ * then how many the list was told run, so a mark never waits on a fetch. [over]: the session itself has ended, which is
+ * how its starter leaves it out ([foldedRows]).
  */
 @Immutable
-class SessionAgents(val rows: List<WorkerView>, val count: Int) {
+class SessionAgents(val rows: List<WorkerView>, val count: Int, val over: Boolean = false) {
     companion object {
         val None = SessionAgents(emptyList(), 0)
     }
 }
 
 /**
- * [session]'s agents from its [board] and, for a session never opened here, what was [fetched] for it (the board's own
- * entry wins where both have an agent). An old server sends no `busyWorkerCount`, which reads as 0 ([Chat]); a
- * session that ended has no running count.
+ * [session]'s agents that run, from its [board] and, for a session never opened here, what was [fetched] for it (the
+ * board's own entry wins where both have an agent). A finished, broken or stopped agent isn't one: the list is of what's
+ * in progress, and the session's own screen lists the rest. An old server sends no `busyWorkerCount`, which reads as 0
+ * ([Chat]); a session that ended has no running count.
  */
 fun agentsOf(session: Chat, board: WorkerBoard, fetched: List<WorkerRecord> = emptyList()): SessionAgents {
     val all = if (fetched.isEmpty()) board.workers else fetched.associateBy { it.ref } + board.workers
-    val running = all.values.filter { it.inFlight }.sortedBy { it.launchTime }
-    val ended = all.values.filter { !it.inFlight }.sortedByDescending { it.closeTime ?: it.recentTime }.take(ENDED_SHOWN)
-    val rows = (running + ended).map { it.shown() }
-    val told = if (session.stage == ChatStage.Over) 0 else session.busyWorkerCount.coerceAtLeast(0)
-    return SessionAgents(rows, maxOf(told, rows.size))
+    val rows = all.values.filter { it.inFlight }.sortedBy { it.launchTime }.map { it.shown() }
+    val over = session.stage == ChatStage.Over
+    val told = if (over) 0 else session.busyWorkerCount.coerceAtLeast(0)
+    return SessionAgents(rows, maxOf(told, rows.size), over)
+}
+
+/** What a row's mark says: how many isolated sessions it started that are going on, and how many agents run. */
+@Immutable
+data class FoldCount(val isolated: Int = 0, val agents: Int = 0) {
+    /** Both kinds together. */
+    val total: Int get() = isolated + agents
 }
 
 /** A list's row with its fold: what the mark says ([count]) and, when it's [open], what goes under the row. */
 @Immutable
 data class FoldedRow<T>(
     val row: FamilyRow<T>,
-    /** How many isolated sessions it started that sit under it when it's open. */
+    /** How many isolated sessions it started that are going on and sit under it when it's open. */
     val kids: Int = 0,
     /** Its agents, to draw under it when it's open. */
     val agents: List<WorkerView> = emptyList(),
     val agentCount: Int = 0,
     val open: Boolean = false,
 ) {
-    /** What the mark says: its isolated sessions and its agents. */
-    val count: Int get() = kids + agentCount
+    /** What the mark says: its isolated sessions and its agents, each by itself. */
+    val count: FoldCount get() = FoldCount(kids, agentCount)
 
     /** The row has a mark. */
-    val folds: Boolean get() = count > 0
+    val folds: Boolean get() = count.total > 0
 }
 
 /**
  * [rows] as [familyRows] gives them, each with its fold. A row that's shut hands over no isolated sessions: its mark has
- * the count, and they come back as rows when it's opened ([open] tells by the session's [key]). [agentsOf] gives a row's
- * agents. A session that needs the person stands alone in its own group already ([familyRows]), so it isn't counted
+ * the count, and they come back as rows when it's opened ([open] tells by the session's [key]). Only the isolated sessions
+ * going on count and come back: one that ended ([SessionAgents.over]) is left out, and the line that joins the rest to their
+ * starter ends at the last of them. [agentsOf] gives a row's agents. A session that needs the person stands alone in its own group already ([familyRows]), so it isn't counted
  * under its starter. [searching]: the search shows what it found, rows as they are and no marks, so a session found is
  * never hidden under a shut row.
  */
@@ -140,13 +148,16 @@ fun <G, T> foldedRows(
             var end = i + 1
             while (end < list.size && list[end].under) end++
             val head = list[i]
-            val kids = list.subList(i + 1, end)
+            val under = list.subList(i + 1, end)
             i = end
             if (searching) {
+                val kids = under
                 add(FoldedRow(head))
                 kids.forEach { add(FoldedRow(it)) }
                 continue
             }
+            // Going on, as the list's own rows: the line to the last one ends there.
+            val kids = under.filterNot { agentsOf(it.item).over }.let { live -> live.mapIndexed { n, r -> if (n == live.lastIndex && r.goesOn) r.copy(goesOn = false) else r } }
             fun one(r: FamilyRow<T>, kidCount: Int): FoldedRow<T> {
                 val agents = agentsOf(r.item)
                 val here = open(key(r.item))
