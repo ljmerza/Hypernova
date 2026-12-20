@@ -53,6 +53,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -105,9 +106,9 @@ class StartedSessionsTest {
     private fun kid(id: String, name: String, state: ChatState, activity: String, by: String? = "s-main") =
         Samples.session(id, name, state, 1, activity = activity, mode = "bypassPermissions").copy(isolation = isolated(by))
 
-    private fun kids(first: ChatState = ChatState.Busy) = listOf(
+    private fun kids(first: ChatState = ChatState.Busy, second: ChatState = ChatState.Resting) = listOf(
         kid("s-links", links, first, if (first == ChatState.YourTurn) "Should I also check the old wiki?" else "Bash: npm run links"),
-        kid("s-shots", shots, ChatState.Resting, "All 12 are retaken"),
+        kid("s-shots", shots, second, "All 12 are retaken"),
     )
 
     private val others = listOf(
@@ -117,7 +118,9 @@ class StartedSessionsTest {
     )
 
     private fun station(vararg chats: Chat) = DemoStation(sessions = chats.toList(), approvals = emptyMap())
-    private fun family(first: ChatState = ChatState.Busy) = DemoStation(sessions = others + starter() + kids(first), approvals = emptyMap())
+    // [second] Busy where a test needs both under their starter: only those that work or wait for the person are listed there (data/AgentFold.kt).
+    private fun family(first: ChatState = ChatState.Busy, second: ChatState = ChatState.Resting) =
+        DemoStation(sessions = others + starter() + kids(first, second), approvals = emptyMap())
 
     private fun home(hub: Station, everywhere: Everywhere? = null, servers: ServerChoice? = null, chart: Boolean = false) {
         rule.setContent {
@@ -184,7 +187,7 @@ class StartedSessionsTest {
     // ─── In the list ───
 
     @Test fun theySitUnderTheirStarterInItsGroupInTheListsOrder() {
-        home(family())
+        home(family(second = ChatState.Busy))
         openFold(main)
         assertEquals(
             listOf("$working 1", "Tidy the parser", "$done 5", "Alpha release", main, "  $links", "  $shots", "Zeta cleanup"),
@@ -202,21 +205,46 @@ class StartedSessionsTest {
     }
 
     @Test fun theLineIsntLostAmongTheStarChartsOwn() {
-        home(family(), chart = true)
+        home(family(second = ChatState.Busy), chart = true)
         openFold(main)
         rule.snap("home_started_over_chart")
     }
 
     @Test fun aWorkingOneUnderACompletedOneIsStillAWorkingOne() {
         // Smart's swipe ends a finished job and leaves a working one alone: each by its own state, not by the group it's drawn in.
-        home(DemoStation(sessions = others + starter() + kids().map { it.copy(agentJob = "j-${it.ref}", agentRunning = true) }, approvals = emptyMap()))
+        // The finished one to compare with is its starter: an isolated session that finished isn't listed under it any more.
+        val job = { c: Chat -> c.copy(agentJob = "j-${c.ref}", agentRunning = true) }
+        home(DemoStation(sessions = others + job(starter()) + kids().take(1).map(job), approvals = emptyMap()))
         openFold(main)
         assertEquals(emptyList<String>(), rule.onNode(hasText(links)).customActions())
-        assertEquals(listOf(str(R.string.session_stop)), rule.onNode(hasText(shots)).customActions())
+        assertEquals(listOf(str(R.string.session_stop)), rule.onNode(hasText(main)).customActions())
+    }
+
+    private fun isolatedMark(n: Int, show: Boolean) =
+        hasContentDescription(str(if (show) R.string.agents_fold_show_said else R.string.agents_fold_hide_said, context.resources.getQuantityString(R.plurals.agents_fold_isolated, n, n)))
+
+    private fun listed(name: String) = rule.onAllNodes(card(name)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun anIsolatedSessionWhoseTurnFinishedIsNeitherListedNorCountedUnderItsStarter() {
+        // Owner, 2026-12-20: only those that work or wait for the person. Resting is "finished, ready for a new prompt".
+        home(family(second = ChatState.Resting))
+        rule.onNode(isolatedMark(1, show = true)).assertExists()
+        openFold(main)
+        rule.onNode(isolatedMark(1, show = false)).assertExists()
+        assertTrue("the one going on is listed", listed(links))
+        assertFalse("the finished one is not", listed(shots))
+    }
+
+    @Test fun aStarterWhoseIsolatedSessionsAllFinishedHasNoMark() {
+        home(DemoStation(sessions = others + starter() + kids(ChatState.Resting), approvals = emptyMap()))
+        assertTrue(listed(main))
+        assertEquals("no mark on any card", 0, rule.onAllNodes(hasAnyMark() or hasContentDescription(", hide", substring = true)).fetchSemanticsNodes().size)
+        assertFalse(listed(links))
+        assertFalse(listed(shots))
     }
 
     @Test fun oneThatNeedsTheOwnerStandsInNeedsInputWithWhoseItIsAndGoesBack() {
-        val hub = family(ChatState.YourTurn)
+        val hub = family(ChatState.YourTurn, ChatState.Busy)
         home(hub)
         openFold(main)
         assertEquals(
@@ -225,7 +253,7 @@ class StartedSessionsTest {
         )
         assertEquals(1, said(links).count { it == startedBy() + "." })
         rule.snap("home_started_needs_input")
-        hub.sessionList = others + starter() + kids(ChatState.Busy)
+        hub.sessionList = others + starter() + kids(ChatState.Busy, ChatState.Busy)
         rule.waitForIdle()
         assertEquals("  $links", reads()[5])
         assertEquals("$done 5", reads()[2])
@@ -239,14 +267,14 @@ class StartedSessionsTest {
     }
 
     @Test fun withTheStartersGroupFoldedAWorkingOneStandsInItsOwn() {
-        home(family())
+        home(family(second = ChatState.Busy))
         openFold(main)
         tap(heading(R.string.group_done, 5))
-        // The resting one is folded away in its own group, with its starter.
-        assertEquals(listOf("$working 2", links, "Tidy the parser", "$done 4"), reads())
+        // Both go on, so both stand in Working; the starter is folded away in its own group.
+        assertEquals(listOf("$working 3", links, shots, "Tidy the parser", "$done 3"), reads())
         assertEquals(1, said(links).count { it == startedBy() + "." })
         rule.snap("home_started_starter_folded")
-        tap(heading(R.string.group_done, 4))
+        tap(heading(R.string.group_done, 3))
         assertEquals(listOf("$working 1", "Tidy the parser", "$done 5", "Alpha release", main, "  $links", "  $shots", "Zeta cleanup"), reads())
         // The other way round: its own group folded, it's under its starter all the same.
         tap(heading(R.string.group_working, 1))
@@ -254,15 +282,15 @@ class StartedSessionsTest {
     }
 
     @Test fun aFilterHidesOneWithoutTheOther() {
-        home(family())
+        home(family(second = ChatState.Busy))
         openFold(main)
         HomeFilterPref.set(context, HomeFilter(groups = setOf(HomeGroup.Working)))
         rule.waitForIdle()
-        assertEquals(listOf("$working 2", links, "Tidy the parser"), reads())
+        assertEquals(listOf("$working 3", links, shots, "Tidy the parser"), reads())
         assertEquals(1, said(links).count { it == startedBy() + "." })
         HomeFilterPref.set(context, HomeFilter(groups = setOf(HomeGroup.Completed)))
         rule.waitForIdle()
-        assertEquals(listOf("$done 4", "Alpha release", main, "  $shots", "Zeta cleanup"), reads())
+        assertEquals(listOf("$done 3", "Alpha release", main, "Zeta cleanup"), reads())
     }
 
     @Test fun theSearchFindsOneWithoutTheOther() {

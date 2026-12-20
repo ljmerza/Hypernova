@@ -76,7 +76,7 @@ class AgentsMarkHeightTest {
     private val kidName = "Check the links"
 
     private fun session(id: String, name: String): Chat = Samples.session(id, name, ChatState.Resting, 6, activity = "Tagged v0.9.0")
-    private fun kid(): Chat = Samples.session("s-kid", kidName, ChatState.Resting, 1, activity = "All 12 are checked")
+    private fun kid(): Chat = Samples.session("s-kid", kidName, ChatState.Busy, 1, activity = "All 12 are checked")
         .copy(isolation = Isolation(Isolation.INTERNET, listOf(IsolatedFolder("/home/owner/projects/hypernova", true)), startedBy = "s-with"))
 
     private fun home(size: Float = TextSize.SMALL) {

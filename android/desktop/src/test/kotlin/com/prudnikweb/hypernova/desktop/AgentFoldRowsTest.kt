@@ -64,8 +64,8 @@ class AgentFoldRowsTest {
     private fun sessions(running: Int = 3) = listOf(
         session("s1", state = "resting", title = plain),
         session("s2", state = "busy", title = main) { put("busyWorkerCount", running) },
-        session("s3", state = "resting", title = kid1) { put("isolation", isolated("s2")) },
-        session("s4", state = "resting", title = kid2) { put("isolation", isolated("s2")) },
+        session("s3", state = "busy", title = kid1) { put("isolation", isolated("s2")) },
+        session("s4", state = "busy", title = kid2) { put("isolation", isolated("s2")) },
         session("s5", state = "resting", title = last),
     )
 

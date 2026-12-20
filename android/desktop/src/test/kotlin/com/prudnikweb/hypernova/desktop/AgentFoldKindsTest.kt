@@ -55,6 +55,9 @@ class AgentFoldKindsTest {
     private val ended = "Old isolated run"
     private val lonely = "Lonely starter"
     private val goneKid = "Gone isolated run"
+    private val doneKid = "Finished isolated run"
+    private val doneStarter = "Starter of finished runs"
+    private val doneStarterKid = "Its finished isolated run"
     private val running = listOf("Review the parser", "Survey the callers", "Write the changelog")
     private val finished = listOf("Finished survey", "Broken survey")
 
@@ -63,11 +66,15 @@ class AgentFoldKindsTest {
     private fun sessions() = listOf(
         session("s1", state = "resting", title = "Alpha release"),
         session("s2", state = "busy", title = main) { put("busyWorkerCount", 3) },
-        session("s3", state = "resting", title = live1) { put("isolation", isolated("s2")) },
-        session("s4", state = "resting", title = live2) { put("isolation", isolated("s2")) },
+        session("s3", state = "busy", title = live1) { put("isolation", isolated("s2")) },
+        session("s4", state = "busy", title = live2) { put("isolation", isolated("s2")) },
         session("s5", state = "over", title = ended) { put("isolation", isolated("s2")); put("closedBy", "computer_restart") },
         session("s6", state = "resting", title = lonely),
         session("s7", state = "over", title = goneKid) { put("isolation", isolated("s6")); put("closedBy", "computer_restart") },
+        // Finished: the turn is done and it's ready for a new prompt, which is "Resting".
+        session("s8", state = "resting", title = doneKid) { put("isolation", isolated("s2")) },
+        session("s9", state = "resting", title = doneStarter),
+        session("s10", state = "resting", title = doneStarterKid) { put("isolation", isolated("s9")) },
     )
 
     private fun worker(i: Int, name: String, progress: String) = JSONObject().put("ref", "a0$i").put("chatRef", "s2").put("caption", name)
@@ -110,7 +117,7 @@ class AgentFoldKindsTest {
     private fun ComposeUiTest.up() {
         setContent { RootScreen(shell, reduced = true) }
         pairedWith(d)
-        until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 7 }
+        until("the sessions") { (Kernel.running?.chats?.size ?: 0) >= 10 }
         shut()
         waitForIdle()
     }
@@ -177,6 +184,24 @@ class AgentFoldKindsTest {
         assertTrue(has(live2))
         assertFalse(has(ended))
         mark(hiding).assertExists()
+    }
+
+    @Test fun anIsolatedSessionWhoseTurnFinishedIsNeitherListedNorCounted() = runDesktopComposeUiTest(1200, 800) {
+        up()
+        open()
+        assertTrue(has(live1))
+        assertTrue(has(live2))
+        assertFalse(has(doneKid))
+        // Two going on, not the finished one.
+        mark(hiding).assertExists()
+    }
+
+    @Test fun aStarterWhoseIsolatedSessionsAllFinishedHasNoMarkAndListsNone() = runDesktopComposeUiTest(1200, 800) {
+        up()
+        assertTrue(has(doneStarter))
+        assertEquals("only the first session has a mark", 1, marks().fetchSemanticsNodes().size)
+        open()
+        assertFalse(has(doneStarterKid))
     }
 
     @Test fun aSessionWhoseOnlyIsolatedSessionEndedHasNoMark() = runDesktopComposeUiTest(1200, 800) {
