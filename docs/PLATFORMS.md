@@ -261,7 +261,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Phone | Desktop | |
 |---|---|---|
 | Prompt, folder and folder browser, new project, agent, mode | There | In the right pane. Skills after a prompt reach the server as typed. Auto and Bypass ask to think twice, as on the phone, without the story's link. Bypass is chosen each time and never kept |
-| Model and effort pickers | Not yet | It starts on the default, and says so |
+| Model and effort pickers | There, as the phone's sheets for now | Claude Code's Model and, on the subscription only, Effort stand beside each other under the project; Codex has one control for its model and effort. Each opens the phone's own sheet (`ModelPicker.kt`, `EffortPicker.kt`, `EngineChoice.kt`) over the middle of the window, on today's choice, from the choices the phone has (`ModelPicks`, `NewSessionModels.kt`). A pick changes the button and puts the sheet away; Escape or a click outside puts it away and the focus goes back to its button. Start sends `llm` and `depth`, and the next form opens on them. Start later sends neither, on either app: the server's held start has no place for them. Still to do: a small box under the button instead of the sheet, and the Codex button saying the model's name (it says its id). `NewSessionPickersTest` |
 | The "/" list, attachments | Not yet | In a session's box they're there; New session's form hasn't them |
 | Dictation | Not meant to be, for now | Desktop dictation is research only (below, "Desktop dictation") |
 | Share into the app, launcher shortcuts | Not meant to be | Android's; a desktop has the clipboard |
