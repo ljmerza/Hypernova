@@ -150,7 +150,8 @@ class SessionPickMemoryTest {
         assertNull(r.codexLlm)
         assertNull(r.codexDepth)
         assertEquals(WORKSPACE_WRITE, r.codexSandbox)
-        assertEquals("xhigh", r.effort)
+        // Nor Claude Code's effort (the owner, 2026-12-20).
+        assertNull(r.effort)
         assertEquals(0, s.of().applied)
     }
 
@@ -188,7 +189,6 @@ class SessionPickMemoryTest {
             mapOf(
                 "newSession.project" to "/Users/me/app",
                 "newSession.provider" to "anthropic",
-                "newSession.effort" to "high",
                 "newSession.agent" to "claude",
             ),
             s.of().map,
@@ -197,7 +197,7 @@ class SessionPickMemoryTest {
         assertEquals("/Users/me/app", r.workspace)
         assertEquals("anthropic", r.backend)
         assertNull(r.llm("anthropic"))
-        assertEquals("high", r.effort)
+        assertNull(r.effort)
         assertEquals(CLAUDE, r.engine)
         assertTrue(r.engineSaved)
     }
@@ -206,7 +206,7 @@ class SessionPickMemoryTest {
         val s = FakeStorage()
         ChatDefaults.store(s, "/p", "anthropic", null, "turbo")
         assertNull(s.of().map["newSession.model.anthropic"])
-        assertEquals("", s.of().map["newSession.effort"])
+        assertNull(s.of().map["newSession.effort"])
         val r = ChatDefaults.recall(s)
         assertNull(r.llm("anthropic"))
         assertNull(r.effort)
@@ -232,7 +232,7 @@ class SessionPickMemoryTest {
         val r = ChatDefaults.recall(s)
         assertEquals("a", r.backend)
         assertEquals(emptyMap<String, String?>(), r.llms)
-        assertEquals("max", r.effort)
+        assertNull(r.effort)
         assertEquals("/q", r.workspace)
     }
 
@@ -306,7 +306,7 @@ class SessionPickMemoryTest {
         val r = ChatDefaults.recall(s)
         assertEquals("a", r.backend)
         assertNull(r.llm("a"))
-        assertEquals("low", r.effort)
+        assertNull(r.effort)
         assertEquals(CODEX, r.engine)
         assertEquals("/q", r.workspace)
     }

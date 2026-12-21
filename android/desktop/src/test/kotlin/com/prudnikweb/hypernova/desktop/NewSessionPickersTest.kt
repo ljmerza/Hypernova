@@ -175,13 +175,13 @@ class NewSessionPickersTest {
 
     // ─── Claude Code ───
 
-    @Test fun claudeCodeShowsTheDefaultModelAndTheRememberedEffort() = runDesktopComposeUiTest(1200, 900) {
+    @Test fun claudeCodeShowsTheDefaultModelAndEffort() = runDesktopComposeUiTest(1200, 900) {
         remember("sonnet", "high")
         up()
         open()
         until("the server's list") { d.count("GET", "/api/llms") >= 1 }
         opener(model, "Opus 5.5").assertExists()
-        opener(effort, DesktopStrings.text(Str.engine_reasoning_high)).assertExists()
+        opener(effort, word(Str.effort_default)).assertExists()
     }
 
     @Test fun withNothingRememberedItShowsTheDefaultsAndStartSendsNeitherModelNorEffort() = runDesktopComposeUiTest(1200, 900) {
@@ -208,10 +208,10 @@ class NewSessionPickersTest {
         pickRow("Sonnet 5.5").assertIsNotSelected()
         top().performKeyInput { pressKey(Key.Escape) }
         pickerIsAway("Haiku 5.5")
-        opener(effort, DesktopStrings.text(Str.engine_reasoning_high)).performClick()
+        opener(effort, word(Str.effort_default)).performClick()
         waitForIdle()
         until("the effort picker") { runCatching { pickRow(DesktopStrings.text(Str.engine_reasoning_low)).assertExists() }.isSuccess }
-        pickRow(DesktopStrings.text(Str.engine_reasoning_high)).assertIsSelected()
+        pickRow(word(Str.effort_default)).assertIsSelected()
         pickRow(DesktopStrings.text(Str.engine_reasoning_medium)).assertExists()
     }
 
@@ -227,7 +227,7 @@ class NewSessionPickersTest {
         opener(model, "Haiku 5.5").assertExists()
         opener(model, "Opus 5.5").assertDoesNotExist()
         val low = DesktopStrings.text(Str.engine_reasoning_low)
-        opener(effort, DesktopStrings.text(Str.engine_reasoning_high)).performClick()
+        opener(effort, word(Str.effort_default)).performClick()
         until("the effort picker") { runCatching { pickRow(low).assertExists() }.isSuccess }
         pickRow(low).performClick()
         waitForIdle()
@@ -244,7 +244,7 @@ class NewSessionPickersTest {
         pickRow("Haiku 5.5").performClick()
         waitForIdle()
         val low = DesktopStrings.text(Str.engine_reasoning_low)
-        opener(effort, DesktopStrings.text(Str.engine_reasoning_high)).performClick()
+        opener(effort, word(Str.effort_default)).performClick()
         until("the effort picker") { runCatching { pickRow(low).assertExists() }.isSuccess }
         pickRow(low).performClick()
         waitForIdle()
@@ -255,7 +255,7 @@ class NewSessionPickersTest {
         assertEquals("anthropic", b.getString("backendRef"))
     }
 
-    @Test fun theNextFormOpensOnTheDefaultModelAndTheLastEffort() = runDesktopComposeUiTest(1200, 900) {
+    @Test fun theNextFormOpensOnTheDefaultModelAndEffort() = runDesktopComposeUiTest(1200, 900) {
         up()
         open()
         opener(model, "Opus 5.5").performClick()
@@ -269,9 +269,9 @@ class NewSessionPickersTest {
         waitForIdle()
         start()
         open()
-        // The model goes back to the server's default (the owner, 2026-12-20); Claude Code's effort is remembered.
+        // The model and the effort go back to the server's defaults (the owner, 2026-12-20).
         opener(model, "Opus 5.5").assertExists()
-        opener(effort, medium).assertExists()
+        opener(effort, word(Str.effort_default)).assertExists()
     }
 
     @Test fun effortIsNotOfferedOnAProviderWithoutItAndIsNotSent() = runDesktopComposeUiTest(1200, 900) {
@@ -368,7 +368,7 @@ class NewSessionPickersTest {
         top().performKeyInput { pressKey(Key.Escape) }
         pickerIsAway("Haiku 5.5")
         until("the focus is back on Model") { runCatching { opener(model, "Opus 5.5").assertIsFocused() }.isSuccess }
-        val high = DesktopStrings.text(Str.engine_reasoning_high)
+        val high = word(Str.effort_default) // the effort is not remembered: its button says Default
         opener(effort, high).performClick()
         until("the effort picker") { runCatching { pickRow(DesktopStrings.text(Str.engine_reasoning_low)).assertExists() }.isSuccess }
         top().performKeyInput { pressKey(Key.Escape) }
@@ -425,7 +425,7 @@ class NewSessionPickersTest {
         remember("sonnet", "high")
         up()
         open()
-        opener(effort, DesktopStrings.text(Str.engine_reasoning_high)).performClick()
+        opener(effort, word(Str.effort_default)).performClick()
         until("the effort picker") { runCatching { pickRow(DesktopStrings.text(Str.engine_reasoning_low)).assertExists() }.isSuccess }
     }
 

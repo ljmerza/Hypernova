@@ -4,7 +4,8 @@ import org.json.JSONObject
 
 /**
  * What the New session sheet starts with next time. [llms]: provider id → model last used there (null: its default).
- * Since change 6 the model isn't remembered: [ChatDefaults.recall] gives [llms] empty and [codexLlm], [codexDepth] null.
+ * Since change 6 the model isn't remembered: [ChatDefaults.recall] gives [llms] empty and [codexLlm], [codexDepth] null;
+ * since change 7 nor is Claude Code's effort ([effort] null).
  */
 data class LastChoices(
     val workspace: String?,
@@ -48,6 +49,7 @@ object ChatDefaults {
     private const val CODEX_MODEL = "newSession.codex.model"
     private const val CODEX_EFFORT = "newSession.codex.effort"
     private const val CODEX_MODE = "newSession.codex.mode"
+    /** Claude Code's effort: written by versions before change 7, now only removed. */
     private const val EFFORT = "newSession.effort"
     private const val OLD_START_MODE = "newSession.startMode"
     private const val OLD_START_MODE_OWED = "newSession.startModeOwed"
@@ -97,8 +99,9 @@ object ChatDefaults {
     fun keptSandbox(mode: String?): String = if (mode == EngineKind.WORKSPACE_WRITE) EngineKind.WORKSPACE_WRITE else EngineKind.READ_ONLY
 
     /**
-     * What this device remembers. Writes nothing. No model (Claude Code's or Codex's) and no Codex effort: a new
-     * session starts on the server's default model every time; model keys an earlier version stored are ignored.
+     * What this device remembers. Writes nothing. No model (Claude Code's or Codex's), no Codex effort and no Claude
+     * Code effort: a new session starts on the server's defaults every time; keys an earlier version stored for them
+     * are ignored.
      */
     fun recall(storage: Storage): LastChoices {
         val prefs = storage.prefs(FILE)
@@ -113,13 +116,13 @@ object ChatDefaults {
             codexDepth = null,
             codexSandbox = keptSandbox(text(CODEX_MODE)),
             engineSaved = prefs.contains(AGENT),
-            effort = ClaudeEffort.known(text(EFFORT)),
+            effort = null,
         )
     }
 
     /**
-     * A Claude Code session was just started with these: one applied edit. Neither the mode nor the [model] is
-     * stored, and the model keys an earlier version stored go in the same edit.
+     * A Claude Code session was just started with these: one applied edit. Neither the mode, the [model] nor the
+     * [effort] is stored, and the keys an earlier version stored for them go in the same edit.
      */
     @Suppress("UNUSED_PARAMETER")
     fun store(storage: Storage, project: String?, provider: String?, model: String?, effort: String?) {
@@ -128,14 +131,13 @@ object ChatDefaults {
         forgetModels(prefs, e)
         safe(project)?.let { e.putString(PROJECT, it) }
         safe(provider)?.let { e.putString(PROVIDER, it) }
-        e.putString(EFFORT, ClaudeEffort.known(effort) ?: "")
         e.putString(AGENT, EngineKind.CLAUDE)
         e.apply()
     }
 
     /**
      * A Codex session was just started with these: one applied edit. Neither [model] nor [effort] is stored, and
-     * the model keys an earlier version stored go in the same edit.
+     * the model and effort keys an earlier version stored go in the same edit.
      */
     @Suppress("UNUSED_PARAMETER")
     fun storeCodex(storage: Storage, project: String?, model: String?, effort: String?, mode: String) {
@@ -148,11 +150,15 @@ object ChatDefaults {
         e.apply()
     }
 
-    /** Adds to [e] the removal of every model key an earlier version stored: per provider, Codex's model and effort. */
+    /**
+     * Adds to [e] the removal of every key an earlier version stored for what's no longer remembered: the model per
+     * provider, Codex's model and effort (change 6), Claude Code's effort (change 7).
+     */
     private fun forgetModels(prefs: Prefs, e: PrefsEditor) {
         for (key in prefs.all.keys) if (key.startsWith(MODEL)) e.remove(key)
         e.remove(CODEX_MODEL)
         e.remove(CODEX_EFFORT)
+        e.remove(EFFORT)
     }
 
     /**
