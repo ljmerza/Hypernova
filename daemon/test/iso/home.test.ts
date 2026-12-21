@@ -137,3 +137,34 @@ test('the run folder: the project’s own ask rules are left in its files, which
   const q = prepareHome({ ...o, cwd: linked, runDir: join(top, 'run2') })
   assert.deepEqual(JSON.parse(readFileSync(q.mounts.find((x) => x.dst.startsWith('/etc/'))!.src, 'utf8')).permissions, { deny: [] })
 })
+
+// ── Claude Code's one-time notices, settled before it starts (docs/PROTOCOL.md, "Claude Code's own one-time questions") ──
+
+test('settings: the autocompact notice of 2.1.353 is answered "Keep 1M" in the seeded settings, as the person’s answer would have been', () => {
+  const s = sessionSettings({ model: 'opus' }, SECRET) as any
+  assert.equal(s.autoCompactWindow, 1_000_000)
+  assert.equal(s.model, 'opus', 'the rest is the owner’s')
+})
+
+test('settings: what the owner’s own Claude Code chose about autocompact stands, whatever it is', () => {
+  for (const chosen of [400_000, 'auto', 200_000]) {
+    assert.equal((sessionSettings({ autoCompactWindow: chosen }, SECRET) as any).autoCompactWindow, chosen, String(chosen))
+  }
+  // Another model's choice doesn't answer for the rest: only the top-level one is the default of them all.
+  const per = sessionSettings({ modelSettings: { 'claude-sonnet-5-5': { autoCompactWindow: 400_000 } } }, SECRET) as any
+  assert.deepEqual(per.modelSettings, { 'claude-sonnet-5-5': { autoCompactWindow: 400_000 } })
+  assert.equal(per.autoCompactWindow, 1_000_000)
+})
+
+test('the run folder: the session’s own settings file has it', () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'iso-home-')))
+  mkdirSync(join(top, 'claude'))
+  writeFileSync(join(top, 'claude', 'settings.json'), '{"model":"opus"}\n')
+  prepareHome({ runDir: join(top, 'run1'), claudeDir: join(top, 'claude'), configFile: join(top, 'none.json'), home: '/home/u', cwd: '/p', slug: '-p', secret: SECRET })
+  const written = JSON.parse(readFileSync(join(top, 'run1', 'claude', 'settings.json'), 'utf8'))
+  assert.deepEqual([written.model, written.autoCompactWindow], ['opus', 1_000_000])
+  // None at all of the owner's: it's there too.
+  mkdirSync(join(top, 'bare'))
+  prepareHome({ runDir: join(top, 'run2'), claudeDir: join(top, 'bare'), configFile: join(top, 'none.json'), home: '/home/u', cwd: '/p', slug: '-p', secret: SECRET })
+  assert.equal(JSON.parse(readFileSync(join(top, 'run2', 'claude', 'settings.json'), 'utf8')).autoCompactWindow, 1_000_000)
+})

@@ -407,6 +407,18 @@ const sending = openSending({
   noteInbound: (call, via) => noteInbound({ deviceId: call.deviceId, local: call.admin }, via),
 })
 
+/** The menu up in an isolated session's terminal: on its record (terms.ts, watchDialogs), or still only on its screen while an app's ask for the same is open. */
+const isolatedMenu = async (id: string) => {
+  const s = hub.getChat(id)
+  if (!s?.tty || s.dialog) return s?.dialog ?? null
+  return hub.pendingPermits().some((p) => p.chatRef === id) ? terms.menuShown(s.tty.ref) : null
+}
+/** Picks [choice] (from 0) in that terminal, only if [menu] is still the one on its screen (the answer reads the screen again first). */
+const isolatedPick = async (id: string, menu: string, choice: number) => {
+  const term = hub.getChat(id)?.tty?.ref
+  return !!term && (await terms.pickInDialog(term, menu, { choice })).ok
+}
+
 // ── A session's other routes ─────────────────────────────────────────────
 const sessionRoutes = openSessionRoutes({
   get machine() {
@@ -566,16 +578,8 @@ const servers = openServers({
     send: (id, text) => iso.duringIsolatedSend(() => sending.promptSession(id, text, { noFork: true, typeOnly: true })),
     condition: (id) => hub.getChat(id)?.condition ?? null,
     isSession: (id) => !!hub.getChat(id),
-    // On its record (terms.ts, watchDialogs), or still only on its screen while an app's ask for the same is open.
-    menu: async (id) => {
-      const s = hub.getChat(id)
-      if (!s?.tty || s.dialog) return s?.dialog ?? null
-      return hub.pendingPermits().some((p) => p.chatRef === id) ? terms.menuShown(s.tty.ref) : null
-    },
-    pick: async (id, menu, choice) => {
-      const term = hub.getChat(id)?.tty?.ref
-      return !!term && (await terms.pickInDialog(term, menu, { choice })).ok
-    },
+    menu: isolatedMenu,
+    pick: isolatedPick,
     log: (...parts) => log(...parts),
   }), isolatedLocalRoute],
   servePreview: (req, res, token, rest, setCookie) => servePeek(req, res, token, rest, setCookie),
@@ -663,6 +667,9 @@ function connectIsolated(started: { apiPort: number; localPort: number }): void 
     },
     // Only ever typed into the session's own terminal, in its container: the same as the command's `tell`.
     tell: (id, text) => iso.duringIsolatedSend(() => sending.promptSession(id, text, { noFork: true, typeOnly: true })),
+    // What the server reads of Claude Code's one-time questions and answers for a run nobody reads along with (iso/notice.ts).
+    menu: isolatedMenu,
+    pick: isolatedPick,
     notify: (content) => hub.fanOut({ topic: 'notice.raised', notice: { ref: `no_${crypto.randomUUID()}`, routineRef: null, executionRef: null, handle: 'Isolated session', content, toward: 'handset', moment: Date.now(), checkFirst: null } }),
   })
 }

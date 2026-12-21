@@ -142,6 +142,13 @@ async function watch(m: Machine, words: string[]): Promise<number> {
     say('waiting', now, `it asks: ${r.menu.question}`, {}, QUESTION_WORDS)
     r.menu.choices.forEach((c: any, i: number) =>
       say('waiting', now, `${i + 1}. ${c.isTicked === undefined ? '' : c.isTicked ? '[x] ' : '[ ] '}${c.caption}${c.detail ? ` (${c.detail})` : ''}`, {}))
+    // One of Claude Code's own one-time questions (iso/notice.ts): not the task's, and what the server does about it.
+    if (r.menu.isOneTime) {
+      say('waiting', now, 'it is waiting on a one-time question of Claude Code’s, not on a question of the task', {})
+      say('waiting', now, r.menu.answer && typeof r.menu.answersAt === 'number'
+        ? `if nobody answers by ${clock(r.menu.answersAt)} the server answers it: ${r.menu.answer.number}. ${r.menu.answer.caption}, the choice that keeps things as they are`
+        : 'the server can’t tell which choice keeps things as they are, so it won’t answer it: answer it, or stop the run', {})
+    }
     say('waiting', now, `answer with hypernova isolated tell ${id} <number>, or in an app`, {})
   }
   /** All of what it said last in a turn that's done, held until that was said (or something came after it). */

@@ -1,0 +1,8 @@
+
+ Your plan changed
+
+ ❯ 1. Switch to the new model
+   2. Keep the current model
+   3. Keep asking me
+
+ Enter to confirm · Esc to cancel

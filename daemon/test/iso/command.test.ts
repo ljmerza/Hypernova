@@ -573,6 +573,9 @@ test('a dialog before the first step: watch says what it asks and the choices, a
     'waiting  it asks: Experimental thing. It can behave differently. Your key is •••',
     'waiting  1. No, start without it',
     'waiting  2. Yes, turn it on',
+    // Before its first prompt, no question of the task: it may be one of Claude Code's one-time ones, and none of its choices keeps things as they are.
+    'waiting  it is waiting on a one-time question of Claude Code’s, not on a question of the task',
+    'waiting  the server can’t tell which choice keeps things as they are, so it won’t answer it: answer it, or stop the run',
     'waiting  answer with hypernova isolated tell ID <number>, or in an app',
   ])
   const s = await steps(id)

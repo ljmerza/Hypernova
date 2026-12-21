@@ -1,0 +1,8 @@
+
+ Pick a colour for the status line
+
+ ❯ 1. Blue
+   2. Green
+   3. Red
+
+ Enter to confirm · Esc to cancel

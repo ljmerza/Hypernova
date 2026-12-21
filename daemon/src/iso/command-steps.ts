@@ -56,11 +56,11 @@ export function plainLines(text: string, o: { max?: number; known?: readonly str
 /**
  * One step. [key]: its own for good, the same after the server restarts. [step]: `asked` (a message to it), `says`, `tool` (a call),
  * `failed` (that call failed), `problem` (an error or a warning of Claude Code's), `report` (its turn is done, and this is all of
- * what it said last, a `says` before: [lines], [isCut] past REPORT_MAX), `warned` (the server told it its time is nearly up: its own step, not
+ * what it said last, a `says` before: [lines], [isCut] past REPORT_MAX), `warned` (the server told it its time is nearly up) and `settled` (the server answered a one-time question of Claude Code's that nobody did: its own steps, not
  * the session's). [content] is always one line. [helper]: the helper that did it.
  */
 export type Step = {
-  key: string; step: 'asked' | 'says' | 'tool' | 'failed' | 'problem' | 'report' | 'warned'; time: number; content: string
+  key: string; step: 'asked' | 'says' | 'tool' | 'failed' | 'problem' | 'report' | 'warned' | 'settled'; time: number; content: string
   tool?: string; helper?: string; lines?: string[]; isCut?: true
 }
 

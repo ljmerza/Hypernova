@@ -4338,6 +4338,15 @@ settings (below, "From the apps").
   question (`AskUserQuestion`) and a plan (`ExitPlanMode`) stay the person's. No other session is ever answered like that.
   `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` is left out of its settings and environment, so Code Mode's question before the first
   prompt doesn't come up.
+- **Claude Code's own one-time questions:** a notice or question that Claude Code asks once, in a person's own Claude Code
+  after their first answer, would stop a run nobody watches (2.1.353's "Autocompact now defaults to 400k tokens… 1. Apply (all
+  models) 2. Apply (Sonnet 5.5 only) 3. Keep 1M" stopped every isolated session on 2026-12-20). The known ones are settled
+  before Claude Code starts, with the answer that keeps things as they were, as seeded settings and never as keys sent blind:
+  `settings.json` in the session's `~/.claude` has `autoCompactWindow: 1000000` (the answer "Keep 1M"; `daemon/src/iso/home.ts`,
+  `SETTLED`), unless the owner's own `settings.json` already has an `autoCompactWindow` of any value, which is copied as it is. A
+  new known one is a line in `SETTLED` (or in `~/.claude.json`'s fresh copy, `image/setup.py`) and a screen in
+  `daemon/test/fixtures/iso-notices/`. Not run against a real Claude Code: that the setting keeps the notice from showing is
+  read from the binary's own words (Keep saves 1M), not measured. For one not known, see "Following" below.
 - **The session on the wire:** in every list like any other, with `Session.isolation`. Its transcript is
   read from the server's own copy, made through a guard, never from the file the session writes. The
   flag is sticky: a resume, a fork, a Rewind's copy and a send to an ended one all come back in a new
@@ -4453,13 +4462,17 @@ answer `feature_missing` like the rest.
 - **Following:** `GET /api/isolated/runs/{chat}/steps?after=&journal=` answers `{session, journal, steps, next, isMore,
   waiting, menu, ended}`, at most 500 steps at once, from `after` on when `journal` is still the one given, else from the
   start. A step is `{key, step, time, content, tool?, helper?, lines?, isCut?}`: `step` is `asked`, `says`, `tool`, `failed`,
-  `problem`, `report` or `warned` (the server told it its time is nearly up: its own step, not read from the session's files, with
+  `problem`, `report`, `warned` (the server told it its time is nearly up: its own step, not read from the session's files, with
   the key `time-warning` and `content` `of the time limit: its time ends at HH:MM`; it comes after the steps read so far, and
-  once), `helper` names the subagent that did it, and `key` stays the same across a restart. `content` is
+  once) or `settled` (the server answered a one-time question of Claude Code's that nobody answered: its own step too, key
+  `settled-<time>`, once each, kept in the book as `settled`; `content` says the question's heading and the choice), `helper` names the subagent that did it, and `key` stays the same across a restart. `content` is
   always one line. `waiting` is `message` (its turn is done, and everything up to its end is in the steps), `answer` (a question
   or a dialog) or null. `menu` is what it asks then, also before its first step:
   `{ref, question, choices}`, each choice `{caption, detail?, isTicked?}` in the order of its numbers, from 1; null when nothing
-  is up or it couldn't be read (only an app can answer then). `ended` is null until its
+  is up or it couldn't be read (only an app can answer then). A menu that may be one of Claude Code's own one-time questions
+  (above) also has `isOneTime: true`, and, when the server will answer it, `answersAt` (milliseconds: when it has waited 2 minutes,
+  counted from when the server first saw this very menu) and `answer: {number, caption}`, the one choice that keeps things as they
+  are. `ended` is null until its
   container and everything of it are gone, then `{time, cause, why, checks, kept}` (checks as the apps get them; `kept` below).
   `why` ends with what the folder had left, as in "Nothing lost at the end". Steps are read
   from the server's own copy of the transcript. Escapes, control and invisible characters are taken out, secrets
@@ -4474,6 +4487,17 @@ answer `feature_missing` like the rest.
   in full), `…:3:report` for the report of the `says` step 3, and `no-more` for the one `problem` after 20,000 steps, so the same
   from any reader of the same files, whatever order the files or the helpers' steps come in, and a report made by the server's closing of a
   turn has the key the one made from its end line has. No two steps of one run share one. The plain output has no key and is unchanged.
+- **A one-time question nobody answers:** `watch` says the run is waiting on one (`it is waiting on a one-time question of Claude
+  Code’s, not on a question of the task`) beside `it asks`, and either when the server will answer it and with which choice, or that
+  it can't tell which choice keeps things as they are and won't answer. The server answers only when all of these hold, every second it
+  looks: the run is one this command started; the menu isn't a permission ask, a form or its review (steps, a submit item, a second way to
+  answer), a list that goes on, one with a way to type an answer (`Type something`, `Chat about this`) or a question the server knows is
+  waiting on a person (an open ask of the session's); it isn't Claude Code's trust question in any of its forms (by its words); the session
+  isn't `busy` (a turn at work); 2 to 6 choices; exactly one begins with `Keep`, `Not now`, `Skip`, `Dismiss`, `Maybe later`, `Remind me
+  later`, `No thanks`, `Don't change` or `Leave`; and it has waited 2 minutes on the same menu (a new menu starts the count again),
+  whoever follows it. Then it presses that choice as an app's answer would (`answerMenu`: the screen is read again, and nothing is pressed
+  unless that very menu is still up), once; if the screen changed it presses nothing and tries again after 10 seconds. A choice that
+  `watch` shows is the one a person's `tell <id> <number>` also answers, and they may answer before the 2 minutes are out. The apps' own isolated sessions are never answered for: a person is there.
 - **The end of a turn** is read from the transcript: Claude Code's last line of a turn (`system`, `turn_duration`). Its Stop hook
   and its registry's `idle` come about 0.1 s before the turn's last words are in the file (measured on 2.1.348), the server
   copies the file each second, and a compaction in the middle of a turn looks at rest for up to a second: none of those alone

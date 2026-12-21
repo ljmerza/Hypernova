@@ -25,7 +25,8 @@ import { hostAddresses, homePublic, ADDRESS_SERVICE } from './net.ts'
 import { hasToken } from './token.ts'
 import { addEndCheck, foundIn, noticeWords, type CheckFolder, type CheckRecord } from './checks.ts'
 import { admits, noteEvent, CHILD_HEAD_MAX, type AdmitState } from './admit.ts'
-import { commandWarnedTime, noteCommandEnd, noteCommandSession, noteCommandWarned } from './command-book.ts'
+import { commandWarnedTime, noteCommandEnd, noteCommandSession, noteCommandSettled, noteCommandWarned } from './command-book.ts'
+import { NoticeKeeper, type NoticeMenu, type NoticeSaid } from './notice.ts'
 import { gitStart, keepFolder, type GitStart, type KeptFolder } from './keep.ts'
 import { Refusal } from '../http/kit.ts'
 const IsoRefusal = Refusal
@@ -97,10 +98,23 @@ export type IsoHost = {
   say?(id: string, content: string): void
   /** Types [text] into session [id]'s own terminal, as the server's command does for `isolated tell` (a refusal or a failure throws). */
   tell?(id: string, text: string): Promise<unknown>
+  /** The menu up in session [id]'s own terminal now, or null (what Claude Code's one-time questions are read from: iso/notice.ts). */
+  menu?(id: string): Promise<NoticeMenu | null>
+  /** Presses [choice] (from 0) in that terminal if [menu] is still the one up; false, and nothing pressed, when it isn't. */
+  pick?(id: string, menu: string, choice: number): Promise<boolean>
 }
 let host: IsoHost | null = null
+let keeper: NoticeKeeper | null = null
 export function connectIso(h: IsoHost): void {
   host = h
+  keeper = h.menu && h.pick
+    ? new NoticeKeeper({ menu: h.menu, pick: h.pick, condition: (id) => h.condition(id), hasPending: (id) => h.hasPending(id), log: (...p) => h.log(...p), now: () => Date.now() })
+    : null
+}
+
+/** What `watch` says of [menu] up in run [run]'s session [id]: that it's one of Claude Code's own one-time questions, and what the server does about it; null when it can't be one. */
+export function noticeSaid(run: string, id: string, menu: NoticeMenu): NoticeSaid | null {
+  return keeper?.see(run, id, menu, runs.get(run)?.endBy != null) ?? null
 }
 
 /** The ports this server listens on now, each a real port and each once: closed to every session. */
@@ -164,6 +178,8 @@ type Run = {
   starts: Map<number, GitStart>
   /** The warning that its time is nearly up (checkTimeLimits): when it was typed in, null before; whether one is being typed; the earliest a failed one is tried again. */
   warn: { time: number | null; isSending: boolean; retry: number }
+  /** A look for a one-time question of Claude Code's (lookForNotice) is going on. */
+  isLookingForNotice: boolean
 }
 const runs = new Map<string, Run>()
 const runBySession = new Map<string, Run>()
@@ -236,7 +252,7 @@ function beginRun(cwd: string, network: Network, folders: Folder[], o: { endBy?:
     ref, name: containerName(ref), dir, cwd, slug: workspaceSlug(cwd), network, folders, secret: freshToken(24), ids: new Set(), bound: false,
     image: '', ready: Promise.resolve(), sock: null, volumes: [], overlays: [], stopWatch: null, startedTime: Date.now(), lastHeld: Date.now(),
     ending: false, isUp: false, made: Promise.resolve(), end: null, offsets: new Map(), stoppedFor: null, homePublic: null, admit: { clearedFrom: null },
-    endBy: o.endBy ?? null, startedBy: o.startedBy ?? null, starts: new Map(), warn: { time: null, isSending: false, retry: 0 },
+    endBy: o.endBy ?? null, startedBy: o.startedBy ?? null, starts: new Map(), warn: { time: null, isSending: false, retry: 0 }, isLookingForNotice: false,
   }
   runs.set(ref, r)
   return r
@@ -746,6 +762,23 @@ function warnOf(r: Run, now: number): void {
 }
 
 /**
+ * A one-time question of Claude Code's that waited in a run nobody reads along with (only the server's own command's runs have a time limit): the keeper presses
+ * the choice that keeps things as they are, once, when it's one it may answer (iso/notice.ts), and the answer is put on the run's record for `watch`.
+ */
+function lookForNotice(r: Run): void {
+  const k = keeper
+  const h = host
+  const id = [...r.ids].at(-1)
+  if (!k || !h || !id || r.endBy === null || !r.isUp || !r.bound || r.ending || r.isLookingForNotice) return
+  r.isLookingForNotice = true
+  void k.look(r.ref, id, true).then((settled) => {
+    if (settled) noteCommandSettled(r.ref, settled)
+  }).catch((e) => h.log('isolated command: a look for a one-time question failed', r.ref, e instanceof Error ? e.message : e)).finally(() => {
+    r.isLookingForNotice = false
+  })
+}
+
+/**
  * Warns every run whose time is nearly up (warnOf) and ends every run past its time limit (one still being prepared, once it's
  * started): looked at each tick, so also after a restart.
  */
@@ -774,6 +807,7 @@ function tick(): void {
   for (const r of runs.values()) {
     if (r.ending) continue
     if (r.bound) {
+      lookForNotice(r)
       try {
         syncRun(r)
         readRegistry(r)
@@ -936,6 +970,7 @@ async function doEnd(r: Run, why: string): Promise<void> {
     }
   }
   await removeRunDir(r.dir, r.image, r.ref)
+  keeper?.forget(r.ref)
   runs.delete(r.ref)
   for (const id of r.ids) {
     if (runBySession.get(id) === r) runBySession.delete(id)
@@ -1071,7 +1106,7 @@ function fromState(ref: string, st: Record<string, any>): Run | null {
     ending: false, isUp: true, made: Promise.resolve(), end: null, offsets: new Map(Object.entries(st.offsets ?? {}).map(([k, v]) => [k, Number(v) || 0])), stoppedFor: null, homePublic: null, admit: { clearedFrom: null },
     endBy: Number.isFinite(st.endBy) ? st.endBy : null, startedBy: typeof st.startedBy === 'string' ? st.startedBy : null,
     starts: startsFrom(st.starts),
-    warn: { time: commandWarnedTime(ref), isSending: false, retry: 0 },
+    warn: { time: commandWarnedTime(ref), isSending: false, retry: 0 }, isLookingForNotice: false,
   }
   return r
 }

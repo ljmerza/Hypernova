@@ -33,6 +33,14 @@ const HELPER_KEYS = ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'o
 /** What turns the experimental Code Mode on, which asks before the first prompt (and is read only from the owner's settings and the environment). */
 export const CODE_MODE = 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE'
 const SECRET_NAME = /TOKEN|KEY|SECRET|PASSWORD|PASSWD|AUTH|CREDENTIAL|COOKIE|SESSION/i
+/**
+ * What the answers to Claude Code's known one-time notices leave in settings.json, put there unless the owner's own settings already say
+ * (their own answer stands, copied as it is): nobody is there to answer in a run nobody watches, and a notice that waits stalls it
+ * (src/iso/notice.ts is for the ones not known yet). Each is the answer that keeps what was.
+ * - `autoCompactWindow`: 2.1.353's "Autocompact now defaults to 400k tokens", answered "Keep 1M": an explicit 1M, which the binary's own words say that
+ *   Keep saves ("Autocompact set to 1M tokens for the models that were on auto"). Not run against a real Claude Code: notice.ts is there for when it still asks.
+ */
+export const SETTLED: Record<string, unknown> = { autoCompactWindow: 1_000_000 }
 
 type Json = Record<string, unknown>
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -124,6 +132,7 @@ export function sessionSettings(owner: Json, secret: string): Json {
   hooks.SessionStart = [...((hooks.SessionStart as unknown[]) ?? []), { hooks: [{ type: 'command', command, timeout: 10 }] }]
   out.hooks = hooks
   out.skipDangerousModePermissionPrompt = true
+  for (const [k, v] of Object.entries(SETTLED)) if (!(k in out)) out[k] = v
   return out
 }
 

@@ -68,6 +68,7 @@ TASK
    can hold lines back until the end: no head or tail, and grep only with --line-buffered.
    These lines need you:
      waiting  it asks: ...         a question, then its numbered choices. Ask the owner if it isn't yours to answer.
+     waiting  it is waiting on a one-time question ...  Claude Code's, not the task's: the next line says if it answers
      waiting  its turn is done: tell it something, or stop it
                                    it stays open until you stop it, so do one of the two. A "report" line follows when
                                    its last words didn't fit on one: all of them, each line behind a bar ( | ).

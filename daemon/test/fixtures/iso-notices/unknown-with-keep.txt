@@ -1,0 +1,9 @@
+
+ A new way to read long files
+
+ Claude Code can now read long files in pieces. You can turn this off at any time in /config.
+
+ ❯ 1. Turn it on
+   2. Not now
+
+ Enter to confirm · Esc to cancel

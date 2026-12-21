@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { loadJson, storeJson } from '../util.ts'
 import { ISO_DIR, KEPT_DIR } from './paths.ts'
 import type { KeptFolder } from './keep.ts'
+import type { Settled } from './notice.ts'
 
 export const COMMAND_FILE: string = join(ISO_DIR, 'command.json')
 /** How many runs are kept. */
@@ -17,8 +18,8 @@ const KEPT = 50
  * name when Docker couldn't be seen to have removed it. [kept]: what each writable folder had that its start didn't (iso/keep.ts).
  */
 export type CommandEnd = { time: number; cause: string; copied: Record<string, number>; left?: string; kept?: KeptFolder[] }
-/** One container the command started. [ids]: its session first, then any its own Claude Code went on to (a /clear). [warnedTime]: when it was told its time is nearly up. */
-export type CommandRun = { run: string; ids: string[]; cwd: string; reads: string[]; startedTime: number; endBy: number; ended: CommandEnd | null; warnedTime?: number }
+/** One container the command started. [ids]: its session first, then any its own Claude Code went on to (a /clear). [warnedTime]: when it was told its time is nearly up. [settled]: the one-time questions of Claude Code's the server answered for it (iso/notice.ts). */
+export type CommandRun = { run: string; ids: string[]; cwd: string; reads: string[]; startedTime: number; endBy: number; ended: CommandEnd | null; warnedTime?: number; settled?: Settled[] }
 
 let book: CommandRun[] | null = null
 function runs(): CommandRun[] {
@@ -63,6 +64,17 @@ export function noteCommandWarned(run: string, time: number): void {
   const r = runs().find((x) => x.run === run)
   if (!r || r.warnedTime !== undefined) return
   r.warnedTime = time
+  save()
+}
+
+/** The most answers kept for one run: more than a run meets. */
+const SETTLED_KEPT = 20
+
+/** The server answered a one-time question of Claude Code's in container [run]. */
+export function noteCommandSettled(run: string, settled: Settled): void {
+  const r = runs().find((x) => x.run === run)
+  if (!r) return
+  r.settled = [...(r.settled ?? []), settled].slice(-SETTLED_KEPT)
   save()
 }
 

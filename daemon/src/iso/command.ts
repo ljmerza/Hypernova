@@ -17,7 +17,8 @@ import { refuseIsolatedHere } from './here.ts'
 import { startRefusal } from './limit.ts'
 import { RUNS_DIR } from './paths.ts'
 import { isolatedStartRoute } from './route.ts'
-import { MIRROR_DIR, TIME_LIMIT, clockOf, endRun, liveRuns, runOf } from './sessions.ts'
+import { MIRROR_DIR, TIME_LIMIT, clockOf, endRun, liveRuns, noticeSaid, runOf } from './sessions.ts'
+import { NOTICE_WAIT_MS } from './notice.ts'
 import { COMMAND_NEEDS_DEVICE, commandLimit, commandObstacles, commandOn, isolatedOn, setCommandLimit, turnCommandOff } from './setup.ts'
 import { readToken } from './token.ts'
 import { listRealDir } from './guard.ts'
@@ -39,6 +40,11 @@ export type ShownMenu = {
   mainText: string[]
   alternatives: { caption: string; subline: string | null; ticked?: boolean }[]
   permission: { invocation: string | null; inquiry: string } | null
+  /** What the screen reader gives that tells a form from a plain menu (iso/notice.ts reads them). */
+  pages?: unknown
+  submit?: number | null
+  alternate?: unknown
+  beyondShown?: boolean
 }
 
 export type CommandHost = {
@@ -159,7 +165,7 @@ async function start(h: CommandHost, call: Exchange): Promise<Record<string, unk
  * [shown]: the last menu whoever follows it was shown; a number answers that one only. [newTime]: when something new of it came.
  * [turnsBefore]: the ends of turns read while it last worked, or when it was last told something: none of them is this turn's.
  */
-type Followed = { journal: string; reader: StepReader; askedTime: number; restingSince: number | null; newTime: number; turnsBefore: number; shown: string | null; hasWarned: boolean }
+type Followed = { journal: string; reader: StepReader; askedTime: number; restingSince: number | null; newTime: number; turnsBefore: number; shown: string | null; hasWarned: boolean; settledKeys: Set<string> }
 const followed = new Map<string, Followed>()
 
 /** The server's copies of [r]'s transcripts: its sessions', then their helpers'. Once it ended, those it had then. */
@@ -185,7 +191,7 @@ function follow(r: CommandRun): Followed {
       // What a person adds later, by going on with the session from an app, is theirs.
       upTo: (file) => (r.ended ? r.ended.copied[file] ?? 0 : null),
     })
-    followed.set(r.run, (f = { journal: freshToken(6), reader, askedTime: now, restingSince: null, newTime: now, turnsBefore: 0, shown: null, hasWarned: false }))
+    followed.set(r.run, (f = { journal: freshToken(6), reader, askedTime: now, restingSince: null, newTime: now, turnsBefore: 0, shown: null, hasWarned: false, settledKeys: new Set() }))
   }
   f.askedTime = now
   return f
@@ -217,6 +223,12 @@ function wireMenu(m: ShownMenu): { ref: string; question: string; choices: { cap
       caption: plain(a.caption, 300), ...(a.subline ? { detail: plain(a.subline, 300) } : {}), ...(a.ticked === undefined ? {} : { isTicked: a.ticked }),
     })),
   }
+}
+/** Whether [menu] may be one of Claude Code's own one-time questions, and what the server does about it (iso/notice.ts): nothing, for a menu that never is one. */
+const oneTimeOf = (r: CommandRun, menu: ShownMenu): Record<string, unknown> => {
+  const said = noticeSaid(r.run, r.ids.at(-1)!, menu)
+  // Its choice's words are the session's own screen's, like the question's.
+  return said ? { ...said, ...(said.answer ? { answer: { number: said.answer.number, caption: plainWords(said.answer.caption, { max: 300, known: token() }) } } : {}) } : {}
 }
 /** The menu up in [r]'s own container now, or null. */
 const menuUp = async (h: CommandHost, r: CommandRun): Promise<ShownMenu | null> => (isLive(r) ? h.menu(r.ids.at(-1)!) : null)
@@ -269,6 +281,14 @@ async function stepsOf(h: CommandHost, r: CommandRun, url: URL): Promise<Record<
       f.newTime = Date.now()
     }
   }
+  // What the server answered of Claude Code's one-time questions, as its own steps, each once.
+  for (const x of r.settled ?? []) {
+    const key = `settled-${x.time}`
+    if (f.settledKeys.has(key)) continue
+    f.settledKeys.add(key)
+    const question = plainWords(x.heading, { max: 100, known: token() })
+    f.reader.note({ key, step: 'settled', time: x.time, content: `the server answered a one-time question of Claude Code's${question === '' ? '' : `, "${question}"`}, that nobody answered in ${NOTICE_WAIT_MS / 60_000} minutes: ${x.number}. ${plainWords(x.caption, { max: 100, known: token() })}, which keeps things as they were` })
+  }
   // Before the steps are taken: it may add the turn's report.
   const waiting = waitingFor(h, r, f, end ? null : menu)
   const after = Number(url.searchParams.get('after') ?? 0)
@@ -281,7 +301,7 @@ async function stepsOf(h: CommandHost, r: CommandRun, url: URL): Promise<Record<
   const cause = end?.cause === 'ended' ? 'closed' : end?.cause
   return {
     session: wireRun(r), journal: f.journal, steps, next, isMore,
-    waiting: isMore ? null : waiting, menu: isShown ? wireMenu(menu) : null,
+    waiting: isMore ? null : waiting, menu: isShown ? { ...wireMenu(menu), ...oneTimeOf(r, menu) } : null,
     ended: !end || isMore ? null : {
       time: end.time, cause, why: endWords(end),
       checks: endChecks().filter((c) => c.ref === r.run).map((c) => plainDeep(wireCheck(c))),
