@@ -370,12 +370,19 @@ class MessageMenuBoxTest {
 
     // ─── 4. Pictures ───
 
+    /** Whether the last reply's words are in the pane exactly once. When not, says what is there, so a failure on a slow runner shows it. */
+    private fun ComposeUiTest.lastReplyOnce(): Boolean {
+        val found = onAllNodes(hasText("The second answer") and hasAnyAncestor(hasTestTag(PANE_TAG))).fetchSemanticsNodes()
+        if (found.size != 1) System.err.println("the last reply ${found.size} times: " + found.joinToString(" ;; ") { "${it.boundsInWindow} ${it.config.toString().take(300)}" })
+        return found.size == 1
+    }
+
     private fun drawn(name: String, w: Int, h: Int, near: Boolean = false) = runDesktopComposeUiTest(w, h) {
         up()
         if (near) {
             // Exactly one, as the place it's read from below needs: on a slow runner the list can still be settling (none yet,
             // or the row and its fading copy both there for a frame).
-            until("the last reply is in the list, once") { onAllNodes(hasText("The second answer") and hasAnyAncestor(hasTestTag(PANE_TAG))).fetchSemanticsNodes().size == 1 }
+            until("the last reply is in the list, once") { lastReplyOnce() }
             waitForIdle()
             menuOn("The second answer", nearRight("The second answer"), 4f)
         } else {
