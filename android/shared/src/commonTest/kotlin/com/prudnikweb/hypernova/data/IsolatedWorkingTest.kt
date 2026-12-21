@@ -1,10 +1,10 @@
 package com.prudnikweb.hypernova.data
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertSame
-import kotlin.test.assertTrue
+import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 
 /** The owner (2026-12-20): a session whose isolated sessions still work isn't completed. */
 class IsolatedWorkingTest {
