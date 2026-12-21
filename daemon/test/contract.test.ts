@@ -153,6 +153,7 @@ settings.claudeAgents = true
 // The local listener off until its own test turns it on: whether it starts by itself depends on this machine's network.
 settings.lanAccess = false
 const hub = await import('../src/hub.ts')
+const iso = await import('../src/iso/sessions.ts')
 const { onHookCall: handleHook, setupIntegration: installIntegration, hookSetupStatus: integrationStatus, removeIntegration: uninstallIntegration } = await import('../src/hooks.ts')
 const { openListeners: startServers, startEnrolment: startPairing, announceApp } = await import('../src/http.ts')
 const { dialogOf: menuOf } = await import('../src/term-link.ts')
@@ -2067,6 +2068,9 @@ test('POST /v1/sessions isolated: off by default, the confirm, a folder refused;
   }
   hub.upsertChat(ISOLATED, { workFolder: repo, startedIn: 'this_app', heading: 'Tidy the parser', condition: 'resting' })
   contract('ws-session-isolated', heard('chat.changed', (m) => m.chat.ref === ISOLATED))
+  // Its time is nearly up (only a run the server's command started has a limit): what phones hear as the server's warning is typed in.
+  iso.announceEnding(ISOLATED, T + 10 * 60_000)
+  contract('ws-isolated-ending', heard('isolated.ending'))
 })
 
 // Isolated sessions from the apps (docs/PROTOCOL.md, "Isolated sessions", "From the apps"): the settings as data, their

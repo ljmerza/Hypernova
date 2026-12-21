@@ -673,6 +673,8 @@ function connectIsolated(started: { apiPort: number; localPort: number }): void 
     menu: isolatedMenu,
     pick: isolatedPick,
     notify: (content) => hub.fanOut({ topic: 'notice.raised', notice: { ref: `no_${crypto.randomUUID()}`, routineRef: null, executionRef: null, handle: 'Isolated session', content, toward: 'handset', moment: Date.now(), checkFirst: null } }),
+    // Its time is nearly up: the paired devices hear it once, with the warning typed into the session (iso/sessions.ts, warnOf).
+    ending: (id, endBy) => hub.fanOut({ topic: 'isolated.ending', chatRef: id, endBy, moment: Date.now() }),
   })
 }
 

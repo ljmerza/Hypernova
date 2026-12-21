@@ -99,6 +99,7 @@ class ContractTest {
             assertEquals("00000000-0000-4000-8000-000000000001", ws(o, "chat.gone").text("ref"))
             assertEquals("00000000-0000-4000-8000-000000000002", o.text("replacedBy"))
         },
+        "ws-isolated-ending" to { o -> assertEquals(IsolatedEnding("00000000-0000-4000-8000-000000000001", T + 10 * 60_000, T), IsolatedEnding.parse(ws(o, "isolated.ending"))) },
         "ws-job-died" to { o -> assertEquals(JobDied("sess-died", "exit 1 — Error: the API refused the request", T), JobDied.parse(ws(o, "job.died"))) },
         "ws-event-approval" to { o ->
             ws(o, "post.added")

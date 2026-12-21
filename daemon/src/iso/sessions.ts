@@ -115,6 +115,8 @@ export type IsoHost = {
   notify?(content: string): void
   /** Says [content] in session [id]'s own chat. */
   say?(id: string, content: string): void
+  /** Tells the paired devices that session [id]'s time ends at [endBy] and is nearly up (docs/PROTOCOL.md, "Time nearly up"). */
+  ending?(id: string, endBy: number): void
   /** Types [text] into session [id]'s own terminal, as the server's command does for `isolated tell` (a refusal or a failure throws). */
   tell?(id: string, text: string): Promise<unknown>
   /** The menu up in session [id]'s own terminal now, or null (what Claude Code's one-time questions are read from: iso/notice.ts). */
@@ -754,14 +756,20 @@ export function warningWords(endBy: number, now: number): string {
   return `From the server: your time ends at ${clockOf(endBy)}, ${left}. Commit what is worth keeping, and write your report now.`
 }
 
+/** Tells the paired devices, through the server, that session [id]'s time is nearly up: said once per run, as its warning is kept (warnOf). */
+export function announceEnding(id: string, endBy: number): void {
+  host?.ending?.(id, endBy)
+}
+
 /** Types the warning into [r]'s session once, when its last [warnLead] begins; never into one that is ending, and never again. */
 function warnOf(r: Run, now: number): void {
   const h = host
   if (!h?.tell || r.endBy === null || !r.isUp || r.ending || r.warn.time !== null || r.warn.isSending || now < r.warn.retry) return
   if (now < r.endBy - warnLead({ startedTime: r.startedTime, endBy: r.endBy })) return
   const id = [...r.ids].at(-1) ?? ''
+  const endBy = r.endBy
   r.warn.isSending = true
-  const words = warningWords(r.endBy, now)
+  const words = warningWords(endBy, now)
   // Through a promise, so a host that throws at once can't stop the tick that looks at every other run.
   void Promise.resolve().then(() => h.tell!(id, words)).then(() => {
     const at = Date.now()
@@ -772,6 +780,12 @@ function warnOf(r: Run, now: number): void {
       h.log('isolated command: the warning couldn’t be kept', r.ref, e instanceof Error ? e.message : e)
     }
     h.log('isolated command: warned of the time limit,', r.ref, id.slice(0, 8))
+    // The devices hear it once with the warning: the same latch, so a restart (which keeps the warning's time) doesn't say it again.
+    try {
+      announceEnding(id, endBy)
+    } catch (e) {
+      h.log('isolated command: the devices couldn’t be told of the time limit', r.ref, e instanceof Error ? e.message : e)
+    }
   }, (e) => {
     r.warn.retry = now + WARN_RETRY_MS
     h.log('isolated command: the warning couldn’t be typed in,', r.ref, e instanceof Error ? e.message : e)

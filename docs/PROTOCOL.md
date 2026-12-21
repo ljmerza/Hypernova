@@ -3805,6 +3805,18 @@ objects with a `topic` field. On the WebSocket's auth, see Transport and auth.
   Code's, masked, at most 120 characters; `moment` epoch ms. See Session menu, "A job that died".
 - **Client:** A client that doesn't know it ignores it.
 
+#### `{topic:"isolated.ending"}`
+
+- **Direction:** daemon → client
+- **Shape:** `{topic:"isolated.ending", chatRef, endBy, moment}`
+- **When:** an isolated session's time is nearly up, once per run, at the moment the server types its warning into the
+  session (see Isolated sessions, "The warning"). Only a run the server's command started has a time limit, so none
+  comes for a session an app started. `chatRef` is the session the warning went to, `endBy` when its time ends and
+  `moment` when the server said it, all epoch ms. It comes to every connected client, phone or desktop, and carries no
+  words: the session's name is the client's own to read.
+- **Client:** A client that doesn't know it ignores it. The Android app and the desktop don't read it yet, so nothing
+  notifies for it (see Notifications).
+
 #### `{topic:"post.added"}`
 
 - **Direction:** daemon → client
@@ -4544,7 +4556,8 @@ answer `feature_missing` like the rest.
   minutes left, as the container's clock may differ). Once per run: its time is in the book (`warnedTime`) and a restarted server
   doesn't say it again. Never to a run that is ending or ended, nor to one with no time limit (the apps'). A message that can't be
   typed in yet (a question is up, its terminal isn't there) is tried again every 10 seconds until its time is up. `watch` has a
-  `warned` step for it (below).
+  `warned` step for it (below). When the warning is typed in, the connected clients hear `{topic:"isolated.ending"}` once, with the same
+  latch: none for a warning that couldn't be typed in, and none again after a restart.
 - **Following:** `GET /api/isolated/runs/{chat}/steps?after=&journal=` answers `{session, journal, steps, next, isMore,
   waiting, menu, ended}`, at most 500 steps at once, from `after` on when `journal` is still the one given, else from the
   start. A step is `{key, step, time, content, tool?, helper?, lines?, isCut?}`: `step` is `asked`, `says`, `tool`, `failed`,
@@ -8138,6 +8151,13 @@ What the feed sends doesn't change.
   itself).
 - **Only alerts follow them.** Cards, the session screen, the widget and the banners in the open app
   show everything. Nothing silenced is said later, except a new app version with Updates off.
+- **Isolated sessions** (owner's choice, 2026-12-20; only the server's half is built). An isolated session's end of turn
+  and its questions already reach the phone through "Finished" and "Needs your answer", as any session's do: a tool's
+  ask never does there, since the server answers it (see Isolated sessions). The server also sends
+  `{topic:"isolated.ending"}` when a run has its last 10 minutes left. **Not built yet:** a group of their own in the
+  settings with a switch for each of the three, words that name the isolated session, a notification for
+  `isolated.ending`, and none for a session on screen. They need changes to files that are sealed, so the phone says
+  nothing for `isolated.ending` and the three still follow "Finished" and "Needs your answer".
 - **Always shown:** the connection service's permanent notification, the media notification while the
   phone reads aloud, and a reply from a notification that failed.
 - A choice that would leave a paired server silent about approvals asks first.

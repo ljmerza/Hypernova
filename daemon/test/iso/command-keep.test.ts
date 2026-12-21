@@ -176,6 +176,60 @@ test('1: not for a run that already ended, nor for one with no time limit', asyn
   assert.ok(!hub.postsFor(live.ids[0]).some((p: any) => /From the server/.test(String(p.text))), 'told nothing')
 })
 
+// Phones hear of the warning too (docs/PROTOCOL.md, "Isolated sessions", "Time nearly up"): one {topic:"isolated.ending"}, as it is typed in.
+/** The messages of this topic that the paired devices hear from now on, and how to stop listening. */
+function listening(): { heard: any[]; unlisten: () => void } {
+  const heard: any[] = []
+  const unlisten = hub.joinClient({ send: (s: string) => { const m = JSON.parse(s); if (m.topic === 'isolated.ending') heard.push(m) }, phone: true })
+  return { heard, unlisten }
+}
+
+test('1: the paired devices hear it once, as the warning is typed in, naming the session and when its time ends', async () => {
+  const { heard, unlisten } = listening()
+  try {
+    const { id, endBy } = await started(copy())
+    iso.checkTimeLimits(endBy - 10 * MIN - 1)
+    await sleep(1500)
+    assert.equal(heard.length, 0, 'not a moment before')
+
+    iso.checkTimeLimits(endBy - 10 * MIN)
+    await until('the message', async () => heard.length === 1, { ms: 20_000 })
+    assert.deepEqual(Object.keys(heard[0]).sort(), ['chatRef', 'endBy', 'moment', 'topic'])
+    assert.equal(heard[0].chatRef, id)
+    assert.equal(heard[0].endBy, endBy)
+    assert.ok(Math.abs(heard[0].moment - Date.now()) < 60_000, 'when it was said')
+    assert.equal(await toldWith(id, /From the server/), 1, 'with the warning that was typed in')
+
+    // Never again, however many times it is looked at.
+    for (const left of [9 * MIN, 5 * MIN, 1]) iso.checkTimeLimits(endBy - left)
+    await sleep(1500)
+    assert.equal(heard.length, 1, 'once')
+  } finally {
+    unlisten()
+  }
+})
+
+test('1: nothing is heard for a run that ended, nor for one with no time limit', async () => {
+  const { heard, unlisten } = listening()
+  try {
+    const { id, endBy } = await started(copy())
+    assert.equal((await stop(id)).status, 200)
+    iso.checkTimeLimits(endBy - 10 * MIN)
+    iso.checkTimeLimits(endBy - 1)
+    await sleep(1500)
+    assert.equal(heard.length, 0, 'a run that ended')
+
+    // An app's own isolated session has no limit, so no warning and no message.
+    w.scenario([{ says: 'Done.' }])
+    assert.equal((await daemon.call('POST', '/api/chats', { workspacePath: proj, prompt: 'x', isIsolated: true, confirmIsolated: true })).status, 200)
+    iso.checkTimeLimits(Date.now() + 24 * 60 * MIN)
+    await sleep(1500)
+    assert.equal(heard.length, 0, 'a session with no limit')
+  } finally {
+    unlisten()
+  }
+})
+
 // ── 2. Nothing lost at the end ──────────────────────────────────────────────────────────────────
 
 test('2: at its time limit the patch and the commits are kept, in the run’s record, and watch and status say where', async () => {
