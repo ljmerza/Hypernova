@@ -9,6 +9,8 @@ import com.prudnikweb.hypernova.ui.platform.UiScreens
 import android.content.Intent
 import android.net.Uri
 import com.prudnikweb.hypernova.ui.components.Faults
+import com.prudnikweb.hypernova.ui.components.ScreenFrame
+import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.platform.Browser
 import com.prudnikweb.hypernova.ui.platform.IncidentSource
 
@@ -54,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -302,4 +305,11 @@ private object PhoneImages : UiImages {
 private object PhoneScreens : UiScreens {
     @Composable
     override fun WhatChanged(hub: Station, s: Chat, onDismiss: () -> Unit) = EditsDialog(hub, s, onDismiss)
+
+    @Composable
+    override fun Page(sourceKey: String, title: String, onBack: () -> Unit, subtitle: String?, content: @Composable BoxScope.(top: Dp, source: Modifier) -> Unit) =
+        ScreenFrame(sourceKey, title, onBack, subtitle, content = content)
+
+    @Composable
+    override fun pageBottom(): Dp = screenBottom()
 }

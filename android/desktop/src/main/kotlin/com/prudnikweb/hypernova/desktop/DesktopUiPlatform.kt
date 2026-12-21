@@ -5,6 +5,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -54,6 +55,7 @@ import com.prudnikweb.hypernova.data.TipsLedger
 import com.prudnikweb.hypernova.ui.chat.CodeBlock
 import com.prudnikweb.hypernova.ui.components.MenuAnchor
 import com.prudnikweb.hypernova.ui.components.MenuPointer
+import com.prudnikweb.hypernova.desktop.ui.DeskPageFrame
 import com.prudnikweb.hypernova.ui.platform.ClockStyle
 import com.prudnikweb.hypernova.ui.platform.AppUpdate
 import com.prudnikweb.hypernova.ui.platform.Copier
@@ -471,4 +473,11 @@ private object DeskScreens : UiScreens {
             onDismiss()
         }
     }
+
+    @Composable
+    override fun Page(sourceKey: String, title: String, onBack: () -> Unit, subtitle: String?, content: @Composable BoxScope.(top: Dp, source: Modifier) -> Unit) =
+        DeskPageFrame(title, onBack, subtitle, content)
+
+    @Composable
+    override fun pageBottom(): Dp = 24.dp
 }

@@ -64,6 +64,7 @@ import com.prudnikweb.hypernova.ui.components.FrostedCard
 import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.components.HomeMark
+import com.prudnikweb.hypernova.ui.settings.IsolatedSettingsRow
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.desktop.KeyPlace
 import com.prudnikweb.hypernova.ui.components.Capsule
@@ -74,10 +75,9 @@ import com.prudnikweb.hypernova.desktop.TokenPlace
 import com.prudnikweb.hypernova.ui.settings.TopBarSection
 import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.desktop.Ui
+import com.prudnikweb.hypernova.ui.home.rememberIsolatedReadiness
 import java.text.SimpleDateFormat
 import java.util.Date
-import com.prudnikweb.hypernova.ui.settings.IsolatedSettingsRow
-import com.prudnikweb.hypernova.ui.home.rememberIsolatedReadiness
 
 /** The desktop's Settings screen. */
 @Composable
@@ -86,6 +86,11 @@ fun SettingsScreen(shell: Shell) {
     var form by remember { mutableStateOf<String?>(null) }
     if (shell.isolatedPage && hub != null) {
         IsolatedSettingsPane(hub, onBack = { shell.isolatedPage = false })
+        return
+    }
+    val page = shell.settingsPage
+    if (page != null) {
+        DeskSettingsPage(shell, hub, page, onBack = { shell.settingsPage = null })
         return
     }
     val open = form
@@ -117,6 +122,7 @@ fun SettingsScreen(shell: Shell) {
             Ribbon(Ui.st_top_bar.text())
             SettingsGap(8.dp)
             TopBarSection()
+            DeskAppSettings(shell)
             if (hub != null) {
                 SettingsGap(16.dp)
                 RulesSection(shell, hub)
@@ -129,6 +135,7 @@ fun SettingsScreen(shell: Shell) {
                 }
                 SettingsGap(16.dp)
                 AgentFormLinks(onOpen = { form = it })
+                DeskServerSettings(shell, hub)
             }
         }
     }

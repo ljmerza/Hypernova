@@ -1,6 +1,7 @@
 package com.prudnikweb.hypernova.ui.platform
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -227,6 +228,13 @@ interface UiImages {
 interface UiScreens {
     /** What changed in the session's folder. */
     @Composable fun WhatChanged(hub: Station, s: Chat, onDismiss: () -> Unit)
+    /**
+     * A full page's frame, for a page both apps have ([com.prudnikweb.hypernova.ui.components.PageFrame]): the phone's blurred head with Back,
+     * this window's title row on the desktop. [content] gets how far down it starts and what it hangs on its scrolling part, as the phone's frame gives them.
+     */
+    @Composable fun Page(sourceKey: String, title: String, onBack: () -> Unit, subtitle: String?, content: @Composable BoxScope.(top: Dp, source: Modifier) -> Unit)
+    /** The room a page leaves under its last row: the phone's tabs and navigation bar, nothing in a window. */
+    @Composable fun pageBottom(): Dp
 }
 
 /** A closed ```mermaid block: the phone draws it in a web view; what has none says what it is. */

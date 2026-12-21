@@ -63,6 +63,8 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
     var settings by mutableStateOf(false)
     /** Settings shows its Isolated sessions page; false goes back to Settings' own page. */
     var isolatedPage by mutableStateOf(false)
+    /** The page of Settings' own that is open, by its name (ui/DeskSettings.kt); null: none. */
+    var settingsPage by mutableStateOf<String?>(null)
     /** Whose permission rules are open from Settings, or null. */
     var rulesAgent by mutableStateOf<String?>(null)
 
@@ -136,6 +138,7 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
     fun goHome() {
         settings = false
         isolatedPage = false
+        settingsPage = null
         newSession = false
         page = Page.Sessions
         pickingServer = false
