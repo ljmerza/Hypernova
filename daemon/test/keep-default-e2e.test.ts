@@ -50,9 +50,9 @@ const { defaultKeeper } = await import('../src/keep-default.ts')
 const { swapClaudeProbe: useClaudeProbe, noteClaudeLlms: noteClaudeModels } = await import('../src/models.ts')
 useClaudeProbe(async () =>
   noteClaudeModels([
-    { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'claude-opus-5-5' },
-    { value: 'opus', displayName: 'Opus', resolvedModel: 'claude-opus-5-5' },
-    { value: 'sonnet', displayName: 'Sonnet', resolvedModel: 'claude-sonnet-5-5' },
+    { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'claude-opus-5-6' },
+    { value: 'opus', displayName: 'Opus', resolvedModel: 'claude-opus-5-6' },
+    { value: 'sonnet', displayName: 'Sonnet', resolvedModel: 'claude-sonnet-5-6' },
     { value: 'haiku', displayName: 'Haiku', resolvedModel: 'claude-haiku-5-5' },
   ]),
 )
@@ -111,12 +111,12 @@ test('a phone switch leaves the default model where the owner set it: the sessio
   settings.claudeAgents = false
   const term = terms.createSharedChat({ cwd: proj, prompt: '[Hypernova test] kd-term-start', extraArgs: QUIET })
   await until('its terminal', () => terms.ttyOf(term) != null)
-  assert.equal(await modelOf('kd-term-start'), 'claude-sonnet-5-5')
+  assert.equal(await modelOf('kd-term-start'), 'claude-sonnet-5-6')
   await until('the reply', () => idle(term), 60_000)
   await until('its box', async () => ((await terms.ttyScreen(terms.ttyOf(term)!))?.text ?? '').split('\n').some((l) => l.trim() === '❯'), 30_000)
 
   await phoneSwitch(term, 'opus')
-  await until('Claude Code to say it saved', async () => /Set model to Opus 5\.5 and saved as your default/.test((await terms.ttyScreen(terms.ttyOf(term)!))?.text ?? ''), 5000)
+  await until('Claude Code to say it saved', async () => /Set model to Opus 5\.6 and saved as your default/.test((await terms.ttyScreen(terms.ttyOf(term)!))?.text ?? ''), 5000)
   await defaultKeeper.idle()
   assert.equal(saved(), 'sonnet', 'the default is the owner’s again')
   assert.deepEqual(JSON.parse(readFileSync(SETTINGS, 'utf8')).env, env, 'the rest of the file as it was')
@@ -148,18 +148,18 @@ test('a phone switch leaves the default model where the owner set it: the sessio
   // A new session starts on the default.
   const fresh = terms.createSharedChat({ cwd: proj, prompt: '[Hypernova test] kd-fresh-start', extraArgs: QUIET })
   await until('the new terminal', () => terms.ttyOf(fresh) != null)
-  assert.equal(await modelOf('kd-fresh-start'), 'claude-sonnet-5-5')
+  assert.equal(await modelOf('kd-fresh-start'), 'claude-sonnet-5-6')
 
   // A `claude agents` job, switched through `claude attach`.
   settings.claudeAgents = true
   const job = await terms.createAgentsSession({ cwd: proj, prompt: '[Hypernova test] kd-job-start', extraArgs: QUIET })
   await until('the daemon to read the list', () => hub.agentJobOf(job) != null, 60_000)
-  assert.equal(await modelOf('kd-job-start'), 'claude-sonnet-5-5')
+  assert.equal(await modelOf('kd-job-start'), 'claude-sonnet-5-6')
   await until('the job’s reply', () => idle(job), 60_000)
   await phoneSwitch(job, 'opus')
-  await until('Claude Code to say it saved', async () => /Set model to Opus 5\.5 and saved as your default/.test((await terms.ttyScreen(terms.ttyOf(job)!))?.text ?? ''), 5000)
+  await until('Claude Code to say it saved', async () => /Set model to Opus 5\.6 and saved as your default/.test((await terms.ttyScreen(terms.ttyOf(job)!))?.text ?? ''), 5000)
   await defaultKeeper.idle()
   assert.equal(saved(), 'sonnet', 'the default is the owner’s again after a job’s switch')
-  assert.equal(await say(job, 'kd-job-after'), 'claude-opus-5-5')
+  assert.equal(await say(job, 'kd-job-after'), 'claude-opus-5-6')
   assert.equal(saved(), 'sonnet')
 })

@@ -28,7 +28,7 @@ const { swapClaudeProbe: useClaudeProbe, noteClaudeLlms: noteClaudeModels } = aw
 useClaudeProbe(async () =>
   noteClaudeModels([
     { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'claude-sonnet-4-5' },
-    { value: 'opus', displayName: 'Opus', resolvedModel: 'claude-opus-5-5' },
+    { value: 'opus', displayName: 'Opus', resolvedModel: 'claude-opus-5-6' },
     { value: 'sonnet', displayName: 'Sonnet', resolvedModel: 'claude-sonnet-4-5' },
   ]),
 )
@@ -64,7 +64,7 @@ async function goThrough(id: string, label: string): Promise<void> {
   assert.equal(asked.status, 409, `${label}: ${JSON.stringify(asked.json)}`)
   assert.equal(asked.json.refusal.cause, 'confirm_switch')
   assert.equal(asked.json.refusal.heading, 'Switch model?')
-  assert.deepEqual(asked.json.refusal.caution, ['Your next response will be slower and use more tokens', 'This conversation is cached for the current model. Switching to Opus 5.5 means the full history gets re-read.'])
+  assert.deepEqual(asked.json.refusal.caution, ['Your next response will be slower and use more tokens', 'This conversation is cached for the current model. Switching to Opus 5.6 means the full history gets re-read.'])
   const tid = terms.ttyOf(id)!
   const after = await screen(tid)
   assert.equal(switchDialogOf(after.split('\n')), null, `${label}: the dialog closed`)
@@ -75,10 +75,10 @@ async function goThrough(id: string, label: string): Promise<void> {
   const yes = await call('POST', `/api/chats/${id}/llm`, { llm: 'opus', okToSwitch: true })
   console.log(`${label}: /model opus, confirmed: ${yes.status} in ${Date.now() - t1} ms`)
   assert.equal(yes.status, 200, `${label}: ${JSON.stringify(yes.json)}`)
-  assert.equal(yes.json.chat.llm, 'claude-opus-5-5')
+  assert.equal(yes.json.chat.llm, 'claude-opus-5-6')
   assert.equal(switchDialogOf((await screen(terms.ttyOf(id)!)).split('\n')), null)
   // Through `claude attach` its line can come a frame after the dialog has gone (seen once on a job, 2.1.322).
-  await until(`${label}: Claude Code to say it switched`, async () => /Set model to Opus 5\.5/.test(await screen(terms.ttyOf(id)!)), 5000)
+  await until(`${label}: Claude Code to say it switched`, async () => /Set model to Opus 5\.6/.test(await screen(terms.ttyOf(id)!)), 5000)
 
   const t2 = Date.now()
   const again = await call('POST', `/api/chats/${id}/llm`, { llm: 'sonnet' })
