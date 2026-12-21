@@ -3,15 +3,15 @@
 import { spawnSync } from 'node:child_process'
 import { daemonCall, type Machine } from './core/index.ts'
 import { ISOLATED_WHY_NOT, isolatedHere } from '../iso/here.ts'
-import { COMMANDS, UsageError, runLine } from './isolated-command.ts'
+import { COMMANDS, UsageError, runLine, stamp } from './isolated-command.ts'
 
 const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--setup] | on | off | status | guide | run | watch | tell | stop | limit | command off>
   image    build the isolated sessions' image from this installed server (Docker needed)
   token    store the sign-in token from \`claude setup-token\`, read from stdin (never shown)
            --setup: run \`claude setup-token\` here and store the token it prints, in one step
   on, off  let isolated sessions start, or not (off unless turned on)
-  status   whether they're on, whether the image and the token are there, how many may run at once from here, and each
-           one started from here that runs
+  status   whether they're on, whether the image and the token are there, how many may run at once from here, each
+           one started from here that runs, and the latest that ended with work uncommitted, which the server kept
 
   guide    how an agent starts one, follows it and takes its work over, whole; and whether a start would go now
 
@@ -94,6 +94,9 @@ export async function runIsolated(m: Machine, words: string[]): Promise<number> 
       out(`Isolated sessions: ${r.isOn ? 'on' : 'off'}; image ${r.hasImage ? 'built' : 'not built'}; token ${r.hasToken ? 'stored' : 'not stored'}; running ${r.runCount}`)
       out(`Starting from this command: ${r.isCommandOn ? 'on' : 'off'}; at a time: ${r.commandLimit ?? 1}`)
       for (const x of r.running ?? []) out(`  ${runLine(x)}`)
+      // Ended with work its folder didn't have committed: the server kept it, and says where.
+      if ((r.kept ?? []).length > 0) out('Ended with work left uncommitted, kept by the server:')
+      for (const x of r.kept ?? []) out(`  ${x.ref}  ${stamp(x.endedTime)}  ${x.why}`)
       return 0
     }
     case 'guide':

@@ -804,7 +804,8 @@ test('run, status, watch, tell, stop: as a person or a program uses them', async
   assert.deepEqual(w.containers(), [], 'at once')
   const r = await watching
   assert.equal(r.code, 0, r.err)
-  assert.match(r.out, / ended +it was closed\n.* checks +nothing found\n$/)
+  // Its folder isn't a git repository, so the end says it can't tell what it left uncommitted (command-keep.test.ts says the rest).
+  assert.match(r.out, / ended +it was closed; can’t tell what it left uncommitted: it isn’t a git repository of its own\n.* checks +nothing found\n$/)
   assert.ok(r.chunks.every((c) => c.endsWith('\n')), 'whole lines only')
   assert.equal((await hypernova(w, ['watch', id])).out.replace(/.* waiting .*\n/g, ''), r.out.replace(/.* waiting .*\n/g, ''), 'watched again after the end: the same')
 })

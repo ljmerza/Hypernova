@@ -56,10 +56,11 @@ export function plainLines(text: string, o: { max?: number; known?: readonly str
 /**
  * One step. [key]: its own for good, the same after the server restarts. [step]: `asked` (a message to it), `says`, `tool` (a call),
  * `failed` (that call failed), `problem` (an error or a warning of Claude Code's), `report` (its turn is done, and this is all of
- * what it said last, a `says` before: [lines], [isCut] past REPORT_MAX). [content] is always one line. [helper]: the helper that did it.
+ * what it said last, a `says` before: [lines], [isCut] past REPORT_MAX), `warned` (the server told it its time is nearly up: its own step, not
+ * the session's). [content] is always one line. [helper]: the helper that did it.
  */
 export type Step = {
-  key: string; step: 'asked' | 'says' | 'tool' | 'failed' | 'problem' | 'report'; time: number; content: string
+  key: string; step: 'asked' | 'says' | 'tool' | 'failed' | 'problem' | 'report' | 'warned'; time: number; content: string
   tool?: string; helper?: string; lines?: string[]; isCut?: true
 }
 
@@ -115,6 +116,12 @@ export class StepReader {
       this.read()
       if (this.#read() === before) return this.steps
     }
+  }
+
+  /** A step of the server's own (not read from a file), after those there are. It has the key it's given: the same whenever it's added. */
+  note(s: Step): void {
+    if (this.steps.length > STEPS_MAX) return
+    this.steps.push(s)
   }
 
   /** Whether there's more than what was read. */

@@ -4443,15 +4443,25 @@ answer `feature_missing` like the rest.
   record (`endBy`), looked at every second and again as soon as a restarted server has taken its containers
   back. Then the container is ended, its check's `cause` is `time_limit` and the chat gets a notice saying so. A
   message doesn't move it. While the server itself is stopped nothing ends the container: the next start does.
+- **The warning:** 10 minutes before `endBy` (a third of its time for a run of under 30 minutes, taken in whole minutes) the
+  server types one message into its terminal, as `tell` does and never a resume or a fork: `From the server: your time ends at
+  HH:MM, 10 minutes from now. Commit what is worth keeping, and write your report now.` (HH:MM on the server's clock, and the
+  minutes left, as the container's clock may differ). Once per run: its time is in the book (`warnedTime`) and a restarted server
+  doesn't say it again. Never to a run that is ending or ended, nor to one with no time limit (the apps'). A message that can't be
+  typed in yet (a question is up, its terminal isn't there) is tried again every 10 seconds until its time is up. `watch` has a
+  `warned` step for it (below).
 - **Following:** `GET /api/isolated/runs/{chat}/steps?after=&journal=` answers `{session, journal, steps, next, isMore,
   waiting, menu, ended}`, at most 500 steps at once, from `after` on when `journal` is still the one given, else from the
   start. A step is `{key, step, time, content, tool?, helper?, lines?, isCut?}`: `step` is `asked`, `says`, `tool`, `failed`,
-  `problem` or `report`, `helper` names the subagent that did it, and `key` stays the same across a restart. `content` is
+  `problem`, `report` or `warned` (the server told it its time is nearly up: its own step, not read from the session's files, with
+  the key `time-warning` and `content` `of the time limit: its time ends at HH:MM`; it comes after the steps read so far, and
+  once), `helper` names the subagent that did it, and `key` stays the same across a restart. `content` is
   always one line. `waiting` is `message` (its turn is done, and everything up to its end is in the steps), `answer` (a question
   or a dialog) or null. `menu` is what it asks then, also before its first step:
   `{ref, question, choices}`, each choice `{caption, detail?, isTicked?}` in the order of its numbers, from 1; null when nothing
   is up or it couldn't be read (only an app can answer then). `ended` is null until its
-  container and everything of it are gone, then `{time, cause, why, checks}` (checks as the apps get them). Steps are read
+  container and everything of it are gone, then `{time, cause, why, checks, kept}` (checks as the apps get them; `kept` below).
+  `why` ends with what the folder had left, as in "Nothing lost at the end". Steps are read
   from the server's own copy of the transcript. Escapes, control and invisible characters are taken out, secrets
   masked as in titles and commands, the sign-in token's value too, and each text cut to 2000 characters. After
   20,000 steps one `problem` says no more are shown.
@@ -4479,14 +4489,40 @@ answer `feature_missing` like the rest.
   and is still on the screen. Anything else is 409 `permit_open`, its sentence naming what is asked and the choices. A number
   after that menu went away is 409 `dialog_closed`, and nothing is typed.
 - **Stopping:** `POST /api/isolated/runs/{chat}/stop` answers once the container is gone and the end check has run; its
-  check's `cause` is `closed`. 500 `isolated_failed` when Docker can't be seen to have removed it.
+  check's `cause` is `closed`. 500 `isolated_failed` when Docker can't be seen to have removed it. What its folder had is kept
+  as at its time limit (below).
+- **Nothing lost at the end:** when a run the command started ends, at its time limit, stopped, or for any other reason once its
+  container ran, the server reads each writable folder (the copy) once the container is gone and the end check has run, and keeps
+  what the folder has that its start didn't. The folder is only read: nothing in it is changed, committed or removed.
+  - **The uncommitted work** as a patch, `<support>/iso/kept/<run>/uncommitted.patch` (0600, in a 0700 folder): the files git knows
+    that changed or were removed since its last commit (staged or not), and the new ones that aren't ignored (`git diff` of the
+    working tree against HEAD, and `git diff --no-index` for each new file), so `git apply` in a copy at its last commit makes that
+    copy what the session had. Left out and named instead (`notInPatch`): a binary (with one in it `git apply` takes none of a
+    patch), a new file over 1 MB, a folder that is a repository of its own, anything that isn't an ordinary file or a link, and
+    what doesn't fit (a patch of over 20 MB, over 200 new files: `isCut`). Nothing is left out that git lists as ignored.
+  - **Its commits** since its start: the list of `{id, subject}`, newest first, 100 at most (`moreCommits` counts the rest), from the
+    commit its HEAD was at when it started (all of them when it had none), or null when the server has no record of the start (a run
+    that began before a server that keeps them) or the history was rewritten.
+  - **In the run's own record** (`<support>/iso/command.json`, `ended.kept`): per folder `{location, cannot?, commits, moreCommits,
+    uncommitted, patch, notInPatch, isCut?}`. `uncommitted` counts the files changed, removed or new; `patch` is the path or null
+    (nothing to put in it). A folder that isn't a repository of its own (a plain folder, or one inside another repository), or that
+    git couldn't be run on, has `cannot` with the words, `commits` null and nothing else. The patch goes with the record when the
+    book drops it (50 runs are kept).
+  - **Said** at the end of `why`: `stopped at its time limit; 3 files uncommitted, kept as <path>; 2 commits since its start`, or `nothing
+    uncommitted`, `no commits since its start`, `can’t tell what it left uncommitted: it isn’t a git repository of its own`. `watch`
+    then prints, after `checks`, a `kept` line per commit (`<7 letters of its id> <subject>`, 10 at most) and one naming what the patch
+    lacks; `watch --json` has `kept` (each folder, with the same lines as `details`) in its `ended` line.
+  - **Git is run as "What changed" runs it for any folder:** no hook, no external diff, no filter, diff or merge driver the folder's
+    configuration names, no signature check, no optional lock; and nothing but an ordinary file or a link is handed to it, so a fifo
+    can't be waited on.
 - **Only its own:** every other session, and an id that's none, is the same 404 `isolated_run_unknown`. The book of the
   ones it started is `<support>/iso/command.json`. Once its container ended, a session can't be told or stopped here,
   and what a person adds by going on with it in an app is never shown: it's an isolated session of theirs then, with
   no time limit.
 - **Status:** `GET /api/isolated` adds `isCommandOn`, `commandLimit` (1, 3, 5, 10 or `"unlimited"`; absent from an older server,
   which allows one), `running` (each one started here while it runs, oldest first, as many as the limit lets run) and `obstacles` to `isOn`,
-  `hasImage`, `hasToken` and `runCount`, which counts the apps' too. `obstacles` is everything that keeps a start from going
+  `hasImage`, `hasToken` and `runCount`, which counts the apps' too. `kept`, only when there is something to say, lists the latest five
+  runs that ended with work uncommitted in their folder, newest first: `{ref, endedTime, why}`, `why` as `watch` says it. `obstacles` is everything that keeps a start from going
   now, a sentence each with what the owner turns on and where; empty when nothing does. `hypernova isolated guide` prints it above
   its instructions.
 

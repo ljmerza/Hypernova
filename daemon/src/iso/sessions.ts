@@ -12,7 +12,7 @@ import { execFile } from 'node:child_process'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { freshToken, loadJson, locateClaude, storeJson, workspaceSlug, HOME, CLAUDE_DIR, STATE_DIR, JOURNAL_DIR } from '../util.ts'
 import { claudeConfigFile } from '../agent-settings.ts'
-import { CHECKS_FILE, HOME_ADDRESS_FILE, ISO_DIR, QUARANTINE_DIR, RUNS_DIR, STICKY_FILE, TOKEN_FILE, containerName, labelArgs, ownFilter, volumeName, LABEL_RUN } from './paths.ts'
+import { CHECKS_FILE, HOME_ADDRESS_FILE, ISO_DIR, KEPT_DIR, QUARANTINE_DIR, RUNS_DIR, STICKY_FILE, TOKEN_FILE, containerName, labelArgs, ownFilter, volumeName, LABEL_RUN } from './paths.ts'
 import { CODE_MODE, prepareHome, seedTranscripts, type PreparedHome } from './home.ts'
 import { docker, execArgs, mountProblems, overlayVolumeArgs, runArgs, waitReady, CLAUDE_IN, type DockerRun, type Folder, type Network, type RunSpec } from './container.ts'
 import { openHookSocket, type HookSocket } from './hooksock.ts'
@@ -25,7 +25,8 @@ import { hostAddresses, homePublic, ADDRESS_SERVICE } from './net.ts'
 import { hasToken } from './token.ts'
 import { addEndCheck, foundIn, noticeWords, type CheckFolder, type CheckRecord } from './checks.ts'
 import { admits, noteEvent, CHILD_HEAD_MAX, type AdmitState } from './admit.ts'
-import { noteCommandEnd, noteCommandSession } from './command-book.ts'
+import { commandWarnedTime, noteCommandEnd, noteCommandSession, noteCommandWarned } from './command-book.ts'
+import { gitStart, keepFolder, type GitStart, type KeptFolder } from './keep.ts'
 import { Refusal } from '../http/kit.ts'
 const IsoRefusal = Refusal
 
@@ -94,6 +95,8 @@ export type IsoHost = {
   notify?(content: string): void
   /** Says [content] in session [id]'s own chat. */
   say?(id: string, content: string): void
+  /** Types [text] into session [id]'s own terminal, as the server's command does for `isolated tell` (a refusal or a failure throws). */
+  tell?(id: string, text: string): Promise<unknown>
 }
 let host: IsoHost | null = null
 export function connectIso(h: IsoHost): void {
@@ -157,6 +160,10 @@ type Run = {
   startedBy: string | null
   /** It was ended, but Docker couldn't be seen to have removed its container. */
   isLeft?: boolean
+  /** Where each writable folder's git stood at the start (by its place in [folders]); only a run with a time limit has them (iso/keep.ts). */
+  starts: Map<number, GitStart>
+  /** The warning that its time is nearly up (checkTimeLimits): when it was typed in, null before; whether one is being typed; the earliest a failed one is tried again. */
+  warn: { time: number | null; isSending: boolean; retry: number }
 }
 const runs = new Map<string, Run>()
 const runBySession = new Map<string, Run>()
@@ -229,7 +236,7 @@ function beginRun(cwd: string, network: Network, folders: Folder[], o: { endBy?:
     ref, name: containerName(ref), dir, cwd, slug: workspaceSlug(cwd), network, folders, secret: freshToken(24), ids: new Set(), bound: false,
     image: '', ready: Promise.resolve(), sock: null, volumes: [], overlays: [], stopWatch: null, startedTime: Date.now(), lastHeld: Date.now(),
     ending: false, isUp: false, made: Promise.resolve(), end: null, offsets: new Map(), stoppedFor: null, homePublic: null, admit: { clearedFrom: null },
-    endBy: o.endBy ?? null, startedBy: o.startedBy ?? null,
+    endBy: o.endBy ?? null, startedBy: o.startedBy ?? null, starts: new Map(), warn: { time: null, isSending: false, retry: 0 },
   }
   runs.set(ref, r)
   return r
@@ -239,6 +246,7 @@ function saveState(r: Run): void {
   storeJson(join(r.dir, 'state.json'), {
     ref: r.ref, name: r.name, cwd: r.cwd, network: r.network, folders: r.folders, secret: r.secret, ids: [...r.ids], image: r.image,
     volumes: r.volumes, overlays: r.overlays, startedTime: r.startedTime, offsets: Object.fromEntries(r.offsets), ...(r.endBy === null ? {} : { endBy: r.endBy }), ...(r.startedBy === null ? {} : { startedBy: r.startedBy }),
+    ...(r.starts.size === 0 ? {} : { starts: Object.fromEntries(r.starts) }),
   })
 }
 
@@ -295,6 +303,14 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
   home = prepareHome({ runDir: join(r.dir, 'h'), claudeDir: CLAUDE_DIR, configFile: claudeConfigFile(), home: HOME, cwd: r.cwd, slug: r.slug, secret: r.secret })
   if (seedIds.length > 0) seedFrom(r, seedIds)
   for (const [i, f] of r.folders.entries()) if (f.writable) snapshot(f.path, join(r.dir, 'snap', `${i}`))
+  // Where its git stands, to tell at its end what it committed since (iso/keep.ts): for the command's runs, which have an end of their own.
+  if (r.endBy !== null) {
+    for (const [i, f] of r.folders.entries()) {
+      const at = f.writable ? await gitStart(f.path) : null
+      if (at) r.starts.set(i, at)
+    }
+    stillWanted(r)
+  }
   r.sock = await openHookSocket({
     path: join(r.dir, 'h', 'run', 'hooks.sock'), secret: r.secret, firstId: null,
     knownElsewhere: (id) => !r.ids.has(id) && (h.knownSession(id) || isIsolated(id)),
@@ -681,10 +697,65 @@ function readRegistry(r: Run): void {
 /** Why a run ended at its time limit, on the wire and in `hypernova isolated watch`. */
 export const TIME_LIMIT = 'time_limit'
 
-/** Ends every run past its time limit (one still being prepared, once it's started): looked at each tick, so also after a restart. */
+/** How long before its end a run is told its time is nearly up: 10 minutes, or a third of its time for one under 30 minutes. */
+export function warnLead(r: { startedTime: number; endBy: number }): number {
+  // Its time in whole minutes, as it was asked for: the few milliseconds between the asking and the start don't move it.
+  const minutes = Math.round((r.endBy - r.startedTime) / 60_000)
+  return Math.min(10, minutes / 3) * 60_000
+}
+/** A warning that couldn't be typed in (a question is up, its terminal isn't there yet) is tried again after this long. */
+const WARN_RETRY_MS = 10_000
+
+/** [time] as the server's clock reads it, HH:MM. */
+export function clockOf(time: number): string {
+  const at = new Date(time)
+  return `${`${at.getHours()}`.padStart(2, '0')}:${`${at.getMinutes()}`.padStart(2, '0')}`
+}
+
+/** The words of the warning: when its time ends, and how long that is from [now] (the container's clock may not be the server's). */
+export function warningWords(endBy: number, now: number): string {
+  const minutes = Math.round((endBy - now) / 60_000)
+  const left = minutes < 1 ? 'less than a minute from now' : `${minutes} minute${minutes === 1 ? '' : 's'} from now`
+  return `From the server: your time ends at ${clockOf(endBy)}, ${left}. Commit what is worth keeping, and write your report now.`
+}
+
+/** Types the warning into [r]'s session once, when its last [warnLead] begins; never into one that is ending, and never again. */
+function warnOf(r: Run, now: number): void {
+  const h = host
+  if (!h?.tell || r.endBy === null || !r.isUp || r.ending || r.warn.time !== null || r.warn.isSending || now < r.warn.retry) return
+  if (now < r.endBy - warnLead({ startedTime: r.startedTime, endBy: r.endBy })) return
+  const id = [...r.ids].at(-1) ?? ''
+  r.warn.isSending = true
+  const words = warningWords(r.endBy, now)
+  // Through a promise, so a host that throws at once can't stop the tick that looks at every other run.
+  void Promise.resolve().then(() => h.tell!(id, words)).then(() => {
+    const at = Date.now()
+    r.warn.time = at
+    try {
+      noteCommandWarned(r.ref, at)
+    } catch (e) {
+      h.log('isolated command: the warning couldn’t be kept', r.ref, e instanceof Error ? e.message : e)
+    }
+    h.log('isolated command: warned of the time limit,', r.ref, id.slice(0, 8))
+  }, (e) => {
+    r.warn.retry = now + WARN_RETRY_MS
+    h.log('isolated command: the warning couldn’t be typed in,', r.ref, e instanceof Error ? e.message : e)
+  }).finally(() => {
+    r.warn.isSending = false
+  })
+}
+
+/**
+ * Warns every run whose time is nearly up (warnOf) and ends every run past its time limit (one still being prepared, once it's
+ * started): looked at each tick, so also after a restart.
+ */
 export function checkTimeLimits(now: number = Date.now()): void {
   for (const r of runs.values()) {
-    if (r.endBy === null || r.ending || !r.bound || now < r.endBy) continue
+    if (r.endBy === null || r.ending || !r.bound) continue
+    if (now < r.endBy) {
+      warnOf(r, now)
+      continue
+    }
     const id = [...r.ids].at(-1) ?? ''
     host?.log('isolated command: time limit reached,', r.ref, id.slice(0, 8))
     r.stoppedFor = TIME_LIMIT
@@ -847,10 +918,19 @@ async function doEnd(r: Run, why: string): Promise<void> {
     }
   }
   for (const v of r.volumes) await run_(['volume', 'rm', '-f', v], { timeoutMs: 60_000 }).catch(() => null)
+  // What it left in its folder that its start didn't have, for the one who started it (iso/keep.ts): the container is gone, so nothing writes while it's read.
+  let kept: KeptFolder[] | null = null
+  if (r.endBy !== null && r.isUp) {
+    try {
+      kept = await keepWork(r)
+    } catch (e) {
+      h?.log('isolated command: what it left couldn’t be kept', r.ref, e instanceof Error ? e.message : e)
+    }
+  }
   if (r.endBy !== null) {
     // Before its folder goes: a server stopped in between finds the folder at its next start, and the end on record.
     try {
-      noteCommandEnd(r.ref, { time: Date.now(), cause: why, copied: copiedBy(r), ...(r.isLeft ? { left: r.name } : {}) })
+      noteCommandEnd(r.ref, { time: Date.now(), cause: why, copied: copiedBy(r), ...(r.isLeft ? { left: r.name } : {}), ...(kept ? { kept } : {}) })
     } catch (e) {
       h?.log('isolated command: the end couldn’t be kept', r.ref, e instanceof Error ? e.message : e)
     }
@@ -863,6 +943,15 @@ async function doEnd(r: Run, why: string): Promise<void> {
     if (h && c !== null && c !== 'over') h.update(id, { condition: 'over', busyWith: null })
   }
   h?.log('isolated session ended', r.ref, why)
+}
+
+/** Each writable folder of [r] as it is now: its uncommitted work kept as a patch, its commits since the start listed. The folders themselves stay as they are. */
+async function keepWork(r: Run): Promise<KeptFolder[]> {
+  const out: KeptFolder[] = []
+  for (const [i, f] of r.folders.entries()) {
+    if (f.writable) out.push(await keepFolder(f.path, r.starts.get(i), join(KEPT_DIR, r.ref), i === 0 ? 'uncommitted.patch' : `uncommitted-${i}.patch`))
+  }
+  return out
 }
 
 /** For a run with a time limit: whether its container is really gone, Docker asked again to remove it while it isn't. */
@@ -961,6 +1050,17 @@ export async function adoptOrSweep(): Promise<{ adopted: number; swept: number }
   return { adopted, swept }
 }
 
+/** The git starts a run's state file has (saveState), as a map by the folder's place; what isn't one is left out. */
+function startsFrom(v: unknown): Map<number, GitStart> {
+  const out = new Map<number, GitStart>()
+  if (typeof v !== 'object' || v === null) return out
+  for (const [k, at] of Object.entries(v)) {
+    const head = (at as { head?: unknown } | null)?.head
+    if (/^\d{1,3}$/.test(k) && (head === null || typeof head === 'string')) out.set(Number(k), { head })
+  }
+  return out
+}
+
 function fromState(ref: string, st: Record<string, any>): Run | null {
   if (typeof st.cwd !== 'string' || !Array.isArray(st.folders) || typeof st.secret !== 'string') return null
   const r: Run = {
@@ -970,6 +1070,8 @@ function fromState(ref: string, st: Record<string, any>): Run | null {
     overlays: Array.isArray(st.overlays) ? st.overlays : [], stopWatch: null, startedTime: Number(st.startedTime) || Date.now(), lastHeld: Date.now(),
     ending: false, isUp: true, made: Promise.resolve(), end: null, offsets: new Map(Object.entries(st.offsets ?? {}).map(([k, v]) => [k, Number(v) || 0])), stoppedFor: null, homePublic: null, admit: { clearedFrom: null },
     endBy: Number.isFinite(st.endBy) ? st.endBy : null, startedBy: typeof st.startedBy === 'string' ? st.startedBy : null,
+    starts: startsFrom(st.starts),
+    warn: { time: commandWarnedTime(ref), isSending: false, retry: 0 },
   }
   return r
 }

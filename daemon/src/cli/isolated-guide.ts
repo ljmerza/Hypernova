@@ -73,6 +73,8 @@ TASK
                                    its last words didn't fit on one: all of them, each line behind a bar ( | ).
      waiting  it has a question that only an app can answer
                                    tell the owner.
+   "warned": the server told it its time is nearly up. "ended" says what it left uncommitted: kept as a patch (git apply
+   it on the copy's last commit), and its commits come as "kept" lines. The copy stays.
    When watch ends, its exit code says how:
      0   it ended, and the check of its folder found nothing
      10  the check found something: read the "checks" lines, and tell the owner

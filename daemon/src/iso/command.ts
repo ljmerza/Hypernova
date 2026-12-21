@@ -9,14 +9,15 @@ import type { ServerResponse } from 'node:http'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { Refusal, answer, type Exchange, type Route } from '../http/kit.ts'
-import { commandRunOf, noteCommandEnd, openCommandRuns, type CommandRun } from './command-book.ts'
+import { commandRunOf, endedCommandRuns, noteCommandEnd, openCommandRuns, type CommandEnd, type CommandRun } from './command-book.ts'
+import { keptSummary, keptWire } from './keep.ts'
 import { StepReader, plainWords, type Step } from './command-steps.ts'
 import { endChecks, wireCheck } from './checks.ts'
 import { refuseIsolatedHere } from './here.ts'
 import { startRefusal } from './limit.ts'
 import { RUNS_DIR } from './paths.ts'
 import { isolatedStartRoute } from './route.ts'
-import { MIRROR_DIR, TIME_LIMIT, endRun, liveRuns, runOf } from './sessions.ts'
+import { MIRROR_DIR, TIME_LIMIT, clockOf, endRun, liveRuns, runOf } from './sessions.ts'
 import { COMMAND_NEEDS_DEVICE, commandLimit, commandObstacles, commandOn, isolatedOn, setCommandLimit, turnCommandOff } from './setup.ts'
 import { readToken } from './token.ts'
 import { listRealDir } from './guard.ts'
@@ -67,8 +68,22 @@ const holdsPlace = (r: CommandRun): boolean => (!r.ended && existsSync(join(RUNS
 
 const wireRun = (r: CommandRun): Record<string, unknown> => ({ ref: r.ids[0], folder: r.cwd, reads: r.reads, network: 'internet', startedTime: r.startedTime, endBy: r.endBy })
 
-/** What `hypernova isolated status` says of the command: whether it's allowed, how many may run at once, what keeps a start from going now, and each session that runs. Never the apps' own. */
-export const commandStatus = (): Record<string, unknown> => ({ isCommandOn: commandOn(), commandLimit: commandLimit(), obstacles: commandObstacles(), running: openCommandRuns().filter(holdsPlace).map(wireRun) })
+/** How many ended runs `status` lists that left work uncommitted. */
+const KEPT_LISTED = 5
+
+/** The newest runs that ended with work uncommitted in their folder, which the server kept as a patch: each with what it says of the end, as `watch` does. */
+const keptRuns = (): Record<string, unknown>[] => endedCommandRuns().reverse()
+  .filter((r) => r.ended?.kept?.some((k) => k.uncommitted > 0)).slice(0, KEPT_LISTED)
+  .map((r) => ({ ref: r.ids[0], endedTime: r.ended!.time, why: endWords(r.ended!) }))
+
+/**
+ * What `hypernova isolated status` says of the command: whether it's allowed, how many may run at once, what keeps a start from going now, and each
+ * session that runs. Never the apps' own. [kept]: the latest runs that ended with work uncommitted, only when there are any.
+ */
+export const commandStatus = (): Record<string, unknown> => {
+  const kept = keptRuns()
+  return { isCommandOn: commandOn(), commandLimit: commandLimit(), obstacles: commandObstacles(), running: openCommandRuns().filter(holdsPlace).map(wireRun), ...(kept.length > 0 ? { kept } : {}) }
+}
 
 /** The places taken now: each container the command started that still holds one, with its session's id (null while it's only just starting, or not yet in the book). */
 function placesTaken(): { run: string; id: string | null }[] {
@@ -144,7 +159,7 @@ async function start(h: CommandHost, call: Exchange): Promise<Record<string, unk
  * [shown]: the last menu whoever follows it was shown; a number answers that one only. [newTime]: when something new of it came.
  * [turnsBefore]: the ends of turns read while it last worked, or when it was last told something: none of them is this turn's.
  */
-type Followed = { journal: string; reader: StepReader; askedTime: number; restingSince: number | null; newTime: number; turnsBefore: number; shown: string | null }
+type Followed = { journal: string; reader: StepReader; askedTime: number; restingSince: number | null; newTime: number; turnsBefore: number; shown: string | null; hasWarned: boolean }
 const followed = new Map<string, Followed>()
 
 /** The server's copies of [r]'s transcripts: its sessions', then their helpers'. Once it ended, those it had then. */
@@ -170,7 +185,7 @@ function follow(r: CommandRun): Followed {
       // What a person adds later, by going on with the session from an app, is theirs.
       upTo: (file) => (r.ended ? r.ended.copied[file] ?? 0 : null),
     })
-    followed.set(r.run, (f = { journal: freshToken(6), reader, askedTime: now, restingSince: null, newTime: now, turnsBefore: 0, shown: null }))
+    followed.set(r.run, (f = { journal: freshToken(6), reader, askedTime: now, restingSince: null, newTime: now, turnsBefore: 0, shown: null, hasWarned: false }))
   }
   f.askedTime = now
   return f
@@ -182,6 +197,13 @@ const WHY: Record<string, string> = {
   too_many_files: 'stopped: it made too many files', disk_nearly_full: 'stopped: the server’s disk is nearly full', inodes_nearly_gone: 'stopped: the server’s disk is nearly full',
   firewall_stale: 'stopped: its firewall couldn’t be kept current', server_restarted: 'ended with the server', server_stopped: 'ended with the server',
   failed_to_start: 'it couldn’t start',
+}
+
+/** How a container's end reads: why, and what its folder had at the end (`stopped at its time limit; 3 files uncommitted, kept as <path>`). */
+function endWords(end: CommandEnd): string {
+  const cause = end.cause === 'ended' ? 'closed' : end.cause
+  const kept = keptSummary(end.kept)
+  return `${WHY[cause] ?? `stopped by the server (${cause})`}${end.left ? `, but ${notRemoved(end.left)}` : ''}${kept ? `; ${kept}` : ''}`
 }
 
 /** [m] in words for the one who follows: what it asks, and each choice in order, all the session's own words made plain. */
@@ -237,6 +259,16 @@ async function stepsOf(h: CommandHost, r: CommandRun, url: URL): Promise<Record<
     f.reader.readAll()
     f.reader.closeTurn()
   } else if (f.reader.read().length > 0) f.newTime = Date.now()
+  // The server's own step, once its warning was typed in: after those read from the files, with a key of its own.
+  if (r.warnedTime !== undefined && !f.hasWarned) {
+    f.hasWarned = true
+    f.reader.note({ key: 'time-warning', step: 'warned', time: r.warnedTime, content: `of the time limit: its time ends at ${clockOf(r.endBy)}` })
+    // Typed in like a message: the turn it begins isn't done until one of its own ends is read.
+    if (!end && Date.now() - r.warnedTime < 60_000) {
+      f.turnsBefore = f.reader.turnsRead
+      f.newTime = Date.now()
+    }
+  }
   // Before the steps are taken: it may add the turn's report.
   const waiting = waitingFor(h, r, f, end ? null : menu)
   const after = Number(url.searchParams.get('after') ?? 0)
@@ -251,8 +283,9 @@ async function stepsOf(h: CommandHost, r: CommandRun, url: URL): Promise<Record<
     session: wireRun(r), journal: f.journal, steps, next, isMore,
     waiting: isMore ? null : waiting, menu: isShown ? wireMenu(menu) : null,
     ended: !end || isMore ? null : {
-      time: end.time, cause, why: `${WHY[cause!] ?? `stopped by the server (${cause})`}${end.left ? `, but ${notRemoved(end.left)}` : ''}`,
+      time: end.time, cause, why: endWords(end),
       checks: endChecks().filter((c) => c.ref === r.run).map((c) => plainDeep(wireCheck(c))),
+      kept: plainDeep(keptWire(end.kept)),
     },
   }
 }

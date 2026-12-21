@@ -33,6 +33,8 @@ const clock = (t: number): string => {
   return `${two(d.getHours())}:${two(d.getMinutes())}`
 }
 const second = (t: number): string => `${clock(t)}:${two(new Date(t).getSeconds())}`
+/** A day and a time, local: for what happened days ago. */
+export const stamp = (t: number): string => `${new Date(t).getFullYear()}-${two(new Date(t).getMonth() + 1)}-${two(new Date(t).getDate())} ${clock(t)}`
 const cut = (s: string, max = LINE_WORDS): string => {
   const chars = [...s]
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : s
@@ -200,10 +202,15 @@ async function watch(m: Machine, words: string[]): Promise<number> {
     if (r.ended) {
       sayReport()
       const { time, cause, why, checks } = r.ended
+      const kept: any[] = r.ended.kept ?? []
       const found = findings(checks)
-      say('ended', time, why, { cause, why })
+      say('ended', time, why, { cause, why, ...(json ? { kept } : {}) })
       if (json) say('checks', time, '', { found, checks })
-      else for (const f of found.length > 0 ? found : [checks.length > 0 ? 'nothing found' : 'none ran']) say('checks', time, f, {})
+      else {
+        for (const f of found.length > 0 ? found : [checks.length > 0 ? 'nothing found' : 'none ran']) say('checks', time, f, {})
+        // What the server kept is in the "ended" line; each commit, and what the patch lacks, follow it.
+        for (const line of kept.flatMap((k) => k.details ?? [])) say('kept', time, line, {})
+      }
       // The process exits after this: what a slow reader hasn't taken yet would be lost with it.
       await new Promise((r) => process.stdout.write('', r))
       return cause === 'time_limit' ? EXIT.timeLimit : cause !== 'closed' ? EXIT.byServer : found.length > 0 ? EXIT.found : EXIT.closed

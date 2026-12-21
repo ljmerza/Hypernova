@@ -661,6 +661,8 @@ function connectIsolated(started: { apiPort: number; localPort: number }): void 
     say: (id, content) => {
       if (hub.getChat(id)) hub.notice(id, content, 'warn')
     },
+    // Only ever typed into the session's own terminal, in its container: the same as the command's `tell`.
+    tell: (id, text) => iso.duringIsolatedSend(() => sending.promptSession(id, text, { noFork: true, typeOnly: true })),
     notify: (content) => hub.fanOut({ topic: 'notice.raised', notice: { ref: `no_${crypto.randomUUID()}`, routineRef: null, executionRef: null, handle: 'Isolated session', content, toward: 'handset', moment: Date.now(), checkFirst: null } }),
   })
 }

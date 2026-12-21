@@ -111,6 +111,9 @@ async function driversOf(run: Run, folder: string): Promise<string[] | null> {
   return settings
 }
 
+/** The settings that empty every driver the folder's configuration names, for git run on this machine outside "What changed" (iso/keep.ts); null when they can't be emptied. */
+export const emptiedDrivers = (folder: string): Promise<string[] | null> => driversOf({ place: null, drivers: [], broken: false }, folder)
+
 const ok = (r: GitResult) => r.started && r.code === 0
 const topLine = (r: GitResult) => r.out.toString('utf8').split('\n')[0]!.replace(/\r$/, '')
 const toSlash = (p: string) => p.split(path.sep).join('/')

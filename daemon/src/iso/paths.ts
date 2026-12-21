@@ -10,6 +10,8 @@ export const ISO_DIR: string = join(STATE_DIR, 'iso')
 export const RUNS_DIR: string = join(ISO_DIR, 'runs')
 /** What an end check moved out of a project: one folder per check. */
 export const QUARANTINE_DIR: string = join(ISO_DIR, 'quarantine')
+/** What the server kept of a run the command started when it ended: its uncommitted work as a patch, one folder per run (iso/keep.ts). */
+export const KEPT_DIR: string = join(ISO_DIR, 'kept')
 /** The sign-in token from `claude setup-token`, 0600. */
 export const TOKEN_FILE: string = join(ISO_DIR, 'token')
 /** The built image's id and where it was built from. */
