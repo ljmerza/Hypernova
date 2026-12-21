@@ -35,19 +35,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -297,15 +301,16 @@ internal fun AgentTranscript(hub: Station, sessionId: String, agentId: String, f
     val drawn = split.first
     val asks = split.second
 
-    val listState = rememberSaveable(sessionId, agentId, saver = LazyListState.Saver) { LazyListState() }
-    val following = rememberSaveable(sessionId, agentId) { mutableStateOf(true) }
-    KeepEndInView(listState, following, drawn, asks)
+    // Opening the page is a fresh start at the end: no scroll place or following is brought back from saved state.
+    val listState = remember(sessionId, agentId) { LazyListState() }
+    val follower = remember(sessionId, agentId) { EndFollower() }
+    KeepEndInView(listState, follower, drawn, asks)
 
     val subdued = LocalMovement.current.subdued
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().then(source),
+        modifier = Modifier.fillMaxSize().then(source).nestedScroll(follower.watch),
         state = listState,
         contentPadding = screenPadding(top = top + 12.dp, bottom = navBottom + 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -334,26 +339,79 @@ private fun Modifier.moving(scope: LazyItemScope, subdued: Boolean): Modifier = 
     else this@moving.animateItem()
 }
 
-/** Keeps the end of the list in view while [following], like a terminal; letting go short of the end stops it. */
+/**
+ * Who is moving the list. Only the person's scrolling may stop the following; this code's own jumps never do, however
+ * they end. `ownScrolls` is plain memory, counted only around this code's own scroll calls.
+ */
+private class EndFollower {
+    val following = mutableStateOf(true)
+    /** The person has scrolled since the last time a scroll of theirs settled. */
+    val personMoved = mutableStateOf(false)
+    /** Bumped each time a person's scroll settles, so a follow that was held off for it runs again. */
+    val settled = mutableIntStateOf(0)
+    var ownScrolls = 0
+
+    /** Drags, flings and the wheel pass through here; this code's own scroll calls never do. */
+    val watch = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            personMoved.value = true
+            return Offset.Zero
+        }
+
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            personMoved.value = true
+            return Velocity.Zero
+        }
+    }
+
+    suspend fun <T> own(block: suspend () -> T): T {
+        ownScrolls++
+        try {
+            return block()
+        } finally {
+            ownScrolls--
+        }
+    }
+}
+
+/** Keeps the end of the list in view while following, like a terminal; the person letting go short of the end stops it. */
 @Composable
-private fun KeepEndInView(listState: LazyListState, following: MutableState<Boolean>, drawn: List<Post>, asks: List<Post.Permit>) {
-    LaunchedEffect(listState, following) {
-        snapshotFlow { listState.isScrollInProgress }
-            .drop(1)
-            .filter { !it }
-            .collect { following.value = !listState.canScrollForward }
+private fun KeepEndInView(listState: LazyListState, follower: EndFollower, drawn: List<Post>, asks: List<Post.Permit>) {
+    LaunchedEffect(listState, follower) {
+        snapshotFlow { Triple(listState.isScrollInProgress, follower.personMoved.value, listState.canScrollForward) }
+            .collect { (scrolling, personMoved, canGoOn) ->
+                when {
+                    // A scroll that isn't one of this code's own (a scrollbar, keys, an accessibility action) is the person's.
+                    scrolling -> if (follower.ownScrolls == 0) follower.personMoved.value = true
+                    personMoved -> {
+                        follower.following.value = !canGoOn
+                        follower.personMoved.value = false
+                        follower.settled.intValue++
+                    }
+                    // Back at the end, however it got there: follow again.
+                    !follower.following.value && !canGoOn -> follower.following.value = true
+                }
+            }
     }
 
     val itemCount = drawn.size.coerceAtLeast(1) + if (asks.isEmpty()) 0 else 1
     val lastThing: Any? = if (asks.isNotEmpty()) asks else drawn.lastOrNull()
-    LaunchedEffect(listState, itemCount, lastThing, following.value) {
-        if (!following.value || listState.isScrollInProgress) return@LaunchedEffect
-        listState.scrollToItem(itemCount - 1)
-        // The last item may be taller than the view: bring its end in.
-        var tries = 0
-        while (listState.canScrollForward && tries++ < 4) listState.scrollBy(100_000f)
+    val following = follower.following.value
+    LaunchedEffect(listState, follower, itemCount, lastThing, following, follower.settled.intValue) {
+        if (!following) return@LaunchedEffect
+        // Settle a few frames: the new rows are composed and measured first, and a last item still growing is caught.
+        repeat(FOLLOW_FRAMES) { frame ->
+            withFrameNanos { }
+            if (follower.personMoved.value || (listState.isScrollInProgress && follower.ownScrolls == 0)) return@LaunchedEffect
+            if (frame == 0) follower.own { listState.scrollToItem(itemCount - 1) }
+            // The last item may be taller than the view: bring its end in.
+            var tries = 0
+            while (listState.canScrollForward && tries++ < 4) follower.own { listState.scrollBy(100_000f) }
+        }
     }
 }
+
+private const val FOLLOW_FRAMES = 3
 
 internal enum class AgentEmpty { Loading, Starting, Error, Nothing }
 
