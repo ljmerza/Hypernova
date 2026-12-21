@@ -152,10 +152,11 @@ class AgentFoldKindsTest {
         assertEquals("the two counts, isolated first", listOf("2", "3"), drawn)
     }
 
-    @Test fun anAgentsRowSaysSubAgentAndAnIsolatedSessionsRowSaysIsolated() = runDesktopComposeUiTest(1200, 800) {
+    @Test fun anAgentsRowHasNoTagButAnIsolatedSessionsRowSaysIsolated() = runDesktopComposeUiTest(1200, 800) {
         up()
         open()
-        assertEquals("a tag on each agent's row", 3, inList("sub-agent"))
+        // The owner (2026-12-20): "no need for the sub-agent chip, I know it is from the indent".
+        assertEquals("no tag drawn on an agent's row", 0, inList("sub-agent"))
         // The isolated rows' own tag, as a session's row has it anywhere: the two going on, not the ended one.
         assertEquals("a tag on each isolated session's row", 2, inList("isolated"))
     }
