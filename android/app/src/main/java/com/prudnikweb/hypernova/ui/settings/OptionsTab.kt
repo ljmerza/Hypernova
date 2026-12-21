@@ -102,13 +102,13 @@ import com.prudnikweb.hypernova.ui.components.kitLook
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.data.reachIssueText
 import com.prudnikweb.hypernova.ui.platform.rememberCopier
+import com.prudnikweb.hypernova.ui.home.rememberIsolatedReadiness
 import com.prudnikweb.hypernova.ui.components.laneWord
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.console.strong
-import com.prudnikweb.hypernova.ui.home.rememberIsolatedReadiness
 
 // ─── The contract's plain values ────────────────────────────────────────────
 
@@ -378,6 +378,7 @@ internal fun DisplaySection(modifier: Modifier = Modifier) {
                 onChange = { FontPref.set(context, it) },
             )
         }
+        AgentsInListRow()
     }
 }
 

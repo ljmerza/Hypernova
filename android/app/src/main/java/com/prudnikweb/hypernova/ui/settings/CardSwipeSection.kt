@@ -9,13 +9,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.AgentsInList
-import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.components.RadioRow
 import com.prudnikweb.hypernova.ui.components.Section
-import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.home.CardSwipePref
@@ -39,14 +36,6 @@ internal fun CardSwipeSection() {
     Prose(stringResource(R.string.st_card_swipes_desc), style = look.body, color = look.muted)
     ListRow(stringResource(R.string.st_swipe_left), detail = stringResource(choiceBody(swipes.left)), value = stringResource(choiceName(swipes.left)), onClick = { picking = true })
     ListRow(stringResource(R.string.st_swipe_right), detail = stringResource(choiceBody(swipes.right)), value = stringResource(choiceName(swipes.right)), onClick = { picking = false })
-    // The list's agents (owner, 2026-12-20): one switch for every card, kept on this phone and applied to Home at once.
-    val agentsInList = remember { AgentsInList.of(context.storage) }
-    Section(stringResource(R.string.st_session_list)) {
-        SwitchRow(
-            stringResource(R.string.st_agents_in_list), agentsInList.on, { agentsInList.set(it) },
-            detail = stringResource(R.string.st_agents_in_list_desc),
-        )
-    }
     picking?.let { left ->
         val title = stringResource(if (left) R.string.st_swipe_left else R.string.st_swipe_right)
         val now = if (left) swipes.left else swipes.right

@@ -7,7 +7,6 @@
     <string name="st_card_swipes">Card swipes</string>
     <string name="st_card_swipes_desc">What a swipe on a Home card does. A card the action doesn\'t fit doesn\'t swipe that way.</string>
     <!-- Under them, the list's own setting for agents (data/AgentFold.kt; owner, 2026-12-20). -->
-    <string name="st_session_list">Session list</string>
     <string name="st_agents_in_list">Show agents in the session list</string>
     <string name="st_agents_in_list_desc">Lists each session\'s isolated sessions and sub-agents in progress under it. Off, the small mark on the card still says how many.</string>
     <string name="st_swipe_left">Swipe left</string>

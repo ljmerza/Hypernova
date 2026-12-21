@@ -33,6 +33,7 @@ import com.prudnikweb.hypernova.ui.session.TopBarChoice
 import com.prudnikweb.hypernova.ui.session.TopBarItem
 import com.prudnikweb.hypernova.ui.session.TopBarPref
 import com.prudnikweb.hypernova.ui.settings.CardSwipeSection
+import com.prudnikweb.hypernova.ui.settings.DisplaySection
 import com.prudnikweb.hypernova.ui.settings.TerminalEngineSection
 import com.prudnikweb.hypernova.ui.settings.TopBarSection
 import com.prudnikweb.hypernova.ui.settings.TypingSection
@@ -68,6 +69,7 @@ class SettingsTest {
                 com.prudnikweb.hypernova.ui.components.KitScreen {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                         VoiceRecognitionSection()
+                        DisplaySection()
                         CardSwipeSection()
                         TopBarSection()
                         TypingSection()
