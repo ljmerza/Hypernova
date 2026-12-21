@@ -4,6 +4,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -373,7 +375,10 @@ class MessageMenuBoxTest {
     /** Whether the last reply's words are in the pane exactly once. When not, says what is there, so a failure on a slow runner shows it. */
     private fun ComposeUiTest.lastReplyOnce(): Boolean {
         val found = onAllNodes(hasText("The second answer") and hasAnyAncestor(hasTestTag(PANE_TAG))).fetchSemanticsNodes()
-        if (found.size != 1) System.err.println("the last reply ${found.size} times: " + found.joinToString(" ;; ") { "${it.boundsInWindow} ${it.config.toString().take(300)}" })
+        if (found.size != 1) {
+            val pane = onAllNodes(hasAnyAncestor(hasTestTag(PANE_TAG))).fetchSemanticsNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString("|") }
+            System.err.println("the last reply ${found.size} times; posts=${Kernel.running?.posts("s1")?.size} reach=${Kernel.running?.reach?.condition} pane=$pane")
+        }
         return found.size == 1
     }
 
@@ -388,6 +393,8 @@ class MessageMenuBoxTest {
         } else {
             menuOn("The first answer", 6f, 4f)
         }
+        // On a loaded machine the box comes after the press has been handled.
+        until("the menu") { boxes().fetchSemanticsNodes().isNotEmpty() }
         boxes().assertCountEquals(1)
         val b = box()
         assertTrue("inside: $b", b.left >= 0f && b.top >= 0f && b.right <= w && b.bottom <= h)

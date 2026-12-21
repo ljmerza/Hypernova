@@ -93,6 +93,11 @@ class NotificationControlsTest {
         for (s in Kernel.servers.toList()) Kernel.forget(s.id)
         Kernel.holdReach(true)
         shadowOf(Looper.getMainLooper()).idle()
+        // The ten seconds an answer's test lets pass start one more widget picture, drawn off the main thread: cut off at the
+        // test's end it would keep every later one in this process from being drawn. As NotifyActionsTest: one more, done.
+        var isDone = false
+        WidgetPush.repaint(app) { isDone = true }
+        until("the widget's last picture") { isDone }
         shade.cancelAll()
         vega.close()
         atlas.close()
