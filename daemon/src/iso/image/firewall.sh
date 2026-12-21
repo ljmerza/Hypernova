@@ -139,8 +139,10 @@ iptables -A OUTPUT -p tcp --dport 53 -j REJECT --reject-with icmp-admin-prohibit
 iptables -A OUTPUT -j ACCEPT
 iptables -P INPUT DROP; iptables -P FORWARD DROP; iptables -P OUTPUT DROP
 
-# Proof: a try at the gateway is refused (counted by the local set's rule), else don't start.
-hits() { iptables -nvxL OUTPUT | awk -v s="$LOCAL_SET" '$3 == "REJECT" && index($0, s) { print $1; exit }'; }
+# Proof: a try at the gateway is refused, else don't start. Counted over the local set's rule and the host set's:
+# while another session runs, Docker's bridge is up and its gateway is one of the server's own addresses too, so
+# the host set's rule, which comes first, is the one that refuses it.
+hits() { iptables -nvxL OUTPUT | awk -v l="$LOCAL_SET" -v h="$HOST_SET" '$3 == "REJECT" && (index($0, l) || index($0, h)) { n += $1 } END { print n + 0 }'; }
 if [ -n "$gw" ]; then
   before="$(hits)"; curl -s --max-time 3 -o /dev/null "http://$gw:9/" || true; after="$(hits)"
   [ "${after:-0}" -gt "${before:-0}" ] || die "a try at the gateway $gw wasn't refused"
