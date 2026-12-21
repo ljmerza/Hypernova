@@ -662,6 +662,8 @@ enum class Str {
     session_remove,
     session_remove_short,
     session_rename,
+    session_agents_show,
+    session_agents_hide,
     session_restart,
     session_restart_body_watched,
     session_restart_body_work,

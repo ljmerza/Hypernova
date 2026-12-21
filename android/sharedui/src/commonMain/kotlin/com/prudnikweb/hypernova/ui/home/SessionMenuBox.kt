@@ -1,5 +1,9 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.data.ReadState
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.HomeFolds
+import com.prudnikweb.hypernova.data.AgentFoldState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -143,6 +147,12 @@ private fun MenuList(hub: Station, s: Chat, offer: MenuOffer, onPage: (MenuPage)
     )
     if (!mode || !model || (effortShown && !effort)) MenuNote(stringResource(modeFixedWhy(s)))
     if (offer.mcp) MenuRow(stringResource(Str.as_mcp), { onPage(MenuPage.Mcp) }, lead = { ChatEmblem(ChatMark.Servers, size = 16.dp, color = mark) })
+    // Its agents shown or hidden in the list (the owner, 2026-12-20): on the desktop, its row opened or shut.
+    val folds = AgentFoldState.of(Kernel.platform.storage, ReadState.server(hub) ?: HomeFolds.ONE)
+    MenuRow(
+        stringResource(if (s.ref in folds.open) Str.session_agents_hide else Str.session_agents_show), { folds.flip(s.ref); onDismiss() },
+        lead = { ChatEmblem(ChatMark.Pick, size = 16.dp, color = mark) },
+    )
     if (offer.restart && s.agentOutdated == null) restart()
     if (offer.stop || offer.delete) MenuRule()
     if (offer.stop) {

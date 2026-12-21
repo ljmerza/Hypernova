@@ -1,5 +1,9 @@
 package com.prudnikweb.hypernova.ui.screens
 
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -95,6 +99,36 @@ class AgentsInListTest {
         assertTrue("the agent", listed(agentName))
         // The isolated session and the agent hang on their starter's line.
         rule.snap("home_agents_in_list")
+    }
+
+    @Test fun theCardsMenuHidesThatSessionsAgentsAloneWhileTheSettingShowsThem() {
+        home()
+        assertTrue(listed(kidName))
+        rule.onNodeWithText(main).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.snap("home_card_menu_agents")
+        rule.onNodeWithText(context.getString(R.string.session_agents_hide)).performClick()
+        rule.waitForIdle()
+        assertFalse("its isolated session", listed(kidName))
+        assertFalse("its agent", listed(agentName))
+        // The menu now offers the other way, and it puts them back.
+        rule.onNodeWithText(main).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText(context.getString(R.string.session_agents_show)).performClick()
+        rule.waitForIdle()
+        assertTrue(listed(kidName))
+    }
+
+    @Test fun theCardsMenuShowsThatSessionsAgentsAloneWhileTheSettingHidesThem() {
+        turn(false)
+        home()
+        assertFalse(listed(kidName))
+        rule.onNodeWithText(main).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText(context.getString(R.string.session_agents_show)).performClick()
+        rule.waitForIdle()
+        assertTrue("its isolated session", listed(kidName))
+        assertTrue("its agent", listed(agentName))
     }
 
     @Test fun offItListsNoneAndTheSmallMarkStillSaysHowMany() {

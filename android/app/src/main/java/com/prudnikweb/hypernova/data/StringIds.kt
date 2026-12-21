@@ -859,6 +859,8 @@ val Str.id: Int
         Str.session_remove -> R.string.session_remove
         Str.session_remove_short -> R.string.session_remove_short
         Str.session_rename -> R.string.session_rename
+        Str.session_agents_show -> R.string.session_agents_show
+        Str.session_agents_hide -> R.string.session_agents_hide
         Str.session_restart -> R.string.session_restart
         Str.session_restart_body_watched -> R.string.session_restart_body_watched
         Str.session_restart_body_work -> R.string.session_restart_body_work

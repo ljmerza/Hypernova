@@ -79,10 +79,10 @@ class AgentsInList(private val prefs: Prefs) {
     }
 }
 
-/** Every session: what [AgentFoldState.open] says while the list's setting shows agents for all. */
-private object EverySession : AbstractSet<String>() {
+/** Every session but [but]: what [AgentFoldState.open] says while the list's setting shows agents for all. */
+private class EverySessionBut(private val but: Set<String>) : AbstractSet<String>() {
     override val size: Int get() = Int.MAX_VALUE
-    override fun contains(element: String): Boolean = true
+    override fun contains(element: String): Boolean = element !in but
     override fun iterator(): Iterator<String> = emptyList<String>().iterator()
 }
 
@@ -91,17 +91,27 @@ private object EverySession : AbstractSet<String>() {
  * at once. One per server for the life of the app ([of]), on the device's own storage (`hypernova.agents`, [Servers.scoped]).
  * [follow]: null, the rows open by hand (the desktop); else the setting "Show agents in the session list" ([AgentsInList]):
  * true, [open] holds every session, and false, none, whatever was opened by hand before. The phone's list asks only [open].
+ * [flip]: one session the other way from the setting (the owner, 2026-12-20: the card's menu shows or hides its agents,
+ * "overriding the global setting on a per-session basis"), kept apart from what was opened by hand. With no setting
+ * (the desktop) it opens or shuts the row by hand.
  */
 class AgentFoldState(private val kv: KeyValue, private val scope: String, private val follow: () -> Boolean? = { null }) {
     private var byHand: Set<String> by mutableStateOf(AgentFolds.open(kv, scope))
+    private var flipped: Set<String> by mutableStateOf(AgentFolds.open(kv, flipScope))
+    private val flipScope get() = "$scope:flip"
 
     /** The sessions open now. */
     val open: Set<String>
         get() = when (follow()) {
             null -> byHand
-            true -> EverySession
-            false -> emptySet()
+            true -> EverySessionBut(flipped)
+            false -> flipped
         }
+
+    /** [session]'s agents shown the other way: against the setting where it decides, else by hand. */
+    fun flip(session: String) {
+        if (follow() == null) toggle(session) else flipped = AgentFolds.toggle(kv, flipScope, session)
+    }
 
     /** [session] opened if it was shut and shut if it was open. */
     fun toggle(session: String) {
@@ -113,9 +123,16 @@ class AgentFoldState(private val kv: KeyValue, private val scope: String, privat
         if ((session in byHand) != on) toggle(session)
     }
 
+    /** Every session back to the setting's way: no session flipped, here or in what's kept. */
+    fun unflipAll() {
+        for (s in flipped) AgentFolds.toggle(kv, flipScope, s)
+        flipped = emptySet()
+    }
+
     /** What's kept, read again: for a test that changed it behind this state's back. */
     fun reload() {
         byHand = AgentFolds.open(kv, scope)
+        flipped = AgentFolds.open(kv, flipScope)
     }
 
     companion object {
@@ -123,6 +140,12 @@ class AgentFoldState(private val kv: KeyValue, private val scope: String, privat
 
         /** Where [server]'s open rows are kept. */
         fun keptIn(storage: Storage, server: String): KeyValue = PrefsKeyValue(storage.prefs(Servers.scoped("hypernova.agents", server)))
+
+        /** Forgets every state made, so the next [of] reads what's kept again: for a test that starts the app afresh. */
+        @Synchronized
+        fun forgetKept() {
+            states.clear()
+        }
 
         @Synchronized
         fun of(storage: Storage, server: String): AgentFoldState = states.getOrPut(server) {

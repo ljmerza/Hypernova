@@ -291,6 +291,49 @@ class AgentFoldTest {
         assertTrue(state.open.isEmpty())
     }
 
+    @Test fun withTheSettingOnOneSessionCanBeHiddenAloneAndKept() {
+        // The owner (2026-12-20): the card's menu shows or hides a session's agents, overriding the setting for it alone.
+        val kv = Map()
+        val state = AgentFoldState(kv, "vega") { true }
+        state.flip("s1")
+        assertFalse("s1" in state.open)
+        assertTrue("s2" in state.open)
+        assertFalse("kept", "s1" in AgentFoldState(kv, "vega") { true }.open)
+        state.flip("s1")
+        assertTrue("s1" in state.open)
+    }
+
+    @Test fun withTheSettingOffOneSessionCanBeShownAloneAndTheSettingKeepsItsWay() {
+        val kv = Map()
+        var on = false
+        val state = AgentFoldState(kv, "vega") { on }
+        state.flip("s1")
+        assertTrue("s1" in state.open)
+        assertFalse("s2" in state.open)
+        // The setting turned on: the one shown against "off" is now the one hidden against "on".
+        on = true
+        assertFalse("s1" in state.open)
+        assertTrue("s2" in state.open)
+    }
+
+    @Test fun aFlipIsKeptApartFromRowsOpenedByHand() {
+        val kv = Map()
+        AgentFolds.toggle(kv, "vega", "s1")
+        val state = AgentFoldState(kv, "vega") { false }
+        assertFalse("opened by hand before doesn't count with the setting", "s1" in state.open)
+        state.flip("s2")
+        assertEquals(setOf("s2"), state.open)
+        assertEquals("by hand untouched", setOf("s1"), AgentFolds.open(kv, "vega"))
+    }
+
+    @Test fun withNoSettingAFlipOpensOrShutsTheRowByHand() {
+        val state = AgentFoldState(Map(), "vega")
+        state.flip("s1")
+        assertTrue("s1" in state.open)
+        state.flip("s1")
+        assertFalse("s1" in state.open)
+    }
+
     @Test fun aListThatFollowsNoSettingOpensRowsByHandAsBefore() {
         val state = AgentFoldState(Map(), "vega")
         assertFalse("s1" in state.open)

@@ -131,6 +131,9 @@ fun resetPrefs() {
     com.prudnikweb.hypernova.ui.home.HomeFoldPref.reset(context)
     // "Show agents in the session list" is on, as on a new install: read again from the prefs, which the lines above reset.
     com.prudnikweb.hypernova.data.AgentsInList.forgetKept()
+    // A card menu's "Show agents" or "Hide agents" for one session is kept on the phone: back to none, then read afresh.
+    com.prudnikweb.hypernova.data.AgentFoldState.of(context.storage, com.prudnikweb.hypernova.data.HomeFolds.ONE).unflipAll()
+    com.prudnikweb.hypernova.data.AgentFoldState.forgetKept()
     com.prudnikweb.hypernova.data.voice.SpeechSettings.of(context.storage).choose(com.prudnikweb.hypernova.data.voice.SpeechChoice.Standard)
     // The mic's first tip over the box shows once, and SpeechSettings is one for the whole run, so only the first test
     // to draw a box had it: in a picture it came and went with the tests before (logout_confirm, chat_message_menu). Off.

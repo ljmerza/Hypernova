@@ -1,5 +1,9 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.data.ReadState
+import com.prudnikweb.hypernova.data.HomeFolds
+import com.prudnikweb.hypernova.data.Kernel
+import com.prudnikweb.hypernova.data.AgentFoldState
 import androidx.compose.ui.platform.LocalDensity
 import com.prudnikweb.hypernova.ui.components.MenuAnchor
 import com.prudnikweb.hypernova.ui.components.MenuBox
@@ -230,6 +234,15 @@ internal fun MenuActions(
     if (offer.rename) s.pendingName?.let { WaitingNameLine(it, Modifier.padding(start = 38.dp, end = 6.dp, bottom = 6.dp)) }
     if (change) ChangeRows(s, onPage)
     if (mcp && offer.mcp) DrawerAction(ChatMark.Servers, stringResource(Str.as_mcp), { onPage(MenuPage.Mcp) })
+    // Its agents shown or hidden in the list, the other way from the setting for this session alone (the owner, 2026-12-20).
+    if (mcp) {
+        val folds = AgentFoldState.of(Kernel.platform.storage, ReadState.server(hub) ?: HomeFolds.ONE)
+        val shown = s.ref in folds.open
+        DrawerAction(ChatMark.Pick, stringResource(if (shown) Str.session_agents_hide else Str.session_agents_show), {
+            folds.flip(s.ref)
+            onDismiss()
+        })
+    }
     if (offer.stop) {
         DrawerAction(ChatMark.Halt, stringResource(Str.session_stop), {
             onDismiss()
