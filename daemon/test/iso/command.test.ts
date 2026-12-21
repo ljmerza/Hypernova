@@ -443,7 +443,8 @@ test('its turn is done is said only once what ended it was read, though Claude C
   await v.done(1)
   await stop(v.id)
   const lines = untimed((await v.end).out)
-  assert.deepEqual(lines.slice(2), ['says     Looking.', 'tool     Bash: ls', 'says     All done.', DONE, 'ended    it was closed', 'checks   nothing found'])
+  // Its folder isn't a git repository, so the end says it can't tell what was left uncommitted.
+  assert.deepEqual(lines.slice(2), ['says     Looking.', 'tool     Bash: ls', 'says     All done.', DONE, 'ended    it was closed; can’t tell what it left uncommitted: it isn’t a git repository of its own', 'checks   nothing found'])
 })
 
 test('the same for the turn after a message, whose end isn’t the one before’s', async () => {

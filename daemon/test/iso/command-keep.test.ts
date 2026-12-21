@@ -143,7 +143,8 @@ test('1: a run shorter than 30 minutes is warned when a third of its time is lef
   assert.equal(await toldWith(id, /From the server/), 0)
   iso.checkTimeLimits(endBy - MIN)
   await until('the warning', async () => (await warnedSteps(id)).length === 1, { ms: 20_000 })
-  assert.equal(await toldWith(id, /your time ends at \d\d:\d\d, 1 minute from now\./), 1)
+  // The session's own record of the message comes a moment after the server's step.
+  await until('the words in its record', async () => (await toldWith(id, /your time ends at \d\d:\d\d, 1 minute from now\./)) === 1, { ms: 20_000 })
 })
 
 test('1: not for a run that already ended, nor for one with no time limit', async () => {
