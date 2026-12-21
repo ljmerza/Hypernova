@@ -82,3 +82,18 @@ fun <G, T> familyRows(
         if (placed.isEmpty()) null else g to placed
     }
 }
+
+/**
+ * The list with each session's [Chat.isolatedWorking] counted from the list itself: the isolated sessions that name it as
+ * their starter and are working (starting, busy, or not yet told). The owner (2026-12-20): a session whose isolated
+ * sessions still work isn't completed, so it stands in Working. Gives back the same list object when no count changes.
+ */
+fun List<Chat>.withIsolatedWorking(): List<Chat> {
+    val working = HashMap<String, Int>()
+    for (c in this) {
+        val by = c.isolation?.startedBy ?: continue
+        if (c.stage == ChatStage.Launching || c.stage == ChatStage.Busy || c.stage == ChatStage.Unclear) working[by] = (working[by] ?: 0) + 1
+    }
+    if (none { (working[it.ref] ?: 0) != it.isolatedWorking }) return this
+    return map { c -> (working[c.ref] ?: 0).let { n -> if (n == c.isolatedWorking) c else c.copy(isolatedWorking = n) } }
+}

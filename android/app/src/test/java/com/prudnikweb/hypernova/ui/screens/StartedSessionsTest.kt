@@ -189,7 +189,8 @@ class StartedSessionsTest {
         home(family(second = ChatState.Busy))
         openFold(main)
         assertEquals(
-            listOf("$working 1", "Tidy the parser", "$done 3", "Alpha release", main, "  $links", "  $shots", "Zeta cleanup"),
+            // Its isolated sessions work, so it stands in Working with them (the owner, 2026-12-20).
+            listOf("$working 2", main, "  $links", "  $shots", "Tidy the parser", "$done 2", "Alpha release", "Zeta cleanup"),
             reads(),
         )
         // Slightly in, to the same end, and as wide as that leaves.
@@ -209,14 +210,14 @@ class StartedSessionsTest {
         rule.snap("home_started_over_chart")
     }
 
-    @Test fun aWorkingOneUnderACompletedOneIsStillAWorkingOne() {
-        // Smart's swipe ends a finished job and leaves a working one alone: each by its own state, not by the group it's drawn in.
-        // The finished one to compare with is its starter: an isolated session that finished isn't listed under it any more.
+    @Test fun aStarterWhoseIsolatedSessionWorksIsNotEndedBySmartsSwipe() {
+        // Smart's swipe ends a finished job and leaves a working one alone. A starter whose isolated session still works isn't
+        // finished (the owner, 2026-12-20: it stands in Working), so neither is ended.
         val job = { c: Chat -> c.copy(agentJob = "j-${c.ref}", agentRunning = true) }
         home(DemoStation(sessions = others + job(starter()) + kids().take(1).map(job), approvals = emptyMap()))
         openFold(main)
         assertEquals(emptyList<String>(), rule.onNode(hasText(links)).customActions())
-        assertEquals(listOf(str(R.string.session_stop)), rule.onNode(hasText(main)).customActions())
+        assertEquals(emptyList<String>(), rule.onNode(hasText(main)).customActions())
     }
 
     private fun isolatedMark(n: Int) = hasContentDescription(context.resources.getQuantityString(R.plurals.agents_mark_said, n, n))
@@ -244,15 +245,15 @@ class StartedSessionsTest {
         home(hub)
         openFold(main)
         assertEquals(
-            listOf("$needs 1", links, "$working 1", "Tidy the parser", "$done 3", "Alpha release", main, "  $shots", "Zeta cleanup"),
+            listOf("$needs 1", links, "$working 2", main, "  $shots", "Tidy the parser", "$done 2", "Alpha release", "Zeta cleanup"),
             reads(),
         )
         assertEquals(1, said(links).count { it == startedBy() + "." })
         rule.snap("home_started_needs_input")
         hub.sessionList = others + starter() + kids(ChatState.Busy, ChatState.Busy)
         rule.waitForIdle()
-        assertEquals("  $links", reads()[5])
-        assertEquals("$done 3", reads()[2])
+        // Back under its starter, which stands in Working while they work.
+        assertEquals(listOf("$working 2", main, "  $links", "  $shots", "Tidy the parser", "$done 2", "Alpha release", "Zeta cleanup"), reads())
     }
 
     @Test fun aQuestionIsSeenWhileTheStartersGroupIsFolded() {
@@ -263,19 +264,15 @@ class StartedSessionsTest {
         assertEquals(1, said(links).count { it == startedBy() + "." })
     }
 
-    @Test fun withTheStartersGroupFoldedAWorkingOneStandsInItsOwn() {
+    @Test fun aStarterWhoseIsolatedSessionsWorkStandsInWorkingWithThem() {
+        // The owner (2026-12-20): a session isn't completed while its isolated sessions work, so they stand in Working together,
+        // and folding Working puts them away together.
         home(family(second = ChatState.Busy))
         openFold(main)
-        tap(heading(R.string.group_done, 3))
-        // Both go on, so both stand in Working; the starter is folded away in its own group.
-        assertEquals(listOf("$working 3", links, shots, "Tidy the parser", "$done 3"), reads())
-        assertEquals(1, said(links).count { it == startedBy() + "." })
+        assertEquals(listOf("$working 2", main, "  $links", "  $shots", "Tidy the parser", "$done 2", "Alpha release", "Zeta cleanup"), reads())
+        tap(heading(R.string.group_working, 2))
+        assertEquals(listOf("$working 2", "$done 2", "Alpha release", "Zeta cleanup"), reads())
         rule.snap("home_started_starter_folded")
-        tap(heading(R.string.group_done, 3))
-        assertEquals(listOf("$working 1", "Tidy the parser", "$done 3", "Alpha release", main, "  $links", "  $shots", "Zeta cleanup"), reads())
-        // The other way round: its own group folded, it's under its starter all the same.
-        tap(heading(R.string.group_working, 1))
-        assertEquals("  $links", reads()[4])
     }
 
     @Test fun aFilterHidesOneWithoutTheOther() {
@@ -283,11 +280,10 @@ class StartedSessionsTest {
         openFold(main)
         HomeFilterPref.set(context, HomeFilter(groups = setOf(HomeGroup.Working)))
         rule.waitForIdle()
-        assertEquals(listOf("$working 3", links, shots, "Tidy the parser"), reads())
-        assertEquals(1, said(links).count { it == startedBy() + "." })
+        assertEquals(listOf("$working 2", main, "  $links", "  $shots", "Tidy the parser"), reads())
         HomeFilterPref.set(context, HomeFilter(groups = setOf(HomeGroup.Completed)))
         rule.waitForIdle()
-        assertEquals(listOf("$done 3", "Alpha release", main, "Zeta cleanup"), reads())
+        assertEquals(listOf("$done 2", "Alpha release", "Zeta cleanup"), reads())
     }
 
     @Test fun theSearchFindsOneWithoutTheOther() {
@@ -301,7 +297,7 @@ class StartedSessionsTest {
         }
         assertEquals(listOf("$working 1", links), look(links))
         assertEquals(1, said(links).count { it == startedBy() + "." })
-        assertEquals(listOf("$done 1", main), look(main))
+        assertEquals(listOf("$working 1", main), look(main))
     }
 
     @Test fun aStarterThatEndsOrIsRemovedLeavesItBehindInItsOwnGroup() {
@@ -338,7 +334,7 @@ class StartedSessionsTest {
         home(vega, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         openFold(main)
         openFold("Zeta cleanup")
-        assertEquals(listOf("$done 2", main, "  $links", "Zeta cleanup", "  $shots"), reads())
+        assertEquals(listOf("$working 2", main, "  $links", "Zeta cleanup", "  $shots"), reads())
         assertTrue(said(shots).any { startedBy("Zeta cleanup") in it })
         rule.onNode(hasText(shots)).performClick()
         assertEquals(listOf("pico:s-links"), spy.opened)
@@ -368,7 +364,7 @@ class StartedSessionsTest {
         assertEquals("s-main", hub.chat("s-links")!!.isolation!!.startedBy)
         home(hub)
         openFold(main)
-        assertEquals(listOf("$done 1", main, "  $links"), reads())
+        assertEquals(listOf("$working 1", main, "  $links"), reads())
     }
 
     // ─── In the sessions' sheets ───

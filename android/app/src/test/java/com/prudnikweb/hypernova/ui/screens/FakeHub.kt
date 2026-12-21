@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.prudnikweb.hypernova.data.Ruling
+import com.prudnikweb.hypernova.data.withIsolatedWorking
 import com.prudnikweb.hypernova.data.Aside
 import com.prudnikweb.hypernova.data.Enclosure
 import com.prudnikweb.hypernova.data.ChatTimes
@@ -73,7 +74,8 @@ class DemoStation(
     override val computer: Computer get() = macState
     override val reach: Reach get() = linkState
     override val allowance: Allowance get() = usageState
-    override val chats: List<Chat> get() = sessionList
+    // As the real hub counts them (HubState): each session's isolated sessions that still work.
+    override val chats: List<Chat> get() = sessionList.withIsolatedWorking()
 
     override fun chat(id: String): Chat? = sessionList.firstOrNull { it.ref == id }
     override fun posts(id: String): List<Post> = transcriptMap[id].orEmpty()

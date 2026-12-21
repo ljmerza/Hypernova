@@ -86,7 +86,8 @@ class StartedRowsTest {
     @Test fun itSitsIndentedRightBelowItsStarter() = runDesktopComposeUiTest(1200, 900) {
         up()
         picture("55-started-rows")
-        val tops = listOf(before, starter, child, after).map { box(it).top }
+        // Its isolated session works, so the starter stands in Working (data/Family.kt), above the two in Completed.
+        val tops = listOf(starter, child, before, after).map { box(it).top }
         assertEquals("in this order down the list", tops.sorted(), tops)
         assertTrue("indented", box(child).left > box(starter).left)
         assertEquals("the others aren't", box(starter).left, box(after).left)
@@ -94,7 +95,8 @@ class StartedRowsTest {
 
     @Test fun theArrowKeysWalkTheRowsAsTheyAreDrawn() = runDesktopComposeUiTest(1200, 900) {
         up()
-        for (name in listOf(before, starter, child, after)) {
+        // The starter and its working isolated session in Working, then the two in Completed.
+        for (name in listOf(starter, child, before, after)) {
             onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.DirectionDown) }
             waitForIdle()
             row(name).assertIsSelected()

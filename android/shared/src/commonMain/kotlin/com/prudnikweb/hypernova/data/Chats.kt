@@ -52,6 +52,8 @@ data class Chat(
     val loginScreen: Boolean = false,
     val madeTime: Long = 0L,
     val busyWorkerCount: Int = 0,
+    /** How many isolated sessions this one started are working now (the host fills it in; 0: none, below 0 counts as 0). */
+    val isolatedWorking: Int = 0,
     val shellsRunning: Int = 0,
     val monitorsRunning: Int = 0,
     val heldUp: HoldUp? = null,
@@ -90,12 +92,12 @@ data class Chat(
     /** Ended by a restart of the computer. */
     val endedByRestart: Boolean get() = stage == ChatStage.Over && closedBy == COMPUTER_RESTART
 
-    /** The one "working" rule: not ended, not needing the owner, and working or running agents/monitors. */
+    /** The one "working" rule: not ended, not needing the owner, and working or running agents/monitors/isolated sessions. */
     val occupied: Boolean
         get() = stage != ChatStage.Over && condition != ChatState.YourTurn && (condition == ChatState.Busy || goesOn)
 
-    /** Something it started (an agent or a Monitor) still runs; plain background commands don't count. */
-    val goesOn: Boolean get() = busyWorkerCount > 0 || monitorsRunning > 0
+    /** Something it started (an agent, a Monitor or an isolated session) still works; plain background commands don't count. */
+    val goesOn: Boolean get() = busyWorkerCount > 0 || monitorsRunning > 0 || isolatedWorking > 0
 
     /** Background commands that aren't Monitors; never below 0, and 0 once ended. */
     val plainShells: Int

@@ -433,10 +433,13 @@ class HubState(
 
     // ── The session list ────────────────────────────────────────────────────────────────────────
 
-    /** Rebuilds [sessions] from the stored sessions (keeping the same list when nothing changed), then `published()`. */
+    /**
+     * Rebuilds [sessions] from the stored sessions (keeping the same list when nothing changed), then `published()`.
+     * Each session's [Chat.isolatedWorking] is counted from the new list itself (the host's `withIsolatedWorking()`).
+     */
     private fun rebuild() {
         val now = clock()
-        val next = stored.values.sortedByDescending { it.recentTime }.map { build(it, now) }
+        val next = stored.values.sortedByDescending { it.recentTime }.map { build(it, now) }.withIsolatedWorking()
         if (next != list) list = next
         events.published()
     }

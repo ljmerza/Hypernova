@@ -81,8 +81,9 @@ class SessionFilterSortTest {
     private val zeta = "Zeta cleanup"
 
     /**
-     * Ready for review: Zeta. Needs you: Approve. Working: Stream, and Links (started by Notes, so under it). Completed: Widget (a Codex
-     * session), Landing and Notes. Recent activity runs Landing, Notes, Widget, the reverse of the names' order in Completed.
+     * Ready for review: Zeta. Needs you: Approve. Working: Stream, and Notes, which stands there because Links (an isolated session it
+     * started, so under it) works. Completed: Widget (a Codex session) and Landing. Recent activity runs Landing, Widget, the reverse of
+     * the names' order in Completed; in Working, Notes comes before Stream by name and by recent activity, after it by project.
      */
     private fun sessions(codex: Boolean = true) = listOf(
         session("s1", state = "busy", title = stream, lastActivityAt = 1_000) { put("workspaceName", "invoices") },
@@ -361,18 +362,18 @@ class SessionFilterSortTest {
 
     @Test fun aChoiceOfSortAppliesAtOnceAndClosesTheBox() = runDesktopComposeUiTest(1200, 1200) {
         up()
-        // By name: Widget, Landing, Notes.
-        assertTrue(above(row(widget), row(landing)) && above(row(landing), row(notes)))
+        // By name: Widget, Landing in Completed; Notes, Stream in Working.
+        assertTrue(above(row(widget), row(landing)) && above(row(notes), row(stream)))
         openSort()
         inSort(word(Str.sort_recent)).performClick()
         sortBox().assertDoesNotExist()
-        assertTrue("newest first: Landing, Notes, Widget", above(row(landing), row(notes)) && above(row(notes), row(widget)))
+        assertTrue("newest first: Landing, Widget; Notes, Stream", above(row(landing), row(widget)) && above(row(notes), row(stream)))
         openSort()
         inSort(word(Str.sort_recent)).assertIsSelected()
         inSort(word(Str.sort_project)).performClick()
         sortBox().assertDoesNotExist()
-        // By project: alpha (Landing), hypernova (Widget), site (Notes).
-        assertTrue(above(row(landing), row(widget)) && above(row(widget), row(notes)))
+        // By project: alpha (Landing), hypernova (Widget); invoices (Stream), site (Notes).
+        assertTrue(above(row(landing), row(widget)) && above(row(stream), row(notes)))
         // The groups keep their order whatever the sort.
         assertTrue(above(row(zeta), row(approve)) && above(row(approve), row(stream)) && above(row(stream), row(landing)))
     }
@@ -494,7 +495,8 @@ class SessionFilterSortTest {
         onNodeWithText(Ui.group_needs.text()).assertDoesNotExist()
         onNodeWithText(Ui.group_review.text()).assertDoesNotExist()
         onNodeWithText(Ui.group_done.text()).assertExists()
-        assertEquals("the group's count is what's shown", 1, counts().count { it == "3" })
+        // Completed: Widget and Landing (Notes is in Working while its isolated session works).
+        assertEquals("the group's count is what's shown", 1, counts().count { it == "2" })
     }
 
     @Test fun theArrowsWalkOnlyWhatIsShown() = runDesktopComposeUiTest(1200, 1200) {
@@ -504,15 +506,14 @@ class SessionFilterSortTest {
         inFilter(word(Str.filter_needs_you)).performClick()
         inFilter(word(Str.filter_working)).performClick()
         key(Key.Escape)
-        // Completed alone: Widget, Landing, Notes.
+        // Completed alone: Widget, Landing (Notes is in Working while its isolated session works).
         key(Key.DirectionDown)
         inPane(widget).assertIsDisplayed()
         key(Key.DirectionDown)
         inPane(landing).assertIsDisplayed()
         key(Key.DirectionDown)
-        inPane(notes).assertIsDisplayed()
-        key(Key.DirectionDown)
-        inPane(notes).assertIsDisplayed()
+        inPane(landing).assertIsDisplayed()
+        inPane(notes).assertDoesNotExist()
     }
 
     // ── 7. An isolated session under its starter ─────────────────────────────────────────────────
@@ -542,8 +543,9 @@ class SessionFilterSortTest {
         DesktopRig.openFold("s5")
         waitForIdle()
         assertTrue(above(row(notes), row(links)))
+        // Both are in Working, so its own project (pages) is what leaves the starter out.
         openFilter()
-        inFilter(word(Str.filter_active)).performClick()
+        inFilter("pages").performClick()
         key(Key.Escape)
         row(notes).assertDoesNotExist()
         row(links).assertIsDisplayed()

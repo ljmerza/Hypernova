@@ -159,10 +159,11 @@ class SessionSearchTest {
         row(widget).assertDoesNotExist()
         row(stream).assertDoesNotExist()
         row(approve).assertDoesNotExist()
-        onNodeWithText(Ui.group_working.text()).assertDoesNotExist()
+        // Release notes stands in Working (its isolated session works), Landing in Completed; Needs input has none.
+        onNodeWithText(Ui.group_working.text()).assertExists()
         onNodeWithText(Ui.group_needs.text()).assertDoesNotExist()
         onNodeWithText(Ui.group_done.text()).assertExists()
-        assertEquals("the group's count is the matches", 1, counts().count { it == "2" })
+        assertEquals("each group's count is its matches", 2, counts().count { it == "1" })
     }
 
     @Test fun twoLettersNeverAskTheServerAndThreeDo() = runDesktopComposeUiTest(1200, 800) {
@@ -331,15 +332,16 @@ class SessionSearchTest {
     @Test fun theArrowsFromTheBoxWalkOnlyTheRowsThatAreShown() = runDesktopComposeUiTest(1200, 800) {
         up()
         type("site")
+        // Release notes in Working, then Landing page copy in Completed.
+        key(Key.DirectionDown)
+        inPane(notes).assertIsDisplayed()
         key(Key.DirectionDown)
         inPane(landing).assertIsDisplayed()
         key(Key.DirectionDown)
-        inPane(notes).assertIsDisplayed()
-        key(Key.DirectionDown)
-        inPane(notes).assertIsDisplayed()
+        inPane(landing).assertIsDisplayed()
         inPane(zeta).assertDoesNotExist()
         key(Key.DirectionUp)
-        inPane(landing).assertIsDisplayed()
+        inPane(notes).assertIsDisplayed()
     }
 
     @Test fun inANarrowWindowEnterOpensTheMarkedRow() = runDesktopComposeUiTest(600, 640) {
@@ -349,26 +351,28 @@ class SessionSearchTest {
         key(Key.DirectionDown)
         onNode(hasTestTag(PANE_TAG)).assertDoesNotExist()
         key(Key.Enter)
-        inPane(notes).assertIsDisplayed()
+        // The second row shown: Landing page copy, under Release notes (in Working).
+        inPane(landing).assertIsDisplayed()
     }
 
     @Test fun theFirstEscapeClearsTheWordsTheNextGivesTheKeysBackAndTheSessionStaysOpen() = runDesktopComposeUiTest(1200, 800) {
         up()
         type("site")
+        // The first row shown: Release notes, in Working.
         key(Key.DirectionDown)
-        inPane(landing).assertIsDisplayed()
+        inPane(notes).assertIsDisplayed()
         box().performClick()
         waitForIdle()
         key(Key.Escape)
         assertEquals("", box().typed())
         row(widget).assertIsDisplayed()
-        inPane(landing).assertIsDisplayed()
+        inPane(notes).assertIsDisplayed()
         key(Key.Escape)
         box().assertIsNotFocused()
-        inPane(landing).assertIsDisplayed()
+        inPane(notes).assertIsDisplayed()
         // The list has the keys: an arrow chooses the next row from the one that's open.
         key(Key.DirectionDown)
-        inPane(landing).assertDoesNotExist()
+        inPane(notes).assertDoesNotExist()
         // And a further Escape closes the session, as before.
         key(Key.Escape)
         inPane(Ui.desk_pane_none.text()).assertIsDisplayed()
