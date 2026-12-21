@@ -2055,6 +2055,13 @@ test('isolated sessions from the apps: setup, its confirms, end checks, Restore,
   contract('rest-isolated-setup-command-confirm', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedCommand', setTo: true }), 403))
   // "Tell agents about it" (iso/note.ts): the same, with its own words.
   contract('rest-isolated-setup-note-confirm', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedNote', setTo: true }), 403))
+  // How many `hypernova isolated run` may have running at once (iso/limit.ts): the stops, set to one of them, and refused to any other.
+  try {
+    contract('rest-isolated-setup-limit', await ok(call('PUT', '/api/isolated/setup', { field: 'isolatedCommandLimit', setTo: 3 })))
+    contract('rest-isolated-setup-limit-wrong', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedCommandLimit', setTo: 4 }), 400))
+  } finally {
+    delete s.isolatedCommandLimit
+  }
   // An older app's port list: there's none any more, and nothing is stored.
   contract('rest-isolated-setup-ports-gone', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedHostPorts', setTo: [1883], sure: true }), 400))
   try {

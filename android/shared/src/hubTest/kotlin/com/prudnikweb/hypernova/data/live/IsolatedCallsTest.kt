@@ -54,7 +54,7 @@ class IsolatedCallsTest {
         assertFalse(s.isReady)
         assertEquals("isolated_off", s.obstacle)
         assertTrue(s.guidance!!.contains("off"))
-        assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK, SetupField.COMMAND, SetupField.NOTE), s.fields.map { it.field })
+        assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK, SetupField.COMMAND, SetupField.NOTE, SetupField.LIMIT), s.fields.map { it.field })
         assertEquals("absent", s.field(SetupField.TOKEN)!!.condition)
         assertEquals("hypernova isolated token --setup", s.field(SetupField.TOKEN)!!.invocation)
         assertEquals("hypernova isolated token --setup", s.tokenCommand)
@@ -115,6 +115,24 @@ class IsolatedCallsTest {
         val off = sent("PUT", IsolatedCalls.SETUP)
         assertEquals(false, off.getBoolean("setTo"))
         assertEquals(false, off.getBoolean("sure"))
+    }
+
+    @Test fun theLimitIsSetByItsStopAsANumberOrTheWordAndAnyOtherIsRefusedWithTheServersWords() {
+        connect()
+        answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup-limit")
+        val s = rig.call { iso.setCommandLimit("3") }.getOrThrow()
+        assertEquals("3", s.commandLimit!!.stop)
+        val three = sent("PUT", IsolatedCalls.SETUP)
+        assertEquals(SetupField.LIMIT, three.getString("field"))
+        assertEquals(3, three.get("setTo"))
+        assertFalse(three.getBoolean("sure"))
+        rig.call { iso.setCommandLimit("unlimited") }.getOrThrow()
+        assertEquals("unlimited", sent("PUT", IsolatedCalls.SETUP).get("setTo"))
+        answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup-limit-wrong")
+        val wrong = rig.call { iso.setCommandLimit("4") }.exceptionOrNull()
+        assertTrue(wrong.toString(), wrong is AgentSettingRefused)
+        assertEquals("setting_wrong", (wrong as AgentSettingRefused).code)
+        assertTrue(wrong.message!!.contains("1, 3, 5, 10 or unlimited"))
     }
 
     @Test fun tellingAgentsAsksTheServersConfirmThenSendsSureAndOffAsksNothing() {

@@ -11,7 +11,13 @@ export function guideTop(status: any): string {
   if (obstacles.length > 0) {
     return [`${no} Only the owner can change that, so tell them what’s missing, and don’t look for a way round it:`, ...obstacles.map((o) => `- ${o}`)].join('\n')
   }
-  if (running.length > 0) return `${no} One already runs, and there’s only one at a time: ${running[0].ref}, in ${running[0].folder}.`
+  // A server from before the limit allows one at a time.
+  const limit: number | 'unlimited' = status.commandLimit ?? 1
+  const list = running.map((r: any) => `${r.ref}, in ${r.folder}`).join('; ')
+  if (limit !== 'unlimited' && running.length >= limit) {
+    return `${no} ${running.length === 1 ? 'One already runs' : `${running.length} already run`}, and the limit is ${limit} at a time: ${list}. Stop one, or wait for one to end; only the owner changes the limit.`
+  }
+  if (running.length > 0) return `A start would go now. ${running.length} run${running.length === 1 ? 's' : ''} already, and ${limit === 'unlimited' ? 'there is no limit' : `the limit is ${limit} at a time`}: ${list}.`
   return 'A start would go now.'
 }
 
@@ -47,7 +53,8 @@ or that is risky on the real files. Start one only when the owner asked for it o
    - that it commits on that branch, and in which style;
    - the owner's rules that matter here. Their own CLAUDE.md goes in by itself; what they told only you doesn't.
 
-4. Start it. One at a time. --read adds a folder it can only read.
+4. Start it. The limit says how many may run at once (the top of this guide says what it is now, and how many run);
+   a start over it is refused. --read adds a folder it can only read.
 hypernova isolated run --folder "$COPY" --minutes 60 <<'TASK'
 Fix the failing tests in test/parser. Change only src/parser and test/parser. Don't add packages.
 Done is: npm test passes. Commit on the branch fix-parser, with messages like "fix: the empty file".

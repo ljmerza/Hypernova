@@ -1,0 +1,7 @@
+{
+  "status": 400,
+  "refusal": {
+    "cause": "setting_wrong",
+    "sentence": "Isolated sessions at once is 1, 3, 5, 10 or unlimited."
+  }
+}

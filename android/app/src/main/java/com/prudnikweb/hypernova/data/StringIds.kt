@@ -1436,6 +1436,8 @@ val Str.id: Int
         Str.iso_settings_confirm_yes -> R.string.iso_settings_confirm_yes
         Str.iso_on_server -> R.string.iso_on_server
         Str.iso_build_image -> R.string.iso_build_image
+        Str.iso_limit_unlimited -> R.string.iso_limit_unlimited
+        Str.iso_limit_at_once -> R.string.iso_limit_at_once
         Str.iso_cond_stored -> R.string.iso_cond_stored
         Str.iso_cond_built -> R.string.iso_cond_built
         Str.iso_cond_building -> R.string.iso_cond_building

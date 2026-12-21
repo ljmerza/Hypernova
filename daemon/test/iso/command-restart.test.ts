@@ -77,3 +77,49 @@ test('rule 3: the limit outlives a restart, and so do rules 4 and 5; one that pa
   assert.equal(r.out.match(/Working on it\./g)?.length, 1, 'watch went on over both restarts, and said nothing twice')
   assert.equal((await admin('POST', RUNS, { folder: w.proj, task: 'z' })).status, 200, 'and the next can start')
 })
+
+test('several at once: the limit and every run come back after a restart, each with its own limit; one that passed its time meanwhile ends alone', async () => {
+  // What the test before left running goes first.
+  for (const r of (await admin('GET', '/api/isolated')).json.running) await admin('POST', `${RUNS}/${r.ref}/stop`, {})
+  assert.equal((await hypernova(w, ['limit', '2'])).code, 0)
+  w.scenario([{ says: 'Working on it.' }])
+  const a = await admin('POST', RUNS, { folder: w.proj, task: 'a', minutes: 7 })
+  const b = await admin('POST', RUNS, { folder: w.ref, task: 'b', minutes: 9 })
+  assert.equal(a.status, 200, JSON.stringify(a.json))
+  assert.equal(b.status, 200, JSON.stringify(b.json))
+  const full = await admin('POST', RUNS, { folder: join(w.place.home, 'other'), task: 'c' })
+  assert.equal(full.json.refusal?.cause, 'isolated_run_busy', JSON.stringify(full.json))
+  assert.deepEqual([...full.json.refusal.running].sort(), [a.json.ref, b.json.ref].sort())
+
+  await down()
+  assert.equal(w.containers().length, 2, 'both containers go on without the server')
+  await up()
+  // At once, before the server has taken them back: still two places, and the limit is the one set.
+  assert.equal((await admin('POST', RUNS, { folder: join(w.place.home, 'other'), task: 'c' })).json.refusal?.cause, 'isolated_run_busy')
+  assert.match((await hypernova(w, ['limit'])).out, /Isolated sessions at once from this command: 2\n/)
+  await until('both to be taken back', async () => (await admin('GET', '/api/isolated')).json.runCount === 2, { ms: 20_000 })
+  const back = (await admin('GET', '/api/isolated')).json
+  assert.equal(back.commandLimit, 2)
+  assert.deepEqual(back.running.map((r: any) => r.ref).sort(), [a.json.ref, b.json.ref].sort())
+  for (const x of [a, b]) {
+    const s = await steps(x.json.ref)
+    assert.equal(s.session.endBy, x.json.endBy, 'each its own limit')
+    assert.equal(s.ended, null)
+  }
+
+  await down()
+  // As if it had been down until past the first one's limit only.
+  const runs = join(w.place.support, 'iso', 'runs')
+  for (const dir of readdirSync(runs)) {
+    const file = join(runs, dir, 'state.json')
+    const st = JSON.parse(readFileSync(file, 'utf8'))
+    if (st.ids.includes(a.json.ref)) writeFileSync(file, JSON.stringify({ ...st, endBy: Date.now() - 1000 }))
+  }
+  await up()
+  await until('the first one’s end', async () => (await steps(a.json.ref)).ended, { ms: 20_000 })
+  assert.equal((await steps(a.json.ref)).ended.cause, 'time_limit')
+  assert.equal((await steps(b.json.ref)).ended, null, 'the other one goes on')
+  assert.equal(w.containers().length, 1)
+  assert.equal((await admin('POST', RUNS, { folder: w.proj, task: 'again' })).status, 200, 'one place is free again')
+  assert.equal((await admin('POST', RUNS, { folder: join(w.place.home, 'other'), task: 'c' })).json.refusal?.cause, 'isolated_run_busy')
+})

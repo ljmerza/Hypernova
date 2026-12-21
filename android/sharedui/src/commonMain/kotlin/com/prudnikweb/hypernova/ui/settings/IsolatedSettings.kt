@@ -33,6 +33,7 @@ import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.Panel
 import com.prudnikweb.hypernova.ui.components.PopupDialog
 import com.prudnikweb.hypernova.ui.components.SheetButton
+import com.prudnikweb.hypernova.ui.components.StopSliderRow
 import com.prudnikweb.hypernova.ui.components.StateLine
 import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.components.kitLook
@@ -63,6 +64,9 @@ fun IsolatedSettings(hub: Station, modifier: Modifier = Modifier) {
     var view by remember(hub) { mutableStateOf(SetupView()) }
     var pending by remember(hub) { mutableStateOf<Pending?>(null) }
     var failure by remember(hub) { mutableStateOf<String?>(null) }
+    // The stop the slider was last moved to, while the server takes it: what it shows until the answer, and then what the server says.
+    var limitTo by remember(hub) { mutableStateOf<String?>(null) }
+    var limitAsking by remember(hub) { mutableStateOf(false) }
     LaunchedEffect(hub) {
         view = calls.setup().fold({ SetupView(setup = it) }, { e -> SetupView(failure = e.message, tooOld = e is AgentSettingsTooOld) })
     }
@@ -82,6 +86,31 @@ fun IsolatedSettings(hub: Station, modifier: Modifier = Modifier) {
             }
         }
     }
+    /**
+     * Asks the server for [stop]. Moved again while it's asking, the slider shows the newest and that one is asked for when the
+     * answer is in, so keys held down aren't lost; an answer that's a refusal leaves the server's stop, so it goes back, with why.
+     */
+    fun setLimit(stop: String) {
+        limitTo = stop
+        if (limitAsking) return
+        limitAsking = true
+        scope.launch {
+            while (true) {
+                val want = limitTo ?: break
+                val r = calls.setCommandLimit(want)
+                val e = r.exceptionOrNull()
+                if (e != null) failure = e.message else {
+                    failure = null
+                    view = SetupView(setup = r.getOrThrow())
+                }
+                if (limitTo == want) {
+                    limitTo = null
+                    break
+                }
+            }
+            limitAsking = false
+        }
+    }
     if (view.tooOld) {
         Banner(BannerKind.Info, stringResource(Str.iso_too_old), modifier = modifier)
         return
@@ -97,7 +126,12 @@ fun IsolatedSettings(hub: Station, modifier: Modifier = Modifier) {
             else -> {
                 if (!s.isReady) s.guidance?.let { Banner(BannerKind.Info, stringResource(Str.iso_not_ready), body = it) }
                 else Panel { StateLine(stringResource(Str.iso_tag), kitLook().live, stringResource(Str.iso_ready)) }
-                for (f in s.fields) FieldPart(f, view.busy, ::run, calls)
+                for (f in s.fields) {
+                    // How many may run at once: a slider, and only where the server has it and says a stop it has.
+                    if (f.field == SetupField.LIMIT) {
+                        if (f == s.commandLimit) LimitPart(f, limitTo, ::setLimit)
+                    } else FieldPart(f, view.busy, ::run, calls)
+                }
             }
         }
         failure?.let { Banner(BannerKind.Error, stringResource(Str.iso_settings_failed), body = it, onDismiss = { failure = null }) }
@@ -137,6 +171,22 @@ fun IsolatedSettingsRow(readiness: IsolatedReadiness, onOpen: () -> Unit, modifi
         stringResource(Str.iso_settings_title), modifier,
         detail = if (s != null) isolatedStateWords(s) else stringResource(Str.iso_settings_failed),
         onClick = onOpen,
+    )
+}
+
+/**
+ * "Isolated sessions at once" ([SetupField.LIMIT]): a slider with a stop for each the server names, which are 1, 3, 5, 10 and
+ * Unlimited. It shows [moved], the stop just asked for, until the server has answered, then the one the server says; a refusal
+ * leaves the server's, so it goes back. Its value is said beside it, and to a screen reader, as "3 at once" or "Unlimited".
+ */
+@Composable
+private fun LimitPart(f: SetupField, moved: String?, pick: (String) -> Unit) {
+    val unlimited = stringResource(Str.iso_limit_unlimited)
+    val shown = moved ?: f.stop
+    val value = if (shown == SetupField.UNLIMITED) unlimited else stringResource(Str.iso_limit_at_once, shown ?: "")
+    StopSliderRow(
+        f.heading, f.stops.map { if (it == SetupField.UNLIMITED) unlimited else it }, f.stops.indexOf(shown).coerceAtLeast(0),
+        { pick(f.stops[it]) }, Modifier.fillMaxWidth(), detail = f.about, value = value,
     )
 }
 

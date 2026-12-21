@@ -4367,14 +4367,18 @@ settings (below, "From the apps").
   `canBuild`), `isolatedLocalNetwork` (`"toggle"`, "Allow local network", off by default),
   `isolatedCommand` (`"toggle"`, "Allow starting from the server", off by default; below, "From the server's
   command") and `isolatedNote` (`"toggle"`, "Tell agents about it", off by default; below, "The note at a session's
-  start"). An app shows a toggle it doesn't know, but can't change it: one that's to switch it sends the
-  `PUT` for its `field` as for the others.
+  start") and `isolatedCommandLimit` (`"stops"`, "Isolated sessions at once": `stops` is `[1, 3, 5, 10, "unlimited"]`
+  and `setTo` the one in force, 1 until the owner sets another; below, "How many at once"). An app shows a toggle it
+  doesn't know, but can't change it: one that's to switch it sends the `PUT` for its `field` as for the others. A
+  server from before `isolatedCommandLimit` has no such field, and an app that finds none shows no slider.
   `wantsConfirm` marks the ones whose turning on asks first. `PUT /api/isolated/setup {field, setTo,
-  sure?}` changes `isolated`, `isolatedLocalNetwork`, `isolatedCommand` or `isolatedNote` and answers the same; turning
+  sure?}` changes `isolated`, `isolatedLocalNetwork`, `isolatedCommand`, `isolatedNote` or `isolatedCommandLimit` and answers the same; turning
   `isolatedCommand` or `isolatedNote` on with the admin token instead of a paired device's is 403 `paired_device_only`, confirmed or not (off is taken
   from either); turning any of them on without `sure: true` is 403 `confirm_needed` with what it does (for the local network: that a session can reach
   every machine on the server's network, the server included; for the command: that any program running as the
-  owner can then start one; for the note: that it goes into every new Claude Code session's context, and only asks); a bad value is 400 `setting_wrong`. An
+  owner can then start them, as many at a time as the limit; for the note: that it goes into every new Claude Code session's context, and only asks); a bad value is 400 `setting_wrong`.
+  `isolatedCommandLimit` asks for no confirm, from a paired device or the admin token alike: its `setTo` is exactly `1`, `3`, `5`, `10` or the
+  word `"unlimited"`, and any other value (`2`, `"3"`, `"Unlimited"`, `null`) is 400 `setting_wrong` with nothing changed. An
   older app's `isolatedHostPorts` (a list of server ports, gone) is 400 `setting_wrong` saying so, and
   nothing is stored; a server that kept one in its settings drops it at its next start, so it's gone
   from the file at the next save. `POST /api/isolated/image
@@ -4404,7 +4408,7 @@ settings (below, "From the apps").
 
 #### From the server's command
 
-`hypernova isolated run`, `watch`, `tell` and `stop` (docs/LINUX.md) start one isolated session from the server
+`hypernova isolated run`, `watch`, `tell`, `stop` and `limit` (docs/LINUX.md) start isolated sessions from the server
 itself, follow it, send it a message and end it (`daemon/src/iso/command.ts`). Their routes are on the local API
 only, with the admin token; no app uses them, and the API and the local route don't have them. On a Mac they
 answer `feature_missing` like the rest.
@@ -4415,8 +4419,18 @@ answer `feature_missing` like the rest.
   startedTime, endBy}`. It makes the request above (`isIsolated`, `confirmIsolated`) with `isolatedNetwork: "internet"`
   and each of `reads` read-only, and hands it to the same route, so every check, refusal and end check is the same.
   Any other key is 400 `isolated_run_wrong`: the local network can't be asked for, whatever `isolatedLocalNetwork`
-  says. 403 `isolated_off`, 403 `isolated_command_off`, and 409 `isolated_run_busy` (with `runningIn`) while another
-  one it started runs or is ending.
+  says. 403 `isolated_off`, 403 `isolated_command_off`, and 409 `isolated_run_busy` while as many as the limit (below) run
+  or are ending, or while another start is going on: starts are taken one after another. It carries `running`, the id of
+  each session that holds a place (one just starting or ending has no id yet and isn't in the list), and `runningIn`, the
+  first of them. At the limit 1 its words are the ones it always had.
+- **How many at once:** `isolatedCommandLimit` (settings, `<support>/settings.json`) is 1, 3, 5, 10 or `"unlimited"`, and 1
+  where it isn't set, so a server's behaviour is the same until its owner sets it. A start is refused when that many
+  hold a place; `"unlimited"` never refuses for the count. A session holds its place until its container is gone, also
+  while it's being ended. It's set by an app (`PUT /api/isolated/setup`, above), or by the command: `POST /api/isolated/limit
+  {limit}` (admin token, local API only; `limit` as `setTo`, else 400 `setting_wrong`) answers the status below.
+  Lowering it stops no session that runs: it only refuses a start until fewer run. Each run keeps its own copy, time
+  limit and container, and one's end or stop never touches another's. The server's book of them
+  (`<support>/iso/command.json`) keeps every one that still runs, however many ended after it.
 - **Nobody reads along**, so Claude Code gets a few words beside its own instructions (`--append-system-prompt`;
   `ALONE_NOTE` in `iso/sessions.ts`): the task is agreed, it picks the simplest way itself where a rule says to offer or
   wait, every limit and "never" still holds, and it ends with what it did and couldn't. An app's session gets none.
@@ -4470,7 +4484,8 @@ answer `feature_missing` like the rest.
   ones it started is `<support>/iso/command.json`. Once its container ended, a session can't be told or stopped here,
   and what a person adds by going on with it in an app is never shown: it's an isolated session of theirs then, with
   no time limit.
-- **Status:** `GET /api/isolated` adds `isCommandOn`, `running` (the one started here while it runs) and `obstacles` to `isOn`,
+- **Status:** `GET /api/isolated` adds `isCommandOn`, `commandLimit` (1, 3, 5, 10 or `"unlimited"`; absent from an older server,
+  which allows one), `running` (each one started here while it runs, oldest first, as many as the limit lets run) and `obstacles` to `isOn`,
   `hasImage`, `hasToken` and `runCount`, which counts the apps' too. `obstacles` is everything that keeps a start from going
   now, a sentence each with what the owner turns on and where; empty when nothing does. `hypernova isolated guide` prints it above
   its instructions.

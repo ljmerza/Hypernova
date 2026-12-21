@@ -44,7 +44,7 @@ test('setup: off by default, with why and how; the fields as data, no token valu
   assert.equal(r.json.isReady, false)
   assert.equal(r.json.obstacle, 'isolated_off')
   assert.match(r.json.guidance, /off/)
-  assert.deepEqual(r.json.fields.map((f: any) => [f.field, f.widget]), [['isolated', 'toggle'], ['token', 'status'], ['image', 'status'], ['isolatedLocalNetwork', 'toggle'], ['isolatedCommand', 'toggle'], ['isolatedNote', 'toggle']])
+  assert.deepEqual(r.json.fields.map((f: any) => [f.field, f.widget]), [['isolated', 'toggle'], ['token', 'status'], ['image', 'status'], ['isolatedLocalNetwork', 'toggle'], ['isolatedCommand', 'toggle'], ['isolatedNote', 'toggle'], ['isolatedCommandLimit', 'stops']])
   assert.equal(fieldOf(r.json, 'isolated').setTo, false)
   assert.equal(fieldOf(r.json, 'token').condition, 'absent')
   assert.equal(fieldOf(r.json, 'token').invocation, 'hypernova isolated token --setup')
@@ -328,4 +328,50 @@ test('Restore: the server’s confirm first, then the file goes back and is mark
   assert.equal((await call('POST', at, { directory: proj, location: '../x', sure: true })).json.refusal.cause, 'restore_refused')
   assert.equal((await call('POST', at, { directory: '/etc', location: '.mcp.json', sure: true })).json.refusal.cause, 'restore_refused', 'not its folder')
   assert.equal((await call('POST', `/api/chats/${SESSION}/isolated-checks/zzzzzzzzzz/restore`, { directory: proj, location: '.mcp.json', sure: true })).status, 404)
+})
+
+test('isolated sessions at once: a field with five stops, 1 by default, set from a device or the command, only to a stop, kept in the settings file', async () => {
+  const { callDaemon } = await import('../helpers/e2e.ts')
+  const admin = (method: string, path: string, body?: unknown) => callDaemon(place.local!, readFileSync(join(place.support, 'admin-token'), 'utf8').trim(), method, path, body)
+  delete S.isolatedCommandLimit
+  const f = fieldOf((await call('GET', '/api/isolated/setup')).json, 'isolatedCommandLimit')
+  assert.deepEqual([f.heading, f.widget, f.stops, f.setTo], ['Isolated sessions at once', 'stops', [1, 3, 5, 10, 'unlimited'], 1])
+  assert.match(f.about, /Lowering it stops none/)
+  assert.equal(f.wantsConfirm, undefined, 'no confirm: it caps what runs, and the toggle that allows it asks')
+  const file = () => JSON.parse(readFileSync(join(place.support, 'settings.json'), 'utf8'))
+  for (const to of [3, 5, 10, 'unlimited', 1]) {
+    const r = await call('PUT', '/api/isolated/setup', { field: 'isolatedCommandLimit', setTo: to })
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+    assert.equal(fieldOf(r.json, 'isolatedCommandLimit').setTo, to)
+    assert.equal(file().isolatedCommandLimit, to)
+  }
+  for (const to of [0, 2, 4, 11, '3', 'Unlimited', null, true, 3.5, [3]]) {
+    const r = await call('PUT', '/api/isolated/setup', { field: 'isolatedCommandLimit', setTo: to })
+    assert.equal(r.status, 400, JSON.stringify(to))
+    assert.equal(r.json.refusal.cause, 'setting_wrong')
+    assert.match(r.json.refusal.sentence, /1, 3, 5, 10 or unlimited/)
+    assert.equal(file().isolatedCommandLimit, 1, 'unchanged')
+  }
+  // The command's own route: the admin token, the same five.
+  const own = await admin('POST', '/api/isolated/limit', { limit: 5 })
+  assert.equal(own.status, 200, JSON.stringify(own.json))
+  assert.equal(own.json.commandLimit, 5)
+  assert.equal(fieldOf((await call('GET', '/api/isolated/setup')).json, 'isolatedCommandLimit').setTo, 5, 'an app sees it')
+  assert.equal((await admin('GET', '/api/isolated')).json.commandLimit, 5)
+  assert.equal((await admin('POST', '/api/isolated/limit', { limit: 4 })).json.refusal.cause, 'setting_wrong')
+  assert.equal((await admin('POST', '/api/isolated/limit', {})).json.refusal.cause, 'setting_wrong')
+  assert.equal((await callDaemon(place.local!, 'not-the-token', 'POST', '/api/isolated/limit', { limit: 10 })).status, 401)
+  assert.equal(file().isolatedCommandLimit, 5)
+  delete S.isolatedCommandLimit
+})
+
+test('the words for allowing starting from the server say how many may run, and that the limit is the owner’s', async () => {
+  delete S.isolatedCommand
+  const ask = await call('PUT', '/api/isolated/setup', { field: 'isolatedCommand', setTo: true })
+  assert.equal(ask.json.refusal.cause, 'confirm_needed')
+  assert.match(ask.json.refusal.sentence, /as many at a time as the limit you set, 1 unless you change it/)
+  assert.ok(!/one at a time/i.test(ask.json.refusal.sentence))
+  const about = fieldOf((await call('GET', '/api/isolated/setup')).json, 'isolatedCommand').about
+  assert.match(about, /as many at a time as “Isolated sessions at once” says \(1 unless you change it\)/)
+  assert.ok(!/one isolated session at a time/i.test(about))
 })

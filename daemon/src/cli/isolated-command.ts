@@ -1,4 +1,4 @@
-// `hypernova isolated run`, `watch`, `tell` and `stop` (docs/LINUX.md; docs/PROTOCOL.md, "From the server's command"): start one
+// `hypernova isolated run`, `watch`, `tell`, `stop` and `limit` (docs/LINUX.md; docs/PROTOCOL.md, "From the server's command"): start one
 // isolated session from this computer, follow it, send it a message, end it. They only ask the server's local API
 // (iso/command.ts), which holds every rule; `watch` writes one whole line per step, for a person or a program.
 import { resolve } from 'node:path'
@@ -251,6 +251,29 @@ async function command(m: Machine, words: string[]): Promise<number> {
   return 0
 }
 
+/** What the limit and how many run now are, in a line or two for a person: `limit` says it. */
+export function limitLines(status: any): string[] {
+  const limit = status?.commandLimit ?? 1
+  const lines = [`Isolated sessions at once from this command: ${limit}`]
+  const running = (status?.running ?? []).length
+  if (limit !== 'unlimited' && running > limit) {
+    lines.push(`${running} run now, more than that: none is stopped, and no new start goes until fewer than ${limit} run.`)
+  }
+  return lines
+}
+
+const LIMITS = ['1', '3', '5', '10', 'unlimited']
+
+/** `hypernova isolated limit [1|3|5|10|unlimited]`: how many `run` may have going at once; says it when given nothing. */
+async function limit(m: Machine, words: string[]): Promise<number> {
+  const w = read(words, {}).rest
+  if (w.length > 1) throw new UsageError('too many words: the limit is one of 1, 3, 5, 10 or unlimited')
+  if (w[0] !== undefined && !LIMITS.includes(w[0])) throw new UsageError('the limit is 1, 3, 5, 10 or unlimited')
+  const status = w[0] === undefined ? await daemonCall(m, 'GET', '/api/isolated') : await daemonCall(m, 'POST', '/api/isolated/limit', { limit: w[0] === 'unlimited' ? 'unlimited' : Number(w[0]) })
+  for (const line of limitLines(status)) out(line)
+  return 0
+}
+
 /** `hypernova isolated guide`: the whole way, for an agent to read. It's there whatever the settings say, and says at its top whether a start would go. */
 async function guide(m: Machine, words: string[]): Promise<number> {
   only(read(words, {}), 0)
@@ -259,4 +282,4 @@ async function guide(m: Machine, words: string[]): Promise<number> {
   return 0
 }
 
-export const COMMANDS: Record<string, (m: Machine, words: string[]) => Promise<number>> = { run, watch, tell, stop, command, guide }
+export const COMMANDS: Record<string, (m: Machine, words: string[]) => Promise<number>> = { run, watch, tell, stop, command, limit, guide }

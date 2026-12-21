@@ -46,6 +46,33 @@ class IsolatedTest {
         assertEquals(IsolatedAsk.FOLDERS_MAX - 1, a.withoutFolder("/a").folders.size)
     }
 
+    private fun limitSetup(vararg fields: JSONObject) =
+        IsolatedSetup.read(JSONObject().put("isReady", true).put("fields", org.json.JSONArray().apply { fields.forEach { put(it) } }))
+
+    private fun limit(setTo: Any?, stops: List<Any> = listOf(1, 3, 5, 10, "unlimited"), widget: String = "stops") =
+        JSONObject().put("field", "isolatedCommandLimit").put("heading", "Isolated sessions at once").put("widget", widget)
+            .put("stops", org.json.JSONArray(stops)).also { if (setTo != null) it.put("setTo", setTo) }
+
+    @Test fun theLimitsStopsAndTheOneInForceAreReadAsTextWhetherTheServerSendsNumbersOrWords() {
+        for ((sent, index) in listOf<Pair<Any, Int>>(1 to 0, 3 to 1, 5 to 2, 10 to 3, "unlimited" to 4)) {
+            val f = limitSetup(limit(sent)).commandLimit!!
+            assertEquals(listOf("1", "3", "5", "10", "unlimited"), f.stops)
+            assertEquals(index, f.stopIndex)
+            assertEquals(sent.toString(), f.stop)
+        }
+    }
+
+    @Test fun aServerWithNoLimitFieldOrAnUnreadableOneShowsNoSlider() {
+        // An older server has no such field at all.
+        assertNull(limitSetup(JSONObject().put("field", "isolated").put("widget", "toggle").put("setTo", true)).commandLimit)
+        // A stop in force that isn't one of its stops, or none, or another widget: nothing to put a slider on.
+        assertNull(limitSetup(limit(4)).commandLimit)
+        assertNull(limitSetup(limit(null)).commandLimit)
+        assertNull(limitSetup(limit("Unlimited")).commandLimit)
+        assertNull(limitSetup(limit(3, widget = "toggle")).commandLimit)
+        assertNull(limitSetup(limit(true)).commandLimit)
+    }
+
     @Test fun theTokenCommandIsTheServersWhileNoTokenIsStoredAndNoneOnceItIs() {
         fun setup(condition: String, obstacle: String?) = IsolatedSetup.read(
             JSONObject().put("isReady", obstacle == null).put("obstacle", obstacle).put(

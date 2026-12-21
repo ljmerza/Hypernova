@@ -2,6 +2,6 @@
   "status": 403,
   "refusal": {
     "cause": "confirm_needed",
-    "sentence": "Any program running as you on this server, an assistant in a terminal too, can then start an isolated session without asking you: one at a time, with the internet only, for at most four hours. It can change anything in the folder it’s given and send what it reads to any site. Allow it?"
+    "sentence": "Any program running as you on this server, an assistant in a terminal too, can then start isolated sessions without asking you: as many at a time as the limit you set, 1 unless you change it, with the internet only, each for at most four hours. It can change anything in the folder it’s given and send what it reads to any site. Allow it?"
   }
 }

@@ -93,7 +93,13 @@ data class SetupField(
     val invocation: String? = null,
     val canBuild: Boolean = false,
     val wantsConfirm: Boolean = false,
+    /** A [STOPS] field's stops, as the server names them (`"1"`, `"3"`, `"unlimited"`), and the one in force. */
+    val stops: List<String> = emptyList(),
+    val stop: String? = null,
 ) {
+    /** The index of the stop in force, or null when the server named none, or one that isn't among its stops. */
+    val stopIndex: Int? get() = stops.indexOf(stop).takeIf { it >= 0 }
+
     companion object {
         const val ISOLATED = "isolated"
         const val TOKEN = "token"
@@ -101,8 +107,17 @@ data class SetupField(
         const val LOCAL_NETWORK = "isolatedLocalNetwork"
         const val COMMAND = "isolatedCommand"
         const val NOTE = "isolatedNote"
+
+        /** How many isolated sessions the server's own command may have running at once (a [STOPS] field). */
+        const val LIMIT = "isolatedCommandLimit"
         const val TOGGLE = "toggle"
         const val STATUS = "status"
+
+        /** A choice among a few named stops, set by moving a slider. */
+        const val STOPS = "stops"
+
+        /** The limit's last stop: no cap. */
+        const val UNLIMITED = "unlimited"
     }
 }
 
@@ -122,6 +137,12 @@ data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidan
 
     /** The network a new session asks for: the local network while the server allows it, else the internet only. */
     val askNetwork: String get() = if (localNetwork) Isolation.LAN else Isolation.INTERNET
+
+    /**
+     * The limit field of "Isolated sessions at once" when this server has it, with a stop in force that is one of its stops;
+     * null from a server from before the limit, so no slider is shown for it.
+     */
+    val commandLimit: SetupField? get() = field(SetupField.LIMIT)?.takeIf { it.widget == SetupField.STOPS && it.stopIndex != null }
 
     /** Whether the token is what keeps a start from going now, with the command that fixes it. */
     val needsToken: Boolean get() = obstacle == TOKEN_MISSING && tokenCommand != null
@@ -145,12 +166,22 @@ data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidan
         /** The obstacle while they're turned off on the server. */
         const val ISOLATED_OFF = "isolated_off"
 
+        /** A stop as the server writes it: a whole number or a word, kept as text; anything else is none. */
+        private fun stopName(v: Any?): String? = when (v) {
+            is Int -> v.toString()
+            is Long -> v.toString()
+            is Double -> v.takeIf { it == it.toLong().toDouble() }?.toLong()?.toString()
+            is String -> v.takeIf { it.isNotBlank() }
+            else -> null
+        }
+
         fun read(o: JSONObject): IsolatedSetup {
             val list = o.optJSONArray("fields") ?: JSONArray()
             val fields = (0 until list.length()).mapNotNull { i ->
                 val f = list.opt(i) as? JSONObject ?: return@mapNotNull null
                 val name = f.opt("field") as? String ?: return@mapNotNull null
                 val setTo = f.opt("setTo")
+                val stops = f.optJSONArray("stops")
                 SetupField(
                     field = name,
                     heading = f.optString("heading", name),
@@ -161,6 +192,8 @@ data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidan
                     invocation = f.opt("invocation") as? String,
                     canBuild = f.opt("canBuild") == true,
                     wantsConfirm = f.opt("wantsConfirm") == true,
+                    stops = if (stops == null) emptyList() else (0 until stops.length()).mapNotNull { stopName(stops.opt(it)) },
+                    stop = stopName(setTo),
                 )
             }
             return IsolatedSetup(o.opt("isReady") == true, o.opt("obstacle") as? String, o.opt("guidance") as? String, fields)
@@ -265,6 +298,13 @@ class IsolatedCalls(private val station: Station) {
     /** Whether each new Claude Code session there is told, in a short note, that it can start one. */
     suspend fun tellAgents(on: Boolean, sure: Boolean = false): Result<IsolatedSetup> =
         change(JSONObject().put("field", SetupField.NOTE).put("setTo", on), sure)
+
+    /**
+     * How many sessions the server's own command may have running at once: one of the server's stops ([SetupField.stops]; `"unlimited"`
+     * or a whole number as text). The server takes no other and answers the setup again, or refuses with its words.
+     */
+    suspend fun setCommandLimit(stop: String): Result<IsolatedSetup> =
+        change(JSONObject().put("field", SetupField.LIMIT).put("setTo", stop.toIntOrNull() ?: stop), sure = false)
 
     suspend fun buildImage(sure: Boolean = false): Result<IsolatedSetup> =
         station.agentExt("POST", IMAGE, JSONObject().put("sure", sure)).map(IsolatedSetup::read).asked()

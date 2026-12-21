@@ -28,8 +28,8 @@ object IsolatedContracts {
             assertFalse(s.isReady)
             assertEquals("isolated_off", s.obstacle)
             assertTrue(s.guidance!!.contains("hypernova isolated on"))
-            assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK, SetupField.COMMAND, SetupField.NOTE), s.fields.map { it.field })
-            assertEquals(listOf(SetupField.TOGGLE, SetupField.STATUS, SetupField.STATUS, SetupField.TOGGLE, SetupField.TOGGLE, SetupField.TOGGLE), s.fields.map { it.widget })
+            assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK, SetupField.COMMAND, SetupField.NOTE, SetupField.LIMIT), s.fields.map { it.field })
+            assertEquals(listOf(SetupField.TOGGLE, SetupField.STATUS, SetupField.STATUS, SetupField.TOGGLE, SetupField.TOGGLE, SetupField.TOGGLE, SetupField.STOPS), s.fields.map { it.widget })
             val toggle = s.field(SetupField.ISOLATED)!!
             assertFalse(toggle.isOn)
             assertTrue(toggle.wantsConfirm)
@@ -51,7 +51,21 @@ object IsolatedContracts {
             assertEquals("Tell agents about it", note.heading)
             assertFalse(note.isOn)
             assertTrue(note.wantsConfirm)
+            // How many may run at once: five stops and the one in force, 1 until the owner sets another; no confirm.
+            val limit = s.commandLimit!!
+            assertEquals("Isolated sessions at once", limit.heading)
+            assertEquals(listOf("1", "3", "5", "10", "unlimited"), limit.stops)
+            assertEquals("1", limit.stop)
+            assertEquals(0, limit.stopIndex)
+            assertFalse(limit.wantsConfirm)
         },
+        "rest-isolated-setup-limit" to { o ->
+            val limit = IsolatedSetup.read(o).commandLimit!!
+            assertEquals("3", limit.stop)
+            assertEquals(1, limit.stopIndex)
+            assertEquals(listOf("1", "3", "5", "10", "unlimited"), limit.stops)
+        },
+        "rest-isolated-setup-limit-wrong" to { o -> assertTrue(refused(o, 400, "setting_wrong").contains("1, 3, 5, 10 or unlimited")) },
         "rest-isolated-setup-local-network" to { o -> assertTrue(IsolatedSetup.read(o).localNetwork) },
         "rest-isolated-setup-local-network-confirm" to { o ->
             val words = refused(o, 403, "confirm_needed")

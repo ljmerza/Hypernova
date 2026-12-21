@@ -23,6 +23,11 @@ function runs(): CommandRun[] {
   }
   return book
 }
+/** The last [KEPT] runs, but never one without an end on record: with many at once, one that still runs must not be forgotten. The oldest ended ones go first. */
+const keep = (all: CommandRun[]): CommandRun[] => {
+  let drop = Math.max(0, all.length - Math.max(KEPT, all.filter((r) => !r.ended).length))
+  return all.filter((r) => !(r.ended && drop > 0 && drop--))
+}
 const save = (): void => storeJson(COMMAND_FILE, runs(), 0o600)
 
 /** The run the command started that [id] is a session of, if it is one. */
@@ -35,7 +40,7 @@ export function noteCommandSession(id: string, o: Omit<CommandRun, 'ids' | 'ende
   const known = runs().find((r) => r.run === o.run)
   if (known?.ids.includes(id)) return
   if (known) known.ids.push(id)
-  else book = [...runs(), { ...o, ids: [id], ended: null }].slice(-KEPT)
+  else book = keep([...runs(), { ...o, ids: [id], ended: null }])
   save()
 }
 

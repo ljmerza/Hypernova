@@ -1045,6 +1045,8 @@ enum class Str {
     iso_watched, iso_claude_md, iso_cut, iso_restore_title, iso_restore_yes, iso_restore_failed, iso_settings_title,
     iso_settings_failed, iso_ready, iso_settings_confirm_title, iso_settings_confirm_yes, iso_on_server,
     iso_build_image, iso_cond_stored, iso_cond_built, iso_cond_building, iso_cond_failed, iso_cond_absent,
+    // "Isolated sessions at once": the slider's last stop, and its value said beside it and to a screen reader (owner, 2026-12-20).
+    iso_limit_unlimited, iso_limit_at_once,
     // What an isolated start can't take, kept in the draft while the switch is on (owner, 2026-12-08).
     iso_left_files, iso_left_new,
     // The one command that signs isolated sessions in, to copy where the token is missing (owner, 2026-12-08).

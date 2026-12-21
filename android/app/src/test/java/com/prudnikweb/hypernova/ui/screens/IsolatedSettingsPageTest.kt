@@ -4,6 +4,7 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
@@ -15,6 +16,11 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.captureRoboImage
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
 import com.prudnikweb.hypernova.data.Enrolment
@@ -262,6 +268,124 @@ class IsolatedSettingsPageTest {
         until("the page's parts") { rule.onAllNodes(isSwitch("Allow local network")).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(Screen.IsolatedSettings(Kernel.activeId!!), vm.navigator.current)
         rule.snap("iso_settings_page")
+    }
+
+    // ─── "Isolated sessions at once" (owner, 2026-12-20) ───
+
+    private val heading = "Isolated sessions at once"
+
+    /** The page of a server that says [setup], open; [puts] gets what the app asks the server to set, and [refuse] is what the server answers instead. */
+    private fun limitPage(setup: JSONObject, puts: MutableList<JSONObject> = mutableListOf(), refuse: String? = null): StationViewModel {
+        val d = pair(setup)
+        d.on("PUT", IsolatedCalls.SETUP) { req ->
+            puts += req.json
+            if (refuse != null) FakeDaemon.refusal(400, "setting_wrong", refuse)
+            else {
+                setup.field(req.json.getString("field")).put("setTo", req.json.get("setTo"))
+                json(200, setup)
+            }
+        }
+        val vm = serversPage(d)
+        rowSays(str(R.string.iso_sum_off))
+        row().performScrollTo().performClick()
+        rule.waitForIdle()
+        until("the page's parts") { rule.onAllNodes(isSwitch("Allow local network")).fetchSemanticsNodes().isNotEmpty() }
+        return vm
+    }
+
+    private fun slider() = rule.onNode(hasContentDescription(heading) and SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+
+    private fun sliderSays(words: String) = until("the slider says $words") {
+        runCatching { assertEquals(words, slider().fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.StateDescription) { null }) }.isSuccess
+    }
+
+    @Test fun thePageHasASliderWithFiveStopsThatSaysItsValueAndSetsTheServer() {
+        val puts = mutableListOf<JSONObject>()
+        limitPage(fixture(), puts)
+        slider().performScrollTo()
+        val info = slider().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(0f..4f, info.range)
+        assertEquals(3, info.steps)
+        sliderSays(str(R.string.iso_limit_at_once, "1"))
+        rule.onAllNodesWithText(str(R.string.iso_limit_at_once, "1")).fetchSemanticsNodes().isNotEmpty().let { assertTrue(it) }
+        slider().performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        until("the server was asked") { puts.size == 1 }
+        assertEquals("isolatedCommandLimit", puts.single().getString("field"))
+        assertEquals(3, puts.single().getInt("setTo"))
+        sliderSays(str(R.string.iso_limit_at_once, "3"))
+        // Between two stops is the nearest stop, never a place between.
+        slider().performSemanticsAction(SemanticsActions.SetProgress) { it(2.7f) }
+        until("a second call") { puts.size == 2 }
+        assertEquals(10, puts.last().getInt("setTo"))
+        slider().performSemanticsAction(SemanticsActions.SetProgress) { it(9f) }
+        until("a third call") { puts.size == 3 }
+        assertEquals("unlimited", puts.last().getString("setTo"))
+        sliderSays(str(R.string.iso_limit_unlimited))
+        assertTrue(puts.all { it.get("setTo") in listOf(1, 3, 5, 10, "unlimited") })
+    }
+
+    @Test fun aTapOnTheTrackGoesToTheNearestStopAndNeverBetween() {
+        val puts = mutableListOf<JSONObject>()
+        limitPage(fixture(), puts)
+        slider().performScrollTo()
+        val n = slider().fetchSemanticsNode()
+        val inset = 34f * rule.density.density
+        val step = (n.size.width - 2 * inset) / 4
+        slider().performTouchInput { click(androidx.compose.ui.geometry.Offset(inset + 2.4f * step, n.size.height / 2f)) }
+        until("the server was asked") { puts.size == 1 }
+        assertEquals(5, puts.single().getInt("setTo"))
+        slider().performTouchInput { click(androidx.compose.ui.geometry.Offset(inset + 2.6f * step, n.size.height / 2f)) }
+        until("a second call") { puts.size == 2 }
+        assertEquals(10, puts.last().getInt("setTo"))
+        sliderSays(str(R.string.iso_limit_at_once, "10"))
+    }
+
+    @Test fun whenTheServerRefusesTheSliderGoesBackAndSaysWhy() {
+        val puts = mutableListOf<JSONObject>()
+        val why = "Isolated sessions at once is 1, 3, 5, 10 or unlimited."
+        limitPage(fixture().apply { field("isolatedCommandLimit").put("setTo", 3) }, puts, refuse = why)
+        slider().performScrollTo()
+        sliderSays(str(R.string.iso_limit_at_once, "3"))
+        slider().performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+        until("the refusal said") { rule.onAllNodesWithText(why, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("unlimited", puts.single().getString("setTo"))
+        sliderSays(str(R.string.iso_limit_at_once, "3"))
+        assertEquals(1f, slider().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current)
+    }
+
+    @Test fun aServerFromBeforeTheLimitHasNoSlider() {
+        val old = fixture()
+        val kept = JSONArray()
+        for (i in 0 until old.getJSONArray("fields").length()) {
+            val f = old.getJSONArray("fields").getJSONObject(i)
+            if (f.getString("field") != "isolatedCommandLimit") kept.put(f)
+        }
+        old.put("fields", kept)
+        limitPage(old)
+        rule.onAllNodesWithText(heading).assertCountEquals0()
+        assertEquals(0, rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNodes().size)
+    }
+
+    /** The slider as a picture, at 3, over the app's plain ground at the owner's small text size, as the page's own picture is drawn. */
+    @Test fun theSliderAsAPicture() {
+        pair(fixture().apply { field("isolatedCommandLimit").put("setTo", 3) })
+        val vm = StationViewModel(AndroidCore.app)
+        rule.setContent {
+            Harness(AppSpy()) {
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 0.85f)) {
+                    SettingsHost(vm)
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("vega").performClick()
+        rowSays(str(R.string.iso_sum_off))
+        row().performClick()
+        until("the page's parts") { rule.onAllNodes(isSwitch("Allow local network")).fetchSemanticsNodes().isNotEmpty() }
+        slider().performScrollTo()
+        sliderSays(str(R.string.iso_limit_at_once, "3"))
+        rule.onRoot().captureRoboImage("src/test/snapshots/iso_settings_limit.png")
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteractionCollection.assertCountEquals0() {

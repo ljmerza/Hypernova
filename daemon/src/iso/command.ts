@@ -1,8 +1,9 @@
 // Isolated sessions from this computer (docs/PROTOCOL.md, "From the server's command"; docs/SECURITY-MODEL.md, risk 28): the
 // local API behind `hypernova isolated run`, `watch`, `tell` and `stop` (src/cli/isolated-command.ts), for the admin token
 // only. A start is the apps' own: the same request through the same route (iso/route.ts), with the internet only, the
-// folders to read read-only, and a time limit the server keeps (iso/sessions.ts, checkTimeLimits). One at a time, only
-// while a paired device has allowed it (iso/setup.ts, `isolatedCommand`), and only a session started here can be followed,
+// folders to read read-only, and a time limit the server keeps (iso/sessions.ts, checkTimeLimits). As many at a time as the
+// limit the owner set says, 1 unless they did (iso/setup.ts, `commandLimit`), each its own container, copy and time limit; only
+// while a paired device has allowed it (`isolatedCommand`), and only a session started here can be followed,
 // told something or stopped here: the book of them is command-book.ts. Their words are never logged.
 import type { ServerResponse } from 'node:http'
 import { existsSync } from 'node:fs'
@@ -12,10 +13,11 @@ import { commandRunOf, noteCommandEnd, openCommandRuns, type CommandRun } from '
 import { StepReader, plainWords, type Step } from './command-steps.ts'
 import { endChecks, wireCheck } from './checks.ts'
 import { refuseIsolatedHere } from './here.ts'
+import { startRefusal } from './limit.ts'
 import { RUNS_DIR } from './paths.ts'
 import { isolatedStartRoute } from './route.ts'
 import { MIRROR_DIR, TIME_LIMIT, endRun, liveRuns, runOf } from './sessions.ts'
-import { COMMAND_NEEDS_DEVICE, commandObstacles, commandOn, isolatedOn, turnCommandOff } from './setup.ts'
+import { COMMAND_NEEDS_DEVICE, commandLimit, commandObstacles, commandOn, isolatedOn, setCommandLimit, turnCommandOff } from './setup.ts'
 import { readToken } from './token.ts'
 import { listRealDir } from './guard.ts'
 import { freshToken, workspaceSlug } from '../util.ts'
@@ -53,20 +55,27 @@ export type CommandHost = {
   log: (...parts: unknown[]) => void
 }
 
-const unknown = (): Refusal => new Refusal(404, 'isolated_run_unknown', 'That isn’t a session hypernova isolated run started. hypernova isolated status lists the one running.')
+const unknown = (): Refusal => new Refusal(404, 'isolated_run_unknown', 'That isn’t a session hypernova isolated run started. hypernova isolated status lists those running.')
 const wrong = (why: string): Refusal => new Refusal(400, 'isolated_run_wrong', why)
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const id8 = (id: string): string => id.slice(0, 8)
 
 /** Whether [r]'s own container runs now and isn't being ended. */
 const isLive = (r: CommandRun): boolean => !r.ended && liveRuns().some((x) => x.ref === r.run && !x.ending)
-/** Whether [r] still holds the one place there is: until its end is on record and its container's things are gone. */
+/** Whether [r] still holds one of the places there are: until its end is on record and its container's things are gone. */
 const holdsPlace = (r: CommandRun): boolean => (!r.ended && existsSync(join(RUNS_DIR, r.run))) || liveRuns().some((x) => x.ref === r.run)
 
 const wireRun = (r: CommandRun): Record<string, unknown> => ({ ref: r.ids[0], folder: r.cwd, reads: r.reads, network: 'internet', startedTime: r.startedTime, endBy: r.endBy })
 
-/** What `hypernova isolated status` says of the command: whether it's allowed, what keeps a start from going now, and its session if one runs. Never the apps' own. */
-export const commandStatus = (): Record<string, unknown> => ({ isCommandOn: commandOn(), obstacles: commandObstacles(), running: openCommandRuns().filter(holdsPlace).map(wireRun) })
+/** What `hypernova isolated status` says of the command: whether it's allowed, how many may run at once, what keeps a start from going now, and each session that runs. Never the apps' own. */
+export const commandStatus = (): Record<string, unknown> => ({ isCommandOn: commandOn(), commandLimit: commandLimit(), obstacles: commandObstacles(), running: openCommandRuns().filter(holdsPlace).map(wireRun) })
+
+/** The places taken now: each container the command started that still holds one, with its session's id (null while it's only just starting, or not yet in the book). */
+function placesTaken(): { run: string; id: string | null }[] {
+  const taken = openCommandRuns().filter(holdsPlace).map((r) => ({ run: r.run, id: r.ids[0] as string | null }))
+  for (const x of liveRuns()) if (x.endBy !== null && !taken.some((t) => t.run === x.ref)) taken.push({ run: x.ref, id: x.ids[0] ?? null })
+  return taken
+}
 
 // ── Starting ───────────────────────────────────────────────────────────────────────────────────
 
@@ -94,13 +103,13 @@ async function start(h: CommandHost, call: Exchange): Promise<Record<string, unk
   if (!Array.isArray(reads) || reads.some((r) => typeof r !== 'string')) throw wrong('The folders to read are a list of paths.')
   if (typeof b.folder !== 'string' || b.folder === '') throw wrong('An isolated session needs its folder.')
   if (typeof b.task !== 'string' || b.task.trim() === '') throw wrong('An isolated session needs a task.')
-  const now = openCommandRuns().find(holdsPlace)
-  if (starting || now || liveRuns().some((r) => r.endBy !== null)) {
-    throw new Refusal(409, 'isolated_run_busy', now
-      ? `One isolated session at a time from this command: ${now.ids[0]} still runs. Stop it first, or wait for its end.`
-      : 'One isolated session at a time from this command: another is just starting or ending.', now ? { runningIn: now.ids[0] } : undefined)
-  }
+  // Lowering the limit below how many run stops none: it only refuses until fewer run.
+  const limit = commandLimit()
+  const taken = placesTaken()
+  const refused = startRefusal(limit, taken, starting)
+  if (refused) throw refused
   starting = true
+  const before = new Set(liveRuns().map((x) => x.ref))
   try {
     const endBy = Date.now() + minutes * 60_000
     const ask = {
@@ -115,8 +124,8 @@ async function start(h: CommandHost, call: Exchange): Promise<Record<string, unk
     const id = got.body()?.chat?.ref
     const r = typeof id === 'string' ? commandRunOf(id) : null
     if (!r) {
-      // The session isn't in the container made for it: neither is left as it is.
-      for (const x of liveRuns()) if (x.endBy !== null && x.ids[0]) void endRun(runOf(x.ids[0])!, 'failed_to_start')
+      // The session isn't in the container made for it: neither is left as it is. Only what this start made: another's run goes on.
+      for (const x of liveRuns()) if (x.endBy !== null && x.ids[0] && !before.has(x.ref)) void endRun(runOf(x.ids[0])!, 'failed_to_start')
       throw new Refusal(500, 'isolated_failed', 'The isolated session didn’t start as asked, so the server ended it.')
     }
     h.log('isolated command: started', r.run, id8(r.ids[0]), 'for', minutes, 'min')
@@ -331,7 +340,7 @@ const ONE = /^\/api\/isolated\/runs\/([^/]+)\/(steps|tell|stop)$/
 /** The local API's routes for the command: the admin token only, never on the apps' route. */
 export function isolatedCommandRoute(h: CommandHost): Route {
   return async (call: Exchange) => {
-    const isMine = call.path === '/api/isolated/command' || call.path === '/api/isolated/runs' || call.path.startsWith('/api/isolated/runs/')
+    const isMine = call.path === '/api/isolated/command' || call.path === '/api/isolated/limit' || call.path === '/api/isolated/runs' || call.path.startsWith('/api/isolated/runs/')
     if (!isMine) return false
     if (!call.admin) throw new Refusal(401, 'admin_only', 'Only the server’s own command can do this.')
     refuseIsolatedHere()
@@ -340,6 +349,15 @@ export function isolatedCommandRoute(h: CommandHost): Route {
       if (b?.isOn === true) throw new Refusal(403, 'paired_device_only', COMMAND_NEEDS_DEVICE)
       if (b?.isOn !== false) throw wrong('isOn is false: the command can only be turned off from here.')
       turnCommandOff()
+      answer(call.res, 200, commandStatus())
+      return true
+    }
+    // How many may run at once: the admin token may set it as an app does (docs/SECURITY-MODEL.md, risk 28 says what that allows).
+    if (call.path === '/api/isolated/limit') {
+      if (call.method !== 'POST') return false
+      const b = await call.body()
+      setCommandLimit(isObj(b) ? b.limit : undefined)
+      h.log('isolated command: the limit is now', String(commandLimit()))
       answer(call.res, 200, commandStatus())
       return true
     }

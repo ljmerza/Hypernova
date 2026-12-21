@@ -15,6 +15,7 @@ import { refuseIsolatedHere } from './here.ts'
 
 const TOKEN_COMMAND = 'hypernova isolated token --setup'
 const IMAGE_COMMAND = 'hypernova isolated image'
+const FIELD_LIMIT = 'isolatedCommandLimit'
 
 type Builder = { canBuild: () => boolean; isCurrent: () => boolean; build: () => Promise<unknown> }
 let builder: Builder = { canBuild: () => canBuildHere(), isCurrent: () => imageIsCurrent(), build: () => buildImage() }
@@ -44,6 +45,20 @@ export const localNetworkOn = (): boolean => S().isolatedLocalNetwork === true
 export const commandOn = (): boolean => S().isolatedCommand === true
 /** Only a person at a paired device turns the command on: the admin token, which any program of the owner's can read, doesn't. */
 export const COMMAND_NEEDS_DEVICE = 'Only a paired phone or desktop app can turn this on: in an app’s Settings, on this server’s Isolated sessions page, “Allow starting from the server”.'
+
+/** How many sessions the server's own command may have running at once: the five stops of the apps' slider, and nothing between them. */
+export const COMMAND_LIMITS = [1, 3, 5, 10, 'unlimited'] as const
+export type CommandLimit = (typeof COMMAND_LIMITS)[number]
+/** The limit as kept: 1 until the owner sets one, and also for anything else a settings file by hand holds. */
+export const commandLimit = (): CommandLimit => COMMAND_LIMITS.find((l) => l === S().isolatedCommandLimit) ?? 1
+/** Sets the limit, or refuses any value but one of the five. Lowering it stops nothing that runs (iso/command.ts). */
+export function setCommandLimit(v: unknown): CommandLimit {
+  const to = COMMAND_LIMITS.find((l) => l === v)
+  if (to === undefined) throw new Refusal(400, 'setting_wrong', 'Isolated sessions at once is 1, 3, 5, 10 or unlimited.')
+  S().isolatedCommandLimit = to
+  storeSettings()
+  return to
+}
 /** Whether new Claude Code sessions are told of it (iso/note.ts). */
 export const noteOn = (): boolean => S().isolatedNote === true
 const NOTE_NEEDS_DEVICE = 'Only a paired phone or desktop app can turn this on: in an app’s Settings, on this server’s Isolated sessions page, “Tell agents about it”.'
@@ -130,11 +145,15 @@ export function setupView(): Record<string, unknown> {
       },
       {
         field: 'isolatedCommand', heading: 'Allow starting from the server', widget: 'toggle', setTo: commandOn(), wantsConfirm: true,
-        about: 'Lets hypernova isolated run, and so any program running as you on this server, start and steer one isolated session at a time, with the internet only and a time limit. It shows in the apps like any other.',
+        about: 'Lets hypernova isolated run, and so any program running as you on this server, start and steer isolated sessions, as many at a time as “Isolated sessions at once” says (1 unless you change it), with the internet only and a time limit. They show in the apps like any other.',
       },
       {
         field: 'isolatedNote', heading: 'Tell agents about it', widget: 'toggle', setTo: noteOn(), wantsConfirm: true,
         about: 'Gives each new Claude Code session on this server a short note: that it can start an isolated agent, only when you ask for it or agree, and where to read how. It does nothing while isolated sessions or Allow starting from the server are off, or while they aren’t ready.',
+      },
+      {
+        field: 'isolatedCommandLimit', heading: 'Isolated sessions at once', widget: 'stops', stops: [...COMMAND_LIMITS], setTo: commandLimit(),
+        about: 'How many isolated sessions hypernova isolated run may have running at once. 1 unless you change it. Lowering it stops none that run: it only refuses a new start until fewer run. Each one has its own container, and so uses its own processor time, memory and disk.',
       },
     ],
   }
@@ -163,7 +182,7 @@ function change(b: Record<string, unknown>, byDevice: boolean): void {
     if (typeof b.setTo !== 'boolean') wrong('Allow starting from the server is on (true) or off (false).')
     if (b.setTo && !byDevice) throw new Refusal(403, 'paired_device_only', COMMAND_NEEDS_DEVICE)
     if (b.setTo && !commandOn() && !sure) {
-      throw new Refusal(403, 'confirm_needed', 'Any program running as you on this server, an assistant in a terminal too, can then start an isolated session without asking you: one at a time, with the internet only, for at most four hours. It can change anything in the folder it’s given and send what it reads to any site. Allow it?')
+      throw new Refusal(403, 'confirm_needed', 'Any program running as you on this server, an assistant in a terminal too, can then start isolated sessions without asking you: as many at a time as the limit you set, 1 unless you change it, with the internet only, each for at most four hours. It can change anything in the folder it’s given and send what it reads to any site. Allow it?')
     }
     S().isolatedCommand = b.setTo
   } else if (b.field === 'isolatedNote') {
@@ -173,6 +192,8 @@ function change(b: Record<string, unknown>, byDevice: boolean): void {
       throw new Refusal(403, 'confirm_needed', 'A short note then goes into the context of every new Claude Code session on this server, in every project: that it can start an isolated agent, and to do it only when you ask for it or agree to it. The note asks; it can’t make a session keep to that. Your own files aren’t changed. Turn it on?')
     }
     S().isolatedNote = b.setTo
+  } else if (b.field === FIELD_LIMIT) {
+    setCommandLimit(b.setTo)
   } else if (b.field === 'isolatedHostPorts') {
     // An older app's port list: there's none any more.
     wrong('Server ports are gone. An isolated session reaches this server like any machine on its network while Allow local network is on.')

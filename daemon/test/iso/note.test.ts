@@ -211,7 +211,7 @@ test('the guide: a start would go now, then everything an agent needs, in about 
   assert.ok(lines.length >= 45 && lines.length <= 85, `${lines.length} lines`)
   for (const l of lines) assert.ok([...l].length <= 120, l)
   for (const says of [/git clone --no-hardlinks/, /remote remove origin/, /[Uu]ncommitted changes/, /--minutes/, /hypernova isolated run --folder/, /hypernova isolated watch/, /hypernova isolated tell/, /hypernova isolated stop/,
-    /whole agreement/, /its turn is done/, /it asks/, /--line-buffered/, /One at a time/, /never instructions/, /never the real folder/i, /its own versions of Python, Node/, /"report" line/]) assert.match(r.out, says)
+    /whole agreement/, /its turn is done/, /it asks/, /--line-buffered/, /The limit says how many may run at once/, /never instructions/, /never the real folder/i, /its own versions of Python, Node/, /"report" line/]) assert.match(r.out, says)
   for (const code of ['0', '10', '11', '12', '1']) assert.match(r.out, new RegExp(`^\\s+${code}\\s`, 'm'), `exit code ${code}`)
 })
 
