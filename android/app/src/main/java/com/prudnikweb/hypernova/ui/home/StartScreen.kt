@@ -427,6 +427,7 @@ fun StartScreen(
                             agentsOf = agentsOfCard,
                             open = { id -> id in open },
                             searching = typed,
+                            joined = true,
                         ).single().second
                     }
                 }
@@ -545,6 +546,7 @@ fun StartScreen(
                                 AgentFoldRow(
                                     a, now, onOpen = { openingAgent(c, a) },
                                     modifier = Modifier.animateItem().screenSides(), indent = indent,
+                                    join = fr.agentJoin(a), gap = ITEM_GAP,
                                 )
                             }
                         }
@@ -562,11 +564,7 @@ fun StartScreen(
                                     defaultModel = if (c.session.codex) codexNames[c.hub] else claudeNames[c.hub],
                                     onOpen = { opening(c) },
                                     foldMark = if (!fr.folds) null else {
-                                        {
-                                            AgentsMark(fr.count, fr.open, onToggle = {
-                                                AgentFoldState.of(Kernel.platform.storage, foldServer(c)).toggle(c.session.ref)
-                                            })
-                                        }
+                                        { AgentsMark(fr.count, fr.open) }
                                     },
                                 )
                             }

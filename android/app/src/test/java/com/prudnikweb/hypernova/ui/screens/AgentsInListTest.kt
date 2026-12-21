@@ -93,6 +93,8 @@ class AgentsInListTest {
         home()
         assertTrue("the isolated session", listed(kidName))
         assertTrue("the agent", listed(agentName))
+        // The isolated session and the agent hang on their starter's line.
+        rule.snap("home_agents_in_list")
     }
 
     @Test fun offItListsNoneAndTheSmallMarkStillSaysHowMany() {
