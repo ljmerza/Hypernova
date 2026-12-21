@@ -64,7 +64,7 @@ class SessionReviewTest {
     private val plain = "An ordinary one"
     private val chat = "s2"
     private val at = ReviewCalls.path(chat)
-    private val billing = "/home/me/Projects/billing"
+    private val billing = "/home/me/Work/billing"
     private fun word(key: Str) = DesktopStrings.getString(key)
 
     private fun fixture(name: String): JSONObject = JSONObject(File("../../protocol/fixtures/$name.json").readText())

@@ -153,14 +153,14 @@ object IsolatedContracts {
         },
         "rest-isolated-bring-ask" to { o ->
             val words = refused(o, 403, IsolatedCalls.CONFIRM_NEEDED)
-            assertTrue(words.contains("1 commit onto main in /home/me/Projects/billing"))
+            assertTrue(words.contains("1 commit onto main in /home/me/Work/billing"))
             assertTrue(words.contains("Nothing is pushed"))
         },
         "rest-isolated-bring-dirty" to { o -> assertTrue(refused(o, 409, "bring_back_dirty").contains("invoice.ts")) },
         "rest-isolated-bring-moved" to { o -> refused(o, 409, "bring_back_moved") },
         "rest-isolated-bring-branch-exists" to { o -> assertTrue(refused(o, 409, "bring_back_branch_exists").contains("tax")) },
-        "rest-isolated-bring-branch" to { o -> assertEquals(BroughtBack("branch", "/home/me/Projects/billing", "tax", "b66a5e0cbf9d", 1), BroughtBack.read(o)) },
-        "rest-isolated-bring-apply" to { o -> assertEquals(BroughtBack("apply", "/home/me/Projects/billing", "main", "b66a5e0cbf9d", 1), BroughtBack.read(o)) },
+        "rest-isolated-bring-branch" to { o -> assertEquals(BroughtBack("branch", "/home/me/Work/billing", "tax", "b66a5e0cbf9d", 1), BroughtBack.read(o)) },
+        "rest-isolated-bring-apply" to { o -> assertEquals(BroughtBack("apply", "/home/me/Work/billing", "main", "b66a5e0cbf9d", 1), BroughtBack.read(o)) },
         "rest-sessions-isolated-network-off" to { o -> assertTrue(refused(o, 403, "isolated_network_off").contains("Allow local network")) },
         "rest-sessions-isolated-token-missing" to { o -> assertTrue(refused(o, 409, "isolated_token_missing").contains("hypernova isolated token --setup")) },
     )
