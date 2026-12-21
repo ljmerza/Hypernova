@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AgentFoldState
+import com.prudnikweb.hypernova.data.AgentsInList
 import com.prudnikweb.hypernova.data.AndroidCore
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.data.ChatStage
@@ -81,9 +82,11 @@ class StartedSessionsTest {
         resetPrefs()
         AndroidCore.init(RuntimeEnvironment.getApplication())
         HostWords.reset(AndroidCore.app.storage)
+        AgentsInList.of(Kernel.platform.storage).apply { set(true); reload() }
     }
 
     @After fun tearDown() {
+        AgentsInList.of(Kernel.platform.storage).set(true)
         // No row stays open from a test to the next: the fold is one state per server for the whole run (data/AgentFold.kt).
         for (scope in listOf(HomeFolds.ONE, HomeFolds.ALL, "vega", "pico") + Kernel.servers.map { it.id }) {
             AgentFoldState.of(Kernel.platform.storage, scope).let { fold -> fold.open.toList().forEach { fold.set(it, false) } }
@@ -165,19 +168,15 @@ class StartedSessionsTest {
     private fun startedBy(name: String = main) = str(R.string.iso_started_by, name)
 
     /**
-     * [starter]'s agents mark tapped, as a person opens its row: the isolated sessions under a session are shut behind the
-     * mark until then. The mark on that card, by where it is, since two servers can each have one.
+     * Was: [starter]'s agents mark tapped, as a person opened its row. The phone has no such button now (owner, 2026-12-20): with
+     * "Show agents in the session list" on, which it is by default, every row's isolated sessions are listed under it
+     * already. So this checks the starter has them in view, and the tests above and below read as they did.
      */
     private fun openFold(starter: String) {
-        val card = bounds(starter)
-        val mark = hasAnyMark()
-        val at = rule.onAllNodes(mark).fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.center.y in card.top..card.bottom }
-        assertTrue("no agents mark on $starter's card", at >= 0)
-        rule.onAllNodes(mark)[at].performClick()
-        rule.waitForIdle()
+        assertTrue("no agents mark on $starter's card", rule.onAllNodes(hasAnyMark()).fetchSemanticsNodes().any { it.boundsInRoot.center.y in bounds(starter).top..bounds(starter).bottom })
     }
 
-    private fun hasAnyMark() = hasContentDescription(", show", substring = true)
+    private fun hasAnyMark() = hasContentDescription(" in progress", substring = true)
 
     private fun tap(said: String) {
         rule.onNodeWithContentDescription(said).performClick()
@@ -220,17 +219,14 @@ class StartedSessionsTest {
         assertEquals(listOf(str(R.string.session_stop)), rule.onNode(hasText(main)).customActions())
     }
 
-    private fun isolatedMark(n: Int, show: Boolean) =
-        hasContentDescription(str(if (show) R.string.agents_fold_show_said else R.string.agents_fold_hide_said, context.resources.getQuantityString(R.plurals.agents_fold_isolated, n, n)))
+    private fun isolatedMark(n: Int) = hasContentDescription(context.resources.getQuantityString(R.plurals.agents_mark_said, n, n))
 
     private fun listed(name: String) = rule.onAllNodes(card(name)).fetchSemanticsNodes().isNotEmpty()
 
     @Test fun anIsolatedSessionWhoseTurnFinishedIsNeitherListedNorCountedUnderItsStarter() {
         // Owner, 2026-12-20: only those that work or wait for the person. Resting is "finished, ready for a new prompt".
         home(family(second = ChatState.Resting))
-        rule.onNode(isolatedMark(1, show = true)).assertExists()
-        openFold(main)
-        rule.onNode(isolatedMark(1, show = false)).assertExists()
+        rule.onNode(isolatedMark(1)).assertExists()
         assertTrue("the one going on is listed", listed(links))
         assertFalse("the finished one is not", listed(shots))
     }
@@ -238,7 +234,7 @@ class StartedSessionsTest {
     @Test fun aStarterWhoseIsolatedSessionsAllFinishedHasNoMark() {
         home(DemoStation(sessions = others + starter() + kids(ChatState.Resting), approvals = emptyMap()))
         assertTrue(listed(main))
-        assertEquals("no mark on any card", 0, rule.onAllNodes(hasAnyMark() or hasContentDescription(", hide", substring = true)).fetchSemanticsNodes().size)
+        assertEquals("no mark on any card", 0, rule.onAllNodes(hasAnyMark()).fetchSemanticsNodes().size)
         assertFalse(listed(links))
         assertFalse(listed(shots))
     }

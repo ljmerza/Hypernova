@@ -9,10 +9,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.AgentsInList
+import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.components.RadioRow
 import com.prudnikweb.hypernova.ui.components.Section
+import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.home.CardSwipePref
@@ -23,6 +26,8 @@ import com.prudnikweb.hypernova.ui.theme.Prose
  * Settings → Card swipes, its own page (owner, 2026-10-31): what a swipe left and a swipe right on a Home card do
  * (ui/home/CardSwipe.kt), a row each with the pick and what it does; a tap opens the choices in a
  * sheet. Kept on this phone and applied to Home at once. By default left is Smart and right Nothing.
+ * Under them, the one setting of the Home list that isn't a swipe: "Show agents in the session list" (data/AgentFold.kt). It is
+ * here because the page above is the list's own, and Display (OptionsTab.kt) is sealed to this piece of work.
  */
 @Composable
 internal fun CardSwipeSection() {
@@ -34,6 +39,14 @@ internal fun CardSwipeSection() {
     Prose(stringResource(R.string.st_card_swipes_desc), style = look.body, color = look.muted)
     ListRow(stringResource(R.string.st_swipe_left), detail = stringResource(choiceBody(swipes.left)), value = stringResource(choiceName(swipes.left)), onClick = { picking = true })
     ListRow(stringResource(R.string.st_swipe_right), detail = stringResource(choiceBody(swipes.right)), value = stringResource(choiceName(swipes.right)), onClick = { picking = false })
+    // The list's agents (owner, 2026-12-20): one switch for every card, kept on this phone and applied to Home at once.
+    val agentsInList = remember { AgentsInList.of(context.storage) }
+    Section(stringResource(R.string.st_session_list)) {
+        SwitchRow(
+            stringResource(R.string.st_agents_in_list), agentsInList.on, { agentsInList.set(it) },
+            detail = stringResource(R.string.st_agents_in_list_desc),
+        )
+    }
     picking?.let { left ->
         val title = stringResource(if (left) R.string.st_swipe_left else R.string.st_swipe_right)
         val now = if (left) swipes.left else swipes.right

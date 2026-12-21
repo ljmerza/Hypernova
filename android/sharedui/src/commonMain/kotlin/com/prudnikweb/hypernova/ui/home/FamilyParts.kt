@@ -7,11 +7,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.data.AgentJoin
 import com.prudnikweb.hypernova.data.FamilyRow
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
@@ -41,17 +43,40 @@ private val TURN_AT = 20.dp
  * words' colour: the cards' outline colour is lost among the star chart's own lines.
  */
 fun Modifier.familyJoin(row: FamilyRow<*>, look: ConsoleLook, gap: Dp = 8.dp): Modifier = if (!row.under) this else drawBehind {
+    joinLine(look, gap, 0.dp, row.goesOn)
+}.padding(start = INDENT)
+
+/**
+ * Goes round an agent's row ([AgentFoldRow]) in the list, outside what it draws and before its own indent, the way
+ * [familyJoin] goes round a card (owner, 2026-12-20: "the line too for regular sub agents"): the same thin line, in the same
+ * colour, down from the row above in the indent and turning into the row, going on while another follows ([AgentJoin.goesOn]).
+ * An isolated session's agents are one step further in ([AgentJoin.level] 1), hung off it by a line of their own, and the
+ * line of the session that started it passes behind them while more of its own come after ([AgentJoin.through]). No [join]:
+ * nothing is drawn. [gap] as in [familyJoin].
+ */
+internal fun Modifier.agentJoin(join: AgentJoin?, look: ConsoleLook, gap: Dp = 8.dp): Modifier = if (join == null) this else drawBehind {
+    if (join.through) joinLine(look, gap, 0.dp, goesOn = true, turn = false)
+    joinLine(look, gap, INDENT * join.level, join.goesOn)
+}
+
+/**
+ * One line of the join in a row's indent, [at] dp in from the row's edge: down from [gap] above the row to where it turns into
+ * the row, 20dp down (or the row's middle, if that's less), and on to the row's bottom when it [goesOn]; and the turn across
+ * to where the next step in starts, unless [turn] says there's none (a line only passing behind).
+ */
+private fun DrawScope.joinLine(look: ConsoleLook, gap: Dp, at: Dp, goesOn: Boolean, turn: Boolean = true) {
     val thin = 1.dp.roundToPx().coerceAtLeast(1).toFloat()
+    val origin = at.roundToPx().toFloat()
     val down = LINE_AT.roundToPx().toFloat()
-    val turn = TURN_AT.roundToPx().toFloat().coerceAtMost(size.height / 2)
+    val turnAt = TURN_AT.roundToPx().toFloat().coerceAtMost(size.height / 2)
     val top = -gap.roundToPx().toFloat()
     val across = INDENT.roundToPx() - down
     val flip = layoutDirection == LayoutDirection.Rtl
     fun line(x: Float, y: Float, w: Float, h: Float) =
-        drawRect(look.dim, Offset(if (flip) size.width - x - w else x, y), Size(w, h))
-    line(down, top, thin, (if (row.goesOn) size.height else turn + thin) - top)
-    line(down, turn, across, thin)
-}.padding(start = INDENT)
+        drawRect(look.dim, Offset(if (flip) size.width - origin - x - w else origin + x, y), Size(w, h))
+    line(down, top, thin, (if (goesOn) size.height else turnAt + thin) - top)
+    if (turn) line(down, turnAt, across, thin)
+}
 
 /** The line of a child that stands by itself: "from" and its starter's [name], wrapping rather than cut; heard as [startedBySaid]. */
 @Composable

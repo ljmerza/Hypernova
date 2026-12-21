@@ -226,4 +226,10 @@ interface Platform {
     fun thumbOf(path: String): Any?
     /** [Kernel] has started: what follows it on this platform (the home screen widgets on Android) can too. */
     fun started()
+
+    /**
+     * The list's agents (data/AgentFold.kt) follow the setting "Show agents in the session list", on or off for every row at
+     * once (the phone's), rather than a fold the person opens row by row (the desktop's: false).
+     */
+    val agentsFollowSetting: Boolean get() = true
 }

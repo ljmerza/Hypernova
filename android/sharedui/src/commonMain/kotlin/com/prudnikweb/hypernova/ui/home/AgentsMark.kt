@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.unit.Constraints
@@ -34,9 +37,10 @@ import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.theme.Prose
 
 /*
- * The mark on a session's row that folds its agents (owner, 2026-12-17, as a pill with a count for each kind 2026-12-20;
- * docs/DESIGN.md, "The agents mark"): a pill with a glyph and a count for its isolated sessions and a glyph and a count for
- * its agents. Which rows have one, and what opens under it, is data/AgentFold.kt's.
+ * The mark on a session's row that says it has agents (owner, 2026-12-17; docs/DESIGN.md, "The agents mark"), in two forms.
+ * [AgentsPill], the desktop's: a pill with a glyph and a count for its isolated sessions and a glyph and a count for its
+ * agents, a click folds them. [AgentsMark], the phone's (owner, 2026-12-20: "instead of a button just have a setting", "a small
+ * little thing"): a glyph and one number, no button. Which rows have one, and what is listed under it, is data/AgentFold.kt's.
  */
 
 /** The mark's reach: no smaller than a finger's, though what it takes of a line is much less. */
@@ -57,6 +61,46 @@ private val LINE = 14.dp
 private val LIFT = 2.dp
 
 /**
+ * The agents mark on the phone's card: a small glyph and one number, the isolated sessions and agents in progress together,
+ * and nothing to tap. Quiet: the dim colour of the card's other small words, and at most [LINE] tall, as the glyph-and-number
+ * mark was before the pill, so a card with agents is no taller than one without. The glyph's branches end in solid diamonds
+ * while the list shows the agents under the row ([open]) and in hollow ones while it doesn't (the setting "Show agents in the
+ * session list"): a shape, not a button. Heard as plain text, "3 agents in progress" ([agentsInProgressSaid]), with no role
+ * and no action. [onToggle] is not used: it stays only so a caller written for the pill still fits; the phone's list (sealed
+ * to this piece of work) passes it.
+ */
+@Composable
+@Suppress("UNUSED_PARAMETER")
+fun AgentsMark(count: FoldCount, open: Boolean, onToggle: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+    val said = agentsInProgressSaid(count.total)
+    val tint = Hue.textDim
+    Layout(
+        content = {
+            Canvas(Modifier.size(16.dp)) { agentsGlyph(tint, open) }
+            Spacer(Modifier.width(4.dp))
+            Prose(count.total.toString(), style = Lettering.codeSmall, color = tint, maxLines = 1)
+        },
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = said }.padding(horizontal = 6.dp),
+    ) { parts, constraints ->
+        val placed = parts.map { it.measure(Constraints()) }
+        val natural = placed.sumOf { it.width }
+        val width = natural.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = placed.maxOf { it.height }.coerceAtMost(LINE.roundToPx()).coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            var x = Alignment.CenterHorizontally.align(natural, width, layoutDirection)
+            for (p in placed) {
+                p.place(x, Alignment.CenterVertically.align(p.height, height))
+                x += p.width
+            }
+        }
+    }
+}
+
+/** "3 agents in progress": what the phone's mark says to a screen reader, for isolated sessions and agents together. */
+@Composable
+fun agentsInProgressSaid(total: Int): String = pluralStringResource(Plural.agents_mark_said, total, total)
+
+/**
  * The agents pill: a glyph and a count for the isolated sessions a row started that go on, and a glyph and a count for its
  * agents (only the kinds it has), calling [onToggle]. The pill, at least 48dp wide and 32dp tall with its own outline and fill,
  * is the target: a click on any of it toggles, and a pointer over it lights its fill ([pill] is for what only a pointer
@@ -67,7 +111,7 @@ private val LIFT = 2.dp
  * A pointer's words for it ([agentsMarkSaid]) are the desktop's, over this.
  */
 @Composable
-fun AgentsMark(count: FoldCount, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, pill: Modifier = Modifier) {
+fun AgentsPill(count: FoldCount, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, pill: Modifier = Modifier) {
     val said = agentsMarkSaid(count, open)
     val tint = if (open) Hue.highlight else Hue.textDim
     val base = LocalViewConfiguration.current

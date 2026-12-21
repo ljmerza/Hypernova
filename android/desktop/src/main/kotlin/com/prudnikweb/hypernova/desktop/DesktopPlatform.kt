@@ -325,6 +325,8 @@ class DesktopPlatform(
     override val ticks: Ticks = SleepAwareClock()
     override val main: MainThread = MainThread { SwingUtilities.invokeLater(it) }
     override val appInfo: AppInfo = DesktopAppInfo
+    // A mouse opens each row's fold by hand (data/AgentFold.kt); the phone's list has a setting instead.
+    override val agentsFollowSetting: Boolean = false
     override val device: DeviceInfo = DesktopDevice()
     override val network: NetworkWatcher = DesktopNetwork()
     override val screen: ScreenWatcher get() = screenWatch

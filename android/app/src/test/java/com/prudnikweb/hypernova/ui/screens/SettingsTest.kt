@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -111,6 +113,21 @@ class SettingsTest {
         rule.onNodeWithText(str(R.string.voice_engine_on_device)).performClick()
         rule.waitForIdle()
         assertEquals(SpeechChoice.LocalOnly, SpeechSettings.of(context.storage).choice)
+    }
+
+    @Test fun showAgentsInTheSessionListIsOnUntilTurnedOffAndKept() {
+        val kept = com.prudnikweb.hypernova.data.AgentsInList.of(context.storage)
+        kept.set(true)
+        parts()
+        rule.onNode(isSwitch(str(R.string.st_agents_in_list))).performScrollTo().assertIsOn()
+        rule.onNode(isSwitch(str(R.string.st_agents_in_list))).performClick()
+        rule.waitForIdle()
+        rule.onNode(isSwitch(str(R.string.st_agents_in_list))).assertIsOff()
+        assertEquals(false, kept.on)
+        assertEquals("kept on the phone", false, com.prudnikweb.hypernova.data.AgentsInList(context.storage.prefs("hypernova.agents_list")).on)
+        rule.onNode(isSwitch(str(R.string.st_agents_in_list))).performClick()
+        rule.waitForIdle()
+        assertEquals(true, kept.on)
     }
 
     @Test fun cardSwipeRightPicksOpen() {

@@ -248,4 +248,146 @@ class AgentFoldTest {
         assertEquals(1, rows.size)
         assertEquals(1, rows[0].second.size)
     }
+
+    // ═══ The setting: the phone shows every row's agents, or none (owner, 2026-12-20) ═════════════
+
+    private fun prefs() = DataPairingFakes.MemPrefs()
+
+    @Test fun showingAgentsInTheListIsOnUntilTurnedOff() {
+        assertTrue(AgentsInList(prefs()).on)
+    }
+
+    @Test fun theSettingIsKeptOnTheDeviceAndRead() {
+        val kept = prefs()
+        AgentsInList(kept).set(false)
+        assertFalse("a new reader of the same storage: what a restart is", AgentsInList(kept).on)
+        AgentsInList(kept).set(true)
+        assertTrue(AgentsInList(kept).on)
+    }
+
+    @Test fun theSettingTurnedOffInTheAppIsSeenByARowAlreadyDrawn() {
+        val setting = AgentsInList(prefs())
+        val state = AgentFoldState(Map(), "vega") { setting.on }
+        assertTrue("s1" in state.open)
+        setting.set(false)
+        assertFalse("s1" in state.open)
+        setting.set(true)
+        assertTrue("any session at all is open" , "s1" in state.open && "never-seen" in state.open)
+    }
+
+    @Test fun withTheSettingOnEveryRowIsOpenWithNoTapAndTheSavedOpenRowsDontMatter() {
+        val kv = Map()
+        val state = AgentFoldState(kv, "vega") { true }
+        assertTrue("s1" in state.open && "s2" in state.open)
+        state.toggle("s1")
+        assertTrue("s1" in state.open)
+    }
+
+    @Test fun withTheSettingOffNoRowIsOpenEvenOneOpenedBeforeTheButtonWasGone() {
+        val kv = Map()
+        AgentFolds.toggle(kv, "vega", "s1")
+        val state = AgentFoldState(kv, "vega") { false }
+        assertFalse("s1" in state.open)
+        assertTrue(state.open.isEmpty())
+    }
+
+    @Test fun aListThatFollowsNoSettingOpensRowsByHandAsBefore() {
+        val state = AgentFoldState(Map(), "vega")
+        assertFalse("s1" in state.open)
+        state.toggle("s1")
+        assertTrue("s1" in state.open)
+        assertFalse("s2" in state.open)
+    }
+
+    @Test fun aRowOpenByTheSettingListsItsIsolatedSessionsAndAgents() {
+        val some = agentsOf(s("m"), board(agent("x1")))
+        val state = AgentFoldState(Map(), "vega") { true }
+        val rows = foldedRows(
+            familyRows(
+                listOf(G.Done to family), compareBy { it.name }, { false }, { it },
+                starterOf = { c -> starterOf(c, find = { id -> family.firstOrNull { it.ref == id } }) },
+            ),
+            key = { it.ref }, agentsOf = { if (it.ref == "m") some else agentsOf(it, WorkerBoard.Nothing) }, open = { it in state.open },
+        )
+        assertEquals("Done: a, main [3 open], ├ kid1, └ kid2, z", read(rows))
+        assertEquals(listOf("x1"), rows[0].second[1].agents.map { it.ref })
+    }
+
+    // ═══ The line from a starter to its isolated sessions and agents (owner, 2026-12-20) ═════════
+
+    private fun joined(list: List<Chat>, agents: kotlin.collections.Map<String, SessionAgents> = emptyMap(), open: Set<String> = setOf("m", "k1", "k2")) =
+        foldedRows(
+            familyRows(
+                listOf(G.Done to list.sortedBy { it.name }), compareBy { it.name }, { false }, { it },
+                starterOf = { c -> starterOf(c, find = { id -> list.firstOrNull { it.ref == id } }) },
+            ),
+            key = { it.ref }, agentsOf = { agents[it.ref] ?: agentsOf(it, WorkerBoard.Nothing) }, open = { it in open }, joined = true,
+        )
+
+    private fun mainWithAgents() = mapOf("m" to agentsOf(s("m"), board(agent("x1"), agent("x2"))))
+
+    @Test fun theLineGoesOnPastTheLastIsolatedSessionWhenItsStartersAgentsFollow() {
+        assertEquals("Done: a, main [4 open], ├ kid1, ├ kid2, z", read(joined(family, mainWithAgents())))
+    }
+
+    @Test fun theLineEndsAtTheLastIsolatedSessionWhenItsStarterHasNoAgents() {
+        assertEquals("Done: a, main [2 open], ├ kid1, └ kid2, z", read(joined(family)))
+    }
+
+    @Test fun aShutStarterHasNoLineToExtendAndANotJoinedListKeepsItsLineAsItWas() {
+        assertEquals("Done: a, main [4], z", read(joined(family, mainWithAgents(), open = emptySet())))
+        val notJoined = foldedRows(
+            familyRows(
+                listOf(G.Done to family), compareBy { it.name }, { false }, { it },
+                starterOf = { c -> starterOf(c, find = { id -> family.firstOrNull { it.ref == id } }) },
+            ),
+            key = { it.ref }, agentsOf = { mainWithAgents()[it.ref] ?: agentsOf(it, WorkerBoard.Nothing) }, open = { it == "m" },
+        )
+        assertEquals("Done: a, main [4 open], ├ kid1, └ kid2, z", read(notJoined))
+    }
+
+    @Test fun aStartersAgentsHangOffItsLineAndTheLastOneEndsIt() {
+        val rows = joined(family, mainWithAgents())[0].second
+        val main = rows[1]
+        assertEquals(listOf("x1", "x2"), main.agents.map { it.ref })
+        assertEquals(AgentJoin(level = 0, goesOn = true), main.agentJoin(main.agents[0]))
+        assertEquals(AgentJoin(level = 0, goesOn = false), main.agentJoin(main.agents[1]))
+    }
+
+    @Test fun anIsolatedSessionsAgentsHangOffItOneStepFurtherInAndTheStartersLineGoesOnBehindThemWhileMoreFollow() {
+        val own = mapOf("k1" to agentsOf(s("k1", by = "m"), board(agent("y1"), agent("y2"))))
+        val rows = joined(family, own)[0].second
+        val k1 = rows[2]
+        val k2 = rows[3]
+        assertEquals("└ kid2 is last and has no agents of main's to go on to", false, k2.row.goesOn)
+        // kid1 goes on to kid2: its agents are drawn with the starter's line passing behind them.
+        assertEquals(AgentJoin(level = 1, goesOn = true, through = true), k1.agentJoin(k1.agents[0]))
+        assertEquals(AgentJoin(level = 1, goesOn = false, through = true), k1.agentJoin(k1.agents[1]))
+    }
+
+    @Test fun theStartersLineGoesOnBehindTheLastIsolatedSessionsAgentsWhenItsOwnAgentsFollow() {
+        val both = mainWithAgents() + mapOf("k2" to agentsOf(s("k2", by = "m"), board(agent("y1"))))
+        val rows = joined(family, both)[0].second
+        val k2 = rows[3]
+        assertTrue(k2.row.goesOn)
+        assertEquals(AgentJoin(level = 1, goesOn = false, through = true), k2.agentJoin(k2.agents[0]))
+    }
+
+    @Test fun anIsolatedSessionsAgentsHaveNoLineOfTheStartersWhenItIsTheLastAndNothingFollows() {
+        val own = mapOf("k2" to agentsOf(s("k2", by = "m"), board(agent("y1"))))
+        val k2 = joined(family, own)[0].second[3]
+        assertFalse(k2.row.goesOn)
+        assertEquals(AgentJoin(level = 1, goesOn = false, through = false), k2.agentJoin(k2.agents[0]))
+    }
+
+    @Test fun aListNotJoinedGivesNoAgentALine() {
+        val rows = foldedRows(
+            familyRows(
+                listOf(G.Done to family), compareBy { it.name }, { false }, { it },
+                starterOf = { c -> starterOf(c, find = { id -> family.firstOrNull { it.ref == id } }) },
+            ),
+            key = { it.ref }, agentsOf = { mainWithAgents()[it.ref] ?: agentsOf(it, WorkerBoard.Nothing) }, open = { it == "m" },
+        )[0].second
+        assertEquals(null, rows[1].agentJoin(rows[1].agents[0]))
+    }
 }

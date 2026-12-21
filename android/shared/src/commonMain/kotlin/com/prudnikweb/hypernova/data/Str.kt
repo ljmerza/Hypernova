@@ -1103,6 +1103,7 @@ enum class Plural {
     workers_count,
     agents_fold_isolated,
     agents_fold_agents,
+    agents_mark_said,
     as_hidden,
     as_mcp_not_read,
     query_display_all,

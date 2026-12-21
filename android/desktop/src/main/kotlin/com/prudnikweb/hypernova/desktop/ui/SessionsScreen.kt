@@ -252,6 +252,8 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
         agentsOf = { c -> agentsOf(c.session, c.hub.workers(c.session.ref), fetchedOf(c.hub).of(c.session.ref)) },
         open = { k -> byKey[k]?.let { c -> c.session.ref in foldOf(c).open } == true },
         searching = typed,
+        // A thin line from a session to its isolated sessions and then to its own agents, as an isolated session has to its starter.
+        joined = true,
     )
     // A row opened for a session this window never opened asks its server for its agents: the answer its own screen asks for, again when the count moves or the link is back.
     for (f in folded.flatMap { it.second }) if (f.open && f.agentCount > 0) key(f.row.item.key) {
@@ -650,6 +652,7 @@ private fun SessionList(rows: List<Pair<HomeGroup, List<FoldedRow<HomeCard<Stati
                             a, now, onOpen = { onAgent(f.row.item, a.ref) },
                             Modifier.widthIn(max = COLUMN).fillMaxWidth().graphicsLayer { alpha = if (stale || f.row.item.offline) STALE_ALPHA else 1f },
                             indent = if (f.row.under) 32.dp else 16.dp,
+                            join = f.agentJoin(a),
                         )
                     }
                     var starter: FoldedRow<HomeCard<Station>>? = null

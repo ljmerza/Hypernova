@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.data.AgentJoin
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.WorkerState
 import com.prudnikweb.hypernova.data.WorkerView
@@ -35,10 +36,12 @@ import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
  * didn't finish or was stopped), its name over what it does or how it ended, and at the end how long it has run (to [now])
  * or took, then the tag "sub-agent": an isolated session under the same row says "isolated" on its own card, so the two
  * kinds read differently at a glance. One target of at least 48dp calling [onOpen]; heard as "name, sub-agent, state,
- * time". [indent]: how far in from the row's edge.
+ * time". [indent]: how far in from the row's edge. [join]: the thin line that hangs it on the row above, as an isolated
+ * session hangs on its starter ([familyJoin]; `FoldedRow.agentJoin` says how); none by default. [gap]: what the list leaves
+ * between two rows, which the line crosses.
  */
 @Composable
-fun AgentFoldRow(a: WorkerView, now: Long, onOpen: () -> Unit, modifier: Modifier = Modifier, indent: Dp = 16.dp) {
+fun AgentFoldRow(a: WorkerView, now: Long, onOpen: () -> Unit, modifier: Modifier = Modifier, indent: Dp = 16.dp, join: AgentJoin? = null, gap: Dp = 8.dp) {
     val look = atlasConsoleLook()
     val res = wordsNow()
     val state = when {
@@ -57,7 +60,7 @@ fun AgentFoldRow(a: WorkerView, now: Long, onOpen: () -> Unit, modifier: Modifie
     }
     ConsoleRow(
         a.caption, look,
-        modifier.fillMaxWidth().padding(start = indent).semantics { contentDescription = said },
+        modifier.fillMaxWidth().agentJoin(join, look, gap).padding(start = indent).semantics { contentDescription = said },
         detail = state, end = time,
         lead = {
             Canvas(Modifier.size(12.dp)) {

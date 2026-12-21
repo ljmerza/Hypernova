@@ -216,6 +216,11 @@
     <string name="agents_fold_both">%1$s, %2$s</string>
     <string name="agents_fold_show_said">%1$s, show</string>
     <string name="agents_fold_hide_said">%1$s, hide</string>
+    <!-- The phone's small mark on a session's card (sharedui's ui/home/AgentsMark.kt; owner, 2026-12-20): one number, plain text to a screen reader. -->
+    <plurals name="agents_mark_said">
+        <item quantity="one">%d agent in progress</item>
+        <item quantity="other">%d agents in progress</item>
+    </plurals>
     <!-- The tag on one of Claude Code's or Codex's agents under a session's row, where an isolated session's row says "isolated". -->
     <string name="agents_fold_tag">sub-agent</string>
 </resources>

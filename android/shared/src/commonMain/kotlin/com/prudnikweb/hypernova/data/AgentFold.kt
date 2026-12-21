@@ -14,6 +14,10 @@ import androidx.compose.runtime.setValue
  * and a row with none left has no mark. The session's own screen still lists finished agents. Which rows are open is kept
  * on the device. What's drawn is ui/home/AgentsMark.kt and each app's list; the rules are here, once, and unit-tested.
  *
+ * Where a mouse opens each row by hand (the desktop), that is all. On the phone (owner, 2026-12-20: "instead of a button just
+ * have a setting for the phone to show agents in the list view or not") the mark is only a number and [AgentsInList] decides for
+ * every row at once: on, each one's in-progress isolated sessions and agents are listed under it; off, none are.
+ *
  * What the list knows of a session's agents without opening it: [Chat.busyWorkerCount], how many run. Its agents
  * themselves are on [Station.workers], which is filled when the session is opened and kept up to date after, and in
  * [AgentsFetched] for a row that is opened without the session ever having been: one `GET /api/chats/{chat}/workers`,
@@ -41,27 +45,77 @@ object AgentFolds {
 }
 
 /**
+ * "Show agents in the session list" (owner, 2026-12-20), kept on this device and on until turned off: [on] is state, so a list
+ * that read it draws again when it changes. Settings writes it ([set]); [AgentFoldState] reads it for the phone's list.
+ */
+class AgentsInList(private val prefs: Prefs) {
+    /** Every row's in-progress isolated sessions and agents are listed under it. */
+    var on: Boolean by mutableStateOf(prefs.getBoolean(KEY, true))
+        private set
+
+    fun set(on: Boolean) {
+        this.on = on
+        prefs.edit().putBoolean(KEY, on).apply()
+    }
+
+    /** What's kept, read again: for a test that changed it behind this one's back. */
+    fun reload() {
+        on = prefs.getBoolean(KEY, true)
+    }
+
+    companion object {
+        private const val KEY = "show"
+        private var kept: AgentsInList? = null
+
+        /** The one for the life of the app, on [storage] the first time it's asked for: every [Storage] of the app is the same files. */
+        @Synchronized
+        fun of(storage: Storage): AgentsInList = kept ?: AgentsInList(storage.prefs("hypernova.agents_list")).also { kept = it }
+
+        /** Forgets the one made, so the next [of] reads again: for a test that starts the app afresh. */
+        @Synchronized
+        fun forgetKept() {
+            kept = null
+        }
+    }
+}
+
+/** Every session: what [AgentFoldState.open] says while the list's setting shows agents for all. */
+private object EverySession : AbstractSet<String>() {
+    override val size: Int get() = Int.MAX_VALUE
+    override fun contains(element: String): Boolean = true
+    override fun iterator(): Iterator<String> = emptyList<String>().iterator()
+}
+
+/**
  * [AgentFolds] for one server, as state a list draws from: [open] changes when a row is opened or shut, and the change is kept
  * at once. One per server for the life of the app ([of]), on the device's own storage (`hypernova.agents`, [Servers.scoped]).
+ * [follow]: null, the rows open by hand (the desktop); else the setting "Show agents in the session list" ([AgentsInList]):
+ * true, [open] holds every session, and false, none, whatever was opened by hand before. The phone's list asks only [open].
  */
-class AgentFoldState(private val kv: KeyValue, private val scope: String) {
+class AgentFoldState(private val kv: KeyValue, private val scope: String, private val follow: () -> Boolean? = { null }) {
+    private var byHand: Set<String> by mutableStateOf(AgentFolds.open(kv, scope))
+
     /** The sessions open now. */
-    var open: Set<String> by mutableStateOf(AgentFolds.open(kv, scope))
-        private set
+    val open: Set<String>
+        get() = when (follow()) {
+            null -> byHand
+            true -> EverySession
+            false -> emptySet()
+        }
 
     /** [session] opened if it was shut and shut if it was open. */
     fun toggle(session: String) {
-        open = AgentFolds.toggle(kv, scope, session)
+        byHand = AgentFolds.toggle(kv, scope, session)
     }
 
     /** [session] opened or shut, as asked; nothing changes when it already is. */
     fun set(session: String, on: Boolean) {
-        if ((session in open) != on) toggle(session)
+        if ((session in byHand) != on) toggle(session)
     }
 
     /** What's kept, read again: for a test that changed it behind this state's back. */
     fun reload() {
-        open = AgentFolds.open(kv, scope)
+        byHand = AgentFolds.open(kv, scope)
     }
 
     companion object {
@@ -71,7 +125,9 @@ class AgentFoldState(private val kv: KeyValue, private val scope: String) {
         fun keptIn(storage: Storage, server: String): KeyValue = PrefsKeyValue(storage.prefs(Servers.scoped("hypernova.agents", server)))
 
         @Synchronized
-        fun of(storage: Storage, server: String): AgentFoldState = states.getOrPut(server) { AgentFoldState(keptIn(storage, server), server) }
+        fun of(storage: Storage, server: String): AgentFoldState = states.getOrPut(server) {
+            AgentFoldState(keptIn(storage, server), server) { if (Kernel.platform.agentsFollowSetting) AgentsInList.of(storage).on else null }
+        }
     }
 }
 
@@ -115,6 +171,15 @@ data class FoldCount(val isolated: Int = 0, val agents: Int = 0) {
 }
 
 /** A list's row with its fold: what the mark says ([count]) and, when it's [open], what goes under the row. */
+/**
+ * How one agent row hangs on the line that joins a session's isolated sessions and agents to it (owner, 2026-12-20; ui/home/FamilyParts.kt):
+ * [level] 0 for a starter's own agent, whose line is the isolated sessions' own, and 1 for an isolated session's, one step
+ * further in with a line of its own. [goesOn]: another agent follows it, so its line goes on. [through]: the starter's line
+ * passes behind a level 1 row, because another isolated session or the starter's own agents come after.
+ */
+@Immutable
+data class AgentJoin(val level: Int = 0, val goesOn: Boolean = false, val through: Boolean = false)
+
 @Immutable
 data class FoldedRow<T>(
     val row: FamilyRow<T>,
@@ -124,19 +189,26 @@ data class FoldedRow<T>(
     val agents: List<WorkerView> = emptyList(),
     val agentCount: Int = 0,
     val open: Boolean = false,
+    /** Its agents hang off a line ([agentJoin]): the list draws one ([foldedRows]'s `joined`). */
+    val joined: Boolean = false,
 ) {
     /** What the mark says: its isolated sessions and its agents, each by itself. */
     val count: FoldCount get() = FoldCount(kids, agentCount)
 
     /** The row has a mark. */
     val folds: Boolean get() = count.total > 0
+
+    /** How [a], one of its [agents], hangs on the line; null when the list draws none. */
+    fun agentJoin(a: WorkerView): AgentJoin? =
+        if (!joined) null else AgentJoin(level = if (row.under) 1 else 0, goesOn = agents.lastOrNull()?.ref != a.ref, through = row.under && row.goesOn)
 }
 
 /**
  * [rows] as [familyRows] gives them, each with its fold. A row that's shut hands over no isolated sessions: its mark has
  * the count, and they come back as rows when it's opened ([open] tells by the session's [key]). Only the isolated sessions
  * working or waiting on the person count and come back: one whose turn finished, that broke or that ended ([SessionAgents.done]) is left out, and the line that joins the rest to their
- * starter ends at the last of them. [agentsOf] gives a row's agents. A session that needs the person stands alone in its own group already ([familyRows]), so it isn't counted
+ * starter ends at the last of them, or, where the list draws a line to agents too ([joined]), goes on to the starter's own
+ * agents when it has any open under it (owner, 2026-12-20: "the line too for regular sub agents"). [agentsOf] gives a row's agents. A session that needs the person stands alone in its own group already ([familyRows]), so it isn't counted
  * under its starter. [searching]: the search shows what it found, rows as they are and no marks, so a session found is
  * never hidden under a shut row.
  */
@@ -146,6 +218,7 @@ fun <G, T> foldedRows(
     agentsOf: (T) -> SessionAgents,
     open: (String) -> Boolean,
     searching: Boolean = false,
+    joined: Boolean = false,
 ): List<Pair<G, List<FoldedRow<T>>>> = rows.map { (group, list) ->
     group to buildList {
         var i = 0
@@ -161,13 +234,15 @@ fun <G, T> foldedRows(
                 kids.forEach { add(FoldedRow(it)) }
                 continue
             }
-            // Going on, as the list's own rows: the line to the last one ends there.
-            val kids = under.filterNot { agentsOf(it.item).done }.let { live -> live.mapIndexed { n, r -> if (n == live.lastIndex && r.goesOn) r.copy(goesOn = false) else r } }
+            val live = under.filterNot { agentsOf(it.item).done }
             fun one(r: FamilyRow<T>, kidCount: Int): FoldedRow<T> {
                 val agents = agentsOf(r.item)
                 val here = open(key(r.item))
-                return FoldedRow(r, kids = kidCount, agents = if (here) agents.rows else emptyList(), agentCount = agents.count, open = here)
+                return FoldedRow(r, kids = kidCount, agents = if (here) agents.rows else emptyList(), agentCount = agents.count, open = here, joined = joined)
             }
+            // The line to the last isolated session ends there, unless the starter's own agents are listed after it and it goes on to them.
+            val followed = joined && agentsOf(head.item).let { it.rows.isNotEmpty() && open(key(head.item)) }
+            val kids = live.mapIndexed { n, r -> if (n == live.lastIndex) r.copy(goesOn = followed) else r }
             val first = one(head, kids.size)
             add(first)
             if (first.open) kids.forEach { add(one(it, 0)) }

@@ -203,6 +203,28 @@ class AgentFoldRowsTest {
         AgentFoldState.of(Kernel.platform.storage, server).reload()
     }
 
+    // ── The phone's setting is not the desktop's ─────────────────────────────────────────────────
+
+    /** With the phone's setting [on] or off, the window's rows are shut until a click and open by it. */
+    private fun ComposeUiTest.byHandWhatEverTheSetting(on: Boolean) {
+        val setting = com.prudnikweb.hypernova.data.AgentsInList.of(Kernel.platform.storage)
+        try {
+            setting.set(on)
+            assertFalse("the desktop follows no setting", Kernel.platform.agentsFollowSetting)
+            up()
+            assertFalse("shut until a click, with the setting $on", has(kid1))
+            open()
+            assertTrue("open by the click, with the setting $on", has(kid1))
+            mark("2 isolated sessions, 3 agents, hide").assertExists()
+        } finally {
+            setting.set(true)
+        }
+    }
+
+    @Test fun thePhonesSettingForAgentsInTheListOnChangesNothingHereTheMouseStillOpensEachRow() = runDesktopComposeUiTest(1200, 800) { byHandWhatEverTheSetting(true) }
+
+    @Test fun thePhonesSettingForAgentsInTheListOffChangesNothingHereEither() = runDesktopComposeUiTest(1200, 800) { byHandWhatEverTheSetting(false) }
+
     // ── What each row opens ──────────────────────────────────────────────────────────────────────
 
     @Test fun anIsolatedSessionsRowOpensThatSession() = runDesktopComposeUiTest(1200, 800) {
