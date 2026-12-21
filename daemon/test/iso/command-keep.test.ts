@@ -198,7 +198,8 @@ test('1: the paired devices hear it once, as the warning is typed in, naming the
     assert.equal(heard[0].chatRef, id)
     assert.equal(heard[0].endBy, endBy)
     assert.ok(Math.abs(heard[0].moment - Date.now()) < 60_000, 'when it was said')
-    assert.equal(await toldWith(id, /From the server/), 1, 'with the warning that was typed in')
+    // The message goes out as the warning is typed; the words reach the session a moment later.
+    await until('the warning typed in', async () => (await toldWith(id, /From the server/)) === 1, { ms: 20_000 })
 
     // Never again, however many times it is looked at.
     for (const left of [9 * MIN, 5 * MIN, 1]) iso.checkTimeLimits(endBy - left)
