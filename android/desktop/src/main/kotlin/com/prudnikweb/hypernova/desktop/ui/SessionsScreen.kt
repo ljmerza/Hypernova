@@ -645,7 +645,8 @@ private fun SessionList(rows: List<Pair<HomeGroup, List<FoldedRow<HomeCard<Stati
                 // After the filter's and the search's lines, as on the phone: the account, the providers, the lost prompts, the blank card.
                 notices()
                 for ((group, members) in rows) {
-                    item(key = group.name) { GroupSeam(group, members.size, Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) }
+                    // The heading counts its top-level sessions only (the owner, 2026-12-20): not the isolated sessions under a starter, nor any agent.
+                    item(key = group.name) { GroupSeam(group, members.count { !it.row.under }, Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) }
                     // Its agents, when it's open, go under the row, a child's one step further in; a starter's come after the isolated sessions it started.
                     fun agentsUnder(f: FoldedRow<HomeCard<Station>>) = items(f.agents, key = { "${f.row.item.key}/${it.ref}" }) { a ->
                         AgentFoldRow(
