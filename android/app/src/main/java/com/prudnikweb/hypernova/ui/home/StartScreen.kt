@@ -431,14 +431,15 @@ fun StartScreen(
                         ).single().second
                     }
                 }
-                // What each group's heading counts: its rows as the host gives them, those under another one included,
-                // whether shut under their starter or not, except an isolated session that has stopped going on while its
-                // starter's own row is in the same group (under it or not: a folded group's rows put nothing under
-                // another, and it must count the same folded as open). A search counts every row it found.
+                // What each group's heading counts: its top-level sessions only. An isolated session whose starter's own
+                // row is in the same group (under it or not, going on or finished, shut or open: a folded group's rows
+                // put nothing under another, and it must count the same folded as open) isn't counted, and agents are
+                // never rows. One whose starter is in another group, or gone, stands by itself and counts. A search
+                // counts every row it found.
                 val counts = familyRows.associate { (group, rows) ->
                     group to if (typed) rows.size else {
                         val here = rows.mapTo(HashSet()) { it.item.key }
-                        rows.count { r -> !starterInGroup(r, here) || !agentsOfCard(r.item).done }
+                        rows.count { r -> !starterInGroup(r, here) }
                     }
                 }
                 // Fetching: each open row with agents, shown, loads them while its server's link is open; again when

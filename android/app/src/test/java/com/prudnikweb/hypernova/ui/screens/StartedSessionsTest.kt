@@ -189,7 +189,7 @@ class StartedSessionsTest {
         home(family(second = ChatState.Busy))
         openFold(main)
         assertEquals(
-            listOf("$working 1", "Tidy the parser", "$done 5", "Alpha release", main, "  $links", "  $shots", "Zeta cleanup"),
+            listOf("$working 1", "Tidy the parser", "$done 3", "Alpha release", main, "  $links", "  $shots", "Zeta cleanup"),
             reads(),
         )
         // Slightly in, to the same end, and as wide as that leaves.
@@ -244,7 +244,7 @@ class StartedSessionsTest {
         home(hub)
         openFold(main)
         assertEquals(
-            listOf("$needs 1", links, "$working 1", "Tidy the parser", "$done 4", "Alpha release", main, "  $shots", "Zeta cleanup"),
+            listOf("$needs 1", links, "$working 1", "Tidy the parser", "$done 3", "Alpha release", main, "  $shots", "Zeta cleanup"),
             reads(),
         )
         assertEquals(1, said(links).count { it == startedBy() + "." })
@@ -252,7 +252,7 @@ class StartedSessionsTest {
         hub.sessionList = others + starter() + kids(ChatState.Busy, ChatState.Busy)
         rule.waitForIdle()
         assertEquals("  $links", reads()[5])
-        assertEquals("$done 5", reads()[2])
+        assertEquals("$done 3", reads()[2])
     }
 
     @Test fun aQuestionIsSeenWhileTheStartersGroupIsFolded() {
@@ -266,13 +266,13 @@ class StartedSessionsTest {
     @Test fun withTheStartersGroupFoldedAWorkingOneStandsInItsOwn() {
         home(family(second = ChatState.Busy))
         openFold(main)
-        tap(heading(R.string.group_done, 5))
+        tap(heading(R.string.group_done, 3))
         // Both go on, so both stand in Working; the starter is folded away in its own group.
         assertEquals(listOf("$working 3", links, shots, "Tidy the parser", "$done 3"), reads())
         assertEquals(1, said(links).count { it == startedBy() + "." })
         rule.snap("home_started_starter_folded")
         tap(heading(R.string.group_done, 3))
-        assertEquals(listOf("$working 1", "Tidy the parser", "$done 5", "Alpha release", main, "  $links", "  $shots", "Zeta cleanup"), reads())
+        assertEquals(listOf("$working 1", "Tidy the parser", "$done 3", "Alpha release", main, "  $links", "  $shots", "Zeta cleanup"), reads())
         // The other way round: its own group folded, it's under its starter all the same.
         tap(heading(R.string.group_working, 1))
         assertEquals("  $links", reads()[4])
@@ -338,7 +338,7 @@ class StartedSessionsTest {
         home(vega, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         openFold(main)
         openFold("Zeta cleanup")
-        assertEquals(listOf("$done 4", main, "  $links", "Zeta cleanup", "  $shots"), reads())
+        assertEquals(listOf("$done 2", main, "  $links", "Zeta cleanup", "  $shots"), reads())
         assertTrue(said(shots).any { startedBy("Zeta cleanup") in it })
         rule.onNode(hasText(shots)).performClick()
         assertEquals(listOf("pico:s-links"), spy.opened)
@@ -368,7 +368,7 @@ class StartedSessionsTest {
         assertEquals("s-main", hub.chat("s-links")!!.isolation!!.startedBy)
         home(hub)
         openFold(main)
-        assertEquals(listOf("$done 2", main, "  $links"), reads())
+        assertEquals(listOf("$done 1", main, "  $links"), reads())
     }
 
     // ─── In the sessions' sheets ───
