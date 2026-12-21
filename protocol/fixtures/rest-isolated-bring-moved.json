@@ -1,0 +1,7 @@
+{
+  "status": 409,
+  "refusal": {
+    "cause": "bring_back_moved",
+    "sentence": "The copy has changed since it was reviewed. Review it again."
+  }
+}

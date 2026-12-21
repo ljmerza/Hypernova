@@ -2,10 +2,13 @@ package com.prudnikweb.hypernova.data.live
 
 import com.prudnikweb.hypernova.data.AgentSettingRefused
 import com.prudnikweb.hypernova.data.ChatOrder
+import com.prudnikweb.hypernova.data.BringHow
 import com.prudnikweb.hypernova.data.IsolatedAsk
 import com.prudnikweb.hypernova.data.Isolation
 import com.prudnikweb.hypernova.data.IsolatedCalls
 import com.prudnikweb.hypernova.data.IsolatedConfirmAsked
+import com.prudnikweb.hypernova.data.ReviewCalls
+import com.prudnikweb.hypernova.data.ReviewPart
 import com.prudnikweb.hypernova.data.SetupField
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
@@ -148,6 +151,43 @@ class IsolatedCallsTest {
         val gone = rig.call { iso.removeQueued("q-abc123") }.exceptionOrNull()
         assertTrue(gone.toString(), gone is AgentSettingRefused)
         assertEquals("isolated_queue_unknown", (gone as AgentSettingRefused).code)
+    }
+
+    @Test fun aCopyIsReviewedItsFileIsReadAndBringBackAsksFirstThenSendsSure() {
+        connect()
+        val chat = "00000000-0000-4000-8000-000000000001"
+        val review = ReviewCalls(rig.hub)
+        val at = ReviewCalls.path(chat)
+        answer("GET", at, "rest-isolated-review")
+        val r = rig.call { review.review(chat) }.getOrThrow()
+        assertEquals("b66a5e0cbf9d", r.head)
+        assertEquals(listOf("migrations/0002.sql"), r.flagged.map { it.location })
+        // A file's diff is asked by its part and its name, escaped.
+        answer("GET", "$at/diff", "rest-isolated-review-diff")
+        rig.call { review.diff(chat, ReviewPart.Committed, "migrations/0002.sql") }.getOrThrow()
+        assertEquals("part=committed&location=migrations%2F0002.sql", daemon.calls("GET", "$at/diff").single().query)
+        // Bring back: asked without sure, the server's ask comes back as its words; then sure, with exactly what was asked before.
+        answer("POST", "$at/bring", "rest-isolated-bring-ask")
+        val ask = rig.call { review.bring(chat, BringHow.Apply, "/home/me/Projects/billing", "ignored", "b66a5e0cbf9d", sure = false) }.exceptionOrNull()
+        assertTrue(ask.toString(), ask is IsolatedConfirmAsked)
+        assertTrue((ask as IsolatedConfirmAsked).words.contains("1 commit onto main in /home/me/Projects/billing"))
+        val first = sent("POST", "$at/bring")
+        assertEquals(listOf("apply", "/home/me/Projects/billing", "b66a5e0cbf9d", false), listOf(first.getString("how"), first.getString("folder"), first.getString("head"), first.getBoolean("sure")))
+        assertFalse("a branch name goes only with a new branch", first.has("branch"))
+        answer("POST", "$at/bring", "rest-isolated-bring-branch")
+        val made = rig.call { review.bring(chat, BringHow.Branch, "/home/me/Projects/billing", "tax", "b66a5e0cbf9d", sure = true) }.getOrThrow()
+        assertEquals(1, made.count)
+        val second = sent("POST", "$at/bring")
+        assertEquals(listOf("branch", "tax", true), listOf(second.getString("how"), second.getString("branch"), second.getBoolean("sure")))
+        // A refusal is the server's words and code, for the person to read.
+        answer("POST", "$at/bring", "rest-isolated-bring-dirty")
+        val dirty = rig.call { review.bring(chat, BringHow.Apply, "/home/me/Projects/billing", "", "b66a5e0cbf9d", sure = true) }.exceptionOrNull()
+        assertTrue(dirty.toString(), dirty is AgentSettingRefused)
+        assertEquals("bring_back_dirty", (dirty as AgentSettingRefused).code)
+        assertTrue(dirty.message!!.contains("invoice.ts"))
+        // The patch is written on the server, and the answer says where.
+        answer("POST", "$at/patch", "rest-isolated-review-patch")
+        assertEquals(1, rig.call { review.savePatch(chat) }.getOrThrow().files)
     }
 
     @Test fun tellingAgentsAsksTheServersConfirmThenSendsSureAndOffAsksNothing() {

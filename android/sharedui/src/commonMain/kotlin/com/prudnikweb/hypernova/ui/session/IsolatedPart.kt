@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.CheckedFolder
@@ -37,8 +38,12 @@ import com.prudnikweb.hypernova.ui.components.StateLine
 import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.platform.stringResource
+import com.prudnikweb.hypernova.ui.review.LocalReviewEntry
 import com.prudnikweb.hypernova.ui.theme.Hue
 import kotlinx.coroutines.launch
+
+/** The tag of the Review changes entry, for the tests. */
+const val REVIEW_TAG = "isolated-review-entry"
 
 /** What the end-check list shows: the checks once read, or what went wrong. */
 private data class ChecksView(val checks: List<EndCheck>? = null, val failure: String? = null)
@@ -76,6 +81,8 @@ fun IsolatedPart(hub: Station, chatRef: String, isolation: Isolation) {
         }
     }
     IsolatedFacts(isolation)
+    // Where the system has a Review changes of its own, its entry: what the copy has that its start didn't, and the way to bring it back.
+    LocalReviewEntry.current?.let { entry -> Button(entry.label, { entry.open(chatRef) }, Modifier.testTag(REVIEW_TAG), glyph = Mark.Document) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val checks = view.checks
         when {

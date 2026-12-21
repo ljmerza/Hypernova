@@ -1,0 +1,55 @@
+{
+  "isRepo": true,
+  "folder": "/home/me/Projects/billing-copy",
+  "branch": "main",
+  "head": "b66a5e0cbf9d",
+  "since": "22bf747acdae",
+  "commits": [
+    {
+      "id": "b66a5e0cbf9d",
+      "subject": "feat: tax on an invoice"
+    }
+  ],
+  "moreCommits": 0,
+  "hasMerges": false,
+  "committed": [
+    {
+      "location": "invoice.ts",
+      "standing": "M",
+      "newFile": false,
+      "plusLines": 1,
+      "minusLines": 1,
+      "nonText": false
+    },
+    {
+      "location": "migrations/0002.sql",
+      "standing": "A",
+      "newFile": false,
+      "plusLines": 1,
+      "minusLines": 0,
+      "nonText": false
+    }
+  ],
+  "uncommitted": [
+    {
+      "location": "notes.md",
+      "standing": "A",
+      "newFile": true,
+      "plusLines": 1,
+      "minusLines": 0,
+      "nonText": false
+    }
+  ],
+  "flagged": [
+    {
+      "location": "migrations/0002.sql",
+      "why": "protected"
+    }
+  ],
+  "protectedGlobs": 1,
+  "notShown": 0,
+  "beyondShown": false,
+  "plusTotal": 3,
+  "minusTotal": 1,
+  "real": null
+}

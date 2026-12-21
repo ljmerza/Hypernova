@@ -1,0 +1,10 @@
+{
+  "status": 409,
+  "refusal": {
+    "cause": "bring_back_dirty",
+    "sentence": "/home/me/Projects/billing has uncommitted changes in files the copy’s work changes (invoice.ts). Commit or put them away first.",
+    "files": [
+      "invoice.ts"
+    ]
+  }
+}

@@ -4415,6 +4415,64 @@ settings (below, "From the apps").
   runs again; 409 `restore_refused` when it's already back, isn't in that check, or the way back isn't a
   plain folder.
 
+#### Review and bring back
+
+What an isolated session's copy has that its start didn't, and the way to bring it back into the real folder (owner, 2026-12-20: "Review and bring
+back from the app"; `daemon/src/iso/review.ts`, `review-route.ts`). For a paired device or the admin token, like the end checks; 501 `feature_missing` on a
+Mac. **The copy** is the session's project folder (`workspacePath`), what `hypernova isolated guide` has an agent make with `git clone`, and **the real
+folder** is the project it was cloned from; the server doesn't know which that is unless it is told, so a bring back names it. Only the project folder is
+reviewed, not the extra folders. The files of a session are named by its id: `/api/chats/{chat}/isolated-review…`, 404 `not_isolated` for any other.
+
+- **Where it started.** Every isolated session's start is recorded with it (`Session`'s record in `<support>/iso/sessions.json`, `start: {head}`): the commit the
+  project folder's HEAD was at when its container began, or `head: null` for a repository with no commit; the first start stands, so a resume keeps it. A session
+  from before this has none, and its review lists no commits (`since` is null) and offers no bring back; its uncommitted changes are still reviewed. A resume or a
+  fork that comes back in a new container before it has one gets that container's start.
+- **`GET /api/chats/{chat}/isolated-review`** answers `{isRepo, cannot?, folder, branch, head, since, commits, moreCommits, hasMerges, committed, uncommitted,
+  flagged, protectedGlobs, notShown, beyondShown, plusTotal, minusTotal, real}`. `head` and `since` (the start) are 12 letters of a commit, `commits` newest first
+  `{id, subject}` (100 at most, `moreCommits` the rest), `hasMerges` whether any of them is a merge. `committed` is the net change from the start to HEAD and
+  `uncommitted` what the working tree has beyond HEAD (changed, removed and new files that aren't ignored), each file `{location, standing: M|A|D, newFile, plusLines,
+  minusLines, nonText}`, 500 at most (`beyondShown`). A file that holds credentials (the same test as "What changed") is only counted in `notShown`, never named. `isRepo`
+  false: the folder isn't a repository of its own, git couldn't be run on it or its settings can't be made safe to read, and `cannot` says so; nothing else is there.
+  Git runs as in "What changed": inside the container for a copy a running session can write, else here with no hook, no external diff or text conversion and every
+  filter, diff and merge driver the folder's configuration names emptied. `real` is a folder the server suggests bringing the work back to: the folder of the session
+  that started this one (`isolation.startedBy`), when it is the top of a git repository that has the commit the copy started from; else null.
+- **The files that must not change.** `flagged` is `[{location, why}]`, the files of either list that are named by the project's **`.hypernova/protected`**
+  (`why: "protected"`), or that make the owner's own tools run something by themselves (`why: "runs"`: the files the end check moves out of a copy, `.claude/settings.json`,
+  `.mcp.json`, `.envrc` and the rest of its list: docs/SECURITY-MODEL.md, "Isolated sessions"). The protected file is a text file, one glob per line; blank lines and
+  lines that start with `#` are ignored (500 lines of 300 characters at most). A name with no `/` matches a file or folder of that name at any depth (`*.lock`,
+  `secrets`); a leading `/` anchors it at the top of the project (`/deploy.sh`); a trailing `/` means a folder and what's in it (`migrations/`); `*` and `?` stay inside
+  one name, `**` goes across folders (`infra/**/*.tf`). **It is read from the copy's start commit, never from what the session left**, so a session can't take its
+  own protection out; and a change to `.hypernova/protected` itself is always flagged. `protectedGlobs` is how many globs the start's file had, null when it had none.
+  Nothing is refused for being flagged: the review only says so, at the top, in the caution colour.
+- **`GET …/isolated-review/diff?part=committed|uncommitted&location=<file>`** answers one file's differences as "What changed" does
+  (`{location, patch, cutShort, nonText}`, 256 KB at most): 404 `nothing_changed` for a file that isn't in that part of the review (so also a credential file), 400
+  `location_wrong` for a request without a part or a file.
+- **`POST …/isolated-review/patch`** writes the uncommitted changes as one patch file the server keeps, `<support>/iso/kept/review-<chat>/uncommitted.patch` (0600
+  in a 0700 folder; the same patch, with the same limits, as "Nothing lost at the end"), and answers `{path, files, notInPatch, isCut}`; `path` is null when there is
+  nothing to put in it. **Nothing is applied anywhere.** 409 `isolated_running` while the session runs, 409 `patch_refused` when git can't read the copy. The
+  patch itself never leaves the server.
+- **`POST …/isolated-review/bring`** `{how: "apply"|"branch", folder, branch?, head, sure?}` brings the copy's commits since its start into the real `folder`:
+  `apply` cherry-picks them, oldest first, onto the branch the folder is on; `branch` makes the new branch `branch` at the copy's HEAD, not checked out and with no file
+  of the folder touched. `head` is the review's `head`. **Everything is checked first**, and a refusal says why in words, with `files` where files are the reason:
+  409 `isolated_running` while the session runs; 409 `bring_back_unknown_start` (no record of the start), `bring_back_nothing` (no commit since it), `bring_back_moved`
+  (the copy's HEAD isn't `head` any more: review again), `bring_back_unreadable` (the copy or the folder isn't a repository git can safely be run in), 400
+  `bring_back_folder_refused` (a folder an isolated session may not write, "Folders" above, or the copy itself, or a folder inside it; with `location` and `obstacle`),
+  409 `bring_back_not_its_project` (not the top of a git repository, or without the commit the copy started from), `bring_back_busy_folder` (in the middle of a merge,
+  rebase or cherry-pick), `bring_back_merges` (apply only: a merge commit among them), `bring_back_detached` (apply only: no branch), `bring_back_dirty` (apply only:
+  staged changes anywhere, or uncommitted changes in a file the commits change, listed in `files`), `bring_back_branch_exists`, 400 `bring_back_wrong` (a name git
+  won't take, or a missing field), 409 `bring_back_busy` (another bring back is going on). **Without `sure: true`** the last answer is 403 `confirm_needed` with the
+  words to show and `{how, folder, branch, commits}`: the folder, the branch it goes onto (or the new one) and the number of commits. With it, `apply` fetches the
+  copy's commits into the folder's own store under a name of the server's (`refs/hypernova/incoming-<pid>`, deleted again) and cherry-picks them with no hook and no
+  driver, **all or none**: on a conflict the cherry-pick is aborted and the folder read back to be sure it is as it was, then 409 `bring_back_conflicts` names the files
+  (`files`); a stop with no conflict (a commit that is already there, no name and email for commits in the folder) is 409 `bring_back_failed` saying so. It answers
+  `{how, folder, branch, head, count}` once the folder shows `count` new commits; `head` is its new HEAD. **Nothing is ever pushed**, and no remote is read or
+  written: the copy has none, and the fetch is from its folder.
+- **The folder the commits go into** is the one the request names, checked as an isolated session's own writable folder is (a link on the way, the home folder, key
+  places, system folders and the rest), and it has to be a repository whose history holds the copy's start. An app lets the person write it, with the server's
+  suggestion in it.
+- **Fixtures:** `rest-isolated-review`, `-review-diff`, `-review-diff-new`, `-review-diff-unknown`, `-review-not-isolated`, `-review-patch`, `rest-isolated-bring-ask`,
+  `-bring-dirty`, `-bring-moved`, `-bring-branch`, `-bring-branch-exists` and `-bring-apply`.
+
 #### From the server's command
 
 `hypernova isolated run`, `watch`, `tell`, `stop`, `unqueue` and `limit` (docs/LINUX.md) start isolated sessions from the server

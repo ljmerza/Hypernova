@@ -123,6 +123,29 @@ writeFileSync(place.at('support', 'iso', 'sessions.json'), JSON.stringify({ [ISO
   startedBy: '5b7d2c10-8e4f-4a39-9c6b-1d0e3f2a7b84',
   folders: [{ path: join(place.home, 'Projects', 'app'), writable: true }, { path: join(place.home, 'Projects', 'notes'), writable: false }] } }))
 
+// An isolated session's copy of a project, made as the guide makes it, with its start on record (docs/PROTOCOL.md, "Review and bring back"):
+// git's dates are fixed, so the commits' ids are the same in every run and the fixtures can hold them.
+const REVIEWED = '6a0d3e91-2b7c-4c58-9e14-0f8a5d7c1b32'
+const dated = (cwd: string, ...a: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', '-c', 'commit.gpgsign=false', ...a], {
+  cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: '2027-01-15T08:00:00Z', GIT_COMMITTER_DATE: '2027-01-15T08:00:00Z' },
+}).trim()
+const reviewReal = join(place.home, 'Projects', 'billing')
+const reviewCopy = join(place.home, 'Projects', 'billing-copy')
+mkdirSync(join(reviewReal, '.hypernova'), { recursive: true })
+dated(reviewReal, 'init', '-q')
+dated(reviewReal, 'config', 'user.name', 't')
+dated(reviewReal, 'config', 'user.email', 't@t')
+writeFileSync(join(reviewReal, 'invoice.ts'), 'export const total = (a: number, b: number) => a + b\n')
+writeFileSync(join(reviewReal, '.hypernova', 'protected'), 'migrations/\n')
+dated(reviewReal, 'add', '-A')
+dated(reviewReal, 'commit', '-qm', 'start')
+dated(place.home, 'clone', '-q', '--no-hardlinks', reviewReal, reviewCopy)
+dated(reviewCopy, 'remote', 'remove', 'origin')
+const reviewStart = dated(reviewCopy, 'rev-parse', 'HEAD')
+const sticky = JSON.parse(readFileSync(place.at('support', 'iso', 'sessions.json'), 'utf8'))
+sticky[REVIEWED] = { cwd: reviewCopy, network: 'internet', madeTime: 1, folders: [{ path: reviewCopy, writable: true }], start: { head: reviewStart } }
+writeFileSync(place.at('support', 'iso', 'sessions.json'), JSON.stringify(sticky))
+
 const store = await import('../src/store.ts')
 const { storePhone: addDevice, settings } = store
 settings.claudeAgents = true
@@ -2106,6 +2129,44 @@ test('isolated sessions from the apps: setup, its confirms, end checks, Restore,
   contract('rest-isolated-restore-refused', await refused(post(at, { directory: app, location: '.claude/skills/tidy/SKILL.md', sure: true }), 409))
   contract('rest-isolated-check-missing', await refused(post(`/api/chats/${ISOLATED}/isolated-checks/nothere000/restore`, { directory: app, location: '.mcp.json', sure: true }), 404))
   rmSync(join(isoDir, 'checks.json'), { force: true })
+})
+
+// Review changes and Bring back (docs/PROTOCOL.md, "Review and bring back"): the copy's commits since its start and what it hasn't committed,
+// one file's diff, the patch, and the ways back with their asks and refusals.
+test('isolated sessions: review a copy, its diffs and its patch, and bring its work back', { skip: ISOLATED_LINUX_ONLY }, async () => {
+  mkdirSync(join(reviewCopy, 'migrations'), { recursive: true })
+  writeFileSync(join(reviewCopy, 'invoice.ts'), 'export const total = (a: number, b: number, tax = 0) => a + b + tax\n')
+  writeFileSync(join(reviewCopy, 'migrations', '0002.sql'), 'alter table invoice add column tax int;\n')
+  dated(reviewCopy, 'add', '-A')
+  dated(reviewCopy, 'commit', '-qm', 'feat: tax on an invoice')
+  writeFileSync(join(reviewCopy, 'notes.md'), 'Left to do: the credit note.\n')
+  const at = `/api/chats/${REVIEWED}/isolated-review`
+  const review = await ok(get(at))
+  contract('rest-isolated-review', review)
+  contract('rest-isolated-review-diff', await ok(get(`${at}/diff?part=committed&location=invoice.ts`)))
+  contract('rest-isolated-review-diff-new', await ok(get(`${at}/diff?part=uncommitted&location=notes.md`)))
+  contract('rest-isolated-review-diff-unknown', await refused(get(`${at}/diff?part=uncommitted&location=invoice.ts`), 404))
+  contract('rest-isolated-review-not-isolated', await refused(get('/api/chats/0c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f/isolated-review'), 404))
+  const head = review.head
+  contract('rest-isolated-bring-ask', await refused(post(`${at}/bring`, { how: 'apply', folder: reviewReal, head }), 403))
+  // A change of their own in a file the work changes: refused, naming it.
+  writeFileSync(join(reviewReal, 'invoice.ts'), '// mine\n')
+  contract('rest-isolated-bring-dirty', await refused(post(`${at}/bring`, { how: 'apply', folder: reviewReal, head, sure: true }), 409))
+  dated(reviewReal, 'checkout', '-q', '--', 'invoice.ts')
+  contract('rest-isolated-bring-moved', await refused(post(`${at}/bring`, { how: 'apply', folder: reviewReal, head: '0123456789ab', sure: true }), 409))
+  contract('rest-isolated-bring-branch', await ok(post(`${at}/bring`, { how: 'branch', folder: reviewReal, branch: 'tax', head, sure: true })))
+  contract('rest-isolated-bring-branch-exists', await refused(post(`${at}/bring`, { how: 'branch', folder: reviewReal, branch: 'tax', head, sure: true }), 409))
+  // The commit it makes is dated now, so a fixed date for its id to be the same each time.
+  process.env.GIT_COMMITTER_DATE = '2027-01-15T08:00:00Z'
+  try {
+    contract('rest-isolated-bring-apply', await ok(post(`${at}/bring`, { how: 'apply', folder: reviewReal, head, sure: true })))
+  } finally {
+    delete process.env.GIT_COMMITTER_DATE
+  }
+  const patch = await ok(post(`${at}/patch`, {}))
+  assert.equal(patch.files, 1)
+  assert.ok(patch.path.endsWith('uncommitted.patch'))
+  contract('rest-isolated-review-patch', patch)
 })
 
 test('every fixture is one this file checks (none left over from a message that went)', (t) => {

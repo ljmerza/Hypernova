@@ -58,6 +58,9 @@ internal sealed interface Side {
     data class Sheet(val at: SheetAt) : Side
     data object Changes : Side
 
+    /** Review changes of the isolated session on screen: what its copy has that its start didn't, and the way back (ui.review). */
+    data object Review : Side
+
     /** One agent of the session [session], read: its page, by the agent's id. */
     data class Agent(val session: String, val agent: String) : Side
 
@@ -86,6 +89,11 @@ internal object SidePane {
     fun openChanges() {
         takeKeys = true
         shown.value = Side.Changes
+    }
+
+    fun openReview() {
+        takeKeys = true
+        shown.value = Side.Review
     }
 
     fun openAgent(session: String, agent: String) {

@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.data
 
+import com.prudnikweb.hypernova.data.changes.RowKind
+import com.prudnikweb.hypernova.data.changes.readFileDelta
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,6 +116,51 @@ object IsolatedContracts {
             assertTrue(o.getBoolean("isRemoved"))
         },
         "rest-isolated-queue-remove-unknown" to { o -> assertTrue(refused(o, 404, "isolated_queue_unknown").contains("isn’t waiting")) },
+        // Review changes and Bring back (docs/PROTOCOL.md, "Review and bring back"): the copy as a review, a file's diff, the patch, the asks and the refusals.
+        "rest-isolated-review" to { o ->
+            val r = CopyReview.read(o)
+            assertTrue(r.isRepo)
+            assertEquals("main", r.branch)
+            assertEquals(listOf(ReviewedCommit("b66a5e0cbf9d", "feat: tax on an invoice")), r.commits)
+            assertEquals("b66a5e0cbf9d", r.head)
+            assertEquals(1, r.commitCount)
+            assertEquals(listOf("invoice.ts", "migrations/0002.sql"), r.committed.map { it.location })
+            assertEquals(listOf("M", "A"), r.committed.map { it.standing })
+            assertEquals(listOf(1, 1), r.committed.map { it.plus })
+            assertEquals(listOf(true), r.uncommitted.map { it.isNew })
+            assertEquals(listOf(FlaggedFile("migrations/0002.sql", FlaggedFile.PROTECTED)), r.flagged)
+            assertEquals(3, r.plusTotal)
+            assertEquals(1, r.minusTotal)
+            assertTrue(r.canBring)
+            assertEquals(2, r.changeList(ReviewPart.Committed).files.size)
+            assertEquals(2, r.changeList(ReviewPart.Committed).linesAdded)
+            assertNull(r.real)
+        },
+        "rest-isolated-review-diff" to { o ->
+            val d = readFileDelta("invoice.ts", o)
+            assertFalse(d.binary)
+            assertFalse(d.cutShort)
+            assertEquals(listOf(RowKind.Section, RowKind.Removed, RowKind.Added), d.rows.map { it.kind })
+        },
+        "rest-isolated-review-diff-new" to { o -> assertEquals(listOf(RowKind.Section, RowKind.Added), readFileDelta("notes.md", o).rows.map { it.kind }) },
+        "rest-isolated-review-diff-unknown" to { o -> refused(o, 404, "nothing_changed") },
+        "rest-isolated-review-not-isolated" to { o -> refused(o, 404, "not_isolated") },
+        "rest-isolated-review-patch" to { o ->
+            val p = SavedPatch.read(o)
+            assertEquals(1, p.files)
+            assertTrue(p.path!!.endsWith("uncommitted.patch"))
+            assertTrue(p.notInPatch.isEmpty())
+        },
+        "rest-isolated-bring-ask" to { o ->
+            val words = refused(o, 403, IsolatedCalls.CONFIRM_NEEDED)
+            assertTrue(words.contains("1 commit onto main in /home/me/Projects/billing"))
+            assertTrue(words.contains("Nothing is pushed"))
+        },
+        "rest-isolated-bring-dirty" to { o -> assertTrue(refused(o, 409, "bring_back_dirty").contains("invoice.ts")) },
+        "rest-isolated-bring-moved" to { o -> refused(o, 409, "bring_back_moved") },
+        "rest-isolated-bring-branch-exists" to { o -> assertTrue(refused(o, 409, "bring_back_branch_exists").contains("tax")) },
+        "rest-isolated-bring-branch" to { o -> assertEquals(BroughtBack("branch", "/home/me/Projects/billing", "tax", "b66a5e0cbf9d", 1), BroughtBack.read(o)) },
+        "rest-isolated-bring-apply" to { o -> assertEquals(BroughtBack("apply", "/home/me/Projects/billing", "main", "b66a5e0cbf9d", 1), BroughtBack.read(o)) },
         "rest-sessions-isolated-network-off" to { o -> assertTrue(refused(o, 403, "isolated_network_off").contains("Allow local network")) },
         "rest-sessions-isolated-token-missing" to { o -> assertTrue(refused(o, 409, "isolated_token_missing").contains("hypernova isolated token --setup")) },
     )

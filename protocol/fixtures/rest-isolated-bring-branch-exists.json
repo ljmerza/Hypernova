@@ -1,0 +1,7 @@
+{
+  "status": 409,
+  "refusal": {
+    "cause": "bring_back_branch_exists",
+    "sentence": "/home/me/Projects/billing already has a branch called tax. Choose another name."
+  }
+}

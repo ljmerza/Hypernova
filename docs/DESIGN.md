@@ -350,6 +350,10 @@ The phone's switch sheet (`EngineMoveSheet`) opens on the desktop as a floating 
 
 On an ask whose server offers it, the desktop's card has one more button after Allow: the phone's "Allow … for this session", drawn as a faint button (outlined in `muted`) so Allow stays the one filled button. The buttons sit side by side; in a narrow window the faint one wraps under them, right-aligned.
 
+## Review changes (the desktop; owner, 2026-12-20)
+
+An isolated session's review is the kit's own parts in the side pane (`ui.review`): a summary line, then the files that must not change in a box edged and tagged in the caution colour (`Hue.caution`, `ConsoleLook.ask`) above every list, then the commits and the two lists of files, a file opening on the Changes feature's own page for its lines. The way back is two buttons side by side under the folder and branch fields, the apply one in red because it writes in the real folder, and the server's ask comes up right under them, in a box edged in the caution colour with No in focus, never in a window of its own, so it works with the keys, fits a narrow window and sits where the pointer already is.
+
 ## Motion
 - Easing: expo-out, `cubic-bezier(.16, 1, .3, 1)`.
 - Durations: 150ms for hover and press, 180ms for dialogs, 500ms for reveals, 600ms for sections.

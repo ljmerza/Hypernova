@@ -41,8 +41,11 @@ export { Refusal as IsoRefusal }
 
 // ── The sticky flag ────────────────────────────────────────────────────────────────────────────
 
-/** [startedBy]: the session that started it with the server's command, when it said so and the server knew it. A label only. */
-export type StickyEntry = { cwd: string; network: Network; folders: Folder[]; madeTime: number; startedBy?: string }
+/**
+ * [startedBy]: the session that started it with the server's command, when it said so and the server knew it. A label only.
+ * [start]: where its project folder's git stood when its container began, the first start the server saw (iso/review.ts counts the work from there).
+ */
+export type StickyEntry = { cwd: string; network: Network; folders: Folder[]; madeTime: number; startedBy?: string; start?: GitStart }
 let sticky: Record<string, StickyEntry> | null = null
 const book = (): Record<string, StickyEntry> => (sticky ??= loadJson<Record<string, StickyEntry>>(STICKY_FILE, {}))
 
@@ -54,6 +57,22 @@ function markSticky(id: string, e: StickyEntry): void {
   if (!UUID.test(id)) return
   book()[id] = e
   storeJson(STICKY_FILE, book())
+}
+/** Where [id]'s project folder's git stood when its container began; undefined when the server has no record. */
+export const startOf = (id: string): GitStart | undefined => stickyOf(id)?.start
+/** Notes the start of run [r]'s project folder on each of its sessions that has none: the first one stands. */
+function noteStart(r: Run): void {
+  const at = r.starts.get(0)
+  if (!at) return
+  let changed = false
+  for (const id of r.ids) {
+    const e = book()[id]
+    if (e && e.start === undefined) {
+      e.start = at
+      changed = true
+    }
+  }
+  if (changed) storeJson(STICKY_FILE, book())
 }
 /** What the wire says of an isolated session (Session.isolation), or null. */
 export function isolationOf(id: string): { network: Network; directories: { location: string; isWritable: boolean }[]; startedBy?: string } | null {
@@ -319,14 +338,13 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
   home = prepareHome({ runDir: join(r.dir, 'h'), claudeDir: CLAUDE_DIR, configFile: claudeConfigFile(), home: HOME, cwd: r.cwd, slug: r.slug, secret: r.secret })
   if (seedIds.length > 0) seedFrom(r, seedIds)
   for (const [i, f] of r.folders.entries()) if (f.writable) snapshot(f.path, join(r.dir, 'snap', `${i}`))
-  // Where its git stands, to tell at its end what it committed since (iso/keep.ts): for the command's runs, which have an end of their own.
-  if (r.endBy !== null) {
-    for (const [i, f] of r.folders.entries()) {
-      const at = f.writable ? await gitStart(f.path) : null
-      if (at) r.starts.set(i, at)
-    }
-    stillWanted(r)
+  // Where its git stands, to tell what it committed since (iso/keep.ts at the end of the command's runs, iso/review.ts for every session).
+  for (const [i, f] of r.folders.entries()) {
+    const at = f.writable ? await gitStart(f.path) : null
+    if (at) r.starts.set(i, at)
   }
+  stillWanted(r)
+  noteStart(r)
   r.sock = await openHookSocket({
     path: join(r.dir, 'h', 'run', 'hooks.sock'), secret: r.secret, firstId: null,
     knownElsewhere: (id) => !r.ids.has(id) && (h.knownSession(id) || isIsolated(id)),
@@ -434,7 +452,8 @@ function bind(r: Run, id: string): void {
   r.sock?.ids.add(id)
   r.bound = true
   runBySession.set(id, r)
-  if (!isIsolated(id)) markSticky(id, { cwd: r.cwd, network: r.network, folders: r.folders, madeTime: Date.now(), ...(r.startedBy === null ? {} : { startedBy: r.startedBy }) })
+  if (!isIsolated(id)) markSticky(id, { cwd: r.cwd, network: r.network, folders: r.folders, madeTime: Date.now(), ...(r.startedBy === null ? {} : { startedBy: r.startedBy }), ...(r.starts.get(0) ? { start: r.starts.get(0) } : {}) })
+  else noteStart(r)
   if (r.endBy !== null) noteCommandSession(id, { run: r.ref, cwd: r.cwd, reads: r.folders.slice(1).map((f) => f.path), startedTime: r.startedTime, endBy: r.endBy })
   if (existsSync(join(r.dir, 'state.json'))) saveState(r)
 }

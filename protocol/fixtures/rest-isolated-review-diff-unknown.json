@@ -1,0 +1,7 @@
+{
+  "status": 404,
+  "refusal": {
+    "cause": "nothing_changed",
+    "sentence": "That file has no changes in the copy."
+  }
+}
