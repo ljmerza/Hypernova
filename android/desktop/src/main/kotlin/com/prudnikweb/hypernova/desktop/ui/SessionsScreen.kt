@@ -103,6 +103,7 @@ import com.prudnikweb.hypernova.data.MarkReadOnScreen
 import com.prudnikweb.hypernova.data.ReadState
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.PastSearch
+import com.prudnikweb.hypernova.data.TextHits
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.TipIds
 import com.prudnikweb.hypernova.data.Reach
@@ -133,6 +134,7 @@ import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.desktop.deskMenuOffer
 import com.prudnikweb.hypernova.desktop.findKey
 import com.prudnikweb.hypernova.desktop.findShows
+import com.prudnikweb.hypernova.desktop.allHistoryModel
 import com.prudnikweb.hypernova.desktop.historyModel
 import com.prudnikweb.hypernova.desktop.itemIndexOf
 import com.prudnikweb.hypernova.desktop.neighbour
@@ -142,6 +144,7 @@ import com.prudnikweb.hypernova.desktop.serverTag
 import com.prudnikweb.hypernova.desktop.rowLine
 import com.prudnikweb.hypernova.desktop.shellMark
 import com.prudnikweb.hypernova.desktop.reviewMark
+import com.prudnikweb.hypernova.ui.home.AllHistory
 import com.prudnikweb.hypernova.ui.home.AllHome
 import com.prudnikweb.hypernova.ui.home.FilterAgent
 import com.prudnikweb.hypernova.ui.home.HomeCard
@@ -209,6 +212,7 @@ const val USAGE_TAG = "usage-box"
  * With "All servers" ([Kernel.all], the phone's Home with it) the list has every paired server's sessions in the phone's four groups
  * ([AllHome]), each row naming its server and acting on it. The pane, the top bar and the keys stay one server's, the one on screen:
  * a row of another server puts that server on screen ([Kernel.visit]), as it does on the phone, and the pane is its own.
+ * History does the same: every server's ended sessions by the days they ended ([allHistoryModel]).
  */
 @Composable
 fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
@@ -216,16 +220,19 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     val link = hub.reach
     val onSessions = shell.page == Page.Sessions
     val onStats = shell.page == Page.Statistics || shell.page == Page.Scheduled
-    // History is one server's: the one on screen.
     val allList = onSessions && Kernel.all
+    val allPast = shell.page == Page.History && Kernel.all
+    val allRows = allList || allPast
     val every: List<Pair<ServerStatus, Station>> = Kernel.everyHub
     // What the list's search and its place are kept under.
-    val place = if (allList) EVERY_SERVER else server
-    val history = shell.historyOf(server)
+    val place = if (allRows) EVERY_SERVER else server
+    // History's search, project and place in the list; its chosen session is kept under the session's own server, as the list's is.
+    val history = shell.historyOf(place)
+    val mine = shell.historyOf(server)
     val words = shell.searchOf(place)
     // The search narrows what's shown; what the server found inside conversations joins it (data/HomeSearch.kt). With every server, each one's own.
-    val full = rememberFullText(hub, when (shell.page) { Page.History -> history.query; Page.Sessions -> if (allList) "" else words; else -> "" })
-    val texts = if (allList) every.map { (s, h) -> key(s.id) { rememberFullText(h, words) } } else emptyList()
+    val full = rememberFullText(hub, when (shell.page) { Page.History -> if (allPast) "" else history.query; Page.Sessions -> if (allList) "" else words; else -> "" })
+    val texts = if (allRows) every.map { (s, h) -> key(s.id) { rememberFullText(h, if (allPast) history.query else words) } } else emptyList()
     val typed = onSessions && words.isNotBlank()
     // As the phone's Home: what's ended is in History (Session.onHome).
     val home = hub.chats.filter { it.onHome }
@@ -290,22 +297,26 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
     val usageBox = remember { UsageBox() }
     // The unread marks begin when a server is first on screen: what finished before is read, as on the phone (data/Unread.kt).
     remember(hub) { ReadState.server(hub)?.let { ReadState.of(Kernel.platform.storage, it).since() } }
-    if (allList) for ((s, h) in every) key(s.id) { remember(h) { ReadState.server(h)?.let { ReadState.of(Kernel.platform.storage, it).since() } } }
-    val past = remember(hub.chats, history.query, history.project, full.hits, PastSearch.dateOf(now, zone)) {
-        historyModel(hub.chats, history.query, history.project, full.hits, now, zone)
+    if (allRows) for ((s, h) in every) key(s.id) { remember(h) { ReadState.server(h)?.let { ReadState.of(Kernel.platform.storage, it).since() } } }
+    // With every server, the list is worked out again when a server, its link, its sessions or its finds change.
+    val pastParts = if (allPast) every.mapIndexed { i, (s, h) -> ServerPart(s.id, s.name, s.state, h, h.chats, texts[i].hits) } else emptyList()
+    val pastFrom = if (allPast) pastParts.map { listOf(it.id, it.name, it.state, it.hub, it.sessions, it.hits) } else listOf(hub.chats, full.hits)
+    val past = remember(allPast, pastFrom, history.query, history.project, PastSearch.dateOf(now, zone)) {
+        if (allPast) allHistoryModel(pastParts, history.query, history.project, now, zone)
+        else historyModel(hub.chats, history.query, history.project, full.hits, now, zone)
     }
     val order = if (onSessions) orderOf(groups) { it.key } else past.order
     // A rewind's copy goes on as the session it replaced.
-    val chosenId = (if (onSessions) shell.chosen(server) else history.chosen)?.let { hub.replacedBy(it) ?: it }
+    val chosenId = (if (onSessions) shell.chosen(server) else mine.chosen)?.let { hub.replacedBy(it) ?: it }
     val chosen = chosenId?.let(hub::chat)
     // The row's key: the session's id, and with every server the server's before it, as ids repeat across servers.
-    val chosenKey = chosenId?.let { if (allList) AllHome.key(server, it) else it }
+    val chosenKey = chosenId?.let { if (allRows) AllHome.key(server, it) else it }
     // The chat that's drawn is read, up to what it has now, while the window has the focus; the form over the pane, or another page, shows none.
     MarkReadOnScreen(Kernel.platform.storage, hub, chosenId.takeIf { !onStats && !shell.newSession }, LocalWindowInfo.current.isWindowFocused)
     val list = if (onSessions) shell.listOf(place) else history.list
     val menu = rememberSessionMenu(hub, ::deskMenuOffer)
     // The other servers' rows have menus of their own, on their own servers.
-    val others = if (allList) every.filter { it.second !== hub }.map { (s, h) -> key(s.id) { h to rememberSessionMenu(h, ::deskMenuOffer) } } else emptyList()
+    val others = if (allRows) every.filter { it.second !== hub }.map { (s, h) -> key(s.id) { h to rememberSessionMenu(h, ::deskMenuOffer) } } else emptyList()
     val menuOf = { h: Station -> if (h === hub) menu else others.firstOrNull { it.first === h }?.second ?: menu }
     val opener = LocalLauncher.current
     val tipsSeen = SharedUi.platform.device.tipsLedger()
@@ -330,7 +341,11 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
             shell.newSession = false
         }
         if (!onSessions) {
-            history.chosen = id
+            // With every server the row says whose it is: that one goes on screen, and the choice is its own.
+            val line = id?.let(past::row)
+            val from = line?.hub?.let { h -> every.firstOrNull { it.second === h }?.first?.id }
+            from?.let(Kernel::visit)
+            shell.historyOf(from ?: server).chosen = line?.entry?.chat?.ref
             return
         }
         val card = if (allList && id != null) byKey[id] else null
@@ -377,6 +392,10 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
         fun menuHere(): Boolean {
             if (onStats || shell.newSession) return false
             if (twoPanes || chosenId != null) return chosen != null && menu.open(chosen)
+            if (!onSessions) {
+                val line = cursor?.let(past::row) ?: return false
+                return menuOf(line.hub ?: hub).open(line.entry.chat)
+            }
             val card = cursor?.takeIf { it in order }?.let { k -> if (allList) byKey[k] else hub.chat(k)?.let { HomeCard(null, null, hub, it) } }
             return card != null && menuOf(card.hub).open(card.session)
         }
@@ -447,7 +466,7 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
             // The pane's own server is the one on screen: its link says whether what's in the pane is as last heard. With every server each row
             // is faint by its own server's link, not the whole list by the one on screen's.
             val paneStale = link.condition != ReachState.Open && link.condition != ReachState.Opening
-            val stale = !allList && paneStale
+            val stale = !allRows && paneStale
             val onRow = { id: String ->
                 choose(id)
                 runCatching { keys.requestFocus() }
@@ -490,7 +509,21 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                             if (!typed) queuedStartItems(queued.items, queued.remove, Modifier.widthIn(max = COLUMN).fillMaxWidth())
                         })
                 }
-                else HistoryList(hub, history, past, full, paneStale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, modifier = m, onArrow = ::walk, onChoose = onRow)
+                else if (!allPast) HistoryList(hub, history, past, full, paneStale, chosenKey.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, modifier = m, onArrow = ::walk, onChoose = onRow)
+                else Column(m) {
+                    // A server that isn't linked: its rows are as last seen, in the phone's words.
+                    val offline = AllHistory.offline(pastParts)
+                    if (offline.isNotEmpty()) Prose(
+                        DesktopStrings.quantityNamed("history_all_offline", offline.size).format(offline.joinToString(", ")),
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), style = Lettering.fine, color = Hue.textDim,
+                    )
+                    val asked = FullText(TextHits(emptyList(), texts.any { it.hits?.partial == true }), texts.any { it.searching })
+                    // Each row is as its own server says it: the list isn't faint by the one on screen's link.
+                    HistoryList(
+                        hub, history, past, asked, stale, chosenKey.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, menuOf,
+                        Modifier.weight(1f).fillMaxWidth(), onArrow = ::walk, onChoose = onRow,
+                    )
+                }
             }
             // Nothing to choose from, nothing to say beside it. By what the server has, not by what the search leaves: the panes mustn't change as somebody types.
             val nothing = (if (onSessions) !hasSessions else past.endedCount == 0) && chosenId == null
@@ -771,21 +804,15 @@ private fun Identity(hub: Station, shell: Shell, usage: UsageNow?, usageBox: Usa
 @Composable
 private fun Switcher(statuses: List<ServerStatus>, shell: Shell) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Across every server: the Sessions list, Statistics and Scheduled show them all at once; History is one server's.
-        val everyServerPage = shell.page != Page.History
-        val adding = everyServerPage && shell.statsAll
-        if (everyServerPage) {
-            Capsule(Ui.servers_all.text(), { if (!adding) shell.statsAll = true }, Modifier.semantics { selected = adding }, kind = if (adding) CapsuleKind.Main else CapsuleKind.Faint, height = 32.dp)
-        }
+        // Across every server: the Sessions list, History, Statistics and Scheduled show them all at once.
+        val adding = shell.statsAll
+        Capsule(Ui.servers_all.text(), { if (!adding) shell.statsAll = true }, Modifier.semantics { selected = adding }, kind = if (adding) CapsuleKind.Main else CapsuleKind.Faint, height = 32.dp)
         // In the order they were paired, so a pill doesn't jump when it's picked.
         for (s in statuses.sortedBy { it.name.lowercase() }) {
             val word = if (s.needsYou > 0) "${s.name}  ${s.needsYou}" else s.name
             Capsule(
                 word,
-                {
-                    // History is one server's: another one's shows it without leaving All servers.
-                    if (shell.page == Page.History) Kernel.visit(s.id) else Kernel.switchTo(s.id)
-                },
+                { Kernel.switchTo(s.id) },
                 kind = if (s.active && !adding) CapsuleKind.Main else if (s.needsYou > 0) CapsuleKind.Neutral else CapsuleKind.Faint,
                 height = 32.dp,
             )

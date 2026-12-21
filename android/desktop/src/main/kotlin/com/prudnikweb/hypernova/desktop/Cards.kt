@@ -28,7 +28,9 @@ import com.prudnikweb.hypernova.data.WorkingWord
 import com.prudnikweb.hypernova.data.inHistory
 import com.prudnikweb.hypernova.ui.fx.durationWords
 import com.prudnikweb.hypernova.ui.chat.approvalSessionWord
+import com.prudnikweb.hypernova.ui.home.AllHistory
 import com.prudnikweb.hypernova.ui.home.HomeGroup
+import com.prudnikweb.hypernova.ui.home.ServerPart
 import com.prudnikweb.hypernova.ui.session.isolatedFacts
 import java.time.Instant
 import java.time.ZoneId
@@ -144,11 +146,14 @@ sealed interface HistoryLine {
  * project if it's still among [projects].
  */
 class HistoryModel(val endedCount: Int, val projects: List<String>, val narrowed: String?, val lines: List<HistoryLine>) {
-    /** The rows' sessions in the list's order, which the arrow keys walk. */
-    val order: List<String> = lines.mapNotNull { (it as? HistoryLine.Row)?.entry?.chat?.ref }
+    /** The rows' keys in the list's order, which the arrow keys walk: a session's id, and in All servers its server's before it. */
+    val order: List<String> = lines.mapNotNull { (it as? HistoryLine.Row)?.key }
 
-    /** Where [id]'s row is among the list's items. */
-    fun indexOf(id: String): Int? = lines.indexOfFirst { it is HistoryLine.Row && it.entry.chat.ref == id }.takeIf { it >= 0 }
+    /** Where the row [key] is among the list's items. */
+    fun indexOf(key: String): Int? = lines.indexOfFirst { it is HistoryLine.Row && it.key == key }.takeIf { it >= 0 }
+
+    /** The row [key] names, or null. */
+    fun row(key: String): HistoryLine.Row? = lines.firstNotNullOfOrNull { line -> (line as? HistoryLine.Row)?.takeIf { it.key == key } }
 }
 
 fun historyModel(sessions: List<Chat>, query: String, project: String?, hits: TextHits?, now: Long, zone: ZoneId = ZoneId.systemDefault()): HistoryModel {
@@ -156,19 +161,33 @@ fun historyModel(sessions: List<Chat>, query: String, project: String?, hits: Te
     val projects = PastSearch.workspaces(ended)
     // A chosen project whose sessions have all aged out is ignored, so the list isn't left empty.
     val narrowed = project?.takeIf { it in projects }
+    val rows = PastSearch.rows(ended, query, narrowed, hits).map { HistoryLine.Row(it, hits?.of(it.chat.ref)) }
+    return HistoryModel(ended.size, projects, narrowed, byDay(rows, now, zone))
+}
+
+/** [historyModel] with "All servers": every server's ended sessions in one list, by the phone's rules ([AllHistory]). */
+fun allHistoryModel(parts: List<ServerPart<Station>>, query: String, project: String?, now: Long, zone: ZoneId = ZoneId.systemDefault()): HistoryModel {
+    val projects = AllHistory.projects(parts)
+    val narrowed = project?.takeIf { it in projects }
+    val rows = AllHistory.rows(parts, query, narrowed).map { item ->
+        // The row's id names its server too, as ids repeat across servers; the list chooses and marks by it.
+        HistoryLine.Row(PastEntry(item.key, item.session), item.hit, item.hub, item.name?.let { serverTag(it, item.live) })
+    }
+    return HistoryModel(AllHistory.endedCount(parts), projects, narrowed, byDay(rows, now, zone))
+}
+
+/** [rows], most recent first as they come, under a header for each day they ended on. */
+private fun byDay(rows: List<HistoryLine.Row>, now: Long, zone: ZoneId): List<HistoryLine> = buildList {
     val today = PastSearch.dateOf(now, zone)
     var lastDay: java.time.LocalDate? = null
-    val lines = buildList {
-        for (e in PastSearch.rows(ended, query, narrowed, hits)) {
-            val day = PastSearch.dateOf(e.chat.touchedTime, zone)
-            if (day != lastDay) {
-                lastDay = day
-                add(HistoryLine.Day("day:$day", PastSearch.dayCaption(day, today, Ui.past_today.text(), Ui.past_yesterday.text(), DesktopStrings.locale)))
-            }
-            add(HistoryLine.Row(e, hits?.of(e.chat.ref)))
+    for (row in rows) {
+        val day = PastSearch.dateOf(row.entry.chat.touchedTime, zone)
+        if (day != lastDay) {
+            lastDay = day
+            add(HistoryLine.Day("day:$day", PastSearch.dayCaption(day, today, Ui.past_today.text(), Ui.past_yesterday.text(), DesktopStrings.locale)))
         }
+        add(row)
     }
-    return HistoryModel(ended.size, projects, narrowed, lines)
 }
 
 /**

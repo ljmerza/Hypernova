@@ -129,7 +129,8 @@ internal fun SessionPane(hub: Station, chosen: String?, session: Chat?, shell: S
     DisposableEffect(Unit) { onDispose { SidePane.close() } }
     Box(modifier.testTag(PANE_TAG)) {
         when {
-            session != null -> key(session.ref) { Details(hub, session, shell, menu, stale, onBack, room) }
+            // By the server too: two servers may have a session of the same id, and nothing of one's chat may stay for the other's.
+            session != null -> key(hub, session.ref) { Details(hub, session, shell, menu, stale, onBack, room) }
             chosen != null -> PaneWords(Ui.desk_pane_gone.text(), Ui.desk_pane_gone_body.text(), onBack)
             else -> PaneWords(Ui.desk_pane_none.text(), null, onBack)
         }
