@@ -2,9 +2,9 @@
   "status": 403,
   "refusal": {
     "cause": "confirm_needed",
-    "sentence": "Applies the copy’s 1 commit onto main in /home/me/Projects/billing, as new commits there. Nothing is pushed.",
+    "sentence": "Applies the copy’s 1 commit onto main in /home/me/Work/billing, as new commits there. Nothing is pushed.",
     "how": "apply",
-    "folder": "/home/me/Projects/billing",
+    "folder": "/home/me/Work/billing",
     "branch": "main",
     "commits": 1
   }

@@ -129,8 +129,9 @@ const REVIEWED = '6a0d3e91-2b7c-4c58-9e14-0f8a5d7c1b32'
 const dated = (cwd: string, ...a: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', '-c', 'commit.gpgsign=false', ...a], {
   cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: '2027-01-15T08:00:00Z', GIT_COMMITTER_DATE: '2027-01-15T08:00:00Z' },
 }).trim()
-const reviewReal = join(place.home, 'Projects', 'billing')
-const reviewCopy = join(place.home, 'Projects', 'billing-copy')
+// Outside Projects, so the project lists the other fixtures hold don't gain them.
+const reviewReal = join(place.home, 'Work', 'billing')
+const reviewCopy = join(place.home, 'Work', 'billing-copy')
 mkdirSync(join(reviewReal, '.hypernova'), { recursive: true })
 dated(reviewReal, 'init', '-q')
 dated(reviewReal, 'config', 'user.name', 't')
