@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -174,12 +175,12 @@ class NewSessionPickersTest {
 
     // ─── Claude Code ───
 
-    @Test fun claudeCodeShowsModelAndEffortWithTheRememberedValues() = runDesktopComposeUiTest(1200, 900) {
+    @Test fun claudeCodeShowsTheDefaultModelAndTheRememberedEffort() = runDesktopComposeUiTest(1200, 900) {
         remember("sonnet", "high")
         up()
         open()
         until("the server's list") { d.count("GET", "/api/llms") >= 1 }
-        opener(model, "Sonnet 5.5").assertExists()
+        opener(model, "Opus 5.5").assertExists()
         opener(effort, DesktopStrings.text(Str.engine_reasoning_high)).assertExists()
     }
 
@@ -199,11 +200,12 @@ class NewSessionPickersTest {
         remember("sonnet", "high")
         up()
         open()
-        opener(model, "Sonnet 5.5").performClick()
+        opener(model, "Opus 5.5").performClick()
         waitForIdle()
         until("the model picker") { runCatching { pickRow("Haiku 5.5").assertExists() }.isSuccess }
-        pickRow("Sonnet 5.5").assertIsSelected()
-        pickRow("Opus 5.5").assertExists()
+        // The model isn't remembered (the owner, 2026-12-20): the server's default row is the chosen one.
+        pickRow("Default").assertIsSelected()
+        pickRow("Sonnet 5.5").assertIsNotSelected()
         top().performKeyInput { pressKey(Key.Escape) }
         pickerIsAway("Haiku 5.5")
         opener(effort, DesktopStrings.text(Str.engine_reasoning_high)).performClick()
@@ -217,13 +219,13 @@ class NewSessionPickersTest {
         remember("sonnet", "high")
         up()
         open()
-        opener(model, "Sonnet 5.5").performClick()
+        opener(model, "Opus 5.5").performClick()
         until("the model picker") { runCatching { pickRow("Haiku 5.5").assertExists() }.isSuccess }
         pickRow("Haiku 5.5").performClick()
         waitForIdle()
         pickerIsAway("Haiku 5.5")
         opener(model, "Haiku 5.5").assertExists()
-        opener(model, "Sonnet 5.5").assertDoesNotExist()
+        opener(model, "Opus 5.5").assertDoesNotExist()
         val low = DesktopStrings.text(Str.engine_reasoning_low)
         opener(effort, DesktopStrings.text(Str.engine_reasoning_high)).performClick()
         until("the effort picker") { runCatching { pickRow(low).assertExists() }.isSuccess }
@@ -237,7 +239,7 @@ class NewSessionPickersTest {
         remember("sonnet", "high")
         up()
         open()
-        opener(model, "Sonnet 5.5").performClick()
+        opener(model, "Opus 5.5").performClick()
         until("the model picker") { runCatching { pickRow("Haiku 5.5").assertExists() }.isSuccess }
         pickRow("Haiku 5.5").performClick()
         waitForIdle()
@@ -253,7 +255,7 @@ class NewSessionPickersTest {
         assertEquals("anthropic", b.getString("backendRef"))
     }
 
-    @Test fun theNextFormOpensOnWhatTheLastStartHad() = runDesktopComposeUiTest(1200, 900) {
+    @Test fun theNextFormOpensOnTheDefaultModelAndTheLastEffort() = runDesktopComposeUiTest(1200, 900) {
         up()
         open()
         opener(model, "Opus 5.5").performClick()
@@ -267,7 +269,8 @@ class NewSessionPickersTest {
         waitForIdle()
         start()
         open()
-        opener(model, "Haiku 5.5").assertExists()
+        // The model goes back to the server's default (the owner, 2026-12-20); Claude Code's effort is remembered.
+        opener(model, "Opus 5.5").assertExists()
         opener(effort, medium).assertExists()
     }
 
@@ -333,7 +336,7 @@ class NewSessionPickersTest {
         assertFalse(b.has("backendRef"))
     }
 
-    @Test fun afterACodexStartTheNextFormOpensOnItsModelAndEffort() = runDesktopComposeUiTest(1200, 900) {
+    @Test fun afterACodexStartTheNextFormOpensOnTheDefaultModel() = runDesktopComposeUiTest(1200, 900) {
         onCodex()
         up()
         open()
@@ -350,7 +353,8 @@ class NewSessionPickersTest {
         until("the model control") { runCatching { openerNamed(model).assertExists() }.isSuccess }
         openerNamed(model).performClick()
         until("Codex's models") { runCatching { pickRow("Orbit 2 mini").assertExists() }.isSuccess }
-        pickRow("Orbit 2 mini").assertIsSelected()
+        // The model goes back to the server's default (the owner, 2026-12-20).
+        pickRow("Orbit 2 mini").assertIsNotSelected()
     }
 
     // ─── Escape and the focus ───
@@ -359,11 +363,11 @@ class NewSessionPickersTest {
         remember("sonnet", "high")
         up()
         open()
-        opener(model, "Sonnet 5.5").performClick()
+        opener(model, "Opus 5.5").performClick()
         until("the model picker") { runCatching { pickRow("Haiku 5.5").assertExists() }.isSuccess }
         top().performKeyInput { pressKey(Key.Escape) }
         pickerIsAway("Haiku 5.5")
-        until("the focus is back on Model") { runCatching { opener(model, "Sonnet 5.5").assertIsFocused() }.isSuccess }
+        until("the focus is back on Model") { runCatching { opener(model, "Opus 5.5").assertIsFocused() }.isSuccess }
         val high = DesktopStrings.text(Str.engine_reasoning_high)
         opener(effort, high).performClick()
         until("the effort picker") { runCatching { pickRow(DesktopStrings.text(Str.engine_reasoning_low)).assertExists() }.isSuccess }
@@ -371,7 +375,7 @@ class NewSessionPickersTest {
         pickerIsAway(DesktopStrings.text(Str.engine_reasoning_low))
         until("the focus is back on Effort") { runCatching { opener(effort, high).assertIsFocused() }.isSuccess }
         // Nothing was changed by looking.
-        opener(model, "Sonnet 5.5").assertExists()
+        opener(model, "Opus 5.5").assertExists()
     }
 
     @Test fun escapePutsCodexsPickerAwayAndTheFocusGoesBack() = runDesktopComposeUiTest(1200, 900) {
@@ -413,7 +417,7 @@ class NewSessionPickersTest {
         remember("sonnet", "high")
         up()
         open()
-        opener(model, "Sonnet 5.5").performClick()
+        opener(model, "Opus 5.5").performClick()
         until("the model picker") { runCatching { pickRow("Haiku 5.5").assertExists() }.isSuccess }
     }
 

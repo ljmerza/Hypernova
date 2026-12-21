@@ -142,13 +142,13 @@ class SessionPickMemoryTest {
         val r = ChatDefaults.recall(s)
         assertEquals("/Users/me/x", r.workspace)
         assertEquals("anthropic", r.backend)
-        assertEquals(mapOf("anthropic" to "opus", "bedrock" to null), r.llms)
-        assertEquals("opus", r.llm("anthropic"))
-        assertNull(r.llm("bedrock"))
+        // Models an earlier version kept are not read (the owner, 2026-12-20).
+        assertEquals(emptyMap<String, String?>(), r.llms)
+        assertNull(r.llm("anthropic"))
         assertEquals(CODEX, r.engine)
         assertTrue(r.engineSaved)
-        assertEquals("gpt", r.codexLlm)
-        assertEquals("high", r.codexDepth)
+        assertNull(r.codexLlm)
+        assertNull(r.codexDepth)
         assertEquals(WORKSPACE_WRITE, r.codexSandbox)
         assertEquals("xhigh", r.effort)
         assertEquals(0, s.of().applied)
@@ -188,7 +188,6 @@ class SessionPickMemoryTest {
             mapOf(
                 "newSession.project" to "/Users/me/app",
                 "newSession.provider" to "anthropic",
-                "newSession.model.anthropic" to "opus",
                 "newSession.effort" to "high",
                 "newSession.agent" to "claude",
             ),
@@ -197,7 +196,7 @@ class SessionPickMemoryTest {
         val r = ChatDefaults.recall(s)
         assertEquals("/Users/me/app", r.workspace)
         assertEquals("anthropic", r.backend)
-        assertEquals("opus", r.llm("anthropic"))
+        assertNull(r.llm("anthropic"))
         assertEquals("high", r.effort)
         assertEquals(CLAUDE, r.engine)
         assertTrue(r.engineSaved)
@@ -206,11 +205,10 @@ class SessionPickMemoryTest {
     @Test fun saveDefaultsAndUnknownEffort() {
         val s = FakeStorage()
         ChatDefaults.store(s, "/p", "anthropic", null, "turbo")
-        assertEquals("", s.of().map["newSession.model.anthropic"])
+        assertNull(s.of().map["newSession.model.anthropic"])
         assertEquals("", s.of().map["newSession.effort"])
         val r = ChatDefaults.recall(s)
         assertNull(r.llm("anthropic"))
-        assertTrue(r.llms.containsKey("anthropic"))
         assertNull(r.effort)
         ChatDefaults.store(s, "/p", "anthropic", "", null)
         assertNull(ChatDefaults.recall(s).llm("anthropic"))
@@ -227,25 +225,32 @@ class SessionPickMemoryTest {
         assertEquals(3, s.of().applied)
     }
 
-    @Test fun saveNullProviderKeepsProviderAndModels() {
+    @Test fun saveNullProviderKeepsProvider() {
         val s = FakeStorage()
         ChatDefaults.store(s, "/p", "a", "m", "low")
         ChatDefaults.store(s, "/q", null, "ignored", "max")
         val r = ChatDefaults.recall(s)
         assertEquals("a", r.backend)
-        assertEquals(mapOf("a" to "m"), r.llms)
+        assertEquals(emptyMap<String, String?>(), r.llms)
         assertEquals("max", r.effort)
         assertEquals("/q", r.workspace)
     }
 
-    @Test fun modelsPerProvider() {
+    @Test fun modelsPerProviderNotRemembered() {
         val s = FakeStorage()
         ChatDefaults.store(s, "/p", "a", "m1", null)
         ChatDefaults.store(s, "/p", "b", "m2", null)
         val r = ChatDefaults.recall(s)
         assertEquals("b", r.backend)
-        assertEquals("m1", r.llm("a"))
-        assertEquals("m2", r.llm("b"))
+        assertNull(r.llm("a"))
+        assertNull(r.llm("b"))
+    }
+
+    @Test fun modelsAnEarlierVersionKeptAreRemovedByTheNextStart() {
+        val s = FakeStorage()
+        s.of().map.putAll(mapOf("newSession.model.anthropic" to "opus", "newSession.codex.model" to "gpt", "newSession.codex.effort" to "high"))
+        ChatDefaults.store(s, "/p", "anthropic", "sonnet", null)
+        assertFalse(s.of().map.keys.any { it.startsWith("newSession.model.") || it == "newSession.codex.model" || it == "newSession.codex.effort" })
     }
 
     @Test fun saveCodexThenLoad() {
@@ -256,8 +261,6 @@ class SessionPickMemoryTest {
             mapOf(
                 "newSession.project" to "/Users/me/app",
                 "newSession.agent" to "codex",
-                "newSession.codex.model" to "gpt-5",
-                "newSession.codex.effort" to "medium",
                 "newSession.codex.mode" to "workspace-write",
             ),
             s.of().map,
@@ -266,8 +269,8 @@ class SessionPickMemoryTest {
         assertEquals("/Users/me/app", r.workspace)
         assertEquals(CODEX, r.engine)
         assertTrue(r.engineSaved)
-        assertEquals("gpt-5", r.codexLlm)
-        assertEquals("medium", r.codexDepth)
+        assertNull(r.codexLlm)
+        assertNull(r.codexDepth)
         assertEquals(WORKSPACE_WRITE, r.codexSandbox)
         assertEquals(CODEX, r.engine(CLAUDE, true, true))
     }
@@ -275,8 +278,8 @@ class SessionPickMemoryTest {
     @Test fun saveCodexDefaults() {
         val s = FakeStorage()
         ChatDefaults.storeCodex(s, "/p", null, null, "danger-full-access")
-        assertEquals("", s.of().map["newSession.codex.model"])
-        assertEquals("", s.of().map["newSession.codex.effort"])
+        assertNull(s.of().map["newSession.codex.model"])
+        assertNull(s.of().map["newSession.codex.effort"])
         assertEquals(READ_ONLY, s.of().map["newSession.codex.mode"])
         val r = ChatDefaults.recall(s)
         assertNull(r.codexLlm)
@@ -284,13 +287,13 @@ class SessionPickMemoryTest {
         assertEquals(READ_ONLY, r.codexSandbox)
     }
 
-    @Test fun saveLeavesCodexKeys() {
+    @Test fun saveLeavesCodexMode() {
         val s = FakeStorage()
         ChatDefaults.storeCodex(s, "/p", "gpt", "high", WORKSPACE_WRITE)
         ChatDefaults.store(s, "/q", "a", "m", "low")
         val r = ChatDefaults.recall(s)
-        assertEquals("gpt", r.codexLlm)
-        assertEquals("high", r.codexDepth)
+        assertNull(r.codexLlm)
+        assertNull(r.codexDepth)
         assertEquals(WORKSPACE_WRITE, r.codexSandbox)
         assertEquals(CLAUDE, r.engine)
         assertEquals("/q", r.workspace)
@@ -302,7 +305,7 @@ class SessionPickMemoryTest {
         ChatDefaults.storeCodex(s, "/q", "gpt", "high", READ_ONLY)
         val r = ChatDefaults.recall(s)
         assertEquals("a", r.backend)
-        assertEquals("m", r.llm("a"))
+        assertNull(r.llm("a"))
         assertEquals("low", r.effort)
         assertEquals(CODEX, r.engine)
         assertEquals("/q", r.workspace)

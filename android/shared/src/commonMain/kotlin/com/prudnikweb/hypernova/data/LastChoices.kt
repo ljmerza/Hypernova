@@ -2,7 +2,10 @@ package com.prudnikweb.hypernova.data
 
 import org.json.JSONObject
 
-/** What the New session sheet starts with next time. [llms]: provider id → model last used there (null: its default). */
+/**
+ * What the New session sheet starts with next time. [llms]: provider id → model last used there (null: its default).
+ * Since change 6 the model isn't remembered: [ChatDefaults.recall] gives [llms] empty and [codexLlm], [codexDepth] null.
+ */
 data class LastChoices(
     val workspace: String?,
     val backend: String?,
@@ -39,6 +42,7 @@ object ChatDefaults {
     private const val FILE = "hypernova"
     private const val PROJECT = "newSession.project"
     private const val PROVIDER = "newSession.provider"
+    /** Per-provider model keys, Codex's model and effort: written by versions before change 6, now only removed. */
     private const val MODEL = "newSession.model."
     private const val AGENT = "newSession.agent"
     private const val CODEX_MODEL = "newSession.codex.model"
@@ -92,50 +96,63 @@ object ChatDefaults {
     /** `workspace-write` when [mode] is exactly that; anything else is `read-only`. */
     fun keptSandbox(mode: String?): String = if (mode == EngineKind.WORKSPACE_WRITE) EngineKind.WORKSPACE_WRITE else EngineKind.READ_ONLY
 
-    /** What this device remembers. Writes nothing. */
+    /**
+     * What this device remembers. Writes nothing. No model (Claude Code's or Codex's) and no Codex effort: a new
+     * session starts on the server's default model every time; model keys an earlier version stored are ignored.
+     */
     fun recall(storage: Storage): LastChoices {
         val prefs = storage.prefs(FILE)
         val all = prefs.all
         fun text(key: String): String? = all[key] as? String
-        val models = LinkedHashMap<String, String?>()
-        for ((key, value) in all) {
-            if (key.startsWith(MODEL) && value is String) models[key.substring(MODEL.length)] = value.ifEmpty { null }
-        }
         return LastChoices(
             workspace = text(PROJECT),
             backend = text(PROVIDER),
-            llms = models,
+            llms = emptyMap(),
             engine = if (text(AGENT) == EngineKind.CODEX) EngineKind.CODEX else EngineKind.CLAUDE,
-            codexLlm = text(CODEX_MODEL)?.ifEmpty { null },
-            codexDepth = text(CODEX_EFFORT)?.ifEmpty { null },
+            codexLlm = null,
+            codexDepth = null,
             codexSandbox = keptSandbox(text(CODEX_MODE)),
             engineSaved = prefs.contains(AGENT),
             effort = ClaudeEffort.known(text(EFFORT)),
         )
     }
 
-    /** A Claude Code session was just started with these: one applied edit. The mode isn't stored. */
+    /**
+     * A Claude Code session was just started with these: one applied edit. Neither the mode nor the [model] is
+     * stored, and the model keys an earlier version stored go in the same edit.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun store(storage: Storage, project: String?, provider: String?, model: String?, effort: String?) {
-        val e = storage.prefs(FILE).edit()
+        val prefs = storage.prefs(FILE)
+        val e = prefs.edit()
+        forgetModels(prefs, e)
         safe(project)?.let { e.putString(PROJECT, it) }
-        safe(provider)?.let {
-            e.putString(PROVIDER, it)
-            e.putString(MODEL + it, safe(model) ?: "")
-        }
+        safe(provider)?.let { e.putString(PROVIDER, it) }
         e.putString(EFFORT, ClaudeEffort.known(effort) ?: "")
         e.putString(AGENT, EngineKind.CLAUDE)
         e.apply()
     }
 
-    /** A Codex session was just started with these: one applied edit. */
+    /**
+     * A Codex session was just started with these: one applied edit. Neither [model] nor [effort] is stored, and
+     * the model keys an earlier version stored go in the same edit.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun storeCodex(storage: Storage, project: String?, model: String?, effort: String?, mode: String) {
-        val e = storage.prefs(FILE).edit()
+        val prefs = storage.prefs(FILE)
+        val e = prefs.edit()
+        forgetModels(prefs, e)
         safe(project)?.let { e.putString(PROJECT, it) }
         e.putString(AGENT, EngineKind.CODEX)
-        e.putString(CODEX_MODEL, safe(model) ?: "")
-        e.putString(CODEX_EFFORT, safe(effort) ?: "")
         e.putString(CODEX_MODE, keptSandbox(mode))
         e.apply()
+    }
+
+    /** Adds to [e] the removal of every model key an earlier version stored: per provider, Codex's model and effort. */
+    private fun forgetModels(prefs: Prefs, e: PrefsEditor) {
+        for (key in prefs.all.keys) if (key.startsWith(MODEL)) e.remove(key)
+        e.remove(CODEX_MODEL)
+        e.remove(CODEX_EFFORT)
     }
 
     /**
