@@ -1,0 +1,11 @@
+{
+  "queue": [
+    {
+      "id": "q-abc123",
+      "folder": "/home/me/Projects/app-parser-fix",
+      "queuedTime": 1800000000000,
+      "place": 1,
+      "task": "Tidy the parser"
+    }
+  ]
+}

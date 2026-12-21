@@ -46,6 +46,26 @@ class IsolatedTest {
         assertEquals(IsolatedAsk.FOLDERS_MAX - 1, a.withoutFolder("/a").folders.size)
     }
 
+    @Test fun aStartThatWaitsIsReadAsSentWithItsPlaceInWordsAndItsFolderByName() {
+        val list = QueuedStart.readAll(JSONObject("""{"queue":[
+            {"id":"q-a","folder":"/home/me/Projects/app","task":"Tidy the parser","queuedTime":5,"place":1},
+            {"id":"","folder":"/x","task":"no id","queuedTime":6,"place":2},
+            {"id":"q-b","folder":"/home/me/other/","task":"","queuedTime":7,"place":2},
+            {"id":"q-c","queuedTime":8,"place":3},
+            "text"]}"""))
+        assertEquals("one with no id or no folder is left out", listOf("q-a", "q-b"), list.map { it.id })
+        assertEquals(QueuedStart("q-a", "/home/me/Projects/app", "Tidy the parser", 5, 1), list[0])
+        assertEquals("app", list[0].folderName)
+        assertEquals("a trailing slash is no name", "other", list[1].folderName)
+        assertEquals("2nd", list[1].placeWords)
+        assertEquals(emptyList<QueuedStart>(), QueuedStart.readAll(JSONObject("{}")))
+    }
+
+    @Test fun placesAreSaidAsOrdinals() {
+        val said = listOf(1, 2, 3, 4, 10, 11, 12, 13, 21, 22, 23, 50, 101, 111).map { QueuedStart.ordinal(it) }
+        assertEquals(listOf("1st", "2nd", "3rd", "4th", "10th", "11th", "12th", "13th", "21st", "22nd", "23rd", "50th", "101st", "111th"), said)
+    }
+
     private fun limitSetup(vararg fields: JSONObject) =
         IsolatedSetup.read(JSONObject().put("isReady", true).put("fields", org.json.JSONArray().apply { fields.forEach { put(it) } }))
 

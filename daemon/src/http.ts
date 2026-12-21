@@ -60,6 +60,7 @@ import * as iso from './iso/sessions.ts'
 import { isolatedChatRoute, isolatedStartRoute } from './iso/route.ts'
 import { dropRetiredSettings, isolatedSetupRoute, localNetworkOn } from './iso/setup.ts'
 import { isolatedChecksRoute } from './iso/checks.ts'
+import { isolatedQueueRoute } from './iso/queue-route.ts'
 import { commandStatus, isolatedCommandRoute } from './iso/command.ts'
 import { isSessionStart, startAnswer } from './iso/note.ts'
 import { refuseIsolatedHere } from './iso/here.ts'
@@ -571,7 +572,7 @@ const servers = openServers({
   wasReplaced: (id) => !!replacedOf(id),
   replacement: (id) => wentOn(id),
   openRoutes: [pairing.open],
-  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn(), localNetwork: () => localNetworkOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), isolatedSetupRoute, isolatedChecksRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)) }), sending.routes, sessionRoutes],
+  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn(), localNetwork: () => localNetworkOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), isolatedSetupRoute, isolatedQueueRoute, isolatedChecksRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)) }), sending.routes, sessionRoutes],
   localRoutes: [pairing.local, settingsPiece.local, isolatedCommandRoute({
     next: sending.routes,
     // Only ever typed into the session's own terminal, in its container.

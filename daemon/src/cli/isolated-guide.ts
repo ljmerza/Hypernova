@@ -54,7 +54,7 @@ or that is risky on the real files. Start one only when the owner asked for it o
    - the owner's rules that matter here. Their own CLAUDE.md goes in by itself; what they told only you doesn't.
 
 4. Start it. The limit says how many may run at once (the top of this guide says what it is now, and how many run);
-   a start over it is refused. --read adds a folder it can only read.
+   a start over it is refused; --queue makes it wait and start by itself (unqueue). --read adds a read-only folder.
 hypernova isolated run --folder "$COPY" --minutes 60 <<'TASK'
 Fix the failing tests in test/parser. Change only src/parser and test/parser. Don't add packages.
 Done is: npm test passes. Commit on the branch fix-parser, with messages like "fix: the empty file".

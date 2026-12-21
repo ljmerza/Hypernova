@@ -103,6 +103,17 @@ object IsolatedContracts {
         },
         "rest-isolated-restore-refused" to { o -> refused(o, 409, "restore_refused") },
         "rest-isolated-check-missing" to { o -> refused(o, 404, "check_missing") },
+        // The starts that wait for a place (docs/PROTOCOL.md, "The queue"): the list the apps show, one removed, and one that isn't there.
+        "rest-isolated-queue" to { o ->
+            val q = QueuedStart.readAll(o).single()
+            assertEquals(QueuedStart("q-abc123", "/home/me/Projects/app-parser-fix", "Tidy the parser", T, 1), q)
+            assertEquals("1st", q.placeWords)
+        },
+        "rest-isolated-queue-remove" to { o ->
+            assertEquals("q-abc123", o.getString("id"))
+            assertTrue(o.getBoolean("isRemoved"))
+        },
+        "rest-isolated-queue-remove-unknown" to { o -> assertTrue(refused(o, 404, "isolated_queue_unknown").contains("isn’t waiting")) },
         "rest-sessions-isolated-network-off" to { o -> assertTrue(refused(o, 403, "isolated_network_off").contains("Allow local network")) },
         "rest-sessions-isolated-token-missing" to { o -> assertTrue(refused(o, 409, "isolated_token_missing").contains("hypernova isolated token --setup")) },
     )

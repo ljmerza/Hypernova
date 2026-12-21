@@ -1,4 +1,4 @@
-// `hypernova isolated run`, `watch`, `tell`, `stop` and `limit` (docs/LINUX.md; docs/PROTOCOL.md, "From the server's command"): start one
+// `hypernova isolated run`, `watch`, `tell`, `stop`, `unqueue` and `limit` (docs/LINUX.md; docs/PROTOCOL.md, "From the server's command"): start one
 // isolated session from this computer, follow it, send it a message, end it. They only ask the server's local API
 // (iso/command.ts), which holds every rule; `watch` writes one whole line per step, for a person or a program.
 import { resolve } from 'node:path'
@@ -80,12 +80,19 @@ const only = (w: Words, n: number): string[] => {
   return w.rest
 }
 
+/** 1 as "1st", 2 as "2nd", 12 as "12th". */
+export const ordinal = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'}`
+
 /** The one line that says what a session has: `status` and `run` print it. */
 export const runLine = (r: any): string =>
   `${r.ref}  ${r.folder}${r.reads.length > 0 ? ` (reads ${r.reads.join(', ')})` : ''}, internet only, stops at ${clock(r.endBy)} at the latest`
 
+/** The line that says what a start waiting in the queue has: it counts its minutes from when it starts. */
+export const queuedLine = (r: any): string =>
+  `${r.id}  ${r.folder}${r.reads.length > 0 ? ` (reads ${r.reads.join(', ')})` : ''}, internet only, ${r.minutes} minutes from when it starts`
+
 async function run(m: Machine, words: string[]): Promise<number> {
-  const w = read(words, { '--folder': true, '--read': true, '--minutes': true, '--json': false })
+  const w = read(words, { '--folder': true, '--read': true, '--minutes': true, '--json': false, '--queue': false })
   const folders = w.flags.get('--folder') ?? []
   if (folders.length !== 1) throw new UsageError('run needs one --folder')
   const given = w.flags.get('--minutes') ?? []
@@ -97,9 +104,14 @@ async function run(m: Machine, words: string[]): Promise<number> {
   const r = await daemonCall(m, 'POST', '/api/isolated/runs', {
     ...(SESSION_ID.test(startedBy) ? { startedBy } : {}),
     folder: resolve(folders[0]), reads: (w.flags.get('--read') ?? []).map((p) => resolve(p)), task, ...(given[0] ? { minutes: Number(given[0]) } : {}),
+    ...(w.flags.has('--queue') ? { queue: true } : {}),
   }, START_MS)
   if (w.flags.has('--json')) out(JSON.stringify(r))
-  else {
+  else if (r.isQueued) {
+    out(`Queued, ${ordinal(r.place)}: ${queuedLine(r)}`)
+    out(`It starts by itself when a place is free. Follow it with: hypernova isolated watch ${r.id}`)
+    out(`Take it out of the queue with: hypernova isolated unqueue ${r.id}`)
+  } else {
     out(`Started ${runLine(r)}`)
     out(`Follow it with: hypernova isolated watch ${r.ref}`)
   }
@@ -129,7 +141,7 @@ export const WAITING: Record<string, string> = {
 
 async function watch(m: Machine, words: string[]): Promise<number> {
   const w = read(words, { '--json': false })
-  const id = only(w, 1)[0]
+  let id = only(w, 1)[0]
   const json = w.flags.has('--json')
   // A reader that went away (a pipe closed) ends the watching, not the session.
   process.stdout.on('error', () => process.exit(0))
@@ -169,6 +181,7 @@ async function watch(m: Machine, words: string[]): Promise<number> {
   let first = true
   let waiting: string | null = null
   let awaySince: number | null = null
+  let place = 0
   for (;;) {
     let r: any
     try {
@@ -181,6 +194,27 @@ async function watch(m: Machine, words: string[]): Promise<number> {
       continue
     }
     awaySince = null
+    // One that waits in the queue (iso/queue.ts): its place, then the session it becomes, or why it never began.
+    if (r.queued !== undefined) {
+      if (r.queued) {
+        if (r.queued.place !== place) {
+          place = r.queued.place
+          say('queued', Date.now(), `waiting for a place: ${ordinal(place)} in the queue, in ${r.queued.folder}; it starts by itself`, { place })
+        }
+        await sleep(LOOK_MS)
+        continue
+      }
+      if (r.startedAs) {
+        say('queued', Date.now(), `it left the queue and started as ${r.startedAs}`, { ref: r.startedAs })
+        id = r.startedAs
+        after = 0
+        journal = ''
+        continue
+      }
+      say('ended', r.dropped.time, r.dropped.why, { cause: 'dropped', why: r.dropped.why })
+      await new Promise((r) => process.stdout.write('', r))
+      return EXIT.byServer
+    }
     if (first) say('started', r.session.startedTime, runLine(r.session), r.session)
     first = false
     for (const s of r.steps) {
@@ -249,6 +283,14 @@ async function tell(m: Machine, words: string[]): Promise<number> {
   return 0
 }
 
+/** `hypernova isolated unqueue <id>`: takes a start out of the queue, before it begins. */
+async function unqueue(m: Machine, words: string[]): Promise<number> {
+  const id = only(read(words, {}), 1)[0]
+  await daemonCall(m, 'POST', `/api/isolated/runs/${encodeURIComponent(id)}/unqueue`, {}, 30_000)
+  out('Removed from the queue.')
+  return 0
+}
+
 async function stop(m: Machine, words: string[]): Promise<number> {
   const id = only(read(words, {}), 1)[0]
   await onceStarted(() => daemonCall(m, 'POST', `/api/isolated/runs/${encodeURIComponent(id)}/stop`, {}, STOP_MS))
@@ -296,4 +338,4 @@ async function guide(m: Machine, words: string[]): Promise<number> {
   return 0
 }
 
-export const COMMANDS: Record<string, (m: Machine, words: string[]) => Promise<number>> = { run, watch, tell, stop, command, limit, guide }
+export const COMMANDS: Record<string, (m: Machine, words: string[]) => Promise<number>> = { run, watch, tell, stop, unqueue, command, limit, guide }

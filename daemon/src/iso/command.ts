@@ -6,7 +6,7 @@
 // while a paired device has allowed it (`isolatedCommand`), and only a session started here can be followed,
 // told something or stopped here: the book of them is command-book.ts. Their words are never logged.
 import type { ServerResponse } from 'node:http'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { Refusal, answer, type Exchange, type Route } from '../http/kit.ts'
 import { commandRunOf, endedCommandRuns, noteCommandEnd, openCommandRuns, type CommandEnd, type CommandRun } from './command-book.ts'
@@ -16,6 +16,7 @@ import { endChecks, wireCheck } from './checks.ts'
 import { refuseIsolatedHere } from './here.ts'
 import { startRefusal } from './limit.ts'
 import { RUNS_DIR } from './paths.ts'
+import { enqueue, pumpQueue, placeOf, queueDropped, queueEnd, queueWire, queued, unqueue, type Queued } from './queue.ts'
 import { isolatedStartRoute } from './route.ts'
 import { MIRROR_DIR, TIME_LIMIT, clockOf, endRun, liveRuns, noticeSaid, runOf } from './sessions.ts'
 import { NOTICE_WAIT_MS } from './notice.ts'
@@ -84,11 +85,17 @@ const keptRuns = (): Record<string, unknown>[] => endedCommandRuns().reverse()
 
 /**
  * What `hypernova isolated status` says of the command: whether it's allowed, how many may run at once, what keeps a start from going now, and each
- * session that runs. Never the apps' own. [kept]: the latest runs that ended with work uncommitted, only when there are any.
+ * session that runs. Never the apps' own. [queue]: the starts that wait for a place, in order (iso/queue.ts), [queueDropped] the latest that were
+ * dropped, each with why; [kept]: the latest runs that ended with work uncommitted. Each only when there are any.
  */
 export const commandStatus = (): Record<string, unknown> => {
   const kept = keptRuns()
-  return { isCommandOn: commandOn(), commandLimit: commandLimit(), obstacles: commandObstacles(), running: openCommandRuns().filter(holdsPlace).map(wireRun), ...(kept.length > 0 ? { kept } : {}) }
+  const waiting = queueWire(token())
+  const dropped = queueDropped()
+  return {
+    isCommandOn: commandOn(), commandLimit: commandLimit(), obstacles: commandObstacles(), running: openCommandRuns().filter(holdsPlace).map(wireRun),
+    ...(waiting.length > 0 ? { queue: waiting } : {}), ...(dropped.length > 0 ? { queueDropped: dropped } : {}), ...(kept.length > 0 ? { kept } : {}),
+  }
 }
 
 /** The places taken now: each container the command started that still holds one, with its session's id (null while it's only just starting, or not yet in the book). */
@@ -100,7 +107,7 @@ function placesTaken(): { run: string; id: string | null }[] {
 
 // ── Starting ───────────────────────────────────────────────────────────────────────────────────
 
-const START_KEYS = new Set(['folder', 'reads', 'minutes', 'task', 'startedBy'])
+const START_KEYS = new Set(['folder', 'reads', 'minutes', 'task', 'startedBy', 'queue'])
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 let starting = false
 
@@ -111,10 +118,18 @@ function kept(): { res: ServerResponse; body: () => any } {
   return { res: res as unknown as ServerResponse, body: () => JSON.parse(text) }
 }
 
-async function start(h: CommandHost, call: Exchange): Promise<Record<string, unknown>> {
-  if (!isolatedOn()) throw new Refusal(403, 'isolated_off', 'Isolated sessions are off on this server. Turn them on with hypernova isolated on.')
-  if (!commandOn()) throw new Refusal(403, 'isolated_command_off', `Starting isolated sessions from the server’s own command is off. ${COMMAND_NEEDS_DEVICE}`)
-  const given = await call.body()
+/** What a start was asked with, checked. [startedBy] is only what was given: it is taken, or not, when the session begins. */
+type Spec = { folder: string; reads: string[]; minutes: number; task: string; startedBy?: string }
+
+/** Whether the server's own command may start isolated sessions now: the refusal if it may not. */
+function commandRefusal(): Refusal | null {
+  if (!isolatedOn()) return new Refusal(403, 'isolated_off', 'Isolated sessions are off on this server. Turn them on with hypernova isolated on.')
+  if (!commandOn()) return new Refusal(403, 'isolated_command_off', `Starting isolated sessions from the server’s own command is off. ${COMMAND_NEEDS_DEVICE}`)
+  return null
+}
+
+/** What a start asks for, checked; [isQueue] when it asks to wait for a place rather than be refused. */
+function specOf(given: unknown): { spec: Spec; isQueue: boolean } {
   const b = isObj(given) ? given : {}
   const other = Object.keys(b).find((k) => !START_KEYS.has(k))
   if (other !== undefined) throw wrong(`A start takes a folder, folders to read, minutes and a task, not ${plainWords(other, { max: 40 })}. Its network is always the internet only.`)
@@ -124,21 +139,41 @@ async function start(h: CommandHost, call: Exchange): Promise<Record<string, unk
   if (!Array.isArray(reads) || reads.some((r) => typeof r !== 'string')) throw wrong('The folders to read are a list of paths.')
   if (typeof b.folder !== 'string' || b.folder === '') throw wrong('An isolated session needs its folder.')
   if (typeof b.task !== 'string' || b.task.trim() === '') throw wrong('An isolated session needs a task.')
+  if (b.queue !== undefined && typeof b.queue !== 'boolean') throw wrong('queue is true or false.')
+  return { spec: { folder: b.folder, reads, minutes, task: b.task, ...(typeof b.startedBy === 'string' ? { startedBy: b.startedBy } : {}) }, isQueue: b.queue === true }
+}
+
+const isFolder = (path: string): boolean => {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/** The places there are, as a start sees them: why it can't go now, or null. Starts that wait for a place go before any that don't. */
+function whyNot(): Refusal | null {
+  const refused = startRefusal(commandLimit(), placesTaken(), starting)
+  if (refused) return refused
+  const n = queued().length
+  return n === 0 ? null : new Refusal(409, 'isolated_run_busy', `${n === 1 ? 'One start waits' : `${n} starts wait`} in the queue, and goes first. Try again in a moment, or add this one to it with --queue.`, { running: [], queued: n })
+}
+
+/** One start, now: through the same route the apps use. The places are counted again here, so two at the same moment never both go. */
+async function begin(h: CommandHost, call: Exchange, spec: Spec): Promise<Record<string, unknown>> {
   // Lowering the limit below how many run stops none: it only refuses until fewer run.
-  const limit = commandLimit()
-  const taken = placesTaken()
-  const refused = startRefusal(limit, taken, starting)
+  const refused = startRefusal(commandLimit(), placesTaken(), starting)
   if (refused) throw refused
   starting = true
   const before = new Set(liveRuns().map((x) => x.ref))
   try {
-    const endBy = Date.now() + minutes * 60_000
+    const endBy = Date.now() + spec.minutes * 60_000
     const ask = {
-      workspacePath: b.folder, prompt: b.task, isIsolated: true, confirmIsolated: true, isolatedNetwork: 'internet',
-      isolatedFolders: reads.map((location) => ({ location, isWritable: false })),
+      workspacePath: spec.folder, prompt: spec.task, isIsolated: true, confirmIsolated: true, isolatedNetwork: 'internet',
+      isolatedFolders: spec.reads.map((location) => ({ location, isWritable: false })),
     }
     // A label, taken only when it names a session there is: never a reason to refuse, and no right to anything.
-    const startedBy = typeof b.startedBy === 'string' && SESSION_ID.test(b.startedBy) && h.isSession(b.startedBy) ? b.startedBy : undefined
+    const startedBy = spec.startedBy !== undefined && SESSION_ID.test(spec.startedBy) && h.isSession(spec.startedBy) ? spec.startedBy : undefined
     const got = kept()
     const route = isolatedStartRoute({ next: h.next, on: isolatedOn, localNetwork: () => false, endBy, startedBy })
     await route({ ...call, method: 'POST', path: '/api/chats', url: new URL('/api/chats', call.url), res: got.res, body: async () => ask })
@@ -149,7 +184,7 @@ async function start(h: CommandHost, call: Exchange): Promise<Record<string, unk
       for (const x of liveRuns()) if (x.endBy !== null && x.ids[0] && !before.has(x.ref)) void endRun(runOf(x.ids[0])!, 'failed_to_start')
       throw new Refusal(500, 'isolated_failed', 'The isolated session didn’t start as asked, so the server ended it.')
     }
-    h.log('isolated command: started', r.run, id8(r.ids[0]), 'for', minutes, 'min')
+    h.log('isolated command: started', r.run, id8(r.ids[0]), 'for', spec.minutes, 'min')
     return wireRun(r)
   } catch (e) {
     h.log('isolated command: a start was refused:', e instanceof Refusal ? e.code : 'failed')
@@ -157,6 +192,92 @@ async function start(h: CommandHost, call: Exchange): Promise<Record<string, unk
   } finally {
     starting = false
   }
+}
+
+const wireQueued = (x: Queued): Record<string, unknown> => ({ isQueued: true, id: x.id, place: placeOf(x.id), folder: x.folder, reads: x.reads, minutes: x.minutes, queuedTime: x.queuedTime })
+
+async function start(h: CommandHost, call: Exchange): Promise<Record<string, unknown>> {
+  const off = commandRefusal()
+  if (off) throw off
+  const { spec, isQueue } = specOf(await call.body())
+  const refused = whyNot()
+  if (!refused) return begin(h, call, spec)
+  if (!isQueue) {
+    h.log('isolated command: a start was refused:', refused.code)
+    throw refused
+  }
+  // It waits for a place instead: its time limit counts from when it really starts.
+  if (!isFolder(spec.folder)) throw wrong('That folder isn’t there.')
+  const x = enqueue({ ...spec, startedBy: spec.startedBy !== undefined && SESSION_ID.test(spec.startedBy) ? spec.startedBy : undefined })
+  h.log('isolated command: a start waits in the queue, place', placeOf(x.id))
+  void pump()
+  return wireQueued(x)
+}
+
+// ── The queue ──────────────────────────────────────────────────────────────────────────────────
+
+/** How often the queue is looked at: a place frees when a container's things are gone, which nothing else says. */
+const QUEUE_LOOK_MS = 1000
+let queueHost: CommandHost | null = null
+let queueTimer: NodeJS.Timeout | null = null
+
+/** What a start from the queue goes through: the local API's exchange for it, as the admin token's. */
+const queuedCall = (): Exchange => ({
+  req: { headers: {} } as Exchange['req'], res: null as unknown as ServerResponse, url: new URL('/api/chats', 'http://localhost'), method: 'POST', path: '/api/chats',
+  deviceId: null, admin: true, lan: false, body: async () => ({}),
+})
+
+/** Begins the waiting starts that have a place, in order (iso/queue.ts, pumpQueue). */
+async function pump(): Promise<void> {
+  const h = queueHost
+  if (!h || queued().length === 0) return
+  await pumpQueue({
+    off: () => commandRefusal()?.message ?? null,
+    isFree: () => startRefusal(commandLimit(), placesTaken(), starting) === null,
+    folderThere: isFolder,
+    begin: async (x) => {
+      const started = await begin(h, queuedCall(), x)
+      return String(started.ref)
+    },
+    isBusy: (e) => e instanceof Refusal && e.code === 'isolated_run_busy',
+    log: (...parts) => h.log(...parts),
+  }).catch((e) => h.log('isolated queue: a look failed:', e instanceof Error ? e.message : 'failed'))
+}
+
+/** The queue is looked at from now on, also after a restart: the waiting starts are in its file. */
+function keepQueue(h: CommandHost): void {
+  queueHost = h
+  queueTimer ??= setInterval(() => void pump(), QUEUE_LOOK_MS)
+  queueTimer.unref()
+}
+
+const isQueueId = (id: string): boolean => /^q-[A-Za-z0-9_-]+$/.test(id)
+const queuedNow = (id: string): Refusal =>
+  new Refusal(409, 'isolated_run_queued', `It still waits in the queue (place ${placeOf(id)}). It has no session yet: hypernova isolated unqueue ${id} takes it out.`)
+const startedAs = (ref: string): Refusal => new Refusal(409, 'isolated_run_started', `It left the queue and started as ${ref}. Use that id.`)
+
+/** What `watch`, `tell`, `stop` and `unqueue` get for an id that is, or was, in the queue; null for any other id. */
+function aboutQueued(id: string, what: string): Record<string, unknown> | null {
+  if (!isQueueId(id)) return null
+  const place = placeOf(id)
+  const end = queueEnd(id)
+  if (what === 'unqueue') {
+    const done = unqueue(id)
+    if (done === 'removed') return { id, isRemoved: true }
+    if (done === 'starting') throw soon()
+    if (end?.how === 'started') throw startedAs(end.ref ?? '')
+    throw unknown()
+  }
+  if (place !== null) {
+    if (what !== 'steps') throw queuedNow(id)
+    const x = queued()[place - 1]
+    return { queued: { id, place, folder: x.folder, minutes: x.minutes, queuedTime: x.queuedTime }, steps: [], next: 0, isMore: false, waiting: null, menu: null, ended: null }
+  }
+  if (!end) return null
+  if (what !== 'steps') throw end.how === 'started' ? startedAs(end.ref ?? '') : unknown()
+  return end.how === 'started'
+    ? { queued: null, startedAs: end.ref }
+    : { queued: null, dropped: { time: end.time, why: end.how === 'removed' ? 'It was taken out of the queue.' : end.why ?? '' } }
 }
 
 // ── Following ──────────────────────────────────────────────────────────────────────────────────
@@ -388,10 +509,11 @@ async function stop(h: CommandHost, r: CommandRun): Promise<Record<string, unkno
 
 // ── The routes ─────────────────────────────────────────────────────────────────────────────────
 
-const ONE = /^\/api\/isolated\/runs\/([^/]+)\/(steps|tell|stop)$/
+const ONE = /^\/api\/isolated\/runs\/([^/]+)\/(steps|tell|stop|unqueue)$/
 
 /** The local API's routes for the command: the admin token only, never on the apps' route. */
 export function isolatedCommandRoute(h: CommandHost): Route {
+  keepQueue(h)
   return async (call: Exchange) => {
     const isMine = call.path === '/api/isolated/command' || call.path === '/api/isolated/limit' || call.path === '/api/isolated/runs' || call.path.startsWith('/api/isolated/runs/')
     if (!isMine) return false
@@ -425,7 +547,13 @@ export function isolatedCommandRoute(h: CommandHost): Route {
     }
     if (call.method !== (m[2] === 'steps' ? 'GET' : 'POST')) return false
     const r = commandRunOf(m[1])
-    if (!r) throw unknown()
+    if (!r) {
+      const queuedAnswer = aboutQueued(m[1], m[2])
+      if (!queuedAnswer) throw unknown()
+      answer(call.res, 200, queuedAnswer)
+      return true
+    }
+    if (m[2] === 'unqueue') throw new Refusal(409, 'isolated_run_started', 'That one is no longer in the queue: it runs. hypernova isolated stop ends it.')
     answer(call.res, 200, m[2] === 'steps' ? await stepsOf(h, r, call.url) : m[2] === 'tell' ? await tell(h, r, call) : await stop(h, r))
     return true
   }

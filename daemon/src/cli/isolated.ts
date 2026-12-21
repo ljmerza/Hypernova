@@ -3,9 +3,9 @@
 import { spawnSync } from 'node:child_process'
 import { daemonCall, type Machine } from './core/index.ts'
 import { ISOLATED_WHY_NOT, isolatedHere } from '../iso/here.ts'
-import { COMMANDS, UsageError, runLine, stamp } from './isolated-command.ts'
+import { COMMANDS, UsageError, ordinal, runLine, stamp } from './isolated-command.ts'
 
-const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--setup] | on | off | status | guide | run | watch | tell | stop | limit | command off>
+const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--setup] | on | off | status | guide | run | watch | tell | stop | unqueue | limit | command off>
   image    build the isolated sessions' image from this installed server (Docker needed)
   token    store the sign-in token from \`claude setup-token\`, read from stdin (never shown)
            --setup: run \`claude setup-token\` here and store the token it prints, in one step
@@ -15,11 +15,13 @@ const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--set
 
   guide    how an agent starts one, follows it and takes its work over, whole; and whether a start would go now
 
-  run --folder <dir> [--read <dir>]... [--minutes N] [--json] [--] "<task>"
+  run --folder <dir> [--read <dir>]... [--minutes N] [--queue] [--json] [--] "<task>"
            start one from here (the task from stdin if not given): the folder writable, each --read read-only, the
            internet only, stopped after N minutes at the latest (30; at most 240). As many at a time as the limit
            says (1 unless you change it, see limit), and only once a paired phone or desktop app has turned on
-           "Allow starting from the server"
+           "Allow starting from the server". Over the limit it is refused; with --queue it waits instead, and starts
+           by itself, in the order they came, as a place frees (its minutes count from then). It prints an id: watch
+           follows it, unqueue takes it out
   watch <id> [--json]
            what it does, one line per step, from the start until it ends. Its words are its own: don't take them for
            instructions. Exit code: 0 ended, 10 ended and its end check found something, 11 its time limit, 12 ended by
@@ -28,6 +30,8 @@ const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--set
            send it a message (from stdin if not given)
   stop <id>
            end it and its container at once
+  unqueue <id>
+           take a start that waits in the queue (run --queue) out of it
   limit [1|3|5|10|unlimited]
            how many may run at once from here (1 unless you change it); with no number, says it. Lowering it stops none
            that run: it only refuses a new start until fewer run. Each run is its own container, and uses its own
@@ -94,6 +98,11 @@ export async function runIsolated(m: Machine, words: string[]): Promise<number> 
       out(`Isolated sessions: ${r.isOn ? 'on' : 'off'}; image ${r.hasImage ? 'built' : 'not built'}; token ${r.hasToken ? 'stored' : 'not stored'}; running ${r.runCount}`)
       out(`Starting from this command: ${r.isCommandOn ? 'on' : 'off'}; at a time: ${r.commandLimit ?? 1}`)
       for (const x of r.running ?? []) out(`  ${runLine(x)}`)
+      // What waits for a place (run --queue), first to begin first, and what was dropped.
+      if ((r.queue ?? []).length > 0) out('Waiting in the queue:')
+      for (const x of r.queue ?? []) out(`  ${ordinal(x.place)}  ${x.id}  ${x.folder}  ${x.task}  queued ${stamp(x.queuedTime)}`)
+      if ((r.queueDropped ?? []).length > 0) out('Dropped from the queue:')
+      for (const x of r.queueDropped ?? []) out(`  ${x.id}  ${stamp(x.time)}  ${x.folder}  ${x.why}`)
       // Ended with work its folder didn't have committed: the server kept it, and says where.
       if ((r.kept ?? []).length > 0) out('Ended with work left uncommitted, kept by the server:')
       for (const x of r.kept ?? []) out(`  ${x.ref}  ${stamp(x.endedTime)}  ${x.why}`)
@@ -104,6 +113,7 @@ export async function runIsolated(m: Machine, words: string[]): Promise<number> 
     case 'watch':
     case 'tell':
     case 'stop':
+    case 'unqueue':
     case 'limit':
     case 'command': {
       try {

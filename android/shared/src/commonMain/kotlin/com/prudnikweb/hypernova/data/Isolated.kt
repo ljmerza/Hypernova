@@ -201,6 +201,38 @@ data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidan
     }
 }
 
+/**
+ * A start that waits for a place on the server (`hypernova isolated run --queue`; docs/PROTOCOL.md, "The queue"): its [id], the
+ * project [folder], the first line of its [task], when it was [queuedTime] and its [place] in the queue, from 1.
+ */
+@Immutable
+data class QueuedStart(val id: String, val folder: String, val task: String, val queuedTime: Long, val place: Int) {
+    /** [place] as words: 1st, 2nd, 3rd, 4th. */
+    val placeWords: String get() = ordinal(place)
+
+    /** The last part of [folder], which is what tells one project from another. */
+    val folderName: String get() = folder.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifBlank { folder }
+
+    companion object {
+        /** `GET /api/isolated/queue`'s answer, with each start that has no id or folder left out. */
+        fun readAll(o: JSONObject): List<QueuedStart> {
+            val list = o.optJSONArray("queue") ?: return emptyList()
+            return (0 until list.length()).mapNotNull { i ->
+                val q = list.opt(i) as? JSONObject ?: return@mapNotNull null
+                val id = (q.opt("id") as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val folder = (q.opt("folder") as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                QueuedStart(id, folder, q.optString("task", ""), (q.opt("queuedTime") as? Number)?.toLong() ?: 0L, (q.opt("place") as? Number)?.toInt() ?: (i + 1))
+            }
+        }
+
+        /** 1 as "1st", 2 as "2nd", 11 as "11th", 22 as "22nd". */
+        fun ordinal(n: Int): String {
+            val tail = if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+            return "$n$tail"
+        }
+    }
+}
+
 /** A file the end check touched or saw, inside its folder: [edit] is changed, new or removed. */
 @Immutable
 data class FileEdit(val location: String, val edit: String)
@@ -306,6 +338,12 @@ class IsolatedCalls(private val station: Station) {
     suspend fun setCommandLimit(stop: String): Result<IsolatedSetup> =
         change(JSONObject().put("field", SetupField.LIMIT).put("setTo", stop.toIntOrNull() ?: stop), sure = false)
 
+    /** The starts that wait for a place on the server, the first to begin first. A server from before the queue refuses, or doesn't know the route. */
+    suspend fun queue(): Result<List<QueuedStart>> = station.agentExt("GET", QUEUE).map(QueuedStart::readAll)
+
+    /** Takes the start [id] out of the queue; the server's refusal says if it has begun or isn't there. */
+    suspend fun removeQueued(id: String): Result<Unit> = station.agentExt("POST", "$QUEUE/${id.encodePath()}/remove", JSONObject()).map { }
+
     suspend fun buildImage(sure: Boolean = false): Result<IsolatedSetup> =
         station.agentExt("POST", IMAGE, JSONObject().put("sure", sure)).map(IsolatedSetup::read).asked()
 
@@ -326,6 +364,7 @@ class IsolatedCalls(private val station: Station) {
     companion object {
         const val SETUP = "/api/isolated/setup"
         const val IMAGE = "/api/isolated/image"
+        const val QUEUE = "/api/isolated/queue"
         const val CONFIRM_NEEDED = "confirm_needed"
 
         fun checksPath(chat: String) = "/api/chats/${chat.encodePath()}/isolated-checks"

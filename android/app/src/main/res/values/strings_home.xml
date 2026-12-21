@@ -196,6 +196,8 @@
     <string name="iso_cond_absent">not set</string>
     <string name="iso_limit_unlimited">Unlimited</string>
     <string name="iso_limit_at_once">%1$s at once</string>
+    <string name="iso_queued">queued, %1$s, in %2$s</string>
+    <string name="iso_queue_remove">Remove</string>
     <string name="iso_left_files">Attachments can’t go with an isolated session. Remove them to start it, or turn Isolated off.</string>
     <string name="iso_left_new">An isolated session can’t make a new project. Choose a folder that’s there to start it, or turn Isolated off.</string>
     <string name="iso_token_does">Run this on the server: it signs you in for isolated sessions and stores the token.</string>

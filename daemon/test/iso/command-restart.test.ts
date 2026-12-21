@@ -128,3 +128,27 @@ test('several at once: the limit and every run come back after a restart, each w
   assert.equal((await admin('POST', RUNS, { folder: w.proj, task: 'again' })).status, 200, 'one place is free again')
   assert.equal((await admin('POST', RUNS, { folder: join(w.place.home, 'other'), task: 'c' })).json.refusal?.cause, 'isolated_run_busy')
 })
+
+test('the queue outlives a restart: a start that waits is still there, in its place, and begins when a place frees', async () => {
+  for (const r of (await admin('GET', '/api/isolated')).json.running) await admin('POST', `${RUNS}/${r.ref}/stop`, {})
+  assert.equal((await hypernova(w, ['limit', '1'])).code, 0)
+  w.scenario([{ says: 'Working on it.' }])
+  const first = await admin('POST', RUNS, { folder: w.proj, task: 'first' })
+  assert.equal(first.status, 200, JSON.stringify(first.json))
+  const a = await admin('POST', RUNS, { folder: w.ref, task: 'second\nwith more', queue: true, minutes: 9 })
+  const b = await admin('POST', RUNS, { folder: join(w.place.home, 'other'), task: 'third', queue: true })
+  assert.equal(a.json.place, 1, JSON.stringify(a.json))
+  assert.equal(b.json.place, 2)
+
+  await down()
+  await up()
+  const back = (await admin('GET', '/api/isolated')).json
+  assert.deepEqual(back.queue.map((x: any) => [x.id, x.place, x.task]), [[a.json.id, 1, 'second'], [b.json.id, 2, 'third']])
+  assert.equal((await steps(b.json.id)).queued.place, 2)
+  await until('the first to be taken back', async () => (await admin('GET', '/api/isolated')).json.runCount === 1, { ms: 20_000 })
+  assert.equal((await admin('GET', '/api/isolated')).json.queue.length, 2, 'it still waits: the place is taken')
+  await admin('POST', `${RUNS}/${first.json.ref}/stop`, {})
+  const began = await until('the first to wait to start', async () => (await steps(a.json.id)).startedAs, { ms: 60_000 })
+  assert.equal((await steps(began)).session.folder, w.ref)
+  assert.equal((await admin('GET', '/api/isolated')).json.queue.length, 1, 'the next still waits')
+})

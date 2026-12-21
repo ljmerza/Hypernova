@@ -135,6 +135,21 @@ class IsolatedCallsTest {
         assertTrue(wrong.message!!.contains("1, 3, 5, 10 or unlimited"))
     }
 
+    @Test fun theQueueIsAskedForAndOneIsRemovedByItsId() {
+        connect()
+        answer("GET", IsolatedCalls.QUEUE, "rest-isolated-queue")
+        val waiting = rig.call { iso.queue() }.getOrThrow()
+        assertEquals(listOf("q-abc123"), waiting.map { it.id })
+        assertEquals("Tidy the parser", waiting.single().task)
+        answer("POST", "${IsolatedCalls.QUEUE}/q-abc123/remove", "rest-isolated-queue-remove")
+        rig.call { iso.removeQueued("q-abc123") }.getOrThrow()
+        assertEquals(1, daemon.calls("POST", "${IsolatedCalls.QUEUE}/q-abc123/remove").size)
+        answer("POST", "${IsolatedCalls.QUEUE}/q-abc123/remove", "rest-isolated-queue-remove-unknown")
+        val gone = rig.call { iso.removeQueued("q-abc123") }.exceptionOrNull()
+        assertTrue(gone.toString(), gone is AgentSettingRefused)
+        assertEquals("isolated_queue_unknown", (gone as AgentSettingRefused).code)
+    }
+
     @Test fun tellingAgentsAsksTheServersConfirmThenSendsSureAndOffAsksNothing() {
         connect()
         answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup-note-confirm")

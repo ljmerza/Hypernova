@@ -4417,14 +4417,15 @@ settings (below, "From the apps").
 
 #### From the server's command
 
-`hypernova isolated run`, `watch`, `tell`, `stop` and `limit` (docs/LINUX.md) start isolated sessions from the server
+`hypernova isolated run`, `watch`, `tell`, `stop`, `unqueue` and `limit` (docs/LINUX.md) start isolated sessions from the server
 itself, follow it, send it a message and end it (`daemon/src/iso/command.ts`). Their routes are on the local API
-only, with the admin token; no app uses them, and the API and the local route don't have them. On a Mac they
+only, with the admin token; no app uses them, and the API and the local route don't have them. The apps have one thing
+of it: the queue of starts that wait for a place (below, "The queue"). On a Mac they
 answer `feature_missing` like the rest.
 
 - **Allowed** only while `isolatedCommand` is on (above), which only a paired device turns on, and `isolated` is.
   `POST /api/isolated/command {isOn: false}` turns it off; `true` is 403 `paired_device_only`.
-- **Starting:** `POST /api/isolated/runs {folder, task, reads?, minutes?, startedBy?}` answers `{ref, folder, reads, network,
+- **Starting:** `POST /api/isolated/runs {folder, task, reads?, minutes?, startedBy?, queue?}` answers `{ref, folder, reads, network,
   startedTime, endBy}`. It makes the request above (`isIsolated`, `confirmIsolated`) with `isolatedNetwork: "internet"`
   and each of `reads` read-only, and hands it to the same route, so every check, refusal and end check is the same.
   Any other key is 400 `isolated_run_wrong`: the local network can't be asked for, whatever `isolatedLocalNetwork`
@@ -4440,6 +4441,33 @@ answer `feature_missing` like the rest.
   Lowering it stops no session that runs: it only refuses a start until fewer run. Each run keeps its own copy, time
   limit and container, and one's end or stop never touches another's. The server's book of them
   (`<support>/iso/command.json`) keeps every one that still runs, however many ended after it.
+- **The queue** (owner, 2026-12-20; `daemon/src/iso/queue.ts`): `queue: true` on a start puts it in a queue when it would be refused for
+  how many run (409 `isolated_run_busy`, below the limit too while another start goes on), and answers `{isQueued: true, id, place,
+  folder, reads, minutes, queuedTime}`, `id` being `q-…` and `place` from 1. Without it a full limit refuses as before; `queue` that
+  isn't `true` or `false`, or a folder that isn't there, is 400 `isolated_run_wrong`, and a queue of 50 is 409 `isolated_queue_full`.
+  Its folder, folders to read, minutes and task are kept as asked, in `<support>/iso/queue.json` (0600), so a restart finds
+  them; a restarted server counts the places as it did (a run counts from its folder) before it begins any. They begin in the
+  order they came, looked at every second: while a place is free the first begins, as a start from `run` does through the same
+  route and checks, and the next only for the next place; **its minutes count from when it really starts** (`endBy` is made then).
+  A start without `queue` while some wait, even with a place free for the moment, is 409 `isolated_run_busy` saying the queue goes
+  first (`queued`: how many). One whose folder is gone when its turn comes, or that the server refuses then (the route's own
+  refusal: a folder it won't take, no image, no token), is **dropped, not retried**: its words are kept as `why` and said by
+  `watch`, `status` and the log (which never has the task). Turning "Allow starting from the server" or isolated sessions off drops
+  every start that waits, saying so: the queue never starts what the command may not.
+  `GET /api/isolated` (local API) has `queue`: `[{id, folder, task, queuedTime, place}]` while any wait, `task` being only its first
+  line in plain words (at most 120 characters, the sign-in's value never in it), and `queueDropped`: the newest five dropped, each `{id,
+  folder, time, why}`. `GET /api/isolated/runs/{id}/steps` for a `q-…` id answers `{queued: {id, place, folder, minutes, queuedTime},
+  steps: [], …}` while it waits; once it began `{queued: null, startedAs: <session id>}`, and then the session's steps are
+  asked by that id; dropped or removed, `{queued: null, dropped: {time, why}}` (`watch` says it and exits 12; a taken-out one says "It
+  was taken out of the queue."). `POST /api/isolated/runs/{id}/unqueue` takes a waiting one out (`{id, isRemoved: true}`; 404
+  `isolated_run_unknown` when it doesn't wait, 409 `isolated_run_starting` while it is being started this moment, 409
+  `isolated_run_started` when it already began); `tell` and `stop` of one that waits are 409 `isolated_run_queued`. What was
+  queued is kept after it ends, as `{id, folder, how, ref?, why?}` only (the last 30), never its task.
+  **For the apps** (paired device or admin token, API and local route; 501 `feature_missing` on a Mac): `GET /api/isolated/queue`
+  answers `{queue: [{id, folder, task, queuedTime, place}]}` and `POST /api/isolated/queue/{id}/remove` `{id, isRemoved: true}` (404
+  `isolated_queue_unknown`, 409 `isolated_run_starting`). An app can see and remove a waiting start, never add one. There is no
+  topic: the apps ask while they show the Sessions list. The apps' own starts aren't limited (the limit is the command's), so
+  they have no queue to choose. Fixture: `rest-isolated-queue.json`.
 - **Nobody reads along**, so Claude Code gets a few words beside its own instructions (`--append-system-prompt`;
   `ALONE_NOTE` in `iso/sessions.ts`): the task is agreed, it picks the simplest way itself where a rule says to offer or
   wait, every limit and "never" still holds, and it ends with what it did and couldn't. An app's session gets none.

@@ -162,6 +162,8 @@ import com.prudnikweb.hypernova.ui.home.HomeSort
 import com.prudnikweb.hypernova.ui.home.SessionMenuHost
 import com.prudnikweb.hypernova.ui.home.UnreachableCard
 import com.prudnikweb.hypernova.ui.home.homeNoticeItems
+import com.prudnikweb.hypernova.ui.home.queuedStartItems
+import com.prudnikweb.hypernova.ui.home.rememberQueuedStarts
 import com.prudnikweb.hypernova.ui.home.rememberNoticesUp
 import com.prudnikweb.hypernova.ui.home.SessionMenuState
 import com.prudnikweb.hypernova.ui.home.rememberSessionMenu
@@ -281,6 +283,8 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
             )
         }
     }
+    // The starts that wait for a place on the server on screen (`hypernova isolated run --queue`), a quiet row each above the sessions.
+    val queued = rememberQueuedStarts(hub) { shell.say(it) }
     val zone = remember { ZoneId.systemDefault() }
     val usage = rememberUsage(hub, server, now)
     val usageBox = remember { UsageBox() }
@@ -467,7 +471,7 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                     val up = notices.copy(blank = notices.blank && link.condition != ReachState.Unenrolled)
                     val hitOf = { c: HomeCard<Station> -> (if (c.server == null) full.hits else parts?.firstOrNull { it.id == c.server }?.hits)?.of(c.session.ref) }
                     SessionList(folded, foldOf, now, list, stale, chosenKey.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, shell, menuOf, find, view, hitOf, m, onAgent = { c, agent -> onRow(c.key); toAgent = c.session.ref to agent }, onChoose = onRow,
-                        noticeKeys = up.keys,
+                        noticeKeys = up.keys + if (typed) emptyList() else queued.items.map { "queued:" + it.id },
                         notices = {
                             homeNoticeItems(
                                 up, hub,
@@ -482,6 +486,8 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                                     tipsSeen.see(TipIds.all)
                                 },
                             )
+                            // A search is for sessions: they're put away as the cards are.
+                            if (!typed) queuedStartItems(queued.items, queued.remove, Modifier.widthIn(max = COLUMN).fillMaxWidth())
                         })
                 }
                 else HistoryList(hub, history, past, full, paneStale, chosenId.takeIf { twoPanes }, cursor.takeIf { !twoPanes }, now, menu, modifier = m, onArrow = ::walk, onChoose = onRow)

@@ -201,7 +201,7 @@ const T = 1_800_000_000_000
 const TIMES = new Set([
   // Under the wire's names (mapping.tsv) ...
   'madeTime', 'recentTime', 'stamp', 'moment', 'restoredTime', 'beganTime', 'seenTime', 'lapseTime', 'roundLaunchTime', 'waitingSince', 'launchTime', 'closeTime',
-  'refillTime', 'verifiedTime', 'revisedTime', 'posedTime', 'wakeTime', 'perModelSeenTime', 'modifiedTime', 'endTime', 'appearTime', 'accessLapseTime',
+  'refillTime', 'verifiedTime', 'revisedTime', 'posedTime', 'wakeTime', 'perModelSeenTime', 'modifiedTime', 'endTime', 'appearTime', 'accessLapseTime', 'queuedTime',
   // ... and the ones the table keeps (a device's, the sleep keeper's), as they were.
   'lastSeenAt', 'sleepAt', 'answeredAt', 'at', 'since', 'createdAt', 'startedAt', 'endedAt', 'updatedAt', 'askedAt',
 ])
@@ -278,6 +278,9 @@ function fixed(o: Record<string, any>): Record<string, any> {
   }
   // GET /api/health names this machine.
   if ('success' in o && 'wireVersion' in o && typeof o.handle === 'string') o.handle = 'server'
+  // A start that waits in the queue has an id of chance (iso/queue.ts).
+  if ('place' in o && 'queuedTime' in o && typeof o.id === 'string' && /^q-[\w-]+$/.test(o.id)) o.id = 'q-abc123'
+  if ('isRemoved' in o && typeof o.id === 'string' && /^q-[\w-]+$/.test(o.id)) o.id = 'q-abc123'
   // A shared terminal's id is the holder's own.
   if ('ref' in o && 'computerCols' in o && 'handsetCols' in o && typeof o.computerCols === 'number') o.ref = 'term-id'
   if ('ttyRef' in o && 'link' in o) Object.assign(o, { ttyRef: 'term-id', link: '/api/ttys/term-id/live?pass=ticket' })
@@ -2076,6 +2079,13 @@ test('isolated sessions from the apps: setup, its confirms, end checks, Restore,
     delete s.isolatedLocalNetwork
     rmSync(join(isoDir, 'image.json'), { force: true })
   }
+  // The starts that wait for a place (iso/queue.ts): the list the apps show, one taken out, and one that isn't there.
+  const { enqueue, queued, unqueue } = await import('../src/iso/queue.ts')
+  const waiting = enqueue({ folder: cwd, reads: [], minutes: 30, task: 'Tidy the parser\nand then the tests.' }, T)
+  contract('rest-isolated-queue', await ok(get('/api/isolated/queue')))
+  contract('rest-isolated-queue-remove', await ok(post(`/api/isolated/queue/${waiting.id}/remove`, {})))
+  contract('rest-isolated-queue-remove-unknown', await refused(post(`/api/isolated/queue/${waiting.id}/remove`, {}), 404))
+  for (const x of queued()) unqueue(x.id)
   // An end check as the server keeps it, with two files moved out.
   const app = join(place.home, 'Projects', 'app')
   const q = join(isoDir, 'quarantine', 'k3vq81xz0p', '0')
