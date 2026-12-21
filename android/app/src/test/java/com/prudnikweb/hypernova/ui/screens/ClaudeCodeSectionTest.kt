@@ -9,6 +9,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,6 +43,10 @@ import org.robolectric.annotation.Config
 /** A hub whose server answers Claude Code's /status from the contract fixtures; every ask is written down. */
 internal class StatusHub(val server: String = "vega", private val base: DemoStation = DemoStation()) : Station by base {
     val calls = mutableListOf<String>()
+    /** Whether sessions on Default follow it (null: a server from before the setting), what was set, and a refusal of that. */
+    var follow: Boolean? = null
+    val puts = mutableListOf<Boolean>()
+    var refuse: Exception? = null
     var look: Result<JSONObject> = Result.success(ScreenFixtures.json("rest-agent-status"))
     var again: Result<JSONObject> = Result.success(ScreenFixtures.json("rest-agent-status-none"))
     override val computer get() = base.computer.copy(name = server)
@@ -49,6 +55,12 @@ internal class StatusHub(val server: String = "vega", private val base: DemoStat
         if (path.startsWith("/api/isolated/")) return Result.failure(AgentSettingsTooOld("Update this server."))
         // Likewise one from before saved accounts (their part is AccountsSectionTest's): the section draws nothing of them.
         if (path.startsWith("/api/accounts")) return Result.failure(AgentSettingsTooOld("Update this server."))
+        if (path == FOLLOW) {
+            val put = body?.optBoolean("isOn")
+            if (follow != null && put != null) puts += put
+            return (if (put != null && refuse != null) Result.failure(refuse!!) else follow?.let { f -> Result.success(JSONObject().put("isOn", put ?: f)) })
+                ?: Result.failure(AgentSettingsTooOld("Update this server."))
+        }
         calls += "$method $path"
         return when (path.substringBefore('?')) {
             "/api/engines/health-report" -> look
@@ -57,6 +69,8 @@ internal class StatusHub(val server: String = "vega", private val base: DemoStat
         }
     }
 }
+
+private const val FOLLOW = "/api/engines/claude/follow-default"
 
 /** The contract fixtures' time ([ScreenFixtures]), so "Read 3 minutes ago" is the same in every run. */
 private const val T = 1_800_000_000_000L
@@ -198,5 +212,32 @@ class ClaudeCodeSectionTest {
         assertEquals("Claude Max account", signInWords(words, StatusSignIn("plan_signin", "Login method", "Claude Max account")))
         assertEquals("API key · ANTHROPIC_API_KEY", signInWords(words, StatusSignIn("secret_key", "API key", "ANTHROPIC_API_KEY")))
         assertEquals("Not signed in", signInWords(words, StatusSignIn("nothing", null, null)))
+    }
+
+    /** The switch that moves a restarted session on Default to the newest default (docs/PROTOCOL.md, "Restarting on the newest default"). */
+    @Test fun theDefaultFollowsSwitchIsReadAndSetOnThisServer() {
+        val hub = StatusHub().apply { follow = false }
+        open(hub)
+        val row = { rule.onNodeWithText(str(R.string.ccs_follow), substring = true) }
+        row().performScrollTo().assertIsOff()
+        rule.snap("claude_code_follow_default")
+        row().performClick()
+        rule.waitForIdle()
+        row().assertIsOn()
+        assertEquals(listOf(true), hub.puts)
+    }
+
+    @Test fun aRefusedDefaultSwitchStaysAsItWasAndSaysWhy() {
+        val hub = StatusHub().apply { follow = false; refuse = StationException("Couldn\u2019t reach vega.") }
+        open(hub)
+        rule.onNodeWithText(str(R.string.ccs_follow), substring = true).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.ccs_follow), substring = true).assertIsOff()
+        assertEquals("Couldn\u2019t reach vega.", spy.toasts.last())
+    }
+
+    @Test fun aServerFromBeforeTheDefaultSwitchShowsNone() {
+        open(StatusHub())
+        rule.onNodeWithText(str(R.string.ccs_follow), substring = true).assertDoesNotExist()
     }
 }

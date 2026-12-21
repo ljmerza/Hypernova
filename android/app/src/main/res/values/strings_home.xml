@@ -196,6 +196,8 @@
     <string name="iso_cond_absent">not set</string>
     <string name="iso_limit_unlimited">Unlimited</string>
     <string name="iso_limit_at_once">%1$s at once</string>
+    <string name="ccs_follow">Move sessions on Default to the newest model</string>
+    <string name="ccs_follow_does">When one is restarted, or with Restart all. Its next message reads the whole conversation again, which uses more. Sessions with a chosen model stay on it.</string>
     <string name="iso_queued">queued, %1$s, in %2$s</string>
     <string name="iso_queue_remove">Remove</string>
     <string name="iso_left_files">Attachments can’t go with an isolated session. Remove them to start it, or turn Isolated off.</string>

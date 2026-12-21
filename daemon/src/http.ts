@@ -6,7 +6,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LOOPBACK_PORT, CLI_PORT, STATE_DIR, CLAUDE_DIR, APP_RELEASE, knownClaude, claudeRelease, installedClaudeVersion, log, computerName, freshToken, localZone, tail } from './util.ts'
+import { HOME, LOOPBACK_PORT, CLI_PORT, STATE_DIR, CLAUDE_DIR, APP_RELEASE, knownClaude, claudeRelease, installedClaudeVersion, log, computerName, freshToken, localZone, tail } from './util.ts'
 import * as store from './store.ts'
 import * as hub from './hub.ts'
 import * as lan from './lan.ts'
@@ -29,6 +29,7 @@ import { sessionMcp, claudeConfigFile, codexHome } from './agent-settings.ts'
 import { sessionMcpAct, sessionMcpLive, sessionMcpTools } from './mcp-session.ts'
 import { extrasRoute } from './agent-extras.ts'
 import { startAgentUpdates, updateNotice, versionRoute } from './agent-update.ts'
+import { openFollowDefault } from './follow-default.ts'
 import { mcpRoute } from './mcp-routes.ts'
 import { changeSetting, settingsReply, undoChange } from './agent-settings-edit.ts'
 import { changeFormSetting, settingsForm, undoFormChange } from './agent-settings-form.ts'
@@ -51,7 +52,7 @@ import { maskedRule } from './rule-text.ts'
 import { readAlwaysChoice } from './always.ts'
 import { askBalance, canAskCredit, backendSaved } from './balance.ts'
 import { checkBackend } from './providers-check.ts'
-import { claudeChoicesNow, claudeModelsNow, listLlms } from './models.ts'
+import { claudeChoicesNow, claudeModelsNow, claudeSetDefault, listLlms } from './models.ts'
 import { chatSpend } from './session-usage.ts'
 import { tasksOf } from './todos.ts'
 import { searchHistory } from './search.ts'
@@ -77,7 +78,7 @@ import { MACHINE, THIS_OS, DOWNLOAD_PAGE, MISSING_HERE, bypassRefusedForRoot, ha
 import { editHeld, forgetRename, heldOf, hold, holdRename, holdsIt, kickHeld, removeHeld, setHeldEditing, useHeldOps } from './held.ts'
 import { clearedTo, noteCleared, unnoteCleared } from './cleared.ts'
 import { rebuildingQueue, takeFromQueue } from './queue-edit.ts'
-import { isImmediateCommand, listShortcuts, splitCommand, waitsInQueue } from './commands.ts'
+import { isImmediateCommand, listShortcuts, refreshShortcuts, splitCommand, waitsInQueue } from './commands.ts'
 import { typeAsking } from './model-confirm.ts'
 import { keepDefaultAround } from './keep-default.ts'
 import { agentJobCommand, ranAsJob, setClaudeAgents } from './claude-agents.ts'
@@ -364,7 +365,7 @@ const sending = openSending({
   agentJobOf: (id) => hub.agentJobOf(id),
   attachAgentsTerm: (id, cwd, job) => terms.attachAgentsTerm(id, cwd, job),
   ranAsJob: (path) => ranAsJob(path),
-  createSharedTerminal: (o) => terms.createSharedChat(o),
+  createSharedTerminal: (o) => terms.createSharedChat(follow.start(o)),
   createAgentsJob: (o) => terms.createAgentsSession(o),
   typeInto: (term, text, replace, clientId) => terms.enterText(term, text, replace, clientId),
   pressKeys: (term, keys) => void terms.pushKeys(term, keys),
@@ -423,6 +424,51 @@ const isolatedPick = async (id: string, menu: string, choice: number) => {
   return !!term && (await terms.pickInDialog(term, menu, { choice })).ok
 }
 
+// ── Sessions on Default, restarted on the newest default (follow-default.ts) ──
+/** What the owner's Default is on the subscription: their own saved one, null where that's Claude Code's; and the model it runs. */
+const defaultOf = (list: Awaited<ReturnType<typeof listLlms>>[number]['llms']) => {
+  const own = list.find((o) => o.setTo === null)?.llm ?? null
+  const set = claudeSetDefault(list)
+  return !set || set.llm === own ? { value: null, llm: own } : { value: set.setTo, llm: set.llm }
+}
+const followPrefs = () => store.settings as { followDefaultLlm?: boolean }
+const follow = openFollowDefault({
+  isOn: () => followPrefs().followDefaultLlm === true,
+  setOn: (on) => {
+    if ((followPrefs().followDefaultLlm === true) === on) return
+    followPrefs().followDefaultLlm = on
+    store.storeSettings()
+    log('sessions on Default follow it when restarted:', on ? 'on' : 'off')
+  },
+  jobsDir: join(CLAUDE_DIR, 'jobs'),
+  session: (id) => {
+    const s = hub.getChat(id)
+    return s ? { llm: s.llm ?? null, transcriptPath: s.transcriptPath ?? null, backendRef: s.backendRef ?? null } : null
+  },
+  isCodex: (id) => codex.codexKnows(id),
+  startedOn: (id) => {
+    const m = store.managedFor(id)
+    return m ? m.model ?? null : undefined
+  },
+  sessionOfJob: (job) => hub.listChats().find((s) => hub.agentJobOf(s.ref) === job)?.ref ?? null,
+  target: async () => {
+    // Asked afresh: the list kept can be from before the update. No answer: the model isn't known, only what to pass.
+    const heard = await refreshShortcuts(HOME).then(() => true, () => false)
+    const to = defaultOf((await listLlms('anthropic'))[0]?.llms ?? [])
+    return heard ? to : { ...to, llm: null }
+  },
+  switchJob: async (id, value) => {
+    const s = hub.getChat(id)
+    const job = hub.agentJobOf(id)
+    if (!s || !job) throw new Error('its job is gone')
+    let term = terms.ttyOf(id)
+    if (!term || terms.attachDrifted(term, id)) term = await terms.attachAgentsTerm(id, s.workFolder, job)
+    await sending.setSessionModel(id, { llm: value, okToSwitch: true }, term ?? null, true)
+  },
+  sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+  log,
+})
+
 // ── A session's other routes ─────────────────────────────────────────────
 const sessionRoutes = openSessionRoutes({
   get machine() {
@@ -451,7 +497,7 @@ const sessionRoutes = openSessionRoutes({
   agentJobOf: (id) => hub.agentJobOf(id),
   attachAgentsTerm: (id, cwd, job) => terms.attachAgentsTerm(id, cwd, job),
   endTermAndWait: (term) => terms.endTtyAndWait(term),
-  agentJobCommand: (verb, job) => agentJobCommand(verb, job),
+  agentJobCommand: (verb, job) => (verb === 'respawn' ? follow.respawnJob(job, () => agentJobCommand(verb, job)) : agentJobCommand(verb, job)),
   pressKeys: (term, keys) => void terms.pushKeys(term, keys),
   answerMenu: (term, menuId, pick) => terms.pickInDialog(term, menuId, pick),
   switchTermMode: (term, mode) => terms.changeTtyMode(term, mode),
@@ -481,7 +527,7 @@ const sessionRoutes = openSessionRoutes({
     hub.upsertChat(id, { heading: name })
     forgetRename(id)
   },
-  restartShared: (id) => sending.restartShared(id),
+  restartShared: (id) => follow.restartTerminal(id, () => sending.restartShared(id)),
   // The routes hand over a scheduled start in the store's names; the sending piece checks it in the wire's.
   checkScheduledStart: (ns, confirmed) => {
     if (ns === null || typeof ns !== 'object') return sending.checkScheduledStart(ns, confirmed)
@@ -589,7 +635,7 @@ const servers = openServers({
   wasReplaced: (id) => !!replacedOf(id),
   replacement: (id) => wentOn(id),
   openRoutes: [pairing.open],
-  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn(), localNetwork: () => localNetworkOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), isolatedSetupRoute, isolatedQueueRoute, isolatedChecksRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)) }), accountsRoute(savedLogins), isolatedReviewRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)), placeFor: iso.gitPlaceFor, folderOf: (id) => hub.getChat(id)?.workFolder ?? null, log }), sending.routes, sessionRoutes],
+  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn(), localNetwork: () => localNetworkOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), isolatedSetupRoute, follow.route, isolatedQueueRoute, isolatedChecksRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)) }), accountsRoute(savedLogins), isolatedReviewRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)), placeFor: iso.gitPlaceFor, folderOf: (id) => hub.getChat(id)?.workFolder ?? null, log }), sending.routes, sessionRoutes],
   localRoutes: [pairing.local, settingsPiece.local, isolatedCommandRoute({
     next: sending.routes,
     // Only ever typed into the session's own terminal, in its container.

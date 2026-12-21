@@ -6416,6 +6416,21 @@ carries `reviewPrCount`, re-read on each registry poll; an older app ignores it.
   `engineBusy`.
 - **Restart (`respawn`):** Claude Code updates itself, and a job keeps its binary until then. The
   Android app offers it, asked first, only with `chat.engineOutdated`.
+- **Restarting on the newest default** (`daemon/src/follow-default.ts`; owner, 2026-12-21). Claude Code resumes a
+  conversation on the model it last used, so after an update that changes the default, a restarted session on Default
+  stays on the old one (measured, 2.1.353 to 2.1.354). `GET /api/engines/claude/follow-default` answers
+  `{isOn: boolean}` and `PUT` with the same body sets it (400 `setting_wrong` for anything but a boolean): off unless
+  turned on, kept as `followDefaultLlm` in `<support>/settings.json`. On, `relaunch`, `reboot` and Restart all move a
+  Claude Code session on the subscription that's on Default to what Default is now: the `model` saved in the owner's
+  `settings.json` where that's another model, else Claude Code's own. A shared terminal starts with `--model`. A job is
+  respawned, the request is answered, and then `/model` is typed into it with "Switch model?" answered Yes, one job
+  after another; one with a dialog open or unsent words is tried again for 5 minutes. On Default means: a terminal
+  started here without a model, or set back to Default, with no `/model` naming one typed in it since; a job without
+  `--model` in its `respawnFlags`, where Claude Code keeps a pick too, and the
+  owner's saved `model` when the job was started under one: a name such as `opus` is the newest of its kind at each
+  respawn anyway. One that can't be told, such as a session opened
+  by hand in a terminal, stays as it is. The next message reads the whole conversation again (no prompt cache). An
+  ended session opened again isn't a restart and keeps its model. An older server is 404, and an app then shows no switch.
 - **Restart session (`restart`):** so its MCP servers and settings load afresh. A shared terminal
   closes and the same conversation opens in a new one with `claude --resume <id>`: the same id, one
   card, the transcript untouched, its mode (never bypass), the model it was started on and its effort

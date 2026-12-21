@@ -1471,6 +1471,8 @@ val Str.id: Int
         Str.iso_build_image -> R.string.iso_build_image
         Str.iso_limit_unlimited -> R.string.iso_limit_unlimited
         Str.iso_limit_at_once -> R.string.iso_limit_at_once
+        Str.ccs_follow -> R.string.ccs_follow
+        Str.ccs_follow_does -> R.string.ccs_follow_does
         Str.iso_queued -> R.string.iso_queued
         Str.iso_queue_remove -> R.string.iso_queue_remove
         Str.iso_cond_stored -> R.string.iso_cond_stored

@@ -1110,6 +1110,7 @@ class ContractTest {
             assertNull(secret.value)
             assertEquals("eu", d.options.single { it.key == "region" }.value)
         },
+        "rest-follow-default" to { o -> assertTrue(followWire(o)) },
         "rest-agent-version" to { o ->
             val v = AgentVersion.wire(o)
             assertTrue(v.installed)

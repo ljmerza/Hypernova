@@ -1700,6 +1700,8 @@ esac
         process.env.HYPERNOVA_CLAUDE_RELEASES = `http://127.0.0.1:${(list.address() as { port: number }).port}`
         const open = (v: any) => ({ ...v, inFlight: 0 })
         contract('rest-agent-version', open(await ok(get('/api/engines/release?engine=claude'))))
+        assert.deepEqual(await ok(get('/api/engines/claude/follow-default')), { isOn: false }, 'off unless turned on')
+        contract('rest-follow-default', await ok(call('PUT', '/api/engines/claude/follow-default', { isOn: true })))
         contract('rest-agent-version-refused', await refused(post('/api/engines/release/upgrade', { engine: 'claude' }), 403))
         contract('rest-agent-version-check-first', await refused(post('/api/engines/release/upgrade', { engine: 'claude', confirmRun: true }), 409))
         contract('rest-agent-version-checked', open(await ok(post('/api/engines/release/look', { engine: 'claude' }))))
@@ -2189,7 +2191,8 @@ test('saved accounts: the list, save, the switch asks first and then swaps, and 
   }
   const ids = new Map<string, string>()
   // How many sessions run depends on the tests that ran before this one: the fixtures say 2.
-  const stable = (v: unknown): unknown => JSON.parse(JSON.stringify(v)
+  // Codex is listed only where it's installed, which is the machine's business: the fixtures have Claude Code's alone.
+  const stable = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'engines' && Array.isArray(x) ? x.filter((e) => e.engine !== 'codex') : x))
     .replace(/"([0-9a-f]{12})"/g, (_, id: string) => `"${ids.get(id) ?? (ids.set(id, `account${ids.size + 1}`.padEnd(12, '0')), ids.get(id))}"`)
     .replace(/"running":\d+/g, '"running":2')
     .replace(/(\d+ Claude Code sessions are running\.|1 Claude Code session is running\.|No Claude Code session is running now\.) (They change account|A session started later)[^"]*/g,
