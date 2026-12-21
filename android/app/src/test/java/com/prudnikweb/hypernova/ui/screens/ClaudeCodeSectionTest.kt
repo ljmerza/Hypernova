@@ -47,6 +47,8 @@ internal class StatusHub(val server: String = "vega", private val base: DemoStat
     override suspend fun agentExt(method: String, path: String, body: JSONObject?, slow: Boolean): Result<JSONObject> {
         // A server from before isolated sessions (their page is IsolatedSettingsPageTest's; Claude Code no longer asks).
         if (path.startsWith("/api/isolated/")) return Result.failure(AgentSettingsTooOld("Update this server."))
+        // Likewise one from before saved accounts (their part is AccountsSectionTest's): the section draws nothing of them.
+        if (path.startsWith("/api/accounts")) return Result.failure(AgentSettingsTooOld("Update this server."))
         calls += "$method $path"
         return when (path.substringBefore('?')) {
             "/api/engines/health-report" -> look

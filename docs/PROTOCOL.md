@@ -36,7 +36,7 @@ the Android app's own.
    providers and models](#routes-projects-providers-and-models), [agents'
    settings](#routes-agents-settings), [agents' MCP servers](#routes-agents-mcp-servers), [agents'
    plugins](#routes-agents-plugins), [agents' skills](#routes-agents-skills), [updating an
-   agent](#routes-updating-an-agent), [Claude Code's status](#routes-claude-codes-status), [files, attachments and
+   agent](#routes-updating-an-agent), [Claude Code's status](#routes-claude-codes-status), [saved accounts](#routes-saved-accounts), [files, attachments and
    previews](#routes-files-attachments-and-previews), [activity and history search](#routes-activity-and-history-search), [deferred messages](#routes-deferred-messages), [the server's own
    update](#routes-the-servers-own-update), [Mac-only](#routes-mac-only), [Local API](#local-api)
 4. [WebSocket messages](#websocket-messages): the [live feed](#live-feed) and the [terminal
@@ -52,7 +52,7 @@ the Android app's own.
      servers](#a-sessions-mcp-servers), [A session's MCP connections](#a-sessions-mcp-connections), [An agent's MCP servers](#an-agents-mcp-servers), [An agent's
      plugins](#an-agents-plugins), [An agent's skills](#an-agents-skills), [An agent's environment variables](#an-agents-environment-variables), [JSON mode](#json-mode), [Updating an agent](#updating-an-agent), [Claude Code's status](#claude-codes-status), [Session menu](#session-menu), [A session's
      model](#a-sessions-model), [A session's effort](#a-sessions-effort)
-   - Account and limits: [Account](#account), [Auto-continue](#auto-continue), [Session usage and
+   - Account and limits: [Account](#account), [Saved accounts](#saved-accounts), [Auto-continue](#auto-continue), [Session usage and
      Rewind](#session-usage-the-to-do-list-and-rewind), [Per-model
      weeks](#per-model-weeks-the-usage-probe)
    - Content: [Dictation](#dictation), [Attachments](#attachments), [Client logs](#client-logs), [Files](#files), [Artifacts
@@ -3375,6 +3375,54 @@ says to update the server. 400 `unknown_engine` on any `engine` but `claude`: Co
 - **Answer:** `200 ClaudeStatus`
 - **Rules:** reads now, unless a read is running (it answers with that one) or the last began under 5 seconds ago.
 
+### Routes: saved accounts
+
+A paired device or the admin token, each of them: anything else is 401 `not_signed`. An older server answers 404 `nothing_there`, and the app
+shows nothing of accounts. 404 `no_engine` on an agent this server doesn't have. A refusal's sentence is for the person to read, and is the
+server's own. Rules: see Saved accounts.
+
+#### GET /api/accounts
+
+- **Answer:** `200 AccountsView`: `{engines: [{engine, available, why, running, live, accounts}]}`, `claude` first, then `codex`, each only
+  where the agent is installed. `available` false: `why` says why saved sign-ins can't be swapped for it here (a Mac's keychain, Codex's
+  keyring, a token in the server's environment), and its accounts can only be renamed, marked main or removed. `running`: sessions of the
+  agent that haven't ended, isolated ones apart. `live`: `{state, id, email}`, `state` one of `none` (not signed in), `saved` (`id` is
+  its account), `unsaved` (a sign-in nothing has saved), `unknown` (signed in, but its files don't say whose) and `unreadable`. `accounts`:
+  `[{id, name, email, main, live, savedAt}]` in the order they were added; `email` is null when the sign-in doesn't say. No token, no key and no file of a sign-in is ever in it.
+
+#### POST /api/accounts/{claude|codex}/save
+
+- **Body:** `{name}` (1 to 40 characters, one line, not one another account has in other letters)
+- **Answer:** `200` `{did: "saved", engines}`: every answer below is the whole `AccountsView` with `did`.
+- **Refusals:** 400 `name_wrong`; 409 `name_taken`, `no_live` (not signed in), `no_identity` (the sign-in's files don't say whose it is),
+  `already_saved` (that account is saved under another name; the sentence names it), `unavailable`, `unreadable`
+
+#### POST /api/accounts/{claude|codex}/switch
+
+- **Body:** `{account}` (a name or an id) or `{main: true}`, and `sure`
+- **Answer:** `200` `{did: "switched" | "already", engines}`. `already`: it was live; its saved copy took the live one's renewal.
+- **Refusals:** 403 `confirm_needed` without `sure: true`, writing nothing: the sentence names both accounts, says how many sessions of the agent run and
+  that they change account the next time they renew their sign-in or start again, and that none is stopped or restarted; with `engine`,
+  `from`, `to` and `running`. 404 `no_account`, `no_main`; 409 `live_unsaved` (the live sign-in isn't saved: it would be lost),
+  `live_unknown`, `renewing` (a renewal is under way), `unavailable`, `unreadable`; 500 `save_failed`, `switch_failed`, `not_verified` (each says the sign-in is as it was)
+
+#### POST /api/accounts/{claude|codex}/rename
+
+- **Body:** `{account, name}`
+- **Answer:** `200` `{did: "renamed", engines}`
+- **Refusals:** 400 `name_wrong`; 404 `no_account`; 409 `name_taken`
+
+#### POST /api/accounts/{claude|codex}/main
+
+- **Body:** `{account}`
+- **Answer:** `200` `{did: "main", engines}`
+
+#### POST /api/accounts/{claude|codex}/remove
+
+- **Body:** `{account}`
+- **Answer:** `200` `{did: "removed", engines}`: its saved sign-in is deleted from the server; nothing live changes.
+- **Refusals:** 404 `no_account`; 409 `live_account` (the live one), `main_account` (the main one while others are saved)
+
 ### Routes: files, attachments and previews
 
 A file path has to be one that a client may browse (see Files: the projects folder and, when Browse
@@ -6320,7 +6368,8 @@ by that version, never that there are none.
 
 **What's never sent.** The rows about the hidden terminal itself (`Session name`, `Session ID`, `Cloud session ID`,
 `Session kind`, `Peer address`, `cwd`, `tmux session`, `Channels`) and who the account is (`Email`, `Organization`,
-`Gateway account`): the server sends the account's email to no client anywhere else either. Everything else goes through
+`Gateway account`): the server sends the account's email to no client anywhere else either, but for the saved accounts' list (Saved accounts), which
+shows the email of each account the owner saved. Everything else goes through
 `maskText` (`mcp-view.ts`), as tool rows and MCP servers' words do: a key's shape, a URL's password, a secret-named flag.
 
 **What the app shows.** Under the server's card, "Claude Code": **Problems** first, amber, each its file (a long press copies
@@ -6847,6 +6896,85 @@ The session's `heldUp` is cleared. A resumed session stays on the provider its r
 session stopped by a limit can move even while its terminal shows Claude Code's limit dialog. It is
 still `occupied` while an approval or any other dialog is open, and while a move has not yet
 finished, which lasts until 15 s after the new claude starts.
+
+### Saved accounts
+
+Owner, 2026-12-20: "add the ability to add multiple accounts to Claude Code and Codex and switch between them … add as many as you
+want, then there's one main, and you can switch between them". Of three ways offered (a token for each session, a folder for each
+account, or swapping the live sign-in in place) the owner chose the last. The code: `daemon/src/logins/` (`core.ts`, `engines.ts`,
+`book.ts`, `route.ts`), the command `daemon/src/cli/accounts.ts`; the apps' part is Settings › Claude Code › Accounts. Everything but
+the sign-in (history, settings, plugins, MCP servers, projects) stays shared, since only the sign-in changes.
+
+**What it does.** For each agent the server keeps as many saved accounts as the owner adds, each under a name the owner gives, one of them
+main. *Save* keeps the sign-in that is live now under a name (the owner signs in to another account the usual way, then saves that
+too). *Switch* makes a saved account the agent's live sign-in on this server. *Rename*, *Make main* and *Remove* work on the saved
+list only. Where they're kept: `<support>/logins/<agent>/<id>.json`, one file for each account holding its sign-in's files whole, and
+`main.json`; the folders 0700, the files 0600, read by the server's own code only. A sign-in is never sent to an app, never put in a
+view, an error or a log: the log says "accounts: saved claude <id>", with no name, email or word of a sign-in.
+
+**Which one is live.** Told from the sign-in's own account, never from what was last switched to. For Claude Code: `oauthAccount.accountUuid`
+in its config file; for Codex: the account and user in `auth.json` and its id token's claims, or, for an API key, a hash of the key. A
+sign-in done outside Hypernova shows as **not saved yet** (`live.state: "unsaved"`, with its email), with Save current as…. When the
+files don't say whose the sign-in is (`unknown`), it can't be saved, and it is never replaced.
+
+**A switch**, one at a time on the server, in this order:
+1. Everything that can refuse does, before a file is touched: not available here, the account isn't there, the live sign-in isn't saved or
+   can't be told (both refused: it would be lost), or the config file isn't JSON.
+2. The server asks (403 `confirm_needed`, nothing written) with its own words: from which account to which, **how many sessions of the agent run
+   now**, and that **a switch changes the account of every running session of that agent on this server the next time it renews its sign-in or starts
+   again; none is stopped or restarted**. The apps show those words and send `sure: true` only on a yes (as in risks 18 to 22, the confirm is the client's own card).
+3. The live sign-in is saved back into the slot of the account it belongs to: it may have been renewed since it was saved, and a copy that is never
+   refreshed goes stale. A renewal made between two switches is kept this way. If that can't be written, nothing else is.
+4. Claude Code's lock files in its config folder (`.oauth_refresh.lock`, `.storage-write.lock`) are looked at: one touched in the last 30 seconds means
+   a renewal is under way, which is waited for up to 3 seconds and then refused (`renewing`). The live files are read again, and if they changed
+   since step 3 it is redone (up to 5 times).
+5. The chosen sign-in is written into the live place, each file by a temporary file in its own folder and a rename, **with the file's own
+   permissions** (a new file: 0600), through a link to the file it names. Claude Code: the credentials file whole, then only the `oauthAccount` key of
+   its config file (read, changed, written whole: the file also holds the owner's MCP servers and projects, and Claude Code rewrites it often,
+   so what's read back is compared and a change over a write of Claude Code's is made again). If the second write fails the first is put back.
+6. The live sign-in is read again: it must be the chosen account's. If not, the one that was live is written back and the switch is refused (`not_verified`).
+
+If anything fails, the live sign-in is left as it was; the answers say so. Switching to the account that is already live changes nothing but keeps
+its renewal (`did: "already"`). **Remove** refuses the live account and the main one while others are saved; the first account saved is made main, and
+**Switch to main** is `{main: true}`.
+
+**Running sessions.** Nothing is stopped or restarted. Whether a running Claude Code or Codex notices a changed sign-in file without a restart
+isn't checked (below), so the words promise only "the next time it renews its sign-in or starts again". Isolated sessions use their own token
+(`CLAUDE_CODE_OAUTH_TOKEN` from a 0600 file) and aren't touched by a switch, nor counted as running.
+
+**On a Mac.** Claude Code is recalled to keep its sign-in in the macOS keychain (a "Claude Code-…" item), not in a file; Hypernova doesn't swap
+the keychain (nothing here could check that on a real Mac), so on a Mac **Claude Code's accounts refuse with a reason** (`available: false`, 409
+`unavailable`), and Codex's, which are a file, work. Also refused: a Claude Code with `.credentials.json.sealed` or `.credentials.json.overflow` beside
+the credentials file, or with `CLAUDE_CODE_OAUTH_TOKEN` in the server's environment (a saved sign-in wouldn't replace it); a Codex whose
+top-level `cli_auth_credentials_store` is `keyring` or `auto`.
+
+**What was checked, and what wasn't** (Claude Code 2.1.353 on Linux, in a throwaway home with made-up tokens, every other request sent to a dead proxy; nothing of
+the real `~/.claude`, `~/.claude.json` or `~/.codex` was read or written):
+- *Checked.* Claude Code reads its sign-in from `<config dir>/.credentials.json`, the config dir being `CLAUDE_CONFIG_DIR` or `~/.claude`: a file
+  `{"claudeAiOauth": {accessToken, refreshToken, expiresAt, scopes, subscriptionType}}` made `claude auth status --json` say signed in with `claude.ai`,
+  `subscriptionType` and `storedClaudeAiLogin: true`, and the file was not rewritten. The account (email, organization) comes from `oauthAccount`
+  in the config file, which is `<CLAUDE_CONFIG_DIR>/.claude.json` when that variable is set (with it set, the account in `~/.claude.json` was ignored) and
+  `~/.claude.json` when not (as `claudeConfigFile` has it for the MCP servers). Even `claude auth status` rewrites that file (it added `firstStartTime`,
+  `machineID` and the like and a copy in `<config dir>/backups/`), keeping the file's mode, so it can't be replaced as a whole.
+- *Not checked.* **What a renewal rewrites**: an expired fake access token with a fake refresh token made no request to a local stand-in of the OAuth
+  server (the variables `USE_LOCAL_OAUTH` and `CLAUDE_LOCAL_OAUTH_*` are in the binary's strings; they didn't redirect it, or `-p` didn't try),
+  so a renewal was never seen. It is taken to rewrite the credentials file (the tokens and expiry are nowhere else); the save-back copies the whole
+  file, so whatever it changes is kept. The lock names above are the binary's strings, never seen held. **Whether a running session notices a
+  swapped file.** **Whether Claude Code corrects `oauthAccount` itself** if it ever disagreed with the tokens: a sign-in done by hand (`/login`) is
+  taken to set both, so the live account is told right; if it didn't, a save-back could put one account's tokens in another's slot (the sign-in is
+  recoverable by signing in again; nothing else is lost). **A real Mac, the keychain.** Codex: **nothing**, there is no Codex here. `auth.json` in
+  `CODEX_HOME` (else `~/.codex`) with `OPENAI_API_KEY`, `tokens` (`id_token`, `access_token`, `refresh_token`, `account_id`) and `last_refresh`, a
+  renewal rewriting its tokens in that file, and `cli_auth_credentials_store` (`file`, `keyring`, `auto`) are from Codex's documentation and memory.
+  If the id token is in another shape the account can't be told, and Codex's save is refused (`no_identity`) rather than guessed at. Whether Codex's
+  app server, which the server is a client of, takes up a swapped `auth.json` while it runs isn't known either.
+- *Never checked by a real sign-in:* any of the above against a real account. The first real switch should be tried by the owner with an
+  account they can sign in to again.
+
+**The command.** `hypernova accounts list | save <name> | switch <name> | switch --main | main <name> | rename <name> <new> | remove <name>`, with
+`--engine claude|codex` (default `claude`), `list --json`, and `switch --yes` to go ahead without asking (docs/LINUX.md). It asks the same
+routes with the admin token on the local port, shows the server's own ask, and with nobody to answer (not a terminal) and no `--yes` changes nothing.
+
+**Older sides.** An older server answers 404: the apps show no Accounts. An older app never asks. A server whose agent can't swap (a Mac's Claude Code) says why.
 
 ### Auto-continue
 

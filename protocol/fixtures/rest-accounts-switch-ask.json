@@ -1,0 +1,11 @@
+{
+  "status": 403,
+  "refusal": {
+    "cause": "confirm_needed",
+    "sentence": "Switches Claude Code on this server from “Work” to “Home”. 2 Claude Code sessions are running. They change account the next time they renew their sign-in or start again; none is stopped or restarted.",
+    "engine": "claude",
+    "from": "Work",
+    "to": "Home",
+    "running": 2
+  }
+}

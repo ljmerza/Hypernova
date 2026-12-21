@@ -197,6 +197,39 @@ val Str.id: Int
         Str.jobs_restart_body -> R.string.jobs_restart_body
         Str.tips_note_title -> R.string.tips_note_title
         Str.tips_note_open -> R.string.tips_note_open
+        Str.acc_title_claude -> R.string.acc_title_claude
+        Str.acc_title_codex -> R.string.acc_title_codex
+        Str.acc_tag_main -> R.string.acc_tag_main
+        Str.acc_tag_live -> R.string.acc_tag_live
+        Str.acc_tag_unsaved -> R.string.acc_tag_unsaved
+        Str.acc_none -> R.string.acc_none
+        Str.acc_live_unsaved -> R.string.acc_live_unsaved
+        Str.acc_live_unsaved_plain -> R.string.acc_live_unsaved_plain
+        Str.acc_live_none -> R.string.acc_live_none
+        Str.acc_live_unknown -> R.string.acc_live_unknown
+        Str.acc_live_unreadable -> R.string.acc_live_unreadable
+        Str.acc_save -> R.string.acc_save
+        Str.acc_switch -> R.string.acc_switch
+        Str.acc_more -> R.string.acc_more
+        Str.acc_rename -> R.string.acc_rename
+        Str.acc_make_main -> R.string.acc_make_main
+        Str.acc_remove -> R.string.acc_remove
+        Str.acc_cancel -> R.string.acc_cancel
+        Str.acc_name_title -> R.string.acc_name_title
+        Str.acc_name_hint -> R.string.acc_name_hint
+        Str.acc_name_ok -> R.string.acc_name_ok
+        Str.acc_rename_title -> R.string.acc_rename_title
+        Str.acc_rename_ok -> R.string.acc_rename_ok
+        Str.acc_switch_title -> R.string.acc_switch_title
+        Str.acc_switch_yes -> R.string.acc_switch_yes
+        Str.acc_remove_title -> R.string.acc_remove_title
+        Str.acc_remove_body -> R.string.acc_remove_body
+        Str.acc_remove_yes -> R.string.acc_remove_yes
+        Str.acc_action_failed -> R.string.acc_action_failed
+        Str.acc_unavailable -> R.string.acc_unavailable
+        Str.acc_checking -> R.string.acc_checking
+        Str.acc_row_spoken -> R.string.acc_row_spoken
+        Str.acc_actions_spoken -> R.string.acc_actions_spoken
         Str.ccs_title -> R.string.ccs_title
         Str.ccs_too_old -> R.string.ccs_too_old
         Str.ccs_failed_title -> R.string.ccs_failed_title

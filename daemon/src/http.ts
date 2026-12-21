@@ -6,7 +6,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LOOPBACK_PORT, CLI_PORT, STATE_DIR, APP_RELEASE, knownClaude, claudeRelease, installedClaudeVersion, log, computerName, freshToken, localZone, tail } from './util.ts'
+import { LOOPBACK_PORT, CLI_PORT, STATE_DIR, CLAUDE_DIR, APP_RELEASE, knownClaude, claudeRelease, installedClaudeVersion, log, computerName, freshToken, localZone, tail } from './util.ts'
 import * as store from './store.ts'
 import * as hub from './hub.ts'
 import * as lan from './lan.ts'
@@ -25,7 +25,7 @@ import { qaHtml, qaStore, qaPicture, qaPicturePath, qaNow } from './qa.ts'
 import * as attach from './attachments.ts'
 import * as clientLogs from './client-logs.ts'
 import * as agents from './agents.ts'
-import { sessionMcp } from './agent-settings.ts'
+import { sessionMcp, claudeConfigFile, codexHome } from './agent-settings.ts'
 import { sessionMcpAct, sessionMcpLive, sessionMcpTools } from './mcp-session.ts'
 import { extrasRoute } from './agent-extras.ts'
 import { startAgentUpdates, updateNotice, versionRoute } from './agent-update.ts'
@@ -61,6 +61,8 @@ import { isolatedChatRoute, isolatedStartRoute } from './iso/route.ts'
 import { dropRetiredSettings, isolatedSetupRoute, localNetworkOn } from './iso/setup.ts'
 import { isolatedChecksRoute } from './iso/checks.ts'
 import { isolatedReviewRoute } from './iso/review-route.ts'
+import { openLogins } from './logins/core.ts'
+import { accountsRoute } from './logins/route.ts'
 import { isolatedQueueRoute } from './iso/queue-route.ts'
 import { commandStatus, isolatedCommandRoute } from './iso/command.ts'
 import { isSessionStart, startAnswer } from './iso/note.ts'
@@ -103,7 +105,7 @@ import { RESEND_GUARD_MS, openSending } from './http/send.ts'
 import { trustWorkspace } from './folder-trust.ts'
 import { openSessionRoutes } from './http/sessions.ts'
 import { openSettings } from './http/settings.ts'
-import { nameKeptIn } from './own-names.ts'
+import { nameKeptIn, ownState } from './own-names.ts'
 
 /** The pieces' records are the daemon's own under the pieces' narrower types. */
 const as = <T>(v: unknown) => v as T
@@ -550,6 +552,20 @@ const door = openDoor({
   pingMs: () => wsTiming.pingMs,
 })
 
+// ── Saved accounts (docs/PROTOCOL.md, "Saved accounts") ───────────────────
+// Claude Code's and Codex's sign-ins kept under the server's own data, and the live one swapped for another. A running session of an
+// engine is any session of it that hasn't ended or failed, isolated ones apart: their sign-in is their own token, not this one.
+const savedLogins = openLogins({
+  dir: join(STATE_DIR, 'logins'),
+  places: { claudeDir: CLAUDE_DIR, claudeConfig: claudeConfigFile(), codexHome: codexHome() },
+  platform: process.platform,
+  env: process.env,
+  installed: (engine) => (engine === 'claude' ? knownClaude() !== null : codex.codexExecutable().ok),
+  running: (engine) => hub.listChatRecs().filter((r) => hub.isCodexChat(r) === (engine === 'codex') && !iso.isIsolated(r.ref) && !['ended', 'error'].includes(ownState(r.condition) ?? '')).length,
+  now: () => Date.now(),
+  log: (...parts) => log(...parts),
+})
+
 // ── The listeners ────────────────────────────────────────────────────────
 const servers = openServers({
   apiPort: LOOPBACK_PORT,
@@ -573,7 +589,7 @@ const servers = openServers({
   wasReplaced: (id) => !!replacedOf(id),
   replacement: (id) => wentOn(id),
   openRoutes: [pairing.open],
-  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn(), localNetwork: () => localNetworkOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), isolatedSetupRoute, isolatedQueueRoute, isolatedChecksRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)) }), isolatedReviewRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)), placeFor: iso.gitPlaceFor, folderOf: (id) => hub.getChat(id)?.workFolder ?? null, log }), sending.routes, sessionRoutes],
+  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn(), localNetwork: () => localNetworkOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), isolatedSetupRoute, isolatedQueueRoute, isolatedChecksRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)) }), accountsRoute(savedLogins), isolatedReviewRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)), placeFor: iso.gitPlaceFor, folderOf: (id) => hub.getChat(id)?.workFolder ?? null, log }), sending.routes, sessionRoutes],
   localRoutes: [pairing.local, settingsPiece.local, isolatedCommandRoute({
     next: sending.routes,
     // Only ever typed into the session's own terminal, in its container.

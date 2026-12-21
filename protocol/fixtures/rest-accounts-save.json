@@ -1,0 +1,26 @@
+{
+  "did": "saved",
+  "engines": [
+    {
+      "engine": "claude",
+      "available": true,
+      "why": null,
+      "running": 2,
+      "live": {
+        "state": "saved",
+        "id": "account10000",
+        "email": "home@example.com"
+      },
+      "accounts": [
+        {
+          "id": "account10000",
+          "name": "Home",
+          "email": "home@example.com",
+          "main": true,
+          "live": true,
+          "savedAt": 1800000000000
+        }
+      ]
+    }
+  ]
+}
