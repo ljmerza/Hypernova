@@ -373,7 +373,10 @@ class MessageMenuBoxTest {
     private fun drawn(name: String, w: Int, h: Int, near: Boolean = false) = runDesktopComposeUiTest(w, h) {
         up()
         if (near) {
-            until("the last reply is in the list") { onAllNodes(hasText("The second answer") and hasAnyAncestor(hasTestTag(PANE_TAG))).fetchSemanticsNodes().isNotEmpty() }
+            // Exactly one, as the place it's read from below needs: on a slow runner the list can still be settling (none yet,
+            // or the row and its fading copy both there for a frame).
+            until("the last reply is in the list, once") { onAllNodes(hasText("The second answer") and hasAnyAncestor(hasTestTag(PANE_TAG))).fetchSemanticsNodes().size == 1 }
+            waitForIdle()
             menuOn("The second answer", nearRight("The second answer"), 4f)
         } else {
             menuOn("The first answer", 6f, 4f)

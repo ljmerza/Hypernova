@@ -772,6 +772,8 @@ test('rule 8: each start, message, stop and time-out is in the log, without any 
   const id = await started([{ says: 'SAID-WORDS' }], { task: 'TASK-WORDS with care' })
   assert.equal((await admin('POST', `${RUNS}/${id}/tell`, { content: 'TOLD-WORDS' })).status, 200)
   assert.equal((await stop(id)).status, 200)
+  // A stop keeps what the run left (git, after its container) before its place is free: a start meanwhile is refused.
+  await until('its place to be free', () => iso.liveRuns().length === 0)
   const second = await started(undefined, { task: 'TASK-WORDS again' })
   iso.checkTimeLimits(Date.now() + 31 * MIN)
   await until('the end', () => iso.liveRuns().length === 0)
