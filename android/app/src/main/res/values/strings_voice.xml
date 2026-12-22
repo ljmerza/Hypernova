@@ -6,11 +6,9 @@
     <string name="voice_engine_phone">Phone\'s recognizer</string>
     <string name="voice_engine_on_device">On-device only</string>
     <string name="voice_engine_server">Your server</string>
-    <string name="voice_engine_desc">Phone\'s recognizer: as your keyboard\'s voice typing, may use Google\'s servers. On-device only: never leaves the phone, less accurate. Your server: goes to one of your servers that can listen, for the sessions on all of them. When none can, the phone\'s recognizer does.</string>
+    <string name="voice_engine_desc">Phone\'s recognizer: as your keyboard\'s voice typing, may use Google\'s servers. On-device only: never leaves the phone, less accurate. Your server: goes to the server the session is on. When that can\'t listen, the phone\'s recognizer does.</string>
     <string name="voice_server_looking">Asking %1$s…</string>
     <string name="voice_server_ready">%1$s can listen.</string>
-    <string name="voice_server_ready_for_all">%1$s listens, for the sessions on all your servers.</string>
-    <string name="voice_server_none_of_all">None of your servers can listen right now. Until one can, the phone\'s recognizer does.</string>
     <string name="voice_server_none">%1$s has no speech recognizer at %2$s. Until it has, the phone\'s recognizer listens.</string>
     <string name="voice_server_failed">%1$s couldn\'t say whether it can listen. It may need an update. Until it can, the phone\'s recognizer listens.</string>
     <string name="voice_test">Test voice typing</string>

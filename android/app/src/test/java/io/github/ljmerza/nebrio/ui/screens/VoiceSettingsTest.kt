@@ -15,10 +15,8 @@ import io.github.ljmerza.nebrio.data.Station
 import io.github.ljmerza.nebrio.data.storage
 import io.github.ljmerza.nebrio.data.voice.SpeechChoice
 import io.github.ljmerza.nebrio.data.voice.SpeechSettings
-import io.github.ljmerza.nebrio.data.voice.speechWire
 import io.github.ljmerza.nebrio.ui.components.KitScreen
 import io.github.ljmerza.nebrio.ui.settings.VoiceRecognitionSection
-import io.github.ljmerza.nebrio.ui.settings.serverLine
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Before
@@ -37,7 +35,8 @@ class VoiceSettingsTest {
     @get:Rule val rule = createComposeRule()
     private val settings get() = SpeechSettings.of(context.storage)
 
-    private class Hub(val answer: Result<JSONObject>, val base: DemoStation = DemoStation()) : Station by base {
+    private class Hub(val answer: Result<JSONObject>, val base: DemoStation = DemoStation(), val named: String? = null) : Station by base {
+        override val computer get() = base.computer.let { c -> named?.let { c.copy(name = it) } ?: c }
         val asked = mutableListOf<String>()
         override suspend fun agentExt(method: String, path: String, body: JSONObject?, slow: Boolean): Result<JSONObject> {
             asked += "$method $path"
@@ -49,10 +48,10 @@ class VoiceSettingsTest {
     @Before fun fresh() { resetPrefs(); start() }
     @After fun start() { settings.chooseServer(false); settings.choose(SpeechChoice.Standard) }
 
-    private fun up(hub: Hub) {
+    private fun up(hub: Hub, vararg others: Hub) {
         rule.setContent {
             Harness(AppSpy()) {
-                KitScreen { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { VoiceRecognitionSection(hub) } }
+                KitScreen { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { VoiceRecognitionSection(hub, listOf(hub, *others)) } }
             }
         }
         rule.waitForIdle()
@@ -103,21 +102,13 @@ class VoiceSettingsTest {
         rule.onNodeWithText(line(R.string.voice_server_failed, hub.computer.name)).assertExists()
     }
 
-    @Test fun withSeveralServersItNamesTheOneThatListensForAll() {
-        val none = ready(false)
-        val can = ready(true)
-        fun answer(h: Hub) = h to h.answer.mapCatching { speechWire(it) }
-        val lines = mutableListOf<String>()
-        rule.setContent {
-            lines.clear()
-            lines += serverLine(none, listOf(answer(none), answer(can)))
-            lines += serverLine(none, listOf(answer(none), answer(Hub(Result.failure(IllegalStateException("asleep"))))))
-            lines += serverLine(none, null)
-        }
-        rule.waitForIdle()
-        assertEquals(
-            listOf(line(R.string.voice_server_ready_for_all, can.computer.name), line(R.string.voice_server_none_of_all), line(R.string.voice_server_looking, none.computer.name)),
-            lines,
-        )
+    @Config(qualifiers = "+h1100dp")
+    @Test fun eachServerSaysWhetherItListensToItsOwnSessions() {
+        fun server(name: String, is_: Boolean) = Hub(Result.success(JSONObject().put("at", "127.0.0.1:10300").put("isReady", is_)), named = name)
+        up(server("studio", true), server("attic", false))
+        choose(R.string.voice_engine_server)
+        rule.onNodeWithText(line(R.string.voice_server_ready, "studio")).assertExists()
+        rule.onNodeWithText(line(R.string.voice_server_none, "attic", "127.0.0.1:10300")).assertExists()
+        rule.snap("settings_voice_servers")
     }
 }

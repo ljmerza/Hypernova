@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import io.github.ljmerza.nebrio.data.voice.SpeechSettings
 import io.github.ljmerza.nebrio.data.voice.TrialResult
 import io.github.ljmerza.nebrio.data.voice.VoiceEngines
 import io.github.ljmerza.nebrio.data.voice.VoiceTrial
+import io.github.ljmerza.nebrio.data.voice.speechServer
 import io.github.ljmerza.nebrio.ui.components.Button
 import io.github.ljmerza.nebrio.ui.components.Panel
 import io.github.ljmerza.nebrio.ui.components.Section
@@ -53,11 +55,11 @@ private enum class Engine { Phone, OnDevice, Server }
 
 /**
  * Settings → Voice: which recognizer voice typing uses, kept on this phone ([SpeechSettings]) and used from the next one
- * on. The line says where the audio goes for each; with the server chosen, another says which one listens. Under it,
+ * on. The line says where the audio goes for each; with the server chosen, another for each of [servers] says whether it can. Under it,
  * the test that times them.
  */
 @Composable
-fun VoiceRecognitionSection(hub: Station? = Kernel.running) {
+fun VoiceRecognitionSection(hub: Station? = Kernel.running, servers: List<Station> = Kernel.allHubs) {
     val context = LocalContext.current
     val settings = remember { SpeechSettings.of(context.storage) }
     val engine = when {
@@ -81,34 +83,29 @@ fun VoiceRecognitionSection(hub: Station? = Kernel.running) {
                     if (it != Engine.Server) settings.choose(if (it == Engine.OnDevice) SpeechChoice.LocalOnly else SpeechChoice.Standard)
                 },
             )
-            if (settings.viaServer && hub != null) ServerLine(hub)
+            // Each session's own server listens to it, so each says whether it can.
+            if (settings.viaServer) for (s in servers.ifEmpty { listOfNotNull(hub) }) key(s) { ServerLine(s) }
         }
         Panel { VoiceTest(hub) }
     }
 }
 
+/** Whether [hub]'s server can listen, for the sessions on it. */
 @Composable
 private fun ServerLine(hub: Station) {
-    var answers by remember(hub) { mutableStateOf<List<Pair<Station, Result<SpeechServer>>>?>(null) }
-    LaunchedEffect(hub) { answers = VoiceEngines.ask(hub) }
-    val look = kitLook()
-    Prose(serverLine(hub, answers), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = look.body, color = look.muted)
-}
-
-/** Which server listens, for the sessions of all; with none that can, why. [got] has every server's answer, [hub]'s first; null until they're in. */
-@Composable
-internal fun serverLine(hub: Station, got: List<Pair<Station, Result<SpeechServer>>>?): String {
+    var answer by remember(hub) { mutableStateOf<Result<SpeechServer>?>(null) }
+    LaunchedEffect(hub) { answer = hub.speechServer().also { VoiceEngines.note(hub, it) } }
     val name = hub.computer.name
-    val can = got?.firstOrNull { it.second.getOrNull()?.isReady == true }?.first
-    val own = got?.firstOrNull()?.second?.getOrNull()
-    return when {
+    val got = answer
+    val at = got?.getOrNull()
+    val line = when {
         got == null -> stringResource(R.string.voice_server_looking, name)
-        can != null && got.size > 1 -> stringResource(R.string.voice_server_ready_for_all, can.computer.name)
-        can != null -> stringResource(R.string.voice_server_ready, can.computer.name)
-        got.size > 1 -> stringResource(R.string.voice_server_none_of_all)
-        own == null -> stringResource(R.string.voice_server_failed, name)
-        else -> stringResource(R.string.voice_server_none, name, own.at)
+        at == null -> stringResource(R.string.voice_server_failed, name)
+        at.isReady -> stringResource(R.string.voice_server_ready, name)
+        else -> stringResource(R.string.voice_server_none, name, at.at)
     }
+    val look = kitLook()
+    Prose(line, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = look.body, color = look.muted)
 }
 
 /** Reads one sentence through a recognizer of the owner's choosing and says how fast and how right it was. The words go nowhere. */

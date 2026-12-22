@@ -178,10 +178,8 @@ on-device recognizer, and the audio never leaves the phone (no fallback to the o
 without one has no mic). Nebrio keeps no audio and writes no words down.
 
 **Your server** (2026-12-21; `data/voice/VoiceEngines.kt`, `daemon/src/speech.ts`): the audio goes over the phone's
-paired connection to one server, for the chats of every server: the chat's own when it has a recognizer, else the first
-of the others that has. The chat's server gets only the words, when they're sent. The one that listens hands the audio to
-the speech recognizer at its `speechAt` (`127.0.0.1:10300` unless the owner sets another; one on another machine gets it
-unencrypted, as the Wyoming protocol has no encryption). It
+paired connection to the server, which hands it to the speech recognizer at `speechAt` (`127.0.0.1:10300` unless the
+owner sets another; one on another machine gets it unencrypted, as the Wyoming protocol has no encryption). The server
 keeps it in memory for the take only: neither the audio nor the words are logged or written to disk. A server that can't
 listen, or can't be reached, hands over to the phone's own recognizer as last chosen there: Phone's recognizer unless
 On-device only was.

@@ -167,16 +167,6 @@ class ServerHearingTest {
         until("the end") { phases.last() == HearingPhase.Finished("", TalkFault.NoRecognizer) }
     }
 
-    @Test fun oneServerListensForEveryChatTheChatsOwnFirst() {
-        fun pick(vararg said: Pair<String, Boolean?>) = listenerOf(said.map { it.first }) { s -> said.first { it.first == s }.second }
-        assertEquals("own", pick("own" to true, "b" to true))
-        assertEquals("b", pick("own" to false, "b" to true), "the chat's server has no recognizer, another has")
-        assertEquals("c", pick("own" to null, "b" to false, "c" to true), "one that said it can, before one not asked yet")
-        assertEquals("b", pick("own" to false, "b" to null), "not asked yet: tried")
-        assertNull(pick("own" to false, "b" to false), "the phone's own recognizer then")
-        assertNull(pick())
-    }
-
     @Test fun loudnessRunsFromSilenceToALoudVoice() {
         fun tone(level: Int) = ByteArray(3200).also { b ->
             for (i in 0 until 1600) {
