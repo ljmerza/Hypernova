@@ -1049,6 +1049,31 @@ enum class Str {
     iso_limit_unlimited, iso_limit_at_once,
     // The server's switch that moves a restarted session on Default to the newest default model (owner, 2026-12-21).
     ccs_follow, ccs_follow_does,
+    // An agent's MCP servers and plugins in Settings, on both apps.
+    mcp_actions_note, mcp_actions_note_codex, mcp_add, mcp_add_title, mcp_approve, mcp_approved, mcp_args, mcp_bearer,
+    mcp_command, mcp_cwd, mcp_edit, mcp_edit_title, mcp_env, mcp_err, mcp_f_args, mcp_f_client_secret, mcp_f_codex_note,
+    mcp_f_folder, mcp_f_global, mcp_f_global_body, mcp_f_local, mcp_f_local_body, mcp_f_name, mcp_f_no_folders,
+    mcp_f_oauth, mcp_f_project, mcp_f_project_body, mcp_f_save, mcp_f_secrets_note, mcp_f_type, mcp_f_where, mcp_file,
+    mcp_folder_body, mcp_headers, mcp_helper, mcp_intro, mcp_no_tools, mcp_none, mcp_oauth_client, mcp_oauth_port,
+    mcp_pair_add, mcp_pair_name, mcp_pair_value, mcp_param_default, mcp_param_optional, mcp_param_required, mcp_params,
+    mcp_params_none, mcp_reconnected, mcp_reject, mcp_rejected, mcp_remove, mcp_remove_action, mcp_remove_body,
+    mcp_remove_title, mcp_removed, mcp_reset, mcp_reset_action, mcp_reset_body, mcp_reset_title, mcp_run_action,
+    mcp_run_body, mcp_run_title, mcp_run_unknown, mcp_schema_hide, mcp_schema_show, mcp_scope, mcp_scope_claudeai_body,
+    mcp_scope_local_body, mcp_scope_managed_body, mcp_scope_plugin_body, mcp_scope_project_body,
+    mcp_scope_settings_body, mcp_scope_user_body, mcp_seam_instructions, mcp_seam_plugin, mcp_seam_prompts,
+    mcp_seam_resources, mcp_seam_setup, mcp_seam_status, mcp_seam_tools, mcp_seam_user, mcp_seam_where,
+    mcp_sign_in_again, mcp_sign_out, mcp_signed_in, mcp_signed_out, mcp_startup, mcp_startup_s, mcp_status_checking,
+    mcp_status_err, mcp_timeout, mcp_timeout_ms, mcp_title_claude, mcp_title_codex, mcp_tools_asking, mcp_tools_off,
+    mcp_tools_on, mcp_turned_off, mcp_turned_on, mcp_type, mcp_undo_add, mcp_undo_edit, mcp_undo_remove, mcp_url,
+    mcp_value_kept, mcp_value_remove, mcp_value_replace, mcp_values_stay, mcp_why_approval, mcp_why_auth,
+    mcp_why_disabled, mcp_why_failed, mcp_why_names, mcp_why_slow, pl_agents, pl_apps, pl_brings_nothing, pl_browse,
+    pl_browse_title, pl_builtin_note, pl_commands, pl_disable, pl_done, pl_enable, pl_err, pl_hooks, pl_install_for,
+    pl_installed, pl_lsp, pl_market_add, pl_market_add_body, pl_market_every, pl_market_remove, pl_market_remove_body,
+    pl_market_remove_title, pl_market_source, pl_market_update, pl_market_update_all, pl_more, pl_no_found,
+    pl_no_markets, pl_none, pl_note, pl_off, pl_on, pl_option_new, pl_option_set, pl_option_unset, pl_options_save,
+    pl_run_command, pl_run_install, pl_run_market, pl_run_market_update, pl_run_unknown, pl_run_update, pl_seam_brings,
+    pl_seam_builtin, pl_seam_installed, pl_seam_markets, pl_seam_options, pl_search, pl_skills, pl_title_claude,
+    pl_title_codex, pl_tokens, pl_uninstall, pl_uninstall_body, pl_uninstall_title, pl_update,
     // A start that waits in the server's queue for a place: its quiet line and the action that takes it out (owner, 2026-12-20).
     iso_queued, iso_queue_remove,
     // What an isolated start can't take, kept in the draft while the switch is on (owner, 2026-12-08).
@@ -1125,6 +1150,8 @@ enum class Str {
 }
 
 enum class Plural {
+    // An agent's MCP servers and plugins.
+    mcp_more_tools,
     raw_keys,
     raw_items,
     worker_action_calls,

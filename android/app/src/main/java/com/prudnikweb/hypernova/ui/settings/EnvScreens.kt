@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.data.Str
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,7 +53,7 @@ fun AgentEnvScreen(hub: Station, agent: String, onBack: () -> Unit) {
             val r = state.reply
             when {
                 r == null -> item(key = "loading") { BusyLine(stringResource(R.string.pulling), Modifier.padding(vertical = 8.dp)) }
-                r.isFailure -> item(key = "failure") { McpFailure(r.exceptionOrNull(), R.string.env_err) { state.again() } }
+                r.isFailure -> item(key = "failure") { PageFailure(r.exceptionOrNull(), Str.env_err) { state.again() } }
                 else -> {
                     val data = r.getOrThrow()
                     if (!state.codex) item(key = "folder") { FolderCard(agentFolderName(data.folders, state.folder)) { picking = true } }

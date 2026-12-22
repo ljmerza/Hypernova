@@ -43,7 +43,6 @@ import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.data.AreYouSure
-import android.content.Context
 import com.prudnikweb.hypernova.ui.components.EntryCaption
 import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.theme.Hue
@@ -55,7 +54,6 @@ import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.BusyLine
 import com.prudnikweb.hypernova.ui.LocalAffirm
-import androidx.compose.ui.platform.LocalContext
 import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.Mcp
 import com.prudnikweb.hypernova.ui.mcp.McpAnnotationLines
@@ -79,14 +77,12 @@ import com.prudnikweb.hypernova.data.McpFacts
 import com.prudnikweb.hypernova.ui.mcp.McpToolRow
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
 import com.prudnikweb.hypernova.ui.components.PopupSheet
-import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.ScreenFrame
+import com.prudnikweb.hypernova.data.Plural
+import com.prudnikweb.hypernova.ui.components.PageFrame
 import com.prudnikweb.hypernova.ui.components.Ribbon
-import androidx.annotation.StringRes
 import com.prudnikweb.hypernova.ui.components.TextInput
 import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.components.consoleCase
-import com.prudnikweb.hypernova.data.id
 import com.prudnikweb.hypernova.data.mcpAdd
 import com.prudnikweb.hypernova.data.mcpApproval
 import com.prudnikweb.hypernova.data.mcpEdit
@@ -107,11 +103,14 @@ import com.prudnikweb.hypernova.data.mcpToggle
 import com.prudnikweb.hypernova.ui.mcp.mcpToolMark
 import com.prudnikweb.hypernova.data.mcpTools
 import com.prudnikweb.hypernova.data.mcpUndo
-import androidx.compose.ui.res.pluralStringResource
-import com.prudnikweb.hypernova.ui.components.screenBottom
+import com.prudnikweb.hypernova.ui.platform.pluralStringResource
+import com.prudnikweb.hypernova.ui.components.pageBottom
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import com.prudnikweb.hypernova.ui.components.screenSides
-import androidx.compose.ui.res.stringResource
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.Strings
+import com.prudnikweb.hypernova.ui.platform.stringResource
+import com.prudnikweb.hypernova.ui.platform.wordsNow
 
 // ─── Room ───────────────────────────────────────────────────────────────────
 // Every size here is this file's own choice for the Console look on a narrow phone.
@@ -134,7 +133,7 @@ private val MzEndGap = 10.dp
 /** Room above a form's label. */
 private val MzLabelGap = 18.dp
 
-/** What a screen leaves under its last item beyond [screenBottom]. */
+/** What a screen leaves under its last item beyond [pageBottom]. */
 private val MzTail = 32.dp
 
 /** A tap target's least height. */
@@ -208,11 +207,11 @@ private fun MzServerLine(name: String, scope: String, how: String, status: Strin
     ) {
         Column(Modifier.weight(1f)) {
             Prose(name, style = Lettering.main, color = Hue.text)
-            val where = mzJoin(stringResource(mcpScopeWord(scope).id), how)
+            val where = mzJoin(stringResource(mcpScopeWord(scope)), how)
             if (where.isNotEmpty()) Prose(where, style = Lettering.codeSmall, color = Hue.textMuted)
         }
         Spacer(Modifier.width(MzEndGap))
-        Prose(stringResource(mcpStatusWord(status).id), style = Lettering.codeSmall, color = mcpStatusColor(status), maxLines = 1)
+        Prose(stringResource(mcpStatusWord(status)), style = Lettering.codeSmall, color = mcpStatusColor(status), maxLines = 1)
         Spacer(Modifier.width(MzInnerGap))
         Emblem(Mark.Caret, color = Hue.textDim)
     }
@@ -232,21 +231,21 @@ private fun MzButtonFlow(content: @Composable () -> Unit) {
 
 /** A folder's name as a person reads it: the home folder's own words, else its name. */
 @Composable
-internal fun mcpFolderName(f: McpFolder): String = if (f.id == Mcp.HOME) stringResource(R.string.mcp_home) else f.name
+internal fun mcpFolderName(f: McpFolder): String = if (f.id == Mcp.HOME) stringResource(Str.mcp_home) else f.name
 
 /** What couldn't be fetched: the failure's message, else the words of [fallback]; and Try again. */
 @Composable
-internal fun McpFailure(e: Throwable?, @StringRes fallback: Int, onRetry: () -> Unit) {
+internal fun McpFailure(e: Throwable?, fallback: Str, onRetry: () -> Unit) {
     AgentSettingsFailure(e, stringResource(fallback), onRetry)
 }
 
 /** Asks before anything that runs a program on [server], showing exactly what ([command]; unknown when null). */
-internal fun mcpRunCheck(context: Context, confirm: (AreYouSure) -> Unit, toast: (String) -> Unit, server: String, name: String, command: String?, go: () -> Unit) {
+internal fun mcpRunCheck(words: Strings, confirm: (AreYouSure) -> Unit, toast: (String) -> Unit, server: String, name: String, command: String?, go: () -> Unit) {
     confirm(
         AreYouSure(
-            heading = context.getString(R.string.mcp_run_title, server),
-            mainText = context.getString(R.string.mcp_run_body, name, command ?: context.getString(R.string.mcp_run_unknown)),
-            intent = context.getString(R.string.mcp_run_action),
+            heading = words.getString(Str.mcp_run_title, server),
+            mainText = words.getString(Str.mcp_run_body, name, command ?: words.getString(Str.mcp_run_unknown)),
+            intent = words.getString(Str.mcp_run_action),
             risky = true,
             onYes = go,
         ),
@@ -256,30 +255,30 @@ internal fun mcpRunCheck(context: Context, confirm: (AreYouSure) -> Unit, toast:
 /** How a server is set up: a box of the facts that aren't blank, then what isn't shown. */
 @Composable
 internal fun SetupCard(setup: McpSetup) {
-    val rows: List<Pair<Int, String>> = listOf(
-        R.string.mcp_type to (setup.transport?.takeIf { it.isNotBlank() } ?: stringResource(R.string.sm_other)),
-        R.string.mcp_command to setup.command,
-        R.string.mcp_args to setup.args.joinToString("\n"),
-        R.string.mcp_url to setup.url,
-        R.string.mcp_env to setup.envNames.joinToString("\n"),
-        R.string.mcp_headers to setup.headerNames.joinToString("\n"),
-        R.string.mcp_helper to setup.headersHelper,
-        R.string.mcp_oauth_client to setup.clientId,
-        R.string.mcp_oauth_port to setup.callbackPort?.toString(),
-        R.string.mcp_timeout to setup.timeout?.let { stringResource(R.string.mcp_timeout_ms, it) },
-        R.string.mcp_bearer to setup.bearerEnv,
-        R.string.mcp_cwd to setup.cwd,
-        R.string.mcp_tools_on to setup.toolsOn.joinToString("\n"),
-        R.string.mcp_tools_off to setup.toolsOff.joinToString("\n"),
-        R.string.mcp_startup to setup.startupTimeout?.let { stringResource(R.string.mcp_startup_s, it) },
+    val rows: List<Pair<Str, String>> = listOf(
+        Str.mcp_type to (setup.transport?.takeIf { it.isNotBlank() } ?: stringResource(Str.sm_other)),
+        Str.mcp_command to setup.command,
+        Str.mcp_args to setup.args.joinToString("\n"),
+        Str.mcp_url to setup.url,
+        Str.mcp_env to setup.envNames.joinToString("\n"),
+        Str.mcp_headers to setup.headerNames.joinToString("\n"),
+        Str.mcp_helper to setup.headersHelper,
+        Str.mcp_oauth_client to setup.clientId,
+        Str.mcp_oauth_port to setup.callbackPort?.toString(),
+        Str.mcp_timeout to setup.timeout?.let { stringResource(Str.mcp_timeout_ms, it) },
+        Str.mcp_bearer to setup.bearerEnv,
+        Str.mcp_cwd to setup.cwd,
+        Str.mcp_tools_on to setup.toolsOn.joinToString("\n"),
+        Str.mcp_tools_off to setup.toolsOff.joinToString("\n"),
+        Str.mcp_startup to setup.startupTimeout?.let { stringResource(Str.mcp_startup_s, it) },
     ).mapNotNull { (label, value) -> value?.takeIf { it.isNotBlank() }?.let { label to it } }
     Column(Modifier.fillMaxWidth()) {
         MzRowsBox(rows) { (label, value) -> MzFactLine(stringResource(label), value) }
         if (setup.envNames.isNotEmpty() || setup.headerNames.isNotEmpty()) {
-            MzDim(stringResource(R.string.mcp_values_stay), Modifier.padding(top = MzInnerGap))
+            MzDim(stringResource(Str.mcp_values_stay), Modifier.padding(top = MzInnerGap))
         }
         if (setup.hidden > 0) {
-            MzDim(pluralStringResource(R.plurals.as_hidden, setup.hidden, setup.hidden), Modifier.padding(top = MzInnerGap))
+            MzDim(pluralStringResource(Plural.as_hidden, setup.hidden, setup.hidden), Modifier.padding(top = MzInnerGap))
         }
     }
 }
@@ -303,14 +302,14 @@ private fun mzRowStatus(r: McpRow, lives: List<McpLive>, folder: String): String
 /** The words of an undo's row. */
 @Composable
 private fun mzUndoWords(op: String, name: String): String = when (op) {
-    "insert" -> stringResource(R.string.mcp_undo_add, name)
-    "drop" -> stringResource(R.string.mcp_undo_remove, name)
-    else -> stringResource(R.string.mcp_undo_edit, name)
+    "insert" -> stringResource(Str.mcp_undo_add, name)
+    "drop" -> stringResource(Str.mcp_undo_remove, name)
+    else -> stringResource(Str.mcp_undo_edit, name)
 }
 
 @Composable
 fun McpServersScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (name: String, scope: String, folder: String?) -> Unit, onAdd: () -> Unit = {}) {
-    val context = LocalContext.current
+    val strings = wordsNow()
     val toast = LocalFlash.current
     val confirm = LocalAffirm.current
     val work = rememberCoroutineScope()
@@ -339,8 +338,8 @@ fun McpServersScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (n
         undoing = true
         work.launch {
             hub.mcpUndo(agent, confirmed).fold(
-                onSuccess = { toast(context.getString(R.string.as_undone, hub.computer.name)) },
-                onFailure = { toast(it.mzSaid(context.getString(R.string.as_edit_err))) },
+                onSuccess = { toast(strings.getString(Str.as_undone, hub.computer.name)) },
+                onFailure = { toast(it.mzSaid(strings.getString(Str.as_edit_err))) },
             )
             attempt++
             undoing = false
@@ -348,36 +347,36 @@ fun McpServersScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (n
     }
 
     KitScreen {
-        ScreenFrame(
+        PageFrame(
             sourceKey = "mcp:$agent",
-            title = stringResource(if (codex) R.string.mcp_title_codex else R.string.mcp_title_claude),
+            title = stringResource(if (codex) Str.mcp_title_codex else Str.mcp_title_claude),
             onBack = onBack,
             subtitle = hub.computer.name,
         ) { top, source ->
-            LazyColumn(Modifier.fillMaxSize().then(source), contentPadding = screenPadding(top = top, bottom = screenBottom() + MzTail)) {
+            LazyColumn(Modifier.fillMaxSize().then(source), contentPadding = screenPadding(top = top, bottom = pageBottom() + MzTail)) {
                 item(key = "intro") {
-                    Prose(stringResource(R.string.mcp_intro, hub.computer.name), Modifier.fillMaxWidth().padding(bottom = MzInnerGap), Lettering.fine, Hue.textMuted)
+                    Prose(stringResource(Str.mcp_intro, hub.computer.name), Modifier.fillMaxWidth().padding(bottom = MzInnerGap), Lettering.fine, Hue.textMuted)
                 }
                 val got = listResult
                 when {
-                    got == null -> item(key = "loading") { MzItem { BusyLine(stringResource(R.string.pulling)) } }
-                    got.isFailure -> item(key = "failure") { MzItem { McpFailure(got.exceptionOrNull(), R.string.mcp_err) { attempt++ } } }
+                    got == null -> item(key = "loading") { MzItem { BusyLine(stringResource(Str.pulling)) } }
+                    got.isFailure -> item(key = "failure") { MzItem { McpFailure(got.exceptionOrNull(), Str.mcp_err) { attempt++ } } }
                     else -> {
                         val list = got.getOrThrow()
                         item(key = "add") {
-                            MzItem { Button(stringResource(R.string.mcp_add), onAdd, Modifier.fillMaxWidth(), glyph = Mark.Add) }
+                            MzItem { Button(stringResource(Str.mcp_add), onAdd, Modifier.fillMaxWidth(), glyph = Mark.Add) }
                         }
                         list.undo?.let { u ->
                             item(key = "undo") {
                                 MzItem {
                                     ListRow(
-                                        stringResource(R.string.as_undo_row),
+                                        stringResource(Str.as_undo_row),
                                         Modifier.fillMaxWidth(),
-                                        detail = if (undoing) stringResource(R.string.as_saving) else mzUndoWords(u.op, u.name),
+                                        detail = if (undoing) stringResource(Str.as_saving) else mzUndoWords(u.op, u.name),
                                         onClick = {
                                             if (!undoing) {
                                                 if (u.needsCheck) {
-                                                    mcpRunCheck(context, confirm, toast, hub.computer.name, u.name, u.command) { undoNow(true) }
+                                                    mcpRunCheck(strings, confirm, toast, hub.computer.name, u.name, u.command) { undoNow(true) }
                                                 } else {
                                                     undoNow(false)
                                                 }
@@ -390,19 +389,19 @@ fun McpServersScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (n
                         val others = lives.filter { it.source != Mcp.USER && it.source != Mcp.LOCAL && it.source != Mcp.PROJECT }
                         if (codex) {
                             if (liveResult == null) {
-                                item(key = "checking") { MzItem { MzDim(stringResource(R.string.mcp_status_checking)) } }
+                                item(key = "checking") { MzItem { MzDim(stringResource(Str.mcp_status_checking)) } }
                             } else if (liveResult.isFailure) {
                                 item(key = "checking") {
-                                    MzItem { MzTroubleLine(liveResult.exceptionOrNull().mzSaid(stringResource(R.string.mcp_status_err))) }
+                                    MzItem { MzTroubleLine(liveResult.exceptionOrNull().mzSaid(stringResource(Str.mcp_status_err))) }
                                 }
                             }
                         } else {
                             item(key = "folder") {
-                                val chosen = list.folders.firstOrNull { it.id == folder }?.let { mcpFolderName(it) } ?: stringResource(R.string.mcp_home)
+                                val chosen = list.folders.firstOrNull { it.id == folder }?.let { mcpFolderName(it) } ?: stringResource(Str.mcp_home)
                                 MzItem {
-                                    Card(Modifier.fillMaxWidth(), onClick = { picking = true }, onClickLabel = stringResource(R.string.mcp_folder_pick)) {
+                                    Card(Modifier.fillMaxWidth(), onClick = { picking = true }, onClickLabel = stringResource(Str.mcp_folder_pick)) {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            Prose(stringResource(R.string.mcp_folder), Modifier.weight(1f), Lettering.main, Hue.text)
+                                            Prose(stringResource(Str.mcp_folder), Modifier.weight(1f), Lettering.main, Hue.text)
                                             Spacer(Modifier.width(MzEndGap))
                                             // At most half the row, so the label keeps its room; long names wrap.
                                             Prose(chosen, Modifier.weight(1f, fill = false), Lettering.codeSmall, Hue.text)
@@ -411,20 +410,20 @@ fun McpServersScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (n
                                         }
                                         val below = Modifier.padding(top = MzInnerGap)
                                         when {
-                                            liveResult == null -> MzDim(stringResource(R.string.mcp_status_checking), below)
-                                            liveResult.isFailure -> MzTroubleLine(liveResult.exceptionOrNull().mzSaid(stringResource(R.string.mcp_status_err)), below)
-                                            else -> MzDim(stringResource(R.string.mcp_folder_body), below)
+                                            liveResult == null -> MzDim(stringResource(Str.mcp_status_checking), below)
+                                            liveResult.isFailure -> MzTroubleLine(liveResult.exceptionOrNull().mzSaid(stringResource(Str.mcp_status_err)), below)
+                                            else -> MzDim(stringResource(Str.mcp_folder_body), below)
                                         }
                                     }
                                 }
                             }
                         }
                         if (list.state == AgentSettingsFile.MALFORMED || list.state == AgentSettingsFile.UNREADABLE) {
-                            item(key = "trouble") { MzItem { MzTroubleLine(stringResource(R.string.as_mcp_trouble)) } }
+                            item(key = "trouble") { MzItem { MzTroubleLine(stringResource(Str.as_mcp_trouble)) } }
                         }
                         if (list.servers.isEmpty() && others.isEmpty() && !checking) {
                             item(key = "none") {
-                                MzItem { Prose(stringResource(R.string.mcp_none), Modifier.padding(bottom = MzInnerGap), Lettering.main, Hue.textMuted) }
+                                MzItem { Prose(stringResource(Str.mcp_none), Modifier.padding(bottom = MzInnerGap), Lettering.main, Hue.textMuted) }
                             }
                         }
                         val groups = buildList {
@@ -437,7 +436,7 @@ fun McpServersScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (n
                         }
                         for ((groupKey, title, rows) in groups) {
                             if (rows.isEmpty()) continue
-                            item(key = "$groupKey-seam") { MzHeading(title ?: stringResource(R.string.mcp_seam_user)) }
+                            item(key = "$groupKey-seam") { MzHeading(title ?: stringResource(Str.mcp_seam_user)) }
                             item(key = "$groupKey-card") {
                                 MzItem {
                                     MzRowsBox(rows) { r ->
@@ -449,7 +448,7 @@ fun McpServersScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (n
                             }
                         }
                         if (others.isNotEmpty()) {
-                            item(key = "others-seam") { MzHeading(stringResource(R.string.mcp_seam_plugin)) }
+                            item(key = "others-seam") { MzHeading(stringResource(Str.mcp_seam_plugin)) }
                             item(key = "others") {
                                 MzItem {
                                     MzRowsBox(others) { o ->
@@ -460,11 +459,11 @@ fun McpServersScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (n
                             }
                         }
                         if (list.hidden > 0) {
-                            item(key = "hidden") { MzItem { MzDim(pluralStringResource(R.plurals.as_hidden, list.hidden, list.hidden)) } }
+                            item(key = "hidden") { MzItem { MzDim(pluralStringResource(Plural.as_hidden, list.hidden, list.hidden)) } }
                         }
                         if (list.foldersNotRead > 0) {
                             item(key = "not-read") {
-                                MzItem { MzDim(pluralStringResource(R.plurals.as_mcp_not_read, list.foldersNotRead, list.foldersNotRead)) }
+                                MzItem { MzDim(pluralStringResource(Plural.as_mcp_not_read, list.foldersNotRead, list.foldersNotRead)) }
                             }
                         }
                     }
@@ -473,8 +472,8 @@ fun McpServersScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (n
         }
         if (picking) {
             val folders = listResult?.getOrNull()?.folders.orEmpty()
-            PopupSheet(stringResource(R.string.mcp_folder_pick), onDismiss = { picking = false }) {
-                Prose(stringResource(R.string.mcp_folder_pick), Modifier.padding(bottom = MzInnerGap), Lettering.banner, Hue.text)
+            PopupSheet(stringResource(Str.mcp_folder_pick), onDismiss = { picking = false }) {
+                Prose(stringResource(Str.mcp_folder_pick), Modifier.padding(bottom = MzInnerGap), Lettering.banner, Hue.text)
                 folders.forEach { f ->
                     val chosen = f.id == folder
                     Row(
@@ -502,25 +501,25 @@ fun McpServersScreen(hub: Station, agent: String, onBack: () -> Unit, onOpen: (n
 // ─── One server ─────────────────────────────────────────────────────────────
 
 /** The words for why the server's own tools aren't listed. */
-private fun mzWhyWords(why: String?): Int = when (why) {
-    "permit" -> R.string.mcp_why_approval
-    "disabled" -> R.string.mcp_why_disabled
-    "needs_auth" -> R.string.mcp_why_auth
-    "too_slow" -> R.string.mcp_why_slow
-    "broke" -> R.string.mcp_why_failed
-    else -> R.string.mcp_why_names
+private fun mzWhyWords(why: String?): Str = when (why) {
+    "permit" -> Str.mcp_why_approval
+    "disabled" -> Str.mcp_why_disabled
+    "needs_auth" -> Str.mcp_why_auth
+    "too_slow" -> Str.mcp_why_slow
+    "broke" -> Str.mcp_why_failed
+    else -> Str.mcp_why_names
 }
 
 /** Where a server is defined, in words; [place] is its folder's. */
 @Composable
 private fun mzScopeBody(scope: String, place: String): String = when (scope) {
-    Mcp.USER -> stringResource(R.string.mcp_scope_user_body)
-    Mcp.LOCAL -> stringResource(R.string.mcp_scope_local_body, place)
-    Mcp.PROJECT -> stringResource(R.string.mcp_scope_project_body, place)
-    Mcp.SETTINGS -> stringResource(R.string.mcp_scope_settings_body)
-    "managed", "enterprise" -> stringResource(R.string.mcp_scope_managed_body)
-    "claudeai" -> stringResource(R.string.mcp_scope_claudeai_body)
-    else -> stringResource(R.string.mcp_scope_plugin_body)
+    Mcp.USER -> stringResource(Str.mcp_scope_user_body)
+    Mcp.LOCAL -> stringResource(Str.mcp_scope_local_body, place)
+    Mcp.PROJECT -> stringResource(Str.mcp_scope_project_body, place)
+    Mcp.SETTINGS -> stringResource(Str.mcp_scope_settings_body)
+    "managed", "enterprise" -> stringResource(Str.mcp_scope_managed_body)
+    "claudeai" -> stringResource(Str.mcp_scope_claudeai_body)
+    else -> stringResource(Str.mcp_scope_plugin_body)
 }
 
 /** A prompt or a resource: its name and args, what it is, its address; one node for a screen reader. */
@@ -542,13 +541,13 @@ private fun MzParamLine(p: McpParam) {
             Prose(p.name, Modifier.weight(1f), Lettering.codeSmall, Hue.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(MzEndGap))
             Prose(
-                mzJoin(p.type, stringResource(if (p.required) R.string.mcp_param_required else R.string.mcp_param_optional)),
+                mzJoin(p.type, stringResource(if (p.required) Str.mcp_param_required else Str.mcp_param_optional)),
                 style = Lettering.fine,
                 color = if (p.required) Hue.text else Hue.textDim,
             )
         }
         p.description?.takeIf { it.isNotBlank() }?.let { Prose(it, style = Lettering.fine, color = Hue.textMuted) }
-        p.default?.let { Prose(stringResource(R.string.mcp_param_default, it), style = Lettering.codeSmall, color = Hue.textDim) }
+        p.default?.let { Prose(stringResource(Str.mcp_param_default, it), style = Lettering.codeSmall, color = Hue.textDim) }
         if (p.choices.isNotEmpty()) Prose(p.choices.joinToString(" · "), style = Lettering.codeSmall, color = Hue.textDim)
     }
 }
@@ -562,9 +561,9 @@ private fun MzToolSheetOf(t: McpTool, onClose: () -> Unit) {
         t.title?.takeIf { it.isNotBlank() && it != t.name }?.let { Prose(it, style = Lettering.fine, color = Hue.textMuted) }
         t.description?.takeIf { it.isNotBlank() }?.let { Prose(it, Modifier.padding(top = MzInnerGap), Lettering.main, Hue.textMuted) }
         McpAnnotationLines(t.readOnly, t.destructive, t.idempotent, t.openWorld)
-        Prose(consoleCase(stringResource(R.string.mcp_params)), Modifier.padding(top = MzSeamGap), Lettering.caption, Hue.textDim)
+        Prose(consoleCase(stringResource(Str.mcp_params)), Modifier.padding(top = MzSeamGap), Lettering.caption, Hue.textDim)
         if (t.params.isEmpty()) {
-            MzDim(stringResource(R.string.mcp_params_none), Modifier.padding(top = MzInnerGap))
+            MzDim(stringResource(Str.mcp_params_none), Modifier.padding(top = MzInnerGap))
         } else {
             t.params.forEachIndexed { i, p ->
                 if (i > 0) ThinRule(Modifier.fillMaxWidth())
@@ -573,7 +572,7 @@ private fun MzToolSheetOf(t: McpTool, onClose: () -> Unit) {
         }
         t.schema?.let { schema ->
             Button(
-                stringResource(if (schemaShown) R.string.mcp_schema_hide else R.string.mcp_schema_show),
+                stringResource(if (schemaShown) Str.mcp_schema_hide else Str.mcp_schema_show),
                 { schemaShown = !schemaShown },
                 Modifier.padding(top = MzItemGap),
                 kind = ButtonKind.Quiet,
@@ -585,7 +584,7 @@ private fun MzToolSheetOf(t: McpTool, onClose: () -> Unit) {
 
 @Composable
 fun McpServerScreen(hub: Station, agent: String, name: String, scope: String, folder: String?, onBack: () -> Unit, onEdit: () -> Unit = {}) {
-    val context = LocalContext.current
+    val strings = wordsNow()
     val toast = LocalFlash.current
     val confirm = LocalAffirm.current
     val work = rememberCoroutineScope()
@@ -623,7 +622,7 @@ fun McpServerScreen(hub: Station, agent: String, name: String, scope: String, fo
                 attempt++
                 after()
             } else {
-                trouble = r.exceptionOrNull().mzSaid(context.getString(R.string.as_edit_err))
+                trouble = r.exceptionOrNull().mzSaid(strings.getString(Str.as_edit_err))
                 attempt++
             }
             busy = false
@@ -643,42 +642,42 @@ fun McpServerScreen(hub: Station, agent: String, name: String, scope: String, fo
                         signIn = l
                     }
                 },
-                onFailure = { trouble = it.mzSaid(context.getString(R.string.as_edit_err)) },
+                onFailure = { trouble = it.mzSaid(strings.getString(Str.as_edit_err)) },
             )
             busy = false
         }
     }
 
     KitScreen {
-        ScreenFrame(sourceKey = "mcp:$agent:$scope:$folder:$name", title = name, onBack = onBack, subtitle = hub.computer.name) { top, source ->
-            LazyColumn(Modifier.fillMaxSize().then(source), contentPadding = screenPadding(top = top, bottom = screenBottom() + MzTail)) {
+        PageFrame(sourceKey = "mcp:$agent:$scope:$folder:$name", title = name, onBack = onBack, subtitle = hub.computer.name) { top, source ->
+            LazyColumn(Modifier.fillMaxSize().then(source), contentPadding = screenPadding(top = top, bottom = pageBottom() + MzTail)) {
                 val got = serverResult
                 when {
-                    got == null -> item(key = "loading") { MzItem { BusyLine(stringResource(R.string.pulling)) } }
-                    got.isFailure -> item(key = "failure") { MzItem { McpFailure(got.exceptionOrNull(), R.string.mcp_err) { attempt++ } } }
+                    got == null -> item(key = "loading") { MzItem { BusyLine(stringResource(Str.pulling)) } }
+                    got.isFailure -> item(key = "failure") { MzItem { McpFailure(got.exceptionOrNull(), Str.mcp_err) { attempt++ } } }
                     else -> {
                         val s = got.getOrThrow()
-                        item(key = "where-seam") { MzHeading(stringResource(R.string.mcp_seam_where)) }
+                        item(key = "where-seam") { MzHeading(stringResource(Str.mcp_seam_where)) }
                         item(key = "where") {
                             MzItem {
                                 Card(Modifier.fillMaxWidth()) {
-                                    MzFactLine(stringResource(R.string.mcp_scope), mzScopeBody(s.scope, s.project ?: stringResource(R.string.mcp_home)), code = false)
+                                    MzFactLine(stringResource(Str.mcp_scope), mzScopeBody(s.scope, s.project ?: stringResource(Str.mcp_home)), code = false)
                                     s.where?.takeIf { it.isNotBlank() }?.let { file ->
                                         ThinRule(Modifier.fillMaxWidth())
-                                        MzFactLine(stringResource(R.string.mcp_file), file)
+                                        MzFactLine(stringResource(Str.mcp_file), file)
                                     }
                                 }
                             }
                         }
-                        item(key = "status-seam") { MzHeading(stringResource(R.string.mcp_seam_status)) }
+                        item(key = "status-seam") { MzHeading(stringResource(Str.mcp_seam_status)) }
                         item(key = "status") {
                             MzItem {
                                 Card(Modifier.fillMaxWidth()) {
                                     when {
-                                        liveResult == null -> BusyLine(stringResource(R.string.mcp_status_checking))
-                                        liveResult.isFailure -> MzTroubleLine(liveResult.exceptionOrNull().mzSaid(stringResource(R.string.mcp_status_err)))
+                                        liveResult == null -> BusyLine(stringResource(Str.mcp_status_checking))
+                                        liveResult.isFailure -> MzTroubleLine(liveResult.exceptionOrNull().mzSaid(stringResource(Str.mcp_status_err)))
                                         else -> {
-                                            Prose(stringResource(mcpStatusWord(status).id), style = Lettering.main, color = mcpStatusColor(status))
+                                            Prose(stringResource(mcpStatusWord(status)), style = Lettering.main, color = mcpStatusColor(status))
                                             liveServer?.serverName?.takeIf { it.isNotBlank() }?.let { sn ->
                                                 val said = listOfNotNull(sn, liveServer.version?.takeIf { it.isNotBlank() }).joinToString(" ")
                                                 Prose(said, style = Lettering.codeSmall, color = Hue.textMuted)
@@ -698,23 +697,23 @@ fun McpServerScreen(hub: Station, agent: String, name: String, scope: String, fo
                                     trouble = trouble,
                                     codex = agent == AgentSettingsReply.CODEX,
                                     onApprove = {
-                                        mcpRunCheck(context, confirm, toast, hub.computer.name, name, mzCommandLine(s.setup)) {
-                                            act(context.getString(R.string.mcp_approved)) { hub.mcpApproval(agent, name, folder, true) }
+                                        mcpRunCheck(strings, confirm, toast, hub.computer.name, name, mzCommandLine(s.setup)) {
+                                            act(strings.getString(Str.mcp_approved)) { hub.mcpApproval(agent, name, folder, true) }
                                         }
                                     },
-                                    onReject = { act(context.getString(R.string.mcp_rejected)) { hub.mcpApproval(agent, name, folder, false) } },
+                                    onReject = { act(strings.getString(Str.mcp_rejected)) { hub.mcpApproval(agent, name, folder, false) } },
                                     onToggle = { on ->
-                                        act(context.getString(if (on) R.string.mcp_turned_on else R.string.mcp_turned_off)) { hub.mcpToggle(agent, name, folder, on) }
+                                        act(strings.getString(if (on) Str.mcp_turned_on else Str.mcp_turned_off)) { hub.mcpToggle(agent, name, folder, on) }
                                     },
-                                    onReconnect = { act(context.getString(R.string.mcp_reconnected)) { hub.mcpReconnect(agent, name, folder) } },
+                                    onReconnect = { act(strings.getString(Str.mcp_reconnected)) { hub.mcpReconnect(agent, name, folder) } },
                                     onSignIn = { signInNow() },
-                                    onSignOut = { act(context.getString(R.string.mcp_signed_out)) { hub.mcpLogout(agent, name, folder) } },
+                                    onSignOut = { act(strings.getString(Str.mcp_signed_out)) { hub.mcpLogout(agent, name, folder) } },
                                     onReset = {
                                         confirm(
                                             AreYouSure(
-                                                context.getString(R.string.mcp_reset_title),
-                                                context.getString(R.string.mcp_reset_body),
-                                                context.getString(R.string.mcp_reset_action),
+                                                strings.getString(Str.mcp_reset_title),
+                                                strings.getString(Str.mcp_reset_body),
+                                                strings.getString(Str.mcp_reset_action),
                                                 risky = false,
                                             ) { act(null) { hub.mcpResetChoices(agent, folder) } },
                                         )
@@ -723,19 +722,19 @@ fun McpServerScreen(hub: Station, agent: String, name: String, scope: String, fo
                                     onRemove = {
                                         confirm(
                                             AreYouSure(
-                                                context.getString(R.string.mcp_remove_title, name),
-                                                context.getString(R.string.mcp_remove_body),
-                                                context.getString(R.string.mcp_remove_action),
+                                                strings.getString(Str.mcp_remove_title, name),
+                                                strings.getString(Str.mcp_remove_body),
+                                                strings.getString(Str.mcp_remove_action),
                                                 risky = true,
-                                            ) { act(context.getString(R.string.mcp_removed, hub.computer.name), after = onBack) { hub.mcpRemove(s) } },
+                                            ) { act(strings.getString(Str.mcp_removed, hub.computer.name), after = onBack) { hub.mcpRemove(s) } },
                                         )
                                     },
                                 )
                             }
                         }
-                        item(key = "setup-seam") { MzHeading(stringResource(R.string.mcp_seam_setup)) }
+                        item(key = "setup-seam") { MzHeading(stringResource(Str.mcp_seam_setup)) }
                         item(key = "setup") { MzItem { SetupCard(s.setup) } }
-                        item(key = "tools-seam") { MzHeading(stringResource(R.string.mcp_seam_tools)) }
+                        item(key = "tools-seam") { MzHeading(stringResource(Str.mcp_seam_tools)) }
                         item(key = "tools") {
                             MzItem {
                                 MzToolsBox(factsResult, liveServer, onTool = { toolOpen = it }, onLiveTool = { liveToolOpen = it })
@@ -744,17 +743,17 @@ fun McpServerScreen(hub: Station, agent: String, name: String, scope: String, fo
                         val facts = factsResult?.getOrNull()
                         if (facts != null) {
                             facts.instructions?.takeIf { it.isNotBlank() }?.let { words ->
-                                item(key = "instructions-seam") { MzHeading(stringResource(R.string.mcp_seam_instructions)) }
+                                item(key = "instructions-seam") { MzHeading(stringResource(Str.mcp_seam_instructions)) }
                                 item(key = "instructions") {
                                     MzItem { Card(Modifier.fillMaxWidth()) { Prose(words, style = Lettering.fine, color = Hue.textMuted) } }
                                 }
                             }
                             if (facts.prompts.isNotEmpty()) {
-                                item(key = "prompts-seam") { MzHeading(stringResource(R.string.mcp_seam_prompts)) }
+                                item(key = "prompts-seam") { MzHeading(stringResource(Str.mcp_seam_prompts)) }
                                 item(key = "prompts") { MzItem { MzRowsBox(facts.prompts) { MzOffer(it) } } }
                             }
                             if (facts.resources.isNotEmpty()) {
-                                item(key = "resources-seam") { MzHeading(stringResource(R.string.mcp_seam_resources)) }
+                                item(key = "resources-seam") { MzHeading(stringResource(Str.mcp_seam_resources)) }
                                 item(key = "resources") { MzItem { MzRowsBox(facts.resources) { MzOffer(it) } } }
                             }
                         }
@@ -774,18 +773,18 @@ fun McpServerScreen(hub: Station, agent: String, name: String, scope: String, fo
                         hub.mcpLoginFinish(agent, l.login.orEmpty(), address).fold(
                             onSuccess = {
                                 signIn = null
-                                toast(context.getString(R.string.mcp_signed_in))
+                                toast(strings.getString(Str.mcp_signed_in))
                                 attempt++
                                 done(null)
                             },
-                            onFailure = { done(it.mzSaid(context.getString(R.string.as_edit_err))) },
+                            onFailure = { done(it.mzSaid(strings.getString(Str.as_edit_err))) },
                         )
                     }
                 },
             )
         }
         toolOpen?.let { MzToolSheetOf(it) { toolOpen = null } }
-        liveToolOpen?.let { McpLiveToolSheet(it, stringResource(R.string.mcp_why_names)) { liveToolOpen = null } }
+        liveToolOpen?.let { McpLiveToolSheet(it, stringResource(Str.mcp_why_names)) { liveToolOpen = null } }
     }
 }
 
@@ -823,36 +822,36 @@ private fun MzActions(
     Column(Modifier.fillMaxWidth()) {
         MzButtonFlow {
             if (s.scope == Mcp.PROJECT && waiting) {
-                Button(stringResource(R.string.mcp_approve), onApprove, kind = ButtonKind.Main, enabled = on)
-                if (s.approval != "turned_down") Button(stringResource(R.string.mcp_reject), onReject, enabled = on)
+                Button(stringResource(Str.mcp_approve), onApprove, kind = ButtonKind.Main, enabled = on)
+                if (s.approval != "turned_down") Button(stringResource(Str.mcp_reject), onReject, enabled = on)
             }
             if (!waiting && status != null) {
                 if (status == Mcp.DISABLED) {
-                    Button(stringResource(R.string.mcp_enable), { onToggle(true) }, kind = ButtonKind.Main, enabled = on)
+                    Button(stringResource(Str.mcp_enable), { onToggle(true) }, kind = ButtonKind.Main, enabled = on)
                 } else {
-                    Button(stringResource(R.string.mcp_disable), { onToggle(false) }, enabled = on)
-                    Button(stringResource(R.string.mcp_reconnect), onReconnect, enabled = on)
+                    Button(stringResource(Str.mcp_disable), { onToggle(false) }, enabled = on)
+                    Button(stringResource(Str.mcp_reconnect), onReconnect, enabled = on)
                 }
             }
             if (canSignIn) {
                 if (status == Mcp.NEEDS_AUTH) {
-                    Button(stringResource(R.string.mcp_sign_in), onSignIn, kind = ButtonKind.Main, enabled = on)
+                    Button(stringResource(Str.mcp_sign_in), onSignIn, kind = ButtonKind.Main, enabled = on)
                 } else {
-                    Button(stringResource(R.string.mcp_sign_in_again), onSignIn, kind = ButtonKind.Outline, enabled = on)
-                    Button(stringResource(R.string.mcp_sign_out), onSignOut, kind = ButtonKind.Quiet, enabled = on)
+                    Button(stringResource(Str.mcp_sign_in_again), onSignIn, kind = ButtonKind.Outline, enabled = on)
+                    Button(stringResource(Str.mcp_sign_out), onSignOut, kind = ButtonKind.Quiet, enabled = on)
                 }
             }
             if (s.scope == Mcp.PROJECT) {
-                Button(stringResource(R.string.mcp_reset), onReset, kind = ButtonKind.Quiet, enabled = on)
+                Button(stringResource(Str.mcp_reset), onReset, kind = ButtonKind.Quiet, enabled = on)
             }
             if (s.editable) {
-                Button(stringResource(R.string.mcp_edit), onEdit, enabled = on, glyph = Mark.Pen)
-                Button(stringResource(R.string.mcp_remove), onRemove, kind = ButtonKind.Danger, enabled = on)
+                Button(stringResource(Str.mcp_edit), onEdit, enabled = on, glyph = Mark.Pen)
+                Button(stringResource(Str.mcp_remove), onRemove, kind = ButtonKind.Danger, enabled = on)
             }
         }
-        if (busy) BusyLine(stringResource(R.string.as_saving), Modifier.padding(top = MzInnerGap))
+        if (busy) BusyLine(stringResource(Str.as_saving), Modifier.padding(top = MzInnerGap))
         trouble?.let { MzTroubleLine(it, Modifier.padding(top = MzInnerGap)) }
-        MzDim(stringResource(if (codex) R.string.mcp_actions_note_codex else R.string.mcp_actions_note), Modifier.padding(top = MzInnerGap))
+        MzDim(stringResource(if (codex) Str.mcp_actions_note_codex else Str.mcp_actions_note), Modifier.padding(top = MzInnerGap))
     }
 }
 
@@ -862,14 +861,14 @@ private fun MzToolsBox(factsResult: Result<McpFacts>?, liveServer: McpLive?, onT
     Card(Modifier.fillMaxWidth()) {
         val facts = factsResult?.getOrNull()
         when {
-            factsResult == null -> BusyLine(stringResource(R.string.mcp_tools_asking))
+            factsResult == null -> BusyLine(stringResource(Str.mcp_tools_asking))
             facts != null && facts.tools.isNotEmpty() -> {
                 facts.tools.forEachIndexed { i, t ->
                     if (i > 0) ThinRule(Modifier.fillMaxWidth())
                     McpToolRow(t.name, t.description, mcpToolMark(t.readOnly, t.destructive)) { onTool(t) }
                 }
                 if (facts.moreTools > 0) {
-                    MzDim(pluralStringResource(R.plurals.mcp_more_tools, facts.moreTools, facts.moreTools), Modifier.padding(top = MzInnerGap, bottom = MzInnerGap))
+                    MzDim(pluralStringResource(Plural.mcp_more_tools, facts.moreTools, facts.moreTools), Modifier.padding(top = MzInnerGap, bottom = MzInnerGap))
                 }
             }
             else -> {
@@ -883,7 +882,7 @@ private fun MzToolsBox(factsResult: Result<McpFacts>?, liveServer: McpLive?, onT
                 if (why != null || factsResult.isFailure) {
                     MzDim(stringResource(mzWhyWords(why)), room)
                 } else if (liveTools.isEmpty()) {
-                    MzDim(stringResource(R.string.mcp_no_tools), room)
+                    MzDim(stringResource(Str.mcp_no_tools), room)
                 }
             }
         }
@@ -915,9 +914,9 @@ private fun <T> MzChoices(options: List<Pair<T, String>>, chosen: T?, onPick: (T
 @Composable
 private fun MzPairsEditor(title: String, pairs: List<MzFormPair>, change: ((List<MzFormPair>) -> List<MzFormPair>) -> Unit) {
     MzFieldLabel(title)
-    val nameWords = stringResource(R.string.mcp_pair_name)
-    val valueWords = stringResource(R.string.mcp_pair_value)
-    val removeWords = stringResource(R.string.mcp_value_remove)
+    val nameWords = stringResource(Str.mcp_pair_name)
+    val valueWords = stringResource(Str.mcp_pair_value)
+    val removeWords = stringResource(Str.mcp_value_remove)
     fun update(id: Any, f: (MzFormPair) -> MzFormPair) = change { ps -> ps.map { if (it.id == id) f(it) else it } }
     fun remove(id: Any) = change { ps -> ps.filter { it.id != id } }
     pairs.forEach { p ->
@@ -927,10 +926,10 @@ private fun MzPairsEditor(title: String, pairs: List<MzFormPair>, change: ((List
                     Row(Modifier.fillMaxWidth().heightIn(min = MzTapHeight), verticalAlignment = Alignment.CenterVertically) {
                         Prose(p.name, Modifier.weight(1f), Lettering.codeSmall, Hue.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.width(MzEndGap))
-                        Prose(stringResource(R.string.mcp_value_kept), style = Lettering.fine, color = Hue.textDim, maxLines = 1)
+                        Prose(stringResource(Str.mcp_value_kept), style = Lettering.fine, color = Hue.textDim, maxLines = 1)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(MzButtonGap)) {
-                        Button(stringResource(R.string.mcp_value_replace), { update(p.id) { it.copy(value = "", kept = false) } }, kind = ButtonKind.Quiet)
+                        Button(stringResource(Str.mcp_value_replace), { update(p.id) { it.copy(value = "", kept = false) } }, kind = ButtonKind.Quiet)
                         Button(removeWords, { remove(p.id) }, kind = ButtonKind.Quiet)
                     }
                 } else {
@@ -958,12 +957,12 @@ private fun MzPairsEditor(title: String, pairs: List<MzFormPair>, change: ((List
             }
         }
     }
-    Button(stringResource(R.string.mcp_pair_add), { change { it + MzFormPair("", "", false) } }, kind = ButtonKind.Quiet, glyph = Mark.Add)
+    Button(stringResource(Str.mcp_pair_add), { change { it + MzFormPair("", "", false) } }, kind = ButtonKind.Quiet, glyph = Mark.Add)
 }
 
 @Composable
 fun McpEditScreen(hub: Station, agent: String, name: String?, scope: String?, folder: String?, onBack: () -> Unit) {
-    val context = LocalContext.current
+    val strings = wordsNow()
     val toast = LocalFlash.current
     val confirm = LocalAffirm.current
     val work = rememberCoroutineScope()
@@ -1055,10 +1054,10 @@ fun McpEditScreen(hub: Station, agent: String, name: String?, scope: String?, fo
             val r = if (changing) hub.mcpEdit(form) else hub.mcpAdd(form)
             r.fold(
                 onSuccess = {
-                    toast(context.getString(R.string.as_saved, hub.computer.name))
+                    toast(strings.getString(Str.as_saved, hub.computer.name))
                     onBack()
                 },
-                onFailure = { trouble = it.mzSaid(context.getString(R.string.as_edit_err)) },
+                onFailure = { trouble = it.mzSaid(strings.getString(Str.as_edit_err)) },
             )
             saving = false
         }
@@ -1068,16 +1067,16 @@ fun McpEditScreen(hub: Station, agent: String, name: String?, scope: String?, fo
         val form = formOf(confirmed = false)
         if (runsSomething) {
             val line = (listOf(form.command) + form.args).joinToString(" ")
-            mcpRunCheck(context, confirm, toast, hub.computer.name, form.name, line) { send(form.copy(confirmRun = true)) }
+            mcpRunCheck(strings, confirm, toast, hub.computer.name, form.name, line) { send(form.copy(confirmRun = true)) }
         } else {
             send(form)
         }
     }
 
     KitScreen {
-        ScreenFrame(
+        PageFrame(
             sourceKey = "mcp-edit:$agent:$scope:$folder:$name",
-            title = stringResource(if (changing) R.string.mcp_edit_title else R.string.mcp_add_title),
+            title = stringResource(if (changing) Str.mcp_edit_title else Str.mcp_add_title),
             onBack = onBack,
             subtitle = hub.computer.name,
         ) { top, source ->
@@ -1087,13 +1086,13 @@ fun McpEditScreen(hub: Station, agent: String, name: String?, scope: String?, fo
                     .then(source)
                     .verticalScroll(rememberScrollState())
                     .screenSides()
-                    .padding(top = top, bottom = screenBottom() + MzTail),
+                    .padding(top = top, bottom = pageBottom() + MzTail),
             ) {
                 val failure = loadFailure
                 if (failure != null) {
-                    McpFailure(failure, R.string.mcp_err, onBack)
+                    McpFailure(failure, Str.mcp_err, onBack)
                 } else {
-                    val nameWords = stringResource(R.string.mcp_f_name)
+                    val nameWords = stringResource(Str.mcp_f_name)
                     MzFieldLabel(nameWords, first = true)
                     if (name != null) {
                         Prose(name, Modifier.padding(bottom = MzInnerGap), Lettering.code, Hue.text)
@@ -1102,43 +1101,43 @@ fun McpEditScreen(hub: Station, agent: String, name: String?, scope: String?, fo
                     }
 
                     if (!codex && !changing) {
-                        MzFieldLabel(stringResource(R.string.mcp_f_where))
+                        MzFieldLabel(stringResource(Str.mcp_f_where))
                         MzChoices(
                             listOf(
-                                Mcp.USER to stringResource(R.string.mcp_f_global),
-                                Mcp.PROJECT to stringResource(R.string.mcp_f_project),
-                                Mcp.LOCAL to stringResource(R.string.mcp_f_local),
+                                Mcp.USER to stringResource(Str.mcp_f_global),
+                                Mcp.PROJECT to stringResource(Str.mcp_f_project),
+                                Mcp.LOCAL to stringResource(Str.mcp_f_local),
                             ),
                             where,
                         ) { where = it }
                         val whereBody = when (where) {
-                            Mcp.USER -> R.string.mcp_f_global_body
-                            Mcp.PROJECT -> R.string.mcp_f_project_body
-                            else -> R.string.mcp_f_local_body
+                            Mcp.USER -> Str.mcp_f_global_body
+                            Mcp.PROJECT -> Str.mcp_f_project_body
+                            else -> Str.mcp_f_local_body
                         }
                         MzDim(stringResource(whereBody), Modifier.padding(top = MzInnerGap))
                         if (where != Mcp.USER) {
-                            MzFieldLabel(stringResource(R.string.mcp_f_folder))
+                            MzFieldLabel(stringResource(Str.mcp_f_folder))
                             val choosable = folders.filter { it.id != Mcp.HOME }
                             if (choosable.isEmpty()) {
-                                MzTroubleLine(stringResource(R.string.mcp_f_no_folders))
+                                MzTroubleLine(stringResource(Str.mcp_f_no_folders))
                             } else {
                                 MzChoices(choosable.map { it.id to it.name }, theFolder) { theFolder = it }
                             }
                         }
                     }
 
-                    MzFieldLabel(stringResource(R.string.mcp_f_type))
+                    MzFieldLabel(stringResource(Str.mcp_f_type))
                     MzChoices(
                         listOfNotNull(Mcp.STDIO to "stdio", Mcp.HTTP to "HTTP", if (codex) null else Mcp.SSE to "SSE"),
                         transport,
                     ) { transport = it }
 
                     if (transport == Mcp.STDIO) {
-                        val commandWords = stringResource(R.string.mcp_command)
+                        val commandWords = stringResource(Str.mcp_command)
                         MzFieldLabel(commandWords)
                         TextInput(command, { command = it }, Modifier.fillMaxWidth(), placeholder = "npx", code = true, said = commandWords)
-                        MzFieldLabel(stringResource(R.string.mcp_f_args))
+                        MzFieldLabel(stringResource(Str.mcp_f_args))
                         MultiLineInput(
                             argsText,
                             { argsText = it },
@@ -1146,24 +1145,24 @@ fun McpEditScreen(hub: Station, agent: String, name: String?, scope: String?, fo
                             placeholder = "-y\n@acme/mcp",
                             code = true,
                             minLines = 2,
-                            said = stringResource(R.string.mcp_args),
+                            said = stringResource(Str.mcp_args),
                         )
-                        MzPairsEditor(stringResource(R.string.mcp_env), env) { f -> env = f(env) }
+                        MzPairsEditor(stringResource(Str.mcp_env), env) { f -> env = f(env) }
                     } else {
-                        val urlWords = stringResource(R.string.mcp_url)
+                        val urlWords = stringResource(Str.mcp_url)
                         MzFieldLabel(urlWords)
                         TextInput(url, { url = it }, Modifier.fillMaxWidth(), placeholder = "https://mcp.example.com/mcp", code = true, said = urlWords)
-                        MzPairsEditor(stringResource(R.string.mcp_headers), headers) { f -> headers = f(headers) }
+                        MzPairsEditor(stringResource(Str.mcp_headers), headers) { f -> headers = f(headers) }
                         if (codex) {
-                            val bearerWords = stringResource(R.string.mcp_bearer)
+                            val bearerWords = stringResource(Str.mcp_bearer)
                             MzFieldLabel(bearerWords)
                             TextInput(bearer, { bearer = it }, Modifier.fillMaxWidth(), placeholder = "MY_API_TOKEN", code = true, said = bearerWords)
-                            MzDim(stringResource(R.string.mcp_f_codex_note), Modifier.padding(top = MzInnerGap))
+                            MzDim(stringResource(Str.mcp_f_codex_note), Modifier.padding(top = MzInnerGap))
                         } else {
-                            MzFieldLabel(stringResource(R.string.mcp_f_oauth))
-                            val clientWords = stringResource(R.string.mcp_oauth_client)
-                            val portWords = stringResource(R.string.mcp_oauth_port)
-                            val secretWords = stringResource(R.string.mcp_f_client_secret)
+                            MzFieldLabel(stringResource(Str.mcp_f_oauth))
+                            val clientWords = stringResource(Str.mcp_oauth_client)
+                            val portWords = stringResource(Str.mcp_oauth_port)
+                            val secretWords = stringResource(Str.mcp_f_client_secret)
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MzInnerGap)) {
                                 TextInput(clientId, { clientId = it }, Modifier.fillMaxWidth(), placeholder = clientWords, code = true, said = clientWords)
                                 TextInput(
@@ -1180,10 +1179,10 @@ fun McpEditScreen(hub: Station, agent: String, name: String?, scope: String?, fo
                         }
                     }
 
-                    MzDim(stringResource(R.string.mcp_f_secrets_note, hub.computer.name), Modifier.padding(top = MzLabelGap))
+                    MzDim(stringResource(Str.mcp_f_secrets_note, hub.computer.name), Modifier.padding(top = MzLabelGap))
                     trouble?.let { MzTroubleLine(it, Modifier.padding(top = MzInnerGap)) }
                     Button(
-                        stringResource(R.string.mcp_f_save),
+                        stringResource(Str.mcp_f_save),
                         { save() },
                         Modifier.fillMaxWidth().padding(top = MzLabelGap),
                         kind = ButtonKind.Main,

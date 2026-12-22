@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.data.Str
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -44,7 +45,7 @@ fun SkillsScreen(hub: Station, agent: String, onBack: () -> Unit) {
             val r = state.reply
             when {
                 r == null -> item(key = "loading") { BusyLine(stringResource(R.string.pulling), Modifier.padding(vertical = 8.dp)) }
-                r.isFailure -> item(key = "failure") { McpFailure(r.exceptionOrNull(), R.string.sk_err) { state.again() } }
+                r.isFailure -> item(key = "failure") { PageFailure(r.exceptionOrNull(), Str.sk_err) { state.again() } }
                 else -> {
                     val data = r.getOrThrow()
                     item(key = "intro") { SkillsIntro(state.codex) }

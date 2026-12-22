@@ -2,6 +2,7 @@
 
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.data.Str
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,7 +67,7 @@ fun AgentRawScreen(hub: Station, agent: String, onBack: () -> Unit) {
             if (state.where != Mcp.USER) FolderCard(agentFolderName(data?.folders.orEmpty(), state.folder)) { state.leaving { picking = true } }
             when {
                 r == null -> BusyLine(stringResource(R.string.pulling), Modifier.padding(vertical = 8.dp))
-                r.isFailure -> McpFailure(r.exceptionOrNull(), R.string.raw_err) { state.again() }
+                r.isFailure -> PageFailure(r.exceptionOrNull(), Str.raw_err) { state.again() }
                 data?.text == null -> Prose(rawStateWords(data), style = Lettering.fine, color = Hue.caution)
                 else -> {
                     data.undo?.let {
