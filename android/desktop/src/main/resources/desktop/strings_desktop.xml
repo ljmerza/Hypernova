@@ -78,7 +78,6 @@
     <string name="desk_pane_none">Choose a session from the list to see it here.</string>
     <string name="desk_pane_gone">That session is no longer on the list.</string>
     <string name="desk_pane_gone_body">Choose another to see it here.</string>
-    <string name="desk_pane_phone_only">The terminal isn\'t in this app yet. Open this session on your phone for it.</string>
     <string name="desk_pane_in_history">This session is in History. You can read it here, and writing in it resumes it.</string>
     <string name="desk_always_session">%1$s, for this session</string>
     <string name="desk_always_project">%1$s, in this project</string>
@@ -134,4 +133,19 @@
     <string name="desk_agent_codex_row">Version, skills and environment variables.</string>
     <string name="desk_agent_raw_row">Claude Code\'s settings files, as text.</string>
     <string name="desk_skill_pick">Choose a skill to see it.</string>
+    <string name="desk_term_find">Find</string>
+    <string name="desk_term_find_hint">Find in the terminal</string>
+    <string name="desk_term_older">Older</string>
+    <string name="desk_term_newer">Newer</string>
+    <string name="desk_term_none">Not found</string>
+    <string name="desk_term_count">%1$d of %2$d</string>
+    <string name="desk_term_fill">Fill window</string>
+    <string name="desk_term_unfill">Leave full window</string>
+    <string name="desk_term_close">Close</string>
+    <string name="desk_term_keys_here">Keys go to the terminal.</string>
+    <string name="desk_term_keys_window">Keys go to the window. Click the terminal to type in it.</string>
+    <string name="desk_term_release">Give keys back to the window</string>
+    <string name="desk_term_paste_title">Paste more than one line?</string>
+    <string name="desk_term_paste_body">The program in this terminal doesn’t take a paste as one piece, so each line is entered as it arrives.</string>
+    <string name="desk_term_paste_yes">Paste lines</string>
 </resources>

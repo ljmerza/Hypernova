@@ -61,6 +61,9 @@ internal sealed interface Side {
     /** The agents board of the session on screen (BoardSide.kt). */
     data object Board : Side
 
+    /** The live terminal of the session [session] ([TerminalSide]). */
+    data class Terminal(val session: String) : Side
+
     /** Review changes of the isolated session on screen: what its copy has that its start didn't, and the way back (ui.review). */
     data object Review : Side
 
@@ -82,6 +85,9 @@ internal object SidePane {
     /** What the pane holds, or null: it's away. */
     val shown = mutableStateOf<Side?>(null)
 
+    /** The terminal fills the window: no list, no top bar, no chat. */
+    val filled = mutableStateOf(false)
+
     /** The keys go to the pane the next time it's drawn: it was opened by hand, not by choosing another session. */
     var takeKeys = false
 
@@ -95,6 +101,11 @@ internal object SidePane {
     fun openChanges() {
         takeKeys = true
         shown.value = Side.Changes
+    }
+
+    fun openTerminal(session: String) {
+        filled.value = false
+        shown.value = Side.Terminal(session)
     }
 
     fun openReview() {
@@ -119,6 +130,7 @@ internal object SidePane {
     }
 
     fun close() {
+        filled.value = false
         shown.value = null
     }
 }

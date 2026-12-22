@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.desktop.ui
 
+import com.prudnikweb.hypernova.ui.LocalLauncher
 import com.prudnikweb.hypernova.ui.components.Capsule
 import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.ui.theme.Hue
@@ -151,6 +152,8 @@ internal object ChatKeys {
     var escape: (() -> Boolean)? = null
     /** Ctrl+I: the session sheet, open or away. */
     var sheet: (() -> Unit)? = null
+    /** The terminal has the keys: the window's zoom keys are its text's size then. */
+    var terminalHasKeys = false
 }
 
 /** The share of the list one Page Up or Page Down moves, so the last lines stay in view. */
@@ -297,6 +300,7 @@ internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, m
     val filesFirst = rememberFilesFirst(sessionId, attach)
     // A /logout waiting on its confirm (LogoutConfirm.kt): the replace it was sent with.
     var signOutPending by remember(sessionId) { mutableStateOf<Boolean?>(null) }
+    val opener = LocalLauncher.current
     fun send(replace: Boolean, confirmed: Boolean = false) {
         val text = ChatDrafts.of(sessionId)
         // /logout signs out every session on the computer (Claude Code 2.1.323): asked first, the box kept on Cancel.
@@ -332,7 +336,10 @@ internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, m
         attach.take(shell.desk.pickFiles(title))
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        busy?.let { pending -> TtyTextCard(pending, onReplace = { send(true) }, onOpen = null, onDismiss = { busy = null }) }
+        busy?.let { pending ->
+            val open = if (s.tty != null || s.codex) ({ busy = null; opener.tty(sessionId) }) else null
+            TtyTextCard(pending, onReplace = { send(true) }, onOpen = open, onDismiss = { busy = null })
+        }
         if (query != null) ShortcutSuggestions(commands, query, onPick = { c ->
             if (com.prudnikweb.hypernova.ui.session.sendsAtOnce(c)) {
                 ChatDrafts.set(sessionId, "/${c.name}")

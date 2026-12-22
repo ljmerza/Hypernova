@@ -25,6 +25,8 @@ interface DeskActions {
     fun pickFiles(title: String): List<File> = emptyList()
     /** A picture on the clipboard, saved in a file of its own to attach, or null when there's none. */
     fun clipboardImage(): File? = null
+    /** The clipboard's words, or null when it has none. */
+    fun pasteText(): String? = null
     /** The system's save dialog, asked where [name] goes: the file chosen, none if it was put away. */
     fun saveAs(title: String, name: String): File? = null
     /** Opens [file] in the computer's own program for it; false when this system can't. Only for what `harmlessToOpen` lets through. */
@@ -66,6 +68,12 @@ object RealDesk : DeskActions {
     override fun copy(text: String) {
         runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }
     }
+
+    override fun pasteText(): String? = runCatching {
+        val clip = Toolkit.getDefaultToolkit().systemClipboard
+        if (!clip.isDataFlavorAvailable(DataFlavor.stringFlavor)) null
+        else (clip.getData(DataFlavor.stringFlavor) as? String)?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
 
     override fun saveAs(title: String, name: String): File? {
         if (GraphicsEnvironment.isHeadless()) return null

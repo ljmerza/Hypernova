@@ -442,7 +442,6 @@ class ConversationTest {
         history(user("u1", "Short"))
         up()
         inChat("/home/dev/invoices").assertIsDisplayed()
-        inChat(Ui.desk_pane_phone_only.text()).assertIsDisplayed()
     }
 
     // ─── What has ended ───
@@ -481,7 +480,7 @@ class ConversationTest {
         history(user("u1", "Still reading this"))
         up()
         type("half a thought")
-        inPane(Ui.desk_pane_phone_only.text()).assertExists()
+        inPane(Ui.desk_pane_in_history.text()).assertDoesNotExist()
         d.push(msg("chat.changed") { put("chat", ended("s1", name)) })
         until("it ended") { Kernel.running?.chat("s1")?.stage == com.prudnikweb.hypernova.data.ChatStage.Over }
         waitForIdle()

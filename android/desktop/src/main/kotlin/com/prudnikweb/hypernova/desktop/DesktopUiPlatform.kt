@@ -19,6 +19,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.awtEventOrNull
+import androidx.compose.ui.input.key.KeyEvent
+import com.prudnikweb.hypernova.ui.platform.typable
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.skiaPaint
@@ -341,6 +344,21 @@ private object DeskInput : UiInput {
             open(at)
         }
     }
+
+    /** AWT says what was typed in an event of its own (KEY_TYPED), by the keyboard's layout; a press types nothing by itself. */
+    override fun typedText(event: KeyEvent): String? {
+        val awt = event.awtEventOrNull ?: return super.typedText(event)
+        val c = awt.keyChar.takeIf { awt.id == java.awt.event.KeyEvent.KEY_TYPED && typable(it.code) } ?: return null
+        // A character past the first 65536 (an emoji) comes in two halves, an event each.
+        if (c.isHighSurrogate()) {
+            firstHalf = c
+            return null
+        }
+        if (!c.isLowSurrogate()) return c.toString()
+        return firstHalf?.let { "$it$c" }.also { firstHalf = null }
+    }
+
+    private var firstHalf: Char? = null
 
     /** A pointer is exact: a pill is as tall as it's drawn. */
     override val minTouchTarget: Dp = 0.dp

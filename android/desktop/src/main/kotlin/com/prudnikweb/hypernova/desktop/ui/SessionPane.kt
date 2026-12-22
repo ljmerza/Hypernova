@@ -108,6 +108,8 @@ import com.prudnikweb.hypernova.ui.session.SessionSheet
 import com.prudnikweb.hypernova.ui.review.LocalReviewEntry
 import com.prudnikweb.hypernova.ui.review.ReviewEntry
 import com.prudnikweb.hypernova.ui.session.SessionSheetBody
+import com.prudnikweb.hypernova.ui.term.rememberLiveTerminal
+import com.prudnikweb.hypernova.desktop.Zoom
 import com.prudnikweb.hypernova.data.EditsRepo
 import com.prudnikweb.hypernova.ui.session.fileEdits
 import com.prudnikweb.hypernova.ui.session.rememberQuickSend
@@ -202,7 +204,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
         val escape = {
             when (SidePane.shown.value) {
                 null -> false
-                is Side.Changes, is Side.Files, is Side.Review -> {
+                is Side.Changes, is Side.Files, is Side.Review, is Side.Terminal -> {
                     if (SidePane.back?.invoke() != true) SidePane.close()
                     true
                 }
@@ -218,8 +220,8 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
         onDispose {
             if (ChatKeys.escape === escape) ChatKeys.escape = null
             if (ChatKeys.sheet === toggle) ChatKeys.sheet = null
-            // Choosing another session folds the sheet, as leaving the phone's chat does, and its project's files, its agents board and its agent's page with it (they're of this one). What changed stays, and shows the next one's.
-            if (SidePane.shown.value is Side.Sheet || SidePane.shown.value is Side.Files || SidePane.shown.value is Side.Agent || SidePane.shown.value is Side.Board || SidePane.shown.value is Side.Review) SidePane.close()
+            // Choosing another session folds the sheet, as leaving the phone's chat does, and its project's files, its agents board, its terminal and its agent's page with it (they're of this one). What changed stays, and shows the next one's.
+            if (SidePane.shown.value is Side.Sheet || SidePane.shown.value is Side.Files || SidePane.shown.value is Side.Agent || SidePane.shown.value is Side.Board || SidePane.shown.value is Side.Review || SidePane.shown.value is Side.Terminal) SidePane.close()
         }
     }
     val quick = rememberQuickSend(hub, s.ref, onBusy = shell::say)
@@ -234,12 +236,15 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
             // The pane stands beside the chat where the chat keeps its CHAT_MIN (by the room there is, not by this region: it grows when the pane opens); narrower, What changed takes the chat's place and the sheet comes up over it.
             val wide = shell.side.width
             val region = maxWidth
-            val beside = room >= CHAT_MIN + wide
-            val inPlace = (side is Side.Changes || side is Side.Files || side is Side.Agent || side is Side.Board || side is Side.Review) && !beside
+            // A terminal told to fill the window has no chat beside it.
+            val beside = room >= CHAT_MIN + wide && !(side is Side.Terminal && SidePane.filled.value)
+            val inPlace = (side is Side.Changes || side is Side.Files || side is Side.Agent || side is Side.Board || side is Side.Review || side is Side.Terminal) && !beside
+            // Held here, above where it's drawn: filling the window or a narrower one moves the view, not the connection.
+            val terminal = if (side is Side.Terminal && side.session == s.ref) rememberLiveTerminal(hub, s.ref, Kernel.platform.storage.prefs(Zoom.PREFS)) else null
             Row(Modifier.fillMaxSize()) {
             if (inPlace) Box(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
-                Column(Modifier.fillMaxSize().testTag(if (side is Side.Files) FILES_TAG else if (side is Side.Agent) AGENT_TAG else if (side is Side.Board) BOARD_TAG else if (side is Side.Review) REVIEW_PANE_TAG else CHANGES_TAG).popupFrost(null, radius = 20.dp).padding(18.dp)) {
-                    if (side is Side.Files) FilesSide(hub, s, side, inPlace = true) else if (side is Side.Agent) AgentSide(hub, s, side, inPlace = true) else if (side is Side.Board) BoardSide(hub, s, menu, inPlace = true) else if (side is Side.Review) ReviewSide(hub, s, inPlace = true) else ChangesSide(hub, s, inPlace = true)
+                Column(Modifier.fillMaxSize().testTag(if (side is Side.Terminal) TERM_TAG else if (side is Side.Files) FILES_TAG else if (side is Side.Agent) AGENT_TAG else if (side is Side.Board) BOARD_TAG else if (side is Side.Review) REVIEW_PANE_TAG else CHANGES_TAG).popupFrost(null, radius = 20.dp).padding(18.dp)) {
+                    if (side is Side.Terminal) { if (terminal != null) TerminalSide(hub, s, terminal) } else if (side is Side.Files) FilesSide(hub, s, side, inPlace = true) else if (side is Side.Agent) AgentSide(hub, s, side, inPlace = true) else if (side is Side.Board) BoardSide(hub, s, menu, inPlace = true) else if (side is Side.Review) ReviewSide(hub, s, inPlace = true) else ChangesSide(hub, s, inPlace = true)
                 }
             } else Column(
                 Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = if (side != null && beside) 4.dp else 16.dp, top = 8.dp, bottom = 16.dp),
@@ -260,7 +265,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                     Facts(s, Modifier.fillMaxWidth())
                     SessionActions(hub, s, shell, menu, Modifier.fillMaxWidth())
                     val note = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-                    Prose(if (s.inHistory) Ui.desk_pane_in_history.text() else Ui.desk_pane_phone_only.text(), note, style = Lettering.fine, color = Hue.textDim)
+                    if (s.inHistory) Prose(Ui.desk_pane_in_history.text(), note, style = Lettering.fine, color = Hue.textDim)
                 }
                 // The status bar over the box, as on the phone; opened, it keeps to a share of the pane, and the chat has the rest.
                 ChatTopLine(hub, s, status, Modifier.fillMaxWidth().heightIn(max = statusMax))
@@ -270,6 +275,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
             // The sheet comes up over the chat as the phone's card where there's none; the content is the same.
             if (beside && side != null) {
                 SideHandle(shell.side, room, region)
+                if (terminal != null) SidePanel(wide, TERM_TAG) { TerminalSide(hub, s, terminal) }
                 if (side is Side.Changes) SidePanel(wide, CHANGES_TAG) { ChangesSide(hub, s, inPlace = false) }
                 if (side is Side.Files) SidePanel(wide, FILES_TAG) { FilesSide(hub, s, side, inPlace = false) }
                 if (side is Side.Agent) SidePanel(wide, AGENT_TAG) { AgentSide(hub, s, side, inPlace = false) }

@@ -34,6 +34,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.prudnikweb.hypernova.desktop.ui.ChatKeys
 import com.prudnikweb.hypernova.data.HostWords
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.DebugLog
@@ -133,10 +134,10 @@ fun main() {
             title = windowTitle(Kernel.statuses.sumOf { it.needsYou }),
             icon = remember { WindowIcon },
             onPreviewKeyEvent = { e ->
-                val key = zoomKey(e.key, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed)
+                val key = windowZoomKey(e.key, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed, ChatKeys.terminalHasKeys)
                 if (key != null && e.type == KeyEventType.KeyDown) shell.zoom(key, auto)
                 val typed = e.awtEventOrNull?.takeIf { it.id == KeyEvent.KEY_TYPED }?.keyChar
-                key != null || (typed != null && zoomKeyTyped(typed, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed))
+                key != null || (typed != null && !ChatKeys.terminalHasKeys && zoomKeyTyped(typed, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed))
             },
         ) {
             val facts by rememberScreenFacts(window)

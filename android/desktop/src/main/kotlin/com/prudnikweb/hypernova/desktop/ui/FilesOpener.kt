@@ -35,3 +35,25 @@ internal fun Launcher.withFilesInPane(project: () -> String?, title: () -> Strin
     tips = tips,
     isolatedSettings = isolatedSettings,
 )
+
+/** This window's [Launcher] with a session's live terminal opened by [open], where the window's own says it's on the phone. */
+internal fun Launcher.withTerminal(open: (session: String) -> Unit): Launcher = Launcher(
+    chat = chat,
+    moveChat = moveChat,
+    documents = documents,
+    document = document,
+    peek = peek,
+    browse = browse,
+    tty = open,
+    agent = agent,
+    providers = providers,
+    provider = provider,
+    connectionLog = connectionLog,
+    settings = settings,
+    signIn = signIn,
+    mcpServers = mcpServers,
+    opensFiles = opensFiles,
+    pickFiles = pickFiles,
+    tips = tips,
+    isolatedSettings = isolatedSettings,
+)

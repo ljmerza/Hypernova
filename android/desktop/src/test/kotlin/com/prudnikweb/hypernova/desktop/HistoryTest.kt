@@ -130,7 +130,6 @@ class HistoryTest {
         inPane(Ui.session_sheet_ran_for.text()).assertIsDisplayed()
         inPane(Ui.condition_concluded.text().uppercase()).assertIsDisplayed()
         inPane(Ui.desk_pane_in_history.text()).assertIsDisplayed()
-        inPane(Ui.desk_pane_phone_only.text()).assertDoesNotExist()
         onNodeWithText(Ui.let.text()).assertDoesNotExist()
         render("41-history-chosen")
         // Starts nothing: the owner's rule is that only writing in it resumes it.
@@ -265,7 +264,7 @@ class HistoryTest {
         waitForIdle()
         row(fixed).assertDoesNotExist()
         inPane(fixed).assertIsDisplayed()
-        inPane(Ui.desk_pane_phone_only.text()).assertIsDisplayed()
+        inPane(Ui.desk_pane_in_history.text()).assertDoesNotExist()
     }
 
     // 640 tall: at 600 wide the top bar's six buttons take two lines, and the pane's note is below 600.

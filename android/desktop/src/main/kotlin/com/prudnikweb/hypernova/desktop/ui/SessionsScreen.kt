@@ -51,6 +51,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -365,7 +366,20 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
         val fits = seen != null && seen.offset >= list.layoutInfo.viewportStartOffset && seen.offset + seen.size <= list.layoutInfo.viewportEndOffset
         if (!fits) scope.launch { list.scrollToItem(at) }
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // A session's live terminal, from anything on this screen that offers it: its session chosen, then opened in the pane.
+    val window = LocalLauncher.current
+    var toTerminal by remember { mutableStateOf<String?>(null) }
+    val withTerminal = remember(window) { window.withTerminal { toTerminal = it } }
+    LaunchedEffect(toTerminal, chosenId) {
+        val id = toTerminal ?: return@LaunchedEffect
+        if (id == chosenId) {
+            SidePane.openTerminal(id)
+            toTerminal = null
+        } else choose(id)
+    }
+    // The terminal told to fill the window: the pane alone.
+    val filled = SidePane.filled.value && SidePane.shown.value is Side.Terminal
+    CompositionLocalProvider(LocalLauncher provides withTerminal) { BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoPanes = maxWidth >= TWO_PANES
         val listWidth = (maxWidth * 0.42f).coerceIn(LIST_MIN, LIST_MAX)
         // What a session's pane has to itself, for the side pane to stand beside the chat in (SessionPane): the window less the list.
@@ -451,9 +465,9 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                 }
                 .focusable(),
         ) {
-            TopBar(hub, statuses, shell, usage, usageBox, onNew = startNew, onNewAt = { newAt = it })
+            if (!filled) TopBar(hub, statuses, shell, usage, usageBox, onNew = startNew, onNewAt = { newAt = it })
             // Over the list, not in it: scrolled down, a card that came in above would never be seen.
-            if (link.condition == ReachState.Unenrolled || notices.offline) {
+            if (!filled && (link.condition == ReachState.Unenrolled || notices.offline)) {
                 Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), contentAlignment = Alignment.TopCenter) {
                     val m = Modifier.widthIn(max = COLUMN).fillMaxWidth()
                     if (link.condition == ReachState.Unenrolled) UnpairedCard(hub, shell, m) else Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -536,7 +550,7 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
                     !twoPanes || (nothing && !shell.newSession) -> sessionList(Modifier.fillMaxSize())
                     // The list is the sidebar at the window's left and keeps its width; the pane has everything beside it, however wide the window (the owner, 2026-12-18).
                     else -> Row(Modifier.fillMaxSize()) {
-                        sessionList(Modifier.width(listWidth).fillMaxHeight())
+                        if (!filled) sessionList(Modifier.width(listWidth).fillMaxHeight())
                         if (shell.newSession) form(Modifier.weight(1f).fillMaxHeight(), null)
                         else SessionPane(hub, chosenId, chosen, shell, menu, paneStale, onBack = null, room = twoRoom, Modifier.weight(1f).fillMaxHeight())
                     }
@@ -559,7 +573,7 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
         }
         // Keys from the first moment, with nothing to click first. And whatever had the focus can go with what's on screen, a pill that was just pressed, say: then they come back here.
         LaunchedEffect(hasKeys) { if (!hasKeys) runCatching { keys.requestFocus() } }
-    }
+    } }
 }
 
 /**

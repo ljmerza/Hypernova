@@ -12,6 +12,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.unit.Dp
 import com.prudnikweb.hypernova.data.AppOffer
@@ -31,6 +35,9 @@ import java.util.Locale
  * :shared's data. :app implements it (ui/AndroidUiPlatform.kt), each call the one the phone's screens always made; :desktop
  * implements it (DesktopUiPlatform.kt). Nothing here imports android.* or java.awt. docs/PLATFORMS.md, "The shared drawing".
  */
+
+/** A character somebody typed, not a control code or a key with none. */
+fun typable(codePoint: Int): Boolean = codePoint >= 0x20 && codePoint != 0x7f && codePoint != 0xffff && codePoint <= 0x10ffff
 
 /** What the app hands over, once, before anything draws. */
 interface UiPlatform {
@@ -162,6 +169,8 @@ interface UiInput {
      * once (not while it repeats); Nothing swallows it. [shiftEnter] is told when a Shift+Enter is let through to the field in Send mode.
      */
     fun enterKey(modifier: Modifier, setting: EnterKey, canSend: () -> Boolean, onSend: () -> Unit, shiftEnter: (Boolean) -> Unit): Modifier
+    /** What this key event types, for a view that takes keys itself and has no text field (the terminal): null when it types nothing. */
+    fun typedText(event: KeyEvent): String? = event.utf16CodePoint.takeIf { event.type == KeyEventType.KeyDown && typable(it) }?.let { String(Character.toChars(it)) }
     /** What opens a message's menu ([open]): a long press on the phone ([pressed], for its tick), the other mouse button here. Assistive tech is offered it as [label]. */
     fun messageMenu(modifier: Modifier, label: String, pressed: () -> Unit, open: () -> Unit): Modifier
     /** Whether that press leaves no way to select a message's words: the phone's menu then offers a page for it, and a mouse needs none. */

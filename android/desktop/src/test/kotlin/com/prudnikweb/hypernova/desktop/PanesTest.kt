@@ -152,8 +152,6 @@ class PanesTest {
         inPane("Opus 5.5").assertIsDisplayed()
         inPane(Ui.workers_live.format(2)).assertIsDisplayed()
         inPane(Ui.condition_active.text().uppercase()).assertIsDisplayed()
-        // And says what isn't here, rather than a panel with nothing in it.
-        inPane(Ui.desk_pane_phone_only.text()).assertIsDisplayed()
         inPane(Ui.desk_pane_none.text()).assertDoesNotExist()
         onNodeWithText(Ui.let.text()).assertDoesNotExist()
 

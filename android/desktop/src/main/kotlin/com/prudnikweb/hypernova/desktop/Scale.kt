@@ -108,6 +108,10 @@ fun zoomKey(key: Key, ctrl: Boolean, alt: Boolean, meta: Boolean): ZoomKey? {
     }
 }
 
+/** [zoomKey] for the window's own scale: none while the terminal has the keys, where these are its text's size. */
+fun windowZoomKey(key: Key, ctrl: Boolean, alt: Boolean, meta: Boolean, terminalHasKeys: Boolean): ZoomKey? =
+    if (terminalHasKeys) null else zoomKey(key, ctrl, alt, meta)
+
 /**
  * The character a zoom key also sends, on its own, after the key itself: a focused text field would type it.
  * It has no key on it to go by, so this goes by the character.

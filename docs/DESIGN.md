@@ -371,6 +371,10 @@ An isolated session's review is the kit's own parts in the side pane (`ui.review
 
 The phone's pages in the window's title row. From 900 dp of the page's width the list is a 400 dp column with the editor or the sign-in beside it under its own title, the page no wider than 1200 dp; narrower, one takes the other's place. Claude Code's sign-in is a neutral capsule over the list, and leaving something typed asks in the window's usual card.
 
+## Terminal (the desktop)
+
+The live terminal is drawn in JetBrains Mono on the app's ground, with the same sixteen colours as the phone's page, each character in its own cell and box and block characters drawn to the cell's edges. Its pane has the session's name with Find, Fill window and Close beside it, then one line saying who gets the keys (with "Give keys back to the window"), and a thin frame that is in the accent while the terminal has them; without them the cursor is an outline.
+
 ## Motion
 - Easing: expo-out, `cubic-bezier(.16, 1, .3, 1)`.
 - Durations: 150ms for hover and press, 180ms for dialogs, 500ms for reveals, 600ms for sections.
