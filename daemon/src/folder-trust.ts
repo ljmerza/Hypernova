@@ -31,7 +31,7 @@ const host: TrustHost = {
   findClaude: () => locateClaude(),
   refusedWhy: (folder) => {
     const r = real(folder)
-    if (tooWide(r)) return 'it’s the home folder or holds it, or it holds Claude Code’s or Hypernova’s own files.'
+    if (tooWide(r)) return 'it’s the home folder or holds it, or it holds Claude Code’s or Nebrio’s own files.'
     if (isSecretPlace(r)) return 'it holds keys or passwords.'
     return null
   },
@@ -56,7 +56,7 @@ const host: TrustHost = {
       env: sessionEnv(process.env, o.id, o.extraEnv),
       cols: o.cols,
       rows: o.rows,
-      origin: 'hypernova',
+      origin: 'nebrio',
       sessionId: null,
       terminal: { app: null },
       waitForTty: false,

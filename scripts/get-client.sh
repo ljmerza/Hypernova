@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Hypernova's desktop client in one line, on Linux or a Mac:
+# Nebrio's desktop client in one line, on Linux or a Mac:
 #
-#   curl -fsSL https://ljmerza.github.io/Hypernova/get-client.sh | bash
+#   curl -fsSL https://ljmerza.github.io/Nebrio/get-client.sh | bash
 #
 # It finds the latest release's file for this computer, checks it against the release's SHA256SUMS and
 # installs it (docs/INSTALL.md, "The desktop client"). Run it again to update.
@@ -13,13 +13,13 @@
 #
 # Options go after `bash -s --`: --tarball picks the tarball where the .deb would be used.
 #
-#   curl -fsSL https://ljmerza.github.io/Hypernova/get-client.sh | bash -s -- --tarball
+#   curl -fsSL https://ljmerza.github.io/Nebrio/get-client.sh | bash -s -- --tarball
 #
-# HYPERNOVA_TAG=v0.3.0 picks a release instead of the latest.
+# NEBRIO_TAG=v0.3.0 picks a release instead of the latest.
 #
-# For testing only: HYPERNOVA_CLIENT_DIR=<folder> takes the files and a SHA256SUMS from that folder instead of a
-# release, checked the same way, and wants HYPERNOVA_TAG too (scripts/test-client-package.sh --get-client).
-# HYPERNOVA_CLIENT_APPLICATIONS=<folder> stands in for /Applications (scripts/test-get-client.sh).
+# For testing only: NEBRIO_CLIENT_DIR=<folder> takes the files and a SHA256SUMS from that folder instead of a
+# release, checked the same way, and wants NEBRIO_TAG too (scripts/test-client-package.sh --get-client).
+# NEBRIO_CLIENT_APPLICATIONS=<folder> stands in for /Applications (scripts/test-get-client.sh).
 #
 # Written for the bash a Mac ships, 3.2 (scripts/test-get-client.sh runs it under that). Everything is in
 # functions and the last line calls them, so a connection dropped halfway through `curl | bash` runs nothing.
@@ -27,16 +27,16 @@ set -euo pipefail
 
 # The names, a copy of android/desktop/packaging/client-names.sh as there's no checkout to read it from when this is
 # piped from a web page. scripts/test-get-client.sh fails if the two differ. Keep each as NAME='value'.
-CLIENT_PACKAGE='hypernova-client'
-CLIENT_TITLE='Hypernova Client'
+CLIENT_PACKAGE='nebrio-client'
+CLIENT_TITLE='Nebrio Client'
 
-REPO=ljmerza/Hypernova
-SELF_URL=https://ljmerza.github.io/Hypernova/get-client.sh
+REPO=ljmerza/Nebrio
+SELF_URL=https://ljmerza.github.io/Nebrio/get-client.sh
 RELEASES="https://github.com/$REPO/releases"
 GUIDE="https://github.com/$REPO/blob/main/docs/INSTALL.md#the-desktop-client"
 # A Mac's app and the Linux tarball are never root's: a person's own apps, under their own home.
 NOT_ROOT="run it as yourself, not root: this install is for your own user."
-DIR="${HYPERNOVA_CLIENT_DIR:-}"
+DIR="${NEBRIO_CLIENT_DIR:-}"
 
 TMP=''        # The downloads. Gone on any exit.
 MOUNT=''      # The Mac's image while it's attached.
@@ -51,7 +51,7 @@ need() { command -v "$1" >/dev/null 2>&1 || die "$1 is missing: install it and r
 
 usage() {
   cat <<EOF
-Installs Hypernova's desktop client on Linux or a Mac, and says where it is on Windows.
+Installs Nebrio's desktop client on Linux or a Mac, and says where it is on Windows.
 
   curl -fsSL $SELF_URL | bash
   curl -fsSL $SELF_URL | bash -s -- --tarball
@@ -59,7 +59,7 @@ Installs Hypernova's desktop client on Linux or a Mac, and says where it is on W
   --tarball   on Linux x86_64, the tarball under your home, with no sudo, even where apt is there
   --help      this
 
-HYPERNOVA_TAG=v0.3.0 picks a release instead of the latest. Run it again to update.
+NEBRIO_TAG=v0.3.0 picks a release instead of the latest. Run it again to update.
 EOF
 }
 
@@ -91,16 +91,16 @@ with_terminal() {
 find_release() {
   local api what json
   if [ -n "$DIR" ]; then
-    [ -d "$DIR" ] || die "HYPERNOVA_CLIENT_DIR isn't a folder: $DIR"
-    [ -n "${HYPERNOVA_TAG:-}" ] || die "HYPERNOVA_CLIENT_DIR wants HYPERNOVA_TAG too."
+    [ -d "$DIR" ] || die "NEBRIO_CLIENT_DIR isn't a folder: $DIR"
+    [ -n "${NEBRIO_TAG:-}" ] || die "NEBRIO_CLIENT_DIR wants NEBRIO_TAG too."
     DIR="$(cd "$DIR" && pwd)"
-    TAG=$HYPERNOVA_TAG
+    TAG=$NEBRIO_TAG
     say "  For testing: the files in $DIR, not a release."
     return 0
   fi
-  if [ -n "${HYPERNOVA_TAG:-}" ]; then
-    api="https://api.github.com/repos/$REPO/releases/tags/$HYPERNOVA_TAG"
-    what="release $HYPERNOVA_TAG"
+  if [ -n "${NEBRIO_TAG:-}" ]; then
+    api="https://api.github.com/repos/$REPO/releases/tags/$NEBRIO_TAG"
+    what="release $NEBRIO_TAG"
   else
     api="https://api.github.com/repos/$REPO/releases/latest"
     what="the latest release"
@@ -138,7 +138,7 @@ EOF
 }
 
 not_there_yet() { # <file>
-  die "$1 isn't on $TAG. A release's desktop files come some minutes after it's published, so try again in a few minutes. If it's still not there, it wasn't built for that release, and HYPERNOVA_TAG picks an older one: $RELEASES"
+  die "$1 isn't on $TAG. A release's desktop files come some minutes after it's published, so try again in a few minutes. If it's still not there, it wasn't built for that release, and NEBRIO_TAG picks an older one: $RELEASES"
 }
 
 fetch() { # <where from> <to>
@@ -188,7 +188,7 @@ check_sum_tool() {
 next_step() {
   cat <<EOF
 
-  Next: run \`hypernova pair\` on the server, then paste the link it prints into the app and choose Pair.
+  Next: run \`nebrio pair\` on the server, then paste the link it prints into the app and choose Pair.
   This computer has to be on the server's network or your VPN.
 EOF
 }
@@ -288,7 +288,7 @@ in_use() {
   return 1
 }
 
-# The tarball's menu entry, which is also what hands a hypernova:// link to the client (the .deb's entry:
+# The tarball's menu entry, which is also what hands a nebrio:// link to the client (the .deb's entry:
 # android/desktop/packaging/deb-menu-optional.sh). An entry at that name that opens something else is left alone, and
 # nothing here stops an install.
 menu_entry() { # <launcher> <icon>
@@ -302,7 +302,7 @@ menu_entry() { # <launcher> <icon>
     return 0
   fi
   if ! { mkdir -p "$apps" && printf '%s\n' '[Desktop Entry]' 'Type=Application' "Name=$CLIENT_TITLE" "$exec_line" "Icon=$2" \
-    'Terminal=false' 'Categories=Development;' 'MimeType=x-scheme-handler/hypernova;' >"$file"; }; then
+    'Terminal=false' 'Categories=Development;' 'MimeType=x-scheme-handler/nebrio;' >"$file"; }; then
     say "  Couldn't write $file: no menu entry."
     return 0
   fi
@@ -386,7 +386,7 @@ install_mac() {
   # A Terminal under Rosetta says x86_64 on Apple silicon: ask the hardware.
   if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ]; then arch=arm64; else arch=x64; fi
   refuse_if_running
-  apps="${HYPERNOVA_CLIENT_APPLICATIONS:-/Applications}"
+  apps="${NEBRIO_CLIENT_APPLICATIONS:-/Applications}"
   if [ -d "$apps" ] && [ -w "$apps" ]; then
     dest=$apps
     other="$HOME/Applications"
@@ -456,7 +456,7 @@ main() {
   trap 'exit 129' HUP
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  [ -z "${HYPERNOVA_TAG:-}" ] || check_tag "$HYPERNOVA_TAG"
+  [ -z "${NEBRIO_TAG:-}" ] || check_tag "$NEBRIO_TAG"
   case "$(uname -s)" in
     Linux) linux "$tarball" ;;
     Darwin)
@@ -471,4 +471,5 @@ main() {
   esac
 }
 
-main "$@"
+# In braces: cut off anywhere in this line too, it does nothing.
+{ main "$@"; }

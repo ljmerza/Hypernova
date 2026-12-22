@@ -1,0 +1,325 @@
+package io.github.ljmerza.nebrio.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import io.github.ljmerza.nebrio.ui.console.ConsoleAnswers
+import io.github.ljmerza.nebrio.ui.console.ConsoleButton
+import io.github.ljmerza.nebrio.ui.console.ConsoleLine
+import io.github.ljmerza.nebrio.ui.console.ConsoleLook
+import io.github.ljmerza.nebrio.ui.theme.Hue
+import io.github.ljmerza.nebrio.ui.theme.Prose
+import io.github.ljmerza.nebrio.ui.theme.LocalMovement
+import io.github.ljmerza.nebrio.ui.theme.Easing
+import io.github.ljmerza.nebrio.data.Alert
+import io.github.ljmerza.nebrio.R
+import io.github.ljmerza.nebrio.ui.console.body
+import androidx.compose.ui.res.stringResource
+import io.github.ljmerza.nebrio.ui.console.strong
+import kotlin.math.abs
+
+/** The colour a notice's kind is drawn in: nothing to do, something failed, or the owner is wanted. */
+fun alertColor(kind: Alert.Sort): Color = when (kind) {
+    Alert.Sort.Done, Alert.Sort.Upgrade, Alert.Sort.Cap, Alert.Sort.Later -> Hue.highlight
+    Alert.Sort.Broke, Alert.Sort.ServerUpdateFailed -> Hue.alarm
+    Alert.Sort.Permit, Alert.Sort.Inquiry, Alert.Sort.Proposal, Alert.Sort.Pending, Alert.Sort.Identity, Alert.Sort.Power -> Hue.caution
+}
+
+/** The word a notice's tag shows. */
+@Composable
+fun alertLabel(kind: Alert.Sort): String = stringResource(
+    when (kind) {
+        Alert.Sort.Permit, Alert.Sort.Power -> R.string.alert_sort_wants_you
+        Alert.Sort.Inquiry -> R.string.alert_sort_inquiry
+        Alert.Sort.Proposal -> R.string.alert_sort_plan
+        Alert.Sort.Pending -> R.string.alert_sort_pending
+        Alert.Sort.Done -> R.string.alert_sort_wrapped
+        Alert.Sort.Broke -> R.string.alert_sort_fault
+        Alert.Sort.Upgrade -> R.string.upgrade_heading
+        Alert.Sort.Cap -> R.string.alert_sort_cap
+        Alert.Sort.Identity -> R.string.alert_sort_identity
+        Alert.Sort.Later -> R.string.later_notice_label
+        Alert.Sort.ServerUpdateFailed -> R.string.su_notice_label
+    },
+)
+
+/** An answer on its way (or taken) for a notice. */
+private enum class NbAnswering { Allowing, Denying }
+
+/** The notice (and the ask it had) the banner draws: the latest one, kept while it leaves. */
+private class NbShown {
+    var notice: Alert? = null
+    var ask: NoticeAsk? = null
+}
+
+/** Room between the status bar and the banner. */
+private val NbTopRoom = 8.dp
+/** Dragged up this far and let go: put away (about a finger's width). */
+private val NbUpFar = 48.dp
+/** Dragged sideways this share of the width and let go: put away. */
+private const val NbSideShare = 0.35f
+/** The faintest the banner gets while dragged sideways. */
+private const val NbMinAlpha = 0.25f
+
+@Composable
+fun AlertHost(
+    notice: Alert?, onOpen: (Alert) -> Unit, onDismiss: () -> Unit,
+    modifier: Modifier = Modifier, ask: NoticeAsk? = null,
+) {
+    // Answers run here, not in the banner, so one carries on when the banner leaves.
+    val answers = rememberCoroutineScope()
+    val answering = remember { mutableStateMapOf<String, NbAnswering>() }
+    val shown = remember { NbShown() }
+    if (notice != null) {
+        shown.notice = notice
+        shown.ask = ask?.takeIf { it.noticeId == notice.ref }
+    }
+    val n = shown.notice
+    val a = shown.ask
+    val reduced = LocalMovement.current.subdued
+    val enter: EnterTransition = fadeIn(tween(Easing.POPUP)) +
+        if (reduced) EnterTransition.None else slideInVertically(tween(Easing.UNVEIL, easing = Easing.Swift)) { -it }
+    val exit: ExitTransition = fadeOut(tween(Easing.POPUP)) +
+        if (reduced) ExitTransition.None else slideOutVertically(tween(Easing.UNVEIL, easing = Easing.Swift)) { -it / 2 }
+
+    Box(modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = notice != null,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(top = NbTopRoom)
+                .screenSides()
+                .fillMaxWidth(),
+            enter = enter,
+            exit = exit,
+        ) {
+            if (n != null) {
+                key(n.ref) {
+                    NbBanner(n, a, onOpen, onDismiss, answering[n.ref]) { allow, call ->
+                        nbAnswer(answers, answering, n.ref, allow, call)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Sends an answer for [id] unless one is already on its way; true keeps the line, false or a throw brings the buttons back. */
+private fun nbAnswer(
+    scope: CoroutineScope,
+    answering: MutableMap<String, NbAnswering>,
+    id: String,
+    allow: Boolean,
+    call: suspend () -> Boolean,
+) {
+    if (answering.containsKey(id)) return
+    answering[id] = if (allow) NbAnswering.Allowing else NbAnswering.Denying
+    scope.launch {
+        val took = try {
+            call()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+        if (!took) answering.remove(id)
+    }
+}
+
+@Composable
+private fun NbBanner(
+    notice: Alert,
+    ask: NoticeAsk?,
+    onOpen: (Alert) -> Unit,
+    onDismiss: () -> Unit,
+    answering: NbAnswering?,
+    answer: (allow: Boolean, call: suspend () -> Boolean) -> Unit,
+) {
+    KitScreen {
+        val look = kitLook()
+        val tone = alertColor(notice.category)
+        val scope = rememberCoroutineScope()
+        val drag = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+        val latestDismiss by rememberUpdatedState(onDismiss)
+        val reduced = LocalMovement.current.subdued
+        val said = ask?.said
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationX = drag.value.x
+                    translationY = drag.value.y
+                    val share = if (size.width > 0f) (abs(drag.value.x) / size.width).coerceIn(0f, 1f) else 0f
+                    alpha = 1f - (1f - NbMinAlpha) * share
+                }
+                .pointerInput(reduced) {
+                    var at = Offset.Zero
+                    detectDragGestures(
+                        onDragStart = { at = drag.value },
+                        onDragEnd = {
+                            val gone = -drag.value.y >= NbUpFar.toPx() || abs(drag.value.x) >= size.width * NbSideShare
+                            if (gone) latestDismiss() else scope.launch { if (reduced) drag.snapTo(Offset.Zero) else drag.animateTo(Offset.Zero, spring()) }
+                        },
+                        onDragCancel = { scope.launch { if (reduced) drag.snapTo(Offset.Zero) else drag.animateTo(Offset.Zero, spring()) } },
+                        onDrag = { change, by ->
+                            change.consume()
+                            at += by
+                            val to = Offset(at.x, at.y.coerceAtMost(0f))
+                            scope.launch { drag.snapTo(to) }
+                        },
+                    )
+                }
+                .background(Hue.ground)
+                .background(look.panel)
+                .border(1.dp, tone.copy(alpha = 0.5f))
+                .clickable { onOpen(notice) }
+                .then(if (said != null) Modifier.semantics { contentDescription = said } else Modifier),
+        ) {
+            Column(Modifier.padding(bottom = if (ask != null) 12.dp else 0.dp)) {
+                Row {
+                    Box(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, bottom = 10.dp)) {
+                        if (ask == null) NbPlain(notice, tone, look) else NbAskWords(ask, tone, look)
+                    }
+                    NbCross(onDismiss, look)
+                }
+                // The buttons take the banner's whole width, under the words and the ×.
+                if (ask != null) {
+                    Box(Modifier.padding(horizontal = 12.dp)) { NbAskButtons(notice, ask, look, onOpen, answering, answer) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NbPlain(notice: Alert, tone: Color, look: ConsoleLook) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Tag(alertLabel(notice.category), tone = tone, filled = true)
+            if (notice.category != Alert.Sort.Upgrade) {
+                Spacer(Modifier.width(8.dp))
+                Prose(notice.heading, Modifier.weight(1f), style = look.body, color = look.dim)
+            }
+        }
+        Prose(notice.content, style = look.body, color = look.ink)
+    }
+}
+
+@Composable
+private fun NbAskWords(ask: NoticeAsk, tone: Color, look: ConsoleLook) {
+    // The banner says ask.said; these add nothing of their own.
+    Column(Modifier.clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Tag(stringResource(R.string.alert_sort_wants_you), tone = tone, filled = true)
+            if (ask.head.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Prose(ask.head, Modifier.weight(1f), style = look.body, color = look.dim)
+            }
+        }
+        if (ask.whole) Prose(ask.line, style = look.body, color = look.ink)
+        else ConsoleLine(ask.line, look, tone = look.ink, maxLines = 2)
+    }
+}
+
+@Composable
+private fun NbAskButtons(
+    notice: Alert,
+    ask: NoticeAsk,
+    look: ConsoleLook,
+    onOpen: (Alert) -> Unit,
+    answering: NbAnswering?,
+    answer: (allow: Boolean, call: suspend () -> Boolean) -> Unit,
+) {
+    if (answering != null) {
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            if (answering == NbAnswering.Allowing) Prose(stringResource(R.string.tile_letting), style = look.strong, color = look.live)
+            else Prose(stringResource(R.string.tile_refusing), style = look.strong, color = look.dim)
+        }
+        return
+    }
+    val allow = ask.allow
+    val deny = ask.deny
+    val open = { onOpen(notice) }
+    val row = Modifier.fillMaxWidth()
+    when {
+        allow != null && deny != null -> ConsoleAnswers(
+            stringResource(R.string.refuse), stringResource(R.string.let),
+            onDeny = { answer(false, deny) }, onAllow = { answer(true, allow) }, look = look, modifier = row,
+        )
+        allow != null -> ConsoleButton(
+            stringResource(R.string.let), { answer(true, allow) }, look.live, look, row.heightIn(min = 48.dp), filled = true,
+        )
+        deny != null -> Row(row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ConsoleButton(stringResource(R.string.refuse), { answer(false, deny) }, look.stop, look, Modifier.weight(1f).heightIn(min = 48.dp))
+            ConsoleButton(stringResource(R.string.notif_open), open, look.ink, look, Modifier.weight(1.6f).heightIn(min = 48.dp))
+        }
+        else -> ConsoleButton(stringResource(R.string.notif_open), open, look.ink, look, row.heightIn(min = 48.dp))
+    }
+}
+
+@Composable
+private fun NbCross(onDismiss: () -> Unit, look: ConsoleLook) {
+    val label = stringResource(R.string.notice_dismiss)
+    Box(
+        Modifier
+            .size(48.dp)
+            .semantics { contentDescription = label }
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Emblem(Mark.Close, size = 14.dp, color = look.dim)
+    }
+}

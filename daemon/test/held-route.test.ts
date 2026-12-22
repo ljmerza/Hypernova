@@ -39,7 +39,7 @@ const { call } = await pairedDaemon({ token: TOKEN, phone: { name: 'Phone', mode
 const procs: ChildProcess[] = []
 after(() => {
   for (const p of procs) p.kill('SIGKILL')
-  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), registry])
+  endRecorded([join(process.env.NEBRIO_SUPPORT!, 'terms'), registry])
 })
 
 /** A `claude agents` job for session [id], registered as Claude Code registers a background one. */

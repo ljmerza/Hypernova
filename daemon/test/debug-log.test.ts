@@ -1,7 +1,7 @@
 // The server's debug log (daemon/src/debug-log.ts, debug-scrub.ts; docs/SECURITY-MODEL.md, "The server's debug
 // log"), on free ports with scratch state: off writes nothing, on writes what it should, 24 hours ends it, and
 // every kind of secret and of conversation, planted in every way, is looked for in the file itself and in
-// `hypernova debug bundle`'s.
+// `nebrio debug bundle`'s.
 import { after, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import WebSocket from 'ws'
 import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
-const place = await throwaway('hypernova-debug-', { real: false, ports: true, env: { HYPERNOVA_NO_DEV_APK: '1' }, made: ['home'] })
+const place = await throwaway('nebrio-debug-', { real: false, ports: true, env: { NEBRIO_NO_DEV_APK: '1' }, made: ['home'] })
 const scratch = place.dir
 const API = place.api!
 const LOCAL = place.local!
@@ -106,8 +106,8 @@ test('on: lines with a time and a tag, mode 0600 in a 0700 folder, and off write
   assert.match(text, /^\d{4}-\d\d-\d\dT[\d:.]+Z debug on until=/m)
   assert.match(text, /Z session state session=1a2b3c4d from=idle to=working n=2 big=true$/m)
   assert.equal(statSync(debugFile()).mode & 0o777, 0o600)
-  assert.equal(statSync(process.env.HYPERNOVA_LOGS!).mode & 0o777, 0o700)
-  const daemon = readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8')
+  assert.equal(statSync(process.env.NEBRIO_LOGS!).mode & 0o777, 0o700)
+  const daemon = readFileSync(join(process.env.NEBRIO_LOGS!, 'daemon.log'), 'utf8')
   assert.match(daemon, /debug log on until .* \(cli\)/)
   assert.ok(!daemon.includes('session state'), 'the everyday log gets no debug lines')
 
@@ -128,7 +128,7 @@ test('secrets and conversations, planted through every door, stay out of the fil
   setDebug(true)
   const everywhere = [
     adminToken, hookSecret, DEVICE_TOKEN, PEM_CERT, PEM_KEY, PAIR_CODE, TICKET, PROVIDER_KEY, FIRE, `Bearer ${BEARER}`, `Authorization: Bearer ${BEARER}`,
-    `${WEBHOOK}`, `https://192.168.1.20:47323/pair?c=${PAIR_CODE}&n=box`, `hypernova://pair?v=1&u=http%3A%2F%2Fx&c=${PAIR_CODE}&n=box`, `/pair?c=${PAIR_CODE}`, `/api/ttys/abc/live?ticket=${TICKET}`,
+    `${WEBHOOK}`, `https://192.168.1.20:47323/pair?c=${PAIR_CODE}&n=box`, `nebrio://pair?v=1&u=http%3A%2F%2Fx&c=${PAIR_CODE}&n=box`, `/pair?c=${PAIR_CODE}`, `/api/ttys/abc/live?ticket=${TICKET}`,
     `ANTHROPIC_API_KEY=${PROVIDER_KEY}`, `MY_TOKEN=${ENV_VALUE}`, `PASSWORD=${SHORT_PASSWORD}`, `x-api-key: ${ENV_VALUE}`, `cookie: hn_preview=${ENV_VALUE}`, `--token ${ENV_VALUE}`, `--password=${ENV_VALUE}`,
     ...WORDS, 'rm -rf /home/ada/secret-project', 'cat /home/ada/secret-project/quarterly-report.pdf',
   ]
@@ -252,7 +252,7 @@ test('a phone turns it on and off on its own route, and every client hears', asy
   assert.deepEqual((await send(API, 'GET', '/api/computer/tracing', undefined, auth)).body, on.body)
   await new Promise((r) => setTimeout(r, 100))
   assert.deepEqual(heard.find((m) => m.topic === 'tracing.changed')?.tracing, on.body.tracing)
-  assert.match(readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8'), /debug log on until .* \(devicedev1\)/)
+  assert.match(readFileSync(join(process.env.NEBRIO_LOGS!, 'daemon.log'), 'utf8'), /debug log on until .* \(devicedev1\)/)
   const off = await send(API, 'POST', '/api/computer/tracing', { engaged: false }, auth)
   assert.deepEqual(off.body.tracing, { engaged: false, endTime: null })
   ws.close()
@@ -274,7 +274,7 @@ test('it ends by itself after 24 hours, on a fake clock, with nothing being logg
     mock.timers.tick(61_000)
     assert.equal(settings.debugUntil, undefined)
     assert.deepEqual(debugView(), { on: false, until: null })
-    const saved = JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'settings.json'), 'utf8'))
+    const saved = JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'settings.json'), 'utf8'))
     assert.equal(saved.debugUntil, undefined)
     // --hours asks for more: still 24.
     setDebug(true, 72)
@@ -285,7 +285,7 @@ test('it ends by itself after 24 hours, on a fake clock, with nothing being logg
   }
   const text = await fileText()
   assert.match(text, /debug off reason=expired/)
-  assert.match(readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8'), /debug log off: its time ran out/)
+  assert.match(readFileSync(join(process.env.NEBRIO_LOGS!, 'daemon.log'), 'utf8'), /debug log off: its time ran out/)
 })
 
 test('a line itself notices the time is up (a clock moved, a machine asleep)', async () => {
@@ -310,9 +310,9 @@ function restart(until: number | undefined): { view: { on: boolean; until: numbe
   const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', `
     const { debugView } = await import(${JSON.stringify(join(import.meta.dirname, '..', 'src', 'debug-log.ts'))})
     const { readFileSync } = await import('node:fs')
-    console.log(JSON.stringify({ view: debugView(), saved: JSON.parse(readFileSync(process.env.HYPERNOVA_SUPPORT + '/settings.json', 'utf8')).debugUntil ?? null }))
+    console.log(JSON.stringify({ view: debugView(), saved: JSON.parse(readFileSync(process.env.NEBRIO_SUPPORT + '/settings.json', 'utf8')).debugUntil ?? null }))
     process.exit(0)
-  `], { env: { ...process.env, HYPERNOVA_SUPPORT: support, HYPERNOVA_LOGS: join(support, 'logs') }, encoding: 'utf8' })
+  `], { env: { ...process.env, NEBRIO_SUPPORT: support, NEBRIO_LOGS: join(support, 'logs') }, encoding: 'utf8' })
   return JSON.parse(out)
 }
 
@@ -432,7 +432,7 @@ async function standIn(): Promise<{ port: number; bodies: any[]; view: { on: boo
   return st
 }
 
-test('hypernova debug on, --hours, status and off, through the daemon', async () => {
+test('nebrio debug on, --hours, status and off, through the daemon', async () => {
   const d = await standIn()
   const c = ctx({ localPort: d.port })
   assert.equal(await debug(c, {}, ['on']), 0)
@@ -475,10 +475,10 @@ test('with the daemon down, it\'s written for its next start', async () => {
   assert.equal(saved.projectsRoot, '/keep')
 })
 
-test('hypernova logs --debug reads the debug log, not the daemon\'s', async () => {
+test('nebrio logs --debug reads the debug log, not the daemon\'s', async () => {
   const c = ctx()
   assert.equal(await logs(c, { debug: true }), 1)
-  assert.match(c.tools.out.join('\n'), /hypernova debug on starts one/)
+  assert.match(c.tools.out.join('\n'), /nebrio debug on starts one/)
   writeFileSync(join(c.logDir, 'daemon.log'), 'everyday\n')
   writeFileSync(join(c.logDir, 'debug.log'), 'one\ntwo\nthree\n')
   c.tools.out.length = 0
@@ -492,18 +492,18 @@ function plant(c: { logDir: string; stateDir: string }): void {
   writeFileSync(join(c.stateDir, 'admin-token'), `${adminToken}\n`)
   writeFileSync(join(c.stateDir, 'hook-secret'), `${hookSecret}\n`)
   writeFileSync(join(c.stateDir, 'devices.json'), JSON.stringify([{ id: 'devicedev1', name: 'Ada’s Pixel', model: 'Pixel 9' }]))
-  const secretLines = [`admin ${adminToken}`, `hook /hooks/${hookSecret}`, `device ${DEVICE_TOKEN}`, PEM_CERT.replace(/\n/g, ' '), PEM_KEY.replace(/\n/g, ' '), `code=${PAIR_CODE}`, `link https://192.168.1.20:47323/pair?c=${PAIR_CODE}&n=box`, `hypernova://pair?c=${PAIR_CODE}`, `Authorization: Bearer ${BEARER}`, `ticket /v1/terms/abc/ws?ticket=${TICKET}`, `provider ${PROVIDER_KEY}`, `fire ${FIRE}`, `MY_TOKEN=${ENV_VALUE}`, `PASSWORD=${SHORT_PASSWORD}`, WEBHOOK]
+  const secretLines = [`admin ${adminToken}`, `hook /hooks/${hookSecret}`, `device ${DEVICE_TOKEN}`, PEM_CERT.replace(/\n/g, ' '), PEM_KEY.replace(/\n/g, ' '), `code=${PAIR_CODE}`, `link https://192.168.1.20:47323/pair?c=${PAIR_CODE}&n=box`, `nebrio://pair?c=${PAIR_CODE}`, `Authorization: Bearer ${BEARER}`, `ticket /v1/terms/abc/ws?ticket=${TICKET}`, `provider ${PROVIDER_KEY}`, `fire ${FIRE}`, `MY_TOKEN=${ENV_VALUE}`, `PASSWORD=${SHORT_PASSWORD}`, WEBHOOK]
   const wordLines = ['[claude] 1a2b3c4d please deploy the plan', 'started shared terminal t1 for 1a2b3c4d in /home/ada/secret-project', 'attachment quarterly-report.pdf 12 KB', 'paired Ada’s Pixel Pixel 9', 'claude --bg started nothing: the reply from Claude', 'project created /home/ada/Payroll project', 'file send failed /home/ada/secret-project/contents of a file ENOENT', 'run failed x Error: please deploy the plan', 'Error: rm -rf /home/ada/secret-project failed']
   const lines = [...[...secretLines, ...wordLines].map((l) => `${stamp} ${l}`), '    at thing (/home/ada/secret-project/run.js:1:2)', 'Error: please deploy the plan']
   writeFileSync(join(c.logDir, 'debug.log'), [`${stamp} http request method=GET route=/v1/health status=200`, `${stamp} debug on until=x`, ...lines].join('\n') + '\n')
   writeFileSync(join(c.logDir, 'debug.log.1'), `${stamp} session state session=older1 from=idle to=working\n`)
-  writeFileSync(join(c.logDir, 'daemon.log'), [`${stamp} hypernova daemon 1.2.3 starting on linux (pid 42, api 47321, local 47322)`, `${stamp} account: ok again`, ...lines].join('\n') + '\n')
+  writeFileSync(join(c.logDir, 'daemon.log'), [`${stamp} nebrio daemon 1.2.3 starting on linux (pid 42, api 47321, local 47322)`, `${stamp} account: ok again`, ...lines].join('\n') + '\n')
   writeFileSync(join(c.logDir, 'terminals.log'), lines.join('\n') + '\n')
   writeFileSync(join(c.logDir, 'daemon.stderr.log'), lines.join('\n') + '\n')
 }
 
 for (const platform of ['linux', 'darwin'] as const) {
-  test(`hypernova debug bundle on ${platform}: one file, scrubbed, its path printed`, async () => {
+  test(`nebrio debug bundle on ${platform}: one file, scrubbed, its path printed`, async () => {
     const c = ctx({ platform })
     plant(c)
     assert.equal(await bundle(c, {}, { listeners: () => [] }), 0)
@@ -520,12 +520,12 @@ for (const platform of ['linux', 'darwin'] as const) {
     assert.ok(!text.includes(c.home), 'the home folder')
     // What it's for is there.
     assert.match(text, /== Version and platform ==/)
-    assert.match(text, /^hypernova \d+\.\d+\.\d+/m)
+    assert.match(text, /^nebrio \d+\.\d+\.\d+/m)
     assert.match(text, new RegExp(`platform: ${platform} `))
-    assert.match(text, /== hypernova doctor ==\n\[\w+\] /)
+    assert.match(text, /== nebrio doctor ==\n\[\w+\] /)
     assert.match(text, /http request method=GET route=\/v1\/health status=200/)
     assert.match(text, /session state session=older1 from=idle to=working/)
-    assert.match(text, /hypernova daemon 1\.2\.3 starting on linux \(pid 42, api 47321, local 47322\)/)
+    assert.match(text, /nebrio daemon 1\.2\.3 starting on linux \(pid 42, api 47321, local 47322\)/)
     assert.match(text, /account: ok again/)
     assert.match(text, /started shared terminal … for 1a2b3c4d in \[path\]/)
     assert.match(text, /^ {4}at thing \[path\]:1:2$/m)

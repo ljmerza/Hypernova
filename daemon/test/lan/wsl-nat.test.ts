@@ -18,8 +18,8 @@ await usePorts()
 throwawayEnv(scratch, {
   CLAUDE_CONFIG_DIR: join(scratch, 'claude-config'),
   CLAUDE_BIN: agentBin,
-  HYPERNOVA_WSL: '1',
-  HYPERNOVA_WSL_NETWORKING: 'nat',
+  NEBRIO_WSL: '1',
+  NEBRIO_WSL_NETWORKING: 'nat',
 })
 
 const lan = await import('../../src/lan.ts')

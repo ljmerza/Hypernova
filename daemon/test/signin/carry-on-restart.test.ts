@@ -33,7 +33,7 @@ function record(sid: string, state: string, times: { at: number | null; firedAt:
     resetsAt: null,
     state,
     at: times.at,
-    by: 'hypernova',
+    by: 'nebrio',
     why: null,
     rearms: 0,
     createdAt: BLOCKED_AT,

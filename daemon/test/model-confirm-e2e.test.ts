@@ -92,14 +92,14 @@ test('real Claude Code asks "Switch model?" after a reply: refused with its word
   if (!timers.length) timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(terms.scanTtys, 500), setInterval(terms.watchDialogs, 500), setInterval(pollClaudeAgents, 1000))
 
   settings.claudeAgents = false
-  const term = terms.createSharedChat({ cwd: proj, model: 'sonnet', prompt: '[Hypernova test] a terminal', extraArgs: QUIET })
+  const term = terms.createSharedChat({ cwd: proj, model: 'sonnet', prompt: '[Nebrio test] a terminal', extraArgs: QUIET })
   await until('its terminal', () => terms.ttyOf(term) != null)
   await until('the reply', () => hub.view(hub.getChat(term)!).condition === 'resting' && !!hub.view(hub.getChat(term)!).latestWords, 60_000)
   await until('its box', async () => (await screen(terms.ttyOf(term)!)).split('\n').some((l) => l.trim() === '❯'), 30_000)
   await goThrough(term, 'terminal')
 
   settings.claudeAgents = true
-  const job = await terms.createAgentsSession({ cwd: proj, model: 'sonnet', prompt: '[Hypernova test] a job', extraArgs: QUIET })
+  const job = await terms.createAgentsSession({ cwd: proj, model: 'sonnet', prompt: '[Nebrio test] a job', extraArgs: QUIET })
   await until('the daemon to read the list', () => hub.agentJobOf(job) != null, 60_000)
   await until('the job’s reply', () => hub.view(hub.getChat(job)!).condition === 'resting' && !!hub.view(hub.getChat(job)!).latestWords, 60_000)
   await goThrough(job, 'job')
@@ -149,14 +149,14 @@ test('real Claude Code asks "Change effort level?" after a reply: refused with i
   // Opus 4.6: Claude Code asks only where the effort isn't per turn. Opus, Sonnet and Haiku 5.5 changed at once, unasked;
   // Opus 4.6 and Sonnet 4.6 asked (measured here, 2.1.321).
   settings.claudeAgents = false
-  const term = terms.createSharedChat({ cwd: proj, model: 'claude-opus-4-6', effort: 'high', prompt: '[Hypernova test] an effort in a terminal', extraArgs: QUIET })
+  const term = terms.createSharedChat({ cwd: proj, model: 'claude-opus-4-6', effort: 'high', prompt: '[Nebrio test] an effort in a terminal', extraArgs: QUIET })
   await until('its terminal', () => terms.ttyOf(term) != null)
   await until('the reply', () => hub.view(hub.getChat(term)!).condition === 'resting' && !!hub.view(hub.getChat(term)!).latestWords, 60_000)
   await until('its box', async () => (await screen(terms.ttyOf(term)!)).split('\n').some((l) => l.trim() === '❯'), 30_000)
   await goThroughEffort(term, 'terminal')
 
   settings.claudeAgents = true
-  const job = await terms.createAgentsSession({ cwd: proj, model: 'claude-opus-4-6', effort: 'high', prompt: '[Hypernova test] an effort in a job', extraArgs: QUIET })
+  const job = await terms.createAgentsSession({ cwd: proj, model: 'claude-opus-4-6', effort: 'high', prompt: '[Nebrio test] an effort in a job', extraArgs: QUIET })
   await until('the daemon to read the list', () => hub.agentJobOf(job) != null, 60_000)
   await until('the job’s reply', () => hub.view(hub.getChat(job)!).condition === 'resting' && !!hub.view(hub.getChat(job)!).latestWords, 60_000)
   await goThroughEffort(job, 'job')

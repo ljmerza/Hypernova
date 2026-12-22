@@ -62,8 +62,8 @@ const events = openHookEvents({
   log,
   trace: ({ hook, session, tool }) => dbg('hook', 'received', { hook: hook as never, session, tool: tool as never }),
   // Off Home (deleted.ts) it's ignored, but for a new prompt typed into the claude that was left running in a
-  // terminal Hypernova doesn't hold: that brings it back. A `claude -p` or Agent SDK run the server didn't start is
-  // ignored too (headless.ts): its hooks get `{}`, so it runs as if Hypernova weren't there.
+  // terminal Nebrio doesn't hold: that brings it back. A `claude -p` or Agent SDK run the server didn't start is
+  // ignored too (headless.ts): its hooks get `{}`, so it runs as if Nebrio weren't there.
   ignoredSession: (id, hook) =>
     runsInSdk(id) || !!replacedOf(id) || (!!deletedOf(id) && !(hook === 'UserPromptSubmit' && wakeOpen(id))) || headlessHook(id),
   findSession: (id) => {
@@ -168,7 +168,7 @@ const integration = openIntegration({
   },
   // A development daemon on its own state folder leaves the owner's settings and shell alone.
   get devCopy() {
-    return !!process.env.HYPERNOVA_SUPPORT
+    return !!process.env.NEBRIO_SUPPORT
   },
   log,
   readJsonOr: loadJson,

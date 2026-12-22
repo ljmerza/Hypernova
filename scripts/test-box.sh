@@ -9,22 +9,22 @@
 # default bridge and on a network of its own as Compose makes; the allowlist mode as before (an
 # allowed host, a refused one, the host's own network); an unknown mode refusing to start; the
 # published LAN port from the host, the pairing code and address in `docker logs`, autonomy off (the
-# session asks) and on (it doesn't), with a "[Hypernova test]" session in /work against the
+# session asks) and on (it doesn't), with a "[Nebrio test]" session in /work against the
 # repository's fake provider, and that the host's own Claude Code got nothing of the box's (by file
 # names only: no file of the host's is read).
 #
 #   scripts/test-box.sh [--no-build] [--keep]
 #
-# Names: HYPERNOVA_BOX_E2E_IMAGE (default hypernova-box-e2e) and HYPERNOVA_BOX_E2E_PREFIX (default
-# hypernova-box-e2e) for its containers, volumes and its one network; HYPERNOVA_BOX_E2E_PORT (default
+# Names: NEBRIO_BOX_E2E_IMAGE (default nebrio-box-e2e) and NEBRIO_BOX_E2E_PREFIX (default
+# nebrio-box-e2e) for its containers, volumes and its one network; NEBRIO_BOX_E2E_PORT (default
 # 47334), the host port box A's LAN listener is published on, on 127.0.0.1 only, and the next two
 # for box B's (on 127.0.0.1) and for a stand-in service published on the default bridge's gateway
 # address only. Everything it made is removed afterwards, unless --keep.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE="${HYPERNOVA_BOX_E2E_IMAGE:-hypernova-box-e2e}"
-PREFIX="${HYPERNOVA_BOX_E2E_PREFIX:-hypernova-box-e2e}"
-PORT="${HYPERNOVA_BOX_E2E_PORT:-47334}"
+IMAGE="${NEBRIO_BOX_E2E_IMAGE:-nebrio-box-e2e}"
+PREFIX="${NEBRIO_BOX_E2E_PREFIX:-nebrio-box-e2e}"
+PORT="${NEBRIO_BOX_E2E_PORT:-47334}"
 TPORT=$((PORT + 1)) PORT_B=$((PORT + 2))
 NET="$PREFIX-net"
 BUILD=1 KEEP=0
@@ -51,7 +51,7 @@ refuse() {
   for p in "$@"; do printf '%s' "$text" | grep -qE -- "$p" && found="$found [$p]"; done
   if [ -z "$found" ]; then ok "$what"; else bad "$what: found$found" "$text"; fi
 }
-as_user() { local n="$1"; shift; docker exec -u hypernova "$n" "$@"; }
+as_user() { local n="$1"; shift; docker exec -u nebrio "$n" "$@"; }
 # The packets the box's firewall has refused so far (its REJECT rules' counts).
 rejects() { docker exec "$1" iptables -nvxL OUTPUT 2>/dev/null | awk '$3 == "REJECT" { s += $1 } END { print s + 0 }'; }
 # blocked <box> <what> <command…>: run as the box's user, the command gets no answer, and the box's own
@@ -111,7 +111,7 @@ box() {
   NAMES+=("$n")
   VOLS+=("$n-home" "$n-work")
   docker run -d --name "$n" --hostname "$n" --env-file "$TMP/box.env" \
-    -v "$n-home:/home/hypernova" -v "$n-work:/work" \
+    -v "$n-home:/home/nebrio" -v "$n-work:/work" \
     -v "$H/.claude:/host-claude/claude:ro" -v "$H/.claude.json:/host-claude/claude.json:ro" \
     "$@" "$IMAGE" >/dev/null
   BOXN="$n"
@@ -132,10 +132,10 @@ logs_until() {
 # The fake provider in the box, on its loopback: a session's first turn runs `touch /work/ran-without-asking`, then it's done.
 fake_provider() {
   docker cp "$ROOT/daemon/test/fake-provider" "$1:/tmp/fake" >/dev/null
-  docker exec "$1" chown -R hypernova:hypernova /tmp/fake
+  docker exec "$1" chown -R nebrio:nebrio /tmp/fake
   local node
-  node="$(as_user "$1" cat /opt/hypernova/node-path)"
-  docker exec -d -u hypernova "$1" "$node" --input-type=module -e '
+  node="$(as_user "$1" cat /opt/nebrio/node-path)"
+  docker exec -d -u nebrio "$1" "$node" --input-type=module -e '
 const { startFake } = await import("/tmp/fake/server.ts")
 const seen = new Set()
 await startFake({ port: 48279, dir: "/tmp/fake/state", script: (sid, body) => {
@@ -150,15 +150,15 @@ setInterval(() => {}, 1 << 30)'
 # A stand-in phone pairs over the loopback API and prints its token.
 pair_phone() {
   local link code
-  link="$(as_user "$1" hypernova pair --no-wait 2>&1 | grep -oE 'https://[^ ]+/pair\?c=[^ ]+' | head -n 1)"
+  link="$(as_user "$1" nebrio pair --no-wait 2>&1 | grep -oE 'https://[^ ]+/pair\?c=[^ ]+' | head -n 1)"
   code="$(printf '%s' "$link" | sed -n 's/.*[?&]c=\([^&]*\).*/\1/p')"
   as_user "$1" curl -fsS --max-time 5 -H 'content-type: application/json' -d "{\"code\":\"$code\",\"deviceName\":\"Box test phone\",\"model\":\"Docker\",\"appVersion\":\"0\"}" http://127.0.0.1:47321/v1/pair |
     python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])'
 }
-# start_session <box> <token>: a "[Hypernova test]" session in /work, as a phone starts one on Ask. Prints its id.
+# start_session <box> <token>: a "[Nebrio test]" session in /work, as a phone starts one on Ask. Prints its id.
 start_session() {
   as_user "$1" curl -fsS --max-time 30 -H "authorization: Bearer $2" -H 'content-type: application/json' \
-    -d '{"projectPath":"/work","prompt":"[Hypernova test] touch a file in /work","permissionMode":"default"}' http://127.0.0.1:47321/v1/sessions |
+    -d '{"projectPath":"/work","prompt":"[Nebrio test] touch a file in /work","permissionMode":"default"}' http://127.0.0.1:47321/v1/sessions |
     python3 -c 'import json,sys; print(json.load(sys.stdin)["session"]["id"])'
 }
 session_view() {
@@ -181,7 +181,7 @@ TIP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end
 
 # ── Box A: the default (internet, autonomy off) ────────────────────────────
 echo "Box A: the default network (internet), autonomy off"
-box a --cap-add NET_ADMIN -p "127.0.0.1:$PORT:47323" -e "HYPERNOVA_ADVERTISE=192.168.50.5:$PORT"
+box a --cap-add NET_ADMIN -p "127.0.0.1:$PORT:47323" -e "NEBRIO_ADVERTISE=192.168.50.5:$PORT"
 A="$BOXN"
 if up "$A"; then ok "the box's daemon answers"; else bad "the box's daemon didn't come up" "$(docker logs "$A" 2>&1 | tail -30)"; fi
 logs_until "$A" 'pairing \(no phone yet\)' && logs_until "$A" 'It works once' || true
@@ -196,13 +196,13 @@ refuse "the log never shows the token" "$LOG" "$FAKE_TOKEN"
 
 C="$(as_user "$A" sh -c 'cd ~/.claude && ls -a; echo ---; cat CLAUDE.md skills/box-demo/SKILL.md agents/helper.md; echo ---; cat settings.json; echo ---; cat plugins/installed_plugins.json; echo ---; cat ~/.claude.json' 2>&1)"
 expect "settings, CLAUDE.md, skills, agents and plugins are in the box's own ~/.claude" "$C" 'Host CLAUDE\.md marker' 'box-demo-skill marker' 'helper marker' '"ANTHROPIC_BASE_URL"' '"Bash\(ls:\*\)"' 'kept-hook'
-expect "the plugins' paths point into the box's home" "$C" '"/home/hypernova/\.claude/plugins/cache/demo"'
+expect "the plugins' paths point into the box's home" "$C" '"/home/nebrio/\.claude/plugins/cache/demo"'
 expect "the host's MCP servers are merged into the box's ~/.claude.json" "$C" '"box-demo-mcp"' '"hasCompletedOnboarding": true'
 expect "the box's own hooks, with its own secret" "$C" 'http://127\.0\.0\.1:47322/hooks/[A-Za-z0-9_-]{20,}'
 refuse "never the host's hook secret, transcripts, credentials, history, todos, account or the rest of ~/.claude.json, and no bypass default with autonomy off" "$C" \
   'HOSTSECRET' 'NEVER-COPY' '\.credentials\.json' 'history\.jsonl' '^todos$' '^projects$' 'bypassPermissions'
 expect "the box's user can't open /host-claude" "$(as_user "$A" ls /host-claude 2>&1 || true)" 'Permission denied'
-refuse "nothing in the box's home names the host's secrets" "$(as_user "$A" grep -rlE 'HOSTSECRET|NEVER-COPY' /home/hypernova /work /tmp 2>/dev/null || true)" '.'
+refuse "nothing in the box's home names the host's secrets" "$(as_user "$A" grep -rlE 'HOSTSECRET|NEVER-COPY' /home/nebrio /work /tmp 2>/dev/null || true)" '.'
 
 # The default network, as the box's user (and so as its Claude Code).
 expect "a public HTTPS site answers (example.com)" "$(code "$A" https://example.com)" '^[23][0-9][0-9]$'
@@ -216,9 +216,9 @@ ALT_DNS="$(for s in 9.9.9.9 8.8.8.8 1.0.0.1 1.1.1.1; do docker exec "$A" grep -q
 blocked "$A" "DNS to a server that isn't the container's is refused ($ALT_DNS)" dig +time=3 +tries=1 "@$ALT_DNS" example.com
 expect "the container's own resolver answers" "$(as_user "$A" dig +short +time=3 +tries=2 example.com 2>&1 || true)" '^[0-9]+(\.[0-9]+){3}$'
 expect "the box's user can't change the firewall" "$(as_user "$A" iptables -F 2>&1 || true)" 'denied|not permitted|must be root'
-expect "the daemon's processes have no capabilities and can't gain any" "$(docker exec "$A" sh -c 'grep -E "^(CapEff|CapBnd|NoNewPrivs)" /proc/$(pgrep -u hypernova -f "cli/hypernova.ts run" | head -n 1)/status')" 'CapEff:\s+0000000000000000' 'CapBnd:\s+0000000000000000' 'NoNewPrivs:\s+1'
+expect "the daemon's processes have no capabilities and can't gain any" "$(docker exec "$A" sh -c 'grep -E "^(CapEff|CapBnd|NoNewPrivs)" /proc/$(pgrep -u nebrio -f "cli/nebrio.ts run" | head -n 1)/status')" 'CapEff:\s+0000000000000000' 'CapBnd:\s+0000000000000000' 'NoNewPrivs:\s+1'
 expect "the published LAN port answers from the host, through the firewall" "$(curl -sk --max-time 5 "https://127.0.0.1:$PORT/v1/health" || true)" '"ok":true'
-expect "the local route is on" "$(as_user "$A" hypernova status 2>&1)" 'Local route +port'
+expect "the local route is on" "$(as_user "$A" nebrio status 2>&1)" 'Local route +port'
 
 # A session in /work, against the fake provider: it stops to ask, and nothing runs.
 fake_provider "$A"
@@ -231,23 +231,23 @@ v=""
 for _ in $(seq 1 90); do v="$(session_view "$A" "$TOKEN_A" "$SID_A" 2>/dev/null || true)"; case "$v" in needs_you*|idle*) break ;; esac; sleep 1; done
 expect "autonomy off: the session in /work stops to ask before running a command" "$v" '^needs_you default$'
 refuse "and the command didn't run" "$(as_user "$A" ls /work 2>&1)" 'ran-without-asking'
-expect "its transcript is in the box's own ~/.claude" "$(as_user "$A" ls /home/hypernova/.claude/projects/-work/ 2>&1)" "$SID_A\.jsonl"
+expect "its transcript is in the box's own ~/.claude" "$(as_user "$A" ls /home/nebrio/.claude/projects/-work/ 2>&1)" "$SID_A\.jsonl"
 
 # ── Box B: the allowlist, autonomy on ──────────────────────────────────────
-echo "Box B: HYPERNOVA_BOX_NETWORK=allowlist, autonomy on"
-box b --cap-add NET_ADMIN -e HYPERNOVA_BOX_NETWORK=allowlist -e HYPERNOVA_BOX_AUTONOMOUS=1 -p "127.0.0.1:$PORT_B:47323"
+echo "Box B: NEBRIO_BOX_NETWORK=allowlist, autonomy on"
+box b --cap-add NET_ADMIN -e NEBRIO_BOX_NETWORK=allowlist -e NEBRIO_BOX_AUTONOMOUS=1 -p "127.0.0.1:$PORT_B:47323"
 B="$BOXN"
 up "$B" && ok "box B's daemon answers" || bad "box B didn't come up" "$(docker logs "$B" 2>&1 | tail -30)"
-logs_until "$B" 'HYPERNOVA_ADVERTISE isn.t set' || true
+logs_until "$B" 'NEBRIO_ADVERTISE isn.t set' || true
 expect "the log says the allowlist and autonomy are on" "$(docker logs "$B" 2>&1)" \
-  'box: firewall: allowlist on: .*example\.com refused, api\.github\.com reachable' 'box: autonomy: ON' 'HYPERNOVA_ADVERTISE isn.t set'
+  'box: firewall: allowlist on: .*example\.com refused, api\.github\.com reachable' 'box: autonomy: ON' 'NEBRIO_ADVERTISE isn.t set'
 expect "allowlist: an allowed host answers (api.github.com)" "$(code "$B" https://api.github.com/zen)" '^200$'
 expect "allowlist: Anthropic's API is reachable" "$(code "$B" https://api.anthropic.com/)" '^[1-5][0-9][0-9]$'
 blocked "$B" "allowlist: a host that isn't allowed is refused (example.com)" curl -s --max-time 8 -o /dev/null -w '%{http_code}' https://example.com
 blocked "$B" "allowlist: the host's own network is refused ($GW:$TPORT)" curl -s --max-time 5 -o /dev/null -w '%{http_code}' "http://$GW:$TPORT/"
 blocked "$B" "allowlist: another container's address is refused ($TIP:8000)" curl -s --max-time 5 -o /dev/null -w '%{http_code}' "http://$TIP:8000/"
 expect "allowlist: the published LAN port answers from the host, through the firewall" "$(curl -sk --max-time 5 "https://127.0.0.1:$PORT_B/v1/health" || true)" '"ok":true'
-expect "bypass is the box's default, its warning accepted" "$(as_user "$B" cat /home/hypernova/.claude/settings.json)" '"defaultMode": "bypassPermissions"' '"skipDangerousModePermissionPrompt": true'
+expect "bypass is the box's default, its warning accepted" "$(as_user "$B" cat /home/nebrio/.claude/settings.json)" '"defaultMode": "bypassPermissions"' '"skipDangerousModePermissionPrompt": true'
 fake_provider "$B"
 TOKEN_B="$(pair_phone "$B" || true)"
 SID_B="$(start_session "$B" "$TOKEN_B" || true)"
@@ -273,13 +273,13 @@ box nocap
 N="$BOXN"
 for _ in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Running}}' "$N")" = false ] && break; sleep 1; done
 expect "without NET_ADMIN the box refuses to start, saying why" "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}}' "$N"; docker logs "$N" 2>&1)" '^false 1' 'firewall \(internet\) couldn.t be set up, so the box won.t start\. Run it with --cap-add NET_ADMIN'
-box badmode --cap-add NET_ADMIN -e HYPERNOVA_BOX_NETWORK=everything
+box badmode --cap-add NET_ADMIN -e NEBRIO_BOX_NETWORK=everything
 U="$BOXN"
 for _ in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Running}}' "$U")" = false ] && break; sleep 1; done
-expect "an unknown HYPERNOVA_BOX_NETWORK refuses to start, saying which there are" "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}}' "$U"; docker logs "$U" 2>&1)" '^false 2' 'HYPERNOVA_BOX_NETWORK is internet \(the default\), allowlist or open, not everything, so the box won.t start'
-box open -e HYPERNOVA_BOX_NETWORK=open
+expect "an unknown NEBRIO_BOX_NETWORK refuses to start, saying which there are" "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}}' "$U"; docker logs "$U" 2>&1)" '^false 2' 'NEBRIO_BOX_NETWORK is internet \(the default\), allowlist or open, not everything, so the box won.t start'
+box open -e NEBRIO_BOX_NETWORK=open
 O="$BOXN"
-up "$O" && ok "HYPERNOVA_BOX_NETWORK=open starts without NET_ADMIN" || bad "the open box didn't start" "$(docker logs "$O" 2>&1 | tail -20)"
+up "$O" && ok "NEBRIO_BOX_NETWORK=open starts without NET_ADMIN" || bad "the open box didn't start" "$(docker logs "$O" 2>&1 | tail -20)"
 expect "and says so" "$(docker logs "$O" 2>&1)" 'network: open'
 expect "and reaches what the allowlist refuses (example.com)" "$(code "$O" https://example.com)" '^[23][0-9][0-9]$'
 expect "and, with no firewall, the host's published port answers ($GW:$TPORT), so refusing it above was the firewall" "$(code "$O" "http://$GW:$TPORT/" 5)" '^200$'
@@ -304,7 +304,7 @@ blocked "$W" "its gateway is refused ($WGW:$TPORT)" curl -s --max-time 5 -o /dev
 blocked "$W" "the default bridge's published port is refused ($GW:$TPORT)" curl -s --max-time 5 -o /dev/null -w '%{http_code}' "http://$GW:$TPORT/"
 
 # An older Claude Code is brought up to the newest at the next start.
-OLD="${HYPERNOVA_BOX_E2E_OLD_CLAUDE:-2.1.300}"
+OLD="${NEBRIO_BOX_E2E_OLD_CLAUDE:-2.1.300}"
 as_user "$B" claude install "$OLD" --force >/dev/null 2>&1 || true
 had="$(as_user "$B" claude --version 2>/dev/null | awk '{print $1}')"
 docker restart -t 5 "$B" >/dev/null

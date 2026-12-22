@@ -1,0 +1,231 @@
+package io.github.ljmerza.nebrio.ui.home
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import java.time.ZoneId
+import io.github.ljmerza.nebrio.data.EngineLead
+import io.github.ljmerza.nebrio.ui.components.EmptyState
+import io.github.ljmerza.nebrio.ui.components.Mark
+import io.github.ljmerza.nebrio.ui.theme.Hue
+import io.github.ljmerza.nebrio.ui.theme.Prose
+import io.github.ljmerza.nebrio.ui.components.Heading
+import io.github.ljmerza.nebrio.data.PastSearch
+import io.github.ljmerza.nebrio.data.Station
+import io.github.ljmerza.nebrio.data.ReachState
+import androidx.compose.ui.platform.LocalConfiguration
+import io.github.ljmerza.nebrio.ui.components.LocalFrost
+import io.github.ljmerza.nebrio.R
+import io.github.ljmerza.nebrio.data.Reopen
+import io.github.ljmerza.nebrio.ui.components.SearchInput
+import io.github.ljmerza.nebrio.ui.components.Segments
+import io.github.ljmerza.nebrio.data.TextHit
+import io.github.ljmerza.nebrio.ui.theme.Lettering
+import io.github.ljmerza.nebrio.ui.components.Layer
+import io.github.ljmerza.nebrio.ui.console.body
+import dev.chrisbanes.haze.hazeSource
+import io.github.ljmerza.nebrio.ui.components.kitLook
+import androidx.compose.ui.res.pluralStringResource
+import io.github.ljmerza.nebrio.data.rememberFullText
+import io.github.ljmerza.nebrio.ui.components.screenSides
+import androidx.compose.ui.res.stringResource
+
+// ─── The contract ───────────────────────────────────────────────────────────────
+
+/** One server's History: [hub]'s ended sessions under the days they ended on; a tap opens one through [onOpen]. */
+@Composable
+internal fun PastTab(hub: Station, top: Dp, bottom: Dp, now: Long, onOpen: (String) -> Unit) {
+    val sources = listOf(PastSource(id = "", name = "", state = hub.reach.condition, hub = hub))
+    PastList(sources, tagged = false, top = top, bottom = bottom, now = now) { item -> onOpen(item.session.ref) }
+}
+
+/** "All servers": every paired server's ended sessions in one list by time, each row naming its server. */
+@Composable
+internal fun AllHistoryTab(everywhere: Everywhere, top: Dp, bottom: Dp, now: Long) {
+    val sources = everywhere.servers.map { (status, hub) -> PastSource(status.id, status.name, status.state, hub) }
+    PastList(sources, tagged = true, top = top, bottom = bottom, now = now) { item ->
+        everywhere.onOpen(item.server ?: "", item.session.ref)
+    }
+}
+
+/** The words a search found inside a conversation, its marks in the accent; held to [maxLines], cut with "…". */
+@Composable
+internal fun HitSnippet(hit: TextHit, maxLines: Int = 3) {
+    val marked = remember(hit) { pastMarked(hit) }
+    Prose(marked, style = Lettering.codeSmall, color = Hue.textMuted, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+}
+
+// ─── The list ───────────────────────────────────────────────────────────────────
+
+/** A server the list draws from: its id and name (both empty in a list of one), its link and its hub. */
+@Immutable
+private class PastSource(val id: String, val name: String, val state: ReachState, val hub: Station)
+
+/** What goes under the search and projects: a day's heading, or a row. */
+private sealed class PastLine {
+    abstract val key: String
+
+    class Day(val day: LocalDate, val label: String) : PastLine() {
+        override val key: String get() = "day:$day"
+    }
+
+    class Row(val item: HistoryItem<Station>, val linked: Boolean) : PastLine() {
+        override val key: String get() = "row:" + item.key
+    }
+}
+
+/** Room left over [bottom] for Home's tabs and buttons, which float over the list's foot. */
+private val PastFootRoom = 120.dp
+
+/** The gap between the list's items. */
+private val PastGap = 8.dp
+
+/** The extra gap over a day's heading, so the days read as groups. */
+private val PastDayGap = 8.dp
+
+@Composable
+private fun PastList(sources: List<PastSource>, tagged: Boolean, top: Dp, bottom: Dp, now: Long, open: (HistoryItem<Station>) -> Unit) {
+    var words by rememberSaveable { mutableStateOf("") }
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Each server's search stays tied to that server: a server added or removed hands nobody else its search.
+    val found = sources.map { s -> key(s.id) { rememberFullText(s.hub, words) } }
+    val searching = found.any { it.searching }
+    val partial = found.any { it.hits?.partial == true }
+
+    // The parts change only when a server, its link, its sessions or its hits do.
+    val inputs = sources.mapIndexed { i, s -> listOf(s.id, s.name, s.state, s.hub, s.hub.chats, found[i].hits) }
+    val parts = remember(inputs) {
+        sources.mapIndexed { i, s -> ServerPart(s.id, s.name, s.state, s.hub, s.hub.chats, found[i].hits) }
+    }
+    val ended = remember(parts) { AllHistory.endedCount(parts) }
+    val projects = remember(parts) { AllHistory.projects(parts) }
+    val project = chosen?.takeIf { it in projects }
+    val rows = remember(parts, words, project, tagged) { AllHistory.rows(parts, words, project, tagged) }
+    val offline = remember(parts, tagged) { if (tagged) AllHistory.offline(parts) else emptyList() }
+    val linked = remember(parts) { parts.associate { it.id to (it.state == ReachState.Open) } }
+
+    val zone = remember { ZoneId.systemDefault() }
+    val today = PastSearch.dateOf(now, zone)
+    val todayWords = stringResource(R.string.past_today)
+    val yesterdayWords = stringResource(R.string.past_yesterday)
+    val locale = LocalConfiguration.current.locales[0]
+    val entries = remember(rows, linked, today, todayWords, yesterdayWords, locale) {
+        val out = ArrayList<PastLine>(rows.size + 8)
+        var last: LocalDate? = null
+        for (item in rows) {
+            val day = PastSearch.dateOf(item.session.touchedTime, zone)
+            if (day != last) {
+                out += PastLine.Day(day, PastSearch.dayCaption(day, today, todayWords, yesterdayWords, locale))
+                last = day
+            }
+            out += PastLine.Row(item, linked[item.server ?: ""] == true)
+        }
+        out
+    }
+
+    val title = stringResource(R.string.past)
+    val said = title + ", " + stringResource(R.string.past_trail, ended)
+    val offlineWords = if (offline.isEmpty()) null
+    else pluralStringResource(R.plurals.history_all_offline, offline.size, offline.joinToString(", "))
+    val note = when {
+        searching -> stringResource(R.string.history_searching)
+        partial -> stringResource(R.string.history_partial)
+        else -> null
+    }
+    val none = if (ended > 0 && !searching && rows.isEmpty()) {
+        val (id, arg) = pastEmpty(words, project)
+        stringResource(id, arg) to (if (words.isBlank()) Mark.Watch else Mark.Magnifier)
+    } else null
+    val placeholder = stringResource(R.string.past_find)
+    val sides = Modifier.screenSides().fillMaxWidth()
+
+    LazyColumn(
+        Modifier.fillMaxSize().hazeSource(LocalFrost.current, zIndex = Layer.BODY, key = HOME_ORIGIN),
+        contentPadding = PaddingValues(top = top, bottom = bottom + PastFootRoom),
+        verticalArrangement = Arrangement.spacedBy(PastGap),
+    ) {
+        item(key = "head") { Heading(title, sides, count = ended, said = said) }
+        if (offlineWords != null) item(key = "offline") { PastQuiet(offlineWords, sides, polite = false) }
+        if (ended == 0) {
+            item(key = "empty") { EmptyState(stringResource(R.string.past_blank), sides, glyph = Mark.Watch) }
+            return@LazyColumn
+        }
+        item(key = "search") { SearchInput(words, { words = it }, placeholder = placeholder, modifier = sides) }
+        if (projects.isNotEmpty()) item(key = "projects") {
+            Segments(projects.map { it to it }, value = project, onChange = { p -> chosen = if (p == project) null else p }, modifier = sides)
+        }
+        if (note != null) item(key = "note") { PastQuiet(note, sides, polite = true) }
+        if (none != null) item(key = "none") { EmptyState(none.first, sides, glyph = none.second) }
+        for (entry in entries) item(key = entry.key) {
+            when (entry) {
+                is PastLine.Day -> Heading(entry.label, sides.animateItem().padding(top = PastDayGap))
+                is PastLine.Row -> PastRow(entry, now, sides.animateItem(), open)
+            }
+        }
+    }
+}
+
+/** A row: Home's card for the session, faint when its server isn't linked, with History's menu when it may be offered. */
+@Composable
+private fun PastRow(entry: PastLine.Row, now: Long, modifier: Modifier, open: (HistoryItem<Station>) -> Unit) {
+    val item = entry.item
+    val s = item.session
+    val menu: (@Composable (() -> Unit) -> Unit)? =
+        if (entry.linked && Reopen.offered(s)) { dismiss -> HistoryMenu(item.hub, s, dismiss) } else null
+    ChatCard(
+        s, now = now, scramble = false, onClick = { open(item) },
+        modifier = if (item.offline) modifier.alpha(OFFLINE_ALPHA) else modifier,
+        codex = s.codex && EngineLead.twoEngines(item.hub.claude, item.hub.codex),
+        menu = menu, hit = item.hit, server = item.name, offline = item.offline,
+    )
+}
+
+/** Quiet words in the look's body style, whole and wrapping; [polite]: announced politely when they change. */
+@Composable
+private fun PastQuiet(words: String, modifier: Modifier, polite: Boolean) {
+    val look = kitLook()
+    val m = if (polite) modifier.semantics { liveRegion = LiveRegionMode.Polite } else modifier
+    Prose(words, m, style = look.body, color = look.muted)
+}
+
+// ─── Pure helpers ───────────────────────────────────────────────────────────────
+
+/** What an empty list says: nothing in the chosen project when the words are blank, else nothing matching them. */
+private fun pastEmpty(words: String, project: String?): Pair<Int, String> =
+    if (words.isBlank()) R.string.past_none_in to (project ?: "")
+    else R.string.past_no_match to words.trim()
+
+/** The snippet with each mark (a range, end included) in the accent; marks are clamped to the snippet, empty ones dropped. */
+private fun pastMarked(hit: TextHit): AnnotatedString = buildAnnotatedString {
+    val text = hit.snippet
+    append(text)
+    for (mark in hit.marks) {
+        val start = mark.first.coerceAtLeast(0)
+        val end = (mark.last + 1).coerceAtMost(text.length)
+        if (start < end) addStyle(SpanStyle(color = Hue.highlight), start, end)
+    }
+}

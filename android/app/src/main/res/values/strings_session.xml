@@ -53,7 +53,7 @@
     <string name="why_seam">Why it asked</string>
     <string name="why_label">Why it asked:</string>
     <!-- After a reason that is the daemon's own reading of the rules, not Claude Code's words. -->
-    <string name="why_hypernova">Hypernova’s reading</string>
+    <string name="why_nebrio">Nebrio’s reading</string>
 
     <string name="pending_computer_heading">Waiting for the server</string>
     <string name="pending_computer_detail">Connecting to the server…</string>

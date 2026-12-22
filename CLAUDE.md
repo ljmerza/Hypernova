@@ -1,4 +1,4 @@
-# Hypernova
+# Nebrio
 
 A control room for Claude Code and Codex: a native Android app, a desktop client for Linux, Mac and
 Windows, and a daemon on your own server. Its look is Atlas, a star chart (`docs/DESIGN.md`).
@@ -15,7 +15,7 @@ are coming, and a feature should only be built once.
 | `docs/SECURITY-MODEL.md` | What's protected, how, and the risks accepted. |
 | `docs/DESIGN.md` | Design tokens, marks and effects. |
 | `docs/INSTALL.md` | The one install guide, for strangers. When setup's steps or requirements change, change it and README's short version. |
-| `docs/LINUX.md` | The `hypernova` command, every flag, and where things live on the server. |
+| `docs/LINUX.md` | The `nebrio` command, every flag, and where things live on the server. |
 | `docs/RELEASING.md` | Versions, names, the release workflows and what's proven of them. |
 | `docs/DEV-SETUP.md` | Building and running everything locally. |
 
@@ -41,7 +41,7 @@ android/app       the phone: a thin shell        android/desktop  the desktop: a
 | `android/sharedui` | Every screen part and component: `ui.theme` (tokens), `ui.fx`, `ui.components` (the kit), `ui.chat`, `ui.platform` | `commonMain` only: no `android.*`, `java.awt`, `javax.swing`, `R` or `expect`. `theme`, `fx`, `components` and `platform` never import a feature such as `ui.chat`. What it needs from the system goes through `UiPlatform.kt`: `UiWords`, `UiFonts`, `UiDevice`, `UiInput`, `UiClock`, `UiDiagrams` |
 | `android/app` | What's truly Android's: notifications, the widget, voice, the camera, file picking, the manifest, and layouts that are the phone's alone | A copy of something `sharedui` has |
 | `android/desktop` | What's truly the desktop's: the window, the tray, the keychain, packaging, two-pane layouts | Its own `Hue`, `Lettering`, `Capsule`, `Ribbon` or any other copy of the kit |
-| `daemon` | The server: run directly with no build step; `src/cli/` is the `hypernova` command | Anything a client should decide |
+| `daemon` | The server: run directly with no build step; `src/cli/` is the `nebrio` command | Anything a client should decide |
 
 - **New features go in `sharedui` and `shared` by default.** Only what can't be shared goes in a shell. When a phone screen is needed on the desktop, move it rather than copying it.
 - **Share the parts and the state; each system may lay them out its own way.** The phone stacks screens and the desktop has two panes. A forced single layout makes both worse.
@@ -106,10 +106,10 @@ export JAVA_HOME=$HOME/Android/jdk-21 ANDROID_HOME=$HOME/Android/sdk PATH=$HOME/
 
 ## Testing while the owner's install is live
 
-- **Never touch** the real service (`hypernova.service`), `~/.local/share/hypernova`, or the real desktop client's folder and keyring. Never run `hypernova setup` or `hypernova uninstall` for a test copy: the service keeps its one name, so it replaces or removes the owner's.
+- **Never touch** the real service (`nebrio.service`), `~/.local/share/nebrio`, or the real desktop client's folder and keyring. Never run `nebrio setup` or `nebrio uninstall` for a test copy: the service keeps its one name, so it replaces or removes the owner's.
 - **Never read** `~/.claude/settings*.json`, `~/.claude.json`, or a project's `settings.local.json`: they can hold secrets.
-- **A second daemon:** set `HYPERNOVA_SUPPORT`, `HYPERNOVA_LOGS`, `HYPERNOVA_API_PORT`, `HYPERNOVA_LOCAL_PORT`, `HYPERNOVA_LAN_PORT` and a temp `HOME`. The owner's daemon still lists every interactive `claude`, so start test sessions with `--settings '{"disableAllHooks":true}'`, title their prompts "[Hypernova test]", and delete their transcripts afterwards.
-- **Desktop tests:** `HYPERNOVA_CLIENT_KEYCHAIN=off` or a temp home.
+- **A second daemon:** set `NEBRIO_SUPPORT`, `NEBRIO_LOGS`, `NEBRIO_API_PORT`, `NEBRIO_LOCAL_PORT`, `NEBRIO_LAN_PORT` and a temp `HOME`. The owner's daemon still lists every interactive `claude`, so start test sessions with `--settings '{"disableAllHooks":true}'`, title their prompts "[Nebrio test]", and delete their transcripts afterwards.
+- **Desktop tests:** `NEBRIO_CLIENT_KEYCHAIN=off` or a temp home.
 - **Processes:** stop only what you started, by its pid or serial. No pattern-based kills.
 - **Installing:** nothing on this machine. Use a container, or a download in its own new folder, and say what you fetched.
 
@@ -127,11 +127,11 @@ export JAVA_HOME=$HOME/Android/jdk-21 ANDROID_HOME=$HOME/Android/sdk PATH=$HOME/
 
 ## How the code runs
 
-**Daemon:** `cd daemon && node src/main.ts`, on Node 22.23.4 or 24.22.1 or newer. On Linux, state lives in `~/.local/share/hypernova` and logs in `~/.local/state/hypernova/logs/daemon.log`. Ports: 47321 (the API on loopback), 47323 (the clients' local route, mutual TLS, the only way in), 47322 (the local API: the `hypernova` command, hooks, the checklist). When the owner says "check the logs", `hypernova client-logs` lists what a client sent, with their paths.
+**Daemon:** `cd daemon && node src/main.ts`, on Node 22.23.4 or 24.22.1 or newer. On Linux, state lives in `~/.local/share/nebrio` and logs in `~/.local/state/nebrio/logs/daemon.log`. Ports: 47321 (the API on loopback), 47323 (the clients' local route, mutual TLS, the only way in), 47322 (the local API: the `nebrio` command, hooks, the checklist). When the owner says "check the logs", `nebrio client-logs` lists what a client sent, with their paths.
 
-**Shared terminals:** every interactive `claude` (through the `claude` function the integration adds to `~/.bashrc` or `~/.zshrc`) and every session from a client runs in a detached holder (`daemon/src/termkeep/keeper.ts`) that owns the PTY; `hn ls` and `hn attach <id>` from a shell. `docs/PROTOCOL.md`, "Shared terminals".
+**Shared terminals:** every interactive `claude` (through the `claude` function the integration adds to `~/.bashrc` or `~/.zshrc`) and every session from a client runs in a detached holder (`daemon/src/termkeep/keeper.ts`) that owns the PTY; `nb ls` and `nb attach <id>` from a shell. `docs/PROTOCOL.md`, "Shared terminals".
 
-**Codex** is a second agent (`daemon/src/codex/`): the daemon is a client of Codex's own shared app-server while `settings.codex` is on, and the shell's `codex` runs in a shared terminal (`hn run-codex`) then. `docs/DEV-SETUP.md`, "Codex". The branch `archive/chatgpt-codex-2026-10-19` is reference only: never merge it.
+**Codex** is a second agent (`daemon/src/codex/`): the daemon is a client of Codex's own shared app-server while `settings.codex` is on, and the shell's `codex` runs in a shared terminal (`nb run-codex`) then. `docs/DEV-SETUP.md`, "Codex". The branch `archive/chatgpt-codex-2026-10-19` is reference only: never merge it.
 
 **Attachments** are saved in `<support>/attachments` for 30 days and reach Claude Code as `@"path"` mentions before the prompt (`daemon/src/attachments.ts`).
 

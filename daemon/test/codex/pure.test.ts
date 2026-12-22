@@ -116,7 +116,7 @@ test('thread records written by a previous version survive a save, unknown field
     const file = path.join(dir, 'codex-threads.json')
     fs.writeFileSync(file, JSON.stringify([
       { id: 'a', cwd: '/w', title: 'Old', model: null, effort: null, mode: 'read-only', createdAt: 1, lastActivityAt: 2, origin: 'terminal', started: true, legacyField: { keep: 1 } },
-      { id: 'b', cwd: '/w', title: 'B', model: 'm', effort: 'low', mode: 'workspace-write', chosen: true, createdAt: 1, lastActivityAt: 2, origin: 'hypernova', started: false },
+      { id: 'b', cwd: '/w', title: 'B', model: 'm', effort: 'low', mode: 'workspace-write', chosen: true, createdAt: 1, lastActivityAt: 2, origin: 'nebrio', started: false },
       'junk', null, { noId: true },
     ]))
     const book = openThreadBook(file, io.read, io.write)

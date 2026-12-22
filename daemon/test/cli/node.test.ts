@@ -120,7 +120,7 @@ function tarAnswers(): (c: { base: string }) => typeof REAL | undefined {
 test('fetchNode downloads, checks and unpacks Node.js from the site', async (t) => {
   const work = makeHome(t)
   const site = await startNodeSite(t, work)
-  const { m, tools } = testMachine(t, { env: { HYPERNOVA_NODE_DIST: site.url + '/' }, answer: tarAnswers() })
+  const { m, tools } = testMachine(t, { env: { NEBRIO_NODE_DIST: site.url + '/' }, answer: tarAnswers() })
   m.cpu = process.arch === 'arm64' ? 'arm64' : 'x64'
   const said: string[] = []
   const node = await fetchNode(m, (s) => said.push(s))
@@ -137,7 +137,7 @@ test('fetchNode downloads, checks and unpacks Node.js from the site', async (t) 
 test('fetchNode replaces an earlier unpack of the same version', async (t) => {
   const work = makeHome(t)
   const site = await startNodeSite(t, work)
-  const { m } = testMachine(t, { env: { HYPERNOVA_NODE_DIST: site.url }, answer: tarAnswers() })
+  const { m } = testMachine(t, { env: { NEBRIO_NODE_DIST: site.url }, answer: tarAnswers() })
   m.cpu = process.arch === 'arm64' ? 'arm64' : 'x64'
   fs.mkdirSync(path.join(m.nodesDir, site.version, 'stale'), { recursive: true })
   await fetchNode(m)
@@ -148,16 +148,16 @@ test('fetchNode: a checksum mismatch leaves nothing behind', async (t) => {
   const work = makeHome(t)
   const site = await startNodeSite(t, work)
   site.corrupt = true
-  const { m } = testMachine(t, { env: { HYPERNOVA_NODE_DIST: site.url }, answer: tarAnswers() })
+  const { m } = testMachine(t, { env: { NEBRIO_NODE_DIST: site.url }, answer: tarAnswers() })
   m.cpu = process.arch === 'arm64' ? 'arm64' : 'x64'
-  await assert.rejects(fetchNode(m), { message: 'The Node.js download didn’t match nodejs.org’s checksum, so Hypernova threw it away. Try again; if it keeps happening, something on the network is changing downloads.' })
+  await assert.rejects(fetchNode(m), { message: 'The Node.js download didn’t match nodejs.org’s checksum, so Nebrio threw it away. Try again; if it keeps happening, something on the network is changing downloads.' })
   assert.equal(fs.existsSync(m.nodesDir) ? fs.readdirSync(m.nodesDir).length : 0, 0)
 })
 
 test('fetchNode: no build for this machine', async (t) => {
   const work = makeHome(t)
   const site = await startNodeSite(t, work)
-  const { m } = testMachine(t, { env: { HYPERNOVA_NODE_DIST: site.url } })
+  const { m } = testMachine(t, { env: { NEBRIO_NODE_DIST: site.url } })
   m.cpu = 'ia32'
   await assert.rejects(fetchNode(m), { message: 'nodejs.org has no Node.js 24 for Linux on ia32.' })
   m.cpu = 'x64'
@@ -169,13 +169,13 @@ test('fetchNode: no build for this machine', async (t) => {
 test('fetchNode: the release list unreadable, a 404 and a missing checksum', async (t) => {
   const work = makeHome(t)
   const site = await startNodeSite(t, work)
-  const { m } = testMachine(t, { env: { HYPERNOVA_NODE_DIST: 'http://127.0.0.1:1/dist' } })
+  const { m } = testMachine(t, { env: { NEBRIO_NODE_DIST: 'http://127.0.0.1:1/dist' } })
   await assert.rejects(fetchNode(m), (e: Error) => e.message.startsWith('Couldn’t read Node.js’s release list (') && e.message.endsWith('). Check this server’s internet connection.'))
 
-  m.env.HYPERNOVA_NODE_DIST = site.url + '/nowhere'
+  m.env.NEBRIO_NODE_DIST = site.url + '/nowhere'
   await assert.rejects(fetchNode(m), { message: `${new URL(site.url).host} answered 404 for index.json.` })
 
-  m.env.HYPERNOVA_NODE_DIST = site.url
+  m.env.NEBRIO_NODE_DIST = site.url
   m.cpu = process.arch === 'arm64' ? 'arm64' : 'x64'
   site.index = [{ version: 'v24.99.0', files: [`linux-${m.cpu}`] }]
   await assert.rejects(fetchNode(m), { message: `${new URL(site.url).host} answered 404 for SHASUMS256.txt.` })
@@ -184,11 +184,11 @@ test('fetchNode: the release list unreadable, a 404 and a missing checksum', asy
 test('fetchNode: a tar failure', async (t) => {
   const work = makeHome(t)
   const site = await startNodeSite(t, work)
-  const { m } = testMachine(t, { env: { HYPERNOVA_NODE_DIST: site.url }, answer: (c) => (c.base === 'tar' ? { code: 2, stderr: 'tar: broken\n' } : undefined) })
+  const { m } = testMachine(t, { env: { NEBRIO_NODE_DIST: site.url }, answer: (c) => (c.base === 'tar' ? { code: 2, stderr: 'tar: broken\n' } : undefined) })
   m.cpu = process.arch === 'arm64' ? 'arm64' : 'x64'
   await assert.rejects(fetchNode(m), { message: 'Couldn’t unpack Node.js: tar: broken' })
   assert.deepEqual(fs.readdirSync(m.nodesDir), [])
-  const silent = testMachine(t, { env: { HYPERNOVA_NODE_DIST: site.url }, answer: (c) => (c.base === 'tar' ? { code: 2 } : undefined) })
+  const silent = testMachine(t, { env: { NEBRIO_NODE_DIST: site.url }, answer: (c) => (c.base === 'tar' ? { code: 2 } : undefined) })
   silent.m.cpu = m.cpu
   await assert.rejects(fetchNode(silent.m), { message: 'Couldn’t unpack Node.js: tar exited 2' })
 })
@@ -215,7 +215,7 @@ test('settleNode downloads when nothing serviceable is here', async (t) => {
   const work = makeHome(t)
   const site = await startNodeSite(t, work)
   const { m } = testMachine(t, {
-    env: { HYPERNOVA_NODE_DIST: site.url },
+    env: { NEBRIO_NODE_DIST: site.url },
     answer: (c) => {
       if (c.base === 'tar') return REAL
       if (c.args[0] === '--version') return c.program === process.execPath ? { stdout: 'v22.1.0\n' } : { stdout: `${site.version}\n` }

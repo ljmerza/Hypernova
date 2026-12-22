@@ -18,7 +18,7 @@ const scratch = place.dir
 const claudeDir = place.claude!
 const proj = place.at('proj')
 
-const T = '[Hypernova test]'
+const T = '[Nebrio test]'
 let messages = 0
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({ dir: join(scratch, 'fake'), onMessages: () => void messages++ })
@@ -138,7 +138,7 @@ test('real Claude Code: Resume brings an ended session back idle in one shared t
   assert.deepEqual(args.slice(args.indexOf('--permission-mode'), args.indexOf('--permission-mode') + 2), ['--permission-mode', 'acceptEdits'], JSON.stringify(args))
   assert.ok(!args.includes('--'), `no prompt: ${JSON.stringify(args)}`)
   assert.equal(view(id)?.askMode, 'acceptEdits')
-  const removedFile = JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8'))
+  const removedFile = JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'deleted-sessions.json'), 'utf8'))
   assert.ok(!Object.hasOwn(removedFile, id), 'its line left the removed list: it is on Home again')
 
   // Nothing sent: give Claude Code time to do whatever it does at start, then look.

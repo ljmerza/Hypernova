@@ -63,8 +63,8 @@ test('a command and a prompt go into a job drawn for another size: it is drawn f
   assert.deepEqual(read(dir, 'resized').trim().split('\n'), ['100x33', '100x34'])
   assert.ok((await termScreen(id))!.text.includes('check if the tests pass now'), 'the suggestion is back, and stays a suggestion')
   // Drawn for it now: the next one needs nothing more.
-  assert.equal((await typeInto(id, '[Hypernova test] carry on')).ok, true)
-  assert.equal(read(dir, 'typed'), '/rename suggested\n[Hypernova test] carry on\n')
+  assert.equal((await typeInto(id, '[Nebrio test] carry on')).ok, true)
+  assert.equal(read(dir, 'typed'), '/rename suggested\n[Nebrio test] carry on\n')
   assert.equal(read(dir, 'resized').trim().split('\n').length, 2)
 })
 

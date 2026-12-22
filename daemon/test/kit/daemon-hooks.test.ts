@@ -24,15 +24,15 @@ registerHooks({
 const place = await throwaway('kit-daemon-hooks-', { ports: true, clean: true })
 // Listeners take their ports from the variables when opened, so each open below names its daemon's ports first.
 const usingPorts = (ports: { api: number; local: number }): void => {
-  process.env.HYPERNOVA_API_PORT = `${ports.api}`
-  process.env.HYPERNOVA_LOCAL_PORT = `${ports.local}`
+  process.env.NEBRIO_API_PORT = `${ports.api}`
+  process.env.NEBRIO_LOCAL_PORT = `${ports.local}`
 }
 const loads = (): { http: number; store: number } => ({ http: fake.httpLoads, store: fake.storeLoads })
 const loadedAtImport = loads()
 
 // D2: an unset (or empty) port variable fails at once, before anything is loaded.
 const missing: Record<string, string> = {}
-for (const [name, value] of [['HYPERNOVA_API_PORT', undefined], ['HYPERNOVA_LOCAL_PORT', undefined], ['HYPERNOVA_API_PORT', '']] as const) {
+for (const [name, value] of [['NEBRIO_API_PORT', undefined], ['NEBRIO_LOCAL_PORT', undefined], ['NEBRIO_API_PORT', '']] as const) {
   const was = process.env[name]
   if (value === undefined) delete process.env[name]
   else process.env[name] = value
@@ -118,9 +118,9 @@ test('D1: the server modules are loaded at the call, not when the kit is importe
 })
 
 test('D2: an unset port variable rejects at once, naming it, before anything is loaded', () => {
-  assert.match(missing['HYPERNOVA_API_PORT=undefined'], /HYPERNOVA_API_PORT/)
-  assert.match(missing['HYPERNOVA_LOCAL_PORT=undefined'], /HYPERNOVA_LOCAL_PORT/)
-  assert.match(missing['HYPERNOVA_API_PORT='], /HYPERNOVA_API_PORT/)
+  assert.match(missing['NEBRIO_API_PORT=undefined'], /NEBRIO_API_PORT/)
+  assert.match(missing['NEBRIO_LOCAL_PORT=undefined'], /NEBRIO_LOCAL_PORT/)
+  assert.match(missing['NEBRIO_API_PORT='], /NEBRIO_API_PORT/)
   assert.deepEqual(loadedAfterMissing, { http: 0, store: 0 })
   assert.equal(pairedAfterMissing, 0)
 })

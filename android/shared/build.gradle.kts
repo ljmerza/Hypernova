@@ -11,7 +11,7 @@ plugins {
 
 kotlin {
     android {
-        namespace = "com.prudnikweb.hypernova.shared"
+        namespace = "io.github.ljmerza.nebrio.shared"
         compileSdk = 37
         minSdk = 29
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }

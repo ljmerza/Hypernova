@@ -52,7 +52,7 @@ test('the Submit tab: Review your answers, Submit answers and Cancel, with the s
 // the review has no footer, and the session's name sits in a rule right under Cancel.
 test('the review in a named session: the name’s rule under it is not the end of a screen with no menu', () => {
   const lines = screen('review-named.txt')
-  assert.match(lines.filter((l) => l.trim() !== '').at(-1)!, /^─+ Hypernova test hbjob3 ─$/)
+  assert.match(lines.filter((l) => l.trim() !== '').at(-1)!, /^─+ Nebrio test hbjob3 ─$/)
   const m = menuOf(lines)
   assert.ok(m, 'a menu')
   assert.equal(m.heading, 'Review your answers')
@@ -60,7 +60,7 @@ test('the review in a named session: the name’s rule under it is not the end o
   assert.equal(m.caret, 0)
   assert.deepEqual(m.pages, { captions: ['Q1', 'Q2', 'Q3'], repliedTo: [true, true, true] })
   // A numbered list in what Claude wrote, with the name's rule over the prompt box below it, is still no menu.
-  const typed = ['● Two ways:', '', '❯ 1. Keep it', '  2. Drop it', '', '──────────── Hypernova test hbjob3 ─', '❯ ', '────────────────────────────', '  ⏵⏵ auto mode on (shift+tab to cycle)']
+  const typed = ['● Two ways:', '', '❯ 1. Keep it', '  2. Drop it', '', '──────────── Nebrio test hbjob3 ─', '❯ ', '────────────────────────────', '  ⏵⏵ auto mode on (shift+tab to cycle)']
   assert.equal(menuOf(typed), null)
 })
 

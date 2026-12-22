@@ -1,4 +1,4 @@
-// What may be written in the server's debug log and in `hypernova debug bundle` (docs/SECURITY-MODEL.md,
+// What may be written in the server's debug log and in `nebrio debug bundle` (docs/SECURITY-MODEL.md,
 // "The server's debug log"; owner, 2026-11-02). Everything goes through here at the write, so a call site
 // can't let a secret or a conversation through by passing it along. Default-deny: a string that isn't
 // shaped like an id, a number or a one-word value becomes its size. No state of its own but the live
@@ -37,7 +37,7 @@ const PEM = /-----BEGIN [A-Z0-9 ]{1,40}-----[\s\S]*?(?:-----END [A-Z0-9 ]{1,40}-
 const HEADER = /\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token)(["']?\s{0,8}[:=]\s{0,8})(?:(?:Bearer|Basic|Token|Bot|Digest|OAuth|ApiKey)\s{1,8})?("[^"]*"|'[^']*'|\S+)/gi
 /** A value after a name that says it's a secret, however plain the value is ("PASSWORD=hunter"). A number isn't one ("tokens=12"). */
 const SECRET_KEYWORDS = /\b([\w.-]{0,40}(?:token|secret|password|passwd|passphrase|api[-_]?key|access[-_]?key|private[-_]?key|client[-_]?key|credential|pairing[-_]?code)[\w.-]{0,40})(["']?\s{0,8}[:=]\s{0,8})("[^"]*"|'[^']*'|[^\s,;&]+)/gi
-/** Hypernova's own tokens, and any app link or URL: only its scheme and host are kept (a ticket and a pairing code live in the rest). */
+/** Nebrio's own tokens, and any app link or URL: only its scheme and host are kept (a ticket and a pairing code live in the rest). */
 const FIRE = /\bhn[a-z]_[A-Za-z0-9]{8,}/g
 const URL_ANY = /\b([A-Za-z][A-Za-z0-9+.-]{1,20}:\/\/)(?:[^\s/?#'"<>@]*@)?([^\s/?#'"<>]*)[^\s'"<>)\]]*/g
 /** A query on a bare route ("/pair?c=…", "/v1/terms/x/ws?ticket=…"). */
@@ -111,7 +111,7 @@ export function formatLine(at: number, tag: string, event: string, fields?: Fiel
 
 /** The route's own words (docs/PROTOCOL.md), the old apps' (the legacy door's) and the new ones. Anything else in a path is an id, or something that must not be written. */
 const ROUTE_WORDS = new Set(
-  `v1 local hooks p qa pair health snapshot download android Hypernova.apk account add agents allow answer approval approvals attachments
+  `v1 local hooks p qa pair health snapshot download android Nebrio.apk account add agents allow answer approval approvals attachments
    auto-continue available blocked btw cancel cert changes check claude code codex commands configure continue debug
    detail device devices diff effort enabled env events file files finish folders held history install integration interrupt jobs login
    logout mac marketplaces mcp me menu mode model models open paused permissions plugins preview projects prompt provider providers

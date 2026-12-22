@@ -127,7 +127,7 @@ async function ask(id: string, question: string, o: { answerMs?: number; pollMs?
   if (!r.ok && r.reason === 'no_input') r = await clearTheWay(id, tid, q)
   if (!r.ok) {
     const why: Record<string, [string, string]> = {
-      no_input: ['dialog_open', 'Claude is showing something in the terminal that Hypernova couldn’t read. Open the terminal to see it.'],
+      no_input: ['dialog_open', 'Claude is showing something in the terminal that Nebrio couldn’t read. Open the terminal to see it.'],
       busy_input: ['unsent_text', `There’s unsent text in this session’s terminal on the ${MACHINE}. Send or clear it there first.`],
       not_started: ['still_launching', 'The session is still starting. Try again in a moment.'],
       not_seen: ['undelivered', 'Your question is in the terminal’s input box but wasn’t sent. Open the terminal to check it.'],

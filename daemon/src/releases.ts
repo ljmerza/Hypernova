@@ -1,6 +1,6 @@
 // The app's GitHub releases (docs/PROTOCOL.md, "The app update"; docs/SECURITY-MODEL.md): the
-// daemon asks GitHub for Hypernova's latest release at start and every 6 hours, reads the version
-// note the release workflow attaches (`hypernova-vX.Y.Z.json`: versionCode, versionName, the APK's
+// daemon asks GitHub for Nebrio's latest release at start and every 6 hours, reads the version
+// note the release workflow attaches (`nebrio-vX.Y.Z.json`: versionCode, versionName, the APK's
 // SHA-256), and when that release is newer than the APK it hands out, downloads its APK into
 // <support>/android/, checks the SHA-256, and only then puts it where the phone's update comes from.
 // An APK an admin put there, or a dev build, with a higher versionCode is never replaced.
@@ -16,9 +16,9 @@ import { join } from 'node:path'
 import { settings } from './store.ts'
 import { STATE_DIR, APP_RELEASE, log } from './util.ts'
 
-export const RELEASE_REPO = 'ljmerza/Hypernova'
-/** GitHub's API; a test points it at a fake one (HYPERNOVA_GITHUB_API, or the checker's `api`). */
-export const GITHUB_API = process.env.HYPERNOVA_GITHUB_API ?? 'https://api.github.com'
+export const RELEASE_REPO = 'ljmerza/Nebrio'
+/** GitHub's API; a test points it at a fake one (NEBRIO_GITHUB_API, or the checker's `api`). */
+export const GITHUB_API = process.env.NEBRIO_GITHUB_API ?? 'https://api.github.com'
 export const CHECK_EVERY = 6 * 3600_000
 /** The first look, a little after start (the servers up, the network there after a boot). */
 const FIRST_CHECK = 30_000
@@ -26,8 +26,8 @@ const NOTES_CAP = 64 * 1024
 const APK_MAX = 256 * 1024 * 1024
 
 /**
- * The release's `hypernova-<tag>.json`. `serverSha256`: the server package's
- * (`hypernova-server-<tag>-linux.tar.gz`), null in a note from before 2026-10-31 (such a release
+ * The release's `nebrio-<tag>.json`. `serverSha256`: the server package's
+ * (`nebrio-server-<tag>-linux.tar.gz`), null in a note from before 2026-10-31 (such a release
  * never installs itself on a server).
  */
 export type ReleaseNote = { versionCode: number; versionName: string; sha256: string; serverSha256: string | null }
@@ -88,7 +88,7 @@ export function parseNote(v: unknown): ReleaseNote | null {
  * most [max] bytes, and exactly [size] when the release lists one. [what] names it in the errors.
  */
 export async function downloadTo(url: string, tmp: string, o: { size: number | null; max: number; what: string; signal: AbortSignal }): Promise<string> {
-  const res = await fetch(url, { headers: { accept: 'application/octet-stream', 'user-agent': `hypernova-daemon/${APP_RELEASE}` }, signal: o.signal })
+  const res = await fetch(url, { headers: { accept: 'application/octet-stream', 'user-agent': `nebrio-daemon/${APP_RELEASE}` }, signal: o.signal })
   if (!res.ok || !res.body) {
     await res.body?.cancel()
     throw new Error(`${o.what} answered ${res.status}`)
@@ -135,7 +135,7 @@ export function releaseChecker(o: CheckerOptions) {
   let first: ReturnType<typeof setTimeout> | null = null
   let timer: ReturnType<typeof setInterval> | null = null
 
-  const headers = (accept: string): Record<string, string> => ({ accept, 'user-agent': `hypernova-daemon/${APP_RELEASE}` })
+  const headers = (accept: string): Record<string, string> => ({ accept, 'user-agent': `nebrio-daemon/${APP_RELEASE}` })
   const timeout = (long = false) => AbortSignal.timeout(o.timeoutMs ?? (long ? 10 * 60_000 : 30_000))
   const okUrl = (u: unknown): u is string => {
     if (typeof u !== 'string') return false
@@ -170,8 +170,8 @@ export function releaseChecker(o: CheckerOptions) {
     }
     // The client's name since 2026-11-01, else the name a release before it has (the same file: a
     // release keeps both for servers that only know the old one). One is read, never both.
-    const apk = find(`hypernova-client-${tag}-android.apk`) ?? find(`hypernova-${tag}.apk`)
-    return { tag, note: find(`hypernova-${tag}.json`), apk, server: find(`hypernova-server-${tag}-linux.tar.gz`) }
+    const apk = find(`nebrio-client-${tag}-android.apk`) ?? find(`nebrio-${tag}.apk`)
+    return { tag, note: find(`nebrio-${tag}.json`), apk, server: find(`nebrio-server-${tag}-linux.tar.gz`) }
   }
 
   async function readNote(url: string): Promise<ReleaseNote | null> {
@@ -202,12 +202,12 @@ export function releaseChecker(o: CheckerOptions) {
    * build's version with another's file.
    */
   function publish(tmpApk: string, k: Known & { note: ReleaseNote }): void {
-    const tmpNote = join(dir, `.hypernova.json.${process.pid}.new`)
+    const tmpNote = join(dir, `.nebrio.json.${process.pid}.new`)
     writeFileSync(tmpNote, JSON.stringify({ versionCode: k.note.versionCode, versionName: k.note.versionName, sha256: k.note.sha256, tag: k.tag, source: 'github' }) + '\n', { mode: 0o600 })
     chmodSync(tmpNote, 0o600)
-    rmSync(join(dir, 'hypernova.json'), { force: true })
-    renameSync(tmpApk, join(dir, 'hypernova.apk'))
-    renameSync(tmpNote, join(dir, 'hypernova.json'))
+    rmSync(join(dir, 'nebrio.json'), { force: true })
+    renameSync(tmpApk, join(dir, 'nebrio.apk'))
+    renameSync(tmpNote, join(dir, 'nebrio.json'))
   }
 
   async function run(): Promise<Outcome> {
@@ -248,7 +248,7 @@ export function releaseChecker(o: CheckerOptions) {
     const offered = o.offered() ?? 0
     if (k.note.versionCode <= offered) return { kind: 'not-newer', tag: k.tag, versionCode: k.note.versionCode, offered }
     mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const tmp = join(dir, `.hypernova.apk.${process.pid}.download`)
+    const tmp = join(dir, `.nebrio.apk.${process.pid}.download`)
     try {
       const digest = await download(k.apk.url, tmp, k.apk.size)
       if (digest !== k.note.sha256) return { kind: 'mismatch', tag: k.tag }
@@ -269,7 +269,7 @@ export function releaseChecker(o: CheckerOptions) {
       r.kind === 'published' ? `release ${r.tag}: its APK (${r.versionName}, ${r.versionCode}) is now the one the phones are offered`
       : r.kind === 'mismatch' ? `release ${r.tag}: the APK's SHA-256 isn't the one its note gives; not offered`
       : r.kind === 'not-newer' ? `release ${r.tag} (${r.versionCode}) isn't newer than the APK handed out (${r.offered})`
-      : r.kind === 'no-note' ? `release ${r.tag} has no hypernova-${r.tag}.json and APK; nothing to offer from it`
+      : r.kind === 'no-note' ? `release ${r.tag} has no nebrio-${r.tag}.json and APK; nothing to offer from it`
       : r.kind === 'limited' ? `GitHub's rate limit: no release check until ${new Date(r.until).toISOString()}`
       : r.kind === 'error' ? `release check failed: ${r.message}`
       : ''

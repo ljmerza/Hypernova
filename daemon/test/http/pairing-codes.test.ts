@@ -87,7 +87,7 @@ test('rule 10: listener on: link is the webLink at pickLanAddress, u that origin
     const extras = `&fp=AB:CD:EF&lan=${lan}&lp=8443`
     assert.equal(r.url, origin)
     assert.equal(r.webLink, `${origin}/pair?c=${r.code}&n=Studio${extras}`)
-    assert.equal(r.appLink, `hypernova://pair?v=1&u=${encodeURIComponent(origin)}&c=${r.code}&n=Studio${extras}`)
+    assert.equal(r.appLink, `nebrio://pair?v=1&u=${encodeURIComponent(origin)}&c=${r.code}&n=Studio${extras}`)
     assert.equal(r.link, r.webLink)
     assert.ok(r.webLink.endsWith('&lp=8443'))
     // downloadTarget picks from all of lan.addresses (not pairingAddresses), as the spec says
@@ -103,13 +103,13 @@ test('rule 10: listener off: link is the appLink with the emulator u, fp only wh
     const a = await p.startPairing()
     const n = encodeURIComponent('Ana’s Mac & co')
     assert.equal(a.url, 'http://10.0.2.2:7333')
-    assert.equal(a.appLink, `hypernova://pair?v=1&u=${encodeURIComponent('http://10.0.2.2:7333')}&c=${a.code}&n=${n}`)
+    assert.equal(a.appLink, `nebrio://pair?v=1&u=${encodeURIComponent('http://10.0.2.2:7333')}&c=${a.code}&n=${n}`)
     assert.equal(a.webLink, `http://10.0.2.2:7333/pair?c=${a.code}&n=${n}`)
     assert.equal(a.link, a.appLink)
     assert.equal(a.download, 'http://10.0.2.2:7333/download/android')
     h.fingerprint = 'FF:00'
     const b = await p.startPairing()
-    assert.equal(b.appLink, `hypernova://pair?v=1&u=${encodeURIComponent('http://10.0.2.2:7333')}&c=${b.code}&n=${n}&fp=FF:00`)
+    assert.equal(b.appLink, `nebrio://pair?v=1&u=${encodeURIComponent('http://10.0.2.2:7333')}&c=${b.code}&n=${n}&fp=FF:00`)
     assert.ok(!b.appLink.includes('&lan=') && !b.appLink.includes('&lp='))
   } finally { h.cleanup() }
 })
@@ -122,7 +122,7 @@ test('rule 10: dev keeps the emulator u and the app link even with the listener 
     const d = await p.startPairing(true)
     assert.equal(d.url, 'http://10.0.2.2:7333')
     assert.equal(d.link, d.appLink)
-    assert.ok(d.appLink.startsWith(`hypernova://pair?v=1&u=${encodeURIComponent('http://10.0.2.2:7333')}&c=`))
+    assert.ok(d.appLink.startsWith(`nebrio://pair?v=1&u=${encodeURIComponent('http://10.0.2.2:7333')}&c=`))
     assert.ok(d.appLink.endsWith(`&fp=AB:CD:EF&lan=192.168.1.20,fe80%3A%3A1&lp=8443`))
     h.pickLanAddress = () => null
     const e = await p.startPairing()
@@ -130,7 +130,7 @@ test('rule 10: dev keeps the emulator u and the app link even with the listener 
     assert.equal(e.url, 'http://10.0.2.2:7333')
     // nothing points anywhere but this server
     for (const r of [d, e]) for (const l of [r.link, r.appLink, r.webLink, r.url, r.download]) {
-      assert.ok(/^(hypernova:\/\/pair\?v=1&u=http%3A%2F%2F10\.0\.2\.2%3A7333|http:\/\/10\.0\.2\.2:7333|https:\/\/192\.168\.1\.20:8443)/.test(l), l)
+      assert.ok(/^(nebrio:\/\/pair\?v=1&u=http%3A%2F%2F10\.0\.2\.2%3A7333|http:\/\/10\.0\.2\.2:7333|https:\/\/192\.168\.1\.20:8443)/.test(l), l)
     }
   } finally { h.cleanup() }
 })
@@ -148,9 +148,9 @@ test('rule 11: download target: published build, LAN for a non-https base, else 
     assert.deepEqual(p.downloadTarget('http://x'), { url: 'https://[fd00::5]:8443/download/android', local: true, trusted: false })
     h.pickLanAddress = () => null
     assert.deepEqual(p.downloadTarget('http://x'), { url: 'http://x/download/android', local: false, trusted: false })
-    h.envVars.HYPERNOVA_APK_URL = 'https://github.example/hypernova.apk'
-    assert.deepEqual(p.downloadTarget('http://x'), { url: 'https://github.example/hypernova.apk', local: false, trusted: true })
-    assert.equal(p.downloadUrl('http://x'), 'https://github.example/hypernova.apk')
+    h.envVars.NEBRIO_APK_URL = 'https://github.example/nebrio.apk'
+    assert.deepEqual(p.downloadTarget('http://x'), { url: 'https://github.example/nebrio.apk', local: false, trusted: true })
+    assert.equal(p.downloadUrl('http://x'), 'https://github.example/nebrio.apk')
   } finally { h.cleanup() }
 })
 

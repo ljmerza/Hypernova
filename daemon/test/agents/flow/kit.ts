@@ -45,10 +45,10 @@ export async function startServer(): Promise<Server> {
   const claude = join(root, 'claude')
   const home = join(root, 'home')
   for (const d of [support, logs, claude, home]) mkdirSync(d, { recursive: true })
-  process.env.HYPERNOVA_SUPPORT = support
-  process.env.HYPERNOVA_LOGS = logs
+  process.env.NEBRIO_SUPPORT = support
+  process.env.NEBRIO_LOGS = logs
   process.env.CLAUDE_CONFIG_DIR = claude
-  process.env.HYPERNOVA_BOOTED_AT = String(Date.now() - 24 * HOUR)
+  process.env.NEBRIO_BOOTED_AT = String(Date.now() - 24 * HOUR)
   // Belt and braces: anything that falls back to the home folder lands in the scratch folder too.
   process.env.HOME = home
 

@@ -14,7 +14,7 @@
   "template": "bg",
   "respawnFlags": ["--settings", "{}"],
   "providerEnv": {},
-  "intent": "[Hypernova test] tidy the widget list",
+  "intent": "[Nebrio test] tidy the widget list",
   "name": "Tidy the widget list",
   "nameSource": "auto",
   "sessionId": "3f1c2a90-0000-4000-8000-000000000001",

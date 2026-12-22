@@ -54,7 +54,7 @@ test('a refusal in words: auto mode (and its fail-closed form) and the 10 minute
   // Don't ask mode, a deny rule, the owner's own no: not this list's (a retry can't get past them).
   const fx = JSON.parse(readFileSync(new URL('./fixtures/permission-denied.json', import.meta.url), 'utf8'))
   assert.equal(blocked.refusalOf(fx.transcript[1].message.content[0].content), null)
-  assert.equal(blocked.refusalOf('The user denied this from Hypernova.'), null)
+  assert.equal(blocked.refusalOf('The user denied this from Nebrio.'), null)
   assert.equal(blocked.refusalOf('Exit code 1\nnpm ERR!'), null)
 })
 

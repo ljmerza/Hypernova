@@ -7,14 +7,14 @@ import { join } from 'node:path'
 import { scratchDir } from '../helpers/e2e.ts'
 
 const scratch = scratchDir('hn-lan-servercert-')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
+process.env.NEBRIO_SUPPORT = join(scratch, 'support')
+process.env.NEBRIO_LOGS = join(scratch, 'logs')
 process.env.HOME = join(scratch, 'home')
 mkdirSync(process.env.HOME, { recursive: true })
-process.env.HYPERNOVA_LAN_PORT = '0'
-process.env.HYPERNOVA_WSL = '0'
-delete process.env.HYPERNOVA_WSL_NETWORKING
-delete process.env.HYPERNOVA_ADVERTISE // never set; an inherited one must not change lanInfo()
+process.env.NEBRIO_LAN_PORT = '0'
+process.env.NEBRIO_WSL = '0'
+delete process.env.NEBRIO_WSL_NETWORKING
+delete process.env.NEBRIO_ADVERTISE // never set; an inherited one must not change lanInfo()
 
 const tls = await import('../../src/tls.ts')
 const { identity, settings } = await import('../../src/store.ts')
@@ -31,7 +31,7 @@ const existedBefore = existsSync(tls.CERT_HOME)
 const first = tls.serverKeys()
 
 describe('§4 serverIdentity', () => {
-  test('TLS_DIR is <HYPERNOVA_SUPPORT>/tls', () => {
+  test('TLS_DIR is <NEBRIO_SUPPORT>/tls', () => {
     assert.equal(tls.CERT_HOME, join(scratch, 'support', 'tls'))
   })
 
@@ -54,13 +54,13 @@ describe('§4 serverIdentity', () => {
     assert.equal(tls.credentialFingerprint(id.caDer), sha256(id.caDer))
   })
 
-  test('the server certificate: EC P-256, self-signed, CN "Hypernova <identity.id>", valid about 10 years', () => {
+  test('the server certificate: EC P-256, self-signed, CN "Nebrio <identity.id>", valid about 10 years', () => {
     const x = new X509Certificate(first!.cert)
     assert.equal(x.publicKey.asymmetricKeyType, 'ec')
     assert.equal(x.publicKey.asymmetricKeyDetails?.namedCurve, 'prime256v1')
     assert.equal(x.issuer, x.subject, 'issuer is subject')
     assert.ok(x.verify(x.publicKey), 'signed by its own key')
-    assert.equal(x.subject, `CN=Hypernova ${identity.id}`)
+    assert.equal(x.subject, `CN=Nebrio ${identity.id}`)
     assert.equal(x.ca, false, 'the server certificate is not a CA')
     assert.ok(x.checkPrivateKey(createPrivateKey(first!.key)), 'key matches the certificate')
     const left = x.validToDate.getTime() - Date.now()

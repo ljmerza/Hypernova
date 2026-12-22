@@ -249,7 +249,7 @@ export function entry(over: Partial<Stoppage> & { sid: string }): Stoppage {
     resetsAt: null,
     state: 'off',
     at: null,
-    by: 'hypernova',
+    by: 'nebrio',
     why: null,
     rearms: 0,
     createdAt: T0,

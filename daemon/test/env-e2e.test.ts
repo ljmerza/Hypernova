@@ -90,7 +90,7 @@ test('Claude Code: local wins, the shell loses, a running session sees new and c
   const it = q[Symbol.asyncIterator]()
   const turn = async (c: string) => {
     cmd = c
-    queue.push({ type: 'user', session_id: '', parent_tool_use_id: null, message: { role: 'user', content: '[Hypernova test]' } })
+    queue.push({ type: 'user', session_id: '', parent_tool_use_id: null, message: { role: 'user', content: '[Nebrio test]' } })
     wake()
     for (;;) {
       const { value, done } = await it.next()

@@ -47,7 +47,7 @@ async function startWith(scenario: object[]): Promise<string> {
   S.isolatedCommand = true
   useNoticeWait(WAIT)
   w.scenario(scenario)
-  const r = await admin('POST', RUNS, { folder: proj, task: '[Hypernova test] tidy the parser' })
+  const r = await admin('POST', RUNS, { folder: proj, task: '[Nebrio test] tidy the parser' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   return r.json.ref
 }

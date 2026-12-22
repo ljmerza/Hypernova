@@ -1,4 +1,4 @@
-// `hypernova isolated run --queue` through the real routes, terminals and command, with a stand-in for Docker and Claude Code
+// `nebrio isolated run --queue` through the real routes, terminals and command, with a stand-in for Docker and Claude Code
 // (command-kit.ts): when the limit is full a start waits, begins by itself as a place frees, in the order they came, one for each
 // place, and its time limit counts from when it really starts; without --queue a full limit still refuses. The queue's own rules
 // are in queue.test.ts, its routes in command-queue-routes.test.ts, and what a restart keeps at the end of command-restart.test.ts.
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { pairedDaemon } from '../helpers/kit.ts'
-import { LINUX_ONLY, asAdmin, clearWorld, hypernova, isolatedWorld, until } from './command-kit.ts'
+import { LINUX_ONLY, asAdmin, clearWorld, nebrio, isolatedWorld, until } from './command-kit.ts'
 
 const test = (name: string, fn: () => Promise<void>) => anyTest(name, { skip: LINUX_ONLY, timeout: 240_000 }, fn)
 const w = await isolatedWorld('hn-iso-queue-')
@@ -41,7 +41,7 @@ const folder = (n: number): string => {
   mkdirSync(d, { recursive: true })
   return d
 }
-const start = (n: number, more: Record<string, unknown> = {}) => admin('POST', RUNS, { folder: folder(n), task: `[Hypernova test] task ${n}`, ...more })
+const start = (n: number, more: Record<string, unknown> = {}) => admin('POST', RUNS, { folder: folder(n), task: `[Nebrio test] task ${n}`, ...more })
 const steps = async (id: string) => (await admin('GET', `${RUNS}/${id}/steps?after=0`)).json
 const stop = (id: string) => admin('POST', `${RUNS}/${id}/stop`, {})
 afterEach(async () => {
@@ -74,7 +74,7 @@ test('the limit is full: a queued start waits, and begins by itself when its pla
   assert.ok(s.session.endBy >= queuedAt + 7 * 60_000 + 1000, 'its 7 minutes count from when it really started, not from when it was queued')
   assert.equal(w.containers().length, 1)
   assert.equal(queue.queued().length, 0)
-  assert.equal((await hypernova(w, ['status'])).out.includes('Waiting in the queue'), false)
+  assert.equal((await nebrio(w, ['status'])).out.includes('Waiting in the queue'), false)
 })
 
 test('several wait: they begin in the order they came, one as each place frees', async () => {
@@ -107,7 +107,7 @@ test('watch follows a queued one: says it waits, then follows the session it bec
   const first = await start(0)
   const waits = await start(1, { queue: true })
   let seen = ''
-  const watching = hypernova(w, ['watch', waits.json.id], { onOut: (all) => void (seen = all) })
+  const watching = nebrio(w, ['watch', waits.json.id], { onOut: (all) => void (seen = all) })
   await until('watch to say it waits', () => /queued +waiting for a place: 1st in the queue/.test(seen), { ms: 20_000 })
   await stop(first.json.ref)
   await until('watch to follow it', () => seen.includes('Working on it.'), { ms: 60_000 })
@@ -130,8 +130,8 @@ test('its folder is gone when its turn comes: it is dropped and said, and the on
   assert.ok(began)
   const said = (await steps(gone.json.id)).dropped
   assert.match(said.why, /folder .* is gone/)
-  assert.match((await hypernova(w, ['status'])).out, /Dropped from the queue:\n  q-\S+  .*  .*  Its folder .* is gone/)
-  assert.equal((await hypernova(w, ['watch', gone.json.id])).code, 12)
+  assert.match((await nebrio(w, ['status'])).out, /Dropped from the queue:\n  q-\S+  .*  .*  Its folder .* is gone/)
+  assert.equal((await nebrio(w, ['watch', gone.json.id])).code, 12)
 })
 
 test('a start without --queue does not pass one that waits', async () => {

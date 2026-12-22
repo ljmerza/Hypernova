@@ -11,12 +11,12 @@ const URL_NOW = PREFIX + 'current-secret-0123'
 const REQUIRED = ['PermissionRequest', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'UserPromptSubmit', 'Stop', 'Notification', 'SessionStart', 'SessionEnd']
 const OPTIONAL = ['StopFailure', 'SubagentStop', 'PermissionDenied']
 const TOOL = new Set(['PermissionRequest', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied'])
-const START_MARK = '# >>> hypernova shared terminals'
+const START_MARK = '# >>> nebrio shared terminals'
 
 /** Change 3: our SessionStart entry is a command running our script (from `support`), timeout 5. */
-const ELSEWHERE = '/elsewhere/hypernova'
+const ELSEWHERE = '/elsewhere/nebrio'
 function startCommand(support: string): string {
-  const p = `"${path.join(support, 'bin', 'hypernova-session-start.sh').replace(/["\\$`]/g, (c) => '\\' + c)}"`
+  const p = `"${path.join(support, 'bin', 'nebrio-session-start.sh').replace(/["\\$`]/g, (c) => '\\' + c)}"`
   return `[ -f ${p} ] && bash ${p} || :`
 }
 
@@ -123,7 +123,7 @@ test('hooks.installed: every required event; optional ones missing still count a
 })
 
 test('a settings file that is not valid JSON is never overwritten: the exact 409', () => {
-  assert.equal(SETTINGS_REFUSAL, 'Your ~/.claude/settings.json isn’t valid JSON right now, so Hypernova won’t touch it. Fix it (or ask Claude Code to) and try again.')
+  assert.equal(SETTINGS_REFUSAL, 'Your ~/.claude/settings.json isn’t valid JSON right now, so Nebrio won’t touch it. Fix it (or ask Claude Code to) and try again.')
   for (const text of ['{ "hooks": ', '[]', '"text"', 'null', '']) {
     const f = fakeIntegration()
     f.writeSettings(text)
@@ -236,7 +236,7 @@ test('secretPathMatches', () => {
 test('atStart with devCopy does nothing at all', () => {
   const f = fakeIntegration({ devCopy: true })
   const text = f.writeSettings({ hooks: fullInstall(PREFIX + 'stale', REQUIRED) })
-  fs.writeFileSync(f.rcPath, `${START_MARK} old\nx\n# <<< hypernova shared terminals\n`)
+  fs.writeFileSync(f.rcPath, `${START_MARK} old\nx\n# <<< nebrio shared terminals\n`)
   const i = openIntegration(f.host)
   i.atStart()
   i.refreshShellBlock()
@@ -244,7 +244,7 @@ test('atStart with devCopy does nothing at all', () => {
   assert.equal(f.readSettingsText(), text)
   assert.equal(fs.existsSync(path.join(f.support, 'backups')), false)
   assert.equal(fs.existsSync(path.join(f.support, 'bin')), false)
-  assert.equal(fs.readFileSync(f.rcPath, 'utf8'), `${START_MARK} old\nx\n# <<< hypernova shared terminals\n`)
+  assert.equal(fs.readFileSync(f.rcPath, 'utf8'), `${START_MARK} old\nx\n# <<< nebrio shared terminals\n`)
   assert.deepEqual(f.logs, [])
 })
 
@@ -281,8 +281,8 @@ test('a tappable script gets our block after input=$(cat); the settings keep its
   i.install()
   assert.deepEqual(f.readSettings().statusLine, statusLine)
   const tapped = fs.readFileSync(script, 'utf8')
-  assert.ok(tapped.startsWith('#!/bin/bash\n# my status line\ninput=$(cat)  \n# >>> hypernova (shares usage with the Hypernova app; safe to delete)\n{ '))
-  assert.ok(tapped.endsWith('# <<< hypernova\nmodel=$(printf \'%s\' "$input" | sed -n \'s/.*"model":"\\([^"]*\\)".*/\\1/p\')\necho "[$model] ok"\n'))
+  assert.ok(tapped.startsWith('#!/bin/bash\n# my status line\ninput=$(cat)  \n# >>> nebrio (shares usage with the Nebrio app; safe to delete)\n{ '))
+  assert.ok(tapped.endsWith('# <<< nebrio\nmodel=$(printf \'%s\' "$input" | sed -n \'s/.*"model":"\\([^"]*\\)".*/\\1/p\')\necho "[$model] ok"\n'))
   assert.equal(fs.statSync(script).mode & 0o777, 0o750)
   assert.equal(i.status().statusLine.installed, true)
   i.install()
@@ -381,18 +381,18 @@ test('the Mac tap uses the Application Support folder and full paths', () => {
   const f = fakeIntegration({ onMac: true })
   openIntegration(f.host).install()
   const own = fs.readFileSync(path.join(f.support, 'bin', 'statusline.sh'), 'utf8')
-  assert.ok(own.includes('d="$HOME/Library/Application Support/Hypernova/statusline"'))
+  assert.ok(own.includes('d="$HOME/Library/Application Support/Nebrio/statusline"'))
   assert.ok(own.includes('/usr/bin/sed -n') && own.includes('| /usr/bin/head -n 1') && own.includes('/bin/mv -f'))
 })
 
 // ---- the shell block
 
 function blockFor(f: FakeIntegration, sep: number, created: boolean, opts: { bash?: boolean; codex?: boolean; mac?: string } = {}): string {
-  const hn = '"$HOME/.local/share/hypernova/bin/hn"'
+  const hn = '"$HOME/.local/share/nebrio/bin/nb"'
   const which = (n: string) => (opts.bash ? `$(type -P ${n})` : `\${commands[${n}]}`)
   const fn = (n: string, env: string, sub: string) => [
     `function ${n} {`,
-    `  if [[ -t 0 && -t 1 && -z "$HYPERNOVA_TERM" && -z "$HYPERNOVA_OFF" && -x ${hn} ]]; then`,
+    `  if [[ -t 0 && -t 1 && -z "$NEBRIO_TERM" && -z "$NEBRIO_OFF" && -x ${hn} ]]; then`,
     `    ${env}="${which(n)}" ${hn} ${sub} "$@"`,
     '    local rc=$?',
     '    (( rc != 97 )) && return $rc',
@@ -401,12 +401,12 @@ function blockFor(f: FakeIntegration, sep: number, created: boolean, opts: { bas
     '}',
   ]
   return [
-    `# >>> hypernova shared terminals (lets your phone see and type into claude sessions; safe to delete) hn:sep=${sep}${created ? ',new' : ''}`,
+    `# >>> nebrio shared terminals (lets your phone see and type into claude sessions; safe to delete) nb:sep=${sep}${created ? ',new' : ''}`,
     ...(opts.mac ? [opts.mac] : []),
-    ...fn('claude', 'HYPERNOVA_CLAUDE', 'run'),
-    ...(opts.codex ? fn('codex', 'HYPERNOVA_CODEX', 'run-codex') : []),
-    `function hn { ${hn} "$@"; }`,
-    '# <<< hypernova shared terminals',
+    ...fn('claude', 'NEBRIO_CLAUDE', 'run'),
+    ...(opts.codex ? fn('codex', 'NEBRIO_CODEX', 'run-codex') : []),
+    `function nb { ${hn} "$@"; }`,
+    '# <<< nebrio shared terminals',
   ].join('\n') + '\n'
 }
 
@@ -442,7 +442,7 @@ test('the shell block round-trips byte for byte: with and without a final newlin
   const f = fakeIntegration()
   const i = openIntegration(f.host)
   i.install()
-  assert.ok(fs.readFileSync(f.rcPath, 'utf8').includes('hn:sep=0,new'))
+  assert.ok(fs.readFileSync(f.rcPath, 'utf8').includes('nb:sep=0,new'))
   assert.equal(fs.statSync(f.rcPath).mode & 0o777, 0o644)
   i.uninstall()
   assert.equal(fs.existsSync(f.rcPath), false)
@@ -455,8 +455,8 @@ test('the shell block round-trips byte for byte: with and without a final newlin
   assert.equal(fs.readFileSync(g.rcPath, 'utf8'), '')
 })
 
-test('an older block without hn:sep is found and removed (sep from the blank line before it)', () => {
-  const old = `${START_MARK} (old words)\nfunction claude { command claude "$@"; }\n# <<< hypernova shared terminals\n`
+test('an older block without nb:sep is found and removed (sep from the blank line before it)', () => {
+  const old = `${START_MARK} (old words)\nfunction claude { command claude "$@"; }\n# <<< nebrio shared terminals\n`
   for (const [before, after] of [['a\n\n' + old, 'a\n'], ['a\n' + old, 'a\n'], [old + 'tail\n', 'tail\n']]) {
     const f = fakeIntegration()
     fs.writeFileSync(f.rcPath, before!)
@@ -472,8 +472,8 @@ test('an older block without hn:sep is found and removed (sep from the blank lin
 
 test('edited markers give the exact 409 and change nothing', () => {
   const msg = editedBlockMessage('~/.zshrc')
-  assert.equal(msg, 'The Hypernova block in ~/.zshrc was edited, so Hypernova won’t change that file. Remove the lines between “>>> hypernova” and “<<< hypernova” yourself, then try again.')
-  const end = '# <<< hypernova shared terminals'
+  assert.equal(msg, 'The Nebrio block in ~/.zshrc was edited, so Nebrio won’t change that file. Remove the lines between “>>> nebrio” and “<<< nebrio” yourself, then try again.')
+  const end = '# <<< nebrio shared terminals'
   for (const rc of [`${START_MARK}\nx\n`, `x\n${end}\n`, `${end}\n${START_MARK}\n`, `${START_MARK}\n${START_MARK}\n${end}\n`, `${START_MARK}\n${end}\n${end}\n`]) {
     const f = fakeIntegration()
     const settings = f.writeSettings(OTHERS)
@@ -492,16 +492,16 @@ test('edited markers give the exact 409 and change nothing', () => {
   }
 })
 
-test('the shell function runs the fake claude when not in a terminal, and hn is a function', () => {
+test('the shell function runs the fake claude when not in a terminal, and nb is a function', () => {
   const f = fakeIntegration({ shellKind: 'bash' })
   fs.writeFileSync(f.rcPath, '# mine\n')
   openIntegration(f.host).install()
   const bin = fakeBin({ claude: 'echo "fake claude: $*"', codex: 'echo "fake codex"' })
   fs.mkdirSync(path.join(f.support, 'bin'), { recursive: true })
-  fs.writeFileSync(path.join(f.support, 'bin', 'hn'), '#!/bin/sh\necho "fake hn: $*"\n', { mode: 0o755 })
-  const r = run('bash', ['-c', `source "${f.rcPath}"; type claude | head -n 1; claude --x "a b"; hn status`], { env: shellEnv(f, bin) })
+  fs.writeFileSync(path.join(f.support, 'bin', 'nb'), '#!/bin/sh\necho "fake nb: $*"\n', { mode: 0o755 })
+  const r = run('bash', ['-c', `source "${f.rcPath}"; type claude | head -n 1; claude --x "a b"; nb status`], { env: shellEnv(f, bin) })
   assert.equal(r.stderr, '')
-  assert.equal(r.stdout, 'claude is a function\nfake claude: --x a b\nfake hn: status\n')
+  assert.equal(r.stdout, 'claude is a function\nfake claude: --x a b\nfake nb: status\n')
 })
 
 test('symlinks stay symlinks and modes are kept: settings and rc file', () => {
@@ -553,7 +553,7 @@ test('refreshShellBlock rewrites a present block to point at this hn, and leaves
   g.refreshShellBlock()
   const text = fs.readFileSync(f.rcPath, 'utf8')
   assert.ok(text.includes(`-x '/opt/other place/hn' ]]`))
-  assert.ok(text.startsWith('a\n\n# >>> hypernova shared terminals'))
+  assert.ok(text.startsWith('a\n\n# >>> nebrio shared terminals'))
   const h = fakeIntegration()
   fs.writeFileSync(h.rcPath, 'b\n')
   openIntegration(h.host).refreshShellBlock()
@@ -581,7 +581,7 @@ test('codexTurnedOn installs the shell block only without Claude Code and withou
 test('shell paths outside home are single-quoted', () => {
   const f = fakeIntegration({ hnPath: "/opt/it's/hn" })
   openIntegration(f.host).install()
-  assert.ok(fs.readFileSync(f.rcPath, 'utf8').includes(`function hn { '/opt/it'\\''s/hn' "$@"; }`))
+  assert.ok(fs.readFileSync(f.rcPath, 'utf8').includes(`function nb { '/opt/it'\\''s/hn' "$@"; }`))
 })
 
 test('uninstall with nothing of ours leaves the settings file untouched, formatting and all, and makes none', () => {

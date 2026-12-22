@@ -16,31 +16,31 @@ import { readWslNetworking, wslBehindNatFor, wslPairingHint, wslSystemdFix } fro
 
 type CliVerb = (m: Machine, host: CliHost, flags: CommandFlags, words: string[], extra?: CommandExtra) => Promise<number>
 
-export const HELP_TEXT = `hypernova: the Hypernova server, which runs Claude Code and Codex sessions for your phone and desktop
+export const HELP_TEXT = `nebrio: the Nebrio server, which runs Claude Code and Codex sessions for your phone and desktop
 
-  hypernova setup       install or repair what this server needs: Node.js 24, Claude Code,
+  nebrio setup       install or repair what this server needs: Node.js 24, Claude Code,
                         the hooks, the shell integration and the service (--no-claude, --from <dir>)
-  hypernova pair        print a QR code that pairs the Hypernova app with this server (--no-wait)
-  hypernova status      what's running, how clients reach it, and which devices are paired (--json)
-  hypernova doctor      run every check, and say how to fix each one that fails (--json)
-  hypernova logs        print the daemon's log (-n <lines>, -f to follow, --terminals: the shared
+  nebrio pair        print a QR code that pairs the Nebrio app with this server (--no-wait)
+  nebrio status      what's running, how clients reach it, and which devices are paired (--json)
+  nebrio doctor      run every check, and say how to fix each one that fails (--json)
+  nebrio logs        print the daemon's log (-n <lines>, -f to follow, --terminals: the shared
                         terminals' log, --debug: the debug log)
-  hypernova debug on|off|status|bundle
+  nebrio debug on|off|status|bundle
                         a separate, detailed log that switches itself off after 24 hours
                         (on --hours <n>); bundle: one scrubbed file to share (--out <file>)
-  hypernova client-logs debug logs that phones and desktop apps sent here, newest first, with
+  nebrio client-logs debug logs that phones and desktop apps sent here, newest first, with
                         their paths (--latest: only the newest one's path; --json)
-  hypernova codex [on|off]
+  nebrio codex [on|off]
                         show what Codex support finds here, or switch it on or off
-  hypernova lan on|off  let devices on the same network connect directly
-  hypernova auto-update [on|off]
+  nebrio lan on|off  let devices on the same network connect directly
+  nebrio auto-update [on|off]
                         install new releases on its own (on until you turn it off)
-  hypernova uninstall   remove Hypernova from this server (--purge: also forget paired phones
+  nebrio uninstall   remove Nebrio from this server (--purge: also forget paired phones
                         and settings; --yes)
-  hypernova run         run the daemon in this terminal (for containers and debugging)
+  nebrio run         run the daemon in this terminal (for containers and debugging)
 
-Shared terminals: \`claude\` (and \`codex\`, when it's on) started in your shell runs where your phone can see it; hn ls, hn attach.
-Docs: docs/LINUX.md in https://github.com/ljmerza/Hypernova
+Shared terminals: \`claude\` (and \`codex\`, when it's on) started in your shell runs where your phone can see it; nb ls, nb attach.
+Docs: docs/LINUX.md in https://github.com/ljmerza/Nebrio
 `
 
 function printHelp(m: Machine): void {
@@ -77,7 +77,7 @@ export async function cmdSetup(m: Machine, host: CliHost, flags: CommandFlags, _
   const doing = (s: string) => printRow(m, 'doing', s)
   let failed = false
 
-  p(boldText(m, `Hypernova setup on ${m.account}@${machineDisplayName()}`))
+  p(boldText(m, `Nebrio setup on ${m.account}@${machineDisplayName()}`))
   p()
 
   // 1. Node.js.
@@ -102,9 +102,9 @@ export async function cmdSetup(m: Machine, host: CliHost, flags: CommandFlags, _
   }
   writeCommandFile(m, node)
   if (localBinOnPath(m)) {
-    printRow(m, 'ok', `The hypernova command · ${tildePath(m, m.commandFile)}`)
+    printRow(m, 'ok', `The nebrio command · ${tildePath(m, m.commandFile)}`)
   } else {
-    printRow(m, 'warn', `The hypernova command · ${tildePath(m, m.commandFile)}`, mac
+    printRow(m, 'warn', `The nebrio command · ${tildePath(m, m.commandFile)}`, mac
       ? 'Not on your PATH yet: open a new terminal (the block setup adds to ~/.zshrc puts ~/.local/bin there; with another shell, add it yourself), or run it by its full path.'
       : 'Not on your PATH yet: log in again (Ubuntu adds ~/.local/bin at login), or run it by its full path.')
   }
@@ -144,7 +144,7 @@ export async function cmdSetup(m: Machine, host: CliHost, flags: CommandFlags, _
     const screen = await host.mac.screenSession(m)
     if (!screen.ok) {
       printRow(m, 'warn', `Nobody is logged in at this Mac’s screen, so there’s no service yet: ${screen.why}`,
-        'Log in at the screen (System Settings → Users & Groups → Automatic login, for a Mac that should come back by itself after a restart), then run hypernova setup again.\nUntil then: hypernova run, in a terminal you keep open.')
+        'Log in at the screen (System Settings → Users & Groups → Automatic login, for a Mac that should come back by itself after a restart), then run nebrio setup again.\nUntil then: nebrio run, in a terminal you keep open.')
     } else {
       const label = host.mac.label
       try {
@@ -153,12 +153,12 @@ export async function cmdSetup(m: Machine, host: CliHost, flags: CommandFlags, _
           running = true
           printRow(m, 'ok', `The service: ${label}, running, starts when you log in`)
         } else {
-          printRow(m, 'fail', `${label} started but doesn’t answer.`, `hypernova logs shows why, and ${tildePath(m, host.mac.errorLog(m))} what the daemon couldn’t log.`)
+          printRow(m, 'fail', `${label} started but doesn’t answer.`, `nebrio logs shows why, and ${tildePath(m, host.mac.errorLog(m))} what the daemon couldn’t log.`)
           failed = true
         }
       } catch (e) {
         printRow(m, 'fail', 'The service couldn’t be installed.',
-          `${message(e)}\nIf macOS turned it off: System Settings → General → Login Items & Extensions, under Allow in the Background. Over ssh, run hypernova setup in a terminal at the screen instead.`)
+          `${message(e)}\nIf macOS turned it off: System Settings → General → Login Items & Extensions, under Allow in the Background. Over ssh, run nebrio setup in a terminal at the screen instead.`)
         failed = true
       }
     }
@@ -166,15 +166,15 @@ export async function cmdSetup(m: Machine, host: CliHost, flags: CommandFlags, _
     const wsl = m.wsl
     const wslNoSystemd = Boolean(wsl && !wsl.container && wsl.version === 2 && !wsl.systemdRunning)
     if (wsl && wslNoSystemd) {
-      printRow(m, 'warn', 'WSL doesn’t run systemd here, so there’s no service yet: Hypernova would stop with the terminal it runs in.',
-        `${wslSystemdFix(wsl)}\nUntil then: hypernova run, in a terminal you keep open.`)
+      printRow(m, 'warn', 'WSL doesn’t run systemd here, so there’s no service yet: Nebrio would stop with the terminal it runs in.',
+        `${wslSystemdFix(wsl)}\nUntil then: nebrio run, in a terminal you keep open.`)
     } else {
       const ready = await userManagerReady(m, host)
       if (!ready.ok && m.tools.locate('systemctl') === null) {
-        printRow(m, 'warn', `No systemd user service here: ${ready.why}`, 'Start the daemon with: hypernova run   (a container’s command does this)')
+        printRow(m, 'warn', `No systemd user service here: ${ready.why}`, 'Start the daemon with: nebrio run   (a container’s command does this)')
       } else if (!ready.ok) {
         printRow(m, 'warn', `systemd’s user manager isn’t running for ${m.account}: ${ready.why}`,
-          `Turn on lingering, which starts it: sudo loginctl enable-linger ${m.account}\nor log in as ${m.account} over ssh; then run hypernova setup again.`)
+          `Turn on lingering, which starts it: sudo loginctl enable-linger ${m.account}\nor log in as ${m.account} over ssh; then run nebrio setup again.`)
       } else {
         if (ready.linger === 'needs-admin') {
           printRow(m, 'warn', 'Lingering is off: the service would stop when you log out.', `Turn it on: sudo loginctl enable-linger ${m.account}`)
@@ -186,7 +186,7 @@ export async function cmdSetup(m: Machine, host: CliHost, flags: CommandFlags, _
             const lingering = ready.linger === 'already-on' || ready.linger === 'turned-on'
             printRow(m, 'ok', `The service: ${SERVICE_NAME}, running, starts at boot${lingering ? ' with nobody logged in' : ''}`)
           } else {
-            printRow(m, 'fail', `${SERVICE_NAME} started but doesn’t answer.`, 'hypernova logs shows why.')
+            printRow(m, 'fail', `${SERVICE_NAME} started but doesn’t answer.`, 'nebrio logs shows why.')
             failed = true
           }
         } catch (e) {
@@ -236,12 +236,12 @@ export async function cmdSetup(m: Machine, host: CliHost, flags: CommandFlags, _
   const auth = claude ? await readClaudeLogin(m, claude) : null
   const items: string[] = []
   if (auth?.loggedIn === false) items.push(`Sign in to Claude: run \`claude\` once on this ${host.machineNoun(m.os)} and follow its steps.`)
-  if (cx?.present && !cx.isOn) items.push('Use Codex too: hypernova codex on')
+  if (cx?.present && !cx.isOn) items.push('Use Codex too: nebrio codex on')
   if (m.wsl && !m.wsl.container) {
     items.push('Keep WSL running for the phone: instanceIdleTimeout=-1 under [general] in %UserProfile%\\.wslconfig on Windows (docs/INSTALL.md, “Windows (experimental)”).')
   }
-  items.push(m.wsl ? 'Pair your phone: hypernova pair (WSL keeps this PC off the Wi‑Fi unless its networking is mirrored)' : 'Pair your phone: hypernova pair')
-  items.push('Check everything: hypernova doctor')
+  items.push(m.wsl ? 'Pair your phone: nebrio pair (WSL keeps this PC off the Wi‑Fi unless its networking is mirrored)' : 'Pair your phone: nebrio pair')
+  items.push('Check everything: nebrio doctor')
   p(boldText(m, failed ? 'Setup finished with problems (above). Then:' : 'Done. Next:'))
   items.forEach((t, i) => p(`  ${i + 1}. ${t}`))
   return failed ? 1 : 0
@@ -252,7 +252,7 @@ export async function cmdIntegrate(m: Machine, _host: CliHost, _flags: CommandFl
     await applyIntegration(m, true)
     return 0
   } catch (e) {
-    m.tools.print(`hypernova: ${message(e)}`)
+    m.tools.print(`nebrio: ${message(e)}`)
     return 1
   }
 }
@@ -277,7 +277,7 @@ function deviceIds(answer: any): string[] {
 export async function cmdPair(m: Machine, host: CliHost, flags: CommandFlags, _words: string[] = []): Promise<number> {
   const p = (s?: string) => m.tools.print(s)
   if (!(await daemonHealth(m.localPort, 2000))) {
-    printRow(m, 'fail', 'The daemon isn’t running.', `${startLine(m, host)}   (or hypernova run), then hypernova pair`)
+    printRow(m, 'fail', 'The daemon isn’t running.', `${startLine(m, host)}   (or nebrio run), then nebrio pair`)
     return 1
   }
   let baseline: Set<string>
@@ -300,7 +300,7 @@ export async function cmdPair(m: Machine, host: CliHost, flags: CommandFlags, _w
   const hint = m.wsl ? wslPairingHint(m, host, m.wsl, await readWslNetworking(m)) : null
   if (hint?.mark === 'warn' || !lan) {
     if (hint && hint.mark === 'warn') printRow(m, 'warn', hint.text, hint.fix)
-    else printRow(m, 'warn', 'The local network route is off, so a phone has no way in yet.', 'hypernova lan on   (only on a network you trust)')
+    else printRow(m, 'warn', 'The local network route is off, so a phone has no way in yet.', 'nebrio lan on   (only on a network you trust)')
     p()
   } else if (hint) {
     printRow(m, hint.mark, hint.text, hint.fix)
@@ -313,7 +313,7 @@ export async function cmdPair(m: Machine, host: CliHost, flags: CommandFlags, _w
     let st: any = undefined
     try { st = await daemonCall(m, 'GET', '/local/status', undefined, 15000) } catch { st = undefined }
     if (st && typeof st === 'object' && 'apk' in st && st.apk === null) {
-      p(`The app, if the phone doesn’t have it yet: hypernova-client-<tag>-android.apk from ${host.releasesUrl}`)
+      p(`The app, if the phone doesn’t have it yet: nebrio-client-<tag>-android.apk from ${host.releasesUrl}`)
       p()
     } else if (!download.includes('//10.0.2.2:') && !download.includes('//10.0.2.2/')) {
       p(`The app, if the phone doesn’t have it yet: ${download}`)
@@ -337,12 +337,12 @@ export async function cmdPair(m: Machine, host: CliHost, flags: CommandFlags, _w
     }
   }
   if (drawn) {
-    p('On the phone, open Hypernova and tap Scan, on this network or over your VPN into it.')
+    p('On the phone, open Nebrio and tap Scan, on this network or over your VPN into it.')
     if (link.startsWith('https://')) {
-      p('Or use the phone’s own camera: the browser warns once about this server’s certificate (Advanced, then Proceed), and the page opens Hypernova, which asks first.')
+      p('Or use the phone’s own camera: the browser warns once about this server’s certificate (Advanced, then Proceed), and the page opens Nebrio, which asks first.')
     }
   }
-  p('To paste instead, in Hypernova (Paste pairing link) or on a computer:')
+  p('To paste instead, in Nebrio (Paste pairing link) or on a computer:')
   p(`  ${link}`)
   const expiresAt = toMillis(answer?.expiresAt)
   const minutes = Math.max(1, Math.round((expiresAt - Date.now()) / 60000) || 1)
@@ -365,7 +365,7 @@ export async function cmdPair(m: Machine, host: CliHost, flags: CommandFlags, _w
       }
     } catch { /* ignored while polling */ }
   }
-  printRow(m, 'warn', 'The code ran out before a phone used it.', 'hypernova pair makes a new one.')
+  printRow(m, 'warn', 'The code ran out before a phone used it.', 'nebrio pair makes a new one.')
   return 1
 }
 
@@ -411,7 +411,7 @@ export async function cmdStatus(m: Machine, host: CliHost, flags: CommandFlags, 
     return up ? 0 : 1
   }
 
-  m.tools.print(boldText(m, `Hypernova${st?.daemonVersion ? ` ${st.daemonVersion}` : ''} on ${up?.name ?? machineDisplayName()}`))
+  m.tools.print(boldText(m, `Nebrio${st?.daemonVersion ? ` ${st.daemonVersion}` : ''} on ${up?.name ?? machineDisplayName()}`))
   const label = mac ? host.mac.label : SERVICE_NAME
   let svcText: string
   if (!facts.installed) svcText = ', no service installed'
@@ -419,7 +419,7 @@ export async function cmdStatus(m: Machine, host: CliHost, flags: CommandFlags, 
   if (!up) {
     statusRow(m, 'Daemon', `not running${svcText}`)
     m.tools.print()
-    m.tools.print(`  Start it: ${startLine(m, host)} (or hypernova run). Why it stopped: hypernova logs`)
+    m.tools.print(`  Start it: ${startLine(m, host)} (or nebrio run). Why it stopped: nebrio logs`)
     return 1
   }
   statusRow(m, 'Daemon', `running${facts.pid ? ` (pid ${facts.pid})` : ''}${svcText}`)
@@ -431,7 +431,7 @@ export async function cmdStatus(m: Machine, host: CliHost, flags: CommandFlags, 
     statusRow(m, 'Local route', 'off')
   }
   if (!claude) {
-    statusRow(m, 'Claude Code', 'not installed (hypernova setup)')
+    statusRow(m, 'Claude Code', 'not installed (nebrio setup)')
   } else {
     const version = st?.claude?.version || (await readClaudeVersion(m, claude)) || '?'
     let text = version
@@ -444,9 +444,9 @@ export async function cmdStatus(m: Machine, host: CliHost, flags: CommandFlags, 
   if (st) {
     const c: CodexFacts | null | undefined = st.codex
     let codexText: string
-    if (!c) codexText = 'not installed (optional: hypernova codex)'
+    if (!c) codexText = 'not installed (optional: nebrio codex)'
     else if (!c.present) codexText = `${c.release ?? '?'}, too old: needs ${c.lower} (codex update)`
-    else if (!c.isOn) codexText = `${c.release}, off for Hypernova (hypernova codex on)`
+    else if (!c.isOn) codexText = `${c.release}, off for Nebrio (nebrio codex on)`
     else {
       codexText = `${c.release}, on`
       if (c.identity?.loggedIn === false) codexText += ', not signed in: codex login --device-auth'
@@ -458,9 +458,9 @@ export async function cmdStatus(m: Machine, host: CliHost, flags: CommandFlags, 
     if (st.hooks?.installed) parts.push('hooks')
     if (st.statusLine?.installed) parts.push('status line')
     if (st.shell?.installed) parts.push('claude function')
-    statusRow(m, 'Integration', parts.length ? parts.join(', ') : 'not installed (hypernova setup)')
+    statusRow(m, 'Integration', parts.length ? parts.join(', ') : 'not installed (nebrio setup)')
     const devices: any[] = Array.isArray(st.devices) ? st.devices : []
-    statusRow(m, 'Devices', devices.length ? `${devices.length} paired (${devices.map((d) => d?.name).join(', ')})` : 'none yet (hypernova pair)')
+    statusRow(m, 'Devices', devices.length ? `${devices.length} paired (${devices.map((d) => d?.name).join(', ')})` : 'none yet (nebrio pair)')
     const sessions: any[] = Array.isArray(st.sessions) ? st.sessions : []
     if (sessions.length) {
       const count = (state: string) => sessions.filter((s) => s?.condition === state).length
@@ -491,7 +491,7 @@ export async function cmdDoctor(m: Machine, host: CliHost, flags: CommandFlags, 
     m.tools.print(JSON.stringify(rows, null, 2))
     return bad ? 1 : 0
   }
-  m.tools.print(boldText(m, 'Hypernova doctor'))
+  m.tools.print(boldText(m, 'Nebrio doctor'))
   for (const r of rows) printCheckRow(m, r)
   m.tools.print()
   if (bad) m.tools.print(`${bad} problem${bad === 1 ? '' : 's'} to fix${warn ? `, ${warn} worth a look` : ''}.`)
@@ -565,7 +565,7 @@ export async function cmdLogs(m: Machine, _host: CliHost, flags: CommandFlags, _
   const file = path.join(m.logDir, debug ? 'debug.log' : flags.terminals ? 'terminals.log' : 'daemon.log')
   if (!fs.existsSync(file)) {
     m.tools.print(debug
-      ? `No debug log yet at ${tildePath(m, file)}: hypernova debug on starts one.`
+      ? `No debug log yet at ${tildePath(m, file)}: nebrio debug on starts one.`
       : `No log yet at ${tildePath(m, file)}: the daemon hasn’t run here.`)
     return 1
   }
@@ -607,7 +607,7 @@ function daemonFailure(m: Machine, e: unknown): void {
 export async function cmdLan(m: Machine, host: CliHost, _flags: CommandFlags, words: string[] = []): Promise<number> {
   const word = words[0]
   if (word !== 'on' && word !== 'off') {
-    m.tools.print('hypernova lan on|off: the phone’s direct route on the same network (device certificates, private addresses only).')
+    m.tools.print('nebrio lan on|off: the phone’s direct route on the same network (device certificates, private addresses only).')
     return 2
   }
   try {
@@ -623,8 +623,8 @@ export async function cmdLan(m: Machine, host: CliHost, _flags: CommandFlags, wo
           printRow(m, 'warn',
             `Behind ${container ? 'the container’s network' : 'WSL’s NAT network'} no phone can reach this port, and pairing links leave its addresses out.`,
             container
-              ? 'hypernova lan off turns the route off again.'
-              : 'Mirrored networking makes it reachable (docs/INSTALL.md, “Windows (experimental)”); hypernova lan off turns it off again.')
+              ? 'nebrio lan off turns the route off again.'
+              : 'Mirrored networking makes it reachable (docs/INSTALL.md, “Windows (experimental)”); nebrio lan off turns it off again.')
         }
       }
     } else {
@@ -640,7 +640,7 @@ export async function cmdLan(m: Machine, host: CliHost, _flags: CommandFlags, wo
 export async function cmdAutoUpdate(m: Machine, _host: CliHost, _flags: CommandFlags, words: string[] = []): Promise<number> {
   const word = words[0]
   if (word !== undefined && word !== 'on' && word !== 'off') {
-    m.tools.print('hypernova auto-update [on|off]: this server installs newer Hypernova releases by itself; sessions keep running through its restart.')
+    m.tools.print('nebrio auto-update [on|off]: this server installs newer Nebrio releases by itself; sessions keep running through its restart.')
     return 2
   }
   try {
@@ -652,7 +652,7 @@ export async function cmdAutoUpdate(m: Machine, _host: CliHost, _flags: CommandF
       return 1
     }
     if (u.automatic) printRow(m, 'ok', 'Auto-update is on: newer releases install themselves; sessions keep running through the restart.')
-    else printRow(m, 'info', 'Auto-update is off.', 'hypernova auto-update on turns it on.')
+    else printRow(m, 'info', 'Auto-update is off.', 'nebrio auto-update on turns it on.')
     if (!u.present) printRow(m, u.automatic ? 'warn' : 'info', `Auto-update isn’t available here: ${u.cause}`)
     if (u.condition === 'setting_up' && u.aim) printRow(m, 'doing', `Installing ${u.aim}…`)
     if (u.failure) {
@@ -673,7 +673,7 @@ export async function cmdAutoUpdate(m: Machine, _host: CliHost, _flags: CommandF
 export async function cmdCodex(m: Machine, host: CliHost, _flags: CommandFlags, words: string[] = []): Promise<number> {
   const word = words[0]
   if (word !== undefined && word !== 'on' && word !== 'off') {
-    m.tools.print('hypernova codex [on|off]: OpenAI’s Codex for Hypernova: what’s found here, or turn it on or off.')
+    m.tools.print('nebrio codex [on|off]: OpenAI’s Codex for Nebrio: what’s found here, or turn it on or off.')
     return 2
   }
   try {
@@ -696,7 +696,7 @@ export async function cmdCodex(m: Machine, host: CliHost, _flags: CommandFlags, 
     }
     return 0
   } catch (e) {
-    if (e instanceof DaemonCallError && e.status === 0) printRow(m, 'fail', 'The daemon isn’t running.', `${startLine(m, host)}   (or: hypernova run)`)
+    if (e instanceof DaemonCallError && e.status === 0) printRow(m, 'fail', 'The daemon isn’t running.', `${startLine(m, host)}   (or: nebrio run)`)
     else printRow(m, 'fail', message(e))
     return 1
   }
@@ -714,10 +714,10 @@ export async function cmdUninstall(m: Machine, host: CliHost, flags: CommandFlag
   const purge = Boolean(flags.purge)
   if (!flags.yes) {
     if (!m.tools.stdinIsTerminal()) {
-      m.tools.print('Uninstall asks first, and there is no terminal to ask in. Run it with --yes to remove Hypernova without asking (add --purge for the paired phones and settings too).')
+      m.tools.print('Uninstall asks first, and there is no terminal to ask in. Run it with --yes to remove Nebrio without asking (add --purge for the paired phones and settings too).')
       return 1
     }
-    const what = purge ? 'Hypernova, its paired phones and settings' : 'Hypernova (its paired phones and settings stay)'
+    const what = purge ? 'Nebrio, its paired phones and settings' : 'Nebrio (its paired phones and settings stay)'
     const answer = (await m.tools.ask(`Remove ${what} from this ${host.machineNoun(m.os)}? [y/N] `)).trim().toLowerCase()
     if (answer !== 'y' && answer !== 'yes') {
       m.tools.print('Nothing removed.')
@@ -730,7 +730,7 @@ export async function cmdUninstall(m: Machine, host: CliHost, flags: CommandFlag
     await applyIntegration(m, false)
     printRow(m, 'ok', 'Hooks, status line and the claude function removed')
   } catch (e) {
-    notes.push(`The integration couldn’t be removed (${message(e)}). Its hooks point at Hypernova’s local port, so they do nothing once it’s gone.`)
+    notes.push(`The integration couldn’t be removed (${message(e)}). Its hooks point at Nebrio’s local port, so they do nothing once it’s gone.`)
   }
 
   notes.push(...(mac ? await host.mac.remove(m) : await removeUserService(m)))
@@ -750,7 +750,7 @@ export async function cmdUninstall(m: Machine, host: CliHost, flags: CommandFlag
     fs.rmSync(m.logDir, { recursive: true, force: true })
     printRow(m, 'ok', 'Paired phones, settings and logs removed')
   } else {
-    printRow(m, 'info', `Kept: paired phones and settings in ${tildePath(m, m.stateDir)} (hypernova uninstall --purge removes them; reinstalling picks them up).`)
+    printRow(m, 'info', `Kept: paired phones and settings in ${tildePath(m, m.stateDir)} (nebrio uninstall --purge removes them; reinstalling picks them up).`)
   }
   printRow(m, 'info', 'Claude Code and its sign-in stay, and so do Codex and its own. Shared sessions still open keep running until you close them.')
   if (!mac && (await lingerIsOn(m)) === true) {
@@ -787,17 +787,17 @@ export async function runCommand(m: Machine, host: CliHost, parsed: ParsedComman
     case 'debug':
       return host.runDebugCommand(m, flags, words)
     case 'run':
-      m.env.HYPERNOVA_LOG_STDOUT ??= '1'
+      m.env.NEBRIO_LOG_STDOUT ??= '1'
       await host.runDaemon()
       return 0
     case 'version':
-      m.tools.print(`hypernova ${host.version}`)
+      m.tools.print(`nebrio ${host.version}`)
       return 0
     case 'help':
       printHelp(m)
       return 0
     default:
-      m.tools.print(`hypernova: no command “${command}”.`)
+      m.tools.print(`nebrio: no command “${command}”.`)
       m.tools.print()
       printHelp(m)
       return 2

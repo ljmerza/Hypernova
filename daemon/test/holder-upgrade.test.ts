@@ -1,23 +1,28 @@
 // A server update happens while holders keep running: a holder started by the code that was replaced
 // (the holder and shared.ts from the commit before the keeper, out of git) keeps working with today's
-// daemon and today's `hn` (docs/PROTOCOL.md, "The holder's socket"). The old holder runs for real, in a
-// throwaway home, over a stand-in for claude. Skipped where that commit isn't in the history.
+// daemon and today's `nb` (docs/PROTOCOL.md, "The holder's socket"). The old holder runs for real, in a
+// throwaway home, over a stand-in for claude. Skipped where that commit isn't in the history. So does one of the
+// last release called Hypernova, over the move to Nebrio: it knows its folder and itself by the old names.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import pty from 'node-pty'
 import { sleep } from './helpers/e2e.ts'
 import { throwaway } from './helpers/kit.ts'
 
-const OLD_COMMIT = '737a32b5'
+const OLD = [
+  { what: 'the holder before the keeper', commit: '737a32b5', file: ['term', 'holder.ts'], id: 'a7a7a7a7a7' },
+  { what: 'the last Hypernova’s', commit: '9e0efabe', file: ['termkeep', 'keeper.ts'], id: 'b8b8b8b8b8' },
+]
 const repo = join(import.meta.dirname, '..', '..')
-let hasOld = false
-try {
-  execFileSync('git', ['-C', repo, 'cat-file', '-e', `${OLD_COMMIT}^{commit}`], { stdio: 'ignore' })
-  hasOld = true
-} catch {}
+const inHistory = (commit: string): boolean => {
+  try {
+    execFileSync('git', ['-C', repo, 'cat-file', '-e', `${commit}^{commit}`], { stdio: 'ignore' })
+    return true
+  } catch { return false }
+}
 
 const { dir: scratch } = await throwaway('hn-upgrade-', { real: false, zdot: false })
 
@@ -60,20 +65,19 @@ async function until(what: string, cond: () => boolean | Promise<boolean>, ms = 
   }
 }
 
-test('a holder started by the old code keeps working after the new daemon takes over', { skip: hasOld ? false : 'the old commit is not in this history' }, async () => {
+for (const { what, commit, file, id } of OLD) test(`a holder started by the old code keeps working after the new daemon takes over: ${what}`, { skip: inHistory(commit) ? false : 'the old commit is not in this history' }, async () => {
   // The old code, as it was on disk before the update.
-  const old = join(scratch, 'old')
+  const old = join(scratch, `old-${id}`)
   mkdirSync(old)
-  const tar = join(scratch, 'old.tar')
-  execFileSync('git', ['-C', repo, 'archive', '-o', tar, OLD_COMMIT, 'daemon/src', 'daemon/package.json'])
+  const tar = join(scratch, `old-${id}.tar`)
+  execFileSync('git', ['-C', repo, 'archive', '-o', tar, commit, 'daemon/src', 'daemon/package.json'])
   execFileSync('tar', ['-xf', tar, '-C', old])
   symlinkSync(join(import.meta.dirname, '..', 'node_modules'), join(old, 'daemon', 'node_modules'), 'dir')
-  const oldHolder = join(old, 'daemon', 'src', 'term', 'holder.ts')
+  const oldHolder = join(old, 'daemon', 'src', ...file)
   assert.ok(existsSync(oldHolder), 'the old holder is on disk')
 
   const claude = join(scratch, 'stand-in.mjs')
   writeFileSync(claude, STAND_IN)
-  const id = 'a7a7a7a7a7'
   const specFile = join(TERMS, `${id}.spec`)
   writeFileSync(
     specFile,
@@ -86,7 +90,7 @@ test('a holder started by the old code keeps working after the new daemon takes 
     detached: true,
     stdio: 'ignore',
     cwd: scratch,
-    env: { HOME: process.env.HOME!, PATH: process.env.PATH!, HYPERNOVA_SUPPORT: process.env.HYPERNOVA_SUPPORT!, HYPERNOVA_LOGS: process.env.HYPERNOVA_LOGS!, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR! },
+    env: { HOME: process.env.HOME!, PATH: process.env.PATH!, HYPERNOVA_SUPPORT: process.env.NEBRIO_SUPPORT!, HYPERNOVA_LOGS: process.env.NEBRIO_LOGS!, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR! },
   })
   child.unref()
   pids.push(child.pid!)
@@ -94,6 +98,7 @@ test('a holder started by the old code keeps working after the new daemon takes 
   // From here on everything is today's daemon code talking to that old process.
   assert.ok(await waitForTerm(id, 10_000), 'the daemon found the old holder')
   ensureTerm(id)
+  assert.equal(JSON.parse(readFileSync(join(TERMS, `${id}.json`), 'utf8')).origin, 'hypernova', 'it goes on writing the old word')
   await until('the stand-in on the old holder', async () => ((await termScreen(id))?.text ?? '').includes('STAND-IN-READY'))
 
   // A phone joins through the new relay, and types.
@@ -113,11 +118,11 @@ test('a holder started by the old code keeps working after the new daemon takes 
   assert.equal(moded.ok, true, JSON.stringify(moded))
   await until('the mode line', async () => ((await termScreen(id))?.text ?? '').includes('plan mode on'))
 
-  // Today's `hn attach` draws the old holder's screen and its keys reach the agent; Ctrl+\ detaches and it keeps running.
-  const CLI = join(import.meta.dirname, '..', 'src', 'termkeep', 'hn.ts')
+  // Today's `nb attach` draws the old holder's screen and its keys reach the agent; Ctrl+\ detaches and it keeps running.
+  const CLI = join(import.meta.dirname, '..', 'src', 'termkeep', 'nb.ts')
   const a = pty.spawn(process.execPath, ['--disable-warning=ExperimentalWarning', CLI, 'attach', id], {
     name: 'xterm-256color', cols: 80, rows: 24, cwd: scratch,
-    env: { PATH: process.env.PATH!, HOME: process.env.HOME!, HYPERNOVA_SUPPORT: process.env.HYPERNOVA_SUPPORT!, HYPERNOVA_LOGS: process.env.HYPERNOVA_LOGS!, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR!, TERM: 'xterm-256color', LANG: 'en_US.UTF-8' },
+    env: { PATH: process.env.PATH!, HOME: process.env.HOME!, NEBRIO_SUPPORT: process.env.NEBRIO_SUPPORT!, NEBRIO_LOGS: process.env.NEBRIO_LOGS!, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR!, TERM: 'xterm-256color', LANG: 'en_US.UTF-8' },
   })
   let screen = ''
   let exit: number | null = null

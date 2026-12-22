@@ -73,7 +73,7 @@ const events = async (id: string) => ((await call('GET', `/api/chats/${id}/posts
 
 /** A session at rest, then a slow turn with [queued] waiting in Claude Code's own queue. */
 async function queuedUp(name: string, queued: string[], ms = 25_000): Promise<string> {
-  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: `[Hypernova test] ${name}`, askMode: 'default' })
+  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: `[Nebrio test] ${name}`, askMode: 'default' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const id = r.json.chat.ref as string
   await until(`${name}: its reply`, () => {
@@ -86,7 +86,7 @@ async function queuedUp(name: string, queued: string[], ms = 25_000): Promise<st
   })
   await sleep(800)
   slowMs = ms
-  await send(id, `[Hypernova test] ${name}: the slow turn`, `${name}-slow`)
+  await send(id, `[Nebrio test] ${name}: the slow turn`, `${name}-slow`)
   await until(`${name}: working`, () => view(id)?.condition === 'busy')
   await sleep(1500)
   for (const [i, t] of queued.entries()) assert.equal((await send(id, t, `${name}-${i}`)).status, 200)
@@ -98,7 +98,7 @@ const queueId = (id: string, words: string) => view(id).upcoming.find((q: any) =
 const skip = realClaude ? false : CLAUDE_MISSING
 
 test('remove one of three: Claude gets the other two, in order, and nothing goes back to the owner’s box', { skip, timeout: 120_000 }, async () => {
-  const [a, b, c] = ['rm one [Hypernova test]', 'rm two [Hypernova test]', 'rm three [Hypernova test]']
+  const [a, b, c] = ['rm one [Nebrio test]', 'rm two [Nebrio test]', 'rm three [Nebrio test]']
   const id = await queuedUp('remove', [a, b, c])
   assert.equal(view(id).upcomingEdit, true, 'a holder of this version can')
   const r = await call('DELETE', `/api/chats/${id}/upcoming/${encodeURIComponent(queueId(id, b))}`)
@@ -112,7 +112,7 @@ test('remove one of three: Claude gets the other two, in order, and nothing goes
 })
 
 test('edit the second of three: the first goes on, the second and third wait however the turn ends, and the new words go when saved', { skip, timeout: 180_000 }, async () => {
-  const [a, b, c] = ['ed one [Hypernova test]', 'ed two [Hypernova test]', 'ed three [Hypernova test]']
+  const [a, b, c] = ['ed one [Nebrio test]', 'ed two [Nebrio test]', 'ed three [Nebrio test]']
   const id = await queuedUp('edit', [a, b, c], 12_000)
   const r = await call('POST', `/api/chats/${id}/upcoming/${encodeURIComponent(queueId(id, b))}/reopen`)
   assert.equal(r.status, 200, JSON.stringify(r.json))
@@ -126,7 +126,7 @@ test('edit the second of three: the first goes on, the second and third wait how
   await sleep(6000)
   assert.ok(!heard(b) && !heard(c), 'not while it’s being edited, nor what’s behind it')
   assert.equal(view(id).parked.length, 2)
-  const edited = 'ed two, changed [Hypernova test]'
+  const edited = 'ed two, changed [Nebrio test]'
   const put = await call('PUT', `/api/chats/${id}/parked/${r.json.parkedRef}`, { content: edited })
   assert.equal(put.status, 200, JSON.stringify(put.json))
   assert.equal(put.json.chat.parked[0].openForChange, undefined, 'no longer being edited')
@@ -136,7 +136,7 @@ test('edit the second of three: the first goes on, the second and third wait how
 })
 
 test('edit, then change your mind: it goes as it was', { skip, timeout: 120_000 }, async () => {
-  const [a] = ['cancel one [Hypernova test]']
+  const [a] = ['cancel one [Nebrio test]']
   const id = await queuedUp('cancel', [a], 8_000)
   const r = await call('POST', `/api/chats/${id}/upcoming/${encodeURIComponent(queueId(id, a))}/reopen`)
   assert.equal(r.status, 200, JSON.stringify(r.json))
@@ -149,7 +149,7 @@ test('edit, then change your mind: it goes as it was', { skip, timeout: 120_000 
 })
 
 test('being edited during a tool step: the step ends and Claude doesn’t get it, as it gets what’s still queued', { skip, timeout: 120_000 }, async () => {
-  const r0 = await call('POST', '/api/chats', { workspacePath: proj, prompt: '[Hypernova test] step', askMode: 'default' })
+  const r0 = await call('POST', '/api/chats', { workspacePath: proj, prompt: '[Nebrio test] step', askMode: 'default' })
   const id = r0.json.chat.ref as string
   await until('its reply', () => {
     const f = hub.transcriptFile(hub.getChat(id)!.workFolder, id)
@@ -161,9 +161,9 @@ test('being edited during a tool step: the step ends and Claude doesn’t get it
   })
   await sleep(800)
   toolsAhead = 1
-  await send(id, '[Hypernova test] a step with a tool', 'step-go')
+  await send(id, '[Nebrio test] a step with a tool', 'step-go')
   await until('the tool runs', () => String(view(id)?.busyWith ?? '').startsWith('Bash'))
-  const [a, b] = ['step one [Hypernova test]', 'step two [Hypernova test]']
+  const [a, b] = ['step one [Nebrio test]', 'step two [Nebrio test]']
   await send(id, a, 'step-0')
   await send(id, b, 'step-1')
   await until('both queued', () => view(id)?.upcoming?.length === 2, 5000)
@@ -177,7 +177,7 @@ test('being edited during a tool step: the step ends and Claude doesn’t get it
 })
 
 test('too late: it reached Claude before the choice did. The answer says so, and so does the chat', { skip, timeout: 120_000 }, async () => {
-  const a = 'late one [Hypernova test]'
+  const a = 'late one [Nebrio test]'
   const id = await queuedUp('late', [a], 6_000)
   const q = queueId(id, a)
   await until('it reaches Claude', () => heard(a), 40_000)
@@ -190,7 +190,7 @@ test('too late: it reached Claude before the choice did. The answer says so, and
 })
 
 test('unsent words in the terminal’s box stop it before anything comes out', { skip, timeout: 120_000 }, async () => {
-  const a = 'box one [Hypernova test]'
+  const a = 'box one [Nebrio test]'
   const id = await queuedUp('box', [a], 14_000)
   pressKeys(termOf(id)!, 'half typed')
   await sleep(600)

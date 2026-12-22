@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const place = await throwaway('hn-agent-env-', { codex: 'codex', ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home', 'claude'] })
+const place = await throwaway('hn-agent-env-', { codex: 'codex', ports: true, env: { NEBRIO_WSL: '0' }, made: ['home', 'claude'] })
 const scratch = place.dir
 const CLAUDE = place.claude!
 standInClaude(place)
@@ -270,7 +270,7 @@ test('a secret\'s new value is write-only, and it stays out of the log, the repl
   const ask = await put('HTTP_PROXY', `http://u:${PLANT}@proxy.example:3128`, hashOf())
   assert.equal(ask.status, 403)
   assert.ok(ask.body.refusal.sentence.includes(`http://${MASK}@proxy.example:3128`))
-  assert.ok(!readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8').includes(PLANT))
+  assert.ok(!readFileSync(join(process.env.NEBRIO_LOGS!, 'daemon.log'), 'utf8').includes(PLANT))
 })
 
 test('only a paired phone, on every route', async () => {

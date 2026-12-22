@@ -1,6 +1,6 @@
 # Security
 
-Hypernova is alpha software, as the [README.md](README.md) says. This page covers what Hypernova
+Nebrio is alpha software, as the [README.md](README.md) says. This page covers what Nebrio
 can do to your computer, what is listening and where, how it protects itself, and how to report a
 security hole.
 
@@ -13,11 +13,11 @@ If this page and the code disagree, the code is right and the page has a bug. Pl
 ## What you are trusting it with
 
 A paired phone gets the same power over Claude Code that you have at the keyboard. Once Codex is
-turned on for Hypernova, it gets the same power over Codex too. A paired phone can:
+turned on for Nebrio, it gets the same power over Codex too. A paired phone can:
 
 - open new sessions in any project folder, and, for every session on the machine, write prompts
   and reply to approvals (allow, deny, "always");
-- type into the live terminals Hypernova runs, and into the agent's input box. That means anything
+- type into the live terminals Nebrio runs, and into the agent's input box. That means anything
   the agent may do for you: run commands, change and delete files, push code, and spend usage or a
   provider's credit;
 - see what each session shows, look through project folders and view the agent's changes.
@@ -32,16 +32,16 @@ connection that is already open.
 Pair only phones that are yours. Keep your Wi-Fi, and the VPN into it, to people and devices you
 trust.
 
-Someone who can already run code as you on the computer is outside what Hypernova defends
+Someone who can already run code as you on the computer is outside what Nebrio defends
 against: the admin token and the provider keys sit on disk, where such a person could simply read
 them.
 
 It also doesn't make Claude Code or Codex any safer than they are. Approvals, "Bypass" mode,
-Codex's sandbox and the permission rules belong to the agents. Hypernova adds a few guard rails of
+Codex's sandbox and the permission rules belong to the agents. Nebrio adds a few guard rails of
 its own: Auto and Bypass get a think-twice confirmation every time they are chosen, and Allow is
 only ever offered next to the whole command.
 
-There is no Hypernova server, and nothing is sent to the project. Dictation uses the phone's own
+There is no Nebrio server, and nothing is sent to the project. Dictation uses the phone's own
 on-device recogniser, so the audio stays on the phone. A provider's key is only ever sent to that
 provider.
 
@@ -51,7 +51,7 @@ provider.
 |---|---|---|---|
 | Phone API | `127.0.0.1:47321`, plain HTTP, loopback | Nothing but this computer, and never the open internet | Pairing, download and preview pages, plus the `/v1` API |
 | LAN listener | `0.0.0.0:47323`, HTTPS with mutual TLS; the `lanAccess` setting turns it off | Phones on the same network or hotspot, or arriving over your own VPN into that network; it is the only way in for a phone | Exactly the phone API, never the local API |
-| Local API | `127.0.0.1:47322`, loopback only | On this computer, Claude Code's hooks and the `hypernova` command | `/hooks/*`, the testing checklist, pairing, status and setup |
+| Local API | `127.0.0.1:47322`, loopback only | On this computer, Claude Code's hooks and the `nebrio` command | `/hooks/*`, the testing checklist, pairing, status and setup |
 
 The details that matter for each one:
 
@@ -76,7 +76,7 @@ The details that matter for each one:
 
 ## Secrets: what they are, where they live
 
-Everything is kept in the support folder (`~/.local/share/hypernova`, the XDG data folder), which
+Everything is kept in the support folder (`~/.local/share/nebrio`, the XDG data folder), which
 is made with mode `0700`. Every secret file in it is `0600`.
 
 - **Device tokens.** One is made when a phone pairs: 256 random bits, given to the phone once. The
@@ -89,16 +89,16 @@ is made with mode `0700`. Every secret file in it is `0600`.
   phone's private key never leaves the phone (Android Keystore). A device has one active
   certificate, and a new one replaces the old straight away.
 - **Admin token** (`admin-token`) and **hook secret** (`hook-secret`). Random, one per install, and
-  used by the `hypernova` command and by the hooks. Since anyone able to read them could control the
+  used by the `nebrio` command and by the hooks. Since anyone able to read them could control the
   local API, the folder is kept private to your user.
 - **Provider keys.** Kept in the support folder, readable by your user alone. They never reach the
   phone (it only learns that a key exists), and they are sent only to their own provider. Treat the
   whole support folder as secret.
-- **Never logged.** The log is `~/.local/state/hypernova/logs/daemon.log`. These never go into it:
+- **Never logged.** The log is `~/.local/state/nebrio/logs/daemon.log`. These never go into it:
   tokens, pairing codes, the admin token, provider keys, Claude sign-in codes, and what Claude's
   account commands print. Tests check several of these; one of them is called "nothing a value
   holds reaches the log". The log does name devices, projects and events, so read it through
-  before you attach it to a public issue. To share one, run `hypernova debug bundle`, which writes
+  before you attach it to a public issue. To share one, run `nebrio debug bundle`, which writes
   a scrubbed copy (see [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md), "The server's debug
   log").
 

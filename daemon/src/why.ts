@@ -1,6 +1,6 @@
 // Why Claude Code asked (IDEAS PA7; docs/PROTOCOL.md, "Approvals", "Why it asked"): one line for an
 // approval and for Claude Code's own permission dialog, from what Claude Code itself says first,
-// then from Hypernova's own reading of the rules in effect (permission-rules.ts), labelled as such.
+// then from Nebrio's own reading of the rules in effect (permission-rules.ts), labelled as such.
 //
 // What Claude Code 2.1.316 says about the reason (`grep -a` on the binary):
 // - The PermissionRequest hook's input carries none: the common fields, `tool_name`, `tool_input`,
@@ -17,7 +17,7 @@
 //   folder's reason ("Path is outside allowed working directories", "… which is outside the allowed
 //   working directories"), or a safety check's own words; then "/permissions to …" under some.
 //
-// Hypernova's reading is only that: rules matched the way Claude Code is documented to match them,
+// Nebrio's reading is only that: rules matched the way Claude Code is documented to match them,
 // simplified (a command's parts split on && || ; |, a path pattern as a glob). It never sends a
 // settings file's other keys: only a rule string, as the rules route already does.
 import { homedir } from 'node:os'
@@ -34,18 +34,18 @@ import type { RuleFile, RuleSource, RulesInEffect } from './permission-rules.ts'
  */
 export type WhyKind = 'ask_rule' | 'hook' | 'outside_folder' | 'safety' | 'classifier' | 'mode' | 'no_rule' | 'other'
 
-/** `claude`: Claude Code said so (its dialog, the SDK, its suggestion); `hypernova`: Hypernova's reading of the rules. */
-export type WhySource = 'claude' | 'hypernova'
+/** `claude`: Claude Code said so (its dialog, the SDK, its suggestion); `nebrio`: Nebrio's reading of the rules. */
+export type WhySource = 'claude' | 'nebrio'
 
 /**
  * One line on why it asked, as a phone reads it (mapping.tsv's Why rows): [category] the kind's word, [content] the line,
- * [policy] the rule as a settings file writes it, when one is the reason, [comesFrom] who said so (`this_app` for Hypernova).
+ * [policy] the rule as a settings file writes it, when one is the reason, [comesFrom] who said so (`this_app` for Nebrio).
  */
 export type Why = { category: string; content: string; policy?: string; comesFrom: string }
 
 /** The kinds' and sources' words on the wire. */
 const KIND_WORDS: Record<WhyKind, string> = { ask_rule: 'ask_rule', hook: 'trigger_script', outside_folder: 'outside_folder', safety: 'safety', classifier: 'classifier', mode: 'level_rule', no_rule: 'no_rule', other: 'misc' }
-const SOURCE_WORD: Record<WhySource, string> = { claude: 'claude', hypernova: 'this_app' }
+const SOURCE_WORD: Record<WhySource, string> = { claude: 'claude', nebrio: 'this_app' }
 
 /** A line or a path in a reason is cut to this. */
 const TEXT_MAX = 300
@@ -145,7 +145,7 @@ export function whyFromSuggestions(suggestions: unknown): Why | null {
   return null
 }
 
-// ── Hypernova's reading of the rules ─────────────────────────────────────
+// ── Nebrio's reading of the rules ─────────────────────────────────────
 
 const WRITING_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 // Read rules cover the tools that read files too (Claude Code's docs say so for Grep and Glob).
@@ -305,7 +305,7 @@ function first(files: RuleFile[], list: 'allow' | 'ask', tool: string, input: Re
 }
 
 /**
- * Hypernova's reading of why a call of [tool] asked in a session in [cwd] and [mode], from the
+ * Nebrio's reading of why a call of [tool] asked in a session in [cwd] and [mode], from the
  * [rules] in effect: a matching ask rule; a file outside the project's folders; an allow rule that
  * matches anyway (so one of Claude Code's own checks asked); plan mode; or no allow rule. A
  * matching deny rule would have refused the call, so it isn't looked for.
@@ -314,12 +314,12 @@ export function whyFromRules(tool: string, input: Record<string, unknown>, mode:
   const files = rules.sources.filter((f) => f.state === 'ok' && (!rules.managedOnly || f.source === 'managed'))
   const noun = callNoun(tool)
   const ask = first(files, 'ask', tool, input, cwd, home)
-  if (ask) return why('ask_rule', `Ask rule ${ask.rule} in ${SOURCE_WORDS[ask.source]} matches this ${noun}.`, 'hypernova', ask.rule)
+  if (ask) return why('ask_rule', `Ask rule ${ask.rule} in ${SOURCE_WORDS[ask.source]} matches this ${noun}.`, 'nebrio', ask.rule)
   const p = callPath(tool, input)
   if (p !== null) {
     const abs = resolveFrom(p, cwd, home)
     const dirs = [resolve(cwd), ...files.flatMap((f) => f.additionalDirectories).map((d) => resolveFrom(d, cwd, home))]
-    if (!dirs.some((d) => inside(abs, d))) return why('outside_folder', `${abs} is outside the project’s folders.`, 'hypernova')
+    if (!dirs.some((d) => inside(abs, d))) return why('outside_folder', `${abs} is outside the project’s folders.`, 'nebrio')
   }
   // Every part of a command needs an allow rule of its own.
   const parts = tool === 'Bash' ? commandParts(typeof input.command === 'string' ? input.command : '') : [undefined]
@@ -327,10 +327,10 @@ export function whyFromRules(tool: string, input: Record<string, unknown>, mode:
   const allowed = parts.length > 0 && allows.every((a) => a !== null)
   if (allowed && mode !== 'plan') {
     const a = allows[0]!
-    return why('safety', `Allow rule ${a.rule} matches, yet Claude Code asked: one of its own checks, most likely.`, 'hypernova', a.rule)
+    return why('safety', `Allow rule ${a.rule} matches, yet Claude Code asked: one of its own checks, most likely.`, 'nebrio', a.rule)
   }
-  if (mode === 'plan') return why('mode', `Plan mode, and no allow rule matches this ${noun}.`, 'hypernova')
-  if (mode === 'auto' || mode === 'bypassPermissions') return why('other', `No ask rule matches this ${noun}: one of Claude Code’s own checks, most likely.`, 'hypernova')
-  if (parts.length > 1 && allows.some((a) => a !== null)) return why('no_rule', `No allow rule matches every part of this ${noun}.`, 'hypernova')
-  return why('no_rule', `No allow rule matches this ${noun}.`, 'hypernova')
+  if (mode === 'plan') return why('mode', `Plan mode, and no allow rule matches this ${noun}.`, 'nebrio')
+  if (mode === 'auto' || mode === 'bypassPermissions') return why('other', `No ask rule matches this ${noun}: one of Claude Code’s own checks, most likely.`, 'nebrio')
+  if (parts.length > 1 && allows.some((a) => a !== null)) return why('no_rule', `No allow rule matches every part of this ${noun}.`, 'nebrio')
+  return why('no_rule', `No allow rule matches this ${noun}.`, 'nebrio')
 }

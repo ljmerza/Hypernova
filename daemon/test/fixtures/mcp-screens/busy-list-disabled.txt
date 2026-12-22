@@ -1,5 +1,5 @@
   ⎿  Enabled 3 MCP server(s)
-❯ [Hypernova test] slow one
+❯ [Nebrio test] slow one
 ✶ Boogieing…
   ⎿  Tip: Run claude --continue or claude --resume to resume a conversation
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ MCP server "tiny" disabled ▔

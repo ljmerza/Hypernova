@@ -26,10 +26,10 @@ const realCodex = [process.env.HN_E2E_CODEX, ...(existsSync(nvm) ? readdirSync(n
 const skipClaude = realClaude ? false : CLAUDE_MISSING
 const skipCodex = realCodex ? false : 'a current Codex isn’t installed here'
 
-const place = await throwaway('hn-extras-e2e-', { codex: 'codex', ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home', 'claude', 'codex'] })
+const place = await throwaway('hn-extras-e2e-', { codex: 'codex', ports: true, env: { NEBRIO_WSL: '0' }, made: ['home', 'claude', 'codex'] })
 const scratch = place.dir
 process.env.CLAUDE_BIN = realClaude ? realpathSync(realClaude) : place.at('none')
-process.env.HYPERNOVA_CODEX = realCodex ?? place.at('none')
+process.env.NEBRIO_CODEX = realCodex ?? place.at('none')
 const CLAUDE = place.claude!
 const CODEX = place.codex!
 const API = place.api!

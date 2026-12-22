@@ -43,7 +43,7 @@ if (argv.includes('--bg')) {
 }
 
 function tui() {
-  const id = process.env.HYPERNOVA_TERM || 'none'
+  const id = process.env.NEBRIO_TERM || 'none'
   const job = argv[0] === 'attach' ? argv[1] ?? null : null
   const recFile = path.join(DIR, 'rec', `${id}.json`)
   const rec = {

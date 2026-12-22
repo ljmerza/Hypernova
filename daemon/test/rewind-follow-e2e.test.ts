@@ -18,7 +18,7 @@ const scratch = place.dir
 const claudeDir = place.claude!
 const proj = place.at('proj')
 
-const T = '[Hypernova test]'
+const T = '[Nebrio test]'
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
@@ -135,14 +135,14 @@ test('/rewind in the terminal: the card shows the conversation the terminal is i
   await sleep(300)
   pressKeys(a.term, UP)
   // The menu's pick is indented; the conversation's own messages start the line.
-  record('rewind-picked', await onScreen(a.term, /^ +❯ \[Hypernova test\] alpha two/m))
+  record('rewind-picked', await onScreen(a.term, /^ +❯ \[Nebrio test\] alpha two/m))
   pressKeys(a.term, '\r')
   // The confirm's heading: "Confirm you want to restore …" up to 2.1.325, a "Rewind" title over "Restore to
   // the point before you sent this message:" from 2.1.326. The choices are the same.
   record('rewind-confirm', await onScreen(a.term, /(?:Confirm you want to restore|Restore to the point before you sent this message)[\s\S]*❯ 1\. Restore conversation/))
   pressKeys(a.term, '\r')
   // The message rewound to is back in the input box, under its rule.
-  record('rewind-restored', await onScreen(a.term, /─\s*\n❯\s\[Hypernova test\] alpha two/, 10_000))
+  record('rewind-restored', await onScreen(a.term, /─\s*\n❯\s\[Nebrio test\] alpha two/, 10_000))
   assert.equal(termOf(a.id), a.term, 'the same session id: Claude Code keeps it')
   pressKeys(a.term, '\u0015')
   await sleep(400)
@@ -181,12 +181,12 @@ test('/clear, then /resume of the rewound session: the card goes to each convers
   await command(a.term, '/resume')
   await onScreen(a.term, 'Resume session')
   // Down the list to the rewound session (its title is its first message, "alpha one").
-  await onScreen(a.term, /^ +❯ \[Hypernova test\]/m)
-  for (let i = 0; i < 4 && !/^ +❯ \[Hypernova test\] alpha/m.test(await screen(a.term)); i++) {
+  await onScreen(a.term, /^ +❯ \[Nebrio test\]/m)
+  for (let i = 0; i < 4 && !/^ +❯ \[Nebrio test\] alpha/m.test(await screen(a.term)); i++) {
     pressKeys(a.term, '\u001b[B')
     await sleep(500)
   }
-  await onScreen(a.term, /^ +❯ \[Hypernova test\] alpha/m, 3000)
+  await onScreen(a.term, /^ +❯ \[Nebrio test\] alpha/m, 3000)
   pressKeys(a.term, '\r')
   await until('the terminal runs the rewound session again', () => {
     scanTerms()

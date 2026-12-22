@@ -1,4 +1,4 @@
-// The world of the tests of `hypernova isolated run` and the rest (command*.test.ts): a server with a paired phone, its
+// The world of the tests of `nebrio isolated run` and the rest (command*.test.ts): a server with a paired phone, its
 // folders, an image and a sign-in on record, a stand-in for Docker that can't reach the real one (standin-docker.mjs),
 // and the command itself run as a person would.
 import { execFile, spawn } from 'node:child_process'
@@ -38,7 +38,7 @@ export type World = {
 export async function isolatedWorld(prefix: string): Promise<World> {
   const place = await throwaway(prefix, {
     clean: true, quiet: true, ports: true, make: ['support/iso', 'home/proj/src', 'home/ref', 'home/other', 'home/.ssh', 'docker'],
-    env: { HYPERNOVA_ISO_FLOOR_MB: '1', HYPERNOVA_NO_DEV_APK: '1' },
+    env: { NEBRIO_ISO_FLOOR_MB: '1', NEBRIO_NO_DEV_APK: '1' },
   })
   const docker = place.at('docker', 'docker')
   copyFileSync(join(import.meta.dirname, 'standin-docker.mjs'), docker)
@@ -87,11 +87,11 @@ export const adminToken = (w: World): string => readFileSync(join(w.place.suppor
 /** A call of the local API as the command makes it. */
 export const asAdmin = (w: World) => (method: string, path: string, body?: unknown): Promise<Got> => callDaemon(w.place.local!, adminToken(w), method, path, body)
 
-const CLI = join(import.meta.dirname, '..', '..', 'src', 'cli', 'hypernova.ts')
+const CLI = join(import.meta.dirname, '..', '..', 'src', 'cli', 'nebrio.ts')
 export type Ran = { code: number | null; out: string; err: string; chunks: string[] }
 
-/** Runs `hypernova isolated …` in a process of its own, against this world's server. */
-export function hypernova(w: World, words: string[], o: { input?: string; cwd?: string; onOut?: (all: string) => void } = {}): Promise<Ran> {
+/** Runs `nebrio isolated …` in a process of its own, against this world's server. */
+export function nebrio(w: World, words: string[], o: { input?: string; cwd?: string; onOut?: (all: string) => void } = {}): Promise<Ran> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ['--no-warnings', CLI, 'isolated', ...words], { cwd: o.cwd ?? w.place.home, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] })
     const r: Ran = { code: null, out: '', err: '', chunks: [] }

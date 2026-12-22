@@ -1,4 +1,4 @@
-❯ [Hypernova test] long                                                             
+❯ [Nebrio test] long                                                             
 
   Line 65 of a long reply.
 

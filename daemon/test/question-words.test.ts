@@ -44,7 +44,7 @@ let n = 0
 function waiting(o: { last?: string; question?: string | null } = {}) {
   const id = `qw-${++n}`
   hub.upsertChat(id, { workFolder: join(scratch, 'p'), startedIn: 'tty', condition: 'your_turn', inquiry: o.question === undefined ? 'install it now or hold it?' : o.question, busyWith: 'install it now or hold it?' })
-  if (o.last !== undefined) hub.loadPast(id, [{ id: 'u1', kind: 'user', ts: 1, text: '[Hypernova test] go' } as never, { id: 'a1', kind: 'assistant', ts: 2, text: o.last, streaming: false }])
+  if (o.last !== undefined) hub.loadPast(id, [{ id: 'u1', kind: 'user', ts: 1, text: '[Nebrio test] go' } as never, { id: 'a1', kind: 'assistant', ts: 2, text: o.last, streaming: false }])
   return id
 }
 const view = (id: string) => hub.view(hub.getChat(id)!)

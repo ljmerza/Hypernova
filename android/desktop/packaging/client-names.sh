@@ -3,5 +3,5 @@
 #
 # CLIENT_PACKAGE: the Debian package, the Linux launcher and folder, and the start of each release file's name.
 # CLIENT_TITLE:   the Mac's .app and the Windows install folder, shortcut and program list: names with a space.
-CLIENT_PACKAGE='hypernova-client'
-CLIENT_TITLE='Hypernova Client'
+CLIENT_PACKAGE='nebrio-client'
+CLIENT_TITLE='Nebrio Client'

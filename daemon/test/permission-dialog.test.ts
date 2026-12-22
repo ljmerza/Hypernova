@@ -78,13 +78,13 @@ test('a subagent’s dialog in its session’s terminal: whose it is stays in th
   assert.equal(m.heading, 'Bash command · from the general-purpose agent')
   assert.deepEqual(m.permission, {
     function: 'Bash command · from the general-purpose agent',
-    invocation: 'ls /srv/dev/workspaces/projects/hypernova/daemon/test',
+    invocation: 'ls /srv/dev/workspaces/projects/nebrio/daemon/test',
     inquiry: 'Do you want to proceed?',
     // It prints no reason: the daemon may fill in its own reading (terms.ts).
     because: null,
   })
   assert.deepEqual(m.mainText, ["List the daemon's tests", 'Do you want to proceed?'])
-  assert.deepEqual(m.alternatives.map((o) => o.caption), ['Yes', 'Yes, and don’t ask again for ls commands in /srv/dev/workspaces/projects/hypernova', 'No'])
+  assert.deepEqual(m.alternatives.map((o) => o.caption), ['Yes', 'Yes, and don’t ask again for ls commands in /srv/dev/workspaces/projects/nebrio', 'No'])
   // The next ask's turn ("2 of 3") is the same dialog for the same command.
   assert.equal(menuOf(lines.map((l) => l.replace('1 of 3', '2 of 3')))!.ref, m.ref)
 })

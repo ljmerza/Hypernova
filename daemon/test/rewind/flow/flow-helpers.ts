@@ -16,9 +16,9 @@ const DAY_MS = 24 * 60 * 60 * 1000
 export type Scratch = {
   /** The scratch folder itself (a real path). */
   root: string
-  /** `HYPERNOVA_SUPPORT`: the server's own data. */
+  /** `NEBRIO_SUPPORT`: the server's own data. */
   support: string
-  /** `HYPERNOVA_LOGS`: the server's log. */
+  /** `NEBRIO_LOGS`: the server's log. */
   logs: string
   /** `CLAUDE_CONFIG_DIR`: Claude Code's folder. */
   claudeDir: string
@@ -41,10 +41,10 @@ export function openScratch(prefix: string): Scratch {
   for (const dir of [support, logs, claudeDir, join(claudeDir, 'projects'), join(claudeDir, 'sessions'), cwd]) {
     mkdirSync(dir, { recursive: true })
   }
-  process.env.HYPERNOVA_SUPPORT = support
-  process.env.HYPERNOVA_LOGS = logs
+  process.env.NEBRIO_SUPPORT = support
+  process.env.NEBRIO_LOGS = logs
   process.env.CLAUDE_CONFIG_DIR = claudeDir
-  process.env.HYPERNOVA_BOOTED_AT = String(Date.now() - DAY_MS)
+  process.env.NEBRIO_BOOTED_AT = String(Date.now() - DAY_MS)
   return {
     root,
     support,

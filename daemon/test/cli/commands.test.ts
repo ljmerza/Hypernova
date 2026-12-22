@@ -77,13 +77,13 @@ test('logs: only the last 4 MiB are read', async (t) => {
 test('logs: none yet, --terminals and --debug', async (t) => {
   const k = await kit(t, { daemon: false })
   assert.equal(await cmdLogs(k.m, k.host, {}, []), 1)
-  assert.deepEqual(k.tools.lines, ['No log yet at ~/.local/state/hypernova/daemon.log: the daemon hasn’t run here.'])
+  assert.deepEqual(k.tools.lines, ['No log yet at ~/.local/state/nebrio/daemon.log: the daemon hasn’t run here.'])
   k.tools.lines.length = 0
   assert.equal(await cmdLogs(k.m, k.host, { debug: true }, []), 1)
-  assert.deepEqual(k.tools.lines, ['No debug log yet at ~/.local/state/hypernova/debug.log: hypernova debug on starts one.'])
+  assert.deepEqual(k.tools.lines, ['No debug log yet at ~/.local/state/nebrio/debug.log: nebrio debug on starts one.'])
   k.tools.lines.length = 0
   assert.equal(await cmdLogs(k.m, k.host, { terminals: true }, []), 1)
-  assert.deepEqual(k.tools.lines, ['No log yet at ~/.local/state/hypernova/terminals.log: the daemon hasn’t run here.'])
+  assert.deepEqual(k.tools.lines, ['No log yet at ~/.local/state/nebrio/terminals.log: the daemon hasn’t run here.'])
 
   writeFile(path.join(k.m.logDir, 'terminals.log'), 'term\n')
   writeFile(path.join(k.m.logDir, 'debug.log'), 'debug\n')
@@ -161,7 +161,7 @@ test('lan: usage', async (t) => {
   const k = await kit(t)
   assert.equal(await cmdLan(k.m, k.host, {}, []), 2)
   assert.equal(await cmdLan(k.m, k.host, {}, ['maybe']), 2)
-  assert.deepEqual(k.tools.lines, Array(2).fill('hypernova lan on|off: the phone’s direct route on the same network (device certificates, private addresses only).'))
+  assert.deepEqual(k.tools.lines, Array(2).fill('nebrio lan on|off: the phone’s direct route on the same network (device certificates, private addresses only).'))
   assert.equal(k.d!.requests.length, 0)
 })
 
@@ -183,19 +183,19 @@ test('lan on and off', async (t) => {
 
 test('lan under WSL behind the NAT, and in a container', async (t) => {
   const wsl = { version: 2 as const, systemdRunning: true, container: false, distroName: 'Ubuntu' }
-  const k = await kit(t, { status: { lan: { listenOn: 47323, ips: [] } }, given: { wsl }, env: { HYPERNOVA_WSL_NETWORKING: 'nat' } })
+  const k = await kit(t, { status: { lan: { listenOn: 47323, ips: [] } }, given: { wsl }, env: { NEBRIO_WSL_NETWORKING: 'nat' } })
   await cmdLan(k.m, k.host, {}, ['on'])
   assert.deepEqual(k.tools.lines.slice(1), [
     '  ! Behind WSL’s NAT network no phone can reach this port, and pairing links leave its addresses out.',
-    '      Mirrored networking makes it reachable (docs/INSTALL.md, “Windows (experimental)”); hypernova lan off turns it off again.',
+    '      Mirrored networking makes it reachable (docs/INSTALL.md, “Windows (experimental)”); nebrio lan off turns it off again.',
   ])
   const c = await kit(t, { status: { lan: { listenOn: 47323, ips: [] } }, given: { wsl: { ...wsl, container: true } } })
   await cmdLan(c.m, c.host, {}, ['on'])
   assert.deepEqual(c.tools.lines.slice(1), [
     '  ! Behind the container’s network no phone can reach this port, and pairing links leave its addresses out.',
-    '      hypernova lan off turns the route off again.',
+    '      nebrio lan off turns the route off again.',
   ])
-  const mir = await kit(t, { status: { lan: { listenOn: 47323, ips: [] } }, given: { wsl }, env: { HYPERNOVA_WSL_NETWORKING: 'mirrored' } })
+  const mir = await kit(t, { status: { lan: { listenOn: 47323, ips: [] } }, given: { wsl }, env: { NEBRIO_WSL_NETWORKING: 'mirrored' } })
   await cmdLan(mir.m, mir.host, {}, ['on'])
   assert.equal(mir.tools.lines.length, 1)
 })
@@ -215,7 +215,7 @@ test('lan: errors', async (t) => {
 test('auto-update: usage and a daemon too old', async (t) => {
   const k = await kit(t, { status: {} })
   assert.equal(await cmdAutoUpdate(k.m, k.host, {}, ['sometimes']), 2)
-  assert.deepEqual(k.tools.lines, ['hypernova auto-update [on|off]: this server installs newer Hypernova releases by itself; sessions keep running through its restart.'])
+  assert.deepEqual(k.tools.lines, ['nebrio auto-update [on|off]: this server installs newer Nebrio releases by itself; sessions keep running through its restart.'])
   k.tools.lines.length = 0
   assert.equal(await cmdAutoUpdate(k.m, k.host, {}, []), 1)
   assert.deepEqual(k.tools.lines, ['  ✗ This daemon is too old to update itself.'])
@@ -246,7 +246,7 @@ test('auto-update: off, unavailable, a failure it won’t retry', async (t) => {
   assert.deepEqual(k.d!.requests.find((r) => r.method === 'POST')!.body, { autoUpdate: false })
   assert.deepEqual(k.tools.lines, [
     '  · Auto-update is off.',
-    '      hypernova auto-update on turns it on.',
+    '      nebrio auto-update on turns it on.',
     '  · Auto-update isn’t available here: no release channel',
     '  ! Updating to v0.29.0 failed.',
     '      It won’t try that release again until auto-update is turned off and on.',
@@ -266,13 +266,13 @@ const CX = { present: true, isOn: false, linked: false, release: '0.200.0', lowe
 test('codex: usage', async (t) => {
   const k = await kit(t)
   assert.equal(await cmdCodex(k.m, k.host, {}, ['sideways']), 2)
-  assert.deepEqual(k.tools.lines, ['hypernova codex [on|off]: OpenAI’s Codex for Hypernova: what’s found here, or turn it on or off.'])
+  assert.deepEqual(k.tools.lines, ['nebrio codex [on|off]: OpenAI’s Codex for Nebrio: what’s found here, or turn it on or off.'])
 })
 
 test('codex: what’s found', async (t) => {
   const k = await kit(t, { status: { codex: CX, claude: { path: '/x/claude' } } })
   assert.equal(await cmdCodex(k.m, k.host, {}, []), 0)
-  assert.deepEqual(k.tools.lines, ['  · Codex 0.200.0 (/x/codex), off for Hypernova.', '      hypernova codex on'])
+  assert.deepEqual(k.tools.lines, ['  · Codex 0.200.0 (/x/codex), off for Nebrio.', '      nebrio codex on'])
   assert.ok(!k.d!.requests.some((r) => r.method === 'POST'))
   const none = await kit(t, { status: { codex: null } })
   await cmdCodex(none.m, none.host, {}, [])
@@ -290,7 +290,7 @@ test('codex on', async (t) => {
   assert.equal(await cmdCodex(k.m, k.host, {}, ['on']), 0)
   assert.deepEqual(k.d!.requests.filter((r) => r.method === 'POST').map((r) => [r.url, r.body]), [['/local/settings', { codex: true }], ['/api/codex-engine/recheck', undefined]])
   assert.deepEqual(k.tools.lines, [
-    '  ✓ Codex 0.200.0, on for Hypernova (/x/codex)',
+    '  ✓ Codex 0.200.0, on for Nebrio (/x/codex)',
     '  ✓ Codex signed in (ChatGPT Pro)',
     '  · `codex` in a new terminal runs in a shared terminal your phone can see (~/.bashrc).',
   ])
@@ -313,13 +313,13 @@ test('codex off', async (t) => {
   const k = await kit(t, { status: { codex: CX, claude: null } })
   assert.equal(await cmdCodex(k.m, k.host, {}, ['off']), 0)
   assert.deepEqual(k.d!.requests.filter((r) => r.method === 'POST').map((r) => r.body), [{ codex: false }])
-  assert.deepEqual(k.tools.lines, ['  ! Codex 0.200.0 (/x/codex), off for Hypernova.', '      hypernova codex on'])
+  assert.deepEqual(k.tools.lines, ['  ! Codex 0.200.0 (/x/codex), off for Nebrio.', '      nebrio codex on'])
 })
 
 test('codex on refused when Codex is too old or missing', async (t) => {
   const k = await kit(t, { status: { codex: { ...CX, present: false, release: '0.100.0' }, claude: { path: '/x/claude' } } })
   assert.equal(await cmdCodex(k.m, k.host, {}, ['on']), 1)
-  assert.deepEqual(k.tools.lines, ['  ✗ Codex 0.100.0 is too old: Hypernova needs 0.150.0 or later (/x/codex).', '      codex update'])
+  assert.deepEqual(k.tools.lines, ['  ✗ Codex 0.100.0 is too old: Nebrio needs 0.150.0 or later (/x/codex).', '      codex update'])
   assert.ok(!k.d!.requests.some((r) => r.method === 'POST'))
   const none = await kit(t, { status: { codex: null } })
   assert.equal(await cmdCodex(none.m, none.host, {}, ['on']), 1)
@@ -329,7 +329,7 @@ test('codex on refused when Codex is too old or missing', async (t) => {
 test('codex: the daemon down, and an error', async (t) => {
   const k = await kit(t, { daemon: false })
   assert.equal(await cmdCodex(k.m, k.host, {}, []), 1)
-  assert.deepEqual(k.tools.lines, ['  ✗ The daemon isn’t running.', '      systemctl --user start hypernova   (or: hypernova run)'])
+  assert.deepEqual(k.tools.lines, ['  ✗ The daemon isn’t running.', '      systemctl --user start nebrio   (or: nebrio run)'])
   const e = await kit(t, { status: { codex: CX } })
   e.d!.fail.set('POST /local/settings', { status: 500, body: { error: { code: 'x', message: 'Codex wouldn’t start.' } } })
   assert.equal(await cmdCodex(e.m, e.host, {}, ['off']), 1)
@@ -344,25 +344,25 @@ async function afterSetup(t: Parameters<typeof kit>[0], o: Parameters<typeof kit
   writeFile(nodeBin, '')
   recordNodePath(k.m, nodeBin)
   writeFile(path.join(k.m.daemonDir, 'src', 'main.ts'), '')
-  writeFile(path.join(k.m.stateDir, 'bin', 'hn'), '')
+  writeFile(path.join(k.m.stateDir, 'bin', 'nb'), '')
   writeFile(path.join(k.m.stateDir, 'devices.json'), '[]')
   writeFile(path.join(k.m.logDir, 'daemon.log'), 'x\n')
   writeFile(k.m.serviceFile, 'unit')
-  writeFile(k.m.commandFile, "#!/bin/sh\n# Hypernova's command (written by `hypernova setup`; `hypernova uninstall` removes it).\n")
+  writeFile(k.m.commandFile, "#!/bin/sh\n# Nebrio's command (written by `nebrio setup`; `nebrio uninstall` removes it).\n")
   return k
 }
 
 test('uninstall refuses without a terminal to ask in', async (t) => {
   const k = await afterSetup(t)
   assert.equal(await cmdUninstall(k.m, k.host, {}, []), 1)
-  assert.deepEqual(k.tools.lines, ['Uninstall asks first, and there is no terminal to ask in. Run it with --yes to remove Hypernova without asking (add --purge for the paired phones and settings too).'])
+  assert.deepEqual(k.tools.lines, ['Uninstall asks first, and there is no terminal to ask in. Run it with --yes to remove Nebrio without asking (add --purge for the paired phones and settings too).'])
   assert.ok(fs.existsSync(k.m.commandFile) && fs.existsSync(k.m.daemonDir))
 })
 
 test('uninstall asks, and a no removes nothing', async (t) => {
   const k = await afterSetup(t, { stdinTerminal: true, askAnswer: ' No ' })
   assert.equal(await cmdUninstall(k.m, k.host, { purge: true }, []), 1)
-  assert.deepEqual(k.tools.asked, ['Remove Hypernova, its paired phones and settings from this server? [y/N] '])
+  assert.deepEqual(k.tools.asked, ['Remove Nebrio, its paired phones and settings from this server? [y/N] '])
   assert.deepEqual(k.tools.lines, ['Nothing removed.'])
   assert.ok(fs.existsSync(k.m.commandFile))
 })
@@ -370,7 +370,7 @@ test('uninstall asks, and a no removes nothing', async (t) => {
 test('uninstall asks, and a yes removes it', async (t) => {
   const k = await afterSetup(t, { stdinTerminal: true, askAnswer: 'YES\n' })
   assert.equal(await cmdUninstall(k.m, k.host, {}, []), 0)
-  assert.deepEqual(k.tools.asked, ['Remove Hypernova (its paired phones and settings stay) from this server? [y/N] '])
+  assert.deepEqual(k.tools.asked, ['Remove Nebrio (its paired phones and settings stay) from this server? [y/N] '])
   assert.ok(!fs.existsSync(k.m.commandFile))
 })
 
@@ -379,9 +379,9 @@ test('uninstall --yes keeps the state', async (t) => {
   assert.equal(await cmdUninstall(k.m, k.host, { yes: true }, []), 0)
   assert.deepEqual(k.tools.lines, [
     '  ✓ Hooks, status line and the claude function removed',
-    '  ✓ hypernova.service stopped and removed',
+    '  ✓ nebrio.service stopped and removed',
     '  ✓ The command, the daemon and its Node.js removed',
-    '  · Kept: paired phones and settings in ~/.local/share/hypernova (hypernova uninstall --purge removes them; reinstalling picks them up).',
+    '  · Kept: paired phones and settings in ~/.local/share/nebrio (nebrio uninstall --purge removes them; reinstalling picks them up).',
     '  · Claude Code and its sign-in stay, and so do Codex and its own. Shared sessions still open keep running until you close them.',
     '  · Lingering stays on for ada (other services of yours may use it). To turn it off: sudo loginctl disable-linger ada',
   ])
@@ -392,7 +392,7 @@ test('uninstall --yes keeps the state', async (t) => {
   assert.ok(fs.existsSync(path.join(k.m.logDir, 'daemon.log')))
   assert.ok(k.d!.requests.some((r) => r.url === '/local/integration/uninstall'))
   assert.ok(!k.tools.calls.some((c) => c.args.includes('disable-linger')))
-  assert.deepEqual(k.tools.calls.filter((c) => c.base === 'systemctl').map((c) => c.args.slice(1).join(' ')), ['show-environment', 'disable --now hypernova.service', 'daemon-reload'])
+  assert.deepEqual(k.tools.calls.filter((c) => c.base === 'systemctl').map((c) => c.args.slice(1).join(' ')), ['show-environment', 'disable --now nebrio.service', 'daemon-reload'])
 })
 
 test('uninstall --yes --purge removes the state and logs', async (t) => {
@@ -418,8 +418,8 @@ test('uninstall with a Node.js of its own elsewhere, and the notes', async (t) =
   const out = k.tools.lines
   assert.ok(out.includes('  ✓ The command, the daemon removed'), k.text())
   assert.deepEqual(out.slice(-2), [
-    '  ! The integration couldn’t be removed (The daemon isn’t installed, so nothing knows its hooks. Run hypernova setup first.). Its hooks point at Hypernova’s local port, so they do nothing once it’s gone.',
-    '  ! systemctl --user disable --now hypernova.service: Access denied',
+    '  ! The integration couldn’t be removed (The daemon isn’t installed, so nothing knows its hooks. Run nebrio setup first.). Its hooks point at Nebrio’s local port, so they do nothing once it’s gone.',
+    '  ! systemctl --user disable --now nebrio.service: Access denied',
   ])
   assert.ok(!out.includes('  ✓ Hooks, status line and the claude function removed'))
 })
@@ -438,35 +438,35 @@ test('uninstall on a Mac', async (t) => {
 test('runCommand: version, help, unknown', async (t) => {
   const k = await kit(t, { daemon: false })
   assert.equal(await runCommand(k.m, k.host, parseCommandLine(['--version'])), 0)
-  assert.deepEqual(k.tools.lines, ['hypernova 0.28.99'])
+  assert.deepEqual(k.tools.lines, ['nebrio 0.28.99'])
   k.tools.lines.length = 0
   assert.equal(await runCommand(k.m, k.host, parseCommandLine([])), 0)
   assert.equal(k.tools.lines.join('\n') + '\n', HELP_TEXT)
   k.tools.lines.length = 0
   assert.equal(await runCommand(k.m, k.host, parseCommandLine(['frobnicate'])), 2)
-  assert.equal(k.tools.lines[0], 'hypernova: no command “frobnicate”.')
+  assert.equal(k.tools.lines[0], 'nebrio: no command “frobnicate”.')
   assert.equal(k.tools.lines[1], '')
   assert.equal(k.tools.lines.slice(2).join('\n') + '\n', HELP_TEXT)
 })
 
 test('the help text, exactly', () => {
   const lines = HELP_TEXT.split('\n')
-  assert.equal(lines[0], 'hypernova: the Hypernova server, which runs Claude Code and Codex sessions for your phone and desktop')
+  assert.equal(lines[0], 'nebrio: the Nebrio server, which runs Claude Code and Codex sessions for your phone and desktop')
   assert.equal(lines[1], '')
-  assert.equal(lines.at(-2), 'Docs: docs/LINUX.md in https://github.com/ljmerza/Hypernova')
+  assert.equal(lines.at(-2), 'Docs: docs/LINUX.md in https://github.com/ljmerza/Nebrio')
   assert.equal(lines.at(-1), '')
   assert.equal(lines.length, 26)
-  assert.ok(lines.includes('  hypernova uninstall   remove Hypernova from this server (--purge: also forget paired phones'))
+  assert.ok(lines.includes('  nebrio uninstall   remove Nebrio from this server (--purge: also forget paired phones'))
 })
 
 test('runCommand: run, debug and the table', async (t) => {
   const k = await kit(t, { daemon: false })
   assert.equal(await runCommand(k.m, k.host, parseCommandLine(['run'])), 0)
   assert.equal(k.host.record.daemonRuns, 1)
-  assert.equal(k.m.env.HYPERNOVA_LOG_STDOUT, '1')
-  k.m.env.HYPERNOVA_LOG_STDOUT = '0'
+  assert.equal(k.m.env.NEBRIO_LOG_STDOUT, '1')
+  k.m.env.NEBRIO_LOG_STDOUT = '0'
   await runCommand(k.m, k.host, parseCommandLine(['run']))
-  assert.equal(k.m.env.HYPERNOVA_LOG_STDOUT, '0')
+  assert.equal(k.m.env.NEBRIO_LOG_STDOUT, '0')
 
   assert.equal(await runCommand(k.m, k.host, parseCommandLine(['debug', 'on', '--hours', '2'])), 7)
   assert.deepEqual(k.host.record.debug, [{ flags: { hours: '2' }, words: ['on'] }])
@@ -474,15 +474,15 @@ test('runCommand: run, debug and the table', async (t) => {
   // Commands reached through their aliases.
   for (const [argv, code, first] of [
     [['log'], 1, 'No log yet at'],
-    [['logs', '--terminals'], 1, 'No log yet at ~/.local/state/hypernova/terminals.log'],
-    [['lan'], 2, 'hypernova lan on|off'],
-    [['autoupdate', 'x'], 2, 'hypernova auto-update [on|off]'],
-    [['auto-update', 'x'], 2, 'hypernova auto-update [on|off]'],
-    [['codex', 'x'], 2, 'hypernova codex [on|off]'],
+    [['logs', '--terminals'], 1, 'No log yet at ~/.local/state/nebrio/terminals.log'],
+    [['lan'], 2, 'nebrio lan on|off'],
+    [['autoupdate', 'x'], 2, 'nebrio auto-update [on|off]'],
+    [['auto-update', 'x'], 2, 'nebrio auto-update [on|off]'],
+    [['codex', 'x'], 2, 'nebrio codex [on|off]'],
     [['uninstall', '--pruge'], 1, 'Uninstall asks first'],
     [['client-logs', '--latest'], 1, undefined],
     [['pair'], 1, '  ✗ The daemon isn’t running.'],
-    [['status'], 1, 'Hypernova on'],
+    [['status'], 1, 'Nebrio on'],
   ] as [string[], number, string | undefined][]) {
     k.tools.lines.length = 0
     assert.equal(await runCommand(k.m, k.host, parseCommandLine(argv)), code, argv.join(' '))
@@ -497,11 +497,11 @@ test('runCommand: integrate, setup and install, doctor', async (t) => {
 
   const down = await kit(t, { daemon: false })
   assert.equal(await runCommand(down.m, down.host, parseCommandLine(['integrate'])), 1)
-  assert.deepEqual(down.tools.lines, ['hypernova: The daemon isn’t installed, so nothing knows its hooks. Run hypernova setup first.'])
+  assert.deepEqual(down.tools.lines, ['nebrio: The daemon isn’t installed, so nothing knows its hooks. Run nebrio setup first.'])
 
   const s = await kit(t)
   assert.equal(await runCommand(s.m, s.host, parseCommandLine(['install', '--from', s.repo, '--no-service'])), 0)
-  assert.ok(s.tools.lines[0].startsWith('Hypernova setup on ada@'))
+  assert.ok(s.tools.lines[0].startsWith('Nebrio setup on ada@'))
 
   const d = await kit(t, { daemon: false })
   assert.equal(await runCommand(d.m, d.host, parseCommandLine(['doctor', '--json']), { listenersOn: () => [] }), 1)

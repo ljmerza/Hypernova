@@ -19,25 +19,25 @@ test('setup end to end on Linux', async (t) => {
   const code = await cmdSetup(m, host, { from: k.repo }, [])
   const out = tools.lines
   assert.equal(code, 0, k.text())
-  assert.match(out[0], /^Hypernova setup on ada@\S/)
+  assert.match(out[0], /^Nebrio setup on ada@\S/)
   assert.equal(out[1], '')
   const expected = [
     `  ✓ Node.js v24.22.2 · ${process.execPath}`,
     '  → Installing the daemon’s packages and building its terminal module (a minute or two)…',
-    '  ✓ The daemon installed in ~/.local/share/hypernova/app/daemon · shared terminals ready (terminal module built)',
-    '  ✓ The hypernova command · ~/.local/bin/hypernova',
+    '  ✓ The daemon installed in ~/.local/share/nebrio/app/daemon · shared terminals ready (terminal module built)',
+    '  ✓ The nebrio command · ~/.local/bin/nebrio',
     '  ✓ Claude Code 2.1.7 · ~/.local/bin/claude',
     '  ✓ Sessions run in claude agents (Claude Code’s background sessions). To turn it off: Settings → Agents & providers in the app.',
-    '  ✓ The service: hypernova.service, running, starts at boot with nobody logged in',
+    '  ✓ The service: nebrio.service, running, starts at boot with nobody logged in',
     '  ✓ Hooks and the status line in Claude Code’s settings; the claude function in ~/.bashrc',
     '  · Codex isn’t installed (optional).',
     "      For Codex: npm i -g @openai/codex   (needs Node.js and npm; or Codex's own build from its GitHub releases, in ~/.local/bin)",
     '      codex login --device-auth',
-    '      hypernova codex on',
+    '      nebrio codex on',
     '',
     'Done. Next:',
-    '  1. Pair your phone: hypernova pair',
-    '  2. Check everything: hypernova doctor',
+    '  1. Pair your phone: nebrio pair',
+    '  2. Check everything: nebrio doctor',
   ]
   assert.deepEqual(out.slice(2), expected)
   assert.equal(fs.readFileSync(m.serviceFile, 'utf8'), serviceUnitText(m, process.execPath))
@@ -48,14 +48,14 @@ test('setup end to end on Linux', async (t) => {
   const posts = k.d!.requests.filter((r) => r.method === 'POST').map((r) => [r.url, r.body])
   assert.deepEqual(posts, [['/local/settings', { claudeAgents: true }], ['/local/integration/install', undefined]])
   const sys = tools.calls.filter((c) => c.base === 'systemctl').map((c) => c.args.slice(1).join(' '))
-  assert.deepEqual(sys, ['show-environment', 'daemon-reload', 'enable hypernova.service', 'restart hypernova.service'])
+  assert.deepEqual(sys, ['show-environment', 'daemon-reload', 'enable nebrio.service', 'restart nebrio.service'])
   noSignIn(tools.calls)
 })
 
 test('setup: the command not on PATH yet (Linux words)', async (t) => {
   const k = await kit(t, { env: { PATH: '/usr/bin:/bin' } })
   await cmdSetup(k.m, k.host, { from: k.repo }, [])
-  const i = k.tools.lines.indexOf('  ! The hypernova command · ~/.local/bin/hypernova')
+  const i = k.tools.lines.indexOf('  ! The nebrio command · ~/.local/bin/nebrio')
   assert.ok(i > 0, k.text())
   assert.equal(k.tools.lines[i + 1], '      Not on your PATH yet: log in again (Ubuntu adds ~/.local/bin at login), or run it by its full path.')
 })
@@ -66,8 +66,8 @@ test('setup: no systemd at all', async (t) => {
   const code = await cmdSetup(k.m, k.host, { from: k.repo }, [])
   assert.equal(code, 0)
   const text = k.text()
-  assert.ok(text.includes('  ! No systemd user service here: This system has no systemd (a container?).\n      Start the daemon with: hypernova run   (a container’s command does this)'), text)
-  assert.ok(text.includes('  ✓ The hypernova command'))
+  assert.ok(text.includes('  ! No systemd user service here: This system has no systemd (a container?).\n      Start the daemon with: nebrio run   (a container’s command does this)'), text)
+  assert.ok(text.includes('  ✓ The nebrio command'))
   assert.ok(!fs.existsSync(k.m.serviceFile))
   assert.ok(!k.tools.calls.some((c) => c.base === 'systemctl' || c.base === 'loginctl'))
 })
@@ -76,7 +76,7 @@ test('setup: a user manager that doesn’t start', async (t) => {
   const k = await kit(t, { systemd: { managerUp: false, linger: 'no', enableLinger: 1 }, locate: ['make', 'g++', 'python3', 'npm', 'systemctl', 'loginctl'] })
   const code = await cmdSetup(k.m, k.host, { from: k.repo }, [])
   assert.equal(code, 0)
-  assert.ok(k.text().includes('  ! systemd’s user manager isn’t running for ada: Failed to connect to bus: No medium found\n      Turn on lingering, which starts it: sudo loginctl enable-linger ada\n      or log in as ada over ssh; then run hypernova setup again.'), k.text())
+  assert.ok(k.text().includes('  ! systemd’s user manager isn’t running for ada: Failed to connect to bus: No medium found\n      Turn on lingering, which starts it: sudo loginctl enable-linger ada\n      or log in as ada over ssh; then run nebrio setup again.'), k.text())
   assert.ok(!fs.existsSync(k.m.serviceFile))
 })
 
@@ -86,7 +86,7 @@ test('setup: a refused linger', async (t) => {
   assert.equal(code, 0)
   const text = k.text()
   assert.ok(text.includes('  ! Lingering is off: the service would stop when you log out.\n      Turn it on: sudo loginctl enable-linger ada'), text)
-  assert.ok(text.includes('  ✓ The service: hypernova.service, running, starts at boot\n'))
+  assert.ok(text.includes('  ✓ The service: nebrio.service, running, starts at boot\n'))
   assert.ok(!text.includes('with nobody logged in'))
 })
 
@@ -95,7 +95,7 @@ test('setup: a service that never answers', async (t) => {
   const code = await cmdSetup(k.m, k.host, { from: k.repo }, [])
   assert.equal(code, 1)
   const text = k.text()
-  assert.ok(text.includes('  ✗ hypernova.service started but doesn’t answer.\n      hypernova logs shows why.'), text)
+  assert.ok(text.includes('  ✗ nebrio.service started but doesn’t answer.\n      nebrio logs shows why.'), text)
   assert.ok(text.includes('Setup finished with problems (above). Then:'))
   // With the daemon down the integration ran through the daemon's own file.
   assert.ok(text.includes('  ✓ Hooks and the status line in Claude Code’s settings; the claude function in ~/.bashrc'))
@@ -106,7 +106,7 @@ test('setup: installing the service fails with systemctl’s words', async (t) =
   const k = await kit(t, { systemd: { failOn: 'enable', failText: 'Unit file is masked.' } })
   const code = await cmdSetup(k.m, k.host, { from: k.repo }, [])
   assert.equal(code, 1)
-  assert.ok(k.text().includes('  ✗ The service couldn’t be installed.\n      systemctl --user enable hypernova.service: Unit file is masked.'), k.text())
+  assert.ok(k.text().includes('  ✗ The service couldn’t be installed.\n      systemctl --user enable nebrio.service: Unit file is masked.'), k.text())
 })
 
 test('setup: WSL without systemd leaves systemd alone', async (t) => {
@@ -114,10 +114,10 @@ test('setup: WSL without systemd leaves systemd alone', async (t) => {
   const code = await cmdSetup(k.m, k.host, { from: k.repo }, [])
   assert.equal(code, 0)
   const text = k.text()
-  assert.ok(text.includes('  ! WSL doesn’t run systemd here, so there’s no service yet: Hypernova would stop with the terminal it runs in.\n      Turn it on: add these two lines to /etc/wsl.conf (sudo nano /etc/wsl.conf)\n        [boot]\n        systemd=true\n      then in PowerShell on Windows: wsl --shutdown, open Ubuntu-24.04 again and run hypernova setup.\n      (https://learn.microsoft.com/windows/wsl/systemd)\n      Until then: hypernova run, in a terminal you keep open.'), text)
+  assert.ok(text.includes('  ! WSL doesn’t run systemd here, so there’s no service yet: Nebrio would stop with the terminal it runs in.\n      Turn it on: add these two lines to /etc/wsl.conf (sudo nano /etc/wsl.conf)\n        [boot]\n        systemd=true\n      then in PowerShell on Windows: wsl --shutdown, open Ubuntu-24.04 again and run nebrio setup.\n      (https://learn.microsoft.com/windows/wsl/systemd)\n      Until then: nebrio run, in a terminal you keep open.'), text)
   assert.ok(!k.tools.calls.some((c) => c.base === 'systemctl' || c.base === 'loginctl'))
   assert.ok(text.includes('  1. Keep WSL running for the phone: instanceIdleTimeout=-1 under [general] in %UserProfile%\\.wslconfig on Windows (docs/INSTALL.md, “Windows (experimental)”).'))
-  assert.ok(text.includes('  2. Pair your phone: hypernova pair (WSL keeps this PC off the Wi‑Fi unless its networking is mirrored)'))
+  assert.ok(text.includes('  2. Pair your phone: nebrio pair (WSL keeps this PC off the Wi‑Fi unless its networking is mirrored)'))
 })
 
 test('setup on a Mac with a screen session', async (t) => {
@@ -127,7 +127,7 @@ test('setup on a Mac with a screen session', async (t) => {
   const text = k.text()
   assert.deepEqual(k.host.record.mac.installs, [process.execPath])
   assert.ok(text.includes('  ✓ The service: the LaunchAgent, running, starts when you log in'))
-  assert.ok(text.includes('  ! The hypernova command · ~/.local/bin/hypernova\n      Not on your PATH yet: open a new terminal (the block setup adds to ~/.zshrc puts ~/.local/bin there; with another shell, add it yourself), or run it by its full path.'))
+  assert.ok(text.includes('  ! The nebrio command · ~/.local/bin/nebrio\n      Not on your PATH yet: open a new terminal (the block setup adds to ~/.zshrc puts ~/.local/bin there; with another shell, add it yourself), or run it by its full path.'))
   assert.ok(!k.tools.calls.some((c) => c.base === 'systemctl' || c.base === 'launchctl'))
 })
 
@@ -136,21 +136,21 @@ test('setup on a Mac without a screen session', async (t) => {
   const code = await cmdSetup(k.m, k.host, { from: k.repo }, [])
   assert.equal(code, 0)
   assert.deepEqual(k.host.record.mac.installs, [])
-  assert.ok(k.text().includes('  ! Nobody is logged in at this Mac’s screen, so there’s no service yet: nobody is logged in at the console\n      Log in at the screen (System Settings → Users & Groups → Automatic login, for a Mac that should come back by itself after a restart), then run hypernova setup again.\n      Until then: hypernova run, in a terminal you keep open.'), k.text())
+  assert.ok(k.text().includes('  ! Nobody is logged in at this Mac’s screen, so there’s no service yet: nobody is logged in at the console\n      Log in at the screen (System Settings → Users & Groups → Automatic login, for a Mac that should come back by itself after a restart), then run nebrio setup again.\n      Until then: nebrio run, in a terminal you keep open.'), k.text())
 })
 
 test('setup on a Mac: install throws, or the agent never answers', async (t) => {
   const k = await kit(t, { os: 'darwin', systemd: 'none', macOver: { install: async () => { throw new Error('Load failed: 5: Input/output error') } } })
   assert.equal(await cmdSetup(k.m, k.host, { from: k.repo }, []), 1)
-  assert.ok(k.text().includes('  ✗ The service couldn’t be installed.\n      Load failed: 5: Input/output error\n      If macOS turned it off: System Settings → General → Login Items & Extensions, under Allow in the Background. Over ssh, run hypernova setup in a terminal at the screen instead.'), k.text())
+  assert.ok(k.text().includes('  ✗ The service couldn’t be installed.\n      Load failed: 5: Input/output error\n      If macOS turned it off: System Settings → General → Login Items & Extensions, under Allow in the Background. Over ssh, run nebrio setup in a terminal at the screen instead.'), k.text())
 
   const quiet = await kit(t, { os: 'darwin', systemd: 'none', daemon: false })
   assert.equal(await cmdSetup(quiet.m, quiet.host, { from: quiet.repo }, []), 1)
-  assert.ok(quiet.text().includes('  ✗ the LaunchAgent started but doesn’t answer.\n      hypernova logs shows why, and ~/.local/state/hypernova/launchd.err what the daemon couldn’t log.'), quiet.text())
+  assert.ok(quiet.text().includes('  ✗ the LaunchAgent started but doesn’t answer.\n      nebrio logs shows why, and ~/.local/state/nebrio/launchd.err what the daemon couldn’t log.'), quiet.text())
 })
 
 test('setup: no Node.js to be had stops at once', async (t) => {
-  const k = await kit(t, { env: { HYPERNOVA_NODE_DIST: 'http://127.0.0.1:1' }, extra: (c) => (c.args[0] === '--version' && c.base !== 'claude' ? { stdout: 'v22.1.0\n' } : undefined) })
+  const k = await kit(t, { env: { NEBRIO_NODE_DIST: 'http://127.0.0.1:1' }, extra: (c) => (c.args[0] === '--version' && c.base !== 'claude' ? { stdout: 'v22.1.0\n' } : undefined) })
   const code = await cmdSetup(k.m, k.host, { from: k.repo }, [])
   assert.equal(code, 1)
   const out = k.tools.lines
@@ -163,7 +163,7 @@ test('setup: the daemon can’t be installed stops at once', async (t) => {
   const k = await kit(t)
   const code = await cmdSetup(k.m, k.host, { from: path.join(k.home, 'empty') }, [])
   assert.equal(code, 1)
-  assert.deepEqual(k.tools.lines.slice(3), ['  ✗ The daemon couldn’t be installed.', `      ${path.join(k.home, 'empty')} doesn’t hold Hypernova’s daemon (no daemon/package.json there).`])
+  assert.deepEqual(k.tools.lines.slice(3), ['  ✗ The daemon couldn’t be installed.', `      ${path.join(k.home, 'empty')} doesn’t hold Nebrio’s daemon (no daemon/package.json there).`])
   assert.ok(!fs.existsSync(k.m.commandFile))
 })
 
@@ -232,14 +232,14 @@ test('setup: what’s left, with Codex off and Claude Code signed out', async (t
   const k = await kit(t, { status: { codex }, login: { loggedIn: false } })
   await cmdSetup(k.m, k.host, { from: k.repo }, [])
   const out = k.tools.lines
-  assert.ok(out.includes('  · Codex 0.200.0, off for Hypernova.'), k.text())
+  assert.ok(out.includes('  · Codex 0.200.0, off for Nebrio.'), k.text())
   const at = out.indexOf('Done. Next:')
   assert.deepEqual(out.slice(at), [
     'Done. Next:',
     '  1. Sign in to Claude: run `claude` once on this server and follow its steps.',
-    '  2. Use Codex too: hypernova codex on',
-    '  3. Pair your phone: hypernova pair',
-    '  4. Check everything: hypernova doctor',
+    '  2. Use Codex too: nebrio codex on',
+    '  3. Pair your phone: nebrio pair',
+    '  4. Check everything: nebrio doctor',
   ])
   noSignIn(k.tools.calls)
   assert.ok(!k.text().includes('example.invalid'))

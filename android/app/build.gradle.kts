@@ -18,14 +18,14 @@ plugins {
 // The version code is the build's minute since 2026-01-01 00:00 UTC, so every build gets a higher one. It is read
 // through a ValueSource: with the configuration cache on, Gradle asks it again on every build and configures anew
 // when its answer has changed.
-abstract class HypernovaBuildMinuteSource : ValueSource<Int, ValueSourceParameters.None> {
+abstract class NebrioBuildMinuteSource : ValueSource<Int, ValueSourceParameters.None> {
     override fun obtain(): Int {
         val since = Instant.parse("2026-01-01T00:00:00Z").epochSecond / 60
         return (Math.floorDiv(System.currentTimeMillis(), 60_000L) - since).toInt()
     }
 }
 
-val buildMinute: Int = providers.of(HypernovaBuildMinuteSource::class.java) {}.get()
+val buildMinute: Int = providers.of(NebrioBuildMinuteSource::class.java) {}.get()
 
 // The version name: -PappVersion (what a release build passes), else what git says of the checkout (a tag v1.2.3,
 // maybe with commits after it and -dirty), else 0.0.0-dev.
@@ -50,10 +50,10 @@ val appVersion: String = run {
         ?: "0.0.0-dev"
 }
 
-// The release key is described by a properties file: $HYPERNOVA_KEYSTORE_PROPS, else
-// ~/.hypernova-signing/keystore.properties. No such file, no release key (see docs/RELEASING.md).
+// The release key is described by a properties file: $NEBRIO_KEYSTORE_PROPS, else
+// ~/.nebrio-signing/keystore.properties. No such file, no release key (see docs/RELEASING.md).
 // The file is read through a ValueSource so that the configuration cache notices when it appears, goes or changes.
-abstract class HypernovaKeyPropertiesSource : ValueSource<String, HypernovaKeyPropertiesSource.Parameters> {
+abstract class NebrioKeyPropertiesSource : ValueSource<String, NebrioKeyPropertiesSource.Parameters> {
     interface Parameters : ValueSourceParameters {
         val path: Property<String>
     }
@@ -65,7 +65,7 @@ abstract class HypernovaKeyPropertiesSource : ValueSource<String, HypernovaKeyPr
     }
 }
 
-class HypernovaReleaseKey(
+class NebrioReleaseKey(
     val propertiesFile: File,
     val storeFile: File?,
     val storePassword: String?,
@@ -83,21 +83,21 @@ class HypernovaReleaseKey(
 }
 
 val releaseKeyPropertiesFile: File = run {
-    val named = providers.environmentVariable("HYPERNOVA_KEYSTORE_PROPS").orNull?.takeIf { it.isNotBlank() }
+    val named = providers.environmentVariable("NEBRIO_KEYSTORE_PROPS").orNull?.takeIf { it.isNotBlank() }
     when {
-        named == null -> File(providers.systemProperty("user.home").get(), ".hypernova-signing/keystore.properties")
+        named == null -> File(providers.systemProperty("user.home").get(), ".nebrio-signing/keystore.properties")
         File(named).isAbsolute -> File(named)
         else -> rootProject.layout.projectDirectory.asFile.resolve(named) // a relative one: from the root project
     }.absoluteFile
 }
 
 /** The release key, or null when there's no properties file. Its values are trimmed; blank ones are null. */
-val releaseKey: HypernovaReleaseKey? = providers.of(HypernovaKeyPropertiesSource::class.java) {
+val releaseKey: NebrioReleaseKey? = providers.of(NebrioKeyPropertiesSource::class.java) {
     parameters.path.set(releaseKeyPropertiesFile.path)
 }.orNull?.let { text ->
     val properties = Properties().apply { load(StringReader(text)) }
     fun value(name: String) = properties.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
-    HypernovaReleaseKey(
+    NebrioReleaseKey(
         propertiesFile = releaseKeyPropertiesFile,
         storeFile = value("storeFile")?.let { path ->
             File(path).takeIf { it.isAbsolute } ?: releaseKeyPropertiesFile.parentFile.resolve(path)
@@ -109,12 +109,12 @@ val releaseKey: HypernovaReleaseKey? = providers.of(HypernovaKeyPropertiesSource
 }
 
 android {
-    namespace = "com.prudnikweb.hypernova"
+    namespace = "io.github.ljmerza.nebrio"
     // Compiled against API 37 because Compose 1.12 and Haze 2 require it; the app still targets 36 and runs from 29.
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.prudnikweb.hypernova"
+        applicationId = "io.github.ljmerza.nebrio"
         minSdk = 29
         targetSdk = 36
         versionCode = buildMinute
@@ -247,7 +247,7 @@ run {
     // Without the release key a release build is signed with the debug key: packageRelease says so first thing.
     tasks.named { it.startsWith("package") && it.contains("Release") }.configureEach {
         if (name == "packageRelease" && !keyFound) {
-            val warning = "\nNo release key at $keyPropertiesPath (the environment variable HYPERNOVA_KEYSTORE_PROPS " +
+            val warning = "\nNo release key at $keyPropertiesPath (the environment variable NEBRIO_KEYSTORE_PROPS " +
                 "names another properties file), so this release APK is signed with the DEBUG key.\nThat's fine for " +
                 "testing, but never hand it out: distRelease refuses it. See docs/RELEASING.md.\n"
             doFirst { logger.warn(warning) }
@@ -259,8 +259,8 @@ run {
         description = "Copies the debug APK and its version note to the dist folder beside the project, for a local server."
         dependsOn("assembleDebug")
         val apk = buildDir.file("outputs/apk/debug/app-debug.apk")
-        val outApk = distDir.resolve("hypernova-debug.apk")
-        val outNote = distDir.resolve("hypernova-debug.json")
+        val outApk = distDir.resolve("nebrio-debug.apk")
+        val outNote = distDir.resolve("nebrio-debug.json")
         val note = versionNote
         inputs.file(apk)
         inputs.property("versionNote", note)
@@ -281,7 +281,7 @@ run {
         doLast {
             if (!has) {
                 throw GradleException(
-                    "No release key at $path (HYPERNOVA_KEYSTORE_PROPS can name another properties file). " +
+                    "No release key at $path (NEBRIO_KEYSTORE_PROPS can name another properties file). " +
                         "distRelease needs the release key and never publishes a debug-signed APK: the first " +
                         "public key is the only one that can ever update the app. See docs/RELEASING.md."
                 )
@@ -297,9 +297,9 @@ run {
         dependsOn(keyGate, "assembleRelease")
         val apkFile = buildDir.file("outputs/apk/release/app-release.apk")
         val mappingFile = buildDir.file("outputs/mapping/release/mapping.txt")
-        val outApk = distDir.resolve("hypernova.apk")
-        val outNote = distDir.resolve("hypernova.json")
-        val outMapping = distDir.resolve("hypernova-mapping.txt")
+        val outApk = distDir.resolve("nebrio.apk")
+        val outNote = distDir.resolve("nebrio.json")
+        val outMapping = distDir.resolve("nebrio-mapping.txt")
         val note = versionNote
         val path = keyPropertiesPath
         val storeFile = releaseKey?.storeFile

@@ -6,7 +6,7 @@
 //   1. only on an install the installer manages ([installKind]: a Linux install, never a Mac's yet, in <support>/app,
 //      put there from a release's package, run by its systemd user service), never a checkout, a
 //      test copy or a container;
-//   2. the release's server package (`hypernova-server-<tag>-linux.tar.gz`) is downloaded and its
+//   2. the release's server package (`nebrio-server-<tag>-linux.tar.gz`) is downloaded and its
 //      SHA-256 checked against the note's `serverSha256` (a note without one: nothing installed),
 //      then unpacked into a new folder and its daemon's version checked against the tag;
 //   3. and, at once, whatever sessions are doing (owner, 2026-11-01: the sessions live in Claude
@@ -41,10 +41,10 @@ const BACKOFF = [3600_000, 6 * 3600_000, 24 * 3600_000]
 /** A started install that hasn't come back in this long didn't take. */
 const PENDING_FOR = 3600_000
 /** The transient unit's name: one at a time (systemd refuses a second while one runs). */
-export const UPDATE_UNIT = 'hypernova-update'
+export const UPDATE_UNIT = 'nebrio-update'
 
 /** The one-line install, which is also how to update by hand. */
-const GET_SH = 'curl -fsSL https://ljmerza.github.io/Hypernova/get.sh | bash'
+const GET_SH = 'curl -fsSL https://ljmerza.github.io/Nebrio/get.sh | bash'
 
 export type Managed = { ok: true } | { ok: false; reason: string }
 /** What the install needs: the unpacked package and where to write how it went. */
@@ -99,13 +99,13 @@ export function newer(a: [number, number, number], b: [number, number, number]):
   return false
 }
 
-/** Where the installer put the daemon (cli/core/machine.ts: HYPERNOVA_APP, else <support>/app). */
+/** Where the installer put the daemon (cli/core/machine.ts: NEBRIO_APP, else <support>/app). */
 export function appDirOf(env: NodeJS.ProcessEnv = process.env, support = STATE_DIR): string {
-  const a = env.HYPERNOVA_APP
+  const a = env.NEBRIO_APP
   return a && a.startsWith('/') ? a : join(support, 'app')
 }
 
-/** The marker `hypernova setup` leaves in the daemon it installs (cli/core/program.ts placeDaemonFiles). */
+/** The marker `nebrio setup` leaves in the daemon it installs (cli/core/program.ts placeDaemonFiles). */
 export type InstallMarker = { source: 'package' | 'checkout'; version?: string; at?: number }
 export const MARKER = 'install.json'
 
@@ -124,8 +124,8 @@ export type InstallFacts = {
 
 /**
  * Whether this install can update itself, and if not, why (a sentence for the log, the phone and
- * `hypernova auto-update`). It must be the installer's own: on Linux, outside a container, this
- * daemon running from <app>/daemon, which `hypernova setup` put there from a release's package
+ * `nebrio auto-update`). It must be the installer's own: on Linux, outside a container, this
+ * daemon running from <app>/daemon, which `nebrio setup` put there from a release's package
  * (its install.json says `package`: a checkout installed with `scripts/install-linux.sh`
  * says `checkout`, and an install from before the marker has none), started by
  * its systemd user service (INVOCATION_ID, and the unit running this daemon's main.ts), with
@@ -153,7 +153,7 @@ export function installKind(f: InstallFacts): Managed {
   try {
     unit = read(f.unitFile)
   } catch {}
-  if (!unit.includes(join(installed, 'src', 'main.ts'))) return { ok: false, reason: 'The systemd service doesn’t run this install: run hypernova setup.' }
+  if (!unit.includes(join(installed, 'src', 'main.ts'))) return { ok: false, reason: 'The systemd service doesn’t run this install: run nebrio setup.' }
   if (!which('systemd-run')) return { ok: false, reason: 'No systemd-run here to run the update outside the daemon.' }
   return { ok: true }
 }
@@ -165,7 +165,7 @@ export function thisInstall(): Managed {
     env: process.env,
     self: resolve(import.meta.dirname, '..'),
     appDir: appDirOf(),
-    unitFile: join(userUnitHome(process.env, HOME), 'hypernova.service'),
+    unitFile: join(userUnitHome(process.env, HOME), 'nebrio.service'),
   })
 }
 
@@ -325,7 +325,7 @@ export function serverUpdater(o: UpdaterOptions = {}) {
     for (const f of readdirSync(dir)) rmSync(join(dir, f), { recursive: true, force: true })
     const work = join(dir, tag)
     const tmp = join(dir, `.server-${tag}.${process.pid}.download`)
-    const tarball = join(work, `hypernova-server-${tag}-linux.tar.gz`)
+    const tarball = join(work, `nebrio-server-${tag}-linux.tar.gz`)
     const unpacked = join(work, 'package')
     try {
       dbg('update', 'download', { tag, size: r.tarball.size })
@@ -343,7 +343,7 @@ export function serverUpdater(o: UpdaterOptions = {}) {
       dbg('update', 'checksum-ok', { tag })
       mkdirSync(unpacked, { recursive: true, mode: 0o700 })
       renameSync(tmp, tarball)
-      // Unpacked into its own new folder, owned by us; the package holds one hypernova-<version>/.
+      // Unpacked into its own new folder, owned by us; the package holds one nebrio-<version>/.
       try {
         await run('tar', ['-xzf', tarball, '-C', unpacked, '--no-same-owner', '--no-same-permissions'], { timeout: 120_000 })
       } catch (e) {
@@ -355,7 +355,7 @@ export function serverUpdater(o: UpdaterOptions = {}) {
       const pkg = root ? loadJson<{ version?: unknown } | null>(join(root, 'daemon', 'package.json'), null) : null
       const inside = typeof pkg?.version === 'string' ? semver(pkg.version) : null
       if (!root || !existsSync(join(root, 'scripts', 'install-linux.sh')) || !inside || inside.join('.') !== wanted.join('.')) {
-        failed(tag, `the package isn’t Hypernova’s server ${tag} (its daemon says ${String(pkg?.version ?? 'nothing')})`)
+        failed(tag, `the package isn’t Nebrio’s server ${tag} (its daemon says ${String(pkg?.version ?? 'nothing')})`)
         return { kind: 'error', tag, message: 'not the package' }
       }
       dbg('update', 'unpacked', { tag })
@@ -417,7 +417,7 @@ export function serverUpdater(o: UpdaterOptions = {}) {
   }
 
   /**
-   * The setting, from the phone, `hypernova auto-update` or POST /local/settings (which tell the
+   * The setting, from the phone, `nebrio auto-update` or POST /local/settings (which tell the
    * phones themselves). On again: failures forgotten.
    */
   function setEnabled(on: boolean): void {
@@ -440,7 +440,7 @@ export function serverUpdater(o: UpdaterOptions = {}) {
 /**
  * The install in a transient systemd unit of the user's own (`systemd-run --user`), not a child of
  * the daemon: the service's restart, which ends the daemon, leaves it running, and its output goes
- * to [ApplyJob.logFile]. It gets the environment the daemon's service has (the HYPERNOVA_ folders and
+ * to [ApplyJob.logFile]. It gets the environment the daemon's service has (the NEBRIO_ folders and
  * ports among it), so setup writes the service again as it was.
  */
 export async function launchUnit(job: ApplyJob): Promise<void> {
@@ -452,7 +452,7 @@ export async function launchUnit(job: ApplyJob): Promise<void> {
   const keep = ['HOME', 'USER', 'LOGNAME', 'PATH', 'LANG', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'XDG_RUNTIME_DIR', ...CARRIED]
   const setenv = keep.flatMap((k) => (env[k] ? [`--setenv=${k}=${env[k]}`] : []))
   const pid = String(process.pid)
-  await run('systemd-run', ['--user', `--unit=${UPDATE_UNIT}`, `--description=Hypernova updating itself to ${job.tag}`, '--collect', '--quiet', ...setenv, '/bin/bash', script, job.unpacked, job.tag, job.result, appDirOf(), String(CLI_PORT), job.logFile, pid], { env, timeout: 30_000 })
+  await run('systemd-run', ['--user', `--unit=${UPDATE_UNIT}`, `--description=Nebrio updating itself to ${job.tag}`, '--collect', '--quiet', ...setenv, '/bin/bash', script, job.unpacked, job.tag, job.result, appDirOf(), String(CLI_PORT), job.logFile, pid], { env, timeout: 30_000 })
 }
 
 // ── The daemon's own ──────────────────────────────────────────────────────

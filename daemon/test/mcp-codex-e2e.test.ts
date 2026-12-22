@@ -21,9 +21,9 @@ const realCodex = candidates.find((p) => {
 })
 const skip = realCodex ? false : 'a current Codex isn’t installed here'
 
-const place = await throwaway('hn-mcp-codex-e2e-', { codex: 'codex', ports: true, made: ['home', 'codex', 'claude'], env: { HYPERNOVA_WSL: '0' } })
+const place = await throwaway('hn-mcp-codex-e2e-', { codex: 'codex', ports: true, made: ['home', 'codex', 'claude'], env: { NEBRIO_WSL: '0' } })
 const scratch = place.dir
-process.env.HYPERNOVA_CODEX = realCodex ?? join(scratch, 'none')
+process.env.NEBRIO_CODEX = realCodex ?? join(scratch, 'none')
 const CODEX = place.codex!
 
 const { settings } = await import('../src/store.ts')

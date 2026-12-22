@@ -1,4 +1,4 @@
-// The queue behind `hypernova isolated run --queue` (iso/queue.ts, docs/PROTOCOL.md, "From the server's command", "The queue"): starts
+// The queue behind `nebrio isolated run --queue` (iso/queue.ts, docs/PROTOCOL.md, "From the server's command", "The queue"): starts
 // that wait for a place, in the order they came, one as each place frees; kept over a restart; one whose folder is gone, or whose
 // way was closed, is dropped and said. This file needs neither Docker nor a terminal: the pump is given stand-ins for the
 // places and for the start. The same through the real routes is in command-queue.test.ts.

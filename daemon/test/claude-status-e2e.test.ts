@@ -35,11 +35,11 @@ const put = (rel: string, text: string) => {
   mkdirSync(join(claudeDir, rel, '..'), { recursive: true })
   writeFileSync(join(claudeDir, rel), text)
 }
-put('agents/no-description.md', '---\nname: no-description\n---\n[Hypernova test] an agent with no description.\n')
-put('agents/a-list.md', '---\n- one\n- two\n---\n[Hypernova test] an agent whose front matter is a list.\n')
-put('skills/list-skill/SKILL.md', '---\n- one\n---\n[Hypernova test] a skill whose front matter is a list.\n')
-put('commands/broken-command.md', '---\ndescription: "unterminated\nallowed-tools: [\n---\n[Hypernova test] a command.\n')
-put('output-styles/list-style.md', '---\n- one\n---\n[Hypernova test] a style.\n')
+put('agents/no-description.md', '---\nname: no-description\n---\n[Nebrio test] an agent with no description.\n')
+put('agents/a-list.md', '---\n- one\n- two\n---\n[Nebrio test] an agent whose front matter is a list.\n')
+put('skills/list-skill/SKILL.md', '---\n- one\n---\n[Nebrio test] a skill whose front matter is a list.\n')
+put('commands/broken-command.md', '---\ndescription: "unterminated\nallowed-tools: [\n---\n[Nebrio test] a command.\n')
+put('output-styles/list-style.md', '---\n- one\n---\n[Nebrio test] a style.\n')
 put('keybindings.json', JSON.stringify({ bindings: [{ context: 'Chat', bindings: { 'ctrl+shift+q': 'nonexistent:action' } }] }))
 
 const { openListeners: startServers } = await import('../src/http.ts')
@@ -54,7 +54,7 @@ let closeServers: (() => Promise<void>) | null = null
 after(async () => {
   await closeServers?.()
   if (realClaude) await stopAgentDaemon(realClaude, scratch)
-  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
+  endRecorded([join(process.env.NEBRIO_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
 })
 
@@ -114,7 +114,7 @@ test('real Claude Code: /status read by the server, problems each with its file,
   const after = filesUnder(join(claudeDir, 'projects')).filter((f) => f.endsWith('.jsonl'))
   assert.deepEqual(after, transcriptsBefore)
   // Its terminal is gone (its holder's file goes a moment after it ends).
-  const TERMS = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
+  const TERMS = join(process.env.NEBRIO_SUPPORT!, 'terms')
   const held = () => filesUnder(TERMS).filter((f) => f.endsWith('.json') || f.endsWith('.spec'))
   for (let i = 0; i < 50 && held().length > 0; i++) await new Promise((res) => setTimeout(res, 100))
   assert.deepEqual(held(), [], 'the hidden terminal was ended')

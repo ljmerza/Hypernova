@@ -334,7 +334,7 @@ describe('rule 3: Codex’s ask after 10 minutes is a no with a pause', () => {
     assert.deepEqual(await p, { verdict: 'timed_out' })
     assert.deepEqual(h.callsOf('noteBlocked'), [[CODEX, { tool: 'shell', input: { command: 'ls' }, reason: 'away', toolUseId: 'tu-c' }]])
     assert.ok(h.callsOf('upsertSession').some(([s, patch]) => s === CODEX && (patch as any).pausedAway === true))
-    assert.deepEqual(h.callsOf('notice'), [[CODEX, 'Paused: nobody answered for 10 minutes, so Hypernova said no and stopped Codex until you’re back.', 'warn']])
+    assert.deepEqual(h.callsOf('notice'), [[CODEX, 'Paused: nobody answered for 10 minutes, so Nebrio said no and stopped Codex until you’re back.', 'warn']])
     assert.deepEqual(h.broadcasts('permit.settled')[0], { topic: 'permit.settled', ref: a.ref, chatRef: CODEX, verdict: 'refuse', actor: 'timed_out' })
     assert.equal(h.eventOf(CODEX, `a:${a.ref}`)!.resolution, 'timeout')
     assert.equal(h.callsOf('dropEvent').length, 0)
@@ -346,7 +346,7 @@ describe('rule 3: Codex’s ask after 10 minutes is a no with a pause', () => {
     mock.timers.tick(ABSENT_MS)
     await p
     assert.equal(h.callsOf('noteBlocked').length, 0)
-    assert.deepEqual(h.callsOf('notice'), [[S1, 'Paused: nobody answered for 10 minutes, so Hypernova said no and asked Claude to wait for you.', 'warn']])
+    assert.deepEqual(h.callsOf('notice'), [[S1, 'Paused: nobody answered for 10 minutes, so Nebrio said no and asked Claude to wait for you.', 'warn']])
   })
 })
 

@@ -37,7 +37,7 @@ const host: ProbeHost = {
       env: sessionEnv(process.env, o.id, o.extraEnv),
       cols: o.cols,
       rows: o.rows,
-      origin: 'hypernova',
+      origin: 'nebrio',
       sessionId: o.sessionId,
       terminal: { app: null },
       waitForTty: false,

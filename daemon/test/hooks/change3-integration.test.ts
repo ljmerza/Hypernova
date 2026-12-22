@@ -16,7 +16,7 @@ const SECRET = 'sek-RET-9f8e7d6c5b'
 const REQUIRED = ['PermissionRequest', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'UserPromptSubmit', 'Stop', 'Notification', 'SessionStart', 'SessionEnd']
 const OPTIONAL = ['StopFailure', 'SubagentStop', 'PermissionDenied']
 const TOOL = new Set(['PermissionRequest', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied'])
-const SCRIPT_NAME = 'hypernova-session-start.sh'
+const SCRIPT_NAME = 'nebrio-session-start.sh'
 const UP_TO_DATE = 'hooks: brought SessionStart up to date'
 const RIGHT = '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"On the phone: \\"Ana\\" é ✓"}}'
 const THEIRS_A = { type: 'command', command: 'bash ~/hooks/session-start.sh' }
@@ -298,7 +298,7 @@ test('install: SessionStart gets one command entry (no http one, no matcher, tim
   assert.equal(fs.statSync(script).mode & 0o777, 0o700)
   const text = fs.readFileSync(script, 'utf8')
   assert.ok(text.startsWith('#!/bin/bash\n# '))
-  assert.ok(/hypernova/i.test(text.split('\n').slice(1, 4).join('\n')))
+  assert.ok(/nebrio/i.test(text.split('\n').slice(1, 4).join('\n')))
   assert.ok(text.includes(SECRET))
   // the other events keep their http entries
   for (const e of [...REQUIRED, ...OPTIONAL].filter((x) => x !== 'SessionStart')) {
@@ -338,7 +338,7 @@ test('install: a refused install writes no script (invalid JSON, an edited shell
   assert.equal(f.readSettingsText(), text)
   const g = fakeAt(47322)
   g.writeSettings({ a: 1 })
-  fs.writeFileSync(g.rcPath, '# >>> hypernova shared terminals\nedited\n')
+  fs.writeFileSync(g.rcPath, '# >>> nebrio shared terminals\nedited\n')
   assert.throws(() => openIntegration(g.host).install())
   assert.equal(fs.existsSync(scriptOf(g.support)), false)
 })
@@ -446,7 +446,7 @@ test('atStart() brings an older SessionStart up to date, keeping theirs; again: 
 test('two entries of ours in SessionStart become one; one with another support folder\'s path becomes ours; a wrong timeout is put right', () => {
   const f = fakeAt(47322)
   const url = f.host.loopbackHookPrefix + SECRET
-  const elsewhere = { type: 'command', command: 'bash "/opt/old place/hypernova/bin/hypernova-session-start.sh"', timeout: 5 }
+  const elsewhere = { type: 'command', command: 'bash "/opt/old place/nebrio/bin/nebrio-session-start.sh"', timeout: 5 }
   for (const ss of [
     [{ hooks: [{ type: 'http', url, timeout: 10 }] }, { hooks: [{ type: 'http', url, timeout: 10 }] }],
     [{ hooks: [{ type: 'http', url, timeout: 10 }, elsewhere] }],
@@ -498,7 +498,7 @@ test('someone who took out SessionStart, another required event, or all of ours:
 
 test('a hook of someone else\'s named session-start.sh is never touched, also by uninstall', () => {
   const f = fakeAt(47322)
-  const mine = [{ hooks: [THEIRS_A] }, { matcher: 'startup', hooks: [THEIRS_B, { type: 'command', command: '/x/bin/my-hypernova-session-start.sh' }] }]
+  const mine = [{ hooks: [THEIRS_A] }, { matcher: 'startup', hooks: [THEIRS_B, { type: 'command', command: '/x/bin/my-nebrio-session-start.sh' }] }]
   const original = f.writeSettings({ hooks: { SessionStart: mine } })
   const i = openIntegration(f.host)
   i.install()
@@ -704,7 +704,7 @@ test('while the server holds the request, no process\'s arguments contain the se
 
 test('a support folder with a space, a quote, a $ and a backtick in its path works', async () => {
   const srv = await serve(answer(200, RIGHT))
-  const odd = path.join(tempDir('hn-odd-'), `my "sup$port" \`x\` 'q'`, 'hypernova')
+  const odd = path.join(tempDir('hn-odd-'), `my "sup$port" \`x\` 'q'`, 'nebrio')
   const { f, command } = installedAt(srv.port, { supportDir: odd })
   assert.ok(fs.existsSync(path.join(odd, 'bin', SCRIPT_NAME)))
   const r = await runHook(command, '{"x":1}', envFor(f))

@@ -49,7 +49,7 @@ test('2.1.339, headers of several words and a ✔ on the last question', () => {
 
 test('2.1.339, the review: no title, a line for each answer, Submit answers and Cancel, every page answered', () => {
   const lines = screen('question-screens', 'v339-review-named.txt')
-  assert.match(lines.filter((l) => l.trim() !== '').at(-1)!, /^─+ Hypernova test probe3 ─$/)
+  assert.match(lines.filter((l) => l.trim() !== '').at(-1)!, /^─+ Nebrio test probe3 ─$/)
   const m = menuOf(lines)
   assert.ok(m, 'a menu')
   assert.equal(m.heading, null)

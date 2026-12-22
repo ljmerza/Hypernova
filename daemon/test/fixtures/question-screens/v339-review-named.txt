@@ -4,7 +4,7 @@
  ▝▝   ▝▝   /tmp/hn-ask-hook-SiWx5i/proj
 
 
-❯ [Hypernova test] ask 3 probe3                                                                     
+❯ [Nebrio test] ask 3 probe3                                                                     
 
 
 
@@ -31,4 +31,4 @@
     2. Cancel
 
   ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel
-──────────────────────────────────────────────────────────────────────────── Hypernova test probe3 ─
+──────────────────────────────────────────────────────────────────────────── Nebrio test probe3 ─

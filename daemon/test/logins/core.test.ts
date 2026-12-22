@@ -86,7 +86,7 @@ test('which account is live is told from the sign-in’s own account, not from w
   await w.logins.save('claude', 'Work')
   let c = claudeOf(await w.logins.view())
   assert.deepEqual(c.accounts.map((a: any) => [a.name, a.live, a.main]), [['Home', false, true], ['Work', true, false]])
-  // A sign-in done by hand, outside Hypernova: back to the first account, then to one never saved.
+  // A sign-in done by hand, outside Nebrio: back to the first account, then to one never saved.
   signInClaude(w, 'one', 'one-again')
   c = claudeOf(await w.logins.view())
   assert.deepEqual(c.accounts.map((a: any) => [a.name, a.live]), [['Home', true], ['Work', false]])

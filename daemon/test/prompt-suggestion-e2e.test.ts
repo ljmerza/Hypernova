@@ -41,7 +41,7 @@ const fake = await startFake({
     if (all.includes('[SUGGESTION MODE')) return { blocks: [{ text: SUGGESTION }], outputTokens: 6 }
     if (!body.tools?.length) return null
     // A long reply, so a frame drawn for a taller client fills the screen.
-    if (all.includes('[Hypernova test] long') && !all.includes('Line 79 of a long reply')) return { blocks: [{ text: Array.from({ length: 80 }, (_, k) => `Line ${k} of a long reply.`).join('\n\n') }], outputTokens: 400 }
+    if (all.includes('[Nebrio test] long') && !all.includes('Line 79 of a long reply')) return { blocks: [{ text: Array.from({ length: 80 }, (_, k) => `Line ${k} of a long reply.`).join('\n\n') }], outputTokens: 400 }
     return { blocks: [{ text: 'All done.' }], outputTokens: 10 }
   },
 })
@@ -129,7 +129,7 @@ function setUp(): void {
 test('real Claude Code: a shared terminal whose box shows only a prompt suggestion takes a rename and a prompt', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 300_000 }, async () => {
   setUp()
   settings.claudeAgents = false
-  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: '[Hypernova test] one' })
+  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: '[Nebrio test] one' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const id = r.json.chat.ref as string
   await until('its terminal', () => termOf(id) != null)
@@ -137,7 +137,7 @@ test('real Claude Code: a shared terminal whose box shows only a prompt suggesti
   await until('the first turn at rest', () => viewOf(id).condition === 'resting', 60_000)
   // Under load the registry can say idle before the box has drawn, and typing is refused until it has.
   await until('its box', async () => boxLines((await screenOf(tid)).split('\n')) != null, 30_000)
-  const two = await call('POST', `/api/chats/${id}/say`, { content: '[Hypernova test] two' })
+  const two = await call('POST', `/api/chats/${id}/say`, { content: '[Nebrio test] two' })
   assert.equal(two.status, 200, JSON.stringify(two.json))
   await until('the suggestion', async () => (await screenOf(tid)).includes(SUGGESTION), 60_000)
   await sleep(1000)
@@ -145,9 +145,9 @@ test('real Claude Code: a shared terminal whose box shows only a prompt suggesti
   save('box.ansi', await snapshotOf(tid))
 
   // Typed over the suggestion, as at the keyboard: the prompt goes alone, not with the suggestion's words.
-  const sent = await call('POST', `/api/chats/${id}/say`, { content: '[Hypernova test] three' })
+  const sent = await call('POST', `/api/chats/${id}/say`, { content: '[Nebrio test] three' })
   assert.equal(sent.status, 200, JSON.stringify(sent.json))
-  await until('the prompt in the terminal', async () => (await screenOf(tid)).includes('❯ [Hypernova test] three'), 20_000)
+  await until('the prompt in the terminal', async () => (await screenOf(tid)).includes('❯ [Nebrio test] three'), 20_000)
   await until('at rest', () => viewOf(id).condition === 'resting', 60_000)
   await until('a suggestion again', async () => (await screenOf(tid)).includes(SUGGESTION), 60_000)
   const renamed = await call('POST', `/api/chats/${id}/retitle`, { handle: 'suggested' })
@@ -158,11 +158,11 @@ test('real Claude Code: a shared terminal whose box shows only a prompt suggesti
 test('real Claude Code: a claude agents job drawn for another client’s size takes every kind of typing', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 400_000 }, async () => {
   setUp()
   settings.claudeAgents = true
-  const id = await createAgentsSession({ cwd: proj, prompt: '[Hypernova test] job one', permissionMode: 'default' })
+  const id = await createAgentsSession({ cwd: proj, prompt: '[Nebrio test] job one', permissionMode: 'default' })
   await until('the daemon to read the list', () => hub.agentJobOf(id) != null, 60_000)
   await until('the job at rest', () => viewOf(id).condition === 'resting', 60_000)
   for (const t of ['long', 'job three']) {
-    const p = await call('POST', `/api/chats/${id}/say`, { content: `[Hypernova test] ${t}` })
+    const p = await call('POST', `/api/chats/${id}/say`, { content: `[Nebrio test] ${t}` })
     assert.equal(p.status, 200, JSON.stringify(p.json))
     await until('at rest', () => viewOf(id).condition === 'resting', 60_000)
   }
@@ -181,11 +181,11 @@ test('real Claude Code: a claude agents job drawn for another client’s size ta
   // taller one, its box below the last row. (A frame for a wider one only wraps, and the box still reads.)
   const asks: [string, string, object][] = [
     ['rename', `/api/chats/${id}/retitle`, { handle: 'renamed job' }],
-    ['prompt', `/api/chats/${id}/say`, { content: '[Hypernova test] after a redraw' }],
+    ['prompt', `/api/chats/${id}/say`, { content: '[Nebrio test] after a redraw' }],
     ['effort', `/api/chats/${id}/depth`, { depth: 'high' }],
     ['mode', `/api/chats/${id}/ask-mode`, { askMode: 'acceptEdits' }],
     ['model', `/api/chats/${id}/llm`, { llm: null }],
-    ['aside', `/api/chats/${id}/aside`, { inquiry: '[Hypernova test] a side question' }],
+    ['aside', `/api/chats/${id}/aside`, { inquiry: '[Nebrio test] a side question' }],
   ]
   const said: string[] = []
   for (const [what, path, body] of asks) {

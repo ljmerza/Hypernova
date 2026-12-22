@@ -34,7 +34,7 @@ const daemon = await pairedDaemon({ start: 'later', token: TOKEN, phone: { model
 
 const claude = (...args: string[]) => new Promise<string>((ok, no) => execFile(realClaude!, args, { cwd: proj, timeout: 30_000 }, (e, out, err) => (e ? no(new Error(`claude ${args.join(' ')}: ${err || e.message}`)) : ok(out))))
 const listed = async (id: string) => (JSON.parse(await claude('agents', '--json', '--all')) as { kind: string; sessionId: string }[]).find((j) => j.sessionId === id && j.kind === 'background')
-const removedFile = () => JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8'))
+const removedFile = () => JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'deleted-sessions.json'), 'utf8'))
 const until = (what: string, check: () => unknown, ms = 45_000) => waitFor(what, check, { ms, every: 200 })
 const call = daemon.call
 /** The transcript's messages as [role] wrote them, in order, as text. */
@@ -57,7 +57,7 @@ const providerCalls = async () => {
 }
 /** What each holder of session [id] runs. */
 function holderArgs(id: string): string[][] {
-  const dir = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
+  const dir = join(process.env.NEBRIO_SUPPORT!, 'terms')
   const out: string[][] = []
   for (const f of existsSync(dir) ? readdirSync(dir) : []) {
     if (!f.endsWith('.json')) continue
@@ -75,7 +75,7 @@ after(async () => {
   await daemon.close()
   // The jobs, then Claude Code's background daemon of this home, then what still holds a terminal.
   if (realClaude) await stopAgentDaemon(realClaude, proj)
-  const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
+  const terms = join(process.env.NEBRIO_SUPPORT!, 'terms')
   endRecorded([terms, join(claudeDir, 'sessions')])
   await fake.close()
 })
@@ -101,11 +101,11 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(pollClaudeAgents, 1000))
 
   // ── A job comes back as a job ──
-  const id = await removedJob(proj, '[Hypernova test] first words')
+  const id = await removedJob(proj, '[Nebrio test] first words')
   const file = pathOf(id)
   const calls = await providerCalls()
   const t0 = Date.now()
-  const r = await call('POST', `/api/chats/${id}/say`, { content: '[Hypernova test] second words' })
+  const r = await call('POST', `/api/chats/${id}/say`, { content: '[Nebrio test] second words' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   console.log(`writing brought it back in ${Date.now() - t0} ms`)
   assert.equal(r.json.chat.ref, id, 'the same id')
@@ -117,15 +117,15 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   assert.equal((await listed(id) as any).id, job)
   assert.deepEqual(holderArgs(id), [['attach', job]], 'typed through claude attach, with no claude of its own in a shared terminal')
   // The same conversation, the words in it, and the provider's answer after them.
-  await until('the second words in the transcript', () => said(file, 'user').includes('[Hypernova test] second words'))
-  assert.deepEqual(said(file, 'user').filter((t) => t.startsWith('[Hypernova test]')), ['[Hypernova test] first words', '[Hypernova test] second words'])
+  await until('the second words in the transcript', () => said(file, 'user').includes('[Nebrio test] second words'))
+  assert.deepEqual(said(file, 'user').filter((t) => t.startsWith('[Nebrio test]')), ['[Nebrio test] first words', '[Nebrio test] second words'])
   await until('its reply', () => said(file, 'assistant').filter((t) => t.includes(CANNED)).length >= 2)
   assert.ok((await providerCalls()) > calls, 'the provider heard it')
   assert.equal(readdirSync(join(claudeDir, 'projects', file.split('/').at(-2)!)).filter((f) => f.endsWith('.jsonl')).length, 1, 'no second transcript')
   await until('the daemon to say it runs', () => hub.getChat(id)?.condition !== 'over' && hub.agentJobOf(id) === job)
 
   // ── A plain session stays out of `claude agents` ──
-  const plain = createSharedSession({ cwd: proj, prompt: '[Hypernova test] plain words' })
+  const plain = createSharedSession({ cwd: proj, prompt: '[Nebrio test] plain words' })
   const plainFile = () => hub.transcriptFile(proj, plain)
   await until('the plain session’s reply', () => said(plainFile(), 'assistant').some((t) => t.includes(CANNED)))
   await until('its terminal', () => {
@@ -136,20 +136,20 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   await until('it to end', () => hub.getChat(plain)?.condition === 'over')
   // It had been in Bypass: writing in it brings it back in Ask, named.
   hub.upsertChat(plain, { askMode: 'bypassPermissions' })
-  const p = await call('POST', `/api/chats/${plain}/say`, { content: '[Hypernova test] plain again' })
+  const p = await call('POST', `/api/chats/${plain}/say`, { content: '[Nebrio test] plain again' })
   assert.equal(p.status, 200, JSON.stringify(p.json))
   assert.equal(p.json.chat.runsAsJob, undefined)
   await until('its shared terminal', () => holderArgs(plain).some((a) => a.includes('--resume')))
   const resumed = holderArgs(plain).find((a) => a.includes('--resume'))!
   const at = resumed.indexOf('--permission-mode')
   assert.deepEqual(at >= 0 ? resumed.slice(at, at + 2) : resumed, ['--permission-mode', 'default'], 'the mode is named, never left to Claude Code')
-  await until('the plain session’s words', () => said(plainFile(), 'user').some((t) => t.includes('[Hypernova test] plain again')))
+  await until('the plain session’s words', () => said(plainFile(), 'user').some((t) => t.includes('[Nebrio test] plain again')))
   assert.equal(await listed(plain), undefined)
 
   // ── A job whose folder went says so, and stays where it is ──
-  const gone = await removedJob(other, '[Hypernova test] words in a worktree')
+  const gone = await removedJob(other, '[Nebrio test] words in a worktree')
   rmSync(other, { recursive: true })
-  const g = await call('POST', `/api/chats/${gone}/say`, { content: '[Hypernova test] too late' })
+  const g = await call('POST', `/api/chats/${gone}/say`, { content: '[Nebrio test] too late' })
   assert.equal(g.status, 409)
   assert.equal(g.json.refusal.cause, 'folder_gone')
   assert.equal(hub.getChat(gone)?.condition, 'over')

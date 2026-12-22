@@ -47,8 +47,8 @@ export async function rig(o: { codexOn?: boolean; stateDir?: string; version?: s
   const fake = await FakeAppServer.start()
   const binDir = tempDir('codex-bin-')
   const bin = fakeCodexProgram(binDir, o.version === undefined ? '0.164.0' : o.version)
-  process.env.HYPERNOVA_CODEX = bin
-  process.env.HYPERNOVA_CODEX_SOCKET = fake.socketPath
+  process.env.NEBRIO_CODEX = bin
+  process.env.NEBRIO_CODEX_SOCKET = fake.socketPath
   const host = makeHost({ codexOn: o.codexOn ?? true, stateDir: o.stateDir })
   o.before?.(host)
   const codex = openCodex(host, o.timing)
@@ -59,8 +59,8 @@ export async function rig(o: { codexOn?: boolean; stateDir?: string; version?: s
       await fake.close()
       host.cleanup()
       fs.rmSync(binDir, { recursive: true, force: true })
-      delete process.env.HYPERNOVA_CODEX
-      delete process.env.HYPERNOVA_CODEX_SOCKET
+      delete process.env.NEBRIO_CODEX
+      delete process.env.NEBRIO_CODEX_SOCKET
     },
   }
 }

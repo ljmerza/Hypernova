@@ -87,7 +87,7 @@ test('real Claude Code: the app’s turn clock and tokens against its spinner', 
 
   // ── Several tool calls in a row: neither clock restarts, tokens add up ──
   plan.push({ blocks: [{ text: 'One.' }, bash('sleep 5')], outputTokens: 1500 }, { blocks: [bash('sleep 5')], outputTokens: 1400 }, { blocks: [bash('sleep 5')], outputTokens: 900 }, { blocks: [{ text: 'Done.' }], outputTokens: 60, waitMs: 2000 })
-  const rows = await start('[Hypernova test] several steps')
+  const rows = await start('[Nebrio test] several steps')
   await until('the second step', () => viewOf(rows).round?.currentTool?.invocation === 'sleep 5' && (viewOf(rows).round?.units ?? 0) >= 2900, 30_000)
   const second = await agree('second step', rows)
   assert.ok(second >= 4, `the terminal's clock didn't restart: ${second}s`)
@@ -102,16 +102,16 @@ test('real Claude Code: the app’s turn clock and tokens against its spinner', 
 
   // ── A prompt taken in mid-turn: one turn to both; one left until the turn ends: a new turn to both ──
   plan.push({ blocks: [bash('sleep 6')], outputTokens: 800 }, { blocks: [bash('sleep 4')], outputTokens: 800 }, { blocks: [{ text: 'First.' }], outputTokens: 50, waitMs: 8000 }, { blocks: [bash('sleep 4')], outputTokens: 300 }, { blocks: [{ text: 'Second.' }], outputTokens: 50 })
-  const queued = await start('[Hypernova test] queue')
+  const queued = await start('[Nebrio test] queue')
   await until('its command', () => viewOf(queued).round?.currentTool?.invocation === 'sleep 6', 20_000)
   const began = viewOf(queued).roundLaunchTime
-  await until('the box', async () => (await call('POST', `/api/chats/${queued}/say`, { content: '[Hypernova test] taken in mid-turn' })).status === 200, 5000)
+  await until('the box', async () => (await call('POST', `/api/chats/${queued}/say`, { content: '[Nebrio test] taken in mid-turn' })).status === 200, 5000)
   await until('it taken in', () => viewOf(queued).round?.currentTool?.invocation === 'sleep 4', 20_000)
   assert.equal(viewOf(queued).roundLaunchTime, began, 'taken in mid-turn: the same turn')
   assert.ok((await agree('after a prompt taken in', queued)) >= 5, 'the terminal’s clock went on too')
   // The last reply is on its way (8 seconds): this one has to wait for its own turn.
   await until('the last reply', () => viewOf(queued).round?.currentTool == null, 20_000)
-  await until('the box', async () => (await call('POST', `/api/chats/${queued}/say`, { content: '[Hypernova test] a turn of its own' })).status === 200, 5000)
+  await until('the box', async () => (await call('POST', `/api/chats/${queued}/say`, { content: '[Nebrio test] a turn of its own' })).status === 200, 5000)
   await until('its own turn', () => viewOf(queued).roundLaunchTime !== began && viewOf(queued).round?.currentTool?.invocation === 'sleep 4', 30_000)
   assert.ok((await agree('a turn of its own', queued)) < 4, 'the terminal’s clock started again too')
   assert.ok(viewOf(queued).round!.units! <= 400, `its tokens started again: ${viewOf(queued).round!.units}`)
@@ -119,18 +119,18 @@ test('real Claude Code: the app’s turn clock and tokens against its spinner', 
 
   // ── Two prompts queued while one command runs: the box's dim hint isn't unsent words ──
   plan.push({ blocks: [bash('sleep 10')], outputTokens: 100 }, { blocks: [{ text: 'Both taken.' }], outputTokens: 30 })
-  const two = await start('[Hypernova test] two queued')
+  const two = await start('[Nebrio test] two queued')
   await until('its command', () => viewOf(two).round?.currentTool?.invocation === 'sleep 10', 20_000)
-  await until('the box', async () => (await call('POST', `/api/chats/${two}/say`, { content: '[Hypernova test] queued one' })).status === 200, 5000)
+  await until('the box', async () => (await call('POST', `/api/chats/${two}/say`, { content: '[Nebrio test] queued one' })).status === 200, 5000)
   await until('the first in the queue', () => viewOf(two).waitingCount === 1, 5000)
-  const another = await call('POST', `/api/chats/${two}/say`, { content: '[Hypernova test] queued two' })
+  const another = await call('POST', `/api/chats/${two}/say`, { content: '[Nebrio test] queued two' })
   assert.equal(another.status, 200, `a second prompt queued: ${JSON.stringify(another.json)}`)
   await until('both in the queue', () => viewOf(two).waitingCount === 2, 5000)
   await idle(two)
 
   // ── A dialog that stands: neither clock counts it ──
   plan.push({ blocks: [bash('sleep 3')], outputTokens: 400 }, { blocks: [bash('touch needs-approval')], outputTokens: 400 }, { blocks: [bash('sleep 4')], outputTokens: 400 }, { blocks: [{ text: 'Done.' }], outputTokens: 30 })
-  const asks = await start('[Hypernova test] asks')
+  const asks = await start('[Nebrio test] asks')
   await until('its ask', () => viewOf(asks).openPermitRefs.length > 0, 30_000)
   const waiting = viewOf(asks).round!.waitingSince
   assert.ok(waiting, 'the stop is on the session')
@@ -148,7 +148,7 @@ test('real Claude Code: the app’s turn clock and tokens against its spinner', 
   const pipes = [1, 2, 3, 4, 5, 6].map((n) => `pipe${n}`)
   execFileSync('mkfifo', pipes, { cwd: proj })
   plan.push({ blocks: pipes.map((p) => bash(`cat ${p}`)), outputTokens: 2900 }, { blocks: [{ text: 'All read.' }], outputTokens: 30 })
-  const six = await start('[Hypernova test] six at once')
+  const six = await start('[Nebrio test] six at once')
   await until('all six', () => viewOf(six).round?.currentTool?.inFlight === 6, 20_000)
   await writeFile(join(proj, pipes[0]!), 'one\n')
   await until('fewer as they end', () => viewOf(six).round?.currentTool?.inFlight === 5, 10_000)

@@ -282,7 +282,7 @@ for (let attempt = 1; ; attempt++) {
   PORT = await freePort()
   printed = ''
   const c = spawn(process.execPath, [join(ROOT, 'demo', 'server.ts'), 'atlas'], {
-    env: { ...process.env, HYPERNOVA_DEMO_HOME: join(scratch, 'home'), HYPERNOVA_DEMO_PORT: String(PORT), HYPERNOVA_DEMO_ADDRESS: '127.0.0.1' },
+    env: { ...process.env, NEBRIO_DEMO_HOME: join(scratch, 'home'), NEBRIO_DEMO_PORT: String(PORT), NEBRIO_DEMO_ADDRESS: '127.0.0.1' },
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   })
@@ -325,9 +325,9 @@ function call(path: string, o: { method?: string; body?: unknown; token?: string
 
 async function pairLink(): Promise<URLSearchParams> {
   for (let i = 0; i < 200 && !/pair with /.test(printed); i++) await new Promise((r) => setTimeout(r, 50))
-  const m = /pair with (hypernova:\/\/pair\?\S+)/.exec(printed)
+  const m = /pair with (nebrio:\/\/pair\?\S+)/.exec(printed)
   assert.ok(m, `The server didn't say a pairing link: ${printed}`)
-  return new URL(m[1]!.replace('hypernova://pair', 'https://x/pair')).searchParams
+  return new URL(m[1]!.replace('nebrio://pair', 'https://x/pair')).searchParams
 }
 
 /** A phone's key and CSR, CN its device id, as PhoneCredential.kt makes them. */

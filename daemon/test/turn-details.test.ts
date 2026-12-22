@@ -43,7 +43,7 @@ const prompt = (text: string, ts: string) => ({ type: 'user', uuid: `u-${ts}`, t
 
 test('a turn’s tokens: each reply once, across steps and a prompt taken in mid-turn, from 0 for a turn of its own', () => {
   const st = newParseState()
-  feedLine(st, prompt('[Hypernova test] first', '2026-11-03T21:00:00.000Z'))
+  feedLine(st, prompt('[Nebrio test] first', '2026-11-03T21:00:00.000Z'))
   assert.equal(turnOutput(st), 0)
   // Logged once per content block, its output growing.
   feedLine(st, reply('m1', 2, '2026-11-03T21:00:01.000Z'))
@@ -60,7 +60,7 @@ test('a turn’s tokens: each reply once, across steps and a prompt taken in mid
   feedLine(st, { ...reply('side', 5000, '2026-11-03T21:00:14.000Z'), isSidechain: true })
   assert.equal(turnOutput(st), 3800)
   // One left in the queue until the turn ended starts its own: the spinner starts again too.
-  feedLine(st, prompt('[Hypernova test] next', '2026-11-03T21:00:20.000Z'))
+  feedLine(st, prompt('[Nebrio test] next', '2026-11-03T21:00:20.000Z'))
   assert.equal(turnOutput(st), 0)
   feedLine(st, reply('m4', 300, '2026-11-03T21:00:21.000Z'))
   assert.equal(turnOutput(st), 300)

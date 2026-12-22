@@ -22,7 +22,7 @@ store.storePhone({ id: 'log-phone', name: 'Phone', model: 'Pixel', createdAt: Da
 
 /** The hook's response, closed early when Claude Code hangs up. */
 const response = () => Object.assign(new EventEmitter(), { writableEnded: false })
-const logText = () => readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8')
+const logText = () => readFileSync(join(process.env.NEBRIO_LOGS!, 'daemon.log'), 'utf8')
 /** The log's lines about approvals of session [sid] (its first 8 characters, as the log writes it). */
 const linesOf = (sid: string) => logText().split('\n').filter((l) => /approval (opened|closed|not asked)/.test(l) && l.includes(sid.slice(0, 8)))
 const SECRET = 'do-not-log-this-0f9e8d'

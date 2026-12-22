@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hypernova's server on a Mac (Apple silicon or Intel, macOS 13.5 or later, which Node.js 24 needs),
+# Nebrio's server on a Mac (Apple silicon or Intel, macOS 13.5 or later, which Node.js 24 needs),
 # command line only, for Claude Code, Codex or both. See docs/INSTALL.md, "On a Mac".
 # Written for the bash a Mac ships, 3.2: scripts/test-install-macos.sh runs it under that.
 #
@@ -12,8 +12,8 @@
 #
 # What it does, as the user who will run Claude Code (never root, and it needs no sudo):
 #   1. Node.js 24 from nodejs.org, checked against nodejs.org's SHASUMS256.txt, into
-#      ~/Library/Application Support/Hypernova/node (nothing outside Hypernova's folder);
-#   2. then `hypernova setup`, which installs the daemon, Claude Code (Anthropic's installer), the
+#      ~/Library/Application Support/Nebrio/node (nothing outside Nebrio's folder);
+#   2. then `nebrio setup`, which installs the daemon, Claude Code (Anthropic's installer), the
 #      hooks, the shell integration and the LaunchAgent.
 # node-pty, the terminal module, comes prebuilt for both of a Mac's processors, so nothing is
 # compiled. Apple's Command Line Tools are only needed for git, or if that prebuilt module won't load.
@@ -89,7 +89,7 @@ else
   case "$(uname -m)" in
     x86_64) ARCH=x64 ;;
     arm64) ARCH=arm64 ;;
-    *) die "Hypernova is built for x86_64 and arm64; this Mac is $(uname -m)." ;;
+    *) die "Nebrio is built for x86_64 and arm64; this Mac is $(uname -m)." ;;
   esac
 fi
 # A LaunchAgent belongs to the person at the screen, and the daemon and Claude Code run as that person.
@@ -98,17 +98,23 @@ fi
 # Apple's Command Line Tools. Not needed for the terminal module, which comes prebuilt, so the install
 # goes on either way; but /usr/bin/git only offers to install them until they're there.
 if ! xcode-select -p >/dev/null 2>&1 && [ ! -x /opt/homebrew/bin/git ] && [ ! -x /usr/local/bin/git ]; then
-  say "Apple's Command Line Tools aren't installed. Hypernova doesn't need them to install (its terminal"
+  say "Apple's Command Line Tools aren't installed. Nebrio doesn't need them to install (its terminal"
   say "module comes prebuilt), but git does, and Claude Code and the app's git views use git. To add them:"
   say "    xcode-select --install"
   say "They'd also be what's needed to build the terminal module, if the prebuilt one ever won't load."
   echo
 fi
 
-# ── Hypernova's folders: its support folder (made here, private), and where Node.js goes.
-SUPPORT=${HYPERNOVA_SUPPORT:-"$HOME/Library/Application Support/Hypernova"}
-NODE_ROOT=${HYPERNOVA_NODE_ROOT:-"$SUPPORT/node"}
-NODE_PATH_FILE=${HYPERNOVA_NODE_PATH:-"$SUPPORT/node-path"}
+# ── Nebrio's folders: its support folder (made here, private), and where Node.js goes.
+SUPPORT=${NEBRIO_SUPPORT:-"$HOME/Library/Application Support/Nebrio"}
+if [ -z "${NEBRIO_SUPPORT:-}" ]; then
+  # This app was called Hypernova until 2.0: what's here of it is taken over first.
+  # shellcheck source=scripts/from-hypernova.sh
+  . "$(dirname -- "${BASH_SOURCE[0]}")/from-hypernova.sh"
+  from_hypernova "$HOME/Library/Application Support/Hypernova" "$SUPPORT" "$HOME/Library/Logs/Hypernova" "$HOME/Library/Logs/Nebrio" "$HOME/.local/bin/hypernova" || exit 1
+fi
+NODE_ROOT=${NEBRIO_NODE_ROOT:-"$SUPPORT/node"}
+NODE_PATH_FILE=${NEBRIO_NODE_PATH:-"$SUPPORT/node-path"}
 
 mkdir -p -- "$SUPPORT" || die "couldn't make $SUPPORT"
 # No `--` after chmod's mode: a Mac's chmod takes it for a file.
@@ -134,7 +140,7 @@ if [ -z "$NODE" ]; then
 fi
 # 3. Download the newest 24.x, checked against nodejs.org's checksums.
 if [ -z "$NODE" ]; then
-  nstep_base=${HYPERNOVA_NODE_DIST:-https://nodejs.org/dist}/latest-v24.x
+  nstep_base=${NEBRIO_NODE_DIST:-https://nodejs.org/dist}/latest-v24.x
   nstep_sums=$(curl -fsSL "$nstep_base/SHASUMS256.txt") ||
     die "nodejs.org couldn't be reached to download Node.js; check this Mac's internet connection and run this again"
 
@@ -181,7 +187,7 @@ if [ -z "$NODE" ]; then
 fi
 say "Node.js $("$NODE" --version) at $NODE"
 
-# ── Hypernova's files: find them (unpacking a package), then hand over to `hypernova setup`.
+# ── Nebrio's files: find them (unpacking a package), then hand over to `nebrio setup`.
 
 # 1. No --from: the checkout or unpacked package this script's scripts/ folder is in.
 if [ -z "$FROM" ]; then
@@ -193,7 +199,7 @@ if [ -z "$FROM" ]; then
   if [ -n "$dmn_up" ] && [ -f "$dmn_up/daemon/package.json" ]; then
     FROM=$dmn_up
   else
-    die "say where the daemon is: --from <repository folder or package> (a release's hypernova-server-<tag>-macos-$ARCH.tar.gz: https://github.com/ljmerza/Hypernova/releases/latest)."
+    die "say where the daemon is: --from <repository folder or package> (a release's nebrio-server-<tag>-macos-$ARCH.tar.gz: https://github.com/ljmerza/Nebrio/releases/latest)."
   fi
 fi
 
@@ -202,7 +208,7 @@ case $FROM in
   *.tar.gz | *.tgz)
     [ -f "$FROM" ] || die "no file $FROM"
     dmn_tmp=$(mktemp -d) || die "couldn't make a temporary folder to unpack $FROM into"
-    tar -xzf "$FROM" -C "$dmn_tmp" --no-same-owner || die "couldn't unpack $FROM (is it a Hypernova package?)"
+    tar -xzf "$FROM" -C "$dmn_tmp" --no-same-owner || die "couldn't unpack $FROM (is it a Nebrio package?)"
     dmn_top=""
     for dmn_entry in "$dmn_tmp"/*; do
       if [ -d "$dmn_entry" ]; then
@@ -210,7 +216,7 @@ case $FROM in
         break
       fi
     done
-    [ -n "$dmn_top" ] || die "$FROM holds no folder: it isn't a Hypernova package."
+    [ -n "$dmn_top" ] || die "$FROM holds no folder: it isn't a Nebrio package."
     FROM=$dmn_top
     ;;
 esac
@@ -221,7 +227,7 @@ if [ -f "$FROM/daemon/package.json" ]; then
 elif [ -f "$FROM/package.json" ]; then
   DAEMON=$FROM
 else
-  die "$FROM doesn't hold Hypernova's server."
+  die "$FROM doesn't hold Nebrio's server."
 fi
 
 # 4. A browser's download flag would make macOS stop node and its modules; it's fine when it's absent.
@@ -231,4 +237,4 @@ xattr -dr com.apple.quarantine "$FROM" 2>/dev/null || true
 if [ "$YES" -eq 1 ]; then SETUP_ARGS[${#SETUP_ARGS[@]}]=--yes; fi
 
 echo
-exec "$NODE" --disable-warning=ExperimentalWarning "$DAEMON/src/cli/hypernova.ts" setup --from "$DAEMON" ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"}
+exec "$NODE" --disable-warning=ExperimentalWarning "$DAEMON/src/cli/nebrio.ts" setup --from "$DAEMON" ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"}

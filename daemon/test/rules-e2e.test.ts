@@ -56,7 +56,7 @@ function oneCall(permissions: object, command = CMD): Promise<'ran' | 'asked' | 
   plan = [bash(command)]
   results = []
   return new Promise((resolve) => {
-    const c = spawn(realClaude!, ['-p', '[Hypernova test] rule', '--output-format', 'json', ...QUIET, '--permission-mode', 'default'], { env, cwd: CWD, stdio: ['ignore', 'ignore', 'ignore'] })
+    const c = spawn(realClaude!, ['-p', '[Nebrio test] rule', '--output-format', 'json', ...QUIET, '--permission-mode', 'default'], { env, cwd: CWD, stdio: ['ignore', 'ignore', 'ignore'] })
     c.on('close', () => {
       const t = results[0] ?? ''
       resolve(/No such tool/.test(t) ? 'no tool' : /has been denied/.test(t) ? 'denied' : /requires approval|haven.t granted|needs approval/.test(t) ? 'asked' : 'ran')
@@ -87,7 +87,7 @@ test('what a client adds is what Claude Code does: Allow runs, Deny refuses, Ask
   const run = async () => {
     plan = [bash(CMD)]
     results = []
-    await new Promise<void>((resolve) => spawn(realClaude!, ['-p', '[Hypernova test] rule', '--output-format', 'json', ...QUIET, '--permission-mode', 'default'], { env, cwd: CWD, stdio: ['ignore', 'ignore', 'ignore'] }).on('close', () => resolve()))
+    await new Promise<void>((resolve) => spawn(realClaude!, ['-p', '[Nebrio test] rule', '--output-format', 'json', ...QUIET, '--permission-mode', 'default'], { env, cwd: CWD, stdio: ['ignore', 'ignore', 'ignore'] }).on('close', () => resolve()))
     return results[0] ?? ''
   }
   assert.match(await run(), /completed with no output/)
@@ -122,7 +122,7 @@ test('a running session takes a rule change at its next call, within seconds', {
     plan = [bash(CMD)]
     results = []
     screen = ''
-    c.write('[Hypernova test] go\r')
+    c.write('[Nebrio test] go\r')
     for (let t0 = Date.now(); Date.now() - t0 < 20_000; await sleep(200)) {
       if (results.length) return /denied/.test(results[0]!) ? 'denied' : 'ran'
       if (/Do you want to proceed/i.test(screen.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, ' ').replace(/ +/g, ' '))) {

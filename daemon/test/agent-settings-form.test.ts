@@ -27,10 +27,10 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 beforeEach(() => {
   rmSync(claude, { recursive: true, force: true })
   rmSync(codex, { recursive: true, force: true })
-  rmSync(process.env.HYPERNOVA_SUPPORT!, { recursive: true, force: true })
+  rmSync(process.env.NEBRIO_SUPPORT!, { recursive: true, force: true })
   mkdirSync(claude, { recursive: true })
   mkdirSync(codex, { recursive: true })
-  mkdirSync(process.env.HYPERNOVA_SUPPORT!, { recursive: true })
+  mkdirSync(process.env.NEBRIO_SUPPORT!, { recursive: true })
 })
 
 const put = (text: string, file = claudeFile) => {
@@ -363,7 +363,7 @@ test('secret: a token in a plain string row is masked and kept', async () => {
 })
 
 test('secret: nothing a value holds reaches the log: only the key', async () => {
-  const log = join(process.env.HYPERNOVA_LOGS!, 'daemon.log')
+  const log = join(process.env.NEBRIO_LOGS!, 'daemon.log')
   const hash = put('{}\n')
   const r = await set('apiKeyHelper', '/opt/very-secret-helper', hash, true)
   await set('apiKeyHelper', '/opt/another-secret-helper', r.digest, true)

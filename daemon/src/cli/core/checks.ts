@@ -12,11 +12,11 @@ import { connects, isLoopback, listenersOnPort, ownIpv4Addresses } from './socke
 import { lanPortFor, readWslNetworking, wslBehindNatFor, wslMachineRows, wslNetworkRow } from './wsl.ts'
 
 export function restartLine(m: Machine, host: CliHost): string {
-  return m.os === 'darwin' ? host.mac.restartLine(m) : 'systemctl --user restart hypernova'
+  return m.os === 'darwin' ? host.mac.restartLine(m) : 'systemctl --user restart nebrio'
 }
 
 export function startLine(m: Machine, host: CliHost): string {
-  return m.os === 'darwin' ? host.mac.startLine(m) : 'systemctl --user start hypernova'
+  return m.os === 'darwin' ? host.mac.startLine(m) : 'systemctl --user start nebrio'
 }
 
 function hostPort(a: string, port: number): string {
@@ -31,7 +31,7 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
   const goodCpu = m.cpu === 'x64' || m.cpu === 'arm64'
   rows.push(goodCpu
     ? { name: 'system', mark: 'ok', text: `${mac ? 'macOS' : 'Linux'} on ${m.cpu}` }
-    : { name: 'system', mark: 'warn', text: `${mac ? 'macOS' : 'Linux'} on ${m.cpu}`, fix: 'Hypernova is built and tested on x86_64 and arm64 only.' })
+    : { name: 'system', mark: 'warn', text: `${mac ? 'macOS' : 'Linux'} on ${m.cpu}`, fix: 'Nebrio is built and tested on x86_64 and arm64 only.' })
 
   // 2. The Mac's Command Line Tools.
   if (mac) {
@@ -55,7 +55,7 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
     rows.push({
       name: 'user', mark: 'warn',
       text: 'Running as root: Claude Code’s sessions would have the whole server, and Claude Code refuses to skip permissions as root, so phone sessions run without the Bypass mode.',
-      fix: 'Safer: adduser claude; loginctl enable-linger claude; su - claude, and run hypernova setup there.',
+      fix: 'Safer: adduser claude; loginctl enable-linger claude; su - claude, and run nebrio setup there.',
     })
   }
 
@@ -63,12 +63,12 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
   const node = recordedNodePath(m)
   const nodeVersion = node ? await nodeVersionOf(m, node) : null
   if (!node || !nodeVersion) {
-    rows.push({ name: 'node', mark: 'fail', text: 'No Node.js recorded for the service.', fix: 'Run hypernova setup (it downloads Node.js 24 from nodejs.org).' })
+    rows.push({ name: 'node', mark: 'fail', text: 'No Node.js recorded for the service.', fix: 'Run nebrio setup (it downloads Node.js 24 from nodejs.org).' })
   } else if (!nodeServiceable(nodeVersion)) {
     rows.push({
       name: 'node', mark: 'fail',
-      text: `Node.js ${nodeVersion} is too old or lacks the October 2026 security fixes: Hypernova needs ${NODE_FLOOR_WORDS} or newer.`,
-      fix: 'Run hypernova setup: it downloads the newest Node.js 24 into Hypernova’s own folder.',
+      text: `Node.js ${nodeVersion} is too old or lacks the October 2026 security fixes: Nebrio needs ${NODE_FLOOR_WORDS} or newer.`,
+      fix: 'Run nebrio setup: it downloads the newest Node.js 24 into Nebrio’s own folder.',
     })
   } else {
     rows.push({ name: 'node', mark: 'ok', text: `Node.js ${nodeVersion} (${tildePath(m, node)})` })
@@ -78,7 +78,7 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
   const installed = holdsDaemon(m.daemonDir)
   rows.push(installed
     ? { name: 'daemon', mark: 'ok', text: `The daemon in ${tildePath(m, m.daemonDir)}` }
-    : { name: 'daemon', mark: 'fail', text: 'The daemon isn’t installed.', fix: `Run scripts/install-${mac ? 'macos' : 'linux'}.sh, or hypernova setup from the repository.` })
+    : { name: 'daemon', mark: 'fail', text: 'The daemon isn’t installed.', fix: `Run scripts/install-${mac ? 'macos' : 'linux'}.sh, or nebrio setup from the repository.` })
 
   // 7. The terminal module.
   if (installed && node) {
@@ -87,9 +87,9 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
       rows.push({ name: 'pty', mark: 'ok', text: 'Shared terminals: node-pty works' })
     } else {
       let fix: string
-      if (mac) fix = 'Run hypernova setup to install it again (if it has to be built: xcode-select --install first).'
-      else if (buildToolsMissing(m).length) fix = 'sudo apt-get install -y build-essential python3, then hypernova setup'
-      else fix = 'Run hypernova setup to build it again.'
+      if (mac) fix = 'Run nebrio setup to install it again (if it has to be built: xcode-select --install first).'
+      else if (buildToolsMissing(m).length) fix = 'sudo apt-get install -y build-essential python3, then nebrio setup'
+      else fix = 'Run nebrio setup to build it again.'
       rows.push({ name: 'pty', mark: 'fail', text: `Shared terminals can’t start: node-pty doesn’t load (${pty.why.slice(0, 160)}).`, fix })
     }
   } else if (!installed && !mac) {
@@ -111,15 +111,15 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
       rows.push({
         name: 'service', mark: 'warn',
         text: `Nobody is logged in at this Mac’s screen, so the service has no session to run in: ${screen.why}`,
-        fix: 'Log in at the screen (System Settings → Users & Groups → Automatic login, for a Mac that should come back by itself after a restart), then hypernova setup. Until then: hypernova run.',
+        fix: 'Log in at the screen (System Settings → Users & Groups → Automatic login, for a Mac that should come back by itself after a restart), then nebrio setup. Until then: nebrio run.',
       })
     } else {
       const label = host.mac.label
       const facts = await host.mac.state(m)
       if (!facts.installed) {
-        rows.push({ name: 'service', mark: 'fail', text: `${label} isn’t installed.`, fix: 'Run hypernova setup.' })
+        rows.push({ name: 'service', mark: 'fail', text: `${label} isn’t installed.`, fix: 'Run nebrio setup.' })
       } else if (!facts.active) {
-        rows.push({ name: 'service', mark: 'fail', text: `${label} isn’t running.`, fix: `${host.mac.restartLine(m)}, or hypernova setup; hypernova logs and ${tildePath(m, host.mac.errorLog(m))} say why it stopped.` })
+        rows.push({ name: 'service', mark: 'fail', text: `${label} isn’t running.`, fix: `${host.mac.restartLine(m)}, or nebrio setup; nebrio logs and ${tildePath(m, host.mac.errorLog(m))} say why it stopped.` })
       } else {
         const text = `${label} running${facts.pid ? ` (pid ${facts.pid})` : ''}${facts.enabled ? ', starts when you log in' : ', but disabled for the next login'}`
         rows.push(facts.enabled ? { name: 'service', mark: 'ok', text } : { name: 'service', mark: 'warn', text, fix: host.mac.enableLine(m) })
@@ -133,18 +133,18 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
       rows.push({
         name: 'service', mark: 'warn', text: `No systemd user service here: ${manager.why}`,
         fix: wslNoSystemd
-          ? 'Turn on systemd for WSL (above), then hypernova setup. Until then: hypernova run, in a terminal you keep open.'
-          : 'Start the daemon yourself with hypernova run (a container’s command does), or log in as this user directly (ssh) so systemd starts your user manager.',
+          ? 'Turn on systemd for WSL (above), then nebrio setup. Until then: nebrio run, in a terminal you keep open.'
+          : 'Start the daemon yourself with nebrio run (a container’s command does), or log in as this user directly (ssh) so systemd starts your user manager.',
       })
     } else {
       const facts = await userServiceFacts(m)
       if (!facts.installed) {
-        rows.push({ name: 'service', mark: 'fail', text: 'hypernova.service isn’t installed.', fix: 'Run hypernova setup.' })
+        rows.push({ name: 'service', mark: 'fail', text: 'nebrio.service isn’t installed.', fix: 'Run nebrio setup.' })
       } else if (!facts.active) {
-        rows.push({ name: 'service', mark: 'fail', text: 'hypernova.service isn’t running.', fix: 'systemctl --user restart hypernova, then hypernova logs to see why it stopped.' })
+        rows.push({ name: 'service', mark: 'fail', text: 'nebrio.service isn’t running.', fix: 'systemctl --user restart nebrio, then nebrio logs to see why it stopped.' })
       } else {
-        const text = `hypernova.service running${facts.pid ? ` (pid ${facts.pid})` : ''}${facts.enabled ? ', starts at boot' : ', but not enabled at boot'}`
-        rows.push(facts.enabled ? { name: 'service', mark: 'ok', text } : { name: 'service', mark: 'warn', text, fix: 'systemctl --user enable hypernova' })
+        const text = `nebrio.service running${facts.pid ? ` (pid ${facts.pid})` : ''}${facts.enabled ? ', starts at boot' : ', but not enabled at boot'}`
+        rows.push(facts.enabled ? { name: 'service', mark: 'ok', text } : { name: 'service', mark: 'warn', text, fix: 'systemctl --user enable nebrio' })
       }
       const linger = await lingerIsOn(m)
       if (linger === false) {
@@ -158,7 +158,7 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
   // 10. Health.
   const [api, local] = await Promise.all([daemonHealth(m.apiPort), daemonHealth(m.localPort)])
   if (!api || !local) {
-    rows.push({ name: 'health', mark: 'fail', text: `The daemon doesn’t answer on 127.0.0.1:${m.apiPort} and :${m.localPort}.`, fix: `hypernova logs shows why; ${restartLine(m, host)} starts it again.` })
+    rows.push({ name: 'health', mark: 'fail', text: `The daemon doesn’t answer on 127.0.0.1:${m.apiPort} and :${m.localPort}.`, fix: `nebrio logs shows why; ${restartLine(m, host)} starts it again.` })
   } else {
     rows.push({ name: 'health', mark: 'ok', text: `Daemon answering as “${api.name}” on 127.0.0.1:${m.apiPort} (phone API) and :${m.localPort} (local)` })
   }
@@ -178,7 +178,7 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
   }
   if (exposed.length) {
     rows.push({
-      name: 'exposure', mark: 'fail', text: `Something listens on ${exposed.join(', ')}: Hypernova’s ports must be on loopback only.`,
+      name: 'exposure', mark: 'fail', text: `Something listens on ${exposed.join(', ')}: Nebrio’s ports must be on loopback only.`,
       fix: 'Another program (a proxy, a port forward) exposes them. Stop it; the phone reaches the daemon through the local network route.',
     })
   } else if (api) {
@@ -197,16 +197,16 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
     rows.push({
       name: 'lan', mark: 'warn',
       text: `Local network route on port ${st.lan.listenOn}, but behind ${container ? 'the container’s' : 'WSL’s NAT'} network no phone can reach it`,
-      fix: `hypernova lan off${container ? '' : '   (or mirrored networking, below)'}`,
+      fix: `nebrio lan off${container ? '' : '   (or mirrored networking, below)'}`,
     })
   } else if (st?.lan) {
     const publicOnes = ownIpv4Addresses().filter((a) => host.isPublicIpv4(a))
     const text = `Local network route on port ${st.lan.listenOn}${publicOnes.length ? ` (${publicOnes.join(', ')})` : ''}, device certificates required`
     rows.push(publicOnes.length
-      ? { name: 'lan', mark: 'warn', text, fix: `This server has a public address (${publicOnes.join(', ')}): turn the local route off unless the phone shares its network:\n  hypernova lan off` }
+      ? { name: 'lan', mark: 'warn', text, fix: `This server has a public address (${publicOnes.join(', ')}): turn the local route off unless the phone shares its network:\n  nebrio lan off` }
       : { name: 'lan', mark: 'ok', text })
   } else if (st) {
-    rows.push({ name: 'lan', mark: 'warn', text: 'Local network route off: it is the phone’s only way in, so no phone can reach this server.', fix: 'hypernova lan on   (only on a network you trust)' })
+    rows.push({ name: 'lan', mark: 'warn', text: 'Local network route off: it is the phone’s only way in, so no phone can reach this server.', fix: 'nebrio lan on   (only on a network you trust)' })
   }
 
   // 14. Claude Code.
@@ -214,11 +214,11 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
   const codex: CodexFacts | null | undefined = st?.codex
   const codexAlone = !claude && Boolean(codex?.present)
   if (codexAlone) {
-    rows.push({ name: 'claude', mark: 'info', text: 'Claude Code isn’t installed: Hypernova works with Codex here.', fix: 'To add it: hypernova setup (Anthropic’s installer)' })
+    rows.push({ name: 'claude', mark: 'info', text: 'Claude Code isn’t installed: Nebrio works with Codex here.', fix: 'To add it: nebrio setup (Anthropic’s installer)' })
   } else if (!claude) {
     rows.push({
       name: 'claude', mark: 'fail', text: 'Claude Code isn’t installed, and neither is Codex: there’s no agent to work with.',
-      fix: 'hypernova setup installs Claude Code with Anthropic’s installer (or: curl -fsSL https://claude.ai/install.sh | bash).\nOr Codex: npm i -g @openai/codex, then codex login --device-auth and hypernova codex on',
+      fix: 'nebrio setup installs Claude Code with Anthropic’s installer (or: curl -fsSL https://claude.ai/install.sh | bash).\nOr Codex: npm i -g @openai/codex, then codex login --device-auth and nebrio codex on',
     })
   }
   if (claude) {
@@ -241,7 +241,7 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
       ? { name: 'sdk', mark: 'ok', text: closeSpaces(`Claude Code’s SDK ${sdk.version ?? ''} in the daemon’s packages`) }
       : {
           name: 'sdk', mark: 'warn', text: 'Claude Code’s SDK isn’t in the daemon’s packages: the “/” list, Rewind and the sessions the daemon runs itself won’t work.',
-          fix: 'hypernova setup (it installs the daemon’s packages with npm)',
+          fix: 'nebrio setup (it installs the daemon’s packages with npm)',
         })
   }
 
@@ -249,11 +249,11 @@ export async function allChecks(m: Machine, host: CliHost, o: { listenersOn?: (p
   if (st && !codexAlone) {
     rows.push(st.hooks?.installed
       ? { name: 'integration', mark: 'ok', text: 'Hooks and the status line in Claude Code’s settings' }
-      : { name: 'integration', mark: 'fail', text: 'Claude Code’s hooks aren’t installed: the phone won’t see approvals.', fix: 'hypernova setup' })
+      : { name: 'integration', mark: 'fail', text: 'Claude Code’s hooks aren’t installed: the phone won’t see approvals.', fix: 'nebrio setup' })
     if (st.shell?.supported) {
       rows.push(st.shell.installed
         ? { name: 'shell', mark: 'ok', text: '`claude` in your shell starts a shared terminal' }
-        : { name: 'shell', mark: 'warn', text: 'The `claude` shell function isn’t installed: sessions typed in a terminal aren’t shared with the phone.', fix: 'hypernova setup' })
+        : { name: 'shell', mark: 'warn', text: 'The `claude` shell function isn’t installed: sessions typed in a terminal aren’t shared with the phone.', fix: 'nebrio setup' })
     } else {
       rows.push({ name: 'shell', mark: 'info', text: 'Your login shell isn’t bash or zsh: `claude` stays plain (phone sessions still share their terminals).' })
     }

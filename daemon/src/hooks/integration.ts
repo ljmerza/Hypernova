@@ -28,23 +28,23 @@ const INTERRUPT_TIMEOUT = 10
 /** SessionStart is a command hook (Claude Code skips http hooks there): it runs our script, whose answer counts. */
 const SESSION_START = 'SessionStart'
 const SESSION_START_TIMEOUT = 5
-const SESSION_SCRIPT_NAME = 'hypernova-session-start.sh'
+const SESSION_SCRIPT_NAME = 'nebrio-session-start.sh'
 const SESSION_SCRIPT_MARK = '/bin/' + SESSION_SCRIPT_NAME
 const TOOL_HOOKS = new Set(['PermissionRequest', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied'])
 
 export const SETTINGS_REFUSAL =
-  'Your ~/.claude/settings.json isn’t valid JSON right now, so Hypernova won’t touch it. Fix it (or ask Claude Code to) and try again.'
+  'Your ~/.claude/settings.json isn’t valid JSON right now, so Nebrio won’t touch it. Fix it (or ask Claude Code to) and try again.'
 export function editedBlockMessage(rcName: string): string {
-  return `The Hypernova block in ${rcName} was edited, so Hypernova won’t change that file. Remove the lines between “>>> hypernova” and “<<< hypernova” yourself, then try again.`
+  return `The Nebrio block in ${rcName} was edited, so Nebrio won’t change that file. Remove the lines between “>>> nebrio” and “<<< nebrio” yourself, then try again.`
 }
 
-const TAP_START_LINE = '# >>> hypernova (shares usage with the Hypernova app; safe to delete)'
-const TAP_START = '# >>> hypernova'
-const TAP_END = '# <<< hypernova'
+const TAP_START_LINE = '# >>> nebrio (shares usage with the Nebrio app; safe to delete)'
+const TAP_START = '# >>> nebrio'
+const TAP_END = '# <<< nebrio'
 
-const SHELL_START = '# >>> hypernova shared terminals'
-const SHELL_END = '# <<< hypernova shared terminals'
-const SHELL_START_WORDS = '# >>> hypernova shared terminals (lets your phone see and type into claude sessions; safe to delete)'
+const SHELL_START = '# >>> nebrio shared terminals'
+const SHELL_END = '# <<< nebrio shared terminals'
+const SHELL_START_WORDS = '# >>> nebrio shared terminals (lets your phone see and type into claude sessions; safe to delete)'
 
 type Json = Record<string, unknown>
 
@@ -141,8 +141,8 @@ export function sessionStartScript(url: string): string {
   const conf = 'url = "' + url.replace(/[\\"]/g, (c) => '\\' + c).replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t') + '"'
   return [
     '#!/bin/bash',
-    '# Hypernova: Claude Code runs this at the start of each session. It hands the session\'s details to the',
-    '# Hypernova server on this computer and prints the few words it answers for the session\'s context.',
+    '# Nebrio: Claude Code runs this at the start of each session. It hands the session\'s details to the',
+    '# Nebrio server on this computer and prints the few words it answers for the session\'s context.',
     'exec 2>/dev/null',
     'LC_ALL=C',
     `conf=${sq(conf)}`,
@@ -316,7 +316,7 @@ export function openIntegration(host: IntegrationHost): HookSetup {
   }
 
   function tapBlock(): string {
-    const d = host.onMac ? '"$HOME/Library/Application Support/Hypernova/statusline"' : shellQuote(statusDir, host.home)
+    const d = host.onMac ? '"$HOME/Library/Application Support/Nebrio/statusline"' : shellQuote(statusDir, host.home)
     const sed = host.onMac ? '/usr/bin/sed' : 'sed'
     const head = host.onMac ? '/usr/bin/head' : 'head'
     const mv = host.onMac ? '/bin/mv' : 'mv'
@@ -333,7 +333,7 @@ export function openIntegration(host: IntegrationHost): HookSetup {
   function ownScript(): string {
     return [
       '#!/bin/bash',
-      '# Hypernova: passes Claude Code\'s status (usage limits) to the Hypernova app. Prints nothing itself;',
+      '# Nebrio: passes Claude Code\'s status (usage limits) to the Nebrio app. Prints nothing itself;',
       '# with --then, runs your own status line after (its command is the base64 that follows).',
       'input=$(cat)',
       tapBlock(),
@@ -346,7 +346,7 @@ export function openIntegration(host: IntegrationHost): HookSetup {
   }
 
   function isOurCommand(cmd: string): boolean {
-    return /hypernova\/bin\/statusline\.sh/i.test(cmd) || cmd.includes(scriptPath)
+    return /nebrio\/bin\/statusline\.sh/i.test(cmd) || cmd.includes(scriptPath)
   }
 
   /** The person's own command inside a wrapped one, or null when it isn't wrapped. */
@@ -355,7 +355,7 @@ export function openIntegration(host: IntegrationHost): HookSetup {
     const m = /"?\s{1,20}--then\s{1,20}([A-Za-z0-9+/=]{1,100000})$/.exec(cmd.trim())
     if (!m) return null
     const before = cmd.trim().slice(0, m.index)
-    if (!/hypernova\/bin\/statusline\.sh$/i.test(before) && !before.endsWith(scriptPath)) return null
+    if (!/nebrio\/bin\/statusline\.sh$/i.test(before) && !before.endsWith(scriptPath)) return null
     return Buffer.from(m[1]!, 'base64').toString('utf8')
   }
 
@@ -443,7 +443,7 @@ export function openIntegration(host: IntegrationHost): HookSetup {
     const bash = host.shellKind === 'bash'
     const fn = (name: string, envName: string, sub: string) => [
       `function ${name} {`,
-      `  if [[ -t 0 && -t 1 && -z "$HYPERNOVA_TERM" && -z "$HYPERNOVA_OFF" && -x ${hn} ]]; then`,
+      `  if [[ -t 0 && -t 1 && -z "$NEBRIO_TERM" && -z "$NEBRIO_OFF" && -x ${hn} ]]; then`,
       `    ${envName}="${bash ? `$(type -P ${name})` : `\${commands[${name}]}`}" ${hn} ${sub} "$@"`,
       '    local rc=$?',
       '    (( rc != 97 )) && return $rc',
@@ -451,11 +451,11 @@ export function openIntegration(host: IntegrationHost): HookSetup {
       `  command ${name} "$@"`,
       '}',
     ]
-    const lines = [`${SHELL_START_WORDS} hn:sep=${sep}${created ? ',new' : ''}`]
+    const lines = [`${SHELL_START_WORDS} nb:sep=${sep}${created ? ',new' : ''}`]
     if (host.onMac) lines.push(host.macPathLine)
-    lines.push(...fn('claude', 'HYPERNOVA_CLAUDE', 'run'))
-    if (host.codexOn()) lines.push(...fn('codex', 'HYPERNOVA_CODEX', 'run-codex'))
-    lines.push(`function hn { ${hn} "$@"; }`)
+    lines.push(...fn('claude', 'NEBRIO_CLAUDE', 'run'))
+    if (host.codexOn()) lines.push(...fn('codex', 'NEBRIO_CODEX', 'run-codex'))
+    lines.push(`function nb { ${hn} "$@"; }`)
     lines.push(SHELL_END)
     return lines.join('\n') + '\n'
   }
@@ -470,7 +470,7 @@ export function openIntegration(host: IntegrationHost): HookSetup {
     if (starts !== 1 || ends !== 1 || endAt < startAt) throw refusal(editedBlockMessage(host.rcName))
     const lineEnd = text.indexOf('\n', startAt)
     const startLine = text.slice(startAt, lineEnd < 0 ? text.length : lineEnd)
-    const marker = /hn:sep=(\d)(,new)?/.exec(startLine)
+    const marker = /nb:sep=(\d)(,new)?/.exec(startLine)
     let sep: number
     let created: boolean
     if (marker) {

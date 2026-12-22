@@ -40,7 +40,7 @@ export function fakeIntegration(
   const dir = tempDir('hn-int-')
   const home = path.join(dir, 'home')
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true })
-  const support = path.join(home, '.local', 'share', 'hypernova')
+  const support = path.join(home, '.local', 'share', 'nebrio')
   const logs: unknown[][] = []
   const host: IntegrationHost = {
     settingsFile: path.join(home, '.claude', 'settings.json'),
@@ -52,7 +52,7 @@ export function fakeIntegration(
     shellKind: 'zsh',
     rcPath: path.join(home, '.zshrc'),
     rcName: '~/.zshrc',
-    hnPath: path.join(support, 'bin', 'hn'),
+    hnPath: path.join(support, 'bin', 'nb'),
     macPathLine: 'export PATH="$HOME/.local/bin:$PATH"',
     codexOn: () => over.codex ?? false,
     claudeFound: () => over.claude ?? true,

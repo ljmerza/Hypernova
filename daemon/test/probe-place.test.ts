@@ -24,7 +24,7 @@ test('the server\'s probes run in two folders of one root under the temporary fo
   assert.equal(STATUS_DIR, join(PROBES_ROOT, 'status-probe'))
   assert.equal(PROBE_DIR, join(PROBES_ROOT, 'usage-probe'))
   assert.equal(STATUS_DIR.startsWith(process.env.HOME! + sep), false)
-  assert.equal(STATUS_DIR.startsWith(process.env.HYPERNOVA_SUPPORT! + sep), false)
+  assert.equal(STATUS_DIR.startsWith(process.env.NEBRIO_SUPPORT! + sep), false)
 })
 
 test('projectAbove finds a git work tree or a .claude folder in the folder or any above it', () => {
@@ -43,7 +43,7 @@ test('probeRoot passes over a candidate in the home, one under a work tree and o
   const inRepo = made('repo', 'tmp')
   const clean = made('clean-tmp')
   const root = probeRoot({ candidates: [join(scratch, 'missing'), inHome, inRepo, clean], home, support: '/x/support', uid: 1234 })
-  assert.match(root, /hypernova-probes-1234-[0-9a-f]{12}$/)
+  assert.match(root, /nebrio-probes-1234-[0-9a-f]{12}$/)
   assert.equal(root.startsWith(clean + sep), true, root)
 })
 
@@ -62,9 +62,9 @@ test('probeRoot with no clean candidate uses the first that exists', () => {
 })
 
 test('readyProbeFolder makes the root private and the folder hidden', () => {
-  const dir = join(scratch, 'ready', 'hypernova-test', 'status-probe')
+  const dir = join(scratch, 'ready', 'nebrio-test', 'status-probe')
   assert.equal(readyProbeFolder(dir), dir)
-  const root = lstatSync(join(scratch, 'ready', 'hypernova-test'))
+  const root = lstatSync(join(scratch, 'ready', 'nebrio-test'))
   assert.equal(root.mode & 0o777, 0o700)
   assert.equal(lstatSync(dir).mode & 0o777, 0o700)
   assert.ok(existsSync(join(dir, HIDDEN_MARK)))
@@ -74,7 +74,7 @@ test('readyProbeFolder makes the root private and the folder hidden', () => {
 })
 
 test('readyProbeFolder tightens a root left open', () => {
-  const root = made('open', 'hypernova-test')
+  const root = made('open', 'nebrio-test')
   chmodSync(root, 0o755)
   readyProbeFolder(join(root, 'usage-probe'))
   assert.equal(lstatSync(root).mode & 0o777, 0o700)
@@ -83,7 +83,7 @@ test('readyProbeFolder tightens a root left open', () => {
 test('readyProbeFolder refuses a root that is a link, and makes nothing through it', () => {
   const target = made('elsewhere')
   made('linked')
-  symlinkSync(target, join(scratch, 'linked', 'hypernova-test'))
-  assert.throws(() => readyProbeFolder(join(scratch, 'linked', 'hypernova-test', 'status-probe')), /isn't a folder/)
+  symlinkSync(target, join(scratch, 'linked', 'nebrio-test'))
+  assert.throws(() => readyProbeFolder(join(scratch, 'linked', 'nebrio-test', 'status-probe')), /isn't a folder/)
   assert.equal(existsSync(join(target, 'status-probe')), false)
 })

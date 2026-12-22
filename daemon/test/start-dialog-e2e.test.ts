@@ -99,13 +99,13 @@ async function startsOnTheDialog(cwd: string, words: string): Promise<void> {
 
 test('a shared terminal: the MCP servers dialog shows before the first prompt, and the prompt goes once it is answered', { skip, timeout: 240_000 }, async () => {
   settings.claudeAgents = false
-  await startsOnTheDialog(sharedDir, '[Hypernova test] shared first words')
+  await startsOnTheDialog(sharedDir, '[Nebrio test] shared first words')
 })
 
 test('a `claude agents` job: the MCP servers dialog shows before the first prompt, and the prompt goes once it is answered', { skip, timeout: 240_000 }, async () => {
   settings.claudeAgents = true
   try {
-    await startsOnTheDialog(jobDir, '[Hypernova test] job first words')
+    await startsOnTheDialog(jobDir, '[Nebrio test] job first words')
   } finally {
     settings.claudeAgents = false
   }

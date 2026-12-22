@@ -43,7 +43,7 @@ export function makeSpec(over: Partial<KeeperSpec> = {}): KeeperSpec {
     env: agentEnvFor(),
     cols: 100,
     rows: 30,
-    origin: 'hypernova',
+    origin: 'nebrio',
     sessionId: null,
     terminal: { app: null },
     waitForTty: false,

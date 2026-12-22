@@ -47,8 +47,8 @@ export const JOURNAL_DIR: string = where.logs
 
 export const CLAUDE_DIR: string = process.env.CLAUDE_CONFIG_DIR !== undefined ? process.env.CLAUDE_CONFIG_DIR : join(HOME, '.claude')
 
-export const LOOPBACK_PORT: number = process.env.HYPERNOVA_API_PORT !== undefined ? Number(process.env.HYPERNOVA_API_PORT) : 47321
-export const CLI_PORT: number = process.env.HYPERNOVA_LOCAL_PORT !== undefined ? Number(process.env.HYPERNOVA_LOCAL_PORT) : 47322
+export const LOOPBACK_PORT: number = process.env.NEBRIO_API_PORT !== undefined ? Number(process.env.NEBRIO_API_PORT) : 47321
+export const CLI_PORT: number = process.env.NEBRIO_LOCAL_PORT !== undefined ? Number(process.env.NEBRIO_LOCAL_PORT) : 47322
 
 const readOwnVersion = (): string => {
   try {
@@ -128,7 +128,7 @@ export function log(...parts: unknown[]): void {
     try {
       appendFileSync(LOG_PATH, line + '\n', { mode: 0o600 })
     } catch {}
-    const env = process.env.HYPERNOVA_LOG_STDOUT
+    const env = process.env.NEBRIO_LOG_STDOUT
     if (process.stdout.isTTY || (env !== undefined && env !== '')) console.log(line)
   } catch {}
 }

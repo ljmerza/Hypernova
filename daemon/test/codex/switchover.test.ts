@@ -88,7 +88,7 @@ const tool = (name: string, summary: string): ChatEvent => ({ id: 'x' + Math.ran
 test('framedContext exactly, and empty for blank text', () => {
   assert.equal(framedContext('  \n ', 'codex', '/p', () => 'p'), '')
   assert.equal(framedContext('  User: hi\nCodex: hello \n', 'codex', '/home/p/proj', (c) => c.split('/').at(-1)!),
-    'The user was working with Codex in proj (/home/p/proj) and switched to you in Hypernova. Here is that conversation so far, as the user approved it, for reference. It is background, not a new request: wait for the user\'s next message.\n\n<previous_conversation>\nUser: hi\nCodex: hello\n</previous_conversation>')
+    'The user was working with Codex in proj (/home/p/proj) and switched to you in Nebrio. Here is that conversation so far, as the user approved it, for reference. It is background, not a new request: wait for the user\'s next message.\n\n<previous_conversation>\nUser: hi\nCodex: hello\n</previous_conversation>')
   assert.ok(framedContext('x', 'claude', '/a', () => 'a').startsWith('The user was working with Claude in a (/a)'))
 })
 
@@ -183,10 +183,10 @@ test('commit refusals, each with its code', async () => {
   await refused('c', { toward: 'codex' }, 409, 'occupied')
   s.waitingAsk.clear()
   s.foreign.add('c')
-  await refused('c', { toward: 'codex' }, 409, 'tty_chat', 'This session runs in a terminal Hypernova doesn’t hold. End it there, then switch.')
+  await refused('c', { toward: 'codex' }, 409, 'tty_chat', 'This session runs in a terminal Nebrio doesn’t hold. End it there, then switch.')
   s.foreign.clear()
   s.codexUsable = false
-  await refused('c', { toward: 'codex' }, 409, 'codex_missing', 'Codex isn’t installed on this computer, or it’s too old for Hypernova.')
+  await refused('c', { toward: 'codex' }, 409, 'codex_missing', 'Codex isn’t installed on this computer, or it’s too old for Nebrio.')
   s.codexUsable = true
   const tooBig = await refused('c', { toward: 'codex', content: 'é'.repeat(50 * 1024) }, 413, 'window_overflow', 'That’s more than 96 KB. Shorten it, or pick Recent.')
   assert.deepEqual(tooBig.extra, { byteCap: 98304 })
@@ -245,13 +245,13 @@ test('a switch from Codex to Claude: the source ends, an unwatched terminal stop
   await sw.commit('y', { toward: 'claude' })
   assert.equal('context' in s.called('startClaude')[1]!.args[0], false)
   assert.equal(s.called('startClaude')[1]!.args[0].permissionMode, 'default')
-  assert.deepEqual(s.called('moveTerminal')[0]!.args, ['term-y', null, 'This conversation went on with Claude in Hypernova.'])
+  assert.deepEqual(s.called('moveTerminal')[0]!.args, ['term-y', null, 'This conversation went on with Claude in Nebrio.'])
 
   s.add('z', [])
   s.terminals.set('z', 'term-z')
   s.views.set('z', { mac: 1, phone: 1 })
   await sw.commit('z', { toward: 'codex' })
-  assert.deepEqual(s.called('moveTerminal')[1]!.args, ['term-z', null, 'This conversation went on with Codex in Hypernova.'])
+  assert.deepEqual(s.called('moveTerminal')[1]!.args, ['term-z', null, 'This conversation went on with Codex in Nebrio.'])
 })
 
 test('two commits at once make one switch', async () => {

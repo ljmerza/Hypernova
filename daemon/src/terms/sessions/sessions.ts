@@ -890,7 +890,7 @@ export function openSessions(host: SessionsHost): Sessions {
     // 6. Start it.
     // The session's own word (`startedIn`) on the session; the holders' own word (`origin`) for the holder.
     const startedIn = existing?.startedIn === 'tty' || existing?.startedIn === 'this_app' ? existing.startedIn : 'this_app'
-    const origin = startedIn === 'tty' ? 'terminal' : 'hypernova'
+    const origin = startedIn === 'tty' ? 'terminal' : 'nebrio'
     const termId = H().startTermSession({ sessionId: id, cwd: o.cwd, args, env: host.providerEnv(provider), origin })
     started.set(id, termId)
 

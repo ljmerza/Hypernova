@@ -84,8 +84,8 @@ test("allow for a plan: the plan's input handed back as it came", async () => {
 
 test("deny: its own message, or the default words for a tool and for a plan", async () => {
   assert.deepEqual((await answerWith({ decision: 'deny', message: 'not that' })).out, decision({ behavior: 'deny', message: 'not that' }))
-  assert.deepEqual((await answerWith({ decision: 'deny' })).out, decision({ behavior: 'deny', message: 'The user denied this from Hypernova.' }))
-  assert.deepEqual((await answerWith({ decision: 'deny', message: '' })).out, decision({ behavior: 'deny', message: 'The user denied this from Hypernova.' }))
+  assert.deepEqual((await answerWith({ decision: 'deny' })).out, decision({ behavior: 'deny', message: 'The user denied this from Nebrio.' }))
+  assert.deepEqual((await answerWith({ decision: 'deny', message: '' })).out, decision({ behavior: 'deny', message: 'The user denied this from Nebrio.' }))
   assert.deepEqual((await answerWith({ decision: 'deny', message: null }, permitBody({ tool_name: 'ExitPlanMode', tool_input: { plan: 'p' } }))).out,
     decision({ behavior: 'deny', message: 'The user wants to keep planning. Ask what to change.' }))
 })

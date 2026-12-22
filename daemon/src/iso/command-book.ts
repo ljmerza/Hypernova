@@ -1,4 +1,4 @@
-// The isolated sessions the server's own command started (`hypernova isolated run`; docs/PROTOCOL.md, "From the server's
+// The isolated sessions the server's own command started (`nebrio isolated run`; docs/PROTOCOL.md, "From the server's
 // command"): which container each ran in, until when, and how it ended. It's what says whose a session is: `watch`, `tell`
 // and `stop` take only an id in this book, and steer it only while its own container runs (iso/command.ts). Written by
 // iso/sessions.ts as a container with a time limit is bound and ends, so nothing else puts a session in it.

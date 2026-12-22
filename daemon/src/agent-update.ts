@@ -33,11 +33,11 @@ type UpgradeRun = { state: UpdateState; from: string | null; to: string | null; 
 type Stored = { check?: ReleaseScan | null; job?: UpgradeRun | null; dailyAt?: number }
 
 /** Where `claude update` itself reads the newest version: `<channel>` is a file holding it (in its error text and `--debug`, 2.1.316). A test points it elsewhere. */
-export const CLAUDE_RELEASES = () => process.env.HYPERNOVA_CLAUDE_RELEASES ?? 'https://downloads.claude.ai/claude-code-releases'
+export const CLAUDE_RELEASES = () => process.env.NEBRIO_CLAUDE_RELEASES ?? 'https://downloads.claude.ai/claude-code-releases'
 const LOOKUP_MS = 8_000
 const DOCTOR_MS = 45_000
 /** Claude Code gives its own download 10 minutes; npm's or an installer's can be slower, and this is the outer limit. */
-const UPDATE_MS = () => Number(process.env.HYPERNOVA_AGENT_UPDATE_MS) || 15 * 60_000
+const UPDATE_MS = () => Number(process.env.NEBRIO_AGENT_UPDATE_MS) || 15 * 60_000
 const KILL_AFTER_MS = 5_000
 /** A second tap of Check within this answers from the last one. */
 const CHECK_FRESH_MS = 5 * 60_000
@@ -194,10 +194,10 @@ export function planCodex(action: string | null, real: string, canWrite: (dir: s
   if (dir && !canWrite(dir)) return { how: known.how, words: known.words, can: false, why: 'npm’s global folder isn’t writable by this user, so this can’t update from here. It needs a person, at a terminal.', command: 'sudo npm install -g @openai/codex@latest' }
   return { how: known.how, words: known.words, can: true, why: null, command: null }
 }
-/** One older than Hypernova's floor may have no `doctor` or `update` at all (0.39.0 takes either for a prompt), so neither is run. */
+/** One older than Nebrio's floor may have no `doctor` or `update` at all (0.39.0 takes either for a prompt), so neither is run. */
 export function planOldCodex(real: string): Plan {
   const npm = npmFolderOf(real) !== null
-  return { how: npm ? 'npm' : 'other', words: npm ? 'npm' : 'a way this can’t tell', can: false, why: `This Codex is older than the ${CODEX_MIN} Hypernova needs and may not have its own update, so it isn’t run from here.${npm ? ' Run this at a terminal.' : ' Its guide: developers.openai.com/codex/cli'}`, command: npm ? 'npm install -g @openai/codex@latest' : null }
+  return { how: npm ? 'npm' : 'other', words: npm ? 'npm' : 'a way this can’t tell', can: false, why: `This Codex is older than the ${CODEX_MIN} Nebrio needs and may not have its own update, so it isn’t run from here.${npm ? ' Run this at a terminal.' : ' Its guide: developers.openai.com/codex/cli'}`, command: npm ? 'npm install -g @openai/codex@latest' : null }
 }
 
 // ── A check ──────────────────────────────────────────────────────────────
@@ -242,7 +242,7 @@ async function checkCodex(bin: string): Promise<Omit<ReleaseScan, 'at'>> {
 
 /** What an update does to what's running, in words for the confirm. Each was measured. */
 export function effectOf(agent: EngineKind, how: string): string {
-  if (agent === 'codex') return 'Codex sessions already running keep the version they started with, and so does Codex’s app server, which moves to the new one when it next restarts. Hypernova doesn’t restart it.'
+  if (agent === 'codex') return 'Codex sessions already running keep the version they started with, and so does Codex’s app server, which moves to the new one when it next restarts. Nebrio doesn’t restart it.'
   if (how === 'native') return 'Sessions already running stay on the version they started with, and new ones start on the new one. Claude Code’s background service restarts itself and keeps its jobs; Home marks a job on an older version.'
   return 'npm replaces the program’s files in place. Sessions already running keep the version they started with, and new ones start on the new one.'
 }
@@ -261,7 +261,7 @@ function networkWarning(real: string): string | null {
 /** Codex past the newest version this daemon was checked against: not refused, as later ones are taken, but said. */
 export function codexWarning(latest: string | null): string | null {
   if (!latest || !isNewer(latest, CODEX_CHECKED)) return null
-  return `This Hypernova was last checked against Codex ${CODEX_CHECKED}, and ${latest} is newer. Later versions aren’t refused, but they’re unproven here. If its app server stops working with Hypernova, Codex’s card says so.`
+  return `This Nebrio was last checked against Codex ${CODEX_CHECKED}, and ${latest} is newer. Later versions aren’t refused, but they’re unproven here. If its app server stops working with Nebrio, Codex’s card says so.`
 }
 
 function tailOutput(agent: EngineKind): string[] {
@@ -359,7 +359,7 @@ const DAILY_TICK_MS = 30 * 60_000
 /** A last look this far in the future means the clock went back: it's due rather than waiting out the gap. */
 const CLOCK_SLACK_MS = 60 * 60_000
 
-/** What the daily look asks of the daemon: whether Codex is on for Hypernova, and each agent's version now. */
+/** What the daily look asks of the daemon: whether Codex is on for Nebrio, and each agent's version now. */
 export type DailyDeps = { codexOn: () => boolean; versionNow: (agent: EngineKind) => string | null }
 
 /** [agent]'s notice against [version], the version installed now: null when nothing newer is known. */
@@ -394,7 +394,7 @@ function tellIfChanged(agent: EngineKind): void {
 
 let looking = false
 /**
- * The daily look, for each agent that's due: Claude Code where it's installed, Codex only while it's on for Hypernova. The same
+ * The daily look, for each agent that's due: Claude Code where it's installed, Codex only while it's on for Nebrio. The same
  * look as a tap, at most once a day each: [Saved.dailyAt] is written before it starts, so a crash or a restart mid-look waits a
  * day too. A look that finds no newest version leaves the last check as it was, shows nothing, logs a word, and waits a day:
  * there's no retry. It never installs anything. Then whatever the clients were told is put right, which also catches an

@@ -325,11 +325,11 @@ async function prepare(r: Run, seedIds: string[]): Promise<void> {
   const h = host
   if (!h) throw new IsoRefusal(503, 'isolated_off', 'Isolated sessions aren’t ready on this server.')
   const image = recordedImage()
-  if (!image) throw new IsoRefusal(409, 'isolated_image_missing', 'The isolated sessions’ image isn’t built yet. Run hypernova isolated image on the server.')
+  if (!image) throw new IsoRefusal(409, 'isolated_image_missing', 'The isolated sessions’ image isn’t built yet. Run nebrio isolated image on the server.')
   r.image = image.id
   const claude = locateClaude()
   if (!claude) throw new IsoRefusal(409, 'claude_missing','Claude Code isn’t installed on this server.')
-  if (!hasToken()) throw new IsoRefusal(409, 'isolated_token_missing', 'Isolated sessions have no sign-in yet. Run hypernova isolated token --setup on the server.')
+  if (!hasToken()) throw new IsoRefusal(409, 'isolated_token_missing', 'Isolated sessions have no sign-in yet. Run nebrio isolated token --setup on the server.')
   // The home's public address, refused by its firewall: never started without it (iso/net.ts).
   const home_ = await lookPublic(h)
   if (!home_.known) throw addressUnknown()
@@ -731,7 +731,7 @@ function readRegistry(r: Run): void {
   }
 }
 
-/** Why a run ended at its time limit, on the wire and in `hypernova isolated watch`. */
+/** Why a run ended at its time limit, on the wire and in `nebrio isolated watch`. */
 export const TIME_LIMIT = 'time_limit'
 
 /** How long before its end a run is told its time is nearly up: 10 minutes, or a third of its time for one under 30 minutes. */
@@ -858,7 +858,7 @@ function tick(): void {
 }
 
 /** The what's-my-IP service (iso/net.ts); a test server names a stand-in on its own loopback. */
-const addressService = (): string => process.env.HYPERNOVA_ISO_ADDRESS_URL || ADDRESS_SERVICE
+const addressService = (): string => process.env.NEBRIO_ISO_ADDRESS_URL || ADDRESS_SERVICE
 
 /** How often the home's public addresses are looked up again and pushed into running sessions' firewalls. */
 const PUBLIC_EVERY_MS = 10 * 60_000

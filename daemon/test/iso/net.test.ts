@@ -36,7 +36,7 @@ test('one GET with a generic user agent and nothing else of ours; its address ba
   assert.equal(h.headers['user-agent'], 'Mozilla/5.0')
   const names = Object.keys(h.headers).sort()
   assert.deepEqual(names.filter((n) => !['host', 'user-agent', 'accept', 'connection'].includes(n)), [], `no other header: ${names}`)
-  assert.ok(!JSON.stringify(h.headers).toLowerCase().includes('hypernova'))
+  assert.ok(!JSON.stringify(h.headers).toLowerCase().includes('nebrio'))
   await s.close()
 })
 

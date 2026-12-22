@@ -28,7 +28,7 @@ const SID = '12345678-aaaa-bbbb-cccc-1234567890ab'
 
 test('startTermSession: no Claude Code is a 409', () => {
   const { holders, calls } = fresh({ claude: null })
-  assert.throws(() => holders.startTermSession({ sessionId: SID, cwd: dirs.work, args: [], env: {}, origin: 'hypernova' }), (e: any) => {
+  assert.throws(() => holders.startTermSession({ sessionId: SID, cwd: dirs.work, args: [], env: {}, origin: 'nebrio' }), (e: any) => {
     assert.equal(e.message, 'Claude Code isn’t installed on this server.')
     assert.equal(e.status, 409)
     return true
@@ -47,9 +47,9 @@ test('startTermSession: Claude Code (a stand-in) with its args at 100 by 34, the
   assert.deepEqual(rec.argv, ['--resume', SID])
   assert.deepEqual(rec.sizes[0], [100, 34])
   assert.equal(rec.env.FROM_SESSION, 'yes')
-  assert.equal(rec.env.HYPERNOVA_TERM, id)
+  assert.equal(rec.env.NEBRIO_TERM, id)
   assert.equal(rec.env.TERM, 'xterm-256color')
-  assert.equal(rec.env.HYPERNOVA_SUPPORT, undefined)
+  assert.equal(rec.env.NEBRIO_SUPPORT, undefined)
   assert.equal(fs.realpathSync(rec.cwd), fs.realpathSync(dirs.work))
   const meta = holders.info(id)!.meta
   assert.equal(meta.sessionId, SID)
@@ -90,7 +90,7 @@ test('startLoginTerm: auth login, in the home folder, 500 by 40, the provider en
   assert.equal(rec.env.PROVIDER_ONLY, 'yes')
   assert.equal(fs.realpathSync(rec.cwd), fs.realpathSync(dirs.home))
   const meta = holders.info(r.termId)!.meta
-  assert.equal(meta.origin, 'hypernova')
+  assert.equal(meta.origin, 'nebrio')
   assert.equal(meta.sessionId, null)
   assert.deepEqual(calls.log, [['started a sign-in terminal', r.termId]])
 
@@ -104,7 +104,7 @@ test('startLoginTerm: auth login, in the home folder, 500 by 40, the provider en
 
   // A session holder that isn't a sign-in.
   const other = writeAgent(dirs.work, 'not-login')
-  const s = holders.startHolder({ file: other.file, cwd: dirs.work, args: ['login', 'auth'], env: {}, cols: 80, rows: 24, origin: 'hypernova', sessionId: null, autoTrust: false })
+  const s = holders.startHolder({ file: other.file, cwd: dirs.work, args: ['login', 'auth'], env: {}, cols: 80, rows: 24, origin: 'nebrio', sessionId: null, autoTrust: false })
   started.push(s)
   assert.equal(await holders.waitFor(s.id), true)
 
@@ -120,7 +120,7 @@ test('startLoginTerm: auth login, in the home folder, 500 by 40, the provider en
 test('startCodexTerm: unavailable without a binary or a socket', () => {
   for (const over of [{ codexBinary: null, codexSocket: '/tmp/x.sock' }, { codexBinary: '/tmp/x', codexSocket: null }]) {
     const { holders } = fresh(over)
-    assert.throws(() => holders.startCodexTerm({ sessionId: null, cwd: dirs.work, args: [], origin: 'hypernova', autoTrust: true }), (e: any) => {
+    assert.throws(() => holders.startCodexTerm({ sessionId: null, cwd: dirs.work, args: [], origin: 'nebrio', autoTrust: true }), (e: any) => {
       assert.equal(e.status, 409)
       assert.equal(e.code, 'codex_unavailable')
       assert.equal(e.message, 'Codex isn’t reachable on this computer right now.')
@@ -145,7 +145,7 @@ test('startCodexTerm: the TUI arguments, a codex holder, logged with and without
   assert.equal(holders.info(id)!.meta.agent, 'codex')
   assert.deepEqual(calls.log, [['started a codex terminal', id, '', 'in', dirs.work]])
   assert.equal(calls.debugProc.length, 1)
-  const id2 = holders.startCodexTerm({ sessionId: SID, cwd: dirs.work, args: [], origin: 'hypernova', autoTrust: true })
+  const id2 = holders.startCodexTerm({ sessionId: SID, cwd: dirs.work, args: [], origin: 'nebrio', autoTrust: true })
   assert.equal(await holders.waitFor(id2), true)
   track(holders, id2)
   assert.deepEqual(calls.log[1], ['started a codex terminal', id2, 'for 12345678', 'in', dirs.work])

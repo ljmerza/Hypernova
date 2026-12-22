@@ -12,18 +12,18 @@ import { TARGET, UID, disposeAfter, makeWorld } from './world.ts'
 test('R1: a Mac keeps its state, logs, agent, command and daemon in the Mac places under the home', (t) => {
   const w = disposeAfter(t, makeWorld())
   const { m, home } = w
-  assert.equal(m.stateDir, path.join(home, 'Library', 'Application Support', 'Hypernova'))
-  assert.equal(m.logDir, path.join(home, 'Library', 'Logs', 'Hypernova'))
+  assert.equal(m.stateDir, path.join(home, 'Library', 'Application Support', 'Nebrio'))
+  assert.equal(m.logDir, path.join(home, 'Library', 'Logs', 'Nebrio'))
   assert.equal(m.serviceDir, launchAgentsDir(home))
   assert.equal(m.serviceDir, path.join(home, 'Library', 'LaunchAgents'))
   assert.equal(m.serviceFile, path.join(launchAgentsDir(home), `${LAUNCH_LABEL}.plist`))
-  assert.equal(m.commandFile, path.join(home, '.local', 'bin', 'hypernova'))
+  assert.equal(m.commandFile, path.join(home, '.local', 'bin', 'nebrio'))
   assert.equal(m.daemonDir, path.join(m.stateDir, 'app', 'daemon'))
 })
 
-test('R1: HYPERNOVA_SUPPORT and HYPERNOVA_LOGS replace the Mac state and log folders exactly', () => {
+test('R1: NEBRIO_SUPPORT and NEBRIO_LOGS replace the Mac state and log folders exactly', () => {
   const home = '/Users/sample-person'
-  const env = { HOME: home, HYPERNOVA_SUPPORT: '/Volumes/Spare/hn-state', HYPERNOVA_LOGS: '/Volumes/Spare/hn-logs' }
+  const env = { HOME: home, NEBRIO_SUPPORT: '/Volumes/Spare/hn-state', NEBRIO_LOGS: '/Volumes/Spare/hn-logs' }
   assert.deepEqual(places('darwin', env, home), { support: '/Volumes/Spare/hn-state', logs: '/Volumes/Spare/hn-logs' })
 })
 
@@ -34,9 +34,9 @@ test('R2: the service name and start/restart hints are launchd ones on a Mac and
   assert.equal(startHint(mac), `launchctl kickstart -k ${TARGET}`)
   assert.equal(restartHint(mac), `launchctl kickstart -k ${TARGET}`)
   assert.equal(TARGET, `gui/${UID}/${LAUNCH_LABEL}`)
-  assert.equal(serviceName(linux), 'hypernova.service')
-  assert.equal(startHint(linux), 'systemctl --user start hypernova')
-  assert.equal(restartHint(linux), 'systemctl --user restart hypernova')
+  assert.equal(serviceName(linux), 'nebrio.service')
+  assert.equal(startHint(linux), 'systemctl --user start nebrio')
+  assert.equal(restartHint(linux), 'systemctl --user restart nebrio')
 })
 
 test('R5: a Node in a fixed folder appears once, at the front of the agent PATH', () => {
@@ -53,7 +53,7 @@ test('R5: a Node in a fixed folder appears once, at the front of the agent PATH'
 
 test('R5: a Node in its own folder in the home leads the agent PATH, then ~/.local/bin, then Homebrew', () => {
   const m = { home: '/Users/sample-person' }
-  const node = '/Users/sample-person/Library/Application Support/Hypernova/node/v24.23.4/bin/node'
+  const node = '/Users/sample-person/Library/Application Support/Nebrio/node/v24.23.4/bin/node'
   const parts = agentPath(m, node).split(':')
   assert.deepEqual(parts, [
     path.dirname(node), '/Users/sample-person/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin',

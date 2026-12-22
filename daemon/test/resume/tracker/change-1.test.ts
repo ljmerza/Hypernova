@@ -127,7 +127,7 @@ test('change 1.3: Claude Code’s armed record whose session ended keeps its at 
   await tr.check()
   let r = rec(h, 's1')!
   assert.equal(r.state, 'off')
-  assert.equal(r.by, 'hypernova')
+  assert.equal(r.by, 'nebrio')
   assert.equal(r.why, 'exited')
   assert.equal(r.at, at, 'at unchanged')
 
@@ -142,7 +142,7 @@ test('change 1.3: Claude Code’s armed record whose session ended keeps its at 
   r = rec(h2, 's1')!
   assert.equal(r.state, 'ready')
   assert.equal(r.why, 'exited')
-  assert.equal(r.by, 'hypernova')
+  assert.equal(r.by, 'nebrio')
   assert.equal(r.at, T0 + MIN)
   assert.equal(r.liftedAt, T0 + MIN)
   assert.ok(h2.logs.some((l) => l.includes('exited')))

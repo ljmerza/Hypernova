@@ -92,7 +92,7 @@ test('switch: the daemon’s own: off, then on resetting rearms', async (t) => {
   assert.equal(r.why, 'cancelled')
   assert.equal(r.rearms, 2)
   assert.deepEqual(h.publishes, ['s1'])
-  assert.ok(h.logs.some((l) => l.includes('off') && l.includes('by') && l.includes('hypernova') && l.includes('off')))
+  assert.ok(h.logs.some((l) => l.includes('off') && l.includes('by') && l.includes('nebrio') && l.includes('off')))
   assert.deepEqual(tr.resumeFor('s1')!.canSchedule, true)
   h.time = T0 + MIN
   await tr.setAutoContinue('s1', true)
@@ -101,7 +101,7 @@ test('switch: the daemon’s own: off, then on resetting rearms', async (t) => {
   assert.equal(r.rearms, 0)
   assert.equal(r.at, T0 + 50 * MIN + 60 * SEC)
   assert.equal(r.why, null)
-  assert.ok(h.logs.some((l) => l.includes('on') && l.includes('hypernova') && l.includes('armed')))
+  assert.ok(h.logs.some((l) => l.includes('on') && l.includes('nebrio') && l.includes('armed')))
 })
 
 test('switch: the daemon’s repeated record can be armed again by the person', async (t) => {
@@ -126,7 +126,7 @@ test('switch: an exited record with no reset arms from now', async (t) => {
   assert.equal(r.resetsAt, T0 + HOUR)
   assert.equal(r.state, 'armed')
   assert.equal(r.at, T0 + HOUR + 60 * SEC)
-  assert.equal(r.by, 'hypernova')
+  assert.equal(r.by, 'nebrio')
 })
 
 // ---- Claude Code's, through its own switch ----

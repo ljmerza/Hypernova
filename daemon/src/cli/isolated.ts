@@ -1,11 +1,11 @@
-// `hypernova isolated …` (docs/LINUX.md, "Isolated sessions"): build the image, store the sign-in token, turn the
+// `nebrio isolated …` (docs/LINUX.md, "Isolated sessions"): build the image, store the sign-in token, turn the
 // server setting on or off, and say how things stand. Starting one from here and following it is isolated-command.ts.
 import { spawnSync } from 'node:child_process'
 import { daemonCall, type Machine } from './core/index.ts'
 import { ISOLATED_WHY_NOT, isolatedHere } from '../iso/here.ts'
 import { COMMANDS, UsageError, ordinal, runLine, stamp } from './isolated-command.ts'
 
-const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--setup] | on | off | status | guide | run | watch | tell | stop | unqueue | limit | command off>
+const USAGE = `usage: nebrio isolated <image [--from-checkout] | token [--setup] | on | off | status | guide | run | watch | tell | stop | unqueue | limit | command off>
   image    build the isolated sessions' image from this installed server (Docker needed)
   token    store the sign-in token from \`claude setup-token\`, read from stdin (never shown)
            --setup: run \`claude setup-token\` here and store the token it prints, in one step
@@ -124,7 +124,7 @@ export async function runIsolated(m: Machine, words: string[]): Promise<number> 
         return await COMMANDS[what](m, rest)
       } catch (e) {
         if (!(e instanceof UsageError)) throw e
-        process.stderr.write(`hypernova isolated ${what}: ${e.message}\n${USAGE}\n`)
+        process.stderr.write(`nebrio isolated ${what}: ${e.message}\n${USAGE}\n`)
         return 2
       }
     }

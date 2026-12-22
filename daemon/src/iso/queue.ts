@@ -1,4 +1,4 @@
-// The starts that wait for a place (`hypernova isolated run --queue`; docs/PROTOCOL.md, "From the server's command", "The queue"): when the
+// The starts that wait for a place (`nebrio isolated run --queue`; docs/PROTOCOL.md, "From the server's command", "The queue"): when the
 // limit of isolated sessions at once is full, a start that asked for it is kept here instead of being refused, and begins by itself,
 // in the order they came, as each place frees. Kept in `<support>/iso/queue.json` (0600), so a restart finds it. What it holds is what
 // a start was asked with: folder, folders to read, minutes and task. Its time limit counts from when it really starts (iso/command.ts).
@@ -50,7 +50,7 @@ export const queueDropped = (n = 5): { id: string; folder: string; time: number;
 /** Puts a start at the end of the queue; refused when it is full. */
 export function enqueue(o: { folder: string; reads: string[]; minutes: number; task: string; startedBy?: string }, now: number = Date.now()): Queued {
   const k = kept()
-  if (k.queue.length >= QUEUE_MAX) throw new Refusal(409, 'isolated_queue_full', `${QUEUE_MAX} starts already wait in the queue. Wait for some to begin, or remove one with hypernova isolated unqueue.`)
+  if (k.queue.length >= QUEUE_MAX) throw new Refusal(409, 'isolated_queue_full', `${QUEUE_MAX} starts already wait in the queue. Wait for some to begin, or remove one with nebrio isolated unqueue.`)
   const x: Queued = { id: `q-${freshToken(5)}`, folder: o.folder, reads: o.reads, minutes: o.minutes, task: o.task, ...(o.startedBy ? { startedBy: o.startedBy } : {}), queuedTime: now }
   k.queue.push(x)
   save()

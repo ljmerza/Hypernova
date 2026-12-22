@@ -16,31 +16,31 @@ test('1. platformOf, machineWord, MACHINE', () => {
   assert.equal(P.THIS_OS, P.osKindOf(process.platform))
   assert.equal(P.ON_COMPUTER, P.THIS_OS === 'darwin')
   assert.equal(P.MACHINE, P.machineWord(P.THIS_OS))
-  assert.equal(P.DOWNLOAD_PAGE, 'https://github.com/ljmerza/Hypernova/releases/latest')
-  assert.equal(P.LAUNCH_LABEL, 'com.prudnikweb.hypernova.daemon')
+  assert.equal(P.DOWNLOAD_PAGE, 'https://github.com/ljmerza/Nebrio/releases/latest')
+  assert.equal(P.LAUNCH_LABEL, 'io.github.ljmerza.nebrio.daemon')
 })
 
 test('2. places, systemdUserDir, userBinDir, launchAgentsDir', () => {
   const xdg = { XDG_DATA_HOME: '/x/data', XDG_STATE_HOME: '/x/state', XDG_CONFIG_HOME: '/x/config' }
   // darwin ignores XDG
-  const mac = { support: '/Users/ada/Library/Application Support/Hypernova', logs: '/Users/ada/Library/Logs/Hypernova' }
+  const mac = { support: '/Users/ada/Library/Application Support/Nebrio', logs: '/Users/ada/Library/Logs/Nebrio' }
   assert.deepEqual(P.places('darwin', {}, '/Users/ada'), mac)
   assert.deepEqual(P.places('darwin', xdg, '/Users/ada'), mac)
   // linux defaults
-  assert.deepEqual(P.places('linux', {}, '/home/ada'), { support: '/home/ada/.local/share/hypernova', logs: '/home/ada/.local/state/hypernova/logs' })
+  assert.deepEqual(P.places('linux', {}, '/home/ada'), { support: '/home/ada/.local/share/nebrio', logs: '/home/ada/.local/state/nebrio/logs' })
   // absolute XDG values
-  assert.deepEqual(P.places('linux', xdg, '/home/ada'), { support: '/x/data/hypernova', logs: '/x/state/hypernova/logs' })
+  assert.deepEqual(P.places('linux', xdg, '/home/ada'), { support: '/x/data/nebrio', logs: '/x/state/nebrio/logs' })
   // relative and empty values ignored
-  const defaults = { support: '/home/ada/.local/share/hypernova', logs: '/home/ada/.local/state/hypernova/logs' }
+  const defaults = { support: '/home/ada/.local/share/nebrio', logs: '/home/ada/.local/state/nebrio/logs' }
   assert.deepEqual(P.places('linux', { XDG_DATA_HOME: 'rel/data', XDG_STATE_HOME: './state' }, '/home/ada'), defaults)
   assert.deepEqual(P.places('linux', { XDG_DATA_HOME: '', XDG_STATE_HOME: '' }, '/home/ada'), defaults)
-  // HYPERNOVA_* win on both
-  const over = { HYPERNOVA_SUPPORT: '/s', HYPERNOVA_LOGS: '/l', ...xdg }
+  // NEBRIO_* win on both
+  const over = { NEBRIO_SUPPORT: '/s', NEBRIO_LOGS: '/l', ...xdg }
   assert.deepEqual(P.places('linux', over, '/home/ada'), { support: '/s', logs: '/l' })
   assert.deepEqual(P.places('darwin', over, '/Users/ada'), { support: '/s', logs: '/l' })
-  assert.deepEqual(P.places('linux', { HYPERNOVA_LOGS: '/only-logs' }, '/home/ada'), { support: '/home/ada/.local/share/hypernova', logs: '/only-logs' })
+  assert.deepEqual(P.places('linux', { NEBRIO_LOGS: '/only-logs' }, '/home/ada'), { support: '/home/ada/.local/share/nebrio', logs: '/only-logs' })
   // home joined like path.join
-  assert.equal(P.places('linux', {}, '/home/ada/').support, '/home/ada/.local/share/hypernova')
+  assert.equal(P.places('linux', {}, '/home/ada/').support, '/home/ada/.local/share/nebrio')
 
   assert.equal(P.userUnitHome({}, '/home/ada'), '/home/ada/.config/systemd/user')
   assert.equal(P.userUnitHome({ XDG_CONFIG_HOME: '/cfg' }, '/home/ada'), '/cfg/systemd/user')
@@ -57,9 +57,9 @@ test('3. unavailableOn', () => {
   const linux = P.missingOn('linux')
   assert.deepEqual(Object.keys(linux).sort(), ['power', 'showWindow'])
   assert.equal(linux.power, 'Battery level is shown only when the server is a Mac.')
-  assert.equal(linux.showWindow, "There's no display on this server to open a window on. Use hn attach in a terminal instead, over SSH for example.")
+  assert.equal(linux.showWindow, "There's no display on this server to open a window on. Use nb attach in a terminal instead, over SSH for example.")
   for (const s of Object.values(linux)) assert.match(s!, /^[A-Z].*\.$/)
-  assert.deepEqual(P.WSL_WHY_NOT, { openWindow: 'Only a Mac server can open a window. On Windows, use hn attach in a WSL terminal instead.' })
+  assert.deepEqual(P.WSL_WHY_NOT, { openWindow: 'Only a Mac server can open a window. On Windows, use nb attach in a WSL terminal instead.' })
   const wsl = P.missingOn('linux', true)
   assert.deepEqual(Object.keys(wsl).sort(), ['power', 'showWindow'])
   assert.equal(wsl.power, P.LINUX_WHY_NOT.battery)
@@ -111,7 +111,7 @@ test('change 1: the overview\'s list of missing features has the new keys on Lin
   // the shape of wire/after/snapshot.json's mac.missingFeatures
   assert.deepEqual(P.missingOn('linux'), {
     power: 'Battery level is shown only when the server is a Mac.',
-    showWindow: "There's no display on this server to open a window on. Use hn attach in a terminal instead, over SSH for example.",
+    showWindow: "There's no display on this server to open a window on. Use nb attach in a terminal instead, over SSH for example.",
   })
   assert.deepEqual(Object.keys(P.missingOn('linux', true)).sort(), ['power', 'showWindow'])
   for (const k of Object.keys(P.missingOn('linux', true))) assert.ok(!['battery', 'openWindow'].includes(k))
@@ -252,15 +252,15 @@ test('11. virtualInterface', () => {
 })
 
 test('12. inContainer and onCloudVm', () => {
-  assert.equal(P.containerized({ HYPERNOVA_CONTAINER: '1' }, () => false), true)
-  assert.equal(P.containerized({ HYPERNOVA_CONTAINER: '0' }, () => true), false)
+  assert.equal(P.containerized({ NEBRIO_CONTAINER: '1' }, () => false), true)
+  assert.equal(P.containerized({ NEBRIO_CONTAINER: '0' }, () => true), false)
   assert.equal(P.containerized({}, (p) => p === '/.dockerenv'), true)
   assert.equal(P.containerized({}, (p) => p === '/run/.containerenv'), true)
   assert.equal(P.containerized({}, () => false), false)
-  assert.equal(P.containerized({ HYPERNOVA_CONTAINER: 'yes' }, () => false), false)
+  assert.equal(P.containerized({ NEBRIO_CONTAINER: 'yes' }, () => false), false)
 
-  const saved = process.env.HYPERNOVA_CLOUD
-  delete process.env.HYPERNOVA_CLOUD
+  const saved = process.env.NEBRIO_CLOUD
+  delete process.env.NEBRIO_CLOUD
   try {
     const reader = (files: Record<string, string>) => (f: string) => files[f] ?? ''
     assert.equal(P.cloudHosted(reader({ sys_vendor: 'Amazon EC2', product_name: 't3.micro' })), true)
@@ -276,13 +276,13 @@ test('12. inContainer and onCloudVm', () => {
     // An ordinary PC
     assert.equal(P.cloudHosted(reader({ sys_vendor: 'Dell Inc.', product_name: 'OptiPlex 7090', bios_vendor: 'Dell Inc.', chassis_asset_tag: '' })), false)
     assert.equal(P.cloudHosted(() => ''), false)
-    process.env.HYPERNOVA_CLOUD = '1'
+    process.env.NEBRIO_CLOUD = '1'
     assert.equal(P.cloudHosted(() => ''), true)
-    process.env.HYPERNOVA_CLOUD = '0'
+    process.env.NEBRIO_CLOUD = '0'
     assert.equal(P.cloudHosted(reader({ sys_vendor: 'Amazon EC2' })), false)
   } finally {
-    if (saved === undefined) delete process.env.HYPERNOVA_CLOUD
-    else process.env.HYPERNOVA_CLOUD = saved
+    if (saved === undefined) delete process.env.NEBRIO_CLOUD
+    else process.env.NEBRIO_CLOUD = saved
   }
 })
 
@@ -309,12 +309,12 @@ test('13. wslOf and isWsl', () => {
   assert.deepEqual(P.linuxOnWindows({ WSL_DISTRO_NAME: 'Ubuntu' }, line('6.8.0-45-generic')), { version: 2 })
   assert.deepEqual(P.linuxOnWindows({ WSL_INTEROP: '/run/WSL/1_interop' }, () => ''), { version: 2 })
   assert.equal(P.linuxOnWindows({ WSL_DISTRO_NAME: '', WSL_INTEROP: '' }, () => ''), null)
-  assert.deepEqual(P.linuxOnWindows({ HYPERNOVA_WSL: '1' }, () => ''), { version: 2 })
-  assert.deepEqual(P.linuxOnWindows({ HYPERNOVA_WSL: '1' }, line('4.4.0-19041-Microsoft')), { version: 1 })
-  assert.equal(P.linuxOnWindows({ HYPERNOVA_WSL: '0' }, line('6.6.87.2-microsoft-standard-WSL2')), null)
-  assert.equal(P.linuxOnWindows({ HYPERNOVA_WSL: '0', WSL_DISTRO_NAME: 'Ubuntu' }, () => ''), null)
-  assert.equal(P.underWindows({ HYPERNOVA_WSL: '0', WSL_DISTRO_NAME: 'Ubuntu' }, () => ''), false)
-  assert.equal(P.underWindows({ HYPERNOVA_WSL: '1' }, () => ''), true)
+  assert.deepEqual(P.linuxOnWindows({ NEBRIO_WSL: '1' }, () => ''), { version: 2 })
+  assert.deepEqual(P.linuxOnWindows({ NEBRIO_WSL: '1' }, line('4.4.0-19041-Microsoft')), { version: 1 })
+  assert.equal(P.linuxOnWindows({ NEBRIO_WSL: '0' }, line('6.6.87.2-microsoft-standard-WSL2')), null)
+  assert.equal(P.linuxOnWindows({ NEBRIO_WSL: '0', WSL_DISTRO_NAME: 'Ubuntu' }, () => ''), null)
+  assert.equal(P.underWindows({ NEBRIO_WSL: '0', WSL_DISTRO_NAME: 'Ubuntu' }, () => ''), false)
+  assert.equal(P.underWindows({ NEBRIO_WSL: '1' }, () => ''), true)
   // a reader that throws counts as ''
   assert.equal(P.linuxOnWindows({}, () => { throw new Error('EACCES') }), null)
 })
@@ -328,9 +328,9 @@ test('14. onWindowsDrive, wslNetworking, wslBehindNat, wslFacts', () => {
   assert.equal(P.windowsNetMode({}, () => null), null)
   assert.equal(P.windowsNetMode({}, () => ''), null)
   assert.equal(P.windowsNetMode({}, () => 'wslinfo: unknown option --networking-mode'), null)
-  assert.equal(P.windowsNetMode({ HYPERNOVA_WSL_NETWORKING: 'mirrored' }, () => 'nat'), 'mirrored')
-  assert.equal(P.windowsNetMode({ HYPERNOVA_WSL_NETWORKING: '' }, () => 'nat'), 'nat')
-  assert.equal(P.windowsNetMode({ HYPERNOVA_WSL_NETWORKING: ' Bridged ' }, () => null), 'bridged')
+  assert.equal(P.windowsNetMode({ NEBRIO_WSL_NETWORKING: 'mirrored' }, () => 'nat'), 'mirrored')
+  assert.equal(P.windowsNetMode({ NEBRIO_WSL_NETWORKING: '' }, () => 'nat'), 'nat')
+  assert.equal(P.windowsNetMode({ NEBRIO_WSL_NETWORKING: ' Bridged ' }, () => null), 'bridged')
 
   const v2 = { version: 2 } as const
   const v1 = { version: 1 } as const

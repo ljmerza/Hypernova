@@ -7,7 +7,7 @@ import { applyAgentList, type AgentJob } from './hub.ts'
 import { deaths } from './job-deaths.ts'
 
 /**
- * Settings → Claude Code → Sessions in claude agents (`POST /v1/claude {agents}`), or `hypernova
+ * Settings → Claude Code → Sessions in claude agents (`POST /v1/claude {agents}`), or `nebrio
  * setup` through `/local/settings`: saved, and taken at once, without a restart. Every poll reads
  * the setting (this list each 5 s, Claude Code's registry every 2 s), so on, the jobs are read now;
  * off, they are passed over from the registry's next look, as before it was ever on.

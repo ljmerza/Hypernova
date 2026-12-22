@@ -459,7 +459,7 @@ test('an SDK session in a turn: its own process, whatever happened read back', a
 
 const codexList = (extra: object[] = []) => ({ stdout: JSON.stringify([{ name: 'fetch', enabled: true, transport: { type: 'stdio', command: 'x', args: [] } }, ...extra]), stderr: '', code: 0 })
 const thread = (id: string) => {
-  saveThread({ id, cwd: folder, title: '[Hypernova test]', createdAt: Date.now(), lastActivityAt: Date.now(), origin: 'hypernova', started: true } as never)
+  saveThread({ id, cwd: folder, title: '[Nebrio test]', createdAt: Date.now(), lastActivityAt: Date.now(), origin: 'nebrio', started: true } as never)
   hub.upsertChat(id, { workFolder: folder, condition: 'resting', engine: 'codex' as never })
 }
 

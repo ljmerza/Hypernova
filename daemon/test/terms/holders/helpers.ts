@@ -49,8 +49,8 @@ export async function setup(name: string) {
     work: path.join(root, 'work'),
   }
   for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true, mode: 0o700 })
-  process.env.HYPERNOVA_SUPPORT = dirs.support
-  process.env.HYPERNOVA_LOGS = dirs.logs
+  process.env.NEBRIO_SUPPORT = dirs.support
+  process.env.NEBRIO_LOGS = dirs.logs
   process.env.HN_TEST_SUPPORT = dirs.support
   process.env.HN_TEST_LOGS = dirs.logs
   process.env.HN_TEST_AGENT = dirs.agent
@@ -227,7 +227,7 @@ export async function fakeHolder(wire: any, opts: {
   try { fs.unlinkSync(sockPath) } catch {}
   await new Promise<void>(r => server.listen(sockPath, () => r()))
   const meta = {
-    v: 1, id, pid: sleeper.pid, childPid: null, cwd: '/tmp/somewhere', args: [], origin: 'hypernova', sessionId: null,
+    v: 1, id, pid: sleeper.pid, childPid: null, cwd: '/tmp/somewhere', args: [], origin: 'nebrio', sessionId: null,
     createdAt: Date.now(), terminal: { app: null }, title: '', tty: 0, phone: 0, ...(opts.meta ?? {}),
   }
   const writeMeta = (m: Record<string, unknown>) => fs.writeFileSync(wire.metaPathOf(id), JSON.stringify(m))

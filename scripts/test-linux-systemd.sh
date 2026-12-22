@@ -7,8 +7,8 @@
 #   scripts/test-linux-systemd.sh [--keep]
 #
 # --keep leaves the container running at the end. Needs Docker (privileged
-# containers). Image: $HYPERNOVA_SYSTEMD_IMAGE (default hypernova-systemd-test,
-# kept as a cache); container: $HYPERNOVA_SYSTEMD_PREFIX-<pid>, removed at the end.
+# containers). Image: $NEBRIO_SYSTEMD_IMAGE (default nebrio-systemd-test,
+# kept as a cache); container: $NEBRIO_SYSTEMD_PREFIX-<pid>, removed at the end.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -29,16 +29,16 @@ done
 source "$HERE/test-lib.sh"
 TL_KEEP=$KEEP
 
-IMAGE=${HYPERNOVA_SYSTEMD_IMAGE:-hypernova-systemd-test}
-BOX=${HYPERNOVA_SYSTEMD_PREFIX:-hypernova-systemd}-$$
+IMAGE=${NEBRIO_SYSTEMD_IMAGE:-nebrio-systemd-test}
+BOX=${NEBRIO_SYSTEMD_PREFIX:-nebrio-systemd}-$$
 VPS_USER=kit
 VPS_HOST=nova-vps
 CLAUDE_VERSION=2.7.31
 WORD=marmalade
 
 H=/home/$VPS_USER
-DATA=$H/.local/share/hypernova
-HN=$H/.local/bin/hypernova
+DATA=$H/.local/share/nebrio
+HN=$H/.local/bin/nebrio
 SETTINGS='{"releaseCheck":false,"autoUpdate":false,"claudeAgents":false}'
 
 trap 'tl_vps_done' EXIT
@@ -54,7 +54,7 @@ no_answer() {
   [[ $rc == 7 || $rc == 28 ]]
 }
 hn() { tl_user "$HN" "$@"; }
-# wait_sessions <seconds>: waits for `hypernova status` to report one session
+# wait_sessions <seconds>: waits for `nebrio status` to report one session
 # in a shared terminal; leaves the last status in STATUS.
 wait_sessions() {
   local i
@@ -150,9 +150,9 @@ fi
 tl_has "the installer says what it did" "$INSTALL_OUT" \
   'Installing system packages: .*build-essential' \
   'Downloading Node\.js v24\.' \
-  '✓ The daemon installed in ~/\.local/share/hypernova/app/daemon · shared terminals ready \(terminal module built\)' \
+  '✓ The daemon installed in ~/\.local/share/nebrio/app/daemon · shared terminals ready \(terminal module built\)' \
   "✓ Claude Code $(re "$CLAUDE_VERSION") · ~/\.local/bin/claude" \
-  '✓ The service: hypernova\.service, running, starts at boot with nobody logged in' \
+  '✓ The service: nebrio\.service, running, starts at boot with nobody logged in' \
   '✓ Hooks and the status line in Claude Code’s settings; the claude function in ~/\.bashrc' \
   'Sign in to Claude: run `?claude`? once'
 tl_lacks "the archive carries no macOS metadata" "$INSTALL_OUT" 'LIBARCHIVE|Ignoring unknown extended header'
@@ -168,9 +168,9 @@ else
 fi
 
 step "The unit file"
-unit=$(tl_user cat "$H/.config/systemd/user/hypernova.service" 2>&1) || true
-tl_has "hypernova.service runs the daemon with its own Node.js, restarts on failure" "$unit" \
-  "^ExecStart=\"[^\"]*/hypernova/node/v24\.[^\"]*/bin/node\" .*\"$(re "$DATA")/app/daemon/src/main\.ts\"\$" \
+unit=$(tl_user cat "$H/.config/systemd/user/nebrio.service" 2>&1) || true
+tl_has "nebrio.service runs the daemon with its own Node.js, restarts on failure" "$unit" \
+  "^ExecStart=\"[^\"]*/nebrio/node/v24\.[^\"]*/bin/node\" .*\"$(re "$DATA")/app/daemon/src/main\.ts\"\$" \
   '^Restart=on-failure$' '^KillMode=process$' '^WantedBy=default\.target$'
 
 step "Running, on loopback only"
@@ -189,13 +189,13 @@ else
     "$(tl_root curl -sS --max-time 3 "http://$ip:47321/v1/health" 2>&1 || true)"
 fi
 
-step "hypernova status and doctor"
+step "nebrio status and doctor"
 st=$(hn status 2>&1) || true
 tl_has "status: the daemon runs as the service, starts at boot" "$st" \
-  'Daemon +running \(pid [0-9]+\), hypernova\.service active, starts at boot'
+  'Daemon +running \(pid [0-9]+\), nebrio\.service active, starts at boot'
 doc=$(hn doctor 2>&1) || true
 tl_has "doctor: service, lingering, loopback, terminals, Claude Code not signed in" "$doc" \
-  '✓ hypernova\.service running \(pid [0-9]+\), starts at boot' \
+  '✓ nebrio\.service running \(pid [0-9]+\), starts at boot' \
   '✓ Lingering on: runs with nobody logged in' \
   '✓ Phone API and local API on loopback only' \
   '✓ Shared terminals: node-pty works' \
@@ -219,13 +219,13 @@ if [[ $pid1 =~ ^[1-9][0-9]*$ ]]; then
     tl_pass "systemd brought the daemon back: pid $pid1, then $pid2"
   else
     tl_fail "the daemon didn't come back within 30 s of kill -9 $pid1" \
-      "$(tl_user_systemctl status hypernova.service --no-pager 2>&1 || true)"
+      "$(tl_user_systemctl status nebrio.service --no-pager 2>&1 || true)"
   fi
 else
-  tl_fail "no main pid for hypernova.service (got \"$pid1\")" \
-    "$(tl_user_systemctl status hypernova.service --no-pager 2>&1 || true)"
+  tl_fail "no main pid for nebrio.service (got \"$pid1\")" \
+    "$(tl_user_systemctl status nebrio.service --no-pager 2>&1 || true)"
 fi
-restarts=$(tl_user_systemctl show hypernova.service --property=NRestarts --value 2>&1) || true
+restarts=$(tl_user_systemctl show nebrio.service --property=NRestarts --value 2>&1) || true
 restarts=${restarts//$'\r'/}
 if [[ $restarts =~ ^[0-9]+$ ]] && ((restarts >= 1)); then
   tl_pass "systemd counted $restarts restart(s)"
@@ -260,16 +260,16 @@ else
   tl_fail "no holder in $DATA/terms within 10 s" "$(tl_user ls -la "$DATA/terms" 2>&1 || true)"
 fi
 cgroup=$(tl_root cat "/proc/${holder:-none}/cgroup" 2>&1) || true
-tl_has "the holder is in the service's cgroup" "$cgroup" 'hypernova\.service'
+tl_has "the holder is in the service's cgroup" "$cgroup" 'nebrio\.service'
 check_screen "the holder's terminal shows the stand-in and the prompt"
 check_sessions "status: 1 session in shared terminals"
 
 step "A service restart"
-if tl_user_systemctl restart hypernova.service >/dev/null 2>&1 && tl_wait_health 30; then
-  tl_pass "hypernova.service restarted and answers"
+if tl_user_systemctl restart nebrio.service >/dev/null 2>&1 && tl_wait_health 30; then
+  tl_pass "nebrio.service restarted and answers"
 else
-  tl_fail "hypernova.service didn't come back from a restart" \
-    "$(tl_user_systemctl status hypernova.service --no-pager 2>&1 || true)"
+  tl_fail "nebrio.service didn't come back from a restart" \
+    "$(tl_user_systemctl status nebrio.service --no-pager 2>&1 || true)"
 fi
 if tl_alive "$holder"; then
   tl_pass "the holder (pid ${holder:-?}) outlived the restart"
@@ -286,8 +286,8 @@ else
   tl_fail "install-linux.sh --yes exited $INSTALL_RC the second time" "$INSTALL_OUT"
 fi
 tl_has "the update reinstalled the daemon and the service" "$INSTALL_OUT" \
-  '✓ The daemon installed in ~/\.local/share/hypernova/app/daemon' \
-  '✓ The service: hypernova\.service, running'
+  '✓ The daemon installed in ~/\.local/share/nebrio/app/daemon' \
+  '✓ The service: nebrio\.service, running'
 tl_wait_health 30 || true
 if tl_alive "$holder"; then
   tl_pass "the holder (pid ${holder:-?}) outlived the update"
@@ -319,12 +319,12 @@ fi
 step "Uninstall"
 un=$(hn uninstall --yes 2>&1) && un_rc=0 || un_rc=$?
 if [[ $un_rc == 0 ]]; then
-  tl_pass "hypernova uninstall --yes exited 0"
+  tl_pass "nebrio uninstall --yes exited 0"
 else
-  tl_fail "hypernova uninstall --yes exited $un_rc" "$un"
+  tl_fail "nebrio uninstall --yes exited $un_rc" "$un"
 fi
 tl_has "uninstall says what it removed and what stays" "$un" \
-  '✓ hypernova\.service stopped and removed' \
+  '✓ nebrio\.service stopped and removed' \
   "Lingering stays on for $(re "$VPS_USER") .*sudo loginctl disable-linger $(re "$VPS_USER")"
 sleep 1
 if no_answer http://127.0.0.1:47322/v1/health; then
@@ -334,14 +334,14 @@ else
 fi
 files=$(tl_user sh -c 'for f in "$@"; do
     if [ -e "$f" ] || [ -L "$f" ]; then echo "present $f"; else echo "absent $f"; fi
-  done' sh .config/systemd/user/hypernova.service .local/bin/hypernova \
-  .local/share/hypernova/app .local/share/hypernova/admin-token 2>&1) || true
+  done' sh .config/systemd/user/nebrio.service .local/bin/nebrio \
+  .local/share/nebrio/app .local/share/nebrio/admin-token 2>&1) || true
 tl_has "the program is gone, the admin token stays" "$files" \
-  '^absent \.config/systemd/user/hypernova\.service$' \
-  '^absent \.local/bin/hypernova$' \
-  '^absent \.local/share/hypernova/app$' \
-  '^present \.local/share/hypernova/admin-token$'
-enabled=$(tl_user_systemctl is-enabled hypernova.service 2>&1) || true
-tl_has "systemd no longer knows hypernova.service" "$enabled" 'not-found|No such file|does not exist'
+  '^absent \.config/systemd/user/nebrio\.service$' \
+  '^absent \.local/bin/nebrio$' \
+  '^absent \.local/share/nebrio/app$' \
+  '^present \.local/share/nebrio/admin-token$'
+enabled=$(tl_user_systemctl is-enabled nebrio.service 2>&1) || true
+tl_has "systemd no longer knows nebrio.service" "$enabled" 'not-found|No such file|does not exist'
 
 tl_end

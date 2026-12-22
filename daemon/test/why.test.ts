@@ -1,6 +1,6 @@
 // Why it asked (why.ts; IDEAS PA7; docs/PROTOCOL.md, "Approvals", "Why it asked"): each `why` kind
 // from what Claude Code itself says (its terminal dialog, the SDK's canUseTool options, a hook's
-// suggestions, in the shapes Claude Code 2.1.316 sends them), then Hypernova's own reading of the
+// suggestions, in the shapes Claude Code 2.1.316 sends them), then Nebrio's own reading of the
 // rules in effect, from rules written here and from fixture settings files in a scratch project,
 // Claude folder and managed folder. No real settings file is read.
 import { test } from 'node:test'
@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import type { RuleFile, RuleSource } from '../src/permission-rules.ts'
 import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
-const { dir: scratch } = await throwaway('hn-why-', { real: false, env: { HYPERNOVA_API_PORT: '0', HYPERNOVA_LOCAL_PORT: '0', HYPERNOVA_LAN_PORT: '0' } })
+const { dir: scratch } = await throwaway('hn-why-', { real: false, env: { NEBRIO_API_PORT: '0', NEBRIO_LOCAL_PORT: '0', NEBRIO_LAN_PORT: '0' } })
 
 const why = await import('../src/why.ts')
 const rules = await import('../src/permission-rules.ts')
@@ -83,7 +83,7 @@ test('a hook’s suggestion to add a folder: outside the project’s folders, as
   assert.equal(why.whyFromSuggestions(undefined), null)
 })
 
-// ── Hypernova's reading of the rules ─────────────────────────────────────
+// ── Nebrio's reading of the rules ─────────────────────────────────────
 const CWD = '/w/owl'
 const HOME = '/h'
 const file = (source: RuleSource, list: Partial<Pick<RuleFile, 'allow' | 'ask' | 'deny' | 'additionalDirectories'>>): RuleFile => ({
@@ -93,7 +93,7 @@ const read = (tool: string, input: Record<string, unknown>, sources: RuleFile[],
   why.whyFromRules(tool, input, mode, CWD, { sources, managedOnly }, HOME)
 const OWL = '/srv/dev/workspaces/projects/owl/.venv/bin/python /srv/dev/workspaces/projects/owl/scratch/deploy/check.py http://192.168.1.20:8080 /healthz'
 
-test('an ask rule that matches: the rule, where it is written, Hypernova’s reading', () => {
+test('an ask rule that matches: the rule, where it is written, Nebrio’s reading', () => {
   // The owner's: Bash(python:*) over a python run by its path.
   assert.deepEqual(read('Bash', { command: OWL }, [file('local', {}), file('user', { ask: ['Bash(python:*)'], allow: ['Bash'] })], 'auto'), {
     category: 'ask_rule', content: 'Ask rule Bash(python:*) in your user settings matches this command.', policy: 'Bash(python:*)', comesFrom: 'this_app',
@@ -175,7 +175,7 @@ function project(sid: string, local: object | null, user: object | null = null) 
   writeFileSync(join(process.env.CLAUDE_CONFIG_DIR!, 'settings.json'), JSON.stringify({ env: { API_TOKEN: 'sk-secret-123' }, ...(user ?? {}) }))
 }
 
-test('a hook’s ask carries why: the ask rule in the project’s local file, Hypernova’s reading', async () => {
+test('a hook’s ask carries why: the ask rule in the project’s local file, Nebrio’s reading', async () => {
   project('why-ask', { permissions: { ask: ['Bash(python:*)'] } })
   const x = ask('why-ask', 'Bash', { command: OWL.replace('/srv/dev/workspaces/projects/owl', join(scratch, 'projects', 'why-ask')) }, [], 'auto')
   assert.deepEqual(x.a.because, { category: 'ask_rule', content: 'Ask rule Bash(python:*) in the project’s local settings matches this command.', policy: 'Bash(python:*)', comesFrom: 'this_app' })

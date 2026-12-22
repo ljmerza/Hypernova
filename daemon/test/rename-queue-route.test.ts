@@ -43,7 +43,7 @@ settings.claudeAgents = true
 
 /** Each test's limit: a test that waits forever fails instead (the menu's takes about 23 s alone). */
 const LIMIT = { timeout: 120_000 }
-const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
+const terms = join(process.env.NEBRIO_SUPPORT!, 'terms')
 const procs: ChildProcess[] = []
 // The menu's rename is still pending at the end. Its holder killed below, the held line would attach a new one
 // (`claude attach` for the job) once the chat changed, after this hook, and the server's connection to that holder

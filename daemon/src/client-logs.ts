@@ -1,6 +1,6 @@
 // A client's debug log, sent on purpose from its Settings (docs/PROTOCOL.md, "Client logs"), kept in
 // <support>/client-logs/<device>/ for the owner and his agents to read on this server
-// (`hypernova client-logs`). One way: no route reads them back. The contents are untrusted text from
+// (`nebrio client-logs`). One way: no route reads them back. The contents are untrusted text from
 // the device: stored as bytes, never parsed, run or written to the daemon's own log.
 import { chmodSync, createWriteStream, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { once } from 'node:events'

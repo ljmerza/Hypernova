@@ -54,12 +54,12 @@ echo "## Install"
 echo
 echo "### Client"
 echo
-echo "- Android: download \`hypernova-client-$tag-android.apk\` below and open it. It updates the app in place."
+echo "- Android: download \`nebrio-client-$tag-android.apk\` below and open it. It updates the app in place."
 if [ "$server" = yes ]; then
   # The desktop client's files: the names are its own (docs/RELEASING.md, "Names"). The APK's above is one servers look for.
   . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../android/desktop/packaging/client-names.sh"
   cat <<EOF
-- Linux or Mac desktop, in one line: \`curl -fsSL https://ljmerza.github.io/Hypernova/get-client.sh | bash\`. This release itself: \`curl -fsSL https://ljmerza.github.io/Hypernova/get-client.sh | HYPERNOVA_TAG=$tag bash\`.
+- Linux or Mac desktop, in one line: \`curl -fsSL https://ljmerza.github.io/Nebrio/get-client.sh | bash\`. This release itself: \`curl -fsSL https://ljmerza.github.io/Nebrio/get-client.sh | NEBRIO_TAG=$tag bash\`.
 - Linux desktop: \`$CLIENT_PACKAGE-$tag-linux-amd64.deb\` or \`$CLIENT_PACKAGE-$tag-linux-arm64.deb\`, then \`sudo apt install ./$CLIENT_PACKAGE-$tag-linux-amd64.deb\`. Or \`$CLIENT_PACKAGE-$tag-linux-x64.tar.gz\`, a folder to unpack and run.
 - Mac: \`$CLIENT_PACKAGE-$tag-macos-arm64.dmg\` (Apple silicon) or \`$CLIENT_PACKAGE-$tag-macos-x64.dmg\` (Intel). Drag it to Applications.
 - Windows: \`$CLIENT_PACKAGE-$tag-windows-x64.msi\`.
@@ -70,23 +70,23 @@ The desktop files carry their own Java, come a few minutes after the rest, and a
 
 - Linux (Ubuntu or Debian), the latest release in one line:
   \`\`\`
-  curl -fsSL https://ljmerza.github.io/Hypernova/get.sh | bash
-  hypernova pair
+  curl -fsSL https://ljmerza.github.io/Nebrio/get.sh | bash
+  nebrio pair
   \`\`\`
-  This release itself: \`curl -fsSL https://ljmerza.github.io/Hypernova/get.sh | HYPERNOVA_TAG=$tag bash\`, or
-  download \`hypernova-server-$tag-linux.tar.gz\` below and run
+  This release itself: \`curl -fsSL https://ljmerza.github.io/Nebrio/get.sh | NEBRIO_TAG=$tag bash\`, or
+  download \`nebrio-server-$tag-linux.tar.gz\` below and run
   \`\`\`
-  tmp=\$(mktemp -d) && tar -xzf hypernova-server-$tag-linux.tar.gz -C "\$tmp" && "\$tmp"/hypernova-*/scripts/install-linux.sh
+  tmp=\$(mktemp -d) && tar -xzf nebrio-server-$tag-linux.tar.gz -C "\$tmp" && "\$tmp"/nebrio-*/scripts/install-linux.sh
   \`\`\`
-- Linux, as a package: \`hypernova-server-$tag-linux-amd64.deb\` or \`hypernova-server-$tag-linux-arm64.deb\`, then, as the user who will run the agents:
+- Linux, as a package: \`nebrio-server-$tag-linux-amd64.deb\` or \`nebrio-server-$tag-linux-arm64.deb\`, then, as the user who will run the agents:
   \`\`\`
-  sudo apt install ./hypernova-server-$tag-linux-amd64.deb
-  hypernova-server-setup
+  sudo apt install ./nebrio-server-$tag-linux-amd64.deb
+  nebrio-server-setup
   \`\`\`
-- Mac (run on GitHub's Mac runners on both processors, not yet on a person's own Mac, and it doesn't update itself yet): the same \`curl\` line, or \`hypernova-server-$tag-macos-arm64.tar.gz\`, \`hypernova-server-$tag-macos-x64.tar.gz\`, \`hypernova-server-$tag-macos-arm64.pkg\` or \`hypernova-server-$tag-macos-x64.pkg\` (unsigned: docs/INSTALL.md, "On a Mac").
+- Mac (run on GitHub's Mac runners on both processors, not yet on a person's own Mac, and it doesn't update itself yet): the same \`curl\` line, or \`nebrio-server-$tag-macos-arm64.tar.gz\`, \`nebrio-server-$tag-macos-x64.tar.gz\`, \`nebrio-server-$tag-macos-arm64.pkg\` or \`nebrio-server-$tag-macos-x64.pkg\` (unsigned: docs/INSTALL.md, "On a Mac").
 
 The \`.deb\` and the Mac's files come a few minutes after the rest. \`SHA256SUMS\` lists every file's checksum.
 
-The old-named \`hypernova-$tag.apk\` and \`hypernova-$tag.json\` are only there for older servers, which look for exactly those names (and for \`hypernova-server-$tag-linux.tar.gz\`, which keeps its name): you don't need them.
+The old-named \`nebrio-$tag.apk\` and \`nebrio-$tag.json\` are only there for older servers, which look for exactly those names (and for \`nebrio-server-$tag-linux.tar.gz\`, which keeps its name): you don't need them.
 EOF
 fi

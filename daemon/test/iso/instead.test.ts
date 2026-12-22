@@ -57,7 +57,7 @@ test('the sub-agent tool, by either name, is sent back with where to go instead'
   always()
   for (const tool_name of ['Agent', 'Task']) {
     const why = denied(await pre({ tool_name }))
-    for (const says of [/isolated session/, /`hypernova isolated guide`/, /never the real folder/, /refused/, /same/]) assert.match(why, says)
+    for (const says of [/isolated session/, /`nebrio isolated guide`/, /never the real folder/, /refused/, /same/]) assert.match(why, says)
   }
   assert.ok(SENT_BACK.split(/\s+/).length <= 90)
   denied(await pre({ tool_input: { prompt: 'No type given' } }))
@@ -98,7 +98,7 @@ test('the same request again goes through, once it was sent back in that session
 test('a session that is itself isolated, a Codex one, and one nobody reads go on', async () => {
   always()
   w.scenario([{ says: 'Done.' }])
-  const r = await admin('POST', '/api/isolated/runs', { folder: proj, task: '[Hypernova test] tidy' })
+  const r = await admin('POST', '/api/isolated/runs', { folder: proj, task: '[Nebrio test] tidy' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   S.isolatedCommandLimit = 'unlimited'
   assert.deepEqual(await pre({ session_id: r.json.ref }), {}, 'isolated')
@@ -137,7 +137,7 @@ test('while a start would be refused it goes on: off, starting from the server o
   }
   denied(await pre())
   w.scenario([{ says: 'Done.' }])
-  const r = await admin('POST', '/api/isolated/runs', { folder: proj, task: '[Hypernova test] tidy' })
+  const r = await admin('POST', '/api/isolated/runs', { folder: proj, task: '[Nebrio test] tidy' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   assert.deepEqual(await pre(), {}, 'the limit of 1 is reached')
   await iso.endAll('ended')

@@ -9,7 +9,7 @@
 ▎ blocks the rest.
 ▎ https://code.claude.com/docs/en/permission-modes
 
-❯ [Hypernova test] ask about checks                                                                 
+❯ [Nebrio test] ask about checks                                                                 
 
 
 

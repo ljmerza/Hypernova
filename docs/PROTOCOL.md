@@ -1,6 +1,6 @@
-# Hypernova protocol (v2)
+# Nebrio protocol (v2)
 
-The contract between the daemon and its clients: the Android app, and the `hypernova` command on the
+The contract between the daemon and its clients: the Android app, and the `nebrio` command on the
 server (docs/LINUX.md). It is written so a developer can build another client, such as the desktop
 app in docs/PLATFORMS.md. Where this file and `protocol/fixtures/` disagree, the fixtures are right
 (see Contract fixtures).
@@ -13,7 +13,7 @@ Mac (docs/INSTALL.md, "On a Mac"). On the wire, on either system, the server is 
 features that only a Mac provides answer `feature_missing` (see Mac-only features).
 
 **The Android app's files.** `data/X.kt` is the data layer, in
-`android/shared/src/commonMain/kotlin/com/prudnikweb/hypernova/data/`, which also builds for the
+`android/shared/src/commonMain/kotlin/io/github/ljmerza/nebrio/data/`, which also builds for the
 desktop JVM (docs/PLATFORMS.md, "The shared module"; what needs Android stays in the same folder
 under `android/app/src/main/java/`). `ui/X.kt` is the app's, under `android/app`. What this file says
 of the Android app's data layer is what a client on the shared module gets as it is; its screens are
@@ -78,7 +78,7 @@ the Android app's own.
  emulator ───── development only: plain http ────────▶│ API 127.0.0.1:47321                      │
                 by way of 10.0.2.2                    │                                          │
                                                       │                                          │
- hypernova ──── http on loopback, admin token ───────▶│ local API 127.0.0.1:47322                │
+ nebrio ──── http on loopback, admin token ───────▶│ local API 127.0.0.1:47322                │
  (the command)                                        │                                          │
                                                       │                                          │
  Claude Code's hooks ── http hooks ──────────────────▶│ local /hooks/*                           │
@@ -88,7 +88,7 @@ the Android app's own.
                                                       └─────┬───────────────────┬────────────────┘
                                                             │ control, plus a   │ Agent SDK: the
                                                             │ relay for each    │ fallback for phone
- hn (a terminal window) ───┐                                │ phone             │ sessions where shared
+ nb (a terminal window) ───┐                                │ phone             │ sessions where shared
                            │                                │                   │ terminals can't run
                            ▼                                ▼                   ▼
              the holder's unix socket <support>/terms/<id>.sock               claude
@@ -100,15 +100,15 @@ the Android app's own.
              └──────────────────────────────────┘
 ```
 
-- `<support>` is `~/.local/share/hypernova` on Linux (`~/Library/Application Support/Hypernova` on a
-  Mac), 0700. Logs go to `~/.local/state/hypernova/logs/daemon.log`
-  (`~/Library/Logs/Hypernova/daemon.log`).
+- `<support>` is `~/.local/share/nebrio` on Linux (`~/Library/Application Support/Nebrio` on a
+  Mac), 0700. Logs go to `~/.local/state/nebrio/logs/daemon.log`
+  (`~/Library/Logs/Nebrio/daemon.log`).
 - **Shared terminals** (see that section): a detached holder process is where interactive Claude
   Code runs. One is started when `claude` is typed in a terminal (through the shell function the
   integration installs) and by every session a client starts. A client sees the real screen live,
   types into it and presses Esc; a terminal window can attach and detach whenever it likes. Their
   events come from hooks and transcripts, as those of any terminal session do.
-- **Sessions started from Hypernova** go to a shared terminal wherever the server is able to run
+- **Sessions started from Nebrio** go to a shared terminal wherever the server is able to run
   one (the hooks are in and node-pty loads). Where it isn't, they are handed to the Agent SDK
   (`query()` with `resume`), which gives streaming text, interrupt, and approvals through
   `canUseTool`. In both cases what runs is an ordinary Claude Code session.
@@ -117,7 +117,7 @@ the Android app's own.
   terminal's own dialog competes, and whichever answer is given first is the one that holds. A
   prompt sent to such a session while it is still open continues in a fork (a new shared session);
   once the session has ended, a prompt resumes it where it is.
-- **Providers**: every session Hypernova runs starts Claude Code with a provider profile, set as
+- **Providers**: every session Nebrio runs starts Claude Code with a provider profile, set as
   environment variables (see Providers).
 
 ### Transport and auth
@@ -127,9 +127,9 @@ server's own tools.
 
 | Listener | Address | Who | Auth |
 |---|---|---|---|
-| LAN listener | `https://<private address>:47323` (`HYPERNOVA_LAN_PORT`) | Phones, on the same Wi-Fi or over the owner's own VPN into that network | Pinned server certificate, device certificate, bearer device token |
-| Phone API | `http://127.0.0.1:47321` (`HYPERNOVA_API_PORT`); the emulator reaches it as `http://10.0.2.2:47321` | Development builds; programs on the server | Bearer device token |
-| Local API | `http://127.0.0.1:47322` (`HYPERNOVA_LOCAL_PORT`) | The `hypernova` command, hooks | Admin token (see Local API), or the hook secret in the path |
+| LAN listener | `https://<private address>:47323` (`NEBRIO_LAN_PORT`) | Phones, on the same Wi-Fi or over the owner's own VPN into that network | Pinned server certificate, device certificate, bearer device token |
+| Phone API | `http://127.0.0.1:47321` (`NEBRIO_API_PORT`); the emulator reaches it as `http://10.0.2.2:47321` | Development builds; programs on the server | Bearer device token |
+| Local API | `http://127.0.0.1:47322` (`NEBRIO_LOCAL_PORT`) | The `nebrio` command, hooks | Admin token (see Local API), or the hook secret in the path |
 
 **Same API on both.** The LAN listener and the phone API have the same routes. Every other address
 is built from whichever base URL is in use.
@@ -174,7 +174,7 @@ route may also answer:
 A refusal sent before the body was all read closes the connection after the answer. Rules that apply
 to all file paths are in Files.
 
-A few routes keep their names: the `hypernova` command's `/local/…`, the checklist, `/hooks/…`,
+A few routes keep their names: the `nebrio` command's `/local/…`, the checklist, `/hooks/…`,
 `/pair`, the previews under `/p/` and `/download/android`. They still answer a refusal in the
 earlier shape, `{error: {code, message}}`, with their earlier codes, so the command, a browser and
 Claude Code read them as they did before.
@@ -215,8 +215,8 @@ update. It is the only part of the daemon that speaks the old names, and apart f
 `/v1/qa` (the checklist's, which keeps its name), as follows:
 
 - `GET /v1/health`: open and unchanged, `200 {ok: true, protocol: 1, name}`. An older server's
-  updater (`server-update.sh`) and the `hypernova` command wait on it. The app asks it only after
-  `GET /api/health` has answered 401 or 404, to tell an older Hypernova server from something
+  updater (`server-update.sh`) and the `nebrio` command wait on it. The app asks it only after
+  `GET /api/health` has answered 401 or 404, to tell an older Nebrio server from something
   else.
 - `GET /v1/snapshot` and the old live feed (`/v1/ws`): they take a paired device's token as before
   (with its certificate too, on the LAN listener), and otherwise answer 401 `unauthorized`. What
@@ -271,7 +271,7 @@ pass. Never edit a fixture by hand to make one side pass: the daemon's suite wou
 Pairing is local only: every link points at the server
 on its own network, nothing public.
 
-1. **Show a code.** `hypernova pair` calls `POST /local/pair/start` and displays its `link` as a QR
+1. **Show a code.** `nebrio pair` calls `POST /local/pair/start` and displays its `link` as a QR
    code.
 2. **Get the link to the app.** Three ways:
    - **Scan in the app**, the main one: the app's own scanner reads the QR code, and it goes straight
@@ -308,8 +308,8 @@ sooner.
 | Link | Form |
 |---|---|
 | `webLink` | `https://<address>:<lp>/pair?c=<code>&n=<urlencoded name>&fp=<fingerprint>&lan=<addr1>,<addr2>&lp=<port>` |
-| `appLink` | `hypernova://pair?v=1&u=<urlencoded base URL>&c=…&n=…&fp=…&lan=…&lp=…` |
-| The page's hand-over | `intent://pair?v=1&u=<this listener>&c=…&n=…&fp=…&lan=…&lp=…#Intent;scheme=hypernova;package=com.prudnikweb.hypernova;S.browser_fallback_url=<this listener>/download/android;end` |
+| `appLink` | `nebrio://pair?v=1&u=<urlencoded base URL>&c=…&n=…&fp=…&lan=…&lp=…` |
+| The page's hand-over | `intent://pair?v=1&u=<this listener>&c=…&n=…&fp=…&lan=…&lp=…#Intent;scheme=nebrio;package=io.github.ljmerza.nebrio;S.browser_fallback_url=<this listener>/download/android;end` |
 
 - `link`, what the QR code carries, is `webLink` while the LAN listener is on and has an address, at
   the address a phone's browser is sent to (`pickLanAddress`: IPv4, not a `.1` when there's
@@ -321,20 +321,20 @@ sooner.
   on.
 - `lan` lists the IPv4 addresses whenever there is one, else the ULAs (`pairingAddresses`: a shorter
   link is a smaller QR code; the snapshot still says them all).
-- The Android app handles the `hypernova` scheme with host `pair`; there is no App Link
+- The Android app handles the `nebrio` scheme with host `pair`; there is no App Link
   (`autoVerify`) for any https domain. Phone cameras and Google Lens open https links from a QR
   code, never a custom scheme (seen 2026-10-18, not tried since). The app's scanner and its "Paste
   pairing link" field take the page's link, the app link and the intent hand-over in the same way
   (`data/Enrolment.kt`, `EnrolUrls`). A name is cut to a single line of 60 characters, with control
   and format characters removed.
-- `hypernova pair` draws `link` as the QR code and prints it under the code, for pasting. The code
+- `nebrio pair` draws `link` as the QR code and prints it under the code, for pasting. The code
   also travels inside the link; it isn't printed on a line of its own, as nothing asks for it typed.
 - A link from an older daemon may carry `u=http://10.0.2.2:47321`, the hints `ts`, `ti`, `ta` and
   `tc`, or be `https://hypernova.observer/pair#<the app link's parameters>`. The Android app still
   reads them, the last from its fragment, without fetching anything, and ignores the `t*` hints.
 
 **Getting the app.** `GET /download/android` and its APK are open on every listener, without a
-token. `hypernova pair` prints that page's address (or the release's, when the server carries no
+token. `nebrio pair` prints that page's address (or the release's, when the server carries no
 APK).
 
 ### Local network (direct HTTPS)
@@ -346,7 +346,7 @@ pairing limits, and `daemon/src/tls.ts` for the certificates.
 
 **The LAN listener**
 
-- HTTPS on port 47323 (`HYPERNOVA_LAN_PORT`; `0` picks a free port, for tests), on every interface.
+- HTTPS on port 47323 (`NEBRIO_LAN_PORT`; `0` picks a free port, for tests), on every interface.
   It serves the phone API and only that: the same routes, pages and WebSocket upgrades as
   127.0.0.1:47321, and never the local API.
 - A connection from a source address outside loopback, RFC 1918 (10/8, 172.16/12, 192.168/16),
@@ -378,7 +378,7 @@ for a terminal and for a preview page), and clients reconnect whenever they need
 **Server identity**
 
 - On start-up, if no certificate exists, the daemon generates a self-signed ECDSA P-256 certificate
-  (CN `Hypernova <mac id>`, valid 10 years) and keeps using it. It is stored in `<support>/tls/`
+  (CN `Nebrio <mac id>`, valid 10 years) and keeps using it. It is stored in `<support>/tls/`
   (`server.key`, `server.crt`; files 0600, folder 0700).
 - `certHash` is the SHA-256 of the certificate's DER as lowercase hex (64 digits, no colons).
 - Clients trust that one certificate and no other. The host names are IP addresses, so the pin takes
@@ -498,7 +498,7 @@ How a client picks between the two ways to reach a server. This is the shared da
   and its result (OK, refused, no answer, unreachable, no such name, another certificate…); the
   route chosen and why; the socket opening and closing (with its close code); and the waits.
   Memory holds the last 600 entries and disk the newest 250 (`files/connlog.jsonl`); debug builds
-  also write them to logcat (`HypernovaConn`). Copy puts the log on the clipboard as text. The log
+  also write them to logcat (`NebrioConn`). Copy puts the log on the clipboard as text. The log
   never contains a token, key or code: at most a host and port.
 - **Tests:** on Android `DataPairingLinksTest`, `ServersTest`, the rules' `RouteChoice*Test` and the trust's `LanTrust*Test`; in the daemon
   `test/lan/` and `test/cli/pair.test.ts`.
@@ -698,7 +698,7 @@ Session = {
   upcomingEdit?: true,           // one entry of `upcoming` can be removed or taken out to edit (see Taking a prompt
                               // out of the queue); absent from an older server, and for a terminal whose holder
                               // started before it could
-  removeLeavesOpen?: true,    // open in a terminal Hypernova doesn't hold (a live `claude` in a terminal, no
+  removeLeavesOpen?: true,    // open in a terminal Nebrio doesn't hold (a live `claude` in a terminal, no
                               // shared terminal, no job, not Codex): Remove from list (DELETE) takes it to
                               // History and leaves that terminal and its claude running (see Session menu).
                               // Absent otherwise, and from an older server, which refuses with 409 tty_showing
@@ -709,7 +709,7 @@ Session = {
   pendingHeading?: string,    // the name a rename waits to give it once Claude Code's prompt is free (see Session
                               // menu); absent when none waits, and from an older daemon
   tty: {ref, computerCols: number, handsetCols: number, unqueue?: true} | null,  // its shared terminal; mac, phone: how many have it open on
-                              // the server (`hn`) and on phones; unqueue: its holder can take the queue out
+                              // the server (`nb`) and on phones; unqueue: its holder can take the queue out
   shellsRunning?: number,     // background commands it has running now, Monitors among them (see Background
                               // commands); absent while none, and from an older server
   monitorsRunning?: number,   // how many of those are Monitors holding it in Working (see Background commands);
@@ -873,7 +873,7 @@ Approval = {
   ref, chatRef, madeTime,
   lapseTime: number | null,   // madeTime + 10 min, when it leaves the client for nobody answering
                               // (see Approvals); null: never (it waits)
-  autoDeny: boolean,          // at lapseTime Hypernova says no (Codex): only then
+  autoDeny: boolean,          // at lapseTime Nebrio says no (Codex): only then
                               // does a client count down to it
   category: "call" | "inquiry" | "proposal",
   function, gist,          // for example "Bash: git push origin main"
@@ -1430,7 +1430,7 @@ Battery = { charge: number,             // 0 to 100
 ```ts
 SessionUsage = {
   llm: string | null,         // the latest reply's model as the API calls it ("claude-opus-5-5")
-  modelCaption: string | null,     // for example "Opus 5.5"; null when Hypernova doesn't know the model
+  modelCaption: string | null,     // for example "Opus 5.5"; null when Nebrio doesn't know the model
   windowTokens: null | {             // null until the first reply, and again from a compaction to the reply
                                 // after it
     consumed: number,               // the whole prompt of the latest reply: input + cache reads + cache writes
@@ -2092,7 +2092,7 @@ route can give are in Errors, and aren't repeated.
   the link; the page uses the daemon's own, never these.
 - **Body:** none. No token.
 - **Answer:** `200` HTML: the server's pairing page (`webLink`, what the QR code opens). It offers
-  **Open Hypernova**, the intent link of Pairing (followed by itself after a moment on Android), and
+  **Open Nebrio**, the intent link of Pairing (followed by itself after a moment on Android), and
   the download page as the fallback.
 - **Refusals:** on the LAN listener, 404 `not_found` unless the code is being shown.
 - **Rules:** on the listener it needs no device certificate, and `u` is the address the browser came
@@ -2104,10 +2104,10 @@ route can give are in Errors, and aren't repeated.
 - **Body:** none. No token.
 - **Answer:** `200` HTML: the install page, with the version, a Download button and the install
   steps. `404` HTML when the server carries no APK, naming the release's file
-  (`hypernova-client-v…-android.apk`).
+  (`nebrio-client-v…-android.apk`).
 - **Rules:** open on every listener, without a device certificate.
 
-#### GET /download/android/Hypernova.apk
+#### GET /download/android/Nebrio.apk
 
 - **Body:** none. No token.
 - **Answer:** `200` `application/vnd.android.package-archive`, with ranges (206).
@@ -2250,7 +2250,7 @@ daemon doesn't know.
 
 - **Body:** `{}`
 - **Answer:** `200 {success}`
-- **Refusals:** 404 `chat_missing`; 409 `tty_chat` (it runs in a terminal Hypernova doesn't
+- **Refusals:** 404 `chat_missing`; 409 `tty_chat` (it runs in a terminal Nebrio doesn't
   hold: press Esc there)
 - **Rules:** Esc in a shared terminal (a live `claude agents` job's through `claude attach`). The
   SDK's interrupt for a session the daemon runs. Codex stops over its app-server, terminal or not.
@@ -2336,7 +2336,7 @@ daemon doesn't know.
   shows, and `onScreen` says it too: `{category: "dialog", heading, alternatives: string[]}` with the question's first line and its
   choices as read, masked for secrets as a session's menu is, `{category: "btw", inquiry}` for another side question still being answered, absent when nothing
   reads), `tty_missing` (a session the
-  daemon runs itself, one open in a terminal Hypernova doesn't hold, an ended one), `tty_occupied`
+  daemon runs itself, one open in a terminal Nebrio doesn't hold, an ended one), `tty_occupied`
   (`claude attach` didn't open, or its holder shows another session: nothing is typed there), and
   the prompt route's `dialog_open`, `unsent_text` (with `unsentText`), `still_launching`, `undelivered`
 - **Rules:** See Side questions. Typed into the session's shared terminal (a `claude agents` job
@@ -2366,7 +2366,7 @@ daemon doesn't know.
   `chat.pendingHeading` is the name
 - **Refusals:** 400 `handle_wrong`; 404 `chat_missing`; 409 `not_open` (an ended session that isn't a
   `claude agents` job: it would be resumed just for that), `tty_missing` (a session the daemon runs
-  itself, or one Hypernova can't type into), and the prompt route's 409s; for Codex 502
+  itself, or one Nebrio can't type into), and the prompt route's 409s; for Codex 502
   `codex_said_no` and Codex's own errors when it isn't reachable (`codex_disabled`, …)
 - **Rules:** See Session menu.
 
@@ -2392,7 +2392,7 @@ daemon doesn't know.
 
 - **Body:** none
 - **Answer:** `200 {chat}`: `still_launching` until the registry has the new process; a job as `respawn`
-- **Refusals:** 404 `chat_missing`; 409 `tty_showing` (a terminal Hypernova doesn't hold), `not_open`
+- **Refusals:** 404 `chat_missing`; 409 `tty_showing` (a terminal Nebrio doesn't hold), `not_open`
   (nothing runs: its next prompt loads them), `occupied` (one is under way), `tty_occupied` (the
   terminal didn't close; nothing changes), `not_job_mode` (Codex), `jobs_refused` (a job, with Claude
   Code's own words). An older daemon answers 404.
@@ -2408,11 +2408,11 @@ daemon doesn't know.
   older daemon answers `{success: true}` and sends `chat.gone`.
 - **Refusals:** 404 `chat_missing`; 409 `mid_round` (a session that is no job and isn't at rest),
   `tty_showing` (its shared terminal didn't close; nothing is killed. An older daemon also refuses a
-  terminal Hypernova doesn't hold with it: a newer one takes that to History and leaves it open),
+  terminal Nebrio doesn't hold with it: a newer one takes that to History and leaves it open),
   `jobs_refused` (Claude Code's own words; `rm` keeps a worktree with unpushed work). An older daemon
   answers 409 `not_job_mode` for a session that is no job, which a client reads as "update that server".
 - **Rules:** takes it off Home: `claude rm <job>`; for Codex a running turn stops; for any other session,
-  only once it's at rest, a terminal Hypernova doesn't hold left open with its claude running. The
+  only once it's at rest, a terminal Nebrio doesn't hold left open with its claude running. The
   transcript or thread stays and shows in History. See Session menu.
 
 #### POST /api/chats/{chat}/pick-up
@@ -2466,7 +2466,7 @@ daemon doesn't know.
 - **Body:** none
 - **Answer:** `200 {chat, addedToUpcoming, stoppedCalls: BlockedCall[]}`
 - **Refusals:** 404 `chat_missing`, `no_blocked`; 409 `retrying` (one is on its way), `tty_missing`
-  (open in a terminal Hypernova doesn't hold), and the prompt route's 409s (the row stays)
+  (open in a terminal Nebrio doesn't hold), and the prompt route's 409s (the row stays)
 - **Rules:** Allow & retry. See Blocked calls.
 
 #### DELETE /api/chats/{chat}/stopped-calls/{call}
@@ -2487,7 +2487,7 @@ daemon doesn't know.
   `ask_mode_not_offered` (a mode that can't be reached, such as Bypass while
   `chat.canSkipAsking` is false; refused without pressing a key), `tty_occupied` (a job's attach
   fails to open or shows another session, and no key is pressed; or the terminal didn't respond),
-  `runs_in_tty` (a terminal Hypernova doesn't hold: use Shift+Tab in it)
+  `runs_in_tty` (a terminal Nebrio doesn't hold: use Shift+Tab in it)
 - **Rules:**
   - Sessions the daemon runs, and Codex, apply it from the next turn when a turn is in progress (a
     running query can't switch mode): `takesEffect: "following_round"`. Otherwise it is
@@ -2509,7 +2509,7 @@ daemon doesn't know.
 - **Refusals:** 400 `llm_unknown`, `depth_unknown` (Codex); 404 `chat_missing`; 405 `wrong_verb`
   (not POST); 409 `occupied` (with `obstacle` inside the `refusal` object: `permit_open`,
   `dialog_open`, `unsent_text` + `unsentText`, `still_launching`, `tty_occupied`), `tty_llm` (a
-  terminal Hypernova doesn't hold: type /model in it), `paid_needs_ok`, `confirm_switch` (Claude
+  terminal Nebrio doesn't hold: type /model in it), `paid_needs_ok`, `confirm_switch` (Claude
   Code asked "Switch model?" and got "No, go back"; `heading` and `caution`, in Claude Code's
   words, are inside the `refusal` object; `protocol/fixtures/rest-session-model-confirm.json`)
 - **Rules:** See A session's model.
@@ -2522,7 +2522,7 @@ daemon doesn't know.
 - **Answer:** `200 {depth, chat, takesEffect: "immediately" | "following_round"}`
 - **Refusals:** 400 `depth_unknown`; 404 `chat_missing`; 405 `wrong_verb` (not POST); 409
   `occupied` (with `obstacle`: `permit_open`, `dialog_open`, `unsent_text` + `unsentText`,
-  `still_launching`, `tty_occupied`), `tty_depth` (a terminal Hypernova doesn't hold: type /effort
+  `still_launching`, `tty_occupied`), `tty_depth` (a terminal Nebrio doesn't hold: type /effort
   in it), `not_open` (the session has ended), `engine_cannot` (Codex, whose effort goes with
   `…/llm`), `confirm_switch` (Claude Code asked "Change effort level?" and got "No, go back";
   `heading` and `caution`, as for the model; `protocol/fixtures/rest-session-effort-confirm.json`)
@@ -2798,7 +2798,7 @@ messages for the `Deferred` type and what each state means. A refusal's `refusal
 - **Refusals:** 400 `setting_wrong`; 400 `start_mode_moved` (a body with `startMode` but no
   `isOn`: see `POST /api/claude-engine`); 409 `codex_missing` (turning Codex on when it isn't
   installed or is too old)
-- **Rules:** Codex on or off for Hypernova. See Codex (a second agent).
+- **Rules:** Codex on or off for Nebrio. See Codex (a second agent).
 
 #### POST /api/codex-engine/recheck
 
@@ -2866,7 +2866,7 @@ messages for the `Deferred` type and what each state means. A refusal's `refusal
 - **Answer:** `200 {chat}`, the new session
 - **Refusals:** 400 `unknown_engine`, `ask_mode_wrong`; 404 `chat_missing`; 409 `occupied`
   (working, starting, waiting for an answer, or with a queue: the Android app offers Stop),
-  `moved_on` (with `toward`, where it went), `tty_chat` (a Claude Code open in a terminal Hypernova
+  `moved_on` (with `toward`, where it went), `tty_chat` (a Claude Code open in a terminal Nebrio
   doesn't hold), `engine_unchanged`, `codex_missing`; 413 `window_overflow` (with `byteCap`). See
   Switching agents.
 
@@ -3043,7 +3043,7 @@ Every entry below can also refuse with what's common to them, not repeated:
 | 400 | `unparsable_text`, `malformed_request` | A body that isn't JSON, or isn't an object |
 | 404 | `folder_missing` | A `directory` the daemon doesn't know (An agent's MCP servers, "Folders"). Not for Codex, which doesn't look at it |
 | 409 | `claude_missing`, `codex_missing` | That agent isn't installed, for a route that runs it |
-| 409 | `codex_outdated` | The Codex found is older than Hypernova's floor (`CODEX_MIN`, 0.163.0), or won't say its version. With `foundRelease` (a string, or null) and `leastRelease` beside `cause` and `sentence`. It isn't run, except for `--version` |
+| 409 | `codex_outdated` | The Codex found is older than Nebrio's floor (`CODEX_MIN`, 0.163.0), or won't say its version. With `foundRelease` (a string, or null) and `leastRelease` beside `cause` and `sentence`. It isn't run, except for `--version` |
 | 502 | `cli_failed` | The agent's command failed: its own line, cleaned |
 | 502, 504 | `codex_failed`, `codex_said_no`; `too_slow` | Codex's short-lived app-server stopped or refused, or took over 30 s |
 
@@ -3598,7 +3598,7 @@ There is no battery route: the battery comes in `Snapshot.computer.power` and `{
 ### Local API
 
 `http://127.0.0.1:47322`, with `Authorization: Bearer <admin token>`. The admin token is in
-`<support>/admin-token` (0600); the `hypernova` command reads it.
+`<support>/admin-token` (0600); the `nebrio` command reads it.
 
 - Every route of the phone API (`/api/*`) answers here too with the admin token. On such a request
   `who` and `actor` values say `computer`.
@@ -3643,7 +3643,7 @@ There is no battery route: the battery comes in `Snapshot.computer.power` and `{
 - **Body:** none.
 - **Answer:** `200 {code, link, appLink, webLink, expiresAt, url, download}`: see Pairing. `url` is
   the base URL `u`; `download` is where a phone gets the app. `code` is the one in the links; the
-  `hypernova` command no longer prints it.
+  `nebrio` command no longer prints it.
 
 #### POST /local/pair/cancel
 
@@ -3659,11 +3659,11 @@ There is no battery route: the battery comes in `Snapshot.computer.power` and `{
 | `projectsRoot` | Kept only when that folder exists |
 | `lanAccess` | Starts or stops the LAN listener at once |
 | `browseOutsideProjects` | See Files, The setting. Every client hears of it, with the sessions it opens or closes |
-| `codex` | Turns Codex on or off for Hypernova, together with the shell's `codex` function (see Codex). |
+| `codex` | Turns Codex on or off for Nebrio, together with the shell's `codex` function (see Codex). |
 | `claudeAgents` | Sessions in `claude agents`, as `POST /api/claude-engine`. Every client hears `claude.changed` |
 | `loginContinue` | Sessions the lost login stopped carry on by themselves once it's back, as `POST /api/claude-engine`. Every client hears `claude.changed` |
 | `releaseCheck` | The app's GitHub releases (see The app update, "Where the offered APK comes from"). Turned on, a look now |
-| `autoUpdate` | The server updating itself, on unless set to false (see The server's own update; `hypernova auto-update`). Turned on, a look now; every client hears `upgrade.changed` |
+| `autoUpdate` | The server updating itself, on unless set to false (see The server's own update; `nebrio auto-update`). Turned on, a look now; every client hears `upgrade.changed` |
 
 - **Answer:** `200` the settings.
 
@@ -4085,7 +4085,7 @@ objects with a `topic` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** holder → client
 - **Shape:** `{topic:"tty.closed", exitStatus, stoppedBy, remark?, fallback?, content?}`
-- **When:** the child process exited. `fallback`: claude never started, so `hn run` falls back to
+- **When:** the child process exited. `fallback`: claude never started, so `nb run` falls back to
   plain claude. `content` goes to the control client only: the screen as claude left it, after
   its final output has been drawn, with wrapped lines joined.
 
@@ -4125,11 +4125,11 @@ now. Clients reach it only through the daemon: see Terminal socket.
 
 #### The holder's socket
 
-For the daemon and `hn`, not for a client.
+For the daemon and `nb`, not for a client.
 
 - **Files:** the meta file is `<support>/terms/<id>.json`, holding pid, childPid, cwd, args,
   origin, sessionId, terminal app and viewer counts. The socket is `<id>.sock` (0600). If its
-  usual path is too long for a socket, it is put in a short `/tmp/hypernova-<uid>/` folder instead.
+  usual path is too long for a socket, it is put in a short `/tmp/nebrio-<uid>/` folder instead.
 - **Frames:** each frame is laid out as `[type u8][length u32 BE][payload]`. Type 1 carries raw
   terminal bytes (output going to clients, keystrokes coming from them); type 2 carries a single
   JSON message.
@@ -4144,8 +4144,8 @@ For the daemon and `hn`, not for a client.
 - **From the holder:** `hello`, `state`, `snapshot`, `moved` and `exit`, as described under
   Terminal socket, plus `{t:"pasted", id, ok, reason?, text?, queued?}`,
   `{t:"moded", id, ok, mode?, reason?}` and `{t:"screen", text, title}`. When `moved` arrives,
-  `hn attach` reconnects to holder `to` and draws that holder's screen.
-- **This interface is fixed.** Holders outlive a server update, so a daemon and `hn` always have to work
+  `nb attach` reconnects to holder `to` and draws that holder's screen.
+- **This interface is fixed.** Holders outlive a server update, so a daemon and `nb` always have to work
   with holders started by an earlier version. The socket path, the frames, the JSON messages, the meta
   file and the spec file (`<id>.spec`, 0600, read and deleted by the holder) keep their shape. A new
   field is optional, and nobody depends on a field an older holder didn't send.
@@ -4239,7 +4239,7 @@ size once, as a `tty.sized` message, 300 ms after the fingers lift, not at each 
   kept by. A holder that couldn't load the add-on says `6` too.
 - A page without the add-on, with a newer holder, is out by a column or so on lines with emoji until
   Claude Code redraws them.
-- `hn attach` windows draw with whatever widths their own terminal has.
+- `nb attach` windows draw with whatever widths their own terminal has.
 
 Queries from programs to the terminal (device attributes, cursor position) are answered by the
 attached terminal. The holder answers them only when no terminal is attached.
@@ -4251,7 +4251,7 @@ attached terminal. The holder answers them only when no terminal is attached.
   or the window leaving with Ctrl+\ (detach). Sessions started from a phone keep going
   regardless.
 - **Auto-accept:** in sessions started from a phone, Claude Code's "trust this folder?" prompt is
-  accepted automatically, since the owner already chose the folder in Hypernova.
+  accepted automatically, since the owner already chose the folder in Nebrio.
 - **Idle:** when a session has been unwatched for 12 hours and silent for the last 2, the holder
   closes it; History still lists it.
 
@@ -4267,15 +4267,15 @@ and `thread/fork`. The holder uses that thread as its `sessionId`, which appears
 instead of being typed into the TUI, and show up in it live; `paste` and `mode` reply `no_input`. A
 Codex holder started from a phone accepts Codex's "Trust this folder?".
 
-#### `hn`
+#### `nb`
 
-`<support>/bin/hn`, written by the daemon.
+`<support>/bin/nb`, written by the daemon.
 
-- `hn run [claude args]`: start and attach; exit 97 means "not interactive, run plain claude".
-- `hn run-codex [codex args]` is the Codex equivalent, for Codex's TUI. It covers plain `codex`,
+- `nb run [claude args]`: start and attach; exit 97 means "not interactive, run plain claude".
+- `nb run-codex [codex args]` is the Codex equivalent, for Codex's TUI. It covers plain `codex`,
   a prompt, `resume` and `fork`, with the TUI's options. Anything else, or Codex switched off for
-  Hypernova, gives exit 97, and the shell runs plain codex.
-- `hn attach [id|session id|project]` and `hn ls`.
+  Nebrio, gives exit 97, and the shell runs plain codex.
+- `nb attach [id|session id|project]` and `nb ls`.
 - Ctrl+\ detaches an attached window. On any exit other than claude's own, the terminal's modes
   are reset (keyboard protocol, paste, focus and mouse reporting, cursor).
 
@@ -4330,23 +4330,23 @@ screen.
 A Claude Code session that runs in a hardened container on the server, so it can run with every
 permission ask skipped without reaching the rest of the machine (`daemon/src/iso/`; what holds and what
 doesn't: docs/SECURITY-MODEL.md, "Isolated sessions"). Off unless the owner turns it on on the server
-(`hypernova isolated on`, the setting `isolated`); the image is built by itself
-(below, "The image") or with `hypernova isolated image`, and the sign-in token stored with
-`hypernova isolated token --setup` (docs/LINUX.md). The apps start one from New session, mark it on Home and in the session sheet, show its end checks with Restore, and draw its
+(`nebrio isolated on`, the setting `isolated`); the image is built by itself
+(below, "The image") or with `nebrio isolated image`, and the sign-in token stored with
+`nebrio isolated token --setup` (docs/LINUX.md). The apps start one from New session, mark it on Home and in the session sheet, show its end checks with Restore, and draw its
 settings (below, "From the apps").
 
 - **A Linux server only:** they need Docker and Linux's own isolation. On a Mac, `GET`/`PUT
   /api/isolated/setup`, `POST /api/isolated/image`, a start with `isIsolated: true` and the local API's
   `/api/isolated` give 501 `feature_missing` with `{capability: "isolated"}` and the sentence "Isolated
   sessions need Docker on a Linux server. This server is a Mac." (`daemon/src/iso/here.ts`), and
-  `hypernova isolated` says the same and exits 1. `missingFeatures` doesn't list them yet.
+  `nebrio isolated` says the same and exits 1. `missingFeatures` doesn't list them yet.
 
 - **Starting one:** `POST /api/chats` with `isIsolated: true` and `confirmIsolated: true` (exactly; the
   client's one-tap confirm, which says the session runs with every ask skipped in its container). The
   network is `internet` (the default: public addresses only) or `lan`, the local network, only while the
   server's "Allow local network" (`isolatedLocalNetwork`) is on, else 403 `isolated_network_off`. With
   `lan` the LAN is open (10/8 and 192.168/16), and this server like any machine on it, on its LAN addresses
-  and every port but those Hypernova itself listens on (its API, local API and local route, as bound now)
+  and every port but those Nebrio itself listens on (its API, local API and local route, as bound now)
   and file sharing (NFS, rpcbind, mountd, SMB), which stay closed; Docker's ranges (the session's gateway
   among them), loopback, link-local (cloud metadata), CGNAT, multicast and the home's public address stay
   closed too. The apps don't offer a choice: they send the network the server's setting gives, show it as
@@ -4432,7 +4432,7 @@ settings (below, "From the apps").
   `isolated_image_missing`, `isolated_token_missing`, or null) and what to do, in words. `fields` are
   the settings as data, each `{field, heading, about, widget, …}`: `isolated` (`widget: "toggle"`,
   `setTo`), `token` (`"status"`, `condition` `stored` or `absent`, `invocation` the server command,
-  `hypernova isolated token --setup`, which the apps show with Copy while it's absent; never its value), `image` (`"status"`, `condition` `built`, `building`, `build_failed` or `absent`,
+  `nebrio isolated token --setup`, which the apps show with Copy while it's absent; never its value), `image` (`"status"`, `condition` `built`, `building`, `build_failed` or `absent`,
   `canBuild`), `isolatedLocalNetwork` (`"toggle"`, "Allow local network", off by default),
   `isolatedCommand` (`"toggle"`, "Allow starting from the server", off by default; below, "From the server's
   command") and `isolatedNote` (`"toggle"`, "Tell agents about it", off by default; below, "The note at a session's
@@ -4489,7 +4489,7 @@ settings (below, "From the apps").
 
 What an isolated session's copy has that its start didn't, and the way to bring it back into the real folder (owner, 2026-12-20: "Review and bring
 back from the app"; `daemon/src/iso/review.ts`, `review-route.ts`). For a paired device or the admin token, like the end checks; 501 `feature_missing` on a
-Mac. **The copy** is the session's project folder (`workspacePath`), what `hypernova isolated guide` has an agent make with `git clone`, and **the real
+Mac. **The copy** is the session's project folder (`workspacePath`), what `nebrio isolated guide` has an agent make with `git clone`, and **the real
 folder** is the project it was cloned from; the server doesn't know which that is unless it is told, so a bring back names it. Only the project folder is
 reviewed, not the extra folders. The files of a session are named by its id: `/api/chats/{chat}/isolated-review…`, 404 `not_isolated` for any other.
 
@@ -4506,13 +4506,13 @@ reviewed, not the extra folders. The files of a session are named by its id: `/a
   Git runs as in "What changed": inside the container for a copy a running session can write, else here with no hook, no external diff or text conversion and every
   filter, diff and merge driver the folder's configuration names emptied. `real` is a folder the server suggests bringing the work back to: the folder of the session
   that started this one (`isolation.startedBy`), when it is the top of a git repository that has the commit the copy started from; else null.
-- **The files that must not change.** `flagged` is `[{location, why}]`, the files of either list that are named by the project's **`.hypernova/protected`**
+- **The files that must not change.** `flagged` is `[{location, why}]`, the files of either list that are named by the project's **`.nebrio/protected`**
   (`why: "protected"`), or that make the owner's own tools run something by themselves (`why: "runs"`: the files the end check moves out of a copy, `.claude/settings.json`,
   `.mcp.json`, `.envrc` and the rest of its list: docs/SECURITY-MODEL.md, "Isolated sessions"). The protected file is a text file, one glob per line; blank lines and
   lines that start with `#` are ignored (500 lines of 300 characters at most). A name with no `/` matches a file or folder of that name at any depth (`*.lock`,
   `secrets`); a leading `/` anchors it at the top of the project (`/deploy.sh`); a trailing `/` means a folder and what's in it (`migrations/`); `*` and `?` stay inside
   one name, `**` goes across folders (`infra/**/*.tf`). **It is read from the copy's start commit, never from what the session left**, so a session can't take its
-  own protection out; and a change to `.hypernova/protected` itself is always flagged. `protectedGlobs` is how many globs the start's file had, null when it had none.
+  own protection out; and a change to `.nebrio/protected` itself is always flagged. `protectedGlobs` is how many globs the start's file had, null when it had none.
   Nothing is refused for being flagged: the review only says so, at the top, in the caution colour.
 - **`GET …/isolated-review/diff?part=committed|uncommitted&location=<file>`** answers one file's differences as "What changed" does
   (`{location, patch, cutShort, nonText}`, 256 KB at most): 404 `nothing_changed` for a file that isn't in that part of the review (so also a credential file), 400
@@ -4532,7 +4532,7 @@ reviewed, not the extra folders. The files of a session are named by its id: `/a
   staged changes anywhere, or uncommitted changes in a file the commits change, listed in `files`), `bring_back_branch_exists`, 400 `bring_back_wrong` (a name git
   won't take, or a missing field), 409 `bring_back_busy` (another bring back is going on). **Without `sure: true`** the last answer is 403 `confirm_needed` with the
   words to show and `{how, folder, branch, commits}`: the folder, the branch it goes onto (or the new one) and the number of commits. With it, `apply` fetches the
-  copy's commits into the folder's own store under a name of the server's (`refs/hypernova/incoming-<pid>`, deleted again) and cherry-picks them with no hook and no
+  copy's commits into the folder's own store under a name of the server's (`refs/nebrio/incoming-<pid>`, deleted again) and cherry-picks them with no hook and no
   driver, **all or none**: on a conflict the cherry-pick is aborted and the folder read back to be sure it is as it was, then 409 `bring_back_conflicts` names the files
   (`files`); a stop with no conflict (a commit that is already there, no name and email for commits in the folder) is 409 `bring_back_failed` saying so. It answers
   `{how, folder, branch, head, count}` once the folder shows `count` new commits; `head` is its new HEAD. **Nothing is ever pushed**, and no remote is read or
@@ -4545,7 +4545,7 @@ reviewed, not the extra folders. The files of a session are named by its id: `/a
 
 #### From the server's command
 
-`hypernova isolated run`, `watch`, `tell`, `stop`, `unqueue` and `limit` (docs/LINUX.md) start isolated sessions from the server
+`nebrio isolated run`, `watch`, `tell`, `stop`, `unqueue` and `limit` (docs/LINUX.md) start isolated sessions from the server
 itself, follow it, send it a message and end it (`daemon/src/iso/command.ts`). Their routes are on the local API
 only, with the admin token; no app uses them, and the API and the local route don't have them. The apps have one thing
 of it: the queue of starts that wait for a place (below, "The queue"). On a Mac they
@@ -4704,7 +4704,7 @@ answer `feature_missing` like the rest.
   which allows one), `running` (each one started here while it runs, oldest first, as many as the limit lets run) and `obstacles` to `isOn`,
   `hasImage`, `hasToken` and `runCount`, which counts the apps' too. `kept`, only when there is something to say, lists the latest five
   runs that ended with work uncommitted in their folder, newest first: `{ref, endedTime, why}`, `why` as `watch` says it. `obstacles` is everything that keeps a start from going
-  now, a sentence each with what the owner turns on and where; empty when nothing does. `hypernova isolated guide` prints it above
+  now, a sentence each with what the owner turns on and where; empty when nothing does. `nebrio isolated guide` prints it above
   its instructions. `noteMode` (`"off"`, `"tell"` or `"always"`; absent from an older server) is what new sessions are told,
   which `status` says on its own line. While it's `always` and `isCommandOn`, the guide says the owner has already said yes,
   where it otherwise says to start one only when the owner asked or agreed; pushing and opening a pull request are still asked.
@@ -4714,7 +4714,7 @@ answer `feature_missing` like the rest.
 While `isolatedNote` is on, the server answers Claude Code's `SessionStart` hook with a few words for the session's context
 (`hookSpecificOutput.additionalContext`; `NOTE` in `daemon/src/iso/note.ts`, at most 110 words): that a separate Claude Code agent can
 run in a container here, what for, that it's started only when the owner asks for it or agrees to it in that conversation,
-that it gets a copy of the project, that whoever starts it watches and stops it, and that `hypernova isolated guide` says how.
+that it gets a copy of the project, that whoever starts it watches and stops it, and that `nebrio isolated guide` says how.
 No file of the owner's has it.
 
 While the choice is `always` ("Always use isolated agents"), the words are `ALWAYS_NOTE` instead, at most 110 too: the owner has
@@ -4784,7 +4784,7 @@ input box is back, so a client's message box can always send (`daemon/src/held.t
   answer, and the `user` event or queue entry it becomes carries it.
 - **Shown:** `chat.parked` (absent when none), and a `chat.changed` message whenever it changes.
 - **Sent** oldest first, one at a time, as soon as the session is ready: no approval open for it, no
-  `dialog`, not `your_turn` or `launching`, and a shared terminal Hypernova holds (or a `claude agents`
+  `dialog`, not `your_turn` or `launching`, and a shared terminal Nebrio holds (or a `claude agents`
   job, through `claude attach`). How the ask was answered doesn't matter (a client, a notification,
   the terminal, a Codex auto-deny). The daemon looks when an approval is resolved or the session
   changes, and every 3 s. It's typed the way a prompt is (Shared terminals, "Typing a prompt"):
@@ -4845,8 +4845,8 @@ another session (`cleared.ts`).
   `/clear`, `/reset` or `/new` names nothing (`namingTitle`), and Claude Code's own name for an empty session
   (the folder and two letters, `proj-a0`, from its registry) doesn't replace it.
 - **The session pop-up's Clear** is this route
-  with `/clear`, offered only for a Claude Code session with a terminal Hypernova holds or a `claude agents`
-  job. A session the server runs through the SDK, one with no terminal open, and one in a terminal Hypernova
+  with `/clear`, offered only for a Claude Code session with a terminal Nebrio holds or a `claude agents`
+  job. A session the server runs through the SDK, one with no terminal open, and one in a terminal Nebrio
   doesn't hold say why instead; what `/clear` does through the SDK wasn't measured.
 
 #### Taking a prompt out of the queue
@@ -4917,7 +4917,7 @@ depends on who runs the session:
 - **Codex** has no dialog to fall back to: its ask is cancelled with a no (`autoDeny: true`), the
   session gets `pausedAway: true` and an `owner_gone` blocked call, and a client shows **Carry on**
   (`POST /api/chats/{chat}/proceed`). The notice reads "Paused: nobody answered for 10 minutes, so
-  Hypernova said no and stopped Codex until you're back."
+  Nebrio said no and stopped Codex until you're back."
 - **A session the daemon runs through the SDK** (`runner.ts`) has no dialog either: the ask stays
   pending (`lapseTime: null`) and the session stays `your_turn`, with its card, for as long as it
   takes. There is no notice.
@@ -4968,7 +4968,7 @@ phone, and the session stops being `your_turn` for it. Measured on Claude Code 2
   hooks… 1/2" under the running command) until the tool has finished; No, Esc and a stopped turn close
   the request. So where the daemon can't see the dialog, a Yes there leaves the approval open for the
   whole command.
-- **Where the dialog can be seen:** a shared terminal Hypernova holds, or a `claude agents` job's
+- **Where the dialog can be seen:** a shared terminal Nebrio holds, or a `claude agents` job's
   `claude attach` holder. A job with no holder (nothing attached it) shows its dialog only to a
   terminal the daemon doesn't hold, so there the PostToolUse closes it. A dialog matches its approval
   by the command (whitespace aside; a block cut with "…" by its start), or, for a tool with no command,
@@ -5150,7 +5150,7 @@ session sheet, Permissions tab): why a call asked or didn't. Route:
    `/Library/Application Support/ClaudeCode` (macOS), then each `*.json` in `managed-settings.d/`
    beside it, A to Z, not dotfiles (20 at most). Left out when there's no such file. Server-managed
    settings, MDM and the Windows policy key aren't files the daemon reads.
-2. **`chat`**: rules Hypernova gave the session itself, no file (`settingsAt: null`): the tools allowed
+2. **`chat`**: rules Nebrio gave the session itself, no file (`settingsAt: null`): the tools allowed
    "for this session" from a client and the rules an Always
    added for this session only (see Approvals, "What Always covers"). Left out when none.
 3. **`local`**: `<cwd>/.claude/settings.local.json`.
@@ -5240,7 +5240,7 @@ The panel as the daemon expects it (read from Claude Code 2.1.314's code, seen l
   elsewhere) is put away and the question typed, its answer taken when it was this session's own unread one; a panel
   still answering is refused as `dialog_open` naming its question; a menu as `dialog_open` naming its question and choices.
 - Measured on 2.1.326 (`term-sync-e2e.test.ts`): Space closes the panel; a panel asked while another
-  `claude attach` client draws the job is unreadable in Hypernova's holder until it's drawn for its own size.
+  `claude attach` client draws the job is unreadable in Nebrio's holder until it's drawn for its own size.
 - Not confirmed: that the panel replaces the input box rather than sitting over it (the daemon takes
   the box's going as "sent"); and that a terminal Claude Code thinks isn't in
   front doesn't hold the panel back (Claude Code then asks unwatched and reopens the panel later,
@@ -5603,7 +5603,7 @@ sessions have no `engine` field. Types: `Codex`, `CodexModel`.
 
 Codex runs its own shared app-server, and the daemon connects to it as a client. Its socket comes
 from `codex app-server daemon version`; when it isn't running, `daemon start` starts it.
-Hypernova never shuts it down. The daemon is connected only while `isOn`, and retries after
+Nebrio never shuts it down. The daemon is connected only while `isOn`, and retries after
 1 s, 2 s … up to a minute between tries.
 
 Codex is turned on or off with `POST /local/settings {codex: boolean}` or
@@ -6340,7 +6340,7 @@ Providers and agents › an agent's Settings › Version, one server at a time. 
 **The daily look** is that same check, run by the daemon, so Claude Code's channel is `claude doctor`'s line read each time (a Homebrew install follows its cask).
 
 - **When.** The first is 15 minutes after the daemon starts, never at once. Then every 30 minutes the daemon asks whether one is due: a day since the agent's last daily look began, and since its last check from a tap. Each agent's last daily look is `dailyAt` in `<support>/agent-updates.json`, written before the look starts, so a restart, a restart loop or a crash mid-look doesn't bring one sooner. A clock moved back by more than an hour makes one due rather than waiting out the gap.
-- **Which.** Claude Code wherever it's installed. Codex only while it's on for Hypernova (`settings.codex`). Neither while its update is running.
+- **Which.** Claude Code wherever it's installed. Codex only while it's on for Nebrio (`settings.codex`). Neither while its update is running.
 - **At most one request per agent per day** to anything outside: the release file for Claude Code, Codex's own doctor for Codex.
 - **A look that finds no newest version** (the release file can't be reached, Codex's doctor doesn't say, a Codex older than `CODEX_MIN`) changes nothing a client sees: the last check stays as it was. The daemon's log gets one line with a word for why (`release_list`, `no_latest`, `not_checkable`, `error`) and nothing the program printed. The next try is the next day: there's no retry.
 - **It never updates anything.** The update needs a client's confirm, as before.
@@ -6382,7 +6382,7 @@ The code:
 `daemon/src/claude-status.ts` and `daemon/src/claude-status/`.
 
 **How it's read.** As the usage probe reads `/usage`: Claude Code in a hidden shared terminal in its own folder,
-`<tmp>/hypernova-probes-<uid>-<hash>/status-probe` (outside the home and any git work tree, so no project's settings
+`<tmp>/nebrio-probes-<uid>-<hash>/status-probe` (outside the home and any git work tree, so no project's settings
 count there; `daemon/src/probe-place.ts`), never listed as a session, with the flags of any process that isn't a person's session
 (`guardArgs` in `mcp-probe.ts`: hooks off, no project server that isn't approved, the user's own `apiKeyHelper` only), the
 probe's environment (no auto-update, telemetry or error reports, English) and its own session id. It's 400 columns by 120
@@ -6429,7 +6429,7 @@ that setting the daemon lists every job `claude agents --json --all` shows, fini
 (`resting`, on Home rather than History; one blocked on the owner is `your_turn`; one resumed with no prompt,
 which that list calls blocked, is `resting`), so Home has every row `claude agents` has but for what was
 removed here and a rewind's replaced original. Home also has what that list's screen doesn't: a plain
-`claude` in a terminal, a shared terminal's, the daemon's own, Codex's, one a restart cut short. Neither Home nor History lists a `claude -p` or Agent SDK run the server didn't start (`entrypoint` `sdk-cli`, `sdk-ts` or `sdk-py` in its registry entry, else its transcript; none, from an older Claude Code, is listed), and its hooks are answered `{}`, so it asks and notifies nothing (`daemon/src/headless.ts`). `hypernova setup`
+`claude` in a terminal, a shared terminal's, the daemon's own, Codex's, one a restart cut short. Neither Home nor History lists a `claude -p` or Agent SDK run the server didn't start (`entrypoint` `sdk-cli`, `sdk-ts` or `sdk-py` in its registry entry, else its transcript; none, from an older Claude Code, is listed), and its hooks are answered `{}`, so it asks and notifies nothing (`daemon/src/headless.ts`). `nebrio setup`
 turns the setting on while settings.json doesn't say, never over a `false`, and a client turns it on
 or off (`POST /api/claude-engine {asJobs}`); the daemon takes it without a restart (each poll reads it).
 
@@ -6493,7 +6493,7 @@ carries `reviewPrCount`, re-read on each registry poll; an older app ignores it.
   server restarts them too.
 - **Remove from list (`DELETE`):** takes it off Home, into History. A job's `claude rm`, or, for a session
   that is no job, once it's at rest (`resting`, `over` or `broke`, no agents at work), its shared terminal
-  closed first; then `{topic:"chat.changed"}`, ended. Nothing kills a terminal Hypernova doesn't hold: one at rest
+  closed first; then `{topic:"chat.changed"}`, ended. Nothing kills a terminal Nebrio doesn't hold: one at rest
   goes to History with that terminal and its claude left running, untouched (`removeLeavesOpen` says a
   server does this; `deleted-sessions.json` keeps `open: true` beside its claude's pid). While that claude
   rests it stays in History, its hooks ignored; a new prompt typed there (its `UserPromptSubmit` hook), or
@@ -6523,7 +6523,7 @@ session, which would only stop the turn as the working panel's Stop does (owner,
   queue comes back named).
 - **Remove from list:** its shared terminal ends and a running turn is stopped; the thread stays in Codex
   (`codex resume` finds it) and in `codex-threads.json`, and the session is ended, in History. `…/pick-up`
-  follows it again (`thread/resume`), with no turn. History lists the threads Hypernova knows, not the
+  follows it again (`thread/resume`), with no turn. History lists the threads Nebrio knows, not the
   whole of `codex resume`'s list.
 - Codex's `thread/deleted` (a `codex delete` elsewhere) makes the daemon forget the session the same
   way.
@@ -6583,7 +6583,7 @@ is broadcast. What happens next depends on the kind of session:
   job, as the mode and effort ones.
 - **A session the daemon runs (Agent SDK):** the next query uses the new model
   (`takesEffect: "following_round"` during a turn, otherwise `"immediately"`).
-- **A terminal Hypernova doesn't hold:** 409 `tty_llm`.
+- **A terminal Nebrio doesn't hold:** 409 `tty_llm`.
 - **An ended session:** it resumes on that model (`takesEffect: "following_round"`). For a session
   the daemon didn't start, the model is held in memory until it resumes. A `claude agents` job is
   the exception: it goes via `claude attach` (above), as its resume would.
@@ -6675,7 +6675,7 @@ Claude Code's reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (`clau
   with `obstacle: "tty_occupied"`, nothing typed.
 - **A session the daemon runs:** its next query takes it (`takesEffect: "following_round"` while a turn runs,
   else `"immediately"`).
-- **A terminal Hypernova doesn't hold:** 409 `tty_depth`.
+- **A terminal Nebrio doesn't hold:** 409 `tty_depth`.
 - **An ended session:** 409 `not_open`.
 
 There is no way back to "default" from here: the Android app offers the five levels.
@@ -6850,7 +6850,7 @@ launches.
 
 `POST /api/identity/signin` runs `claude auth login` in a dedicated holder, with
 `signinFlow.condition` `still_launching`. The holder is not a session; it is 500 columns wide so the
-address stays on one line, and `hn ls` shows it. `signinWay` picks the kind of sign-in:
+address stays on one line, and `nb ls` shows it. `signinWay` picks the kind of sign-in:
 `plan_signin` uses `--claudeai` and `console` uses `--console`, which is the command's own flag for
 API billing (from its `--help`, Claude Code 2.1.317). Both end at the same plain prompt, but each at
 its own page (claude.com and platform.claude.com, 2.1.317). A third-party platform (Bedrock, Vertex,
@@ -6956,7 +6956,7 @@ typed <yes|no>, timed out <yes|no>`, `sign-in check after it: account <state> <r
   hooks (which SIGHUP triggers) are ignored, and so, by pid when that is known, is the old claude's
   registry entry. Background agents it was running end with it. If the new claude fails to start,
   the session is `over`.
-- Sessions begun from a server-side terminal, or currently open in one not held by Hypernova: the
+- Sessions begun from a server-side terminal, or currently open in one not held by Nebrio: the
   move creates a fork (`branchedOff: true`), and the fork is what to use from then on. On servers
   without shared terminals, an SDK session is forked when its first prompt arrives.
 - An ended session resumes on the new provider.
@@ -6983,7 +6983,7 @@ view, an error or a log: the log says "accounts: saved claude <id>", with no nam
 
 **Which one is live.** Told from the sign-in's own account, never from what was last switched to. For Claude Code: `oauthAccount.accountUuid`
 in its config file; for Codex: the account and user in `auth.json` and its id token's claims, or, for an API key, a hash of the key. A
-sign-in done outside Hypernova shows as **not saved yet** (`live.state: "unsaved"`, with its email), with Save current as…. When the
+sign-in done outside Nebrio shows as **not saved yet** (`live.state: "unsaved"`, with its email), with Save current as…. When the
 files don't say whose the sign-in is (`unknown`), it can't be saved, and it is never replaced.
 
 **A switch**, one at a time on the server, in this order:
@@ -7011,7 +7011,7 @@ its renewal (`did: "already"`). **Remove** refuses the live account and the main
 isn't checked (below), so the words promise only "the next time it renews its sign-in or starts again". Isolated sessions use their own token
 (`CLAUDE_CODE_OAUTH_TOKEN` from a 0600 file) and aren't touched by a switch, nor counted as running.
 
-**On a Mac.** Claude Code is recalled to keep its sign-in in the macOS keychain (a "Claude Code-…" item), not in a file; Hypernova doesn't swap
+**On a Mac.** Claude Code is recalled to keep its sign-in in the macOS keychain (a "Claude Code-…" item), not in a file; Nebrio doesn't swap
 the keychain (nothing here could check that on a real Mac), so on a Mac **Claude Code's accounts refuse with a reason** (`available: false`, 409
 `unavailable`), and Codex's, which are a file, work. Also refused: a Claude Code with `.credentials.json.sealed` or `.credentials.json.overflow` beside
 the credentials file, or with `CLAUDE_CODE_OAUTH_TOKEN` in the server's environment (a saved sign-in wouldn't replace it); a Codex whose
@@ -7039,7 +7039,7 @@ the real `~/.claude`, `~/.claude.json` or `~/.codex` was read or written):
 - *Never checked by a real sign-in:* any of the above against a real account. The first real switch should be tried by the owner with an
   account they can sign in to again.
 
-**The command.** `hypernova accounts list | save <name> | switch <name> | switch --main | main <name> | rename <name> <new> | remove <name>`, with
+**The command.** `nebrio accounts list | save <name> | switch <name> | switch --main | main <name> | rename <name> <new> | remove <name>`, with
 `--engine claude|codex` (default `claude`), `list --json`, and `switch --yes` to go ahead without asking (docs/LINUX.md). It asks the same
 routes with the admin token on the local port, shows the server's own ask, and with nobody to answer (not a terminal) and no `--yes` changes nothing.
 
@@ -7141,7 +7141,7 @@ there's a `due` to show.
   that continuation. Kept in `resume.json`, so a restart doesn't send it twice, and a sign-in the
   daemon was down for is noticed at its first look.
 - **Says to Continue:** with the setting off, after a flip, with unsent text in its terminal, or with
-  no way to type (a terminal Hypernova doesn't hold): `blocked: {kind: "signed_in", resume: {state:
+  no way to type (a terminal Nebrio doesn't hold): `blocked: {kind: "signed_in", resume: {state:
   "ready", …}}` (`why` `dropped` for the unsent text). Continue (`POST …/continue {cause: "cap_hit"}`)
   types the same words after "You can carry on now: …", a notice row "Continued after signing in
   again". It goes with a turn, or after 12 hours.
@@ -7229,7 +7229,7 @@ main session is waiting on them, no readings come, and the spend pace (`Usage.pa
 The probe's looks fill that gap.
 
 - **The probe** is Claude Code started in a hidden shared terminal, 100 × 50, in a folder of its own,
-  `<tmp>/hypernova-probes-<uid>-<hash>/usage-probe` (beside the status probe's folder,
+  `<tmp>/nebrio-probes-<uid>-<hash>/usage-probe` (beside the status probe's folder,
   `daemon/src/probe-place.ts`), with `--settings '{"disableAllHooks":true}' --strict-mcp-config` and
   a fresh `--session-id`. This turns hooks off and the status line off, so no client receives
   anything from it, and turns MCP servers off, so a plugin's server (a Telegram bot, say) doesn't get
@@ -7242,9 +7242,9 @@ The probe's looks fill that gap.
   "Refreshing…" over the previous numbers gets 8 s, after which those numbers are used); press Esc;
   end the terminal. The model receives nothing, no login token is read or passed on, and nothing but
   `/usage` is typed.
-- **Hidden:** a marker file (`.hypernova-hidden`) sits in the folder. Any terminal, registry entry
+- **Hidden:** a marker file (`.nebrio-hidden`) sits in the folder. Any terminal, registry entry
   (`~/.claude/sessions/<pid>.json`) or transcript whose folder contains it is never treated as a
-  session (it is not in the list, History or `hn ls`), whichever daemon comes across it. After every
+  session (it is not in the list, History or `nb ls`), whichever daemon comes across it. After every
   look the probe **deletes its own transcript**, precisely this file:
   `<Claude config folder>/projects/<scratch folder, every character but letters and digits as "-">/<its session id>.jsonl`
   (`CLAUDE_CONFIG_DIR` is honoured, and the path is checked to be that file inside that folder;
@@ -7393,7 +7393,7 @@ when its owner taps Send logs and picks that server. Lets him say "check the log
   before anything else is read), 10 tries a device an hour (429 `too_many_logs`, kept in memory only).
 - **Removed:** past the newest 5 per device, at each save; past 30 days, at the daemon's start and every 6
   hours, a stopped upload's leftovers too. Forgetting a device leaves its logs until then.
-- **Finding them:** `hypernova client-logs` lists them on the server, newest first, with their paths,
+- **Finding them:** `nebrio client-logs` lists them on the server, newest first, with their paths,
   never what's in them (`--latest`: just the newest's path; `--json`).
 - **A server older than this:** 404, and the app says that server needs updating. Share and, on a desktop,
   Open folder still work.
@@ -7655,11 +7655,11 @@ notification when the app is closed, a card in Settings, and Settings → About'
 "Update available · 0.6.0" row with **Update**. Its steps are shown as: downloading (with a
 percent), checking, Give permission, Install now, Retry.
 
-1. **Allowed to install, once.** If Hypernova lacks "Install unknown apps"
+1. **Allowed to install, once.** If Nebrio lacks "Install unknown apps"
    (`canRequestPackageInstalls`; the app declares `REQUEST_INSTALL_PACKAGES`), the banner and the
    card explain this and open the system's settings page for it. On returning to the app, the update
    carries on by itself.
-2. **The download, over the app's own route.** `GET <route base>/download/android/Hypernova.apk`,
+2. **The download, over the app's own route.** `GET <route base>/download/android/Nebrio.apk`,
    using that route's own client: for Local, the listener's address with the pinned certificate
    plus the device certificate; for Remote, the paired base URL as it is. The file is stored in the
    app's cache (`cache/update/`), and progress is shown in whole percents in the banner and the
@@ -7667,7 +7667,7 @@ percent), checking, Give permission, Install now, Retry.
    install of it is ever attempted.
 3. **The check.** `PackageManager.getPackageArchiveInfo`: the package has to be this app's and have
    a `versionCode` higher than the installed one. If not, it is rejected and deleted
-   ("isn't Hypernova", "no newer", "isn't an app Android can read").
+   ("isn't Nebrio", "no newer", "isn't an app Android can read").
 4. **The install.** A `PackageInstaller` session (`MODE_FULL_INSTALL`); each time, Android shows its
    own "Do you want to update this app?". The result goes to a receiver that isn't exported: it is
    shown if the app is on screen, and otherwise kept until Install is tapped. Cancel keeps the file,
@@ -7675,7 +7675,7 @@ percent), checking, Give permission, Install now, Retry.
    other than the installed app's (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`, shown as
    "signed with another key"): this is what makes the update trustworthy, whichever route brought it.
 5. **After.** Android closes the app to replace it. When this app was the one that gave Android the
-   update, `MY_PACKAGE_REPLACED` posts "Hypernova is updated" (tapping it opens the app). The
+   update, `MY_PACKAGE_REPLACED` posts "Nebrio is updated" (tapping it opens the app). The
    downloaded file is deleted on the outcome (installed, failed or put away) and at the next start,
    and leftover installer sessions are abandoned.
 
@@ -7684,36 +7684,36 @@ an `https://` name. A bare address never qualifies, since only the app pins its 
 
 #### Where the offered APK comes from
 
-The APK in `<support>/android/` (`hypernova.apk`, with its note `hypernova.json`
+The APK in `<support>/android/` (`nebrio.apk`, with its note `nebrio.json`
 `{versionCode, versionName}`; no note, no offer) is either an admin's (put there by hand or by a tool on the server; a dev build in a
 checkout's `dist/` counts when `<support>/android/` has none) or the latest GitHub release's, which
 the daemon fetches itself (`daemon/src/releases.ts`):
 
-1. **The release.** `GET https://api.github.com/repos/ljmerza/Hypernova/releases/latest`, no token,
+1. **The release.** `GET https://api.github.com/repos/ljmerza/Nebrio/releases/latest`, no token,
    30 s after start and every 6 hours, with `If-None-Match` (the last ETag: a 304 means the same
    release, and its note isn't read again). A 403 or 429 with `X-RateLimit-Remaining: 0` (until
    `X-RateLimit-Reset`) or `Retry-After`: no request until then. Offline, a 5xx, a 404 (no release):
    a line in the log, the next look in 6 hours; never a failure of the daemon.
-2. **The note.** The release's `hypernova-<tag>.json` asset (the release workflow attaches it,
+2. **The note.** The release's `nebrio-<tag>.json` asset (the release workflow attaches it,
    docs/RELEASING.md): `{versionCode, versionName, sha256, serverSha256}`, `sha256` the APK's and
    `serverSha256` the server package's (hex). A release without a note offers nothing.
 3. **Newer only.** Its `versionCode` must be higher than the APK handed out now; else nothing is
    downloaded. So an admin's build with a higher versionCode (versionCodes are build
    minutes) is never replaced by an older release, nor an equal one.
-4. **The APK.** The release's `hypernova-client-<tag>-android.apk`, else, for a release without that
-   name, `hypernova-<tag>.apk` (the same file; docs/RELEASING.md, "Names"), into
-   `<support>/android/.hypernova.apk.<pid>.download` (256 MB
+4. **The APK.** The release's `nebrio-client-<tag>-android.apk`, else, for a release without that
+   name, `nebrio-<tag>.apk` (the same file; docs/RELEASING.md, "Names"), into
+   `<support>/android/.nebrio.apk.<pid>.download` (256 MB
    at most, its size as the release lists it), its SHA-256 counted on the way. A different SHA-256
    than the note's: deleted, nothing offered, tried again at the next look. The versionCode handed
    out is read again (an admin may have published meanwhile).
-5. **Published** in place: the old `hypernova.json` goes, the APK is renamed into
+5. **Published** in place: the old `nebrio.json` goes, the APK is renamed into
    place, then the new note (`{versionCode, versionName, sha256, tag, source: "github"}`) is renamed
    into place; each rename is atomic in the same folder, so no note ever names another build's file.
    Then `latest_apk.changed` goes out.
 
 The setting `releaseCheck` (default on; `POST /local/settings {releaseCheck}` or `settings.json`)
-turns it off; turned on, it looks at once. `HYPERNOVA_GITHUB_API` points it at another API (tests
-use a fake GitHub on a local port). `HYPERNOVA_APK_URL` names a published build, which beats
+turns it off; turned on, it looks at once. `NEBRIO_GITHUB_API` points it at another API (tests
+use a fake GitHub on a local port). `NEBRIO_APK_URL` names a published build, which beats
 anything of the server's as the download address.
 
 ### The server's debug log
@@ -7721,39 +7721,39 @@ anything of the server's as the download address.
 Off by default, and off by itself within 24 hours (what it
 writes: docs/LINUX.md, "The debug log"; docs/SECURITY-MODEL.md). State: `ServerDebug`, as
 `Snapshot.computer.tracing` and the `tracing.changed` message; absent from an older daemon, where a client offers no switch.
-Changed by `POST /api/computer/tracing {engaged}`, `hypernova debug on|off`, or `POST /local/settings {debugLog,
+Changed by `POST /api/computer/tracing {engaged}`, `nebrio debug on|off`, or `POST /local/settings {debugLog,
 debugHours?}`, where `debugHours` is more than 0 and up to 24 (default 24; else 400 `bad_value`, and nothing
 in that request changes). `settings.debugUntil` keeps it through a restart. The lines stay on the server.
 
 ### The server's own update
 
 On unless the owner turns it off (`selfUpgrade`):
-`POST /api/computer/upgrade {selfUpgrade}`, `hypernova auto-update on|off`, or
+`POST /api/computer/upgrade {selfUpgrade}`, `nebrio auto-update on|off`, or
 `POST /local/settings {selfUpgrade}`. The release check above hands each release it reads to
 `daemon/src/server-update.ts` after the APK's part (it looks while `releaseCheck` is off too, for
 this alone), so clients are offered the release's app before the server restarts. State:
 `ServerUpdate`, as `Snapshot.computer.upgrade` and the `upgrade.changed` message.
 
 1. **Only an install the installer manages:** Linux, not in a container, this daemon running from
-   `<app>/daemon` (`HYPERNOVA_APP`, else `<support>/app`), which `hypernova setup` put there from a
+   `<app>/daemon` (`NEBRIO_APP`, else `<support>/app`), which `nebrio setup` put there from a
    release's package: its `install.json` says `{"source": "package"}` (setup writes `checkout` when
    it installs from a git checkout: `scripts/install-linux.sh` in a clone; an
    install from before the marker has none), started by its systemd user service (`INVOCATION_ID`,
-   and `hypernova.service` running this daemon's `main.ts`), with `systemd-run` there. Anything else
+   and `nebrio.service` running this daemon's `main.ts`), with `systemd-run` there. Anything else
    is `present: false` with its reason, in the log once. A Mac is that too, on purpose: it has never
    updated itself, so its `cause` says to run the install's `curl` line again by hand
    (docs/INSTALL.md, "On a Mac").
 2. **Newer only.** The release's tag (`vX.Y.Z`) must be a higher version than the daemon's
    (`release`); an equal, older or other tag installs nothing.
 3. **The package, checked.** The note's `serverSha256` (the release's
-   `hypernova-server-<tag>-linux.tar.gz`; a release with none installs nothing, logged); the package
+   `nebrio-server-<tag>-linux.tar.gz`; a release with none installs nothing, logged); the package
    (128 MB at most, its listed size) into `<support>/updates/`, its SHA-256 counted on the way,
-   unpacked with `tar` into a new folder there, which must hold one `hypernova-<version>/` with
+   unpacked with `tar` into a new folder there, which must hold one `nebrio-<version>/` with
    `scripts/install-linux.sh` and a daemon whose version is the tag's.
 4. **No waiting**: what sessions are doing
    holds nothing up. Turned off during the download: nothing.
 5. **The install,** in a transient systemd unit of the user's
-   (`systemd-run --user --unit=hypernova-update`, `daemon/src/server-update.sh`, its output in
+   (`systemd-run --user --unit=nebrio-update`, `daemon/src/server-update.sh`, its output in
    `<logs>/update.log`), with the service's environment: a copy of the installed daemon is kept,
    then the package's own `scripts/install-linux.sh --from <it> --yes --no-claude` installs it as a
    manual update does (the new daemon swapped in only once its terminal module works, the service
@@ -8126,7 +8126,7 @@ prompt command given args (`"/some-skill make a page"`). Any other command (`"/e
 `"/review"`) names a session only if there's nothing else. History reads the same thing from the
 file's start and end.
 
-A title taken from a prompt or command (in this case, and also for a Hypernova session's first
+A title taken from a prompt or command (in this case, and also for a Nebrio session's first
 prompt) has anything that looks like a key replaced with `•••`:
 
 - Telegram bot tokens; `sk-…` API keys; GitHub tokens (`ghp_…`, `github_pat_…`), Slack ones
@@ -8254,7 +8254,7 @@ ActivityReport = {
 - **`prompted`**: `overall` is the prompts the owner sent, from anywhere; `viaApp` those a paired device sent,
   of which `spoken` were spoken (`inputMethod: "dictation"` on `POST /api/chats` or `POST /api/chats/{chat}/say`).
   The admin token's aren't `viaApp`.
-- **`decisions`**: approvals answered through Hypernova, split by a paired device (`onPhone`) or the
+- **`decisions`**: approvals answered through Nebrio, split by a paired device (`onPhone`) or the
   admin token (`onServer`).
 - **`earlierVersions`** covers days before the daemon first counted anything, from `<claude config>/stats-cache.json`:
   only `chats` and `toolRuns`, kept apart from every other number. It's absent when it adds nothing.
@@ -8300,7 +8300,7 @@ Deferred = {
   **`delivered`**: one-time only, kept for 24 hours.
 - **Sending** is the prompt route's own: a session that has ended resumes, and permission modes and
   approvals are untouched: a message never gets past an approval and never changes how a session may
-  act. It's never sent as a fork of a session open in a terminal Hypernova doesn't hold.
+  act. It's never sent as a fork of a session open in a terminal Nebrio doesn't hold.
 - **Files** go as a prompt's do: the same @-mentions before the words (see Attachments), so the prompt
   is the one a normal send with those files would have typed. The server keeps them as those mentions
   in the item's text and clients never see one: every answer and `{topic:"later.changed"}` carries `content` and
@@ -8378,7 +8378,7 @@ own update).
 | Key | Missing | Sentence |
 |---|---|---|
 | `power` | The Mac's battery; `computer.power` is `null` | "Battery level is shown only when the server is a Mac." |
-| `showWindow` | A terminal window opened on the server's own screen | "There's no display on this server to open a window on. Use hn attach in a terminal instead, over SSH for example." Under WSL: "Only a Mac server can open a window. On Windows, use hn attach in a WSL terminal instead." |
+| `showWindow` | A terminal window opened on the server's own screen | "There's no display on this server to open a window on. Use nb attach in a terminal instead, over SSH for example." Under WSL: "Only a Mac server can open a window. On Windows, use nb attach in a WSL terminal instead." |
 
 Clients that know a key hide that feature, or show it disabled with its sentence. A client that
 doesn't know the field still works, because every route gives a plain answer when asked anyway:
@@ -8435,7 +8435,7 @@ too). The wire value `closedBy: "computer_restart"` applies to Linux as well.
 - **What happens at start:** when the file was last written before the server booted, up to 10
   sessions from `open` are marked **cut short** (`closedBy: "computer_restart"`), namely the most
   recent of those active in the 48 hours before the boot and not since. The boot time comes from the
-  system's uptime; in tests `HYPERNOVA_BOOTED_AT` (epoch ms) replaces it. Restarting only the daemon
+  system's uptime; in tests `NEBRIO_BOOTED_AT` (epoch ms) replaces it. Restarting only the daemon
   marks none, since terminals survive it. At the very first start there is no file yet, so the
   daemon takes as open the client-started shared-terminal sessions whose last activity falls in the
   48 hours before the boot.
@@ -8505,7 +8505,7 @@ approvals, usage and all the rest keep working.
   its `sdk-version` line or its lockfile. It is checked again at most every 5 s, so an SDK fetched
   while the daemon is running gets used without a restart.
 - **When the SDK is missing:** a request that needs it gets 409 `agent_kit_absent`, whose message
-  says how to get it: "Claude Code’s SDK isn’t installed on this server. Run hypernova setup again:
+  says how to get it: "Claude Code’s SDK isn’t installed on this server. Run nebrio setup again:
   it installs the daemon’s packages with npm." On a Mac the message says "this Mac".
   `GET /api/shortcuts`, `POST /api/chats/{chat}/go-back`, and `POST /api/chats` or `…/say` for a
   session the daemon would run itself give this answer before anything is created or queued. A
@@ -8543,23 +8543,23 @@ removes precisely those entries and no others. `SessionStart` alone is a `comman
 
 - **Matcher:** `*` on PermissionRequest, PreToolUse, PostToolUse, PostToolUseFailure and
   PermissionDenied.
-- **SessionStart** runs `<support>/bin/hypernova-session-start.sh`, since Claude Code calls no `http` hook there (measured on
+- **SessionStart** runs `<support>/bin/nebrio-session-start.sh`, since Claude Code calls no `http` hook there (measured on
   2.1.348: "HTTP hooks are not supported for SessionStart"). The script posts the event to the same address with `curl`, for at
   most one second, and prints the answer only when it's whole and exactly a `SessionStart` one with `additionalContext`; else, and with
   the server or `curl` or the script itself gone, nothing, with exit code 0. The secret is in the script (0700), not in the settings
   file or on a command line. An install from before, whose `SessionStart` is an `http` entry, counts as installed, and is brought up
-  to date when the daemon starts, where every required hook is still there (not by a daemon on its own `HYPERNOVA_SUPPORT`):
+  to date when the daemon starts, where every required hook is still there (not by a daemon on its own `NEBRIO_SUPPORT`):
   whoever took one out keeps it out. Uninstalling deletes the script.
 - **Optional hooks** are installed together with the others, and added to an older install when the
   daemon starts (at the same moment the shell block is rewritten; not by a daemon running on its own
-  `HYPERNOVA_SUPPORT`). The integration counts as installed even without them, so an older install
+  `NEBRIO_SUPPORT`). The integration counts as installed even without them, so an older install
   never looks disconnected.
 - **Interrupt** is named only while the installed Claude Code knows it: 2.1.334 and older open a
   "Settings Warning" dialog at start, waiting for a key, for a settings file that names a hook event
   they don't know. Installing adds it when the installed Claude Code (its file's name, else
   `--version`) is 2.1.335 or newer, and takes ours out when it is older, keeping anyone else's. The
   daemon checks again when it starts and every minute after, so an update or a downgrade is followed
-  (not by a daemon running on its own `HYPERNOVA_SUPPORT`). When the version can't be read, the entry
+  (not by a daemon running on its own `NEBRIO_SUPPORT`). When the version can't be read, the entry
   is left as it is.
 - **SDK sessions:** the daemon knows the ids of the sessions it runs through the SDK and disregards
   any hook call naming one, since the SDK itself already delivers those sessions' events and
@@ -8569,11 +8569,11 @@ removes precisely those entries and no others. `SessionStart` alone is a `comman
 
 **The shell function.** Integration adds a marked block to the owner's shell startup file:
 `~/.zshrc` for zsh (inside `ZDOTDIR` if set) and, on Linux, `~/.bashrc` for bash (`platform.ts`,
-`shellRc`); other shells get nothing. The block defines a `claude` function that runs `hn run "$@"`
-when stdin and stdout are both a terminal, and plain `claude` otherwise, or when `hn` exits with 97.
-`HYPERNOVA_OFF=1` or `command claude` bypasses it. On a Mac the block also adds `~/.local/bin` to
+`shellRc`); other shells get nothing. The block defines a `claude` function that runs `nb run "$@"`
+when stdin and stdout are both a terminal, and plain `claude` otherwise, or when `nb` exits with 97.
+`NEBRIO_OFF=1` or `command claude` bypasses it. On a Mac the block also adds `~/.local/bin` to
 `PATH`, which a Mac doesn't do on its own. At start-up the daemon rewrites the block so it points at
-the daemon's own `hn`; uninstalling removes it byte for byte.
+the daemon's own `nb`; uninstalling removes it byte for byte.
 
 **The status line tap** writes the status JSON of each session to
 `<support>/statusline/<session_id>.json`, whatever status line the owner has:
@@ -8584,12 +8584,12 @@ the daemon's own `hn`; uninstalling removes it byte for byte.
   `bash "<support>/bin/statusline.sh" --then <the command, base64>`. The wrapper copies the incoming
   JSON, hands that same JSON to the owner's command, and prints whatever the command prints.
   Uninstalling puts the original command back unchanged.
-- With no status line at all, Hypernova's own silent one is used.
+- With no status line at all, Nebrio's own silent one is used.
 
 **`settings.json`** first gets a backup in `<support>/backups`, and is then written back via its
 real path, so a dotfiles symlink remains a symlink. Its previous mode is kept (it can contain `env`
 keys and the hook secret); a newly created file gets 0600. At start the daemon also moves hooks that
 point at it but carry a different secret (a lost `hook-secret` file, an image built with one) over
 to the current secret, at the same time as it adds the optional hooks (not for a daemon on its own
-`HYPERNOVA_SUPPORT`).
+`NEBRIO_SUPPORT`).
 

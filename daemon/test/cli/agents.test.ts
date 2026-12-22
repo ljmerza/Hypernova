@@ -110,8 +110,8 @@ test('fetchClaude runs Anthropic’s installer with the terminal, then finds cla
   assert.equal(call.opts?.timeoutMs, 15 * 60 * 1000)
 })
 
-test('fetchClaude with HYPERNOVA_CLAUDE_INSTALLER, and its failures', async (t) => {
-  const { m, host, tools } = testMachine(t, { env: { HYPERNOVA_CLAUDE_INSTALLER: '/tmp/installer.sh' }, answer: (c) => (c.base === 'bash' ? { code: 0 } : undefined) })
+test('fetchClaude with NEBRIO_CLAUDE_INSTALLER, and its failures', async (t) => {
+  const { m, host, tools } = testMachine(t, { env: { NEBRIO_CLAUDE_INSTALLER: '/tmp/installer.sh' }, answer: (c) => (c.base === 'bash' ? { code: 0 } : undefined) })
   await assert.rejects(fetchClaude(m, host), { message: 'Claude Code’s installer finished, but there’s no claude in ~/.local/bin.' })
   assert.deepEqual(tools.calls[0], { program: '/bin/bash', base: 'bash', args: ['/tmp/installer.sh'], opts: { inheritTerminal: true, timeoutMs: 900000 } })
 
@@ -160,7 +160,7 @@ test('applyIntegration with the daemon down runs the daemon’s integration.ts w
 test('applyIntegration with the daemon down: failures and odd output', async (t) => {
   const port = await closedPort()
   const { m } = testMachine(t, { localPort: port, apiPort: port, answer: (c) => (c.program === process.execPath ? REAL : undefined) })
-  await assert.rejects(applyIntegration(m, true), { message: 'The daemon isn’t installed, so nothing knows its hooks. Run hypernova setup first.' })
+  await assert.rejects(applyIntegration(m, true), { message: 'The daemon isn’t installed, so nothing knows its hooks. Run nebrio setup first.' })
 
   integrationDaemon(m.daemonDir, 'console.error("one"); console.error("two"); console.error("three"); console.error("four"); process.exit(2)')
   await assert.rejects(applyIntegration(m, true), { message: 'two three four' })

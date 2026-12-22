@@ -19,9 +19,9 @@ missing() {
 }
 client="$(missing "$CLIENT_PACKAGE-$tag-linux-amd64.deb" "$CLIENT_PACKAGE-$tag-linux-x64.tar.gz" "$CLIENT_PACKAGE-$tag-linux-arm64.deb" \
   "$CLIENT_PACKAGE-$tag-macos-arm64.dmg" "$CLIENT_PACKAGE-$tag-macos-x64.dmg" "$CLIENT_PACKAGE-$tag-windows-x64.msi")"
-server="$(missing "hypernova-server-$tag-linux-amd64.deb" "hypernova-server-$tag-linux-arm64.deb" \
-  "hypernova-server-$tag-macos-arm64.tar.gz" "hypernova-server-$tag-macos-arm64.pkg" \
-  "hypernova-server-$tag-macos-x64.tar.gz" "hypernova-server-$tag-macos-x64.pkg")"
+server="$(missing "nebrio-server-$tag-linux-amd64.deb" "nebrio-server-$tag-linux-arm64.deb" \
+  "nebrio-server-$tag-macos-arm64.tar.gz" "nebrio-server-$tag-macos-arm64.pkg" \
+  "nebrio-server-$tag-macos-x64.tar.gz" "nebrio-server-$tag-macos-x64.pkg")"
 
 MARK="$MARK" CLIENT="$client" SERVER="$server" awk '
   BEGIN { mark = ENVIRON["MARK"]; client = ENVIRON["CLIENT"]; server = ENVIRON["SERVER"] }

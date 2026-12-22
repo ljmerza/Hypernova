@@ -153,7 +153,7 @@ test('resumeFor: the view when both the record and the session are known', (t) =
 
 test('canCancel: armed and either the daemon’s or the session has a shared terminal', (t) => {
   const cases: [Partial<Stoppage>, Partial<SessionFacts>, boolean][] = [
-    [{ by: 'hypernova' }, { term: null }, true],
+    [{ by: 'nebrio' }, { term: null }, true],
     [{ by: 'claude', noticed: true }, { term: { id: 'tty1' } }, true],
     [{ by: 'claude', noticed: true }, { term: null }, false],
     [{ by: 'claude', noticed: true }, { term: { id: '' } }, false],

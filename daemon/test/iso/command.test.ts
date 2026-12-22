@@ -1,4 +1,4 @@
-// Isolated sessions from this computer: `hypernova isolated run`, `watch`, `tell`, `stop` (docs/PROTOCOL.md, "From the
+// Isolated sessions from this computer: `nebrio isolated run`, `watch`, `tell`, `stop` (docs/PROTOCOL.md, "From the
 // server's command"; docs/SECURITY-MODEL.md, risk 28). Each rule with an attempt to break it, through the real routes, the
 // real terminals and the real command, with a stand-in for Docker and Claude Code (command-kit.ts): nothing here reaches
 // the real ones. The restart has a file of its own (command-restart.test.ts), and so has the cleaning (command-steps.test.ts).
@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync,
 import { createServer, request } from 'node:http'
 import { join } from 'node:path'
 import { pairedDaemon } from '../helpers/kit.ts'
-import { LINUX_ONLY, TOKEN, adminToken, asAdmin, clearWorld, hypernova, isolatedWorld, until } from './command-kit.ts'
+import { LINUX_ONLY, TOKEN, adminToken, asAdmin, clearWorld, nebrio, isolatedWorld, until } from './command-kit.ts'
 
 const test = (name: string, fn: () => Promise<void>) => anyTest(name, { skip: LINUX_ONLY, timeout: 120_000 }, fn)
 const w = await isolatedWorld('hn-iso-command-')
@@ -40,7 +40,7 @@ const turnOn = () => {
   S.isolatedCommand = true
 }
 const RUNS = '/api/isolated/runs'
-const start = (more: Record<string, unknown> = {}) => admin('POST', RUNS, { folder: proj, task: '[Hypernova test] tidy the parser', ...more })
+const start = (more: Record<string, unknown> = {}) => admin('POST', RUNS, { folder: proj, task: '[Nebrio test] tidy the parser', ...more })
 const steps = async (id: string) => (await admin('GET', `${RUNS}/${id}/steps?after=0`)).json
 /** Starts one and waits until it rests with its scenario played. */
 async function started(scenario: object[] = [{ says: 'Done.' }], more: Record<string, unknown> = {}): Promise<string> {
@@ -73,7 +73,7 @@ test('rule 1: off by default; run is refused, says where to turn it on, and noth
   assert.equal(r.status, 403, JSON.stringify(r.json))
   assert.equal(r.json.refusal.cause, 'isolated_command_off')
   assert.match(r.json.refusal.sentence, /in an app/)
-  const cli = await hypernova(w, ['run', '--folder', proj, 'x'])
+  const cli = await nebrio(w, ['run', '--folder', proj, 'x'])
   assert.equal(cli.code, 1)
   assert.match(cli.err, /in an app/)
   assert.deepEqual(w.started(), [])
@@ -94,7 +94,7 @@ test('rule 1: neither the command nor the admin token can turn it on, on either 
     await admin(method, path, { isolatedCommand: true, settings: { isolatedCommand: true } })
   }
   await admin('POST', '/api/isolated', { isOn: true, isCommandOn: true, isolatedCommand: true })
-  const cli = await hypernova(w, ['command', 'on'])
+  const cli = await nebrio(w, ['command', 'on'])
   assert.equal(cli.code, 1)
   assert.match(cli.err, /in an app/)
   assert.notEqual(S.isolatedCommand, true)
@@ -111,7 +111,7 @@ test('rule 1: a paired device turns it on, after the server’s own confirm; the
   const on = await phone('PUT', '/api/isolated/setup', { field: 'isolatedCommand', setTo: true, sure: true })
   assert.equal(on.status, 200, JSON.stringify(on.json))
   assert.equal(S.isolatedCommand, true)
-  assert.equal((await hypernova(w, ['command', 'off'])).code, 0)
+  assert.equal((await nebrio(w, ['command', 'off'])).code, 0)
   assert.equal(S.isolatedCommand, false)
   S.isolatedCommand = true
   assert.equal((await admin('PUT', '/api/isolated/setup', { field: 'isolatedCommand', setTo: false })).status, 200)
@@ -156,7 +156,7 @@ test('rule 2: never the local network, even when the server allows it to the app
       const r = await start(more)
       assert.equal(r.json?.refusal?.cause, 'isolated_run_wrong', JSON.stringify(more))
     }
-    assert.equal((await hypernova(w, ['run', '--folder', proj, '--network', 'lan', 'x'])).code, 2)
+    assert.equal((await nebrio(w, ['run', '--folder', proj, '--network', 'lan', 'x'])).code, 2)
     assert.deepEqual(w.started(), [])
     const id = await started()
     assert.ok(w.started().at(-1)!.includes('ISO_NETWORK=internet'))
@@ -173,7 +173,7 @@ test('rule 2: the container is started exactly as a phone’s: the same docker r
   // Everything that differs between two runs of one client: the run's own name, its secret folder and the session's id.
   const plain = (call: string[]) => JSON.stringify(call).replace(/(iso-[0-9a-f]{10}-|iso\.run=|runs\/)[a-z0-9]{10}/g, '$1RUN').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'ID')
   const claudes = () => w.calls().filter((c) => c[0] === 'exec' && c.includes('/opt/claude/claude'))
-  const task = '[Hypernova test] the same task'
+  const task = '[Nebrio test] the same task'
   const n0 = claudes().length
   const asPhone = await phone('POST', '/api/chats', { workspacePath: proj, prompt: task, isIsolated: true, confirmIsolated: true, isolatedFolders: [{ location: ref, isWritable: false }] })
   assert.equal(asPhone.status, 200, JSON.stringify(asPhone.json))
@@ -224,7 +224,7 @@ test('rule 3: 30 minutes unless said otherwise, whole minutes from 1 to 240', as
     assert.equal(r.status, 400, `${minutes}: ${JSON.stringify(r.json)}`)
     assert.equal(r.json.refusal.cause, 'isolated_run_wrong')
   }
-  for (const words of [['--minutes', '241'], ['--minutes', '0'], ['--minutes', 'x'], ['--minutes']]) assert.equal((await hypernova(w, ['run', '--folder', proj, ...words, '--', 'x'])).code, 2, words.join(' '))
+  for (const words of [['--minutes', '241'], ['--minutes', '0'], ['--minutes', 'x'], ['--minutes']]) assert.equal((await nebrio(w, ['run', '--folder', proj, ...words, '--', 'x'])).code, 2, words.join(' '))
   assert.equal(w.started().length, n, 'nothing started')
   for (const [more, minutes] of [[{}, 30], [{ minutes: 240 }, 240]] as const) {
     const t = Date.now()
@@ -263,12 +263,12 @@ test('rule 3: Docker failing to remove the container is tried again, and never c
   assert.deepEqual(w.containers(), [])
   const second = await started()
   writeFileSync(refuse, '1000')
-  const r = await hypernova(w, ['stop', second])
+  const r = await nebrio(w, ['stop', second])
   rmSync(refuse)
   assert.equal(r.code, 1, r.out)
   assert.match(r.err, /Docker/)
   assert.equal(w.containers().length, 1, 'it really is still there')
-  assert.match((await hypernova(w, ['watch', second])).out, / ended +it was closed, but Docker didn’t remove its container, .*docker rm -f iso-/)
+  assert.match((await nebrio(w, ['watch', second])).out, / ended +it was closed, but Docker didn’t remove its container, .*docker rm -f iso-/)
   await clearWorld(w)
 })
 
@@ -334,10 +334,10 @@ test('rule 5: a phone’s isolated session, an ordinary one and an unknown one a
   assert.equal(status.json.runCount, 1)
   assert.ok(!status.text.includes(id))
   for (const words of [['watch', id], ['tell', id, 'x'], ['stop', id]]) {
-    const r = await hypernova(w, words)
+    const r = await nebrio(w, words)
     assert.equal(r.code, 1, words.join(' '))
     assert.ok(!r.out.includes('the owner’s own words'))
-    assert.match(r.err, /hypernova isolated run/)
+    assert.match(r.err, /nebrio isolated run/)
   }
   await stopAll()
 })
@@ -385,8 +385,8 @@ test('rule 6: escapes and secrets are gone, lines are cut, and no line can pass 
     { tool: 'Bash', input: { command: 'export API_KEY=abcd1234efgh5678' }, fails: true, output: `\x1b[31mno sk-ant-${'a1'.repeat(20)}` },
     { helper: 'a1b2c3', tool: 'Bash', input: { command: 'ls /srv' } },
   ])
-  const done = hypernova(w, ['watch', id])
-  const json = hypernova(w, ['watch', id, '--json'])
+  const done = nebrio(w, ['watch', id])
+  const json = nebrio(w, ['watch', id, '--json'])
   await stop(id)
   const [r, j] = [await done, await json]
   assert.equal(r.code, 0, r.err)
@@ -430,7 +430,7 @@ async function watched(scenario: object[]): Promise<{ id: string; seen: () => st
   const r = await start()
   assert.equal(r.status, 200, JSON.stringify(r.json))
   let seen = ''
-  const end = hypernova(w, ['watch', r.json.ref], { onOut: (all) => void (seen = all) })
+  const end = nebrio(w, ['watch', r.json.ref], { onOut: (all) => void (seen = all) })
   return {
     id: r.json.ref, seen: () => seen, end,
     done: (times) => until(`watch to say ${times} times that its turn is done`, () => seen.split(DONE).length > times, { ms: 30_000, detail: () => seen }),
@@ -492,12 +492,12 @@ test('when its turn is done, all of what it said last is shown once, under the o
   assert.equal(v.seen().split('THE-END').length, 2)
   assert.ok(live.some((l) => l.startsWith('says     ## Report 12:00:00 ended') && l.endsWith('…')), 'the short line stays')
   // A short answer stands whole on its own line: not twice.
-  assert.equal((await hypernova(w, ['tell', v.id, 'thanks'])).code, 0)
+  assert.equal((await nebrio(w, ['tell', v.id, 'thanks'])).code, 0)
   await v.done(2)
-  const again = hypernova(w, ['watch', v.id])
-  const json = hypernova(w, ['watch', v.id, '--json'])
+  const again = nebrio(w, ['watch', v.id])
+  const json = nebrio(w, ['watch', v.id, '--json'])
   await stop(v.id)
-  const outs = [(await v.end).out, (await again).out, (await hypernova(w, ['watch', v.id])).out]
+  const outs = [(await v.end).out, (await again).out, (await nebrio(w, ['watch', v.id])).out]
   for (const out of outs) {
     const lines = untimed(out)
     const at = lines.indexOf(REPORT[0])
@@ -515,7 +515,7 @@ test('a report past the limit is cut, and it says so', async () => {
   turnOn()
   const id = await started([{ says: 'a line of it\n'.repeat(3000) }])
   await stop(id)
-  const lines = untimed((await hypernova(w, ['watch', id])).out)
+  const lines = untimed((await nebrio(w, ['watch', id])).out)
   assert.ok(lines.includes('report   what it said last, in its own words, cut after 20000 characters:'), lines.slice(0, 5).join('\n'))
   assert.equal(lines.filter((l) => l.startsWith(BAR)).map((l) => l.slice(BAR.length)).join('\n').length, 20_000)
   assert.ok(lines.findLast((l) => l.startsWith(BAR))!.endsWith('…'))
@@ -529,7 +529,7 @@ test('a turn whose end Claude Code left out: done once it has been quiet for a w
   assert.ok(Date.now() - began > 4000, 'not at once')
   await until('the report', () => v.seen().includes(`${BAR}done.`))
   await stop(v.id)
-  for (const out of [(await v.end).out, (await hypernova(w, ['watch', v.id])).out]) assert.equal(out.split(`${BAR}Both\n${BAR}done.\n`).length, 2, out)
+  for (const out of [(await v.end).out, (await nebrio(w, ['watch', v.id])).out]) assert.equal(out.split(`${BAR}Both\n${BAR}done.\n`).length, 2, out)
 })
 
 test('watch with a server from before the reports: the same as ever; and what an older watch prints of a report is one line', async () => {
@@ -540,14 +540,14 @@ test('watch with a server from before the reports: the same as ever; and what an
   assert.ok(s.steps.every((x: any) => typeof x.content === 'string' && !/[\r\n]/.test(x.content)), 'content is one line, whatever the step')
   const old = createServer((_, res) => res.setHeader('content-type', 'application/json').end(JSON.stringify({ ...s, steps: s.steps.filter((x: any) => x.step !== 'report') })))
   await new Promise<void>((r) => old.listen(0, '127.0.0.1', r))
-  const had = process.env.HYPERNOVA_LOCAL_PORT
-  process.env.HYPERNOVA_LOCAL_PORT = `${(old.address() as { port: number }).port}`
+  const had = process.env.NEBRIO_LOCAL_PORT
+  process.env.NEBRIO_LOCAL_PORT = `${(old.address() as { port: number }).port}`
   try {
-    const r = await hypernova(w, ['watch', id])
+    const r = await nebrio(w, ['watch', id])
     assert.equal(r.code, 0, r.err)
     assert.deepEqual(untimed(r.out).map((l) => l.split(' ')[0]), ['started', 'asked', 'says', 'ended', 'checks'])
   } finally {
-    process.env.HYPERNOVA_LOCAL_PORT = had
+    process.env.NEBRIO_LOCAL_PORT = had
     old.close()
   }
 })
@@ -566,7 +566,7 @@ test('a dialog before the first step: watch says what it asks and the choices, a
   const id = r.json.ref
   const n = w.calls().length
   let seen = ''
-  const watching = hypernova(w, ['watch', id], { onOut: (all) => void (seen = all) })
+  const watching = nebrio(w, ['watch', id], { onOut: (all) => void (seen = all) })
   await until('watch to say it', () => / 2\. Yes, turn it on\n/.test(seen), { ms: 20_000, detail: () => seen })
   const lines = seen.trimEnd().split('\n').slice(1)
   assert.deepEqual(lines.map((l) => l.replace(/^\S+ /, '').replace(id, 'ID')), [
@@ -576,7 +576,7 @@ test('a dialog before the first step: watch says what it asks and the choices, a
     // Before its first prompt, no question of the task: it may be one of Claude Code's one-time ones, and none of its choices keeps things as they are.
     'waiting  it is waiting on a one-time question of Claude Code’s, not on a question of the task',
     'waiting  the server can’t tell which choice keeps things as they are, so it won’t answer it: answer it, or stop the run',
-    'waiting  answer with hypernova isolated tell ID <number>, or in an app',
+    'waiting  answer with nebrio isolated tell ID <number>, or in an app',
   ])
   const s = await steps(id)
   assert.equal(s.waiting, 'answer')
@@ -589,7 +589,7 @@ test('a dialog before the first step: watch says what it asks and the choices, a
     assert.equal(t.json.refusal.cause, 'permit_open', content)
     assert.match(t.json.refusal.sentence, /1\. No, start without it.*2\. Yes, turn it on/)
   }
-  const cli = await hypernova(w, ['tell', id, '2'])
+  const cli = await nebrio(w, ['tell', id, '2'])
   assert.equal(cli.code, 0, cli.err)
   assert.equal(cli.out, 'Answered.\n')
   await until('the choice to have gone in', async () => JSON.stringify((await steps(id)).steps).includes('Chosen: Yes, turn it on'), { ms: 20_000 })
@@ -703,7 +703,7 @@ test('the session that started it: kept when the server knows it, on the wire in
   try {
     // The command sends it along from its own environment, when it looks like one.
     process.env.CLAUDE_CODE_SESSION_ID = mine
-    const run = await hypernova(w, ['run', '--folder', proj, '--json', '--', 'x'])
+    const run = await nebrio(w, ['run', '--folder', proj, '--json', '--', 'x'])
     assert.equal(run.code, 0, run.err)
     const id = JSON.parse(run.out).ref
     assert.equal((await isolationOf(id)).startedBy, mine)
@@ -733,7 +733,7 @@ test('the session that started it: kept when the server knows it, on the wire in
     await stopAll()
     assert.equal((await isolationOf(id)).startedBy, copy, 'once it ended')
     process.env.CLAUDE_CODE_SESSION_ID = '../../etc; rm -rf'
-    const odd = await hypernova(w, ['run', '--folder', proj, '--json', '--', 'x'])
+    const odd = await nebrio(w, ['run', '--folder', proj, '--json', '--', 'x'])
     assert.equal(odd.code, 0, odd.err)
     assert.ok(!('startedBy' in (await isolationOf(JSON.parse(odd.out).ref))))
     await stopAll()
@@ -757,7 +757,7 @@ test('rule 7: the apps list it, marked isolated; ended from the phone, watch say
   const id = await started()
   const chat = (await phone('GET', '/api/overview')).json.chats.find((c: any) => c.ref === id)
   assert.deepEqual(chat?.isolation, { network: 'internet', directories: [{ location: proj, isWritable: true }] })
-  const watching = hypernova(w, ['watch', id])
+  const watching = nebrio(w, ['watch', id])
   const { endTtyAndWait } = await import('../../src/terms.ts')
   await endTtyAndWait(hub.getChat(id)!.tty!.ref)
   const r = await watching
@@ -789,23 +789,23 @@ test('run, status, watch, tell, stop: as a person or a program uses them', async
   turnOn()
   w.scenario([{ says: 'I’ll look at the parser.' }, { tool: 'Read', input: { file_path: join(proj, 'src', 'parser.ts') } }, { tool: 'Bash', input: { command: 'npm test' }, fails: true, output: 'Exit code 1\n2 tests failed' }])
   // The task from stdin, the folder relative to where it's typed.
-  const run = await hypernova(w, ['run', '--folder', 'proj', '--read', ref, '--minutes', '5', '--json'], { input: 'Tidy the parser\nand run its tests\n', cwd: realpathSync(place.home) })
+  const run = await nebrio(w, ['run', '--folder', 'proj', '--read', ref, '--minutes', '5', '--json'], { input: 'Tidy the parser\nand run its tests\n', cwd: realpathSync(place.home) })
   assert.equal(run.code, 0, run.err)
   const got = JSON.parse(run.out)
   assert.deepEqual([got.folder, got.reads, got.network, Math.round((got.endBy - got.startedTime) / 1000)], [proj, [ref], 'internet', 300])
   const id = got.ref
-  const status = await hypernova(w, ['status'])
+  const status = await nebrio(w, ['status'])
   assert.match(status.out, new RegExp(`${id}.*${proj}.*internet only.*stops at \\d\\d:\\d\\d`))
 
-  const watching = hypernova(w, ['watch', id], { onOut: (all) => void (seen = all) })
+  const watching = nebrio(w, ['watch', id], { onOut: (all) => void (seen = all) })
   let seen = ''
   await until('waiting', () => / waiting /.test(seen), { ms: 20_000, detail: () => seen })
   assert.equal(seen.match(/ asked +Tidy the parser and run its tests\n/g)?.length, 1, 'from the beginning')
   assert.match(seen, / says +I’ll look at the parser\.\n.* tool +Read: .*\/src\/parser\.ts\n.* tool +Bash: npm test\n.* failed +Bash: Exit code 1 2 tests failed\n.* waiting +its turn is done/)
-  const told = await hypernova(w, ['tell', id, 'and the linter'])
+  const told = await nebrio(w, ['tell', id, 'and the linter'])
   assert.equal(told.code, 0, told.err)
   await until('its answer', () => seen.includes('You said: and the linter'), { ms: 20_000, detail: () => seen })
-  const stopped = await hypernova(w, ['stop', id])
+  const stopped = await nebrio(w, ['stop', id])
   assert.equal(stopped.code, 0, stopped.err)
   assert.deepEqual(w.containers(), [], 'at once')
   const r = await watching
@@ -813,24 +813,24 @@ test('run, status, watch, tell, stop: as a person or a program uses them', async
   // Its folder isn't a git repository, so the end says it can't tell what it left uncommitted (command-keep.test.ts says the rest).
   assert.match(r.out, / ended +it was closed; can’t tell what it left uncommitted: it isn’t a git repository of its own\n.* checks +nothing found\n$/)
   assert.ok(r.chunks.every((c) => c.endsWith('\n')), 'whole lines only')
-  assert.equal((await hypernova(w, ['watch', id])).out.replace(/.* waiting .*\n/g, ''), r.out.replace(/.* waiting .*\n/g, ''), 'watched again after the end: the same')
+  assert.equal((await nebrio(w, ['watch', id])).out.replace(/.* waiting .*\n/g, ''), r.out.replace(/.* waiting .*\n/g, ''), 'watched again after the end: the same')
 })
 
 test('watch ends with a code that says how it ended', async () => {
   turnOn()
   const found = await started([{ write: { to: join(proj, '.envrc'), text: 'echo hi\n' }, says: 'ok' }])
   await stop(found)
-  const f = await hypernova(w, ['watch', found])
+  const f = await nebrio(w, ['watch', found])
   assert.equal(f.code, 10, f.out)
   assert.match(f.out, / checks +set aside \.envrc \(new\)/)
   const late = await started()
   iso.checkTimeLimits(Date.now() + 31 * MIN)
-  const l = await hypernova(w, ['watch', late])
+  const l = await nebrio(w, ['watch', late])
   assert.equal(l.code, 11, l.out)
   assert.match(l.out, / ended +stopped at its time limit/)
   const cut = await started()
   await iso.endAll('too_much_disk')
-  const c = await hypernova(w, ['watch', cut, '--json'])
+  const c = await nebrio(w, ['watch', cut, '--json'])
   assert.equal(c.code, 12, c.out)
   assert.equal(JSON.parse(c.out.trimEnd().split('\n').at(-2)!).cause, 'too_much_disk')
 })
@@ -838,9 +838,9 @@ test('watch ends with a code that says how it ended', async () => {
 test('wrong words give the usage and 2; usage on help', async () => {
   for (const words of [['run'], ['run', '--folder'], ['run', '--folder', proj, '--folder', ref, 'x'], ['run', '--folder', proj, '--nope', 'x'], ['run', '--folder', proj, 'two', 'tasks'],
     ['watch'], ['watch', 'x', 'y'], ['tell'], ['stop'], ['stop', '--all']]) {
-    const r = await hypernova(w, words)
+    const r = await nebrio(w, words)
     assert.equal(r.code, 2, words.join(' '))
-    assert.match(r.err, /usage: hypernova isolated/)
+    assert.match(r.err, /usage: nebrio isolated/)
   }
 })
 

@@ -16,8 +16,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 CHECK = REPO / "scripts/arch-check.py"
-PKG = "com/prudnikweb/hypernova"
-UI = "com.prudnikweb.hypernova.ui"
+PKG = "io/github/ljmerza/nebrio"
+UI = "io.github.ljmerza.nebrio.ui"
 SHAREDUI = f"android/sharedui/src/commonMain/kotlin/{PKG}/ui"
 SHARED = f"android/shared/src/commonMain/kotlin/{PKG}/data"
 APP = f"android/app/src/main/java/{PKG}/ui"
@@ -28,7 +28,7 @@ def in_ui(feature: str, body: str) -> str:
     return f"package {UI}.{feature}\n\n{body}\n"
 
 
-SHARED_DATA = "package com.prudnikweb.hypernova.data\n\n"
+SHARED_DATA = "package io.github.ljmerza.nebrio.data\n\n"
 # name, the rule it must break, then {file: text}: a file that exists is added to; None deletes it.
 BREACHES = [
     ("sharedui: a source set beside commonMain", "sharedui-common-only", {"android/sharedui/src/androidMain/kotlin/X.kt": "package x\n"}),
@@ -38,7 +38,7 @@ BREACHES = [
     ("sharedui: java.awt", "sharedui-common-only", {f"{SHAREDUI}/chat/P4.kt": in_ui("chat", "import java.awt.Desktop")}),
     ("sharedui: javax.swing", "sharedui-common-only", {f"{SHAREDUI}/chat/P5.kt": in_ui("chat", "import javax.swing.SwingUtilities")}),
     ("sharedui: R.string", "sharedui-common-only", {f"{SHAREDUI}/chat/P6.kt": in_ui("chat", "val w = R.string.you")}),
-    ("sharedui: import of R", "sharedui-common-only", {f"{SHAREDUI}/chat/P7.kt": in_ui("chat", "import com.prudnikweb.hypernova.R")}),
+    ("sharedui: import of R", "sharedui-common-only", {f"{SHAREDUI}/chat/P7.kt": in_ui("chat", "import io.github.ljmerza.nebrio.R")}),
     ("sharedui: expect", "sharedui-common-only", {f"{SHAREDUI}/chat/P8.kt": in_ui("chat", "expect fun now(): Long")}),
     ("sharedui: actual", "sharedui-common-only", {f"{SHAREDUI}/chat/P9.kt": in_ui("chat", "internal actual val here: Int = 1")}),
     ("layers: theme imports a feature", "sharedui-layers", {f"{SHAREDUI}/theme/L1.kt": in_ui("theme", f"import {UI}.chat.AgentRow")}),
@@ -69,7 +69,7 @@ BREACHES = [
     ("same name: a composable in the phone's ui/ and the desktop's", "phone-desktop-same-name", {f"{DESK}/D4.kt": "package x\n\n@Composable\nprivate fun UsageStrip() {}\n", f"{APP}/session/UsageStripProbe.kt": "package x\n\n@Composable\nfun UsageStrip() {}\n"}),
     ("same name: a new one in a file that's on the allowlist", "phone-desktop-same-name", {f"{DESK}/AtlasPlate.kt": "\n@Composable\nprivate fun TopBar() {}\n", f"{APP}/session/TopBarProbe.kt": "package x\n\n@Composable\nfun TopBar() {}\n"}),
     ("same file and package in two modules", "same-file-same-package", {f"{APP}/theme/Palette.kt": f"package {UI}.theme\n"}),
-    ("same file and package in the phone and :shared", "same-file-same-package", {f"android/app/src/main/java/{PKG}/data/Str.kt": "package com.prudnikweb.hypernova.data\n"}),
+    ("same file and package in the phone and :shared", "same-file-same-package", {f"android/app/src/main/java/{PKG}/data/Str.kt": "package io.github.ljmerza.nebrio.data\n"}),
     ("classpath: JetBrains' foundation", "app-classpath", {"android/app/classpath-debug.txt": "org.jetbrains.compose.foundation:foundation:1.12.1\n"}),
     ("classpath: JetBrains' foundation-layout", "app-classpath", {"android/app/classpath-release.txt": "org.jetbrains.compose.foundation:foundation-layout-android:1.12.1\n"}),
     ("classpath: JetBrains' animation", "app-classpath", {"android/app/classpath-release.txt": "org.jetbrains.compose.animation:animation:1.12.1\n"}),

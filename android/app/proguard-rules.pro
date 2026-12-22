@@ -9,7 +9,7 @@
 
 # Readable crash traces: keep line numbers and report every source file as
 # "SourceFile". The mapping file shipped with each release,
-# dist/hypernova-mapping.txt (from ./gradlew :app:distRelease), maps the renamed
+# dist/nebrio-mapping.txt (from ./gradlew :app:distRelease), maps the renamed
 # classes back.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile

@@ -10,7 +10,7 @@ plugins {
 
 kotlin {
     android {
-        namespace = "com.prudnikweb.hypernova.sharedui"
+        namespace = "io.github.ljmerza.nebrio.sharedui"
         compileSdk = 37
         minSdk = 29
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }

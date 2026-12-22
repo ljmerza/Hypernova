@@ -41,7 +41,7 @@ Open decisions, follow-ups and known findings. Newest first within each part. Re
   - Claude Code's own notice in its terminal ("Autocompact now defaults to 400k tokens") comes up in a session and waits for a person: settle it before the start, as the other first questions are;
   - `/tmp` in the container is noexec, which breaks programs that unpack a library there (Java, and two of our own keychain tests): say so in the guide, or point `TMPDIR` at a folder that allows it;
   - not yet tried on a real phone against a real server;
-  - the first real run of `hypernova isolated token --setup` will prove the token screen's reader;
+  - the first real run of `nebrio isolated token --setup` will prove the token screen's reader;
   - an image built before the local-network switch keeps the server closed until it's built again, which a server with automatic updates now does by itself when an app opens them;
   - a rebuilt image leaves the old one on disk; nothing removes it yet;
   - a local network on 172.16/12 isn't opened, because that range is closed with Docker's.
@@ -78,7 +78,7 @@ Open decisions, follow-ups and known findings. Newest first within each part. Re
 
 ## Planned
 
-- **The Nebrio rename:** a new app id, `nebrio`/`nb` commands, internal names (service, folders, keychain), and two releases. It moves to a new repo with fresh history.
+- **A new repo with fresh history,** if it's wanted: the app is called Nebrio since 2.0, in the old repo renamed.
 - **A fresh licence audit** of the final tree just before that repo is created, with images and other binary files measured too.
 - **An iPhone version, maybe later.** Apple's push service would be the one cloud exception.
 
@@ -88,9 +88,9 @@ The first two are the owner's (2026-12-16 and 2026-12-17); the rest are suggesti
 
 - **Open only the ports its MCP servers need.** A session gets the owner's MCP servers, but one that talks to a program on this computer or the local network (chrome-devtools and its browser on port 9222, say) can't reach it: the firewall refuses it, and `127.0.0.1` in the container is the container itself.
   - The server reads each MCP server's entry (its URL, or an address or port among its arguments and variables) and lists what it found: name, address, port. A port it can't find can be typed in.
-  - A setting per MCP server, "Open its port in isolated sessions", off at first, turned on from a paired app with a confirm. New session and `hypernova isolated run` say which ports will be open.
+  - A setting per MCP server, "Open its port in isolated sessions", off at first, turned on from a paired app with a confirm. New session and `nebrio isolated run` say which ports will be open.
   - Each opens that one address and port and nothing else. One on this computer's loopback is passed in by a small forwarder at the same `127.0.0.1:<port>`, as the hooks are, so the MCP server's settings needn't change.
-  - Never Hypernova's own ports, Docker's, or file sharing. A changed entry asks again.
+  - Never Nebrio's own ports, Docker's, or file sharing. A changed entry asks again.
   - The confirm says what the port means. A browser's debugging port is full control of every account signed in there, so it offers the next idea instead.
 - **Test what it builds, end to end, and show it.** The owner's (2026-12-17): a session that works on a feature runs the app the way a person would, checks it works, and takes pictures for the pull request. It needs the MCP ports above or a browser of its own, and the app's own services running.
   - The hard part: many projects run in containers, and the session is one. Giving it Docker's socket is out, since that is root on this computer.

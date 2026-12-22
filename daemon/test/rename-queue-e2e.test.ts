@@ -30,7 +30,7 @@ const fake = await startFake({
     if (msgs.some((m) => m.role === 'assistant')) return { blocks: [{ text: 'All done.' }], outputTokens: 10 }
     const first = msgs.map((m) => textOf(m.content)).join(' ')
     for (const [words, reply] of plan) {
-      if (first.includes(`[Hypernova test] ${words}`)) {
+      if (first.includes(`[Nebrio test] ${words}`)) {
         plan.delete(words)
         return reply
       }
@@ -92,7 +92,7 @@ after(async () => {
 
 test('a rename while Claude Code asks to run a command (a shared terminal): taken and pending, nothing typed into the dialog, and after Allow /rename lands', { skip, timeout: 180_000 }, async () => {
   plan.set('allow then rename', bash('touch allowed-marker'))
-  const id = createSharedChat({ cwd: proj, prompt: '[Hypernova test] allow then rename', permissionMode: 'default' })
+  const id = createSharedChat({ cwd: proj, prompt: '[Nebrio test] allow then rename', permissionMode: 'default' })
   await until('the approval', () => waitingIn(id).length === 1)
   await until('its terminal', () => {
     scanTerms()
@@ -130,12 +130,12 @@ test('a rename while Claude Code asks to run a command (a shared terminal): take
 
 test('two renames while a `claude agents` job asks a question: the newest name only, once, after the answer', { skip, timeout: 180_000 }, async () => {
   plan.set('ask then rename', { blocks: [{ tool: 'AskUserQuestion', input: { questions: [{ question: 'Which one goes first?', header: 'Pick', multiSelect: false, options: [{ label: 'Alpha', description: 'The first' }, { label: 'Bravo', description: 'The second' }] }] } }], outputTokens: 20 })
-  const id = await createAgentsSession({ cwd: proj, prompt: '[Hypernova test] ask then rename', extraArgs: ['--name', 'Hypernova test ask'] })
+  const id = await createAgentsSession({ cwd: proj, prompt: '[Nebrio test] ask then rename', extraArgs: ['--name', 'Nebrio test ask'] })
   await until('the daemon to know the job', () => hub.agentJobOf(id) != null)
   await until('the question', () => waitingIn(id).length === 1)
   assert.equal(waitingIn(id)[0]!.category, 'inquiry')
   // Claude Code writes the --name title again now and then by itself: only the other titles count.
-  const renamedTo = () => titles(id).filter((t) => t !== 'Hypernova test ask')
+  const renamedTo = () => titles(id).filter((t) => t !== 'Nebrio test ask')
 
   const a = await rename(id, 'First try')
   assert.equal(a.status, 200, JSON.stringify(a.json))

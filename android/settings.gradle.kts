@@ -1,7 +1,7 @@
-// Gradle settings for the whole Hypernova build.
+// Gradle settings for the whole Nebrio build.
 //
 // Google mirror: on a network where dl.google.com is slow or blocked, add a line such as
-//     hypernova.googleMirror=https://mirror.example.com/google
+//     nebrio.googleMirror=https://mirror.example.com/google
 // to your own ~/.gradle/gradle.properties. That Maven repository then replaces Google's in both the
 // plugin and the dependency repositories, with the same group filter, and dl.google.com is never
 // contacted. Without the property, Google's own repository is used.
@@ -9,7 +9,7 @@
 pluginManagement {
     // Gradle evaluates this block before the rest of the script and lets nothing in it be shared with
     // the rest, so the mirror lookup and Google's group filter are written here once more below.
-    val googleMirror = providers.gradleProperty("hypernova.googleMirror").orNull?.takeIf { it.isNotBlank() }
+    val googleMirror = providers.gradleProperty("nebrio.googleMirror").orNull?.takeIf { it.isNotBlank() }
     val googleGroups = listOf("com\\.android.*", "com\\.google.*", "androidx.*")
 
     repositories {
@@ -35,7 +35,7 @@ plugins {
 }
 
 // The same mirror setting and filter as in pluginManagement above.
-val googleMirror: String? = providers.gradleProperty("hypernova.googleMirror").orNull?.takeIf { it.isNotBlank() }
+val googleMirror: String? = providers.gradleProperty("nebrio.googleMirror").orNull?.takeIf { it.isNotBlank() }
 val googleGroups = listOf("com\\.android.*", "com\\.google.*", "androidx.*")
 
 dependencyResolutionManagement {
@@ -59,6 +59,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Hypernova"
+rootProject.name = "Nebrio"
 
 include(":app", ":shared", ":desktop", ":sharedui")

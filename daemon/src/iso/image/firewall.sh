@@ -5,7 +5,7 @@
 #   firewall.sh internet   public resolvers only; every private and special range refused, the server's own
 #                          addresses and the home's public addresses too.
 #   firewall.sh lan        "Allow local network": the LAN (10/8, 192.168/16) is open, this server's own addresses
-#                          on it (ISO_HOST_ADDRS) too, like any machine there, but for Hypernova's own ports
+#                          on it (ISO_HOST_ADDRS) too, like any machine there, but for Nebrio's own ports
 #                          (ISO_OWN_PORTS), refused on every address of the server, and NFS, rpcbind, mountd and
 #                          SMB, refused everywhere on the LAN. The server's addresses off the LAN, Docker's ranges
 #                          (172.16/12, the session's gateway among them), loopback, link-local, CGNAT and
@@ -90,7 +90,7 @@ for n in $gw $nets; do ipset add -exist "$LOCAL_SET" "$n"; done
 ipset create "$PUBLIC_SET" hash:net family inet
 for a in $(list "${ISO_HOME_PUBLIC:-}"); do add_to "$PUBLIC_SET" "$a"; done
 
-# The server's own addresses: every one in the self set, for Hypernova's own ports. The host set is refused whole:
+# The server's own addresses: every one in the self set, for Nebrio's own ports. The host set is refused whole:
 # all of them on the internet only; with the local network, those off the LAN (its LAN ones are open like any machine).
 on_lan() { case "$1" in 10.*|192.168.*) return 0 ;; esac; return 1; }
 ipset create "$HOST_SET" hash:ip family inet

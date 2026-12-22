@@ -174,7 +174,7 @@ test('storage: a record written by an earlier version, missing newer fields, loa
     resetsAt: T0,
     state: 'armed',
     at: T0,
-    by: 'hypernova',
+    by: 'nebrio',
     why: null,
     rearms: 1,
     createdAt: T0 - HOUR,

@@ -17,7 +17,7 @@ export function tempDir(prefix = 'hn-test-'): string {
 export const tempHome = tempDir('hn-home-')
 process.env.HOME = tempHome
 // Make sure nothing the tests start can find a real Claude Code through PATH lookups of ours.
-process.env.HYPERNOVA_OFF = '1'
+process.env.NEBRIO_OFF = '1'
 
 after(() => {
   for (const d of made) rmSync(d, { recursive: true, force: true })

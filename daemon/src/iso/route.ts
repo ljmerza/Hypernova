@@ -22,7 +22,7 @@ export function isolatedAsk(b: Record<string, unknown>, on: boolean, localNetwor
     if (b.isIsolated === false && given.length === 1) return null
     throw new Refusal(400, 'isolated_fields_alone', 'Isolated settings were sent for a session that isn’t isolated.')
   }
-  if (!on) throw new Refusal(403, 'isolated_off', 'Isolated sessions are off on this server. Turn them on with hypernova isolated on.')
+  if (!on) throw new Refusal(403, 'isolated_off', 'Isolated sessions are off on this server. Turn them on with nebrio isolated on.')
   if (b.confirmIsolated !== true) {
     throw new Refusal(403, 'confirm_isolated', 'An isolated session runs with every permission ask skipped inside its container. Confirm to start it.')
   }

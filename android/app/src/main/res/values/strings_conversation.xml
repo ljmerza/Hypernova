@@ -6,7 +6,7 @@
     <string name="conv_clear">Clear…</string>
     <!-- Clear… where it can't go: the reason under it, in place of a tap. -->
     <string name="conv_clear_no_terminal">Clear types /clear into the session’s terminal, and it has none open.</string>
-    <string name="conv_clear_watched">It’s in a terminal Hypernova doesn’t hold: clear it there.</string>
+    <string name="conv_clear_watched">It’s in a terminal Nebrio doesn’t hold: clear it there.</string>
 
     <!-- The list Rewind… opens: the owner's messages, newest first. -->
     <string name="conv_rewind_list_title">Rewind to…</string>

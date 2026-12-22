@@ -101,7 +101,7 @@ test('qrTextLines: half blocks, quiet zone, odd rows and colours', () => {
   assert.deepEqual(qrTextLines(code, { quiet: 1 }), [' ▄ ▄ ', ' ▀█  ', '     '])
   const ansi = qrTextLines(code, { quiet: 0, ansi: true })
   assert.deepEqual(ansi, ['\x1b[38;5;16;48;5;231m█▄▀\x1b[0m', '\x1b[38;5;16;48;5;231m ▀ \x1b[0m'])
-  const real = makeQrCode('hypernova://pair?x=1', 'M')
+  const real = makeQrCode('nebrio://pair?x=1', 'M')
   const lines = qrTextLines(real)
   assert.equal(lines.length, Math.ceil((real.size + 4) / 2))
   assert.ok(lines.every((l) => [...l].length === real.size + 4))

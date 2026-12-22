@@ -1,4 +1,4 @@
-# Handoff: where Hypernova stands, for the next agent
+# Handoff: where Nebrio stands, for the next agent
 
 **Date:** 2026-12-12
 **Integration branch:** `agents-home`, the same commit as `main` (a8b93cbb). Nothing is unpublished.
@@ -7,7 +7,7 @@
 Read `CLAUDE.md` at the repo root first. It holds the module rules, the test commands, the known flakes and the rules that stand. Then `docs/TODO.md`, the list of open work.
 
 ## Goal
-Hypernova is a control room for Claude Code and Codex: an Android app, a desktop client, and a daemon on your own server. The next stretch of work:
+Nebrio is a control room for Claude Code and Codex: an Android app, a desktop client, and a daemon on your own server. The next stretch of work:
 1. get every GitHub check green, the Mac desktop client last;
 2. keep up with Claude Code releases;
 3. then the planned rename and move to a fresh-history repo (`docs/TODO.md`, "Planned").
@@ -46,9 +46,9 @@ Not green:
   - calls skipped because a question paused the reply (`[Tool call skipped: …]`) are left out of the chat;
   - the 2.1.341 lower-case `/mcp` hints are read, with a shape-based safety net that keeps `/mcp` pages off phones.
 - **Features:**
-  - Isolated sessions have their own settings page, one "Allow local network" switch, and a one-command `hypernova isolated token --setup`;
+  - Isolated sessions have their own settings page, one "Allow local network" switch, and a one-command `nebrio isolated token --setup`;
   - a rename waits behind an open question or approval;
-  - headless `claude -p` and Agent SDK runs that Hypernova didn't start are hidden.
+  - headless `claude -p` and Agent SDK runs that Nebrio didn't start are hidden.
 
 ## How work is done here
 - **One worktree per piece of work**, under `.claude/worktrees/<name>`. Agents commit on their branch; the main session merges into `agents-home`, runs the full suite, and pushes `agents-home:main` only when the owner says so. A push to `main` publishes a release.

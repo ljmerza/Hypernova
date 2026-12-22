@@ -16,7 +16,7 @@ const restarts = openRestarts({
   writeJson: (path, value) => storeJson(path, value),
   log,
   hostBootedAt: () => Math.round(Date.now() - uptime() * 1000),
-  bootedAtOverride: process.env.HYPERNOVA_BOOTED_AT,
+  bootedAtOverride: process.env.NEBRIO_BOOTED_AT,
   inContainer: () => containerized(),
   readText: (path) => readFileSync(path, 'utf8'),
 })

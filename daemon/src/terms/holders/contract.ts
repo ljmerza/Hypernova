@@ -95,9 +95,9 @@ export type PhoneSocket = {
   on(event: 'close' | 'error', f: (...a: any[]) => void): unknown
 }
 
-export type CodexFollower = { follow(sessionId: string, cwd: string, origin: 'terminal' | 'hypernova'): Promise<boolean> }
+export type CodexFollower = { follow(sessionId: string, cwd: string, origin: 'terminal' | 'nebrio'): Promise<boolean> }
 
-export type Origin = 'terminal' | 'hypernova'
+export type Origin = 'terminal' | 'nebrio'
 
 export type StartHolderOptions = {
   file: string

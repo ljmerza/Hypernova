@@ -1,4 +1,4 @@
-// The `hypernova` command as it's installed: src/cli/hypernova.ts run by Node, through host.ts into the piece in
+// The `nebrio` command as it's installed: src/cli/nebrio.ts run by Node, through host.ts into the piece in
 // src/cli/core (written from a description in the sealed sandbox; its own tests are test/cli/). Each run gets a
 // throwaway HOME, its own state and log folders, ports nothing answers on, and stand-ins for systemctl, loginctl and
 // claude first on PATH, so nothing here can reach this machine's own service, Claude Code or shell files.
@@ -12,14 +12,14 @@ import { unusedPort } from './helpers/e2e.ts'
 import { throwaway } from './helpers/kit.ts'
 
 const DAEMON = join(import.meta.dirname, '..')
-const ENTRY = join(DAEMON, 'src', 'cli', 'hypernova.ts')
+const ENTRY = join(DAEMON, 'src', 'cli', 'nebrio.ts')
 const VERSION = JSON.parse(readFileSync(join(DAEMON, 'package.json'), 'utf8')).version as string
 const { dir: scratch } = await throwaway('hn-cli-link-', { real: false, claude: false, zdot: false, made: [] })
 
 /** A loopback port nothing answers on. */
 const deadPort = unusedPort
 /** The line that starts a stopped daemon, as a pattern: the LaunchAgent on a Mac (cli/launchd.ts, startHint), the unit on Linux. */
-const START = process.platform === 'darwin' ? 'launchctl kickstart -k gui/\\d+/com\\.prudnikweb\\.hypernova\\.daemon' : 'systemctl --user start hypernova'
+const START = process.platform === 'darwin' ? 'launchctl kickstart -k gui/\\d+/io\\.github\\.ljmerza\\.nebrio\\.daemon' : 'systemctl --user start nebrio'
 
 let n = 0
 /** A throwaway home with stand-in programs, and the environment to run the command in. */
@@ -44,12 +44,12 @@ async function home(): Promise<{ dir: string; env: NodeJS.ProcessEnv; calls: str
     USER: 'ada',
     PATH: `${bin}:/usr/bin:/bin`,
     SHELL: '/bin/bash',
-    HYPERNOVA_SUPPORT: join(dir, 'state'),
-    HYPERNOVA_LOGS: join(dir, 'logs'),
-    HYPERNOVA_API_PORT: String(api),
-    HYPERNOVA_LOCAL_PORT: String(local),
-    HYPERNOVA_LAN_PORT: '0',
-    HYPERNOVA_WSL: '0',
+    NEBRIO_SUPPORT: join(dir, 'state'),
+    NEBRIO_LOGS: join(dir, 'logs'),
+    NEBRIO_API_PORT: String(api),
+    NEBRIO_LOCAL_PORT: String(local),
+    NEBRIO_LAN_PORT: '0',
+    NEBRIO_WSL: '0',
     CLAUDE_BIN: join(bin, 'claude'),
     CLAUDE_CONFIG_DIR: join(dir, '.claude'),
   }
@@ -66,17 +66,17 @@ test('version, help and an unknown command, with their exit codes', async () => 
   for (const word of ['version', '--version', '-v']) {
     const r = run(env, [word])
     assert.equal(r.code, 0, word)
-    assert.equal(r.out, `hypernova ${VERSION}\n`, word)
+    assert.equal(r.out, `nebrio ${VERSION}\n`, word)
   }
   for (const word of [[], ['help'], ['--help'], ['-h']]) {
     const r = run(env, word)
     assert.equal(r.code, 0)
-    assert.match(r.out, /^hypernova: the Hypernova server, which runs Claude Code and Codex sessions for your phone and desktop\n/)
-    assert.match(r.out, /hypernova setup {7}install or repair what this server needs/)
+    assert.match(r.out, /^nebrio: the Nebrio server, which runs Claude Code and Codex sessions for your phone and desktop\n/)
+    assert.match(r.out, /nebrio setup {7}install or repair what this server needs/)
   }
   const r = run(env, ['frobnicate'])
   assert.equal(r.code, 2)
-  assert.match(r.out, /^hypernova: no command “frobnicate”\.\n\nhypernova: the Hypernova server/)
+  assert.match(r.out, /^nebrio: no command “frobnicate”\.\n\nnebrio: the Nebrio server/)
 })
 
 test('status, pair and logs with no daemon: the words and exit 1, nothing written to the home', async () => {
@@ -84,7 +84,7 @@ test('status, pair and logs with no daemon: the words and exit 1, nothing writte
   const st = run(env, ['status'])
   assert.equal(st.code, 1)
   assert.match(st.out, /^ {2}Daemon {7}not running, no service installed$/m)
-  assert.match(st.out, new RegExp(`Start it: ${START} \\(or hypernova run\\)\\. Why it stopped: hypernova logs`))
+  assert.match(st.out, new RegExp(`Start it: ${START} \\(or nebrio run\\)\\. Why it stopped: nebrio logs`))
   const json = run(env, ['status', '--json'])
   assert.equal(json.code, 1)
   const o = JSON.parse(json.out)
@@ -92,7 +92,7 @@ test('status, pair and logs with no daemon: the words and exit 1, nothing writte
   assert.deepEqual(o.claude, { path: env.CLAUDE_BIN, signedIn: false, plan: null })
   const pair = run(env, ['pair', '--no-wait'])
   assert.equal(pair.code, 1)
-  assert.match(pair.out, new RegExp(`✗ The daemon isn’t running\\.\\n {6}${START} {3}\\(or hypernova run\\), then hypernova pair`))
+  assert.match(pair.out, new RegExp(`✗ The daemon isn’t running\\.\\n {6}${START} {3}\\(or nebrio run\\), then nebrio pair`))
   const logs = run(env, ['logs'])
   assert.equal(logs.code, 1)
   assert.match(logs.out, /No log yet at .*daemon\.log: the daemon hasn’t run here\./)
@@ -125,14 +125,14 @@ test('uninstall with no terminal and no --yes removes nothing', async () => {
 
 test('a command file as setup writes it runs this entry point, and says so when its files are gone', async () => {
   const { dir, env } = await home()
-  const file = join(dir, 'hypernova')
-  writeFileSync(file, commandFileText({ daemonDir: DAEMON, env: { HYPERNOVA_SUPPORT: env.HYPERNOVA_SUPPORT, HYPERNOVA_LOGS: env.HYPERNOVA_LOGS } }, process.execPath))
+  const file = join(dir, 'nebrio')
+  writeFileSync(file, commandFileText({ daemonDir: DAEMON, env: { NEBRIO_SUPPORT: env.NEBRIO_SUPPORT, NEBRIO_LOGS: env.NEBRIO_LOGS } }, process.execPath))
   chmodSync(file, 0o755)
   const ok = run(env, ['version'], file)
   assert.equal(ok.code, 0)
-  assert.equal(ok.out, `hypernova ${VERSION}\n`)
+  assert.equal(ok.out, `nebrio ${VERSION}\n`)
   writeFileSync(file, commandFileText({ daemonDir: join(dir, 'gone'), env: {} }, process.execPath))
   const gone = run(env, ['status'], file)
   assert.equal(gone.code, 1)
-  assert.match(gone.err, /hypernova: its files are gone\. Install it again: curl -fsSL https:\/\/ljmerza\.github\.io\/Hypernova\/get\.sh \| bash/)
+  assert.match(gone.err, /nebrio: its files are gone\. Install it again: curl -fsSL https:\/\/ljmerza\.github\.io\/Nebrio\/get\.sh \| bash/)
 })

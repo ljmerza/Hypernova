@@ -132,7 +132,7 @@ test('placeDaemonFiles: missing build tools leave nothing behind and no daemon.n
   const { m } = testMachine(t, { locate: ['g++', 'npm'], answer: buildAnswers() })
   writeFile(path.join(m.daemonDir, 'keep'), 'old daemon')
   await assert.rejects(placeDaemonFiles(m, '/n/bin/node', path.join(root, 'repo')), {
-    message: 'Building the terminal module needs make, python3. Install them with:\n  sudo apt-get install -y build-essential python3\nthen run hypernova setup again.',
+    message: 'Building the terminal module needs make, python3. Install them with:\n  sudo apt-get install -y build-essential python3\nthen run nebrio setup again.',
   })
   assert.ok(!fs.existsSync(path.join(m.programDir, 'daemon.new')))
   assert.equal(fs.readFileSync(path.join(m.daemonDir, 'keep'), 'utf8'), 'old daemon')
@@ -154,7 +154,7 @@ test('placeDaemonFiles: no npm anywhere', async (t) => {
   makeDaemonSource(path.join(root, 'repo'))
   const { m } = testMachine(t, { locate: ['make', 'g++', 'python3'], answer: buildAnswers() })
   await assert.rejects(placeDaemonFiles(m, '/n/bin/node', path.join(root, 'repo')), {
-    message: 'npm isn’t installed next to Node.js. Install Node.js 24 from nodejs.org (the install script does), then run hypernova setup again.',
+    message: 'npm isn’t installed next to Node.js. Install Node.js 24 from nodejs.org (the install script does), then run nebrio setup again.',
   })
 })
 
@@ -185,7 +185,7 @@ test('placeDaemonFiles on a Mac adds the Command Line Tools hint', async (t) => 
   makeDaemonSource(path.join(root, 'repo'))
   const { m } = testMachine(t, { os: 'darwin', locate: ['npm'], answer: buildAnswers({ ptyWorks: () => false }) })
   await assert.rejects(placeDaemonFiles(m, '/n/bin/node', path.join(root, 'repo')), (e: Error) =>
-    e.message.endsWith('\nOn a Mac the terminal module comes prebuilt; building it needs Apple’s Command Line Tools: xcode-select --install, then hypernova setup.'))
+    e.message.endsWith('\nOn a Mac the terminal module comes prebuilt; building it needs Apple’s Command Line Tools: xcode-select --install, then nebrio setup.'))
 })
 
 test('placeDaemonFiles in place: working module, building, and failures', async (t) => {
@@ -210,7 +210,7 @@ test('placeDaemonFiles in place: working module, building, and failures', async 
 test('placeDaemonFiles: a folder without the daemon', async (t) => {
   const root = makeHome(t)
   const { m } = testMachine(t, { locate: TOOLS, answer: buildAnswers() })
-  await assert.rejects(placeDaemonFiles(m, '/n/bin/node', root), { message: `${root} doesn’t hold Hypernova’s daemon (no daemon/package.json there).` })
+  await assert.rejects(placeDaemonFiles(m, '/n/bin/node', root), { message: `${root} doesn’t hold Nebrio’s daemon (no daemon/package.json there).` })
 })
 
 test('placeDaemonFiles copies the font from the app’s folder when there is no Fonts folder', async (t) => {

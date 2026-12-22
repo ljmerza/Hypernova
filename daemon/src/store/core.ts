@@ -40,7 +40,7 @@ export class BackendError extends Error {
   }
 }
 
-const NO_KEY_PLACEHOLDER = 'hypernova-no-key'
+const NO_KEY_PLACEHOLDER = 'nebrio-no-key'
 const KEY_CAP = 1000
 const SEEN_EVERY_MS = 60_000
 

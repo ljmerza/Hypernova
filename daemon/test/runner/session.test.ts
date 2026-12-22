@@ -14,7 +14,7 @@ test('createSession saves the record and first fields; title from the prompt', a
   assert.deepEqual(m, { id, cwd: '/w', providerId: 'or', model: 'opus', permissionMode: 'default', createdAt: m.createdAt, title: 'Fix the bug' })
   const up = host.of('upsertSession').find((a) => a[0] === id && (a[1] as any).origin)!
   assert.deepEqual(up[1], {
-    cwd: '/w', origin: 'hypernova', state: 'starting', title: 'Fix the bug', providerId: 'or', model: 'opus', effort: null,
+    cwd: '/w', origin: 'nebrio', state: 'starting', title: 'Fix the bug', providerId: 'or', model: 'opus', effort: null,
     permissionMode: 'default', createdAt: m.createdAt, lastActivityAt: (up[1] as any).lastActivityAt,
   })
   assert.ok(host.parsed.has(id))
@@ -88,7 +88,7 @@ test('prepareFork: the record, then the first prompt forks, then a later one res
   assert.deepEqual(m, { id, cwd: '/w', providerId: 'or', model: null, permissionMode: 'default', createdAt: m.createdAt, title: 'New session', forkFrom: 'parent-9' })
   const s = host.sessions.get(id)!
   assert.equal(s.state, 'idle')
-  assert.equal(s.origin, 'hypernova')
+  assert.equal(s.origin, 'nebrio')
   assert.equal(s.model, null)
   assert.equal(s.title, 'New session')
   assert.deepEqual(host.of('seedFrom'), [[id, 'parent-9']])

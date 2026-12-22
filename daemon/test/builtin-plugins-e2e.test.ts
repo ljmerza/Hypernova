@@ -11,7 +11,7 @@ import { CLAUDE_MISSING, locateClaude } from './helpers/e2e.ts'
 import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
 const realClaude = locateClaude()
-const place = await throwaway('hn-builtin-plugins-e2e-', { clean: true, quiet: true, ports: true, env: { HYPERNOVA_WSL: '0' } })
+const place = await throwaway('hn-builtin-plugins-e2e-', { clean: true, quiet: true, ports: true, env: { NEBRIO_WSL: '0' } })
 const scratch = place.dir
 const claudeDir = place.claude!
 process.env.CLAUDE_BIN = realClaude ? realpathSync(realClaude) : place.at('none')

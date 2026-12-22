@@ -2,11 +2,11 @@
   "isRepo": true,
   "folder": "/home/me/Work/billing-copy",
   "branch": "main",
-  "head": "b66a5e0cbf9d",
-  "since": "22bf747acdae",
+  "head": "23136b453a3d",
+  "since": "3e7c8dadb96a",
   "commits": [
     {
-      "id": "b66a5e0cbf9d",
+      "id": "23136b453a3d",
       "subject": "feat: tax on an invoice"
     }
   ],

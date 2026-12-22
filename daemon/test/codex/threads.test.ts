@@ -11,7 +11,7 @@ const HOUR = 3_600_000
 
 function record(id: string, over: Partial<ThreadRecord> = {}): ThreadRecord {
   const now = Date.now()
-  return { id, cwd: '/w', title: 'T ' + id, model: 'gpt-test', effort: null, mode: 'read-only', createdAt: now - HOUR, lastActivityAt: now - 60_000, origin: 'hypernova', started: true, ...over }
+  return { id, cwd: '/w', title: 'T ' + id, model: 'gpt-test', effort: null, mode: 'read-only', createdAt: now - HOUR, lastActivityAt: now - 60_000, origin: 'nebrio', started: true, ...over }
 }
 
 function writeRecords(dir: string, recs: ThreadRecord[]) {
@@ -186,10 +186,10 @@ test('rename: in Codex, the method-missing fallback, a never-started thread, a r
     assert.equal(r.host.session(id)!.title, 'Better name')
 
     delete r.fake.handlers['thread/name/set']
-    assert.equal(await r.codex.renameThread(id, 'Older Codex'), 'hypernova')
+    assert.equal(await r.codex.renameThread(id, 'Older Codex'), 'nebrio')
     assert.equal(r.codex.record(id)!.title, 'Older Codex')
     r.fake.handlers['thread/name/set'] = () => { throw { code: -32600, message: 'unknown variant `thread/name/set`' } }
-    assert.equal(await r.codex.renameThread(id, 'Variant'), 'hypernova')
+    assert.equal(await r.codex.renameThread(id, 'Variant'), 'nebrio')
     r.fake.handlers['thread/name/set'] = () => { throw { code: -32000, message: 'name too long' } }
     const e = await r.codex.renameThread(id, 'x'.repeat(10)).catch((x) => x)
     assert.equal(e.status, 502)
@@ -203,7 +203,7 @@ test('rename: in Codex, the method-missing fallback, a never-started thread, a r
     const never = await r.codex.startConversation({ cwd: '/w', context: '' })
     r.codex.saveRecord({ ...r.codex.record(never)!, started: false })
     const before = r.fake.count('thread/name/set')
-    assert.equal(await r.codex.renameThread(never, 'Local only'), 'hypernova')
+    assert.equal(await r.codex.renameThread(never, 'Local only'), 'nebrio')
     assert.equal(r.fake.count('thread/name/set'), before)
     assert.equal(r.host.session(never)!.title, 'Local only')
     await assert.rejects(r.codex.renameThread('nope', 'x'), { status: 404, code: 'chat_missing' })

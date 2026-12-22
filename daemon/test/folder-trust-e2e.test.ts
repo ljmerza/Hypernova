@@ -84,7 +84,7 @@ after(async () => {
 })
 
 test('a start in a folder Claude Code hasn’t trusted is refused with its trust question, and starts nothing', { skip, timeout: 120_000 }, async () => {
-  const words = '[Hypernova test] trust refused first words'
+  const words = '[Nebrio test] trust refused first words'
   const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: words })
   assert.equal(r.status, 409, JSON.stringify(r.json))
   assert.equal(r.json.refusal.cause, 'folder_untrusted', JSON.stringify(r.json))
@@ -98,7 +98,7 @@ test('a start in a folder Claude Code hasn’t trusted is refused with its trust
 })
 
 test('No: the client sends nothing more, so nothing is trusted and nothing starts', { skip, timeout: 120_000 }, async () => {
-  const words = '[Hypernova test] trust declined first words'
+  const words = '[Nebrio test] trust declined first words'
   const r = await call('POST', '/api/chats', { workspacePath: nope, prompt: words })
   assert.equal(r.json?.refusal?.cause, 'folder_untrusted', JSON.stringify(r.json))
   await sleep(3000)
@@ -108,7 +108,7 @@ test('No: the client sends nothing more, so nothing is trusted and nothing start
 })
 
 test('a trust without the server’s required confirm, or for another folder, is refused, and nothing is trusted or started', { skip, timeout: 120_000 }, async () => {
-  const words = '[Hypernova test] trust unconfirmed first words'
+  const words = '[Nebrio test] trust unconfirmed first words'
   for (const confirmRun of [undefined, false, 'true']) {
     const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: words, trustWorkspace: proj, ...(confirmRun === undefined ? {} : { confirmRun }) })
     assert.equal(r.status, 403, JSON.stringify(r.json))
@@ -127,7 +127,7 @@ test('a trust without the server’s required confirm, or for another folder, is
 })
 
 test('a folder inside a repository whose root is above it is refused even with a confirm: Claude Code would trust the whole repository', { skip, timeout: 120_000 }, async () => {
-  const words = '[Hypernova test] trust repository first words'
+  const words = '[Nebrio test] trust repository first words'
   const r = await call('POST', '/api/chats', { workspacePath: sub, prompt: words })
   assert.equal(r.status, 409, JSON.stringify(r.json))
   assert.equal(r.json.refusal.cause, 'trust_refused')
@@ -141,7 +141,7 @@ test('a folder inside a repository whose root is above it is refused even with a
 })
 
 test('Yes: the folder alone is trusted through Claude Code’s own question, then the session starts in the background and runs its prompt', { skip, timeout: 240_000 }, async (t) => {
-  const words = '[Hypernova test] trusted then started first words'
+  const words = '[Nebrio test] trusted then started first words'
   const t0 = Date.now()
   const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: words, trustWorkspace: proj, confirmRun: true, askMode: 'default' })
   assert.equal(r.status, 200, JSON.stringify(r.json))

@@ -112,7 +112,7 @@ import { nameKeptIn, ownState } from './own-names.ts'
 
 /** The pieces' records are the daemon's own under the pieces' narrower types. */
 const as = <T>(v: unknown) => v as T
-/** The store's provider refusals keep their codes (the hypernova command reads them); phones get the error.code rows' words. */
+/** The store's provider refusals keep their codes (the nebrio command reads them); phones get the error.code rows' words. */
 const PROVIDER_CAUSE: Record<string, string> = { bad_kind: 'unknown_category', bad_name: 'handle_wrong', bad_url: 'address_wrong', insecure_url: 'address_not_safe', no_provider: 'backend_missing', bad_key_format: 'key_shape_wrong', missing_url: 'endpoint_missing' }
 function providerCause<T>(f: () => T): T {
   try {
@@ -148,7 +148,7 @@ const pairing = openPairing({
   serverId: () => store.identity.id,
   version: APP_RELEASE,
   releasesUrl: DOWNLOAD_PAGE,
-  apkPlaces: { own: join(STATE_DIR, 'android', 'hypernova.apk'), bundled: join(here, '..', 'android', 'hypernova.apk'), devDir: join(here, '..', '..', 'dist') },
+  apkPlaces: { own: join(STATE_DIR, 'android', 'nebrio.apk'), bundled: join(here, '..', 'android', 'nebrio.apk'), devDir: join(here, '..', '..', 'dist') },
   env: (name) => process.env[name],
   randomToken: (bytes) => freshToken(bytes),
   knownSecret: (v) => knownSecret(v),
@@ -520,7 +520,7 @@ const sessionRoutes = openSessionRoutes({
   interruptRun: (id) => runner.halt(id),
   setRunMode: (id, mode) => runner.changeMode(id, as(mode)),
   ensureCodexHistory: (id) => codex.loadCodexPast(id),
-  // Where Codex's new name is kept, in the wire's words: codex stays, hypernova is this_app (the rename answer's rows).
+  // Where Codex's new name is kept, in the wire's words: codex stays, nebrio is this_app (the rename answer's rows).
   renameCodex: async (id, name) => nameKeptIn(await codex.renameCodex(id, name)),
   interruptCodex: (id) => codex.haltCodex(id),
   removeCodex: (id) => codex.removeCodex(id),
@@ -529,7 +529,7 @@ const sessionRoutes = openSessionRoutes({
   codexSessionUsage: (rec) => codex.codexChatSpend(as(rec)),
   promptSession: (id, text, o) => sending.promptSession(id, text, o),
   // A rename waits in the held line (held.ts) behind anything held, or while the prompt isn't free by the held
-  // prompts' own rule; not where only a terminal Hypernova doesn't hold is missing: the sending piece refuses that.
+  // prompts' own rule; not where only a terminal Nebrio doesn't hold is missing: the sending piece refuses that.
   renameWaits: (id) => {
     const ready = sending.heldReady(id, '/rename')
     if (ready === 'ended') return false
@@ -742,7 +742,7 @@ function connectIsolated(started: { apiPort: number; localPort: number }): void 
     held: (id) => !!terms.ttyOf(id),
     setting: (name) => (store.settings as Record<string, unknown>)[name],
     // What this server listens on now: its API, its local API and its local route (the bound port; a port given to
-    // HYPERNOVA_ADVERTISE belongs to another machine).
+    // NEBRIO_ADVERTISE belongs to another machine).
     ownPorts: () => {
       const ports = [started.apiPort, started.localPort]
       if (lan.LOCALNET_PORT > 0) ports.push(lan.LOCALNET_PORT)
@@ -768,7 +768,7 @@ function connectIsolated(started: { apiPort: number; localPort: number }): void 
 /** The server setting that lets isolated sessions start (off unless the owner turns it on). */
 const isolatedOn = (): boolean => (store.settings as Record<string, unknown>).isolated === true
 
-/** The local API's `isolated` routes, for the `hypernova isolated` command (admin token only). */
+/** The local API's `isolated` routes, for the `nebrio isolated` command (admin token only). */
 async function isolatedLocalRoute(call: Exchange): Promise<boolean> {
   if (call.path !== '/api/isolated') return false
   if (!call.admin) throw new Refusal(401, 'admin_only', 'Only the server’s own command can do this.')

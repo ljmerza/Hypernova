@@ -68,7 +68,7 @@ after(async () => {
 const hold = (id: string, text: string, clientId: string) => call('POST', `/api/chats/${id}/say`, { content: text, sendRef: clientId, park: true })
 /** A session at rest in its own shared terminal, with one reply behind it. */
 async function atRest(first: string): Promise<string> {
-  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: `[Hypernova test] ${first}`, askMode: 'default' })
+  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: `[Nebrio test] ${first}`, askMode: 'default' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const id = r.json.chat.ref as string
   await until(`${first}: its reply`, () => {
@@ -106,7 +106,7 @@ const skip = realClaude ? false : CLAUDE_MISSING
 
 test('one send holding /clear and words after it (the “/” list’s “/clear ” and then typing): /clear, then the words as their own turn', { skip, timeout: 180_000 }, async () => {
   const id = await atRest('joined by a space')
-  const words = 'read and stop /tmp/one.md [Hypernova test]'
+  const words = 'read and stop /tmp/one.md [Nebrio test]'
   const r = await hold(id, `/clear ${words}`, 'c-joined')
   assert.equal(r.status, 200, JSON.stringify(r.json))
   await until('the words reach Claude', () => heardFirstIn(words) >= 0)
@@ -125,7 +125,7 @@ test('/clear alone, as the “/” list sends it: the answer names the session i
 
 test('the same with a line break (a send that came back to the box, ahead of what was typed since)', { skip, timeout: 180_000 }, async () => {
   const id = await atRest('joined by a line')
-  const words = 'read and stop /tmp/two.md [Hypernova test]'
+  const words = 'read and stop /tmp/two.md [Nebrio test]'
   const r = await hold(id, `/clear\n${words}`, 'c-lines')
   assert.equal(r.status, 200, JSON.stringify(r.json))
   await until('the words reach Claude', () => heardFirstIn(words) >= 0)
@@ -135,9 +135,9 @@ test('the same with a line break (a send that came back to the box, ahead of wha
 test('/clear while Claude works through a tool, then a message: the turn finishes, /clear runs, the message runs, in that order', { skip, timeout: 180_000 }, async () => {
   const id = await atRest('tool step clear')
   toolsAhead = 1
-  await hold(id, '[Hypernova test] a step with a tool', 'c-tool')
+  await hold(id, '[Nebrio test] a step with a tool', 'c-tool')
   await until('the tool runs', () => hub.getChat(id)?.condition === 'busy' && String(hub.getChat(id)?.busyWith ?? '').startsWith('Bash'))
-  const words = 'read and stop /tmp/three.md [Hypernova test]'
+  const words = 'read and stop /tmp/three.md [Nebrio test]'
   const a = await hold(id, '/clear', 'c-clear')
   assert.equal(a.status, 200, JSON.stringify(a.json))
   const b = await hold(id, words, 'c-after')
@@ -150,9 +150,9 @@ test('/clear while Claude works through a tool, then a message: the turn finishe
 test('/compact while Claude works through a tool, then a message: the message comes after the compaction, not into the turn before it', { skip, timeout: 240_000 }, async () => {
   const id = await atRest('tool step compact')
   toolsAhead = 1
-  await hold(id, '[Hypernova test] a step before compacting', 'c-tool2')
+  await hold(id, '[Nebrio test] a step before compacting', 'c-tool2')
   await until('the tool runs', () => hub.getChat(id)?.condition === 'busy' && String(hub.getChat(id)?.busyWith ?? '').startsWith('Bash'))
-  const words = 'read and stop /tmp/four.md [Hypernova test]'
+  const words = 'read and stop /tmp/four.md [Nebrio test]'
   await hold(id, '/compact', 'c-compact')
   await hold(id, words, 'c-after2')
   await until('the words reach Claude', () => heardFirstIn(words) >= 0, 120_000)
@@ -179,7 +179,7 @@ test('a message to the old session some time after /clear goes on in the emptied
     return termOf(id) == null
   })
   await sleep(1500)
-  const words = 'read and stop /tmp/five.md [Hypernova test]'
+  const words = 'read and stop /tmp/five.md [Nebrio test]'
   const r = await hold(id, words, 'c-later')
   assert.equal(r.status, 200, JSON.stringify(r.json))
   await until('the words reach Claude', () => heardFirstIn(words) >= 0)
@@ -190,7 +190,7 @@ test('a message to the old session some time after /clear goes on in the emptied
 test('held behind an open question: /clear and a message both wait, then go in order, the message into the emptied conversation', { skip, timeout: 180_000 }, async () => {
   const id = await atRest('held clear')
   void hub.requestPermit({ chatRef: id, category: 'call', function: 'Bash', gist: 'Bash: ls', toolArgs: { command: 'ls' }, cause: null, canRemember: false, inquiries: null, proposal: null }, null)
-  const words = 'read and stop /tmp/six.md [Hypernova test]'
+  const words = 'read and stop /tmp/six.md [Nebrio test]'
   const a = await hold(id, '/clear', 'c-held1')
   const b = await hold(id, words, 'c-held2')
   assert.equal(a.json.wasParked, true, JSON.stringify(a.json))
@@ -205,7 +205,7 @@ test('the same in a `claude agents` job: /clear while it works through a tool, t
   settings.claudeAgents = true
   timers.push(setInterval(pollClaudeAgents, 1000))
   try {
-    const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: '[Hypernova test] job clear', askMode: 'default' })
+    const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: '[Nebrio test] job clear', askMode: 'default' })
     assert.equal(r.status, 200, JSON.stringify(r.json))
     const id = r.json.chat.ref as string
     await until('its reply', () => {
@@ -215,9 +215,9 @@ test('the same in a `claude agents` job: /clear while it works through a tool, t
     await until('at rest', () => hub.getChat(id)?.condition === 'resting')
     await sleep(1500)
     toolsAhead = 1
-    await hold(id, '[Hypernova test] a step in the job', 'c-job1')
+    await hold(id, '[Nebrio test] a step in the job', 'c-job1')
     await until('the tool runs', () => hub.getChat(id)?.condition === 'busy' && String(hub.getChat(id)?.busyWith ?? '').startsWith('Bash'), 30_000)
-    const words = 'read and stop /tmp/seven.md [Hypernova test]'
+    const words = 'read and stop /tmp/seven.md [Nebrio test]'
     const a = await hold(id, '/clear', 'c-job2')
     assert.equal(a.status, 200, JSON.stringify(a.json))
     const b = await hold(id, words, 'c-job3')

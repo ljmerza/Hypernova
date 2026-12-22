@@ -1,5 +1,5 @@
 // Calls refused without the owner (docs/PROTOCOL.md, "Blocked calls"): Claude Code's auto mode
-// classifier said no, or nobody answered an approval for 10 minutes and Hypernova said no. Each
+// classifier said no, or nobody answered an approval for 10 minutes and Nebrio said no. Each
 // session keeps its own list, which the phone shows as its Blocked tab: Allow & retry, or Dismiss.
 //
 // Sightings come from three places, and the same call is one row: the PermissionDenied hook
@@ -61,7 +61,7 @@ function tell(sessionId: string): void {
 // it refused when the classifier couldn't judge it (fail closed).
 const AUTO = ['Permission for this action was denied by the Claude Code auto mode classifier. Reason: ', 'Permission for this action has been denied. Reason: ']
 const AUTO_END = '. If you have other tasks'
-// Hypernova's own no after 10 minutes (hub.ts, AWAY_MESSAGE).
+// Nebrio's own no after 10 minutes (hub.ts, AWAY_MESSAGE).
 const AWAY = "didn't respond within 10 minutes and is probably away"
 
 /** The classifier's reason in Claude Code's words for a refusal, or the words themselves when they're short. */

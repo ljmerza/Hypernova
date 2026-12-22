@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const place = await throwaway('hn-agent-raw-', { codex: 'codex', ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home', 'claude'] })
+const place = await throwaway('hn-agent-raw-', { codex: 'codex', ports: true, env: { NEBRIO_WSL: '0' }, made: ['home', 'claude'] })
 const scratch = place.dir
 const CLAUDE = place.claude!
 standInClaude(place)
@@ -22,7 +22,7 @@ await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
 const USER = join(CLAUDE, 'settings.json')
 beforeEach(() => {
   rmSync(USER, { force: true })
-  rmSync(join(process.env.HYPERNOVA_SUPPORT!, 'settings-backups'), { recursive: true, force: true })
+  rmSync(join(process.env.NEBRIO_SUPPORT!, 'settings-backups'), { recursive: true, force: true })
 })
 
 const PLANT = 'PLANTEDrawSecret0123456789abcdefABCDEF'

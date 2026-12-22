@@ -99,10 +99,10 @@ val desktopResources = tasks.register<Sync>("desktopResources") {
 
 /** The hub tests' scripted daemon and the XML reader they check against (shared/src/hubTest), without the tests. */
 val hubRig = tasks.register<Sync>("hubRig") {
-    from(rootProject.layout.projectDirectory.dir("shared/src/hubTest/kotlin/com/prudnikweb/hypernova/data/live")) {
+    from(rootProject.layout.projectDirectory.dir("shared/src/hubTest/kotlin/io/github/ljmerza/nebrio/data/live")) {
         include("FakeDaemon.kt", "XmlStrings.kt")
     }
-    into(layout.buildDirectory.dir("generated/hubRig/com/prudnikweb/hypernova/data/live"))
+    into(layout.buildDirectory.dir("generated/hubRig/io/github/ljmerza/nebrio/data/live"))
 }
 
 sourceSets.named("main") { resources.srcDir(desktopResources) }
@@ -135,32 +135,32 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 // (.github/workflows/client-packages.yml; docs/RELEASING.md, "The desktop client's packages").
 compose.desktop {
     application {
-        mainClass = "com.prudnikweb.hypernova.desktop.MainKt"
+        mainClass = "io.github.ljmerza.nebrio.desktop.MainKt"
         nativeDistributions {
             // This system's only: Compose checks the version of every format named here, whichever system it's on.
             targetFormats(hostFormat)
             // A launcher named with a space would be a nuisance on Linux; on the other two people read this name.
             packageName = if (hostFormat == TargetFormat.Deb) clientPackage else clientTitle
             packageVersion = debVersion
-            description = "A desktop client for Hypernova servers"
+            description = "A desktop client for Nebrio servers"
             vendor = "Leonardo Merza"
             appResourcesRootDir.set(layout.buildDirectory.dir(clientResources))
             // The whole runtime, not a guessed list of modules: pairing needs TLS and its EC keys.
             includeAllModules = true
             linux {
-                iconFile.set(project.file("icons/hypernova-client.png"))
+                iconFile.set(project.file("icons/nebrio-client.png"))
                 packageName = clientPackage
                 debMaintainer = "ljmerza@users.noreply.github.com"
                 menuGroup = "Development"
                 shortcut = true
             }
             macOS {
-                iconFile.set(project.file("icons/hypernova-client.icns"))
-                bundleID = "com.prudnikweb.hypernova.desktop"
+                iconFile.set(project.file("icons/nebrio-client.icns"))
+                bundleID = "io.github.ljmerza.nebrio.desktop"
                 packageVersion = macVersion
             }
             windows {
-                iconFile.set(project.file("icons/hypernova-client.ico"))
+                iconFile.set(project.file("icons/nebrio-client.ico"))
                 // What makes a new .msi replace the one installed. Never change it, a rename included: installs would pile up.
                 upgradeUuid = "5d38dc1e-25aa-4b37-a8f7-c995d4436555"
                 menu = true
@@ -190,7 +190,7 @@ tasks.register<Jar>("probeJar") {
     from(probeCompilation.output.allOutputs)
     destinationDirectory.set(layout.buildDirectory.dir("probe"))
     archiveFileName.set("package-probe.jar")
-    manifest { attributes("Premain-Class" to "com.prudnikweb.hypernova.desktop.PackageProbe") }
+    manifest { attributes("Premain-Class" to "io.github.ljmerza.nebrio.desktop.PackageProbe") }
 }
 
 /** Each system's form of a version, for a look: `./gradlew -q :desktop:packageVersions -PdesktopVersion=0.23.0`. */
@@ -215,7 +215,7 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
 
 tasks.withType<Test>().configureEach {
     // Never the keychain of whoever runs these: a test that wants one is handed its own (KeychainTest).
-    environment("HYPERNOVA_CLIENT_KEYCHAIN", "off")
+    environment("NEBRIO_CLIENT_KEYCHAIN", "off")
     // No display on CI or here: the screens render with no window (Compose's own test scene).
     systemProperty("java.awt.headless", "true")
     // Core is one object per process, as it is on a phone: a new process per test class.
@@ -223,7 +223,7 @@ tasks.withType<Test>().configureEach {
     // Three side by side. CI's runner has 4 CPUs, and a fourth was no faster.
     maxParallelForks = 3
     // Where the screen tests leave their pictures for someone to look at.
-    systemProperty("hypernova.renders", layout.buildDirectory.dir("renders").get().asFile.path)
+    systemProperty("nebrio.renders", layout.buildDirectory.dir("renders").get().asFile.path)
 }
 
 // Gradle deals test classes to its forks in turn, in the order it finds them, whatever their size. Alphabetically, the slow

@@ -11,17 +11,17 @@ export const QA_STEPS: ChecklistSection[] = [
       {
         id: 'mac-install',
         title: `The curl line installs the server`,
-        how: `In Terminal at the Mac, run the curl line from the guide. It needs no sudo and shows no Gatekeeper warning. Then open a new terminal: hypernova and claude are on your PATH.`,
+        how: `In Terminal at the Mac, run the curl line from the guide. It needs no sudo and shows no Gatekeeper warning. Then open a new terminal: nebrio and claude are on your PATH.`,
       },
       {
         id: 'mac-status',
-        title: `hypernova status and doctor say it runs`,
+        title: `nebrio status and doctor say it runs`,
         how: `status says the service is active and starts when you log in. doctor marks each piece ok, or says how to fix it.`,
       },
       {
         id: 'mac-login',
         title: `It comes back after a restart`,
-        how: `Restart the Mac and log in: the service starts at login, not at boot. hypernova status says active again, and the phone reconnects.`,
+        how: `Restart the Mac and log in: the service starts at login, not at boot. nebrio status says active again, and the phone reconnects.`,
       },
       {
         id: 'mac-asks',
@@ -31,17 +31,17 @@ export const QA_STEPS: ChecklistSection[] = [
       {
         id: 'mac-shell',
         title: `Claude Code is connected`,
-        how: `Your status line in Claude Code should look exactly as before. In a new terminal, run claude: it starts in a shared terminal, and hn ls lists it.`,
+        how: `Your status line in Claude Code should look exactly as before. In a new terminal, run claude: it starts in a shared terminal, and nb ls lists it.`,
       },
       {
         id: 'mac-get-app',
         title: `Getting the app onto the phone works`,
-        how: `hypernova pair says where to get it: the releases page, or the server's own download page. Download it, allow installs from the browser when Android asks, and install. It updates the Hypernova you already have.`,
+        how: `nebrio pair says where to get it: the releases page, or the server's own download page. Download it, allow installs from the browser when Android asks, and install. It updates the Nebrio you already have.`,
       },
       {
         id: 'mac-pair-code',
         title: `Pairing with the QR code works`,
-        how: `Run hypernova pair with the phone on the Mac's network. In the app, tap Scan and point it at the code: it pairs with no other tap, the phone names the server, and Terminal says "Paired with …". Refuse the camera once: it says so and offers Paste. Then, with another code, try the phone's own camera: your browser warns once about the server's certificate (Advanced, then Proceed), the page opens Hypernova, and it asks "Add this server?" before it pairs. If the camera only shows text, use "Paste pairing link" in the app.`,
+        how: `Run nebrio pair with the phone on the Mac's network. In the app, tap Scan and point it at the code: it pairs with no other tap, the phone names the server, and Terminal says "Paired with …". Refuse the camera once: it says so and offers Paste. Then, with another code, try the phone's own camera: your browser warns once about the server's certificate (Advanced, then Proceed), the page opens Nebrio, and it asks "Add this server?" before it pairs. If the camera only shows text, use "Paste pairing link" in the app.`,
       },
     ],
   },
@@ -51,7 +51,7 @@ export const QA_STEPS: ChecklistSection[] = [
       {
         id: 'ph-onboarding',
         title: `The first screens explain the three setup steps`,
-        how: `Before pairing with any server, open the app and read its first screens. They should tell you the three steps: install the server, run hypernova pair on it, and scan with the app. Note anything that is unclear.`,
+        how: `Before pairing with any server, open the app and read its first screens. They should tell you the three steps: install the server, run nebrio pair on it, and scan with the app. Note anything that is unclear.`,
       },
       {
         id: 'ph-home',
@@ -136,7 +136,7 @@ export const QA_STEPS: ChecklistSection[] = [
       {
         id: 'tm-appear',
         title: `A session started in a terminal shows on the phone`,
-        how: `Open a new terminal window (you use Alacritty) in any project, run claude and ask it something. The session should appear on the phone with its messages. In the terminal it should look and behave exactly as without Hypernova.`,
+        how: `Open a new terminal window (you use Alacritty) in any project, run claude and ask it something. The session should appear on the phone with its messages. In the terminal it should look and behave exactly as without Nebrio.`,
       },
       {
         id: 'tm-approval',
@@ -176,7 +176,7 @@ export const QA_STEPS: ChecklistSection[] = [
       {
         id: 'st-close',
         title: `Closing, detaching and bringing back shared sessions`,
-        how: `Close the terminal window of a shared session: the session should end about 30 seconds later, as Claude Code always did. A session opened on the phone before its window is closed should keep running there instead. Ctrl+\\ in the window should detach it. hn ls should list the shared sessions, and hn attach <id> should bring one back into a terminal as it is.`,
+        how: `Close the terminal window of a shared session: the session should end about 30 seconds later, as Claude Code always did. A session opened on the phone before its window is closed should keep running there instead. Ctrl+\\ in the window should detach it. nb ls should list the shared sessions, and nb attach <id> should bring one back into a terminal as it is.`,
       },
       {
         id: 'st-open',
@@ -186,7 +186,7 @@ export const QA_STEPS: ChecklistSection[] = [
       {
         id: 'st-restart',
         title: `Shared sessions survive a restart of the service`,
-        how: `Restart the background service: on a Mac run launchctl kickstart -k gui/$(id -u)/com.prudnikweb.hypernova.daemon, on Linux systemctl --user restart hypernova. Running shared sessions should not stop. They should keep going and be back on the phone within a few seconds.`,
+        how: `Restart the background service: on a Mac run launchctl kickstart -k gui/$(id -u)/io.github.ljmerza.nebrio.daemon, on Linux systemctl --user restart nebrio. Running shared sessions should not stop. They should keep going and be back on the phone within a few seconds.`,
       },
     ],
   },
@@ -246,7 +246,7 @@ export const QA_STEPS: ChecklistSection[] = [
       {
         id: 'nt-update',
         title: `A newer app release is offered`,
-        how: `Once the server has fetched a newer release of the app, the phone should show an Update banner one time. Settings should say that a newer Hypernova is on the computer, with a "Get the update" button.`,
+        how: `Once the server has fetched a newer release of the app, the phone should show an Update banner one time. Settings should say that a newer Nebrio is on the computer, with a "Get the update" button.`,
       },
       {
         id: 'nt-commands',
@@ -296,7 +296,7 @@ export const QA_STEPS: ChecklistSection[] = [
       {
         id: 'nt-queued',
         title: `Queued messages in a shared session`,
-        how: `In a shared session busy with something long (a build), send a message: it should sit at the bottom as "YOU · QUEUED" with "Claude reads it when this step finishes", while the top line keeps saying what Claude is doing and adds "1 queued". When the step ends, it should become your message without the chat jumping. A message typed in the computer's terminal while Claude works should show as queued on the phone too. Queue a message from the phone, then press Up in the terminal: it should leave the chat and come back into the phone's message box. Optional: in a session Hypernova runs with no terminal (no terminal icon at the top; that only happens when shared terminals can't start), press Interrupt with one message queued: a notice should say it wasn't sent, and its text should go back in the box.`,
+        how: `In a shared session busy with something long (a build), send a message: it should sit at the bottom as "YOU · QUEUED" with "Claude reads it when this step finishes", while the top line keeps saying what Claude is doing and adds "1 queued". When the step ends, it should become your message without the chat jumping. A message typed in the computer's terminal while Claude works should show as queued on the phone too. Queue a message from the phone, then press Up in the terminal: it should leave the chat and come back into the phone's message box. Optional: in a session Nebrio runs with no terminal (no terminal icon at the top; that only happens when shared terminals can't start), press Interrupt with one message queued: a notice should say it wasn't sent, and its text should go back in the box.`,
       },
       {
         id: 'nt-old',

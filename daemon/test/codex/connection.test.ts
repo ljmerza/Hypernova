@@ -51,17 +51,17 @@ test('refusals: codex_missing, codex_outdated (only --version runs), codex_disab
     assert.ok(old instanceof CodexRefused)
     assert.equal(old.status, 409)
     assert.equal(old.code, 'codex_outdated')
-    assert.equal(old.message, 'Hypernova needs Codex 0.163.0 or later (this one is 0.162.0). Run `codex update`.')
+    assert.equal(old.message, 'Nebrio needs Codex 0.163.0 or later (this one is 0.162.0). Run `codex update`.')
     assert.deepEqual(linesOf(path.join(r.binDir, 'calls.log')), [])
     assert.equal(r.fake.count('initialize'), 0)
     const d = r.codex.describe()!
     assert.equal(d.present, false)
-    assert.equal(d.issue, 'Hypernova needs Codex 0.163.0 or later (this one is 0.162.0).')
+    assert.equal(d.issue, 'Nebrio needs Codex 0.163.0 or later (this one is 0.162.0).')
     const start = await r.codex.startConversation({ cwd: '/w', prompt: 'hi' }).catch((e) => e)
     assert.equal(start.code, 'codex_missing')
-    assert.equal(start.message, 'Codex isn’t installed on this computer, or it’s too old for Hypernova.')
+    assert.equal(start.message, 'Codex isn’t installed on this computer, or it’s too old for Nebrio.')
 
-    process.env.HYPERNOVA_CODEX = path.join(r.binDir, 'missing')
+    process.env.NEBRIO_CODEX = path.join(r.binDir, 'missing')
     const none = await r.codex.needLink().catch((e) => e)
     assert.equal(none.status, 409)
     assert.equal(none.code, 'codex_missing')
@@ -72,7 +72,7 @@ test('refusals: codex_missing, codex_outdated (only --version runs), codex_disab
     const off = await r.codex.needLink().catch((e) => e)
     assert.equal(off.status, 409)
     assert.equal(off.code, 'codex_disabled')
-    assert.equal(off.message, 'Codex is turned off for Hypernova. On your computer, run hypernova codex on.')
+    assert.equal(off.message, 'Codex is turned off for Nebrio. On your computer, run nebrio codex on.')
   } finally { await r.done() }
 })
 
@@ -140,7 +140,7 @@ test('a connection made after being turned off is dropped', async () => {
     const err = await p
     assert.ok(err instanceof CodexRefused)
     assert.equal(err.code, 'codex_disabled')
-    assert.equal(err.message, 'Codex is turned off for Hypernova.')
+    assert.equal(err.message, 'Codex is turned off for Nebrio.')
     assert.equal(r.codex.problem(), null)
     assert.equal(r.codex.isLinked(), false)
     await until(() => r.fake.connections === 0)

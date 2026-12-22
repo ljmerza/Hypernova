@@ -23,6 +23,6 @@
     <string name="debuglog_clear_q">Clear the debug log?</string>
     <string name="debuglog_clear_body">The log and any saved crash go from this phone. Logs you already sent stay where they are.</string>
     <string name="debuglog_cleared">Debug log cleared</string>
-    <string name="debuglog_share_title">Hypernova debug log</string>
+    <string name="debuglog_share_title">Nebrio debug log</string>
     <string name="debuglog_share_failed">The log couldn\'t be shared.</string>
 </resources>

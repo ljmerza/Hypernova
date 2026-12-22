@@ -17,9 +17,9 @@ const ADDED = 'hooks: added Interrupt'
 const TOOK_OUT = 'hooks: took out Interrupt, which this Claude Code doesn\'t know'
 
 /** Change 3: our SessionStart entry is a command running our script (from `support`), timeout 5. */
-const ELSEWHERE = '/elsewhere/hypernova'
+const ELSEWHERE = '/elsewhere/nebrio'
 function startCommand(support: string): string {
-  const p = `"${path.join(support, 'bin', 'hypernova-session-start.sh').replace(/["\\$`]/g, (c) => '\\' + c)}"`
+  const p = `"${path.join(support, 'bin', 'nebrio-session-start.sh').replace(/["\\$`]/g, (c) => '\\' + c)}"`
   return `[ -f ${p} ] && bash ${p} || :`
 }
 

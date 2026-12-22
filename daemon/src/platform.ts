@@ -7,7 +7,7 @@ import { join, isAbsolute } from 'node:path'
 
 export type OsKind = 'darwin' | 'linux'
 
-export const DOWNLOAD_PAGE = 'https://github.com/ljmerza/Hypernova/releases/latest'
+export const DOWNLOAD_PAGE = 'https://github.com/ljmerza/Nebrio/releases/latest'
 
 export const osKindOf = (os: NodeJS.Platform | string): OsKind => (os === 'darwin' ? 'darwin' : 'linux')
 
@@ -22,30 +22,30 @@ const xdg = (env: NodeJS.ProcessEnv, name: string, fallback: string): string => 
   return typeof v === 'string' && v !== '' && isAbsolute(v) ? v : fallback
 }
 
-/** The system's own state folders, before any HYPERNOVA_* override. XDG variables count on Linux only. */
+/** The system's own state folders, before any NEBRIO_* override. XDG variables count on Linux only. */
 const systemStateDirs = (platform: OsKind, env: NodeJS.ProcessEnv, home: string): StateDirs => {
   if (platform === 'darwin') {
     const library = join(home, 'Library')
-    return { support: join(library, 'Application Support', 'Hypernova'), logs: join(library, 'Logs', 'Hypernova') }
+    return { support: join(library, 'Application Support', 'Nebrio'), logs: join(library, 'Logs', 'Nebrio') }
   }
   const data = xdg(env, 'XDG_DATA_HOME', join(home, '.local', 'share'))
   const state = xdg(env, 'XDG_STATE_HOME', join(home, '.local', 'state'))
-  return { support: join(data, 'hypernova'), logs: join(state, 'hypernova', 'logs') }
+  return { support: join(data, 'nebrio'), logs: join(state, 'nebrio', 'logs') }
 }
 
 export function places(platform: OsKind, env: NodeJS.ProcessEnv, home: string): StateDirs {
   const own = systemStateDirs(platform, env, home)
   // A variable that is present wins, whatever its value (even empty) and whatever XDG says.
   return {
-    support: env.HYPERNOVA_SUPPORT ?? own.support,
-    logs: env.HYPERNOVA_LOGS ?? own.logs,
+    support: env.NEBRIO_SUPPORT ?? own.support,
+    logs: env.NEBRIO_LOGS ?? own.logs,
   }
 }
 
 export const userUnitHome = (env: NodeJS.ProcessEnv, home: string): string =>
   join(xdg(env, 'XDG_CONFIG_HOME', join(home, '.config')), 'systemd', 'user')
 
-export const LAUNCH_LABEL = 'com.prudnikweb.hypernova.daemon'
+export const LAUNCH_LABEL = 'io.github.ljmerza.nebrio.daemon'
 export const launchAgentsDir = (home: string): string => join(home, 'Library', 'LaunchAgents')
 export const localBinDir = (home: string): string => join(home, '.local', 'bin')
 
@@ -56,11 +56,11 @@ export type Capability = 'battery' | 'openWindow'
 
 export const LINUX_WHY_NOT: Record<Capability, string> = Object.freeze({
   battery: 'Battery level is shown only when the server is a Mac.',
-  openWindow: "There's no display on this server to open a window on. Use hn attach in a terminal instead, over SSH for example.",
+  openWindow: "There's no display on this server to open a window on. Use nb attach in a terminal instead, over SSH for example.",
 })
 
 export const WSL_WHY_NOT: Partial<Record<Capability, string>> = Object.freeze({
-  openWindow: 'Only a Mac server can open a window. On Windows, use hn attach in a WSL terminal instead.',
+  openWindow: 'Only a Mac server can open a window. On Windows, use nb attach in a WSL terminal instead.',
 })
 
 /** A feature's name as the apps see it (the overview's `missingFeatures` keys, a refusal's `capability`). */
@@ -266,7 +266,7 @@ export const virtualNic = (name: string): boolean => {
 const CONTAINER_MARKERS = ['/.dockerenv', '/run/.containerenv']
 
 export function containerized(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = realExists): boolean {
-  switch (env.HYPERNOVA_CONTAINER) {
+  switch (env.NEBRIO_CONTAINER) {
     case '1':
       return true
     case '0':
@@ -294,7 +294,7 @@ const AZURE_ASSET_TAG = '7783-7084-3265-9085-8269-3286-77'
 const IDENTITY_FIELDS = ['sys_vendor', 'product_name', 'bios_vendor']
 
 export function cloudHosted(read: (f: string) => string = readDmi): boolean {
-  const told = process.env.HYPERNOVA_CLOUD
+  const told = process.env.NEBRIO_CLOUD
   if (told === '1' || told === '0') return told === '1'
   // A reader that throws or gives something other than text counts as an unreadable field.
   const field = (name: string): string => {
@@ -335,7 +335,7 @@ const kernelRelease = (text: string): string => {
 }
 
 export function linuxOnWindows(env: NodeJS.ProcessEnv = process.env, read: () => string = kernelBanner): LinuxOnWindows | null {
-  if (env.HYPERNOVA_WSL === '0') return null
+  if (env.NEBRIO_WSL === '0') return null
   let banner: unknown
   try {
     banner = read()
@@ -348,7 +348,7 @@ export function linuxOnWindows(env: NodeJS.ProcessEnv = process.env, read: () =>
     const second = release.includes('microsoft-standard') || release.includes('wsl2')
     return { version: second ? 2 : 1 }
   }
-  const saidSo = env.HYPERNOVA_WSL === '1' || Boolean(env.WSL_DISTRO_NAME) || Boolean(env.WSL_INTEROP)
+  const saidSo = env.NEBRIO_WSL === '1' || Boolean(env.WSL_DISTRO_NAME) || Boolean(env.WSL_INTEROP)
   return saidSo ? { version: 2 } : null
 }
 
@@ -367,7 +367,7 @@ const netModeQuery = (): string | null => {
 }
 
 export function windowsNetMode(env: NodeJS.ProcessEnv = process.env, ask: () => string | null = netModeQuery): string | null {
-  let text: string | null | undefined = env.HYPERNOVA_WSL_NETWORKING
+  let text: string | null | undefined = env.NEBRIO_WSL_NETWORKING
   if (!text) {
     try {
       text = ask()
@@ -386,7 +386,7 @@ let facts: { wsl: LinuxOnWindows | null; networking: string | null } | null = nu
 
 export function windowsFacts(): { wsl: LinuxOnWindows | null; networking: string | null } {
   if (facts) return facts
-  const wsl = process.platform === 'linux' || process.env.HYPERNOVA_WSL === '1' ? linuxOnWindows() : null
+  const wsl = process.platform === 'linux' || process.env.NEBRIO_WSL === '1' ? linuxOnWindows() : null
   const networking = wsl !== null ? windowsNetMode() : null
   facts = { wsl, networking }
   return facts

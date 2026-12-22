@@ -10,6 +10,7 @@ import { splitEnclosures, withEnclosures } from './attachments.ts'
 import { deletedOf, undelete } from './deleted.ts'
 import { ledger } from './activity-link.ts'
 import { startMode } from './start-modes.ts'
+import { withNewName } from './old-name.ts'
 import { THIS_OS, underWindows, userShell, onDriveMount, npmBinDirs } from './platform.ts'
 import { dbg, exitOf } from './debug-log.ts'
 import { flagsOf, subOf, type Fields } from './debug-scrub.ts'
@@ -28,7 +29,7 @@ const host: CodexHost = {
   homeDir: HOME,
   appVersion: APP_RELEASE,
   platform: THIS_OS,
-  readJsonFile: loadJson,
+  readJsonFile: (path, fallback) => withNewName(loadJson(path, fallback)),
   writeJsonFile: (path, value) => storeJson(path, value),
   clip: clipText,
   keepTail: (text) => tail(text),

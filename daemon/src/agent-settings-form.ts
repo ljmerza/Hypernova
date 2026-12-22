@@ -250,7 +250,7 @@ const askWords: Record<Ask, string> = {
   runs: 'This can run a command on the server, as you, with nothing more to confirm.',
   loosens: 'This lets the agent do more without asking you, or takes a guard off.',
   reach: 'This changes what’s allowed, who can sign in, or where data and files go.',
-  unknown: 'Hypernova doesn’t know what this setting does, so it asks first.',
+  unknown: 'Nebrio doesn’t know what this setting does, so it asks first.',
 }
 const needsConfirm = (key: string, ask: Ask) => new EditRefused(403, 'confirm_needed', `${key}\n\n${askWords[ask]}`)
 const notAllowed = () => new EditRefused(403, 'value_not_allowed', 'That value can’t be chosen from here. Change it on the server.')

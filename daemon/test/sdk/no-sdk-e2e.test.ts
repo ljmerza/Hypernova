@@ -269,12 +269,12 @@ before(async () => {
       LANG: 'en_US.UTF-8',
       CLAUDE_CONFIG_DIR: claude,
       CLAUDE_BIN: standin,
-      HYPERNOVA_SUPPORT: support,
-      HYPERNOVA_LOGS: logs,
-      HYPERNOVA_API_PORT: String(apiPort),
-      HYPERNOVA_LOCAL_PORT: String(localPort),
-      HYPERNOVA_LAN_PORT: '0',
-      HYPERNOVA_NO_DEV_APK: '1',
+      NEBRIO_SUPPORT: support,
+      NEBRIO_LOGS: logs,
+      NEBRIO_API_PORT: String(apiPort),
+      NEBRIO_LOCAL_PORT: String(localPort),
+      NEBRIO_LAN_PORT: '0',
+      NEBRIO_NO_DEV_APK: '1',
     },
   })
   started = daemon
@@ -353,7 +353,7 @@ test('what runs through the SDK is refused with 409 agent_kit_absent, and nothin
 
   const chat = await call(w, 'POST', '/api/chats', {
     workspacePath: w.project,
-    prompt: '[Hypernova test] this must be refused before anything starts',
+    prompt: '[Nebrio test] this must be refused before anything starts',
   })
   assertSdkMissing(w, 'a new session', chat)
 

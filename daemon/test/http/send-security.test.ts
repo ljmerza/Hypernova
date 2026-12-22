@@ -105,7 +105,7 @@ describe('rule 2: never typed while Claude waits on the person', () => {
 describe('rule 3: no fork when told not to', () => {
   test('noFork on a session open elsewhere creates nothing', async () => {
     st.addSession({ ref: 's1' }); st.live.add('s1')
-    await refused(() => sx.promptSession('s1', 'hi', { noFork: true }), 409, 'tty_missing', 'This session runs in a terminal Hypernova doesn’t hold.')
+    await refused(() => sx.promptSession('s1', 'hi', { noFork: true }), 409, 'tty_missing', 'This session runs in a terminal Nebrio doesn’t hold.')
     for (const n of ['createSharedTerminal', 'createRun', 'createAgentsJob', 'prepareFork', 'runPrompt']) assert.equal(st.called(n).length, 0, n)
   })
   test('a held prompt (typeOnly) never forks, resumes or starts anything', async () => {
@@ -161,7 +161,7 @@ describe('rule 4: Bypass is never given by this piece', () => {
   test('a new Claude Code session in Bypass as root is refused', async () => {
     st.flags.root = true
     await refused(() => sx.deferredOps.start({ agent: 'claude', folder: st.projects, permissionMode: 'bypassPermissions', prompt: 'x', title: null }), 409, 'skip_asking_as_root',
-      'Claude Code won’t skip permissions as root. Run Hypernova as a normal user (see docs/LINUX.md), or pick another mode.')
+      'Claude Code won’t skip permissions as root. Run Nebrio as a normal user (see docs/LINUX.md), or pick another mode.')
     assert.equal(st.called('createSharedTerminal').length + st.called('createAgentsJob').length + st.called('createRun').length, 0)
   })
   test('a scheduled start in Bypass needs confirmation and is not allowed as root', () => {

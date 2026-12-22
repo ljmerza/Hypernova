@@ -18,7 +18,7 @@ export class CodexRefused extends Error {
   }
 }
 
-export const NO_CODEX_WORDS = 'Codex isn’t installed on this computer, or it’s too old for Hypernova.'
+export const NO_CODEX_WORDS = 'Codex isn’t installed on this computer, or it’s too old for Nebrio.'
 
 export const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -84,7 +84,7 @@ export function openConnection(
     const c = install.check()
     if (!c.path) throw new CodexRefused(409, 'codex_missing', 'Codex isn’t installed on this computer.')
     if (!c.ok) {
-      throw new CodexRefused(409, 'codex_outdated', `Hypernova needs Codex ${FLOOR_VERSION} or later (this one is ${c.version ?? 'unknown'}). Run \`codex update\`.`)
+      throw new CodexRefused(409, 'codex_outdated', `Nebrio needs Codex ${FLOOR_VERSION} or later (this one is ${c.version ?? 'unknown'}). Run \`codex update\`.`)
     }
     const l = new AppServerLink()
     l.onNotification = (m) => {
@@ -108,7 +108,7 @@ export function openConnection(
       await l.connect(sock, host.appVersion)
     } catch (e) {
       l.close()
-      if (!host.isCodexOn()) throw new CodexRefused(409, 'codex_disabled', 'Codex is turned off for Hypernova.')
+      if (!host.isCodexOn()) throw new CodexRefused(409, 'codex_disabled', 'Codex is turned off for Nebrio.')
       const p = `Couldn’t reach Codex: ${messageOf(e)}`
       if (p !== problem) {
         problem = p
@@ -120,7 +120,7 @@ export function openConnection(
     }
     if (!host.isCodexOn()) {
       l.close()
-      throw new CodexRefused(409, 'codex_disabled', 'Codex is turned off for Hypernova.')
+      throw new CodexRefused(409, 'codex_disabled', 'Codex is turned off for Nebrio.')
     }
     link = l
     socket = sock
@@ -137,7 +137,7 @@ export function openConnection(
   function needLink(): Promise<AppServerLink> {
     if (link?.isOpen) return Promise.resolve(link)
     if (!host.isCodexOn()) {
-      return Promise.reject(new CodexRefused(409, 'codex_disabled', 'Codex is turned off for Hypernova. On your computer, run hypernova codex on.'))
+      return Promise.reject(new CodexRefused(409, 'codex_disabled', 'Codex is turned off for Nebrio. On your computer, run nebrio codex on.'))
     }
     if (attempt) return attempt
     const a = tryConnect().finally(() => { if (attempt === a) attempt = null })

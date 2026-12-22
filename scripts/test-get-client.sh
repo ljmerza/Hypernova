@@ -47,7 +47,7 @@ for n in CLIENT_PACKAGE CLIENT_TITLE; do
   [ -n "$want" ] && [ "$got" = "$want" ] && ok "$n is the same as client-names.sh: $want" || bad "$n: get-client.sh says '$got', client-names.sh says '$want'. A rename changes both."
 done
 [ "$(grep -c "^CLIENT_PACKAGE=\|^CLIENT_TITLE=" "$SCRIPT")" = 2 ] && ok "each is set once" || bad "the names are set more than once"
-hasnt "and neither is written out again in what it runs" "$(grep -v "^CLIENT_PACKAGE=\|^CLIENT_TITLE=" "$SCRIPT" | grep -v '^ *#' | grep -n 'hypernova-client\|Hypernova Client')" 'ypernova'
+hasnt "and neither is written out again in what it runs" "$(grep -v "^CLIENT_PACKAGE=\|^CLIENT_TITLE=" "$SCRIPT" | grep -v '^ *#' | grep -n 'nebrio-client\|Nebrio Client')" 'ypernova'
 # The files it asks for are the ones the workflow attaches and the notes list.
 PACKAGE="$(name_in "$NAMES" CLIENT_PACKAGE)"
 TITLE="$(name_in "$NAMES" CLIENT_TITLE)"
@@ -223,7 +223,7 @@ run() {
   local envs=()
   while [ $# -gt 0 ] && [ "$1" != -- ]; do envs+=("$1"); shift; done
   shift
-  OUT="$(env -i HOME="$HOMEDIR" TMPDIR="$HOMEDIR/tmp" PATH="$extra:$FAKES:$TOOLS" FAKE_LOG="$LOG" FAKE_DIST="$DIST" FAKE_IMAGE="$IMAGE" HYPERNOVA_CLIENT_APPLICATIONS="$HOMEDIR/Apps" ${envs[@]+"${envs[@]}"} "$BASH_BIN" "$SCRIPT" "$@" 2>&1 </dev/null)"
+  OUT="$(env -i HOME="$HOMEDIR" TMPDIR="$HOMEDIR/tmp" PATH="$extra:$FAKES:$TOOLS" FAKE_LOG="$LOG" FAKE_DIST="$DIST" FAKE_IMAGE="$IMAGE" NEBRIO_CLIENT_APPLICATIONS="$HOMEDIR/Apps" ${envs[@]+"${envs[@]}"} "$BASH_BIN" "$SCRIPT" "$@" 2>&1 </dev/null)"
   RC=$?
 }
 UBUNTU="$APT:$SUDO:$SHA256"   # Linux with apt.
@@ -241,10 +241,10 @@ run "$UBUNTU" -- stray
 [ "$RC" -eq 2 ] && ok "so is a word that's no option" || bad "stray: exit $RC" "$OUT"
 run "$UBUNTU" -- --help
 ran "--help"
-has "--help says the one line" "$OUT" 'curl -fsSL https://ljmerza.github.io/Hypernova/get-client.sh | bash'
+has "--help says the one line" "$OUT" 'curl -fsSL https://ljmerza.github.io/Nebrio/get-client.sh | bash'
 has "and --tarball" "$OUT" '--tarball'
 hasnt "--help downloads nothing" "$(cat "$LOG")" 'curl'
-run "$UBUNTU" HYPERNOVA_TAG='../../x y' --
+run "$UBUNTU" NEBRIO_TAG='../../x y' --
 stopped "a tag with anything strange in it is refused"
 hasnt "before anything is asked" "$(cat "$LOG")" 'curl'
 run "$UBUNTU" FAKE_OS=FreeBSD --
@@ -257,13 +257,13 @@ run "$UBUNTU" --
 ran "it installs"
 log="$(cat "$LOG")"
 has "the amd64 .deb, from the latest" "$log" "curl https://github.test/dl/$T/$DEB_A"
-has "from the release's own list, the latest's" "$log" 'curl https://api.github.com/repos/ljmerza/Hypernova/releases/latest'
+has "from the release's own list, the latest's" "$log" 'curl https://api.github.com/repos/ljmerza/Nebrio/releases/latest'
 has "with sudo and apt" "$log" 'sudo apt install -y /tmp/'
 has "an absolute path, so apt takes it for a file" "$log" 'a path, so a file'
 has "folder and file readable by apt's own user" "$log" 'drwxr-xr-x -rw-r--r--'
 has "it says what's installed" "$OUT" "Installed $TITLE $T"
 has "how to open it" "$OUT" "/opt/$PACKAGE/bin/$PACKAGE"
-has "the next step" "$OUT" '`hypernova pair` on the server'
+has "the next step" "$OUT" '`nebrio pair` on the server'
 has "that there's no display here" "$OUT" 'has no display'
 [ ! -e "$(cat "$LOG.aptdir")" ] && ok "its temp folder is gone" || bad "the temp folder stayed"
 newhome
@@ -343,12 +343,12 @@ write_api "$DIST/latest" "$T"
 
 echo "which release"
 newhome
-run "$UBUNTU" HYPERNOVA_TAG=$T --
-ran "HYPERNOVA_TAG picks one"
+run "$UBUNTU" NEBRIO_TAG=$T --
+ran "NEBRIO_TAG picks one"
 has "by its tag's address" "$(cat "$LOG")" "releases/tags/$T"
 hasnt "and doesn't ask for the latest" "$(cat "$LOG")" 'releases/latest'
 newhome
-run "$UBUNTU" HYPERNOVA_TAG=v9.9.9 --
+run "$UBUNTU" NEBRIO_TAG=v9.9.9 --
 stopped "a tag GitHub doesn't know stops it"
 has "with what it asked" "$OUT" 'release v9.9.9'
 one_line_error "in one line of its own"
@@ -374,7 +374,7 @@ if mkdir "$WORK/mvT" && "$TOOLS/ln" -s a "$WORK/mvT/x" && "$TOOLS/ln" -s b "$WOR
   echo "Linux without apt, and --tarball"
   newhome
   mkdir -p "$HOMEDIR/.local/share/$PACKAGE/prefs"
-  echo paired > "$HOMEDIR/.local/share/$PACKAGE/prefs/hypernova.json"
+  echo paired > "$HOMEDIR/.local/share/$PACKAGE/prefs/nebrio.json"
   run "$FEDORA" --
   ran "no apt: the tarball, with no sudo"
   hasnt "no sudo" "$(cat "$LOG")" 'sudo'
@@ -384,13 +384,13 @@ if mkdir "$WORK/mvT" && "$TOOLS/ln" -s a "$WORK/mvT/x" && "$TOOLS/ln" -s b "$WOR
   [ "$("$LINK")" = "the app, new" ] && ok "the link in ~/.local/bin opens it" || bad "the link doesn't run" "$(ls -laR "$HOMEDIR/.local")"
   has "it says how" "$OUT" "Open it: $LINK"
   has "that ~/.local/bin isn't on PATH here" "$OUT" "isn't on your PATH"
-  has "and the next step" "$OUT" '`hypernova pair` on the server'
-  [ "$(cat "$HOMEDIR/.local/share/$PACKAGE/prefs/hypernova.json")" = paired ] && ok "the client's own folder, with its key and pairing, isn't touched" || bad "the data folder changed"
+  has "and the next step" "$OUT" '`nebrio pair` on the server'
+  [ "$(cat "$HOMEDIR/.local/share/$PACKAGE/prefs/nebrio.json")" = paired ] && ok "the client's own folder, with its key and pairing, isn't touched" || bad "the data folder changed"
   hasnt "nothing of the app goes in that folder" "$(ls "$HOMEDIR/.local/share/$PACKAGE")" 'bin'
   [ -z "$(ls -A "$HOMEDIR/tmp")" ] && ok "its temp folder is gone" || bad "left in temp: $(ls -A "$HOMEDIR/tmp")"
   first="$(readlink "$BASE/current")"
   ENTRY="$HOMEDIR/.local/share/applications/$PACKAGE.desktop"
-  has "a menu entry that takes hypernova:// links" "$(cat "$ENTRY" 2>&1)" 'MimeType=x-scheme-handler/hypernova;'
+  has "a menu entry that takes nebrio:// links" "$(cat "$ENTRY" 2>&1)" 'MimeType=x-scheme-handler/nebrio;'
   has "and hands the link to the app" "$(cat "$ENTRY" 2>&1)" "Exec=\"$LINK\" %u"
 
   printf '#!/bin/sh\necho "the app, newer"\n' > "$pkg/bin/$PACKAGE"
@@ -401,7 +401,7 @@ if mkdir "$WORK/mvT" && "$TOOLS/ln" -s a "$WORK/mvT/x" && "$TOOLS/ln" -s b "$WOR
   [ "$("$LINK")" = "the app, newer" ] && ok "the link opens the new one" || bad "the link: $("$LINK")"
   [ "$(readlink "$BASE/current")" != "$first" ] && ok "in a new folder" || bad "same folder"
   [ ! -e "$BASE/$first" ] && [ ! -e "$BASE/${first%%/*}" ] && ok "the older copy is gone" || bad "the older one stayed" "$(ls -la "$BASE")"
-  [ "$(cat "$HOMEDIR/.local/share/$PACKAGE/prefs/hypernova.json")" = paired ] && ok "the pairing is still there" || bad "the data folder changed"
+  [ "$(cat "$HOMEDIR/.local/share/$PACKAGE/prefs/nebrio.json")" = paired ] && ok "the pairing is still there" || bad "the data folder changed"
 
   now="$(readlink "$BASE/current")"
   cp "$DIST/$TGZ" "$WORK/tgz.keep"
@@ -527,7 +527,7 @@ has "it says where" "$OUT" "Installed $TITLE $T in $HOMEDIR/Apps"
 has "how to open it" "$OUT" "open \"$A\""
 has "what macOS shows, plainly" "$OUT" "doesn't add the download mark"
 has "that nobody has tried it on a person's Mac" "$OUT" "nobody has tried this on a person's own Mac"
-has "what's next" "$OUT" '`hypernova pair` on the server'
+has "what's next" "$OUT" '`nebrio pair` on the server'
 hasnt "quarantine and Gatekeeper's settings aren't touched" "$log" 'xattr'
 hasnt "nor assessed" "$log" 'spctl'
 hasnt "nor anything of root" "$log" 'sudo'
@@ -606,7 +606,7 @@ run "$SHA256" FAKE_OS=MINGW64_NT-10.0-26100 --
 ran "Git Bash"
 has "gets the .msi's address" "$OUT" "https://github.test/dl/$T/$MSI"
 has "and says nothing was installed" "$OUT" 'nothing was installed'
-has "and what's next" "$OUT" '`hypernova pair` on the server'
+has "and what's next" "$OUT" '`nebrio pair` on the server'
 hasnt "and fetches no large file" "$(cat "$LOG")" "curl https://github.test/dl/$T/$MSI"
 for os in MSYS_NT-10.0-26100 CYGWIN_NT-10.0-26100; do
   newhome
@@ -634,21 +634,21 @@ FOLDER="$WORK/folder"
 mkdir -p "$FOLDER"
 cp "$DIST/$DEB_A" "$FOLDER/"
 ( cd "$FOLDER" && printf '%s  %s\n' "$(sum_of "$DEB_A")" "$DEB_A" > SHA256SUMS )
-run "$UBUNTU" HYPERNOVA_CLIENT_DIR="$FOLDER" HYPERNOVA_TAG=$T --
-ran "HYPERNOVA_CLIENT_DIR installs from it"
+run "$UBUNTU" NEBRIO_CLIENT_DIR="$FOLDER" NEBRIO_TAG=$T --
+ran "NEBRIO_CLIENT_DIR installs from it"
 has "says it's for testing" "$OUT" 'For testing'
 hasnt "and no curl" "$(cat "$LOG")" 'curl'
 newhome
-run "$UBUNTU" HYPERNOVA_CLIENT_DIR="$FOLDER" --
+run "$UBUNTU" NEBRIO_CLIENT_DIR="$FOLDER" --
 stopped "it wants the tag"
 printf '%064d  %s\n' 0 "$DEB_A" > "$FOLDER/SHA256SUMS"
 newhome
-run "$UBUNTU" HYPERNOVA_CLIENT_DIR="$FOLDER" HYPERNOVA_TAG=$T --
+run "$UBUNTU" NEBRIO_CLIENT_DIR="$FOLDER" NEBRIO_TAG=$T --
 stopped "the same checksum check holds"
 hasnt "and apt never runs" "$(cat "$LOG")" 'apt install'
 rm "$FOLDER/SHA256SUMS"
 newhome
-run "$UBUNTU" HYPERNOVA_CLIENT_DIR="$FOLDER" HYPERNOVA_TAG=$T --
+run "$UBUNTU" NEBRIO_CLIENT_DIR="$FOLDER" NEBRIO_TAG=$T --
 stopped "as does its absence"
 
 echo "piped, as curl | bash"
@@ -661,19 +661,20 @@ piped <"$SCRIPT"
 ran "the whole script, on standard input"
 has "installs" "$(cat "$LOG")" 'apt install'
 [ ! -s "$LOG.aptstdin" ] && ok "and nothing it runs is handed the script as input" || bad "apt read: $(cat "$LOG.aptstdin")"
-# A connection dropped anywhere: nothing runs but what's harmless. Every 400 bytes, and each of the last lines' bytes.
+# A connection dropped anywhere: nothing runs but what's harmless. Every 400 bytes, and each of the last lines' bytes but
+# the last: without its final newline the script is whole.
 size="$(wc -c <"$SCRIPT" | tr -d ' ')"
 ran_anything=''
 n=1
-while [ "$n" -lt "$size" ]; do
+while [ "$n" -lt $((size - 1)) ]; do
   newhome
   head -c "$n" "$SCRIPT" | { piped; }
   if [ -s "$LOG" ]; then ran_anything="$ran_anything $n"; fi
-  if [ "$n" -lt $((size - 16)) ]; then n=$((n + 400)); else n=$((n + 1)); fi
+  if [ $((n + 400)) -lt $((size - 16)) ]; then n=$((n + 400)); elif [ "$n" -lt $((size - 16)) ]; then n=$((size - 16)); else n=$((n + 1)); fi
   rm -rf "$HOMEDIR"
 done
 [ -z "$ran_anything" ] && ok "cut off at any point, it does nothing" || bad "cut off at bytes$ran_anything it did something"
-[ "$(tail -n 1 "$SCRIPT")" = 'main "$@"' ] && ok "the last line is what starts it" || bad "the last line: $(tail -n 1 "$SCRIPT")"
+[ "$(tail -n 1 "$SCRIPT")" = '{ main "$@"; }' ] && ok "the last line is what starts it" || bad "the last line: $(tail -n 1 "$SCRIPT")"
 
 echo
 echo "$pass passed, $fails failed."

@@ -14,13 +14,13 @@ import { throwaway, trustFolders, useProvider } from './helpers/kit.ts'
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
-const place = await throwaway('hn-subfiles-', { clean: true, quiet: true, zdot: false, made: ['home', 'tmp', 'claude', 'proj', 'logs'], env: { HYPERNOVA_LAN_PORT: '0' } })
+const place = await throwaway('hn-subfiles-', { clean: true, quiet: true, zdot: false, made: ['home', 'tmp', 'claude', 'proj', 'logs'], env: { NEBRIO_LAN_PORT: '0' } })
 const scratch = place.dir
 const claudeDir = place.claude!
 const proj = place.at('proj')
 const other = place.at('proj-other')
 
-const T = '[Hypernova test]'
+const T = '[Nebrio test]'
 const text = (m: any): string => (typeof m?.content === 'string' ? m.content : (m?.content ?? []).map((b: any) => (b.type === 'text' ? b.text : '')).join('\n'))
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({

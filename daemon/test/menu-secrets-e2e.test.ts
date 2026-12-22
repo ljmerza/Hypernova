@@ -43,8 +43,8 @@ rl.on('close', () => process.exit(0))
 
 // The fake provider asks for a tool when a prompt names it, once; then it answers with its canned reply.
 const ASKS: Record<string, { tool: string; input: Record<string, unknown> }> = {
-  '[Hypernova test] bash ask': { tool: 'Bash', input: { command: `curl -s -H "Authorization: Bearer ${SECRET}" http://127.0.0.1:9/menu-secrets`, description: `Check the page with token ${SECRET}` } },
-  '[Hypernova test] mcp ask': { tool: 'mcp__tiny__note', input: { text: `use --token ${SECRET} please` } },
+  '[Nebrio test] bash ask': { tool: 'Bash', input: { command: `curl -s -H "Authorization: Bearer ${SECRET}" http://127.0.0.1:9/menu-secrets`, description: `Check the page with token ${SECRET}` } },
+  '[Nebrio test] mcp ask': { tool: 'mcp__tiny__note', input: { text: `use --token ${SECRET} please` } },
 }
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
@@ -112,7 +112,7 @@ after(async () => {
   ws?.close()
   await daemon.close()
   // Only what this test started: the holders and the claude processes in its own folders.
-  const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
+  const terms = join(process.env.NEBRIO_SUPPORT!, 'terms')
   endRecorded([terms, join(claudeDir, 'sessions')])
   await fake.close()
 })
@@ -182,7 +182,7 @@ test('the websocket check reads only frames about its own session: a late one fr
 })
 
 test('a person’s own /mcp: the server page’s command line never reaches the phone or a log, and /mcp isn’t offered', { skip, timeout: 240_000 }, async () => {
-  const id = await opened('[Hypernova test] menu secrets')
+  const id = await opened('[Nebrio test] menu secrets')
   await until('its first reply', async () => (await screen(id)).includes('test stand-in'), 60_000)
   await box(id)
   frames = []
@@ -226,7 +226,7 @@ test('a person’s own /mcp: the server page’s command line never reaches the 
   assert.equal(showsMcpDialog(await screen(id)), false)
 })
 
-for (const [prompt, kind] of [['[Hypernova test] bash ask', 'Bash'], ['[Hypernova test] mcp ask', 'MCP tool']] as const) {
+for (const [prompt, kind] of [['[Nebrio test] bash ask', 'Bash'], ['[Nebrio test] mcp ask', 'MCP tool']] as const) {
   test(`Claude Code’s own permission dialog for a ${kind} call: its command whole, nothing else carries the token, no log does`, { skip, timeout: 180_000 }, async () => {
     frames = []
     const id = await opened(prompt)
@@ -253,7 +253,7 @@ for (const [prompt, kind] of [['[Hypernova test] bash ask', 'Bash'], ['[Hypernov
 for (const command of ['/status', '/model']) {
   test(`a person’s own ${command}: whatever is offered carries no secret, and no log does`, { skip, timeout: 180_000 }, async () => {
     frames = []
-    const id = await opened(`[Hypernova test] ${command}`)
+    const id = await opened(`[Nebrio test] ${command}`)
     await until('its first reply', async () => (await screen(id)).includes('test stand-in'), 60_000)
     await box(id)
     const tid = termOf(id)!

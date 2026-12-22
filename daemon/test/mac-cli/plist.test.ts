@@ -56,10 +56,10 @@ test('R3: the property list holds every part the LaunchAgent needs and is well f
 })
 
 test('R4: &, < and > are escaped in every value, and only carried variables that are set appear', (t) => {
-  const appDir = '/Volumes/R&D <apps>/hypernova'
+  const appDir = '/Volumes/R&D <apps>/nebrio'
   const logs = '/Volumes/R&D <apps>/logs > here'
-  const w = disposeAfter(t, makeWorld({ env: { HYPERNOVA_APP: appDir, HYPERNOVA_LOGS: logs } }))
-  assert.ok(CARRIED_VARS.includes('HYPERNOVA_APP') && CARRIED_VARS.includes('HYPERNOVA_LOGS'))
+  const w = disposeAfter(t, makeWorld({ env: { NEBRIO_APP: appDir, NEBRIO_LOGS: logs } }))
+  assert.ok(CARRIED_VARS.includes('NEBRIO_APP') && CARRIED_VARS.includes('NEBRIO_LOGS'))
   const node = '/opt/n&v <24>/bin/node'
   const m = { ...w.m, logDir: logs }
   const text = plistText(m, node)
@@ -74,27 +74,27 @@ test('R4: &, < and > are escaped in every value, and only carried variables that
   assert.deepEqual(arrayStrings(text, 'ProgramArguments'), [esc(node), '--disable-warning=ExperimentalWarning', esc(path.join(appDir, 'daemon', 'src', 'main.ts'))])
   assert.equal(plistValue(text, 'StandardErrorPath'), esc(path.join(logs, 'daemon.stderr.log')))
   const env = envDict(text)
-  assert.equal(plistValue(env, 'HYPERNOVA_APP'), esc(appDir))
-  assert.equal(plistValue(env, 'HYPERNOVA_LOGS'), esc(logs))
+  assert.equal(plistValue(env, 'NEBRIO_APP'), esc(appDir))
+  assert.equal(plistValue(env, 'NEBRIO_LOGS'), esc(logs))
   assert.equal(plistValue(env, 'PATH'), esc(agentPath(m, node)))
-  assert.equal(env.match(/<key>HYPERNOVA_/g)?.length, 2)
+  assert.equal(env.match(/<key>NEBRIO_/g)?.length, 2)
   assert.deepEqual(xmlBalanced(text), { ok: true, why: '' })
 
   const plain = disposeAfter(t, makeWorld())
   for (const name of CARRIED_VARS) assert.equal(plain.m.env[name], undefined)
   const none = plistText(plain.m, '/usr/local/bin/node')
-  assert.ok(!none.includes('<key>HYPERNOVA_'), 'no HYPERNOVA_ key when none is set')
+  assert.ok(!none.includes('<key>NEBRIO_'), 'no NEBRIO_ key when none is set')
 })
 
-test('R4: HYPERNOVA_API_PORT set in the machine’s env is carried into the list with its value', (t) => {
+test('R4: NEBRIO_API_PORT set in the machine’s env is carried into the list with its value', (t) => {
   const port = '47913'
-  const w = disposeAfter(t, makeWorld({ env: { HYPERNOVA_API_PORT: port }, ports: { apiPort: Number(port), localPort: 1 } }))
-  assert.ok(CARRIED_VARS.includes('HYPERNOVA_API_PORT'))
-  assert.equal(w.m.env.HYPERNOVA_API_PORT, port)
+  const w = disposeAfter(t, makeWorld({ env: { NEBRIO_API_PORT: port }, ports: { apiPort: Number(port), localPort: 1 } }))
+  assert.ok(CARRIED_VARS.includes('NEBRIO_API_PORT'))
+  assert.equal(w.m.env.NEBRIO_API_PORT, port)
   const text = plistText(w.m, '/opt/homebrew/bin/node')
   const env = envDict(text)
-  assert.equal(plistValue(env, 'HYPERNOVA_API_PORT'), port)
-  assert.equal(env.match(/<key>HYPERNOVA_/g)?.length, 1, 'only the one carried variable that is set')
+  assert.equal(plistValue(env, 'NEBRIO_API_PORT'), port)
+  assert.equal(env.match(/<key>NEBRIO_/g)?.length, 1, 'only the one carried variable that is set')
   assert.equal(plistValue(env, 'HOME'), w.home)
   assert.deepEqual(xmlBalanced(text), { ok: true, why: '' })
 })

@@ -161,7 +161,7 @@ function loadPair(keyFile: string, certFile: string, make: () => { keyPem: strin
 
 function makeServerPair(): { keyPem: string; certDer: Buffer } {
   const k = freshEcKey()
-  const name = commonNameName(`Hypernova ${identity.id}`)
+  const name = commonNameName(`Nebrio ${identity.id}`)
   const certDer = buildCertificate({
     issuer: name,
     subject: name,
@@ -175,7 +175,7 @@ function makeServerPair(): { keyPem: string; certDer: Buffer } {
 
 function makeCaPair(): { keyPem: string; certDer: Buffer } {
   const k = freshEcKey()
-  const name = commonNameName(`Hypernova device CA ${identity.id}`)
+  const name = commonNameName(`Nebrio device CA ${identity.id}`)
   const certDer = buildCertificate({
     issuer: name,
     subject: name,

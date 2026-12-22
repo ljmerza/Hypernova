@@ -7,18 +7,18 @@ export const COMPILERS = ['make', 'g++', 'python3']
 
 export function macHint(m: Pick<Machine, 'os'>): string {
   return m.os === 'darwin'
-    ? '\nOn a Mac the terminal module comes prebuilt; building it needs Apple’s Command Line Tools: xcode-select --install, then hypernova setup.'
+    ? '\nOn a Mac the terminal module comes prebuilt; building it needs Apple’s Command Line Tools: xcode-select --install, then nebrio setup.'
     : ''
 }
 
 export function compilersMissingText(missing: string[]): string {
-  return `Building the terminal module needs ${missing.join(', ')}. Install them with:\n  sudo apt-get install -y build-essential python3\nthen run hypernova setup again.`
+  return `Building the terminal module needs ${missing.join(', ')}. Install them with:\n  sudo apt-get install -y build-essential python3\nthen run nebrio setup again.`
 }
 
 export function holdsDaemon(dir: string): boolean {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
-    return Boolean(pkg && pkg.name === 'hypernova-daemon' && fs.existsSync(path.join(dir, 'src', 'main.ts')))
+    return Boolean(pkg && pkg.name === 'nebrio-daemon' && fs.existsSync(path.join(dir, 'src', 'main.ts')))
   } catch {
     return false
   }
@@ -66,7 +66,7 @@ export async function cleanInstall(m: Machine, node: string, dir: string): Promi
   const beside = path.join(path.dirname(node), 'npm')
   const npm = fs.existsSync(beside) ? beside : m.tools.locate('npm')
   if (!npm) {
-    throw new Error('npm isn’t installed next to Node.js. Install Node.js 24 from nodejs.org (the install script does), then run hypernova setup again.')
+    throw new Error('npm isn’t installed next to Node.js. Install Node.js 24 from nodejs.org (the install script does), then run nebrio setup again.')
   }
   const env = { ...m.env, PATH: m.env.PATH ? `${path.dirname(node)}:${m.env.PATH}` : path.dirname(node) }
   const r = await m.tools.exec(npm, ['ci', '--omit=dev', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: dir, env, timeoutMs: 20 * 60 * 1000 })
@@ -106,7 +106,7 @@ const BUILDING = 'Installing the daemon’s packages and building its terminal m
 
 export async function placeDaemonFiles(m: Machine, nodePath: string, from: string, say: (s: string) => void = () => {}): Promise<{ copied: boolean; built: boolean }> {
   const src = findDaemonIn(from)
-  if (!src) throw new Error(`${from} doesn’t hold Hypernova’s daemon (no daemon/package.json there).`)
+  if (!src) throw new Error(`${from} doesn’t hold Nebrio’s daemon (no daemon/package.json there).`)
   fs.mkdirSync(m.programDir, { recursive: true, mode: 0o700 })
   copyFont(m, src)
 

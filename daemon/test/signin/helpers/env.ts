@@ -9,9 +9,9 @@ import { join } from 'node:path'
 export type Scratch = {
   /** The scratch folder itself (removed at the end of the file). */
   root: string
-  /** HYPERNOVA_SUPPORT: the server's state folder. */
+  /** NEBRIO_SUPPORT: the server's state folder. */
   support: string
-  /** HYPERNOVA_LOGS: the server's log folder. */
+  /** NEBRIO_LOGS: the server's log folder. */
   logs: string
   /** CLAUDE_CONFIG_DIR: Claude Code's own folder. */
   claudeDir: string
@@ -25,7 +25,7 @@ export type Scratch = {
   work: string
 }
 
-const PREFIXES = ['HYPERNOVA_', 'CLAUDE_', 'FAKE_CLAUDE']
+const PREFIXES = ['NEBRIO_', 'CLAUDE_', 'FAKE_CLAUDE']
 
 /**
  * Steps 1–6 of the environment: clears the variables, makes the scratch folder and its folders, copies the
@@ -59,8 +59,8 @@ export async function prepareEnvironment(fixture: string, stateFiles: Record<str
   await chmod(s.bin, 0o755)
   await mkdir(s.work, { recursive: true })
 
-  process.env.HYPERNOVA_SUPPORT = s.support
-  process.env.HYPERNOVA_LOGS = s.logs
+  process.env.NEBRIO_SUPPORT = s.support
+  process.env.NEBRIO_LOGS = s.logs
   process.env.CLAUDE_CONFIG_DIR = s.claudeDir
   process.env.HOME = s.home
   process.env.ZDOTDIR = s.zdot

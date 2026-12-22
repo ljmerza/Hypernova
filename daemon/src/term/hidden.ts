@@ -4,9 +4,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const CONCEAL_FILE: string = '.hypernova-hidden';
+export const CONCEAL_FILE: string = '.nebrio-hidden';
 
-const MARK_CONTENT = 'Hypernova starts Claude Code in this folder for its own usage check. Nothing in it belongs to you; leave it alone.\n';
+const MARK_CONTENT = 'Nebrio starts Claude Code in this folder for its own usage check. Nothing in it belongs to you; leave it alone.\n';
 const DIR_MODE = 0o700;
 const MARK_MODE = 0o600;
 const CHAT_ID = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;

@@ -1,8 +1,8 @@
 {
-  "name": "hypernova-daemon",
+  "name": "nebrio-daemon",
   "version": "0.3.0",
   "private": true,
-  "description": "The Hypernova server: runs Claude Code and Codex sessions and serves them to the phone and desktop apps",
+  "description": "The Nebrio server: runs Claude Code and Codex sessions and serves them to the phone and desktop apps",
   "type": "module",
   "allowScripts": {
     "node-pty": true

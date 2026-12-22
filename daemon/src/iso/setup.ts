@@ -13,8 +13,8 @@ import { hasToken } from './token.ts'
 import { buildImage, canBuildHere, imageIsCurrent, recordedImage } from './image.ts'
 import { refuseIsolatedHere } from './here.ts'
 
-const TOKEN_COMMAND = 'hypernova isolated token --setup'
-const IMAGE_COMMAND = 'hypernova isolated image'
+const TOKEN_COMMAND = 'nebrio isolated token --setup'
+const IMAGE_COMMAND = 'nebrio isolated image'
 const FIELD_LIMIT = 'isolatedCommandLimit'
 
 type Builder = { canBuild: () => boolean; isCurrent: () => boolean; build: () => Promise<unknown> }
@@ -134,24 +134,24 @@ export function obstacle(): Obstacle | null {
 function guidance(o: Obstacle | null): string | null {
   switch (o) {
     case 'isolated_off':
-      return 'Isolated sessions are off on this server. Turn them on in Settings, under Isolated sessions, or run hypernova isolated on there.'
+      return 'Isolated sessions are off on this server. Turn them on in Settings, under Isolated sessions, or run nebrio isolated on there.'
     case 'claude_missing':
       return 'Claude Code isn’t installed on this server.'
     case 'isolated_image_missing':
       if (building) return 'The isolated sessions’ image is being built, which takes a few minutes. Open this again when it’s done.'
       if (buildFailed) return 'The isolated sessions’ image couldn’t be built. Settings, under Isolated sessions, says why, and can build it again.'
       return builder.canBuild()
-        ? 'The isolated sessions’ image isn’t built yet. Build it in Settings, under Isolated sessions, or run hypernova isolated image on the server.'
-        : 'The isolated sessions’ image isn’t built yet. Run hypernova isolated image on the server.'
+        ? 'The isolated sessions’ image isn’t built yet. Build it in Settings, under Isolated sessions, or run nebrio isolated image on the server.'
+        : 'The isolated sessions’ image isn’t built yet. Run nebrio isolated image on the server.'
     case 'isolated_token_missing':
-      return 'Isolated sessions have no sign-in yet. Run hypernova isolated token --setup on the server.'
+      return 'Isolated sessions have no sign-in yet. Run nebrio isolated token --setup on the server.'
     default:
       return null
   }
 }
 
 /**
- * Everything that keeps the server's own command from starting one now, in words for an agent to pass on (`hypernova isolated
+ * Everything that keeps the server's own command from starting one now, in words for an agent to pass on (`nebrio isolated
  * guide`): what the owner turns on and where, never a command that would turn it on.
  */
 export function commandObstacles(): string[] {
@@ -188,11 +188,11 @@ export function setupView(): Record<string, unknown> {
       },
       {
         field: 'isolatedLocalNetwork', heading: 'Allow local network', widget: 'toggle', setTo: localNetworkOn(), wantsConfirm: true,
-        about: 'Lets a session reach other machines on this server’s network, and this server like any of them. Hypernova itself and file sharing stay closed.',
+        about: 'Lets a session reach other machines on this server’s network, and this server like any of them. Nebrio itself and file sharing stay closed.',
       },
       {
         field: 'isolatedCommand', heading: 'Allow starting from the server', widget: 'toggle', setTo: commandOn(), wantsConfirm: true,
-        about: 'Lets hypernova isolated run, and so any program running as you on this server, start and steer isolated sessions, as many at a time as “Isolated sessions at once” says (1 unless you change it), with the internet only and a time limit. They show in the apps like any other.',
+        about: 'Lets nebrio isolated run, and so any program running as you on this server, start and steer isolated sessions, as many at a time as “Isolated sessions at once” says (1 unless you change it), with the internet only and a time limit. They show in the apps like any other.',
       },
       {
         field: 'isolatedNote', heading: 'Tell agents about it', widget: 'toggle', setTo: noteOn(), wantsConfirm: true,
@@ -203,7 +203,7 @@ export function setupView(): Record<string, unknown> {
       noteField(),
       {
         field: 'isolatedCommandLimit', heading: 'Isolated sessions at once', widget: 'stops', stops: [...COMMAND_LIMITS], setTo: commandLimit(),
-        about: 'How many isolated sessions hypernova isolated run may have running at once. 1 unless you change it. Lowering it stops none that run: it only refuses a new start until fewer run. Each one has its own container, and so uses its own processor time, memory and disk.',
+        about: 'How many isolated sessions nebrio isolated run may have running at once. 1 unless you change it. Lowering it stops none that run: it only refuses a new start until fewer run. Each one has its own container, and so uses its own processor time, memory and disk.',
       },
     ],
   }
@@ -225,7 +225,7 @@ function change(b: Record<string, unknown>, byDevice: boolean): void {
   } else if (b.field === 'isolatedLocalNetwork') {
     if (typeof b.setTo !== 'boolean') wrong('Allow local network is on (true) or off (false).')
     if (b.setTo && !localNetworkOn() && !sure) {
-      throw new Refusal(403, 'confirm_needed', 'With this on, an isolated session can reach every machine on this server’s network, this server included, on any port but Hypernova’s own and file sharing, without asking. Allow it?')
+      throw new Refusal(403, 'confirm_needed', 'With this on, an isolated session can reach every machine on this server’s network, this server included, on any port but Nebrio’s own and file sharing, without asking. Allow it?')
     }
     S().isolatedLocalNetwork = b.setTo
   } else if (b.field === 'isolatedCommand') {
@@ -254,7 +254,7 @@ function change(b: Record<string, unknown>, byDevice: boolean): void {
 /** POST /api/isolated/image {sure}: the build starts, and the answer says so. */
 function startBuild(b: Record<string, unknown>): void {
   if (!builder.canBuild()) {
-    throw new Refusal(409, 'isolated_image_source', 'This server runs from a git checkout, so its image is built only with hypernova isolated image there.')
+    throw new Refusal(409, 'isolated_image_source', 'This server runs from a git checkout, so its image is built only with nebrio isolated image there.')
   }
   if (building) return
   if (b.sure !== true) {

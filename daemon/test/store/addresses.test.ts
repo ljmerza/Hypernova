@@ -127,14 +127,14 @@ test('providerEnv: a keyless gateway gets the placeholder, never nothing', () =>
   assert.deepEqual(env, {
     ANTHROPIC_API_KEY: '',
     ANTHROPIC_BASE_URL: 'http://localhost:4000',
-    ANTHROPIC_AUTH_TOKEN: 'hypernova-no-key',
+    ANTHROPIC_AUTH_TOKEN: 'nebrio-no-key',
     ANTHROPIC_MODEL: 'd',
     ANTHROPIC_DEFAULT_OPUS_MODEL: 'o',
     ANTHROPIC_DEFAULT_SONNET_MODEL: 's',
     ANTHROPIC_DEFAULT_HAIKU_MODEL: 'h',
     ANTHROPIC_SMALL_FAST_MODEL: 'h',
   })
-  assert.equal(backendEnv(rec({ apiKey: '' })).ANTHROPIC_AUTH_TOKEN, 'hypernova-no-key')
+  assert.equal(backendEnv(rec({ apiKey: '' })).ANTHROPIC_AUTH_TOKEN, 'nebrio-no-key')
 })
 
 test('providerEnv: a keyed gateway with every model set', () => {

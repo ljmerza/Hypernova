@@ -4,6 +4,7 @@
 // connects them to the hub, the account and the terminals.
 import { join } from 'node:path'
 import { CLAUDE_DIR, STATE_DIR, log, loadJson, storeJson } from './util.ts'
+import { withNewName } from './old-name.ts'
 import { agentJobOf, agentStopped, fanOut, readerFor, getChat, pendingPermits, carryOnWith, view, type Chat } from './hub.ts'
 import { runsInSdk, paysByPlan, storeSettings, settings } from './store.ts'
 import { getIdentity, backendStatus } from './account.ts'
@@ -86,7 +87,7 @@ const host: ResumeHost = {
   random: () => dice(),
   setTimer: (fn, ms) => unref(setTimeout(fn, ms)),
   every: (fn, ms) => unref(setInterval(fn, ms)),
-  loadStored: () => loadJson<unknown>(PATH, []),
+  loadStored: () => withNewName(loadJson<unknown>(PATH, [])),
   saveStored: (entries) => storeJson(PATH, entries),
   session: (id) => {
     const r = getChat(id)

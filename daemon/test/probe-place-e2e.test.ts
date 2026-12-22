@@ -16,7 +16,7 @@ import { endRecorded, stopAgentDaemon, throwaway, trustFolders, useProvider } fr
 
 const found = locateClaude()
 // No CLAUDE_CONFIG_DIR: Claude Code finds its folder in the (throwaway) home.
-const place = await throwaway('hn-probe-place-', { clean: true, quiet: true, support: 'work/data/hypernova', claude: false, made: ['zdot', 'tmp', 'home/.claude', 'work/.claude'] })
+const place = await throwaway('hn-probe-place-', { clean: true, quiet: true, support: 'work/data/nebrio', claude: false, made: ['zdot', 'tmp', 'home/.claude', 'work/.claude'] })
 delete process.env.CLAUDE_CONFIG_DIR
 const scratch = place.dir
 const realClaude = ((found) => {
@@ -40,7 +40,7 @@ useProvider(claudeDir, fake.url)
 trustFolders(home, [work])
 // The fixture: a local settings file with a permission rule, at the top of the work tree.
 const LOCAL_FILE = join(work, '.claude', 'settings.local.json')
-writeFileSync(LOCAL_FILE, JSON.stringify({ permissions: { allow: ['Bash(echo hypernova-fixture-rule:*)'] } }))
+writeFileSync(LOCAL_FILE, JSON.stringify({ permissions: { allow: ['Bash(echo nebrio-fixture-rule:*)'] } }))
 const LOCAL = 'Project local settings'
 
 const { STATUS_PROBE_HOME: STATUS_DIR, statusHost } = await import('../src/claude-status.ts')

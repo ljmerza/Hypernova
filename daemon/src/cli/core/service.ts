@@ -3,14 +3,14 @@ import * as path from 'node:path'
 import type { CliHost, ExecResult, LingerResult, Machine, ServiceFacts } from './contract.ts'
 import { sleep, timing } from './timing.ts'
 
-export const SERVICE_NAME = 'hypernova.service'
+export const SERVICE_NAME = 'nebrio.service'
 
 export const CARRIED_VARS: readonly string[] = [
-  'HYPERNOVA_SUPPORT', 'HYPERNOVA_LOGS', 'HYPERNOVA_API_PORT', 'HYPERNOVA_LOCAL_PORT', 'HYPERNOVA_LAN_PORT',
-  'HYPERNOVA_APP', 'HYPERNOVA_NODE_ROOT', 'HYPERNOVA_NODE_PATH', 'HYPERNOVA_LAUNCHER',
+  'NEBRIO_SUPPORT', 'NEBRIO_LOGS', 'NEBRIO_API_PORT', 'NEBRIO_LOCAL_PORT', 'NEBRIO_LAN_PORT',
+  'NEBRIO_APP', 'NEBRIO_NODE_ROOT', 'NEBRIO_NODE_PATH', 'NEBRIO_LAUNCHER',
 ]
 
-export const COMMAND_MARKER = '# Hypernova\'s command (written by `hypernova setup`'
+export const COMMAND_MARKER = '# Nebrio\'s command (written by `nebrio setup`'
 
 function carried(env: NodeJS.ProcessEnv): [string, string][] {
   const out: [string, string][] = []
@@ -36,9 +36,9 @@ export function servicePathValue(m: Pick<Machine, 'home'>, nodePath: string): st
 
 export function serviceUnitText(m: Pick<Machine, 'home' | 'daemonDir' | 'env'>, nodePath: string): string {
   const lines = [
-    '# Written by `hypernova setup`; `hypernova uninstall` removes it.',
+    '# Written by `nebrio setup`; `nebrio uninstall` removes it.',
     '[Unit]',
-    'Description=Hypernova, a control room for Claude Code',
+    'Description=Nebrio, a control room for Claude Code',
     'After=network-online.target',
     'Wants=network-online.target',
     '',
@@ -65,12 +65,12 @@ export function serviceUnitText(m: Pick<Machine, 'home' | 'daemonDir' | 'env'>, 
 export function commandFileText(m: Pick<Machine, 'daemonDir' | 'env'>, nodePath: string): string {
   const lines = [
     '#!/bin/sh',
-    "# Hypernova's command (written by `hypernova setup`; `hypernova uninstall` removes it).",
+    "# Nebrio's command (written by `nebrio setup`; `nebrio uninstall` removes it).",
     ...carried(m.env).map(([k, v]) => `export ${k}=${shellQuoted(v)}`),
     `N=${shellQuoted(nodePath)}`,
-    `C=${shellQuoted(path.join(m.daemonDir, 'src', 'cli', 'hypernova.ts'))}`,
+    `C=${shellQuoted(path.join(m.daemonDir, 'src', 'cli', 'nebrio.ts'))}`,
     'if [ ! -x "$N" ] || [ ! -f "$C" ]; then',
-    '  echo "hypernova: its files are gone. Install it again: curl -fsSL https://ljmerza.github.io/Hypernova/get.sh | bash" >&2',
+    '  echo "nebrio: its files are gone. Install it again: curl -fsSL https://ljmerza.github.io/Nebrio/get.sh | bash" >&2',
     '  exit 1',
     'fi',
     'exec "$N" --disable-warning=ExperimentalWarning "$C" "$@"',

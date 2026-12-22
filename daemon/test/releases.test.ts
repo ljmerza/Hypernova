@@ -13,7 +13,7 @@ import { unusedPort } from './helpers/e2e.ts'
 import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
 // Only <support>/android counts, whatever a checkout's dist/ holds.
-const place = await throwaway('hypernova-test-', { real: false, ports: true, made: ['home'], env: { HYPERNOVA_NO_DEV_APK: '1' } })
+const place = await throwaway('nebrio-test-', { real: false, ports: true, made: ['home'], env: { NEBRIO_NO_DEV_APK: '1' } })
 standInClaude(place)
 
 const { appFacts: appInfo, announceApp } = await import('../src/http.ts')
@@ -34,7 +34,7 @@ let GH = ''
 const etagOf = (r: Published) => `"${r.tag}-${createHash('sha256').update(JSON.stringify(r.note)).digest('hex').slice(0, 8)}"`
 function fake(req: IncomingMessage, res: ServerResponse): void {
   const path = req.url ?? '/'
-  if (path === '/repos/ljmerza/Hypernova/releases/latest') {
+  if (path === '/repos/ljmerza/Nebrio/releases/latest') {
     hits.latest++
     if (latestAnswer) {
       res.writeHead(latestAnswer.status, latestAnswer.headers ?? {})
@@ -53,11 +53,11 @@ function fake(req: IncomingMessage, res: ServerResponse): void {
     const t = release.tag
     const assets = release.noAssets ? [] : [
       // The desktop client's files, first, as the worst case: nothing of theirs is ever fetched, and this would fail if it were.
-      ...(release.desktop ? ['linux-amd64.deb', 'linux-x64.tar.gz', 'linux-arm64.deb', 'macos-arm64.dmg', 'macos-x64.dmg', 'windows-x64.msi'].map((f) => ({ name: `hypernova-client-${t}-${f}`, size: 3, browser_download_url: `${GH}/dl/no-such-file` })) : []),
-      ...(release.names === 'client' || release.names === 'both' ? [{ name: `hypernova-client-${t}-android.apk`, size: release.apk.length, browser_download_url: `${GH}/dl/apk-client` }] : []),
-      ...(release.names !== 'client' ? [{ name: `hypernova-${t}.apk`, size: release.apk.length, browser_download_url: `${GH}/dl/apk` }] : []),
-      { name: `hypernova-server-${t}-linux.tar.gz`, size: 3, browser_download_url: `${GH}/dl/tgz` },
-      { name: `hypernova-${t}.json`, size: 120, browser_download_url: `${GH}/dl/note` },
+      ...(release.desktop ? ['linux-amd64.deb', 'linux-x64.tar.gz', 'linux-arm64.deb', 'macos-arm64.dmg', 'macos-x64.dmg', 'windows-x64.msi'].map((f) => ({ name: `nebrio-client-${t}-${f}`, size: 3, browser_download_url: `${GH}/dl/no-such-file` })) : []),
+      ...(release.names === 'client' || release.names === 'both' ? [{ name: `nebrio-client-${t}-android.apk`, size: release.apk.length, browser_download_url: `${GH}/dl/apk-client` }] : []),
+      ...(release.names !== 'client' ? [{ name: `nebrio-${t}.apk`, size: release.apk.length, browser_download_url: `${GH}/dl/apk` }] : []),
+      { name: `nebrio-server-${t}-linux.tar.gz`, size: 3, browser_download_url: `${GH}/dl/tgz` },
+      { name: `nebrio-${t}.json`, size: 120, browser_download_url: `${GH}/dl/note` },
     ]
     res.writeHead(200, { 'content-type': 'application/json', etag, 'x-ratelimit-remaining': '59' })
     return void res.end(JSON.stringify({ tag_name: t, draft: false, prerelease: false, assets }))
@@ -94,10 +94,10 @@ function publishRelease(tag: string, code: number, apk: Buffer, sum = sha(apk)):
 /** What an admin puts there: the APK and its note. */
 function localApk(code: number, bytes: Buffer): void {
   mkdirSync(DIR, { recursive: true })
-  writeFileSync(join(DIR, 'hypernova.apk'), bytes)
-  writeFileSync(join(DIR, 'hypernova.json'), JSON.stringify({ versionCode: code, versionName: 'local' }))
+  writeFileSync(join(DIR, 'nebrio.apk'), bytes)
+  writeFileSync(join(DIR, 'nebrio.json'), JSON.stringify({ versionCode: code, versionName: 'local' }))
 }
-const offeredApk = () => (existsSync(join(DIR, 'hypernova.apk')) ? readFileSync(join(DIR, 'hypernova.apk')) : null)
+const offeredApk = () => (existsSync(join(DIR, 'nebrio.apk')) ? readFileSync(join(DIR, 'nebrio.apk')) : null)
 const leftovers = () => (existsSync(DIR) ? readdirSync(DIR).filter((f) => f.startsWith('.')) : [])
 
 let published = 0
@@ -130,7 +130,7 @@ test('a newer release: its APK is fetched, checked and offered, the note last', 
   assert.deepEqual(r, { kind: 'published', tag: 'v0.6.0', versionCode: 200, versionName: '0.6.0' })
   assert.deepEqual(offeredApk(), apk)
   assert.deepEqual(appInfo(), { versionCode: 200, versionName: '0.6.0' })
-  const note = JSON.parse(readFileSync(join(DIR, 'hypernova.json'), 'utf8'))
+  const note = JSON.parse(readFileSync(join(DIR, 'nebrio.json'), 'utf8'))
   assert.equal(note.sha256, sha(apk))
   assert.equal(note.tag, 'v0.6.0')
   assert.equal(published, 1)
@@ -251,7 +251,7 @@ test('offline, GitHub failing or a release without a note: nothing changes and n
   latestAnswer = { status: 502 }
   assert.deepEqual(await checker().check(), { kind: 'error', message: 'GitHub answered 502' })
   latestAnswer = null
-  // A release from before the notes: no hypernova-<tag>.json, so no versionCode to compare.
+  // A release from before the notes: no nebrio-<tag>.json, so no versionCode to compare.
   release = { tag: 'v0.5.0', apk: Buffer.from('x'), note: null, noAssets: true }
   assert.deepEqual(await checker().check(), { kind: 'no-note', tag: 'v0.5.0' })
   // A note that isn't one.

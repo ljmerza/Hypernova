@@ -10,7 +10,7 @@
 ▎ ones it assesses as lower-risk, and blocks the rest.
 ▎ https://code.claude.com/docs/en/permission-modes
 
-❯ [Hypernova test] record mcp                                                                                                                                   
+❯ [Nebrio test] record mcp                                                                                                                                   
 
 ● This reply comes from a test stand-in, and no model was used to write it
 

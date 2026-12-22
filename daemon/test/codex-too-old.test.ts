@@ -1,4 +1,4 @@
-// A Codex older than Hypernova's floor, through the phone's routes: each says so, by name, and nothing but `--version` is run. Which
+// A Codex older than Nebrio's floor, through the phone's routes: each says so, by name, and nothing but `--version` is run. Which
 // install is picked when there are several. HN_E2E_OLD_CODEX runs the same against a real old Codex (0.39.0, by hand).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path'
 import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
-const place = await throwaway('hn-codex-old-', { codex: 'codex', ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home', 'claude', 'codex'] })
+const place = await throwaway('hn-codex-old-', { codex: 'codex', ports: true, env: { NEBRIO_WSL: '0' }, made: ['home', 'claude', 'codex'] })
 const scratch = place.dir
 const HOME = place.home
 process.env.CLAUDE_BIN = place.at('none')
@@ -20,7 +20,7 @@ function fake(path: string, version: string): string {
   return path
 }
 const OLD = process.env.HN_E2E_OLD_CODEX ?? fake(join(scratch, 'old/codex'), '0.39.0')
-process.env.HYPERNOVA_CODEX = OLD
+process.env.NEBRIO_CODEX = OLD
 
 const API = place.api!
 
@@ -90,9 +90,9 @@ test('a Codex that won’t say its version is refused too', async () => {
   mkdirSync(join(silent, '..'), { recursive: true })
   writeFileSync(silent, '#!/bin/sh\nexit 1\n')
   chmodSync(silent, 0o755)
-  process.env.HYPERNOVA_CODEX = silent
+  process.env.NEBRIO_CODEX = silent
   const r = await call('GET', '/api/engines/tool-servers?engine=codex')
-  process.env.HYPERNOVA_CODEX = OLD
+  process.env.NEBRIO_CODEX = OLD
   assert.equal(r.status, 409)
   assert.equal(r.body.refusal.cause, 'codex_outdated')
   assert.equal(r.body.refusal.foundRelease, null)
@@ -101,18 +101,18 @@ test('a Codex that won’t say its version is refused too', async () => {
 test('two installs under nvm: the newer Codex, even on the older Node', () => {
   const older = fake(join(HOME, '.nvm/versions/node/v24.0.0/bin/codex'), '0.39.0')
   const newer = fake(join(HOME, '.nvm/versions/node/v20.0.0/bin/codex'), '99.0.0')
-  const was = process.env.HYPERNOVA_CODEX
-  delete process.env.HYPERNOVA_CODEX
+  const was = process.env.NEBRIO_CODEX
+  delete process.env.NEBRIO_CODEX
   try {
     assert.equal(findCodex(), newer)
     assert.notEqual(findCodex(), older)
     assert.equal(codexBinary().version, '99.0.0')
     assert.equal(codexBinary().ok, true)
   } finally {
-    process.env.HYPERNOVA_CODEX = was
+    process.env.NEBRIO_CODEX = was
   }
   // A named one is used as it is, old or not.
-  process.env.HYPERNOVA_CODEX = older
+  process.env.NEBRIO_CODEX = older
   assert.equal(findCodex(), older)
-  process.env.HYPERNOVA_CODEX = was
+  process.env.NEBRIO_CODEX = was
 })

@@ -36,7 +36,7 @@ export type ManagedRecord = {
 
 /** The new session's record for the daemon's list (passed to addSession as given). */
 export type NewSessionFields = {
-  cwd: string; transcriptPath: string; origin: 'hypernova'; state: 'idle'; title: string; providerId: string
+  cwd: string; transcriptPath: string; origin: 'nebrio'; state: 'idle'; title: string; providerId: string
   model: string | null; effort: string | null; permissionMode: string; createdAt: number; lastActivityAt: number; costUsd: number | null
 }
 

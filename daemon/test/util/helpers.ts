@@ -57,8 +57,8 @@ export function sandbox(): Sandbox {
   const env = (extra: Env = {}): Record<string, string> => {
     const base: Env = {
       HOME: home,
-      HYPERNOVA_SUPPORT: support,
-      HYPERNOVA_LOGS: logs,
+      NEBRIO_SUPPORT: support,
+      NEBRIO_LOGS: logs,
       CLAUDE_CONFIG_DIR: claudeDir,
       CLAUDE_BIN: fake,
       PATH: `${bin}:${NODE_DIR}`,

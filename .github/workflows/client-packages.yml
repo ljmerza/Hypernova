@@ -141,7 +141,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
-          name: hypernova-client-linux-${{ matrix.arch }}
+          name: nebrio-client-linux-${{ matrix.arch }}
           if-no-files-found: ignore
           path: |
             dist/client/
@@ -203,7 +203,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
-          name: hypernova-client-macos-${{ matrix.arch }}
+          name: nebrio-client-macos-${{ matrix.arch }}
           if-no-files-found: ignore
           path: |
             dist/client/
@@ -278,13 +278,13 @@ jobs:
       # On Git's bash it only says where the .msi is, and that's what's shown here.
       - name: What get-client.sh says on Windows
         run: |
-          out="$(HYPERNOVA_TAG="$TAG" HYPERNOVA_CLIENT_DIR=dist/client bash scripts/get-client.sh)"
+          out="$(NEBRIO_TAG="$TAG" NEBRIO_CLIENT_DIR=dist/client bash scripts/get-client.sh)"
           printf '%s\n' "$out"
           grep -F "$TAG-windows-x64.msi" <<<"$out"
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
-          name: hypernova-client-windows-x64
+          name: nebrio-client-windows-x64
           if-no-files-found: ignore
           path: |
             dist/client/

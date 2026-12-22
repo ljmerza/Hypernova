@@ -44,7 +44,7 @@ export function probeRoot(o: { candidates?: string[]; home?: string; support?: s
   const base = clean ?? there[0] ?? tmpdir()
   if (!clean) log(`probe folders: no temporary folder outside the home with no project above it; using ${base}`)
   const tag = createHash('sha256').update(resolve(support)).digest('hex').slice(0, 12)
-  return join(base, `hypernova-probes-${uid}-${tag}`)
+  return join(base, `nebrio-probes-${uid}-${tag}`)
 }
 
 /**

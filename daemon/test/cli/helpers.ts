@@ -97,10 +97,10 @@ export function standInHost(home: string, over: Partial<CliHost> = {}, macOver: 
     version: '0.28.99',
     selfDaemonDir: path.join(home, 'nowhere', 'daemon'),
     systemBinDirs: [],
-    stateDirs: (_os, _env, h) => ({ state: path.join(h, '.local', 'share', 'hypernova'), logs: path.join(h, '.local', 'state', 'hypernova') }),
+    stateDirs: (_os, _env, h) => ({ state: path.join(h, '.local', 'share', 'nebrio'), logs: path.join(h, '.local', 'state', 'nebrio') }),
     binDirFor: (h) => path.join(h, '.local', 'bin'),
     serviceDirFor: (o, _env, h) => (o === 'darwin' ? path.join(h, 'Library', 'LaunchAgents') : path.join(h, '.config', 'systemd', 'user')),
-    serviceFileName: (o) => (o === 'darwin' ? 'dev.hypernova.daemon.plist' : 'hypernova.service'),
+    serviceFileName: (o) => (o === 'darwin' ? 'dev.nebrio.daemon.plist' : 'nebrio.service'),
     machineNoun: (o) => (o === 'darwin' ? 'Mac' : 'server'),
     shellFile: () => ({ name: '~/.bashrc' }),
     claudeLocations: (_o, h) => [path.join(h, '.local', 'bin', 'claude')],
@@ -113,9 +113,9 @@ export function standInHost(home: string, over: Partial<CliHost> = {}, macOver: 
     sdkInfo: () => ({ installed: true, version: '0.2.1' }),
     mac: {
       label: 'the LaunchAgent',
-      startLine: () => 'launchctl kickstart gui/501/dev.hypernova.daemon',
-      restartLine: () => 'launchctl kickstart -k gui/501/dev.hypernova.daemon',
-      enableLine: () => 'launchctl enable gui/501/dev.hypernova.daemon',
+      startLine: () => 'launchctl kickstart gui/501/dev.nebrio.daemon',
+      restartLine: () => 'launchctl kickstart -k gui/501/dev.nebrio.daemon',
+      enableLine: () => 'launchctl enable gui/501/dev.nebrio.daemon',
       errorLog: (m) => path.join(m.logDir, 'launchd.err'),
       screenSession: async () => ({ ok: true, why: '' }),
       install: async (_m, node) => { record.mac.installs.push(node) },
@@ -174,8 +174,8 @@ export function testMachine(t: TestContext, o: {
     os: o.os ?? 'linux',
     home,
     env,
-    stateDir: path.join(home, '.local', 'share', 'hypernova'),
-    logDir: path.join(home, '.local', 'state', 'hypernova'),
+    stateDir: path.join(home, '.local', 'share', 'nebrio'),
+    logDir: path.join(home, '.local', 'state', 'nebrio'),
     account: 'ada',
     uid: 1000,
     terminal: false,
@@ -330,10 +330,10 @@ export function writeFile(p: string, text: string, mode?: number): void {
 /** A daemon source folder of the shape setup copies from. */
 export function makeDaemonSource(root: string, o: { version?: string; lock?: string } = {}): string {
   const dir = path.join(root, 'daemon')
-  writeFile(path.join(dir, 'package.json'), JSON.stringify({ name: 'hypernova-daemon', version: o.version ?? '0.28.99' }))
+  writeFile(path.join(dir, 'package.json'), JSON.stringify({ name: 'nebrio-daemon', version: o.version ?? '0.28.99' }))
   writeFile(path.join(dir, 'package-lock.json'), o.lock ?? '{"lockfileVersion":3}\n')
   writeFile(path.join(dir, 'src', 'main.ts'), '// the daemon\n')
-  writeFile(path.join(dir, 'src', 'cli', 'hypernova.ts'), '// the command\n')
+  writeFile(path.join(dir, 'src', 'cli', 'nebrio.ts'), '// the command\n')
   writeFile(path.join(dir, 'src', 'cli', 'integration.ts'), '// the integration\n')
   return dir
 }

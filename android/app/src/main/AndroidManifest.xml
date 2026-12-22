@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Hypernova's manifest: the permissions, components and links of a phone app that
+  Nebrio's manifest: the permissions, components and links of a phone app that
   controls coding agents on the owner's own servers, reached directly over mutual TLS.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -65,11 +65,11 @@
       res/xml. Predictive back is on.
     -->
     <application
-        android:name=".HypernovaApp"
+        android:name=".NebrioApp"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:theme="@style/Theme.Hypernova"
+        android:theme="@style/Theme.Nebrio"
         android:supportsRtl="true"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -92,7 +92,7 @@
             </intent-filter>
 
             <!--
-              The pairing link, hypernova://pair?v=1&amp;u=…&amp;c=…&amp;n=…, handed over by the
+              The pairing link, nebrio://pair?v=1&amp;u=…&amp;c=…&amp;n=…, handed over by the
               server's local pairing page or sent with adb. Pairing stays on the local
               network: the QR code opens the server's own page there. Any app could
               open this link, so the app only asks the person whether to add the
@@ -103,7 +103,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:scheme="hypernova"
+                    android:scheme="nebrio"
                     android:host="pair" />
             </intent-filter>
 
@@ -138,7 +138,7 @@
             android:name=".ui.share.ShareActivity"
             android:exported="true"
             android:label="@string/app_name"
-            android:theme="@style/Theme.Hypernova"
+            android:theme="@style/Theme.Nebrio"
             android:launchMode="singleTop"
             android:taskAffinity=""
             android:excludeFromRecents="true"

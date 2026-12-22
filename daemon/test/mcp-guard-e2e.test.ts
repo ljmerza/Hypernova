@@ -11,7 +11,7 @@ import { pairedDaemon, throwaway } from './helpers/kit.ts'
 const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 
-const place = await throwaway('hn-mcp-guard-', { codex: 'codex', ports: true, made: ['home', 'claude'], env: { HYPERNOVA_WSL: '0' } })
+const place = await throwaway('hn-mcp-guard-', { codex: 'codex', ports: true, made: ['home', 'claude'], env: { NEBRIO_WSL: '0' } })
 const scratch = place.dir
 const HOME = place.home
 const CLAUDE = place.claude!

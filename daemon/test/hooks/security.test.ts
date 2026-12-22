@@ -70,7 +70,7 @@ test('rule 2: askClients is the only source of a decision (nothing else is consu
   // even with a permissive mode recorded, a remembered tool id, and suggestions, the person's deny stands
   f.sessions.get(S)!.permissionMode = 'bypassPermissions'
   const out = await openHookEvents(f.host).handle(permitBody({ permission_mode: 'bypassPermissions' }), noDrop)
-  assert.deepEqual(out, decision({ behavior: 'deny', message: 'The user denied this from Hypernova.' }))
+  assert.deepEqual(out, decision({ behavior: 'deny', message: 'The user denied this from Nebrio.' }))
 })
 
 // ---- Rule 3: no permissive default
@@ -170,12 +170,12 @@ test('rule 5: a malformed or missing tool name is {} with no ask', async () => {
 test('rule 6: the attachment Read is the only PreToolUse allow, with updatedInput only when given', async () => {
   const { f, out } = await run(null, { hook_event_name: 'PreToolUse', session_id: S, tool_name: 'Read', tool_use_id: 'tu1', tool_input: { file_path: '/a' } },
     { attachment: true, attachmentInput: { file_path: '/real/a' } })
-  assert.deepEqual(out, { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'A file you attached in Hypernova', updatedInput: { file_path: '/real/a' } } })
+  assert.deepEqual(out, { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'A file you attached in Nebrio', updatedInput: { file_path: '/real/a' } } })
   assert.deepEqual(f.callsOf('startToolRow'), [['startToolRow', S, 'tu1', 'Read', { file_path: '/a' }]])
   assert.deepEqual(f.callsOf('attachmentInput'), [['attachmentInput', S, { file_path: '/a' }]])
   const { f: g, out: plain } = await run(null, { hook_event_name: 'PreToolUse', session_id: S, tool_name: 'Read', agent_id: 'a1', tool_use_id: 'tu1', tool_input: { file_path: '/a' } },
     { attachment: true, attachmentInput: null })
-  assert.deepEqual(plain, { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'A file you attached in Hypernova' } })
+  assert.deepEqual(plain, { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'A file you attached in Nebrio' } })
   assert.deepEqual(g.callsOf('startToolRow'), [])
 })
 

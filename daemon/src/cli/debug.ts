@@ -1,4 +1,4 @@
-// `hypernova debug on|off|status|bundle`: the server's debug log (daemon/src/debug-log.ts; docs/LINUX.md, "The
+// `nebrio debug on|off|status|bundle`: the server's debug log (daemon/src/debug-log.ts; docs/LINUX.md, "The
 // debug log"). The switch goes through the daemon, which starts or stops at once; with the daemon down it's
 // written in settings.json for its next start. `bundle` writes one file to share, scrubbed the same way as the
 // log (debug-scrub.ts), and it stays on this computer until the owner sends it.
@@ -75,7 +75,7 @@ export async function debug(cli: Cli, flags: Flags, rest: string[]): Promise<num
   const word = rest[0] ?? 'status'
   if (word === 'bundle') return bundle(cli, flags)
   if (word !== 'on' && word !== 'off' && word !== 'status') {
-    cli.tools.print('hypernova debug on|off|status|bundle: much more in a log of its own, off by itself after 24 hours (on --hours <n>; bundle --out <file>).')
+    cli.tools.print('nebrio debug on|off|status|bundle: much more in a log of its own, off by itself after 24 hours (on --hours <n>; bundle --out <file>).')
     return 2
   }
   let hours = MAX_HOURS
@@ -106,9 +106,9 @@ export async function debug(cli: Cli, flags: Flags, rest: string[]): Promise<num
     return 0
   }
   if (view.on) line(cli, 'ok', `Debug logging is on until ${new Date(view.until!).toLocaleString()} (${left(view.until! - Date.now())} left), then it turns itself off.`)
-  else line(cli, 'info', 'Debug logging is off.', word === 'status' ? 'hypernova debug on turns it on, for 24 hours.' : undefined)
+  else line(cli, 'info', 'Debug logging is off.', word === 'status' ? 'nebrio debug on turns it on, for 24 hours.' : undefined)
   if (!running) line(cli, 'warn', view.on ? 'The daemon isn’t running: it starts logging when it starts.' : 'The daemon isn’t running.')
-  line(cli, 'info', `Log: ${tilde(cli, file)}${existsSync(file) ? ` (${mb(logsSize(cli))} of about 20 MB)` : ' (nothing yet)'}. Read it: hypernova logs --debug. To share: hypernova debug bundle.`)
+  line(cli, 'info', `Log: ${tilde(cli, file)}${existsSync(file) ? ` (${mb(logsSize(cli))} of about 20 MB)` : ' (nothing yet)'}. Read it: nebrio logs --debug. To share: nebrio debug bundle.`)
   return 0
 }
 
@@ -169,7 +169,7 @@ function namesOf(cli: Cli, machine: string | null): RegExp | null {
   return parts.length ? new RegExp(`(?<![\\w-])(?:${parts.join('|')})(?![\\w-])`, 'g') : null
 }
 
-/** A single file: the version, the platform, `hypernova doctor`, and the recent logs, scrubbed. Prints its path. */
+/** A single file: the version, the platform, `nebrio doctor`, and the recent logs, scrubbed. Prints its path. */
 export async function bundle(cli: Cli, flags: Flags, o: DoctorChoices = {}): Promise<number> {
   const { bundleDebugLine, bundleEverydayLine, logWords, scrubText, knownSecret } = await import('../debug-scrub.ts')
   // The live secrets, by value, whatever shape they turn up in.
@@ -198,18 +198,18 @@ export async function bundle(cli: Cli, flags: Flags, o: DoctorChoices = {}): Pro
   const checks = await allChecks(cli, cliHost, { listenersOn: o.listeners })
 
   const out: string[] = [
-    'Hypernova debug bundle',
+    'Nebrio debug bundle',
     `Written: ${new Date().toISOString()}`,
     'Scrubbed: no tokens, keys, certificates, codes, links, prompts, replies, commands, files, transcripts, session names or project paths; in the everyday logs only the daemon’s own words stay, the rest is … (docs/SECURITY-MODEL.md, "The server\'s debug log").',
     '',
     '== Version and platform ==',
-    `hypernova ${VERSION}`,
+    `nebrio ${VERSION}`,
     `daemon running: ${daemon ?? 'no answer'}`,
     `platform: ${cli.os} ${cli.cpu} (kernel ${osRelease()})${cli.wsl ? `, WSL ${cli.wsl.version}` : ''}`,
     `node: ${process.version}`,
     `debug logging: ${view.on ? `on until ${new Date(view.until!).toISOString()}` : 'off'}`,
     '',
-    '== hypernova doctor ==',
+    '== nebrio doctor ==',
     // Its own sentences, about programs and ports: a path in one is the program's, with the home folder as ~.
     ...checks.map((c) => `[${c.mark}] ${c.name}: ${clean(c.text)}${c.fix ? ` (fix: ${clean(c.fix)})` : ''}`).map((l) => clean(scrubLine(l, scrubText))),
     '',

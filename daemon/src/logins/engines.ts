@@ -39,8 +39,8 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !
 
 // ─── Claude Code ─────────────────────────────────────────────────────────────────────────────────────────────
 
-const CLAUDE_KEYCHAIN = 'On a Mac, Claude Code keeps its sign-in in the keychain, which Hypernova doesn’t swap (it isn’t checked on a real Mac). To change account there, sign in again with /login.'
-const CLAUDE_OTHER_FORM = 'This Claude Code keeps its sign-in in a form Hypernova doesn’t read (a sealed or overflow file next to its credentials file), so it won’t swap it.'
+const CLAUDE_KEYCHAIN = 'On a Mac, Claude Code keeps its sign-in in the keychain, which Nebrio doesn’t swap (it isn’t checked on a real Mac). To change account there, sign in again with /login.'
+const CLAUDE_OTHER_FORM = 'This Claude Code keeps its sign-in in a form Nebrio doesn’t read (a sealed or overflow file next to its credentials file), so it won’t swap it.'
 const CLAUDE_TOKEN = 'Claude Code here signs in with a token from the server’s environment (CLAUDE_CODE_OAUTH_TOKEN), which a saved sign-in doesn’t replace.'
 /** Claude Code's lock files in its config folder, held while it renews a sign-in (from the binary's strings; not seen held). */
 const CLAUDE_LOCKS = ['.oauth_refresh.lock', '.storage-write.lock']
@@ -138,7 +138,7 @@ export function claudeAdapter(c: Context): Adapter {
 
 // ─── Codex ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-const CODEX_KEYRING = 'Codex here keeps its sign-in in the system’s keyring (its cli_auth_credentials_store setting), not in a file, so Hypernova doesn’t swap it.'
+const CODEX_KEYRING = 'Codex here keeps its sign-in in the system’s keyring (its cli_auth_credentials_store setting), not in a file, so Nebrio doesn’t swap it.'
 
 /** The top-level `cli_auth_credentials_store` of Codex's config: what's before the first table only. */
 function codexStore(raw: string | null): string | null {

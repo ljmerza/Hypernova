@@ -2,7 +2,7 @@
 # Takes the README's screenshots from the demo server (demo/README.md): starts the three made-up
 # servers and an emulator, installs a debug build, pairs it with all three over the real mutual TLS
 # route, walks to each screen, and writes docs/images/shot-*.jpg, without the system bars and without
-# metadata. Nothing here touches a real Hypernova install.
+# metadata. Nothing here touches a real Nebrio install.
 #
 #   scripts/demo-shots.sh                  every shot
 #   scripts/demo-shots.sh home chat        just these (home chat changes all-servers statistics)
@@ -16,7 +16,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export JAVA_HOME="${JAVA_HOME:-$HOME/Android/jdk-21}" ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/sdk}"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
-PKG=com.prudnikweb.hypernova
+PKG=io.github.ljmerza.nebrio
 AVD="${DEMO_AVD:-hn-demo}"
 # An even port and the odd one after it must both be free: with its console port taken the emulator
 # boots but adb never gets past "offline". Always addressed by this serial, as other emulators may be listed.
@@ -28,7 +28,7 @@ GPU="${DEMO_GPU:-swangle_indirect}"
 ZONE=America/New_York
 APK="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
 OUT="$ROOT/docs/images"
-export HYPERNOVA_DEMO_HOME="${HYPERNOVA_DEMO_HOME:-$HOME/.cache/hypernova-demo}"
+export NEBRIO_DEMO_HOME="${NEBRIO_DEMO_HOME:-$HOME/.cache/nebrio-demo}"
 WORK="$(mktemp -d)"
 # What the crop keeps of the 1080x2400 screen: below the status bar, above the gesture pill.
 CROP_TOP=130
@@ -177,7 +177,7 @@ shoot() {
 
 # ── Pairing: the way a phone does it, through the app's own link ──────────
 pair() {
-  local name="$1" file="$HYPERNOVA_DEMO_HOME/$1/pair-link" link before
+  local name="$1" file="$NEBRIO_DEMO_HOME/$1/pair-link" link before
   before="$(cat "$file")"
   link="$before"
   log "Pairing with $name…"

@@ -59,7 +59,7 @@ const viewOf = (id: string) => hub.view(hub.getChat(id)!)
 
 /** A session in auto mode behind the provider, about to start a helper. */
 async function started(words: string): Promise<string> {
-  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: `[Hypernova test] ${words}`, askMode: 'auto' })
+  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: `[Nebrio test] ${words}`, askMode: 'auto' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const id = r.json.chat.ref as string
   await until('its terminal', () => termOf(id) != null)

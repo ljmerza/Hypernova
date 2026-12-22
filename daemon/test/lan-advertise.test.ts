@@ -1,4 +1,4 @@
-// HYPERNOVA_ADVERTISE (lan.ts parseAdvertise; docs/LINUX.md, "The box"): a container's listener published on a port of
+// NEBRIO_ADVERTISE (lan.ts parseAdvertise; docs/LINUX.md, "The box"): a container's listener published on a port of
 // its host. The phone is told the owner's address and port, in the snapshot, the pairing link and the pairing page,
 // never the container's own; the listener itself stays on its own port. A bad value is ignored.
 import { test, before } from 'node:test'
@@ -9,7 +9,7 @@ import { unusedPort } from './helpers/e2e.ts'
 import { pairedDaemon, standInClaude, throwaway, until } from './helpers/kit.ts'
 
 const LAN = await unusedPort()
-const place = await throwaway('hypernova-advertise-', { real: false, ports: LAN, env: { HYPERNOVA_WSL: '0', HYPERNOVA_ADVERTISE: '192.168.1.20:47333' }, made: ['home'] })
+const place = await throwaway('nebrio-advertise-', { real: false, ports: LAN, env: { NEBRIO_WSL: '0', NEBRIO_ADVERTISE: '192.168.1.20:47333' }, made: ['home'] })
 standInClaude(place)
 const API = place.api!
 

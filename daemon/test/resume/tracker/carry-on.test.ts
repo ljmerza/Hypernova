@@ -5,7 +5,7 @@ import { addSession, block, entry, HOUR, makeHost, MIN, OTHER, open, rec, SEC, S
 
 /** A daemon record armed for `at`, its session known, the clock at `at`. */
 function armed(t: Parameters<typeof makeHost>[0], over: Partial<Stoppage> = {}, session: Parameters<typeof addSession>[1] = { id: 's1' }) {
-  const e = entry({ sid: session.id, state: 'armed', by: 'hypernova', at: T0, resetsAt: T0 - MIN, createdAt: T0 - HOUR, since: T0 - HOUR, ...over })
+  const e = entry({ sid: session.id, state: 'armed', by: 'nebrio', at: T0, resetsAt: T0 - MIN, createdAt: T0 - HOUR, since: T0 - HOUR, ...over })
   const h = makeHost(t, { stored: [e] })
   addSession(h, { providerId: e.providerId, ...session })
   h.time = T0
@@ -26,7 +26,7 @@ test('carrying on: the words by kind, fired once only, logged with who', async (
     const r = rec(h, 's1')!
     assert.equal(r.state, 'fired')
     assert.equal(r.firedAt, T0)
-    assert.ok(h.logs.some((l) => l.includes('carried_on') && l.includes('hypernova') && l.includes('s1')))
+    assert.ok(h.logs.some((l) => l.includes('carried_on') && l.includes('nebrio') && l.includes('s1')))
     h.time += 5 * SEC
     await tr.check()
     h.time += 5 * MIN

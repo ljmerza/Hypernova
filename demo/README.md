@@ -1,6 +1,6 @@
 # The demo server
 
-A small separate program that answers a phone like a real Hypernova server, from made-up replies, so
+A small separate program that answers a phone like a real Nebrio server, from made-up replies, so
 the README's screenshots show the app at its best with nothing real in them. The app has no demo mode
 and knows nothing of this.
 
@@ -14,10 +14,10 @@ node demo/server.ts atlas     # just that one
 ```
 
 It needs Node 22.23.4 or 24.22.1 or newer and `npm install` already run in `daemon/` (it uses that folder's `ws`). Each
-server prints its pairing link, also in `~/.cache/hypernova-demo/<server>/pair-link`:
+server prints its pairing link, also in `~/.cache/nebrio-demo/<server>/pair-link`:
 
 ```bash
-adb -s emulator-5582 shell "am start -a android.intent.action.VIEW -d '<the link>' com.prudnikweb.hypernova"
+adb -s emulator-5582 shell "am start -a android.intent.action.VIEW -d '<the link>' io.github.ljmerza.nebrio"
 ```
 
 A link from outside the app asks first: tap **Add server** on the phone. A code works once, and a used one is replaced in that file at once.
@@ -30,9 +30,9 @@ folder, so the real daemon, its state and its ports are left alone.
 
 | Variable | Default | |
 |---|---|---|
-| `HYPERNOVA_DEMO_PORT` | `47341` | The first server's port; the others follow it. |
-| `HYPERNOVA_DEMO_HOME` | `~/.cache/hypernova-demo` | Each server's certificates and paired phones. |
-| `HYPERNOVA_DEMO_ADDRESS` | `10.0.2.2` | What the phone is told to dial. |
+| `NEBRIO_DEMO_PORT` | `47341` | The first server's port; the others follow it. |
+| `NEBRIO_DEMO_HOME` | `~/.cache/nebrio-demo` | Each server's certificates and paired phones. |
+| `NEBRIO_DEMO_ADDRESS` | `10.0.2.2` | What the phone is told to dial. |
 
 A request the demo has no reply for is answered 404 and printed as `no reply for GET …`: that's how to
 find what a new screen needs.

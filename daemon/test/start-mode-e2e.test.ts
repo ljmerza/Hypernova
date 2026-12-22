@@ -73,7 +73,7 @@ test('real Claude Code: Bypass in settings.json, the form on Ask, and the sessio
   const opensOn = (await call('GET', '/api/overview')).json.claude.startMode
   assert.equal(opensOn, 'default')
   plan.push({ blocks: [touch], outputTokens: 20 })
-  const asks = await start(proj, '[Hypernova test] the form on Ask', opensOn)
+  const asks = await start(proj, '[Nebrio test] the form on Ask', opensOn)
   await until('it stopping to ask', () => viewOf(asks).condition === 'your_turn', 60_000)
   assert.equal(existsSync(marked), false, 'it asked before running anything')
   assert.equal(viewOf(asks).askMode, 'default')
@@ -91,7 +91,7 @@ test('real Claude Code: Bypass in settings.json, the form on Ask, and the sessio
   // The control: no mode named, as a plain terminal starts, and this same file does run it. So the test above can fail.
   plan.length = 0
   plan.push({ blocks: [touch], outputTokens: 20 })
-  const bypasses = await start(proj, '[Hypernova test] no mode named')
+  const bypasses = await start(proj, '[Nebrio test] no mode named')
   await until('the command run with nothing asked', () => existsSync(marked), 60_000)
   assert.notEqual(viewOf(bypasses).condition, 'your_turn')
 })
@@ -101,9 +101,9 @@ test('real Claude Code: a project\'s own defaultMode doesn\'t change the mode a 
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ ...withHooks, permissions: { ...withHooks.permissions, defaultMode: 'acceptEdits' } }))
   assert.equal((await call('GET', '/api/overview')).json.claude.startMode, 'acceptEdits')
   plan.length = 0
-  const named = await start(other, '[Hypernova test] the form names its mode', 'acceptEdits')
+  const named = await start(other, '[Nebrio test] the form names its mode', 'acceptEdits')
   await until('its mode', () => viewOf(named).askMode != null && viewOf(named).condition === 'resting', 60_000)
   assert.equal(viewOf(named).askMode, 'acceptEdits')
-  const plain = await start(other, '[Hypernova test] no mode named, as a terminal')
+  const plain = await start(other, '[Nebrio test] no mode named, as a terminal')
   await until('its mode', () => viewOf(plain).askMode === 'plan', 60_000)
 })

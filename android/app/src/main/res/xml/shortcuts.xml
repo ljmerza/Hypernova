@@ -13,8 +13,8 @@
         android:shortcutLongLabel="@string/launcher_fresh_lengthy">
         <!-- Sent to AppCommands, the app's own door for commands. -->
         <intent
-            android:action="com.prudnikweb.hypernova.NEW_SESSION"
-            android:targetPackage="com.prudnikweb.hypernova"
-            android:targetClass="com.prudnikweb.hypernova.AppCommands" />
+            android:action="io.github.ljmerza.nebrio.NEW_SESSION"
+            android:targetPackage="io.github.ljmerza.nebrio"
+            android:targetClass="io.github.ljmerza.nebrio.AppCommands" />
     </shortcut>
 </shortcuts>

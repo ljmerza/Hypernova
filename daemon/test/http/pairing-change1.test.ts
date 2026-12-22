@@ -73,8 +73,8 @@ test('change 1: a new app offer sends the new message shape; the release note re
     const apk = h.apkPlaces.own
     mkdirSync(dirname(apk), { recursive: true })
     writeFileSync(apk, 'apk')
-    // A release note as older servers and the hypernova command write it.
-    writeFileSync(join(dirname(apk), 'Hypernova.json'), JSON.stringify({ versionCode: 4300, versionName: '0.43.0', sha256: 'aa', serverSha256: 'bb' }))
+    // A release note as older servers and the nebrio command write it.
+    writeFileSync(join(dirname(apk), 'Nebrio.json'), JSON.stringify({ versionCode: 4300, versionName: '0.43.0', sha256: 'aa', serverSha256: 'bb' }))
     assert.deepEqual(p.appInfo(), { versionCode: 4300, versionName: '0.43.0' })
     const info = p.apkInfo()!
     assert.equal(info.versionCode, 4300)
@@ -94,12 +94,12 @@ test('change 1: /local/… pairing and GET /pair answer exactly as before', asyn
     const code: string = st.json.code
     const extras = `&fp=AB:CD:EF&lan=192.168.1.20,${enc('fe80::1')}&lp=8443`
     assert.equal(st.json.webLink, `https://192.168.1.20:8443/pair?c=${code}&n=Studio${extras}`)
-    assert.equal(st.json.appLink, `hypernova://pair?v=1&u=${enc('https://192.168.1.20:8443')}&c=${code}&n=Studio${extras}`)
+    assert.equal(st.json.appLink, `nebrio://pair?v=1&u=${enc('https://192.168.1.20:8443')}&c=${code}&n=Studio${extras}`)
 
     const page = await call(s.port, 'GET', `/pair?c=${code}&n=Box`, { headers: LAN })
     assert.equal(page.status, 200)
     assert.equal(page.headers['content-type'], 'text/html; charset=utf-8')
-    assert.ok(page.text.includes(JSON.stringify(`hypernova://pair?v=1&u=${enc('https://127.0.0.1:8443')}&c=${code}&n=Box${extras}`)))
+    assert.ok(page.text.includes(JSON.stringify(`nebrio://pair?v=1&u=${enc('https://127.0.0.1:8443')}&c=${code}&n=Box${extras}`)))
     assert.ok(page.text.includes('<h1>Pair with Box.</h1>'))
     const nope = await call(s.port, 'GET', '/pair?c=nope', { headers: LAN })
     assert.equal(nope.status, 404)
@@ -113,8 +113,8 @@ test('change 1: /local/… pairing and GET /pair answer exactly as before', asyn
     const del = await call(s.port, 'DELETE', '/local/devices/d1')
     assert.deepEqual(del.json, { ok: true })
 
-    const apk = await call(s.port, 'GET', '/download/android/Hypernova.apk')
-    assert.deepEqual(apk.json, { error: { code: 'no_apk', message: 'The Android app isn’t on this computer: get hypernova-client-<tag>-android.apk from https://example.invalid/releases/latest' } })
+    const apk = await call(s.port, 'GET', '/download/android/Nebrio.apk')
+    assert.deepEqual(apk.json, { error: { code: 'no_apk', message: 'The Android app isn’t on this computer: get nebrio-client-<tag>-android.apk from https://example.invalid/releases/latest' } })
   } finally { await s.done() }
 })
 

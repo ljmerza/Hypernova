@@ -28,18 +28,18 @@ test('import: constants with defaults, folders 0700 and log file 0600', () =>
 
 test('import: CLAUDE_CONFIG_DIR and the port variables win', () =>
   withSandbox((s) => {
-    const r = s.run<Record<string, unknown>>(CONSTS, { env: { HYPERNOVA_API_PORT: '5001', HYPERNOVA_LOCAL_PORT: '5002' } })
+    const r = s.run<Record<string, unknown>>(CONSTS, { env: { NEBRIO_API_PORT: '5001', NEBRIO_LOCAL_PORT: '5002' } })
     assert.equal(r.CLAUDE_DIR, s.claudeDir)
     assert.equal(r.API_PORT, 5001)
     assert.equal(r.LOCAL_PORT, 5002)
   }))
 
-test('import: SUPPORT and LOGS follow XDG when the HYPERNOVA variables are absent (Linux)', { skip: process.platform === 'darwin' }, () =>
+test('import: SUPPORT and LOGS follow XDG when the NEBRIO variables are absent (Linux)', { skip: process.platform === 'darwin' }, () =>
   withSandbox((s) => {
-    const r = s.run<Record<string, unknown>>(CONSTS, { env: { HYPERNOVA_SUPPORT: undefined, HYPERNOVA_LOGS: undefined } })
-    assert.equal(r.SUPPORT, join(s.home, '.local', 'share', 'hypernova'))
-    assert.equal(r.LOGS, join(s.home, '.local', 'state', 'hypernova', 'logs'))
-    assert.equal(mode(join(s.home, '.local', 'state', 'hypernova', 'logs')), 0o700)
+    const r = s.run<Record<string, unknown>>(CONSTS, { env: { NEBRIO_SUPPORT: undefined, NEBRIO_LOGS: undefined } })
+    assert.equal(r.SUPPORT, join(s.home, '.local', 'share', 'nebrio'))
+    assert.equal(r.LOGS, join(s.home, '.local', 'state', 'nebrio', 'logs'))
+    assert.equal(mode(join(s.home, '.local', 'state', 'nebrio', 'logs')), 0o700)
   }))
 
 test('import: a log folder and log file that existed with looser modes are tightened', () =>

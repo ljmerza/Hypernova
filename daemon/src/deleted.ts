@@ -7,13 +7,13 @@
 //
 // Resuming it takes its line out: a prompt typed into it, `…/resume`, or `claude --resume <id>`, its
 // claude a running session again. Opening it to read in History starts nothing and changes nothing. One
-// whose claude was left running in a terminal Hypernova doesn't hold comes back when that claude works again.
+// whose claude was left running in a terminal Nebrio doesn't hold comes back when that claude works again.
 import { join } from 'node:path'
 import { STATE_DIR, loadJson, storeJson } from './util.ts'
 
 /**
  * [at]: when it was taken off Home. [pid]: its claude then, if it had one, on its way out. [open]: that
- * claude was left running in a terminal Hypernova doesn't hold: at work again, it comes back to Home
+ * claude was left running in a terminal Nebrio doesn't hold: at work again, it comes back to Home
  * ([wakeOpen]).
  */
 export type Deleted = { at: number; pid: number | null; open?: true }
@@ -31,7 +31,7 @@ export function setDeleted(id: string, pid: number | null, at = Date.now(), open
 }
 
 /**
- * The claude left running in a terminal Hypernova doesn't hold is at work again (a new prompt typed there,
+ * The claude left running in a terminal Nebrio doesn't hold is at work again (a new prompt typed there,
  * its registry entry busy or waiting): an ordinary session again, back on Home. False, and nothing changes,
  * for any other session taken off Home.
  */

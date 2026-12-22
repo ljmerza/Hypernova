@@ -169,7 +169,7 @@ export function openPairing(host: PairingHost): Pairing {
     const url = origin ?? emulatorBase()
     const name = enc(host.machineName())
     const ex = extras()
-    const appLink = `hypernova://pair?v=1&u=${enc(url)}&c=${code}&n=${name}${ex}`
+    const appLink = `nebrio://pair?v=1&u=${enc(url)}&c=${code}&n=${name}${ex}`
     const webLink = `${origin ?? url}/pair?c=${code}&n=${name}${ex}`
     return {
       code,
@@ -187,7 +187,7 @@ export function openPairing(host: PairingHost): Pairing {
   }
 
   function downloadTarget(base: string): DownloadTarget {
-    const published = host.env('HYPERNOVA_APK_URL')
+    const published = host.env('NEBRIO_APK_URL')
     if (published) return { url: published, local: false, trusted: true }
     const https = base.startsWith('https://')
     if (!https) {
@@ -208,7 +208,7 @@ export function openPairing(host: PairingHost): Pairing {
   }
 
   function apk(): ApkFile | null {
-    return locateApk(host.apkPlaces, !!host.env('HYPERNOVA_NO_DEV_APK'))
+    return locateApk(host.apkPlaces, !!host.env('NEBRIO_NO_DEV_APK'))
   }
 
   function appInfoOf(f: ApkFile | null): AppInfo | null {
@@ -338,8 +338,8 @@ export function openPairing(host: PairingHost): Pairing {
     const download = `${base}/download/android`
     html(call.res, 200, enrolPage({
       name,
-      appLink: `hypernova://${q}`,
-      intentLink: `intent://${q}#Intent;scheme=hypernova;package=com.prudnikweb.hypernova;S.browser_fallback_url=${enc(download)};end`,
+      appLink: `nebrio://${q}`,
+      intentLink: `intent://${q}#Intent;scheme=nebrio;package=io.github.ljmerza.nebrio;S.browser_fallback_url=${enc(download)};end`,
       downloadLink: download,
     }))
   }
@@ -363,10 +363,10 @@ export function openPairing(host: PairingHost): Pairing {
   async function sendApk(call: Exchange): Promise<void> {
     const f = apk()
     if (!f) {
-      answer(call.res, 404, { error: { code: 'no_apk', message: `The Android app isn’t on this computer: get hypernova-client-<tag>-android.apk from ${host.releasesUrl}` } })
+      answer(call.res, 404, { error: { code: 'no_apk', message: `The Android app isn’t on this computer: get nebrio-client-<tag>-android.apk from ${host.releasesUrl}` } })
       return
     }
-    await host.sendFile(call.req, call.res, { full: f.full, size: f.size, mtime: f.mtime, mime: APK_MIME }, true, 'Hypernova.apk')
+    await host.sendFile(call.req, call.res, { full: f.full, size: f.size, mtime: f.mtime, mime: APK_MIME }, true, 'Nebrio.apk')
   }
 
   const open: Route = async call => {
@@ -378,7 +378,7 @@ export function openPairing(host: PairingHost): Pairing {
       downloadAndroid(call)
       return true
     }
-    if (call.path === '/download/android/Hypernova.apk') {
+    if (call.path === '/download/android/Nebrio.apk') {
       await sendApk(call)
       return true
     }

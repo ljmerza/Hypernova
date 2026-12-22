@@ -21,7 +21,7 @@ test('a new conversation: sessionId, no resume; the exact options', async (t) =>
   assert.equal(o.pathToClaudeCodeExecutable, host.program)
   assert.ok(o.abortController instanceof AbortController)
   assert.equal(typeof o.canUseTool, 'function')
-  assert.deepEqual(o.env, { PATH: '/usr/bin', HOME: host.env.HOME, PROVIDER: 'anthropic', HYPERNOVA_MANAGED: '1' })
+  assert.deepEqual(o.env, { PATH: '/usr/bin', HOME: host.env.HOME, PROVIDER: 'anthropic', NEBRIO_MANAGED: '1' })
   // trace
   assert.equal(host.traces.length, 1)
   assert.equal(host.traces[0]!.program, host.program)
@@ -63,7 +63,7 @@ test('the provider environment goes through childEnv', async (t) => {
   const env = fq.calls[0]!.options.env
   assert.equal(env.ANTHROPIC_BASE_URL, 'https://openrouter.example')
   assert.equal(env.PROVIDER, 'or')
-  assert.equal(env.HYPERNOVA_MANAGED, '1')
+  assert.equal(env.NEBRIO_MANAGED, '1')
   assert.ok(!('CLAUDECODE' in env) && !('ANTHROPIC_MODEL' in env) && !('EMPTY' in env))
 })
 

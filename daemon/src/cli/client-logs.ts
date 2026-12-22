@@ -1,4 +1,4 @@
-// `hypernova client-logs`: the debug logs clients sent to this server, newest first, each with its
+// `nebrio client-logs`: the debug logs clients sent to this server, newest first, each with its
 // path (docs/LINUX.md; docs/PROTOCOL.md, "Client logs"). It reads the folder and the device list, so
 // it works with the daemon stopped. It shows where they are and never what's in them: they're
 // untrusted text from a device.

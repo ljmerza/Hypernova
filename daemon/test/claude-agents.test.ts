@@ -17,7 +17,7 @@ const place = await throwaway('hn-agents-', {
   make: ['fake', 'claude/sessions', 'bin'],
   // A machine that's been up for a day, whatever this one's real uptime: a real pid with a start time a minute old is only
   // looked at by the code under test if the machine booted before that, and reboot.ts skips it otherwise.
-  env: { HYPERNOVA_BOOTED_AT: String(Date.now() - 24 * 3600_000) },
+  env: { NEBRIO_BOOTED_AT: String(Date.now() - 24 * 3600_000) },
 })
 const scratch = place.dir
 process.env.FAKE_AGENTS_DIR = place.at('fake')
@@ -144,7 +144,7 @@ after(async () => {
   await daemon.close()
   for (const p of procs) p.kill('SIGKILL')
   // The holders the tests started, and the jobs the stand-in's --bg left running.
-  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), registry])
+  endRecorded([join(process.env.NEBRIO_SUPPORT!, 'terms'), registry])
 })
 
 /** A `claude agents` job for session [id], registered as Claude Code registers a background one. */
@@ -174,7 +174,7 @@ test('the setting from the phone: POST /api/claude-engine {asJobs}, saved, said 
   assert.equal(bad.status, 400)
   assert.equal(bad.json.refusal.cause, 'setting_wrong')
   assert.equal(settings.claudeAgents, false)
-  const saved = () => JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'settings.json'), 'utf8')).claudeAgents
+  const saved = () => JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'settings.json'), 'utf8')).claudeAgents
   const on = await post('/api/claude-engine', { asJobs: true })
   assert.equal(on.status, 200, JSON.stringify(on.json))
   assert.equal(on.json.claude.asJobs, true)
@@ -279,7 +279,7 @@ test('createAgentsSession: a job stopped on a dialog before its first prompt (no
     assert.equal(s.inquiry ?? null, null)
     assert.equal(s.busyWith ?? null, null)
     // The log says it by kind, never with the dialog's words.
-    const logged = readdirSync(process.env.HYPERNOVA_LOGS!).map((f) => readFileSync(join(process.env.HYPERNOVA_LOGS!, f), 'utf8')).join('')
+    const logged = readdirSync(process.env.NEBRIO_LOGS!).map((f) => readFileSync(join(process.env.NEBRIO_LOGS!, f), 'utf8')).join('')
     assert.match(logged, /menu before the first prompt in agents-m \(checklist of 4, claude agents job, (launching|your_turn)\)/)
     assert.doesNotMatch(logged, /MCP servers found/)
   } finally {
@@ -591,13 +591,13 @@ test('an ask handed back on a claude agents job with no terminal: claude attach 
   assert.equal(termOf('agents-hb-1'), null, 'nothing attached: nobody reads its dialogs')
   const feed: any[] = []
   hub.joinClient({ send: (s: string) => feed.push(JSON.parse(s)) })
-  await handedBack('agents-hb-1', 'ls /srv/dev/workspaces/projects/hypernova/daemon/test', 'agent-1')
+  await handedBack('agents-hb-1', 'ls /srv/dev/workspaces/projects/nebrio/daemon/test', 'agent-1')
   await settleMenus('agents-hb-1', (m: any) => !!m?.permission)
   const s = hub.getChat('agents-hb-1')!
   assert.ok(termOf('agents-hb-1'), 'a claude attach holder')
   assert.equal(attaches('hb000001'), 1)
   assert.equal(s.dialog?.permission?.function, 'Bash command · from the general-purpose agent')
-  assert.equal(s.dialog?.permission?.invocation, 'ls /srv/dev/workspaces/projects/hypernova/daemon/test')
+  assert.equal(s.dialog?.permission?.invocation, 'ls /srv/dev/workspaces/projects/nebrio/daemon/test')
   assert.equal(s.condition, 'your_turn')
   // One notice, and with the card up it says the answer is below, not "open the terminal".
   let notes = handBackNotices('agents-hb-1')
@@ -633,7 +633,7 @@ test('a menu says when it came up (shownAt): an answer naming another showing is
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'perm-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'permission-screens', 'subagent-ask.txt')))
   job('agents-shown-1', 'hbshown1', 'busy')
   hub.scanRegistry()
-  await handedBack('agents-shown-1', 'ls /srv/dev/workspaces/projects/hypernova/daemon/test', 'agent-1')
+  await handedBack('agents-shown-1', 'ls /srv/dev/workspaces/projects/nebrio/daemon/test', 'agent-1')
   await settleMenus('agents-shown-1', (m: any) => !!m?.permission)
   const menu = hub.getChat('agents-shown-1')!.dialog!
   assert.equal(typeof menu.appearTime, 'number')
@@ -842,7 +842,7 @@ test('/btw never types into a claude attach holder that shows another session', 
   assert.equal((await get('/api/chats/agents-btw-3/aside')).json.aside, null)
 })
 
-test('/btw: an empty question is a 400, a session without a terminal Hypernova holds a 409, never a fork', async () => {
+test('/btw: an empty question is a 400, a session without a terminal Nebrio holds a 409, never a fork', async () => {
   settings.claudeAgents = true
   job('agents-btw-4', 'btw00004', 'idle', { name: 'Mine' })
   hub.scanRegistry()
@@ -1046,7 +1046,7 @@ test('a new session with an effort Claude Code doesn’t have is refused before 
 
 test('createSharedSession: --effort among a shared terminal’s arguments, kept with the session', async () => {
   const id = createSharedSession({ cwd: scratch, effort: 'low', prompt: 'Quick one' })
-  const dir = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
+  const dir = join(process.env.NEBRIO_SUPPORT!, 'terms')
   let args = null as string[] | null
   const t0 = Date.now()
   while (!args && Date.now() - t0 < 5000) {
@@ -1068,7 +1068,7 @@ test('createSharedSession: --effort among a shared terminal’s arguments, kept 
 
 /** The arguments of session [id]'s shared terminal holder, once it has one. */
 async function holderArgs(id: string): Promise<string[] | null> {
-  const dir = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
+  const dir = join(process.env.NEBRIO_SUPPORT!, 'terms')
   const t0 = Date.now()
   while (Date.now() - t0 < 5000) {
     for (const f of existsSync(dir) ? readdirSync(dir) : []) {
@@ -1379,7 +1379,7 @@ test('Delete: an idle session with a shared terminal closes the terminal first',
   assert.equal(hub.getChat(id)?.condition, 'over')
 })
 
-test('Delete: refused with the reason for a terminal Hypernova doesn’t hold that’s at work; nothing is forgotten', async () => {
+test('Delete: refused with the reason for a terminal Nebrio doesn’t hold that’s at work; nothing is forgotten', async () => {
   const p = spawn('sleep', ['30'], { stdio: 'ignore' })
   procs.push(p)
   const entry = join(registry, `${p.pid}.json`)
@@ -1402,7 +1402,7 @@ test('Delete: refused with the reason for a terminal Hypernova doesn’t hold th
   assert.ok(hub.getChat('delete-plain-2'))
 })
 
-test('Remove: a terminal Hypernova doesn’t hold goes to History with its claude left running; a new prompt there brings it back', async () => {
+test('Remove: a terminal Nebrio doesn’t hold goes to History with its claude left running; a new prompt there brings it back', async () => {
   const sid = 'remove-open-1'
   // The test's own stand-in for that claude: nothing here may signal it.
   const p = spawn('sleep', ['30'], { stdio: 'ignore' })
@@ -1451,7 +1451,7 @@ test('Remove: a terminal Hypernova doesn’t hold goes to History with its claud
   assert.equal(hub.getChat(sid)?.condition, 'resting')
   // A daemon restart in between keeps it off Home (the line is in deleted-sessions.json, with its claude's pid).
   assert.equal((await del(`/api/chats/${sid}`)).status, 200)
-  const kept = JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8'))[sid]
+  const kept = JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'deleted-sessions.json'), 'utf8'))[sid]
   assert.equal(kept.pid, p.pid)
   assert.equal(kept.open, true)
   assert.ok(alive())
@@ -1549,7 +1549,7 @@ test('Resume from History: a removed session that ran as a job goes on as a job 
   hub.discover()
   hub.upsertChat(sid, { condition: 'resting', heading: 'A conversation' })
   assert.equal((await del(`/api/chats/${sid}`)).status, 200)
-  assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8')), sid))
+  assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'deleted-sessions.json'), 'utf8')), sid))
   assert.equal(hub.getChat(sid)?.condition, 'over')
   const r = await post(`/api/chats/${sid}/pick-up`, {})
   assert.equal(r.status, 200, JSON.stringify(r.json))
@@ -1561,7 +1561,7 @@ test('Resume from History: a removed session that ran as a job goes on as a job 
   const args = readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'bg-args'), 'utf8').trim()
   assert.match(args, new RegExp(`^--bg --resume ${sid} --name A conversation`))
   assert.ok(!args.split(' ').includes('--'), 'no prompt')
-  assert.ok(!Object.hasOwn(JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8')), sid))
+  assert.ok(!Object.hasOwn(JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'deleted-sessions.json'), 'utf8')), sid))
   // The list hasn't caught up yet: the job isn't taken for gone.
   hub.applyAgentList([])
   assert.notEqual(hub.getChat(sid)?.condition, 'over')
@@ -1618,7 +1618,7 @@ test('Opening one from History starts nothing; writing in it is what resumes it,
   assert.equal(hub.getChat(sid)?.condition, 'over', 'still in History')
   scanTerms()
   assert.equal(termOf(sid), null, 'no terminal')
-  assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8')), sid), 'still removed')
+  assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'deleted-sessions.json'), 'utf8')), sid), 'still removed')
   // Its folder gone: refused as it's written, in the words the route has, and still removed.
   const gone = randomUUID()
   seedLog(gone)
@@ -1630,13 +1630,13 @@ test('Opening one from History starts nothing; writing in it is what resumes it,
   assert.equal(refused.json.refusal.cause, 'folder_gone')
   assert.match(refused.json.refusal.sentence, /worktree-gone-2/)
   assert.equal(hub.getChat(gone)?.condition, 'over')
-  assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8')), gone))
+  assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'deleted-sessions.json'), 'utf8')), gone))
   // Written to: it runs again under its own id, off the removed list.
   const r = await post(`/api/chats/${sid}/say`, { content: 'carry on' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   assert.equal(r.json.chat.ref, sid)
   assert.equal(r.json.chat.condition, 'launching')
-  assert.ok(!Object.hasOwn(JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8')), sid))
+  assert.ok(!Object.hasOwn(JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'deleted-sessions.json'), 'utf8')), sid))
   const { args } = await restartHolderArgs(sid)
   assert.ok(args.includes('--resume') && args.includes(sid), args.join(' '))
   settings.claudeAgents = true
@@ -1680,7 +1680,7 @@ const jobLine = (id: string) => JSON.stringify({ type: 'user', sessionKind: 'bg'
 /** A message as a plain terminal writes it, saying [content]. */
 const plainLine = (id: string, content: unknown = 'hello') => JSON.stringify({ type: 'user', cwd: scratch, sessionId: id, timestamp: new Date().toISOString(), message: { role: 'user', content } })
 const fakeDir = () => process.env.FAKE_AGENTS_DIR!
-const removedLines = () => JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8'))
+const removedLines = () => JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'deleted-sessions.json'), 'utf8'))
 /** The next `--bg` of the stand-in is job [job] of session [id]. */
 const nextBg = (job: string, id: string) => {
   rmSync(join(fakeDir(), 'bg-args'), { force: true })
@@ -1897,7 +1897,7 @@ test('History reaches what /resume would offer: older than the start’s look, f
 
 /** The arguments the holder of session [id] started claude with, once it has them. */
 async function restartHolderArgs(id: string, not?: string): Promise<{ term: string; args: string[] }> {
-  const dir = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
+  const dir = join(process.env.NEBRIO_SUPPORT!, 'terms')
   const t0 = Date.now()
   while (Date.now() - t0 < 5000) {
     for (const f of existsSync(dir) ? readdirSync(dir) : []) {

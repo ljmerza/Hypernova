@@ -84,11 +84,11 @@ test('installing on this Claude Code names the Interrupt hook, as ours', { skip 
   const groups = JSON.parse(readFileSync(settingsFile, 'utf8')).hooks?.Interrupt
   assert.equal(groups?.length, 1)
   assert.equal(groups[0].hooks[0].type, 'http')
-  assert.ok(String(groups[0].hooks[0].url).startsWith(`http://127.0.0.1:${process.env.HYPERNOVA_LOCAL_PORT}/hooks/`))
+  assert.ok(String(groups[0].hooks[0].url).startsWith(`http://127.0.0.1:${process.env.NEBRIO_LOCAL_PORT}/hooks/`))
 })
 
 test('the app\'s Stop (Esc in the session\'s terminal): one line, the turn\'s last, stopped by a person', { skip, timeout: 150_000 }, async () => {
-  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: '[Hypernova test] stop me', askMode: 'default' })
+  const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: '[Nebrio test] stop me', askMode: 'default' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const id = r.json.chat.ref as string
   await until('its first reply', () => {
@@ -102,7 +102,7 @@ test('the app\'s Stop (Esc in the session\'s terminal): one line, the turn\'s la
   await sleep(800)
   slowMs = 40_000
   const asked = slowAsked
-  assert.equal((await call('POST', `/api/chats/${id}/say`, { content: '[Hypernova test] a slow one', sendRef: 'slow-1' })).status, 200)
+  assert.equal((await call('POST', `/api/chats/${id}/say`, { content: '[Nebrio test] a slow one', sendRef: 'slow-1' })).status, 200)
   await until('the slow turn under way', () => slowAsked > asked && view(id)?.condition === 'busy')
   await sleep(1500)
   assert.equal((await call('POST', `/api/chats/${id}/halt`)).status, 200)
@@ -137,7 +137,7 @@ test('claude -p told over stream-json that another session stopped it: the line 
       } catch {}
     }
   })
-  child.stdin!.write(JSON.stringify({ type: 'user', message: { role: 'user', content: '[Hypernova test] stopped from elsewhere' } }) + '\n')
+  child.stdin!.write(JSON.stringify({ type: 'user', message: { role: 'user', content: '[Nebrio test] stopped from elsewhere' } }) + '\n')
   await until('the turn under way', () => sid !== null && slowAsked > asked)
   assert.equal(sid, own)
   await sleep(1500)

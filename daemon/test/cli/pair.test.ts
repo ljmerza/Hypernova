@@ -4,7 +4,7 @@ import { cmdPair, makeQrCode, qrTextLines } from '../../src/cli/core/index.ts'
 import { kit } from './setup-kit.ts'
 
 const CODE = 'tt_TESTONLYCODE0000'
-const LINK = `hypernova://pair?v=1&u=http%3A%2F%2F127.0.0.1%3A47321&c=${CODE}&n=box`
+const LINK = `nebrio://pair?v=1&u=http%3A%2F%2F127.0.0.1%3A47321&c=${CODE}&n=box`
 
 function pairAnswer(o: { lan?: boolean; link?: string; download?: string; inMs?: number } = {}) {
   return {
@@ -23,10 +23,10 @@ function hhmm(ms: number): string {
 test('pair: the daemon isn’t running', async (t) => {
   const k = await kit(t, { daemon: false })
   assert.equal(await cmdPair(k.m, k.host, {}, []), 1)
-  assert.deepEqual(k.tools.lines, ['  ✗ The daemon isn’t running.', '      systemctl --user start hypernova   (or hypernova run), then hypernova pair'])
+  assert.deepEqual(k.tools.lines, ['  ✗ The daemon isn’t running.', '      systemctl --user start nebrio   (or nebrio run), then nebrio pair'])
   const mac = await kit(t, { daemon: false, os: 'darwin' })
   await cmdPair(mac.m, mac.host, {}, [])
-  assert.equal(mac.tools.lines[1], '      launchctl kickstart gui/501/dev.hypernova.daemon   (or hypernova run), then hypernova pair')
+  assert.equal(mac.tools.lines[1], '      launchctl kickstart gui/501/dev.nebrio.daemon   (or nebrio run), then nebrio pair')
 })
 
 test('pair: the daemon can’t make a code', async (t) => {
@@ -46,8 +46,8 @@ test('pair --no-wait: the code, the link and the expiry', async (t) => {
     '',
     ...qr,
     '',
-    'On the phone, open Hypernova and tap Scan, on this network or over your VPN into it.',
-    'To paste instead, in Hypernova (Paste pairing link) or on a computer:',
+    'On the phone, open Nebrio and tap Scan, on this network or over your VPN into it.',
+    'To paste instead, in Nebrio (Paste pairing link) or on a computer:',
     `  ${LINK}`,
     `It works once, for 10 minutes (until ${hhmm(answer.expiresAt)}).`,
   ])
@@ -69,12 +69,12 @@ test('pair: an https link adds the camera line; --no-qr draws nothing', async (t
   const link = `https://box.example.invalid:47323/p#${CODE}`
   k.d!.pairAnswer = pairAnswer({ link })
   await cmdPair(k.m, k.host, { 'no-wait': true }, [])
-  assert.ok(k.tools.lines.includes('Or use the phone’s own camera: the browser warns once about this server’s certificate (Advanced, then Proceed), and the page opens Hypernova, which asks first.'))
+  assert.ok(k.tools.lines.includes('Or use the phone’s own camera: the browser warns once about this server’s certificate (Advanced, then Proceed), and the page opens Nebrio, which asks first.'))
 
   const n = await kit(t)
   n.d!.pairAnswer = pairAnswer({ link })
   await cmdPair(n.m, n.host, { 'no-wait': true, 'no-qr': true }, [])
-  assert.deepEqual(n.tools.lines.slice(0, 2), ['', 'To paste instead, in Hypernova (Paste pairing link) or on a computer:'])
+  assert.deepEqual(n.tools.lines.slice(0, 2), ['', 'To paste instead, in Nebrio (Paste pairing link) or on a computer:'])
   assert.ok(!n.text().includes('tap Scan'))
 })
 
@@ -87,7 +87,7 @@ test('pair: a terminal too narrow for the code', async (t) => {
     '',
     `This window is 40 columns wide; the code needs ${need}. Widen it (or zoom out) to scan it, or paste the link below.`,
     '',
-    'To paste instead, in Hypernova (Paste pairing link) or on a computer:',
+    'To paste instead, in Nebrio (Paste pairing link) or on a computer:',
   ])
 })
 
@@ -105,14 +105,14 @@ test('pair: the local route off', async (t) => {
   assert.deepEqual(k.tools.lines.slice(0, 4), [
     '',
     '  ! The local network route is off, so a phone has no way in yet.',
-    '      hypernova lan on   (only on a network you trust)',
+    '      nebrio lan on   (only on a network you trust)',
     '',
   ])
 })
 
 test('pair under WSL: the NAT warning, and the mirrored note', async (t) => {
   const wsl = { version: 2 as const, systemdRunning: true, container: false, distroName: 'Ubuntu' }
-  const k = await kit(t, { given: { wsl }, env: { HYPERNOVA_WSL_NETWORKING: 'nat' } })
+  const k = await kit(t, { given: { wsl }, env: { NEBRIO_WSL_NETWORKING: 'nat' } })
   k.d!.pairAnswer = pairAnswer()
   await cmdPair(k.m, k.host, { 'no-wait': true, 'no-qr': true }, [])
   assert.deepEqual(k.tools.lines.slice(0, 4), [
@@ -122,16 +122,16 @@ test('pair under WSL: the NAT warning, and the mirrored note', async (t) => {
     '',
   ])
 
-  const mir = await kit(t, { given: { wsl }, env: { HYPERNOVA_WSL_NETWORKING: 'mirrored' } })
+  const mir = await kit(t, { given: { wsl }, env: { NEBRIO_WSL_NETWORKING: 'mirrored' } })
   mir.d!.pairAnswer = pairAnswer()
   await cmdPair(mir.m, mir.host, { 'no-wait': true, 'no-qr': true }, [])
   assert.deepEqual(mir.tools.lines.slice(0, 3), [
     '',
-    '  · WSL’s mirrored networking: a phone on the same Wi‑Fi can pair directly once Windows’ Hyper-V firewall lets port 47323 in (hypernova doctor has the command).',
+    '  · WSL’s mirrored networking: a phone on the same Wi‑Fi can pair directly once Windows’ Hyper-V firewall lets port 47323 in (nebrio doctor has the command).',
     '',
   ])
 
-  const mirNoLan = await kit(t, { given: { wsl }, env: { HYPERNOVA_WSL_NETWORKING: 'mirrored' } })
+  const mirNoLan = await kit(t, { given: { wsl }, env: { NEBRIO_WSL_NETWORKING: 'mirrored' } })
   mirNoLan.d!.pairAnswer = pairAnswer({ lan: false })
   await cmdPair(mirNoLan.m, mirNoLan.host, { 'no-wait': true, 'no-qr': true }, [])
   assert.equal(mirNoLan.tools.lines[1], '  ! The local network route is off, so a phone has no way in yet.')
@@ -141,8 +141,8 @@ test('pair: the app download line', async (t) => {
   const noApk = await kit(t, { status: { apk: null } })
   noApk.d!.pairAnswer = pairAnswer({ download: 'http://192.168.1.20:47323/app.apk' })
   await cmdPair(noApk.m, noApk.host, { 'no-wait': true, 'no-qr': true }, [])
-  assert.deepEqual(noApk.tools.lines.slice(1, 3), ['The app, if the phone doesn’t have it yet: hypernova-client-<tag>-android.apk from https://example.invalid/releases', ''])
-  assert.ok(noApk.tools.lines[1].includes('hypernova-client-<tag>-android.apk'))
+  assert.deepEqual(noApk.tools.lines.slice(1, 3), ['The app, if the phone doesn’t have it yet: nebrio-client-<tag>-android.apk from https://example.invalid/releases', ''])
+  assert.ok(noApk.tools.lines[1].includes('nebrio-client-<tag>-android.apk'))
   assert.ok(!noApk.tools.lines[1].includes(noApk.host.version), 'the host’s own version is not in the file name')
 
   const apk = await kit(t, { status: { apk: { version: '1' } } })
@@ -192,6 +192,6 @@ test('pair: the code runs out', async (t) => {
   k.d!.pairAnswer = pairAnswer({ inMs: 150 })
   assert.equal(await cmdPair(k.m, k.host, { 'no-qr': true }, []), 1)
   assert.ok(k.tools.lines.includes(`It works once, for 1 minutes (until ${hhmm(k.d!.pairAnswer.expiresAt)}).`), k.text())
-  assert.deepEqual(k.tools.lines.slice(-2), ['  ! The code ran out before a phone used it.', '      hypernova pair makes a new one.'])
+  assert.deepEqual(k.tools.lines.slice(-2), ['  ! The code ran out before a phone used it.', '      nebrio pair makes a new one.'])
   assert.ok(k.d!.requests.filter((r) => r.url === '/local/devices').length >= 2)
 })

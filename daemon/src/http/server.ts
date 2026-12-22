@@ -86,7 +86,7 @@ const LAN_OPEN = new Set([
   'POST /v1/pair',
   'POST /v1/device/cert',
   'GET /download/android',
-  'GET /download/android/Hypernova.apk',
+  'GET /download/android/Nebrio.apk',
   'GET /pair',
 ])
 
@@ -180,7 +180,7 @@ export function openServers(host: ServerHost): Servers {
 
     // 1. Host and origin.
     const hostHeader = req.headers.host
-    const forbidden = () => new Refusal(403, 'forbidden', 'Open the checklist from Hypernova.')
+    const forbidden = () => new Refusal(403, 'forbidden', 'Open the checklist from Nebrio.')
     if (port !== 'lan' && (typeof hostHeader !== 'string' || !QA_HOST.test(hostHeader))) throw forbidden()
     const origin = req.headers.origin
     if (origin !== undefined && origin !== 'null') {
@@ -206,7 +206,7 @@ export function openServers(host: ServerHost): Servers {
           res.end()
           return
         }
-        throw new Refusal(401, 'unauthorized', 'Open the checklist from the Hypernova app.')
+        throw new Refusal(401, 'unauthorized', 'Open the checklist from the Nebrio app.')
       }
     }
 

@@ -46,8 +46,8 @@ export async function setup(name: string) {
   }
   for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true, mode: 0o700 })
   for (const d of ['scn', 'rec']) fs.mkdirSync(path.join(dirs.bin, d), { recursive: true })
-  process.env.HYPERNOVA_SUPPORT = dirs.support
-  process.env.HYPERNOVA_LOGS = dirs.logs
+  process.env.NEBRIO_SUPPORT = dirs.support
+  process.env.NEBRIO_LOGS = dirs.logs
   process.env.HN_TEST_SUPPORT = dirs.support
   process.env.HN_TEST_LOGS = dirs.logs
   process.env.HN_TEST_AGENT = dirs.agent
@@ -292,11 +292,11 @@ export function sid(): string {
 export type Started = { id: string; pid: number | null }
 
 export async function startReal(env: Env, rig: Rig, started: Started[], o: {
-  args?: string[]; sessionId?: string | null; cols?: number; rows?: number; scn?: Record<string, unknown>; origin?: 'terminal' | 'hypernova'
+  args?: string[]; sessionId?: string | null; cols?: number; rows?: number; scn?: Record<string, unknown>; origin?: 'terminal' | 'nebrio'
 }): Promise<string> {
   const s = rig.holders.startHolder({
     file: env.agent, cwd: env.dirs.work, args: o.args ?? [], env: {}, cols: o.cols ?? 100, rows: o.rows ?? 34,
-    origin: o.origin ?? 'hypernova', sessionId: o.sessionId ?? null, autoTrust: false,
+    origin: o.origin ?? 'nebrio', sessionId: o.sessionId ?? null, autoTrust: false,
   })
   started.push(s)
   if (o.scn) scenario(env.dirs, s.id, o.scn)
@@ -378,7 +378,7 @@ export async function olderHolder(env: Env, opts: { meta?: Record<string, unknow
   const sockPath = wire.socketPathOf(id)
   await new Promise<void>(r => server.listen(sockPath, () => r()))
   const meta = {
-    v: 1, id, pid: sleeper.pid, childPid: null, cwd: env.dirs.work, args: [], origin: 'hypernova', sessionId: null,
+    v: 1, id, pid: sleeper.pid, childPid: null, cwd: env.dirs.work, args: [], origin: 'nebrio', sessionId: null,
     createdAt: Date.now(), terminal: { app: null }, title: '', tty: 0, phone: 0, ...(opts.meta ?? {}),
   }
   fs.writeFileSync(wire.metaPathOf(id), JSON.stringify(meta))

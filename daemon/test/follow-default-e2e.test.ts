@@ -45,7 +45,7 @@ function saveDefault(model: string | null): void {
 }
 async function start(job: boolean, model?: string): Promise<string> {
   settings.claudeAgents = job
-  const o = { cwd: proj, prompt: '[Hypernova test] a start', extraArgs: QUIET, ...(model ? { model } : {}) }
+  const o = { cwd: proj, prompt: '[Nebrio test] a start', extraArgs: QUIET, ...(model ? { model } : {}) }
   const id = job ? await terms.createAgentsSession(o) : terms.createSharedChat(o)
   if (job) await until('the list to have it', () => hub.agentJobOf(id) != null)
   await until('its reply', () => hub.view(hub.getChat(id)!).condition === 'resting' && replies(id).length > 0)

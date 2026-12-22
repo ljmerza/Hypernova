@@ -33,7 +33,7 @@ const portFromEnv = (raw: string | undefined): number => {
 // the one line written when the listener can't bind its port or fails later (the error is the second argument)
 const LISTENER_FAILED = 'local network listener for phones failed'
 
-export const LOCALNET_PORT: number = portFromEnv(process.env.HYPERNOVA_LAN_PORT)
+export const LOCALNET_PORT: number = portFromEnv(process.env.NEBRIO_LAN_PORT)
 
 export function localnetAddresses(ifaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces()): string[] {
   return lanAddressesOf(ifaces)
@@ -48,10 +48,10 @@ export function offeredAddresses(
 }
 
 const ADVERTISE: { address: string; port: number | null } | null = (() => {
-  const raw = process.env.HYPERNOVA_ADVERTISE
+  const raw = process.env.NEBRIO_ADVERTISE
   const parsed = parseAdvertise(raw)
   if (parsed === null && typeof raw === 'string' && raw.trim() !== '') {
-    log('HYPERNOVA_ADVERTISE ignored: it must be a private address, optionally :port')
+    log('NEBRIO_ADVERTISE ignored: it must be a private address, optionally :port')
   }
   return parsed
 })()

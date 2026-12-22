@@ -29,7 +29,7 @@ const place = await throwaway('hn-contract-', {
   codex: 'codex-home',
   ports: true,
   made: ['home', 'zdot', 'fake', 'fake-auth', 'home/Projects', 'claude/sessions', 'bin'],
-  env: { HYPERNOVA_NO_DEV_APK: '1', HYPERNOVA_WSL: '0' },
+  env: { NEBRIO_NO_DEV_APK: '1', NEBRIO_WSL: '0' },
 })
 const scratch = place.dir
 /**
@@ -48,7 +48,7 @@ process.env.FAKE_CLAUDE_STATE = place.at('fake-auth')
 const HOME = place.home
 const registry = place.at('claude', 'sessions')
 // Codex installed (a stand-in that only says its version) and off: the snapshot's `codex`.
-process.env.HYPERNOVA_CODEX = fakeCodexExe(join(scratch, 'codex'), '0.163.0')
+process.env.NEBRIO_CODEX = fakeCodexExe(join(scratch, 'codex'), '0.163.0')
 
 // Claude Code as its install lays it out (a file named for its version, `claude` a link to it), a
 // stand-in from claude-agents.test.ts cut down to what these routes need: `claude attach <job>`
@@ -114,8 +114,8 @@ const API = place.api!
 // The app the computer hands out (http.ts, findApk): the snapshot's `mac.app`, then `{t:"app"}`.
 const apkDir = place.at('support', 'android')
 mkdirSync(apkDir, { recursive: true })
-writeFileSync(join(apkDir, 'hypernova.apk'), 'not really an apk')
-writeFileSync(join(apkDir, 'hypernova.json'), JSON.stringify({ versionCode: 4200, versionName: '0.42.0' }))
+writeFileSync(join(apkDir, 'nebrio.apk'), 'not really an apk')
+writeFileSync(join(apkDir, 'nebrio.json'), JSON.stringify({ versionCode: 4200, versionName: '0.42.0' }))
 // One session that ran isolated (docs/PROTOCOL.md, "Isolated sessions"), as the server's own book has it: Session.isolation.
 const ISOLATED = '9e1c0a52-4d3b-4f6a-8c21-7b5e9d0f3a14'
 mkdirSync(place.at('support', 'iso'), { recursive: true })
@@ -132,12 +132,12 @@ const dated = (cwd: string, ...a: string[]): string => execFileSync('git', ['-c'
 // Outside Projects, so the project lists the other fixtures hold don't gain them.
 const reviewReal = join(place.home, 'Work', 'billing')
 const reviewCopy = join(place.home, 'Work', 'billing-copy')
-mkdirSync(join(reviewReal, '.hypernova'), { recursive: true })
+mkdirSync(join(reviewReal, '.nebrio'), { recursive: true })
 dated(reviewReal, 'init', '-q')
 dated(reviewReal, 'config', 'user.name', 't')
 dated(reviewReal, 'config', 'user.email', 't@t')
 writeFileSync(join(reviewReal, 'invoice.ts'), 'export const total = (a: number, b: number) => a + b\n')
-writeFileSync(join(reviewReal, '.hypernova', 'protected'), 'migrations/\n')
+writeFileSync(join(reviewReal, '.nebrio', 'protected'), 'migrations/\n')
 dated(reviewReal, 'add', '-A')
 dated(reviewReal, 'commit', '-qm', 'start')
 dated(place.home, 'clone', '-q', '--no-hardlinks', reviewReal, reviewCopy)
@@ -202,7 +202,7 @@ after(async () => {
   await closeServers()
   setLanAccess(false)
   for (const p of procs) p.kill('SIGKILL')
-  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), registry])
+  endRecorded([join(process.env.NEBRIO_SUPPORT!, 'terms'), registry])
 })
 
 const call = async (method: string, path: string, body?: unknown, token: string | null = TOKEN) => {
@@ -699,7 +699,7 @@ test('{t:"update"} with a failure: an update that failed, as the phones hear it'
 })
 
 test('{t:"app"}: a newer app to hand out', () => {
-  writeFileSync(join(apkDir, 'hypernova.json'), JSON.stringify({ versionCode: 4300, versionName: '0.43.0' }))
+  writeFileSync(join(apkDir, 'nebrio.json'), JSON.stringify({ versionCode: 4300, versionName: '0.43.0' }))
   announceApp()
   contract('ws-app', heard('latest_apk.changed'))
 })
@@ -875,7 +875,7 @@ test('POST …/stop, …/respawn and /v1/jobs/respawn', async () => {
   contract('rest-jobs-respawn', await ok(post('/api/background-jobs/relaunch', { refs: ['sess-all'] })))
 })
 
-test('{t:"session"} for a terminal Hypernova doesn’t hold, and DELETE …, which leaves that terminal open', async () => {
+test('{t:"session"} for a terminal Nebrio doesn’t hold, and DELETE …, which leaves that terminal open', async () => {
   // The test's own stand-in for that claude: the route leaves it running.
   const p = spawn('sleep', ['60'], { stdio: 'ignore' })
   procs.push(p)
@@ -1147,7 +1147,7 @@ test('the /v2/deferred routes with files: never a mention to a client, kept thro
   assert.deepEqual(paths(removed.planned), [two])
   assert.deepEqual(paths((await ok(get('/api/later'))).scheduled.find((i: { ref: string }) => i.ref === id)), [two], 'read back')
   // A file on the message that has gone since doesn't stop the others being removed: it isn't checked again, but a new path is.
-  const gone = join(process.env.HYPERNOVA_SUPPORT!, 'attachments', 'ffffffffffff', 'gone.txt')
+  const gone = join(process.env.NEBRIO_SUPPORT!, 'attachments', 'ffffffffffff', 'gone.txt')
   const old = (await ok(upload('old.txt', Buffer.from('old')))).upload.location as string
   await ok(call('PUT', `/api/later/${alone.planned.ref}`, { uploads: [one, old] }))
   rmSync(dirname(old), { recursive: true })
@@ -1211,7 +1211,7 @@ const until = async (what: string, f: () => boolean, ms = 15_000) => {
 }
 
 test('POST /v1/sessions: a new session in claude agents with the sheet’s choices, a new project folder, and a refusal', async () => {
-  // Hypernova's hooks in the (scratch) Claude Code settings: sessions start in shared terminals, so in claude agents.
+  // Nebrio's hooks in the (scratch) Claude Code settings: sessions start in shared terminals, so in claude agents.
   installIntegration()
   // As LiveHub.start sends it (the prompt trimmed, no providerId for the subscription).
   const body = { prompt: 'Tidy the README', workspacePath: cwd, askMode: 'acceptEdits', llm: 'sonnet', depth: 'high' }
@@ -1257,7 +1257,7 @@ test('POST /v1/attachments, then a prompt (without hold) that carries it, and on
   contract('rest-prompt', await ok(post('/api/chats/sess-prompt/say', { content: 'Read my notes', sendRef: 'client-plain-1', uploads: [attached] })))
   await until('the prompt typed', () => typed('prm00001').includes('Read my notes'))
   assert.ok(typed('prm00001').startsWith(`@"${attached}" `), typed('prm00001'))
-  contract('rest-prompt-attachment-gone', asServer(await refused(post('/api/chats/sess-prompt/say', { content: 'Again', uploads: [join(process.env.HYPERNOVA_SUPPORT!, 'attachments', 'ffffffffffff', 'gone.txt')] }), 410)))
+  contract('rest-prompt-attachment-gone', asServer(await refused(post('/api/chats/sess-prompt/say', { content: 'Again', uploads: [join(process.env.NEBRIO_SUPPORT!, 'attachments', 'ffffffffffff', 'gone.txt')] }), 410)))
 })
 
 /** POST /v1/client-logs with [text] as the body, as a client sends its debug log. */
@@ -1561,7 +1561,7 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         assert.ok(!JSON.stringify(said).includes('RECsecretValue'))
         contract('rest-session-mcp-message', session(said))
         useTermOps(null)
-        // A session Hypernova can't reach: what a new one in the folder would get, and nothing to do.
+        // A session Nebrio can't reach: what a new one in the folder would get, and nothing to do.
         contract('rest-session-mcp-watched', session(await ok(get('/api/chats/sess-plan/tool-servers/connected?recheck=1'))))
         contract('rest-session-mcp-not-here', await refused(post('/api/chats/sess-plan/tool-servers/connected', { intent: 'reconnect', handle: 'github' }), 409))
       }
@@ -1697,7 +1697,7 @@ esac
         await new Promise<void>((r) => list.listen(0, '127.0.0.1', r))
         const claudeBin = process.env.CLAUDE_BIN
         process.env.CLAUDE_BIN = bin
-        process.env.HYPERNOVA_CLAUDE_RELEASES = `http://127.0.0.1:${(list.address() as { port: number }).port}`
+        process.env.NEBRIO_CLAUDE_RELEASES = `http://127.0.0.1:${(list.address() as { port: number }).port}`
         const open = (v: any) => ({ ...v, inFlight: 0 })
         contract('rest-agent-version', open(await ok(get('/api/engines/release?engine=claude'))))
         assert.deepEqual(await ok(get('/api/engines/claude/follow-default')), { isOn: false }, 'off unless turned on')
@@ -1716,16 +1716,16 @@ esac
         contract('rest-agent-version-updated', open(await ok(get('/api/engines/release?engine=claude'))))
         process.env.CLAUDE_BIN = claudeBin
         // Codex's, as Claude Code's lookup goes on to the login shell's PATH when the one it's told of isn't there.
-        const codexBin = process.env.HYPERNOVA_CODEX
-        process.env.HYPERNOVA_CODEX = join(scratch, 'not-there')
+        const codexBin = process.env.NEBRIO_CODEX
+        process.env.NEBRIO_CODEX = join(scratch, 'not-there')
         contract('rest-agent-version-not-installed', open(await ok(get('/api/engines/release?engine=codex'))))
-        process.env.HYPERNOVA_CODEX = codexBin
-        delete process.env.HYPERNOVA_CLAUDE_RELEASES
+        process.env.NEBRIO_CODEX = codexBin
+        delete process.env.NEBRIO_CLAUDE_RELEASES
         list.close()
         forgetClaudeVersion()
         forgetAgentUpdates()
         // What these checks found is the stand-in's: later fixtures don't hear of it.
-        rmSync(join(process.env.HYPERNOVA_SUPPORT!, 'agent-updates.json'), { force: true })
+        rmSync(join(process.env.NEBRIO_SUPPORT!, 'agent-updates.json'), { force: true })
       }
       // Claude Code's /status: the probe over a stand-in terminal showing the screens recorded from 2.1.327 and 2.1.326.
       {
@@ -1830,10 +1830,10 @@ esac
         contract('rest-rules-undone', { ...(await ok(post('/api/engines/preferences/revert', { engine: 'claude', expected: done.digest, userSure: true }))), digest: 'file-hash' })
         writeFileSync(claudeFile, before)
       }
-      const usual = process.env.HYPERNOVA_CODEX
-      process.env.HYPERNOVA_CODEX = fakeCodexExe(join(scratch, 'old-codex'), '0.39.0')
+      const usual = process.env.NEBRIO_CODEX
+      process.env.NEBRIO_CODEX = fakeCodexExe(join(scratch, 'old-codex'), '0.39.0')
       contract('rest-codex-too-old', asServer(await refused(get('/api/engines/tool-servers?engine=codex'), 409)))
-      process.env.HYPERNOVA_CODEX = usual
+      process.env.NEBRIO_CODEX = usual
       contract('rest-mcp-no-server', await refused(get('/api/engines/tool-servers/one?engine=claude&handle=nope&reach=user'), 404))
     }
     contract('rest-agent-settings-undo-nothing', await refused(post('/api/engines/preferences/revert', { engine: 'claude', expected: r.claude.digest }), 409))
@@ -1943,10 +1943,10 @@ test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a 
   const { StandInCodex } = await import('./fake-codex/server.ts')
   const fake = new StandInCodex()
   const socket = join(scratch, 'cx.sock')
-  process.env.HYPERNOVA_CODEX_SOCKET = socket
+  process.env.NEBRIO_CODEX_SOCKET = socket
   await fake.start(socket)
   // The switch's Claude side is the SDK session that waits with the context (idle, bypass on offer),
-  // not a shared terminal starting up: Hypernova's hooks, which an earlier test here installs (and
+  // not a shared terminal starting up: Nebrio's hooks, which an earlier test here installs (and
   // which turn shared terminals on), are out for this test and back after it.
   const hooked = integrationStatus().hooks.installed
   if (hooked) uninstallIntegration()
@@ -1963,7 +1963,7 @@ test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a 
     assert.equal((await ok(get('/api/codex-engine'))).codex.isOn, true, 'the refused one changed nothing else')
     contract('rest-codex-models', await ok(get('/api/codex-engine/llms?recheck=1')))
     fake.reply = 'Made notes.txt'
-    const cx = (await ok(post('/api/chats', { engine: 'codex', workspacePath: cwd, prompt: '[Hypernova test] make notes.txt', sendRef: 'client-cx' }))).chat.ref
+    const cx = (await ok(post('/api/chats', { engine: 'codex', workspacePath: cwd, prompt: '[Nebrio test] make notes.txt', sendRef: 'client-cx' }))).chat.ref
     const idle = () => hub.listChats().find((s) => s.ref === cx)?.condition === 'resting' && hub.listChats().find((s) => s.ref === cx)?.latestWords === 'Made notes.txt'
     for (let i = 0; i < 150 && !idle(); i++) await new Promise((r) => setTimeout(r, 20))
     assert.ok(idle(), 'the Codex turn ended')
@@ -1980,7 +1980,7 @@ test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a 
 
     // One entry of a queue: removed, then taken out to edit (Claude Code's own, with the real binary: queue-edit-e2e.test.ts).
     fake.autoTurn = false
-    const line = (await ok(post('/api/chats', { engine: 'codex', workspacePath: cwd, prompt: '[Hypernova test] the turn', sendRef: 'client-cx-2' }))).chat.ref
+    const line = (await ok(post('/api/chats', { engine: 'codex', workspacePath: cwd, prompt: '[Nebrio test] the turn', sendRef: 'client-cx-2' }))).chat.ref
     for (let i = 0; i < 150 && !fake.running.has(line); i++) await new Promise((r) => setTimeout(r, 20))
     for (const [text, clientId] of [['Run the tests too', 'client-cx-3'], ['And the linter', 'client-cx-4']]) await ok(post(`/api/chats/${line}/say`, { content: text, sendRef: clientId }))
     const waiting = hub.listChats().find((s) => s.ref === line)!.upcoming
@@ -1995,7 +1995,7 @@ test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a 
     fake.end(line, 'completed')
   } finally {
     await post('/api/codex-engine', { isOn: false })
-    delete process.env.HYPERNOVA_CODEX_SOCKET
+    delete process.env.NEBRIO_CODEX_SOCKET
     await fake.close()
     if (hooked) installIntegration()
   }
@@ -2101,7 +2101,7 @@ test('isolated sessions from the apps: setup, its confirms, end checks, Restore,
   } finally {
     for (const k of ['isolated', 'isolatedCommand', 'isolatedNote', 'isolatedNoteMode']) delete s[k]
   }
-  // How many `hypernova isolated run` may have running at once (iso/limit.ts): the stops, set to one of them, and refused to any other.
+  // How many `nebrio isolated run` may have running at once (iso/limit.ts): the stops, set to one of them, and refused to any other.
   try {
     contract('rest-isolated-setup-limit', await ok(call('PUT', '/api/isolated/setup', { field: 'isolatedCommandLimit', setTo: 3 })))
     contract('rest-isolated-setup-limit-wrong', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedCommandLimit', setTo: 4 }), 400))

@@ -22,7 +22,7 @@ import { startAllowanceProbe } from './usage-probe.ts'
 import { LOOPBACK_PORT, CLI_PORT, log, APP_RELEASE } from './util.ts'
 
 // 1. Before anything else
-log(`hypernova ${APP_RELEASE} starting on ${THIS_OS} as pid ${process.pid}, api ${LOOPBACK_PORT}, local ${CLI_PORT}`)
+log(`nebrio ${APP_RELEASE} starting on ${THIS_OS} as pid ${process.pid}, api ${LOOPBACK_PORT}, local ${CLI_PORT}`)
 process.on('uncaughtException', (e) => {
   log('uncaught', e)
   dbgError('error', 'uncaught', e)

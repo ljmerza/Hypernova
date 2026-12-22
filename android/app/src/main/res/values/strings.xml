@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Hypernova</string>
+    <string name="app_name">Nebrio</string>
 
     <string name="chats">Sessions</string>
     <string name="past">History</string>
@@ -154,13 +154,13 @@
     <string name="issue_no_signal">This phone is offline. Switch on mobile data or Wi-Fi.</string>
     <string name="problem_no_name">Can\'t find your Mac by its name on this network. Join its Wi‑Fi or your VPN into it, or pair again.</string>
     <string name="issue_silent">Your Mac isn\'t answering. Check that it\'s awake and that this phone is on its network: the same Wi‑Fi, or your VPN into it.</string>
-    <string name="issue_not_live">Hypernova isn\'t running on your Mac. In Terminal there, run hypernova doctor: it says what stopped and how to start it.</string>
-    <string name="issue_tls">The secure connection to your Mac failed. Check that Hypernova runs there; if it keeps failing, pair again.</string>
+    <string name="issue_not_live">Nebrio isn\'t running on your Mac. In Terminal there, run nebrio doctor: it says what stopped and how to start it.</string>
+    <string name="issue_tls">The secure connection to your Mac failed. Check that Nebrio runs there; if it keeps failing, pair again.</string>
     <string name="issue_cleartext">Only development builds accept an http pairing link.</string>
-    <string name="issue_unenrolled">This phone was unpaired. Pair it again: run hypernova pair on your Mac.</string>
-    <string name="issue_passcode_lapsed">Codes work once and last 10 minutes. On your Mac, run hypernova pair again and scan the new code.</string>
+    <string name="issue_unenrolled">This phone was unpaired. Pair it again: run nebrio pair on your Mac.</string>
+    <string name="issue_passcode_lapsed">Codes work once and last 10 minutes. On your Mac, run nebrio pair again and scan the new code.</string>
     <string name="issue_server">That request failed on the server. Try once more.</string>
-    <string name="problem_server_outdated">This server runs an older Hypernova than this app. Update it, then come back: it reconnects by itself.</string>
+    <string name="problem_server_outdated">This server runs an older Nebrio than this app. Update it, then come back: it reconnects by itself.</string>
     <string name="problem_app_outdated">This server speaks a newer protocol than this app. Update the app to use it.</string>
 
     <string name="fault_past">Couldn\'t load the conversation.</string>
@@ -202,24 +202,24 @@
     <string name="onb_title_add">Add a server.</string>
     <string name="welcome_intro">See the Claude Code or Codex sessions on your server, live, and answer them from here. Three steps.</string>
     <string name="onb_intro_add">Pair one more server. The ones you paired stay, and Home\'s chip switches between them.</string>
-    <string name="welcome_step1_heading">Install Hypernova on your server</string>
-    <string name="welcome_step1_detail">On the computer where Claude Code runs, install the server package from the latest release (hypernova-server-….tar.gz), or clone the repository and run scripts/install-linux.sh. Installed already? Go on.</string>
+    <string name="welcome_step1_heading">Install Nebrio on your server</string>
+    <string name="welcome_step1_detail">On the computer where Claude Code runs, install the server package from the latest release (nebrio-server-….tar.gz), or clone the repository and run scripts/install-linux.sh. Installed already? Go on.</string>
     <string name="onb_step1_link">Open the releases</string>
-    <string name="welcome_step2_heading">Run hypernova pair on it</string>
-    <string name="welcome_step2_detail">In a terminal on the server, run hypernova pair. It shows a QR code and a link under it.</string>
+    <string name="welcome_step2_heading">Run nebrio pair on it</string>
+    <string name="welcome_step2_detail">In a terminal on the server, run nebrio pair. It shows a QR code and a link under it.</string>
     <string name="welcome_step3_heading">Scan the QR code</string>
     <string name="welcome_step3_detail">Tap Scan and point this phone at the code, at home or over your VPN. It pairs by itself. Or paste the link below.</string>
     <string name="onb_step3_title_paste">Paste the link</string>
     <string name="onb_step3_body_paste">Copy the link under the QR code and paste it below, at home or over your VPN.</string>
     <string name="onb_scan">Scan</string>
-    <string name="onb_scan_refused">Hypernova can\'t scan without the camera. Paste the link instead, or allow the camera in Android\'s settings and tap Scan.</string>
+    <string name="onb_scan_refused">Nebrio can\'t scan without the camera. Paste the link instead, or allow the camera in Android\'s settings and tap Scan.</string>
     <string name="scan_title">Point at the QR code</string>
-    <string name="scan_hint">The one hypernova pair shows on your server. It pairs as soon as it reads it.</string>
+    <string name="scan_hint">The one nebrio pair shows on your server. It pairs as soon as it reads it.</string>
     <string name="scan_failed">The camera wouldn\'t start. Paste the link instead.</string>
     <string name="welcome_stage">Part %1$d</string>
     <string name="welcome_insert">Paste a pairing link</string>
     <string name="welcome_insert_cue">https://192.168.1.20:47323/pair?c=…</string>
-    <string name="welcome_insert_help">No link on the clipboard. On the server, hypernova pair prints the link under the code: copy it and paste it here.</string>
+    <string name="welcome_insert_help">No link on the clipboard. On the server, nebrio pair prints the link under the code: copy it and paste it here.</string>
     <string name="welcome_enrol">Pair this phone</string>
     <string name="welcome_or">Otherwise</string>
 
@@ -228,29 +228,29 @@
     <string name="enrol_active_detail">Finishing up with the server…</string>
     <string name="enrol_complete">Paired with %1$s</string>
     <string name="enrol_complete_detail">Loading the server’s sessions. You can now answer approvals, open new sessions and follow each one as it works.</string>
-    <string name="enrol_view">Go to Hypernova</string>
+    <string name="enrol_view">Go to Nebrio</string>
     <string name="enrol_broke">Couldn’t pair with %1$s</string>
     <string name="enrol_lapsed">That code has expired.</string>
     <string name="enrol_shut">Pairing isn’t open on the computer</string>
-    <string name="enrol_shut_detail">On the local network your server takes a code only while it shows one. Run hypernova pair on it again and scan the new code.</string>
+    <string name="enrol_shut_detail">On the local network your server takes a code only while it shows one. Run nebrio pair on it again and scan the new code.</string>
     <string name="enrol_too_several">Too many wrong codes</string>
     <plurals name="enrol_too_several_detail">
         <item quantity="one">For %d minute, the computer won’t take any code from your network. Try again after that.</item>
         <item quantity="other">For %d minutes, the computer won’t take any code from your network. Try again after that.</item>
     </plurals>
     <string name="enrol_invalid_tether">Couldn’t use that link</string>
-    <string name="enrol_invalid_tether_detail">It isn\'t a Hypernova pairing link. Run hypernova pair on your server again and scan the new code.</string>
+    <string name="enrol_invalid_tether_detail">It isn\'t a Nebrio pairing link. Run nebrio pair on your server again and scan the new code.</string>
     <string name="enrol_return">Go back</string>
     <string name="enrol_caption">Pairing up</string>
     <string name="pair_offer_title">Add this server?</string>
-    <string name="pair_offer_body">A link wants to add it to this phone. Hypernova can\'t check what the link says, so add it only if you just ran hypernova pair there.</string>
+    <string name="pair_offer_body">A link wants to add it to this phone. Nebrio can\'t check what the link says, so add it only if you just ran nebrio pair there.</string>
     <string name="pair_offer_name">The link\'s name for it</string>
     <string name="pair_offer_address">The link\'s address for it</string>
     <string name="pair_offer_more">and %1$d more</string>
     <string name="pair_offer_add">Add server</string>
 
     <string name="unenrolled_heading">This phone is no longer paired</string>
-    <string name="unenrolled_detail">%1$s no longer accepts this phone. To pair again, run hypernova pair on your Mac and scan the code.</string>
+    <string name="unenrolled_detail">%1$s no longer accepts this phone. To pair again, run nebrio pair on your Mac and scan the code.</string>
     <string name="unenrolled_enrol">Start pairing</string>
 
     <string name="blank_heading">No sessions yet</string>
@@ -401,7 +401,7 @@
     <string name="computer_power_spoken">%1$d%% charged, %2$s.</string>
     <string name="unlist_computer">Forget this server</string>
     <string name="unlist_q">Remove %1$s?</string>
-    <string name="unlist_detail">This phone stops seeing its sessions. To pair again, run hypernova pair on your Mac and scan the new code.</string>
+    <string name="unlist_detail">This phone stops seeing its sessions. To pair again, run nebrio pair on your Mac and scan the new code.</string>
     <string name="unlist">Remove</string>
     <string name="unlisted_disconnected">Gone from this phone. The server couldn\'t be reached, so remove this phone there too.</string>
     <string name="not_enrolled">Not paired with a server.</string>
@@ -410,7 +410,7 @@
     <string name="info">About</string>
     <string name="info_app">This app</string>
     <string name="about_github">GitHub</string>
-    <string name="about_github_repo">ljmerza/Hypernova</string>
+    <string name="about_github_repo">ljmerza/Nebrio</string>
     <string name="about_github_no_browser">No browser to open it with.</string>
     <string name="info_server_app">Server app</string>
     <string name="info_claude">Claude Code</string>
@@ -459,7 +459,7 @@
     <string name="shade_prefs">Notifications</string>
     <string name="shade_off">Android blocks this app’s notifications, so approvals won’t reach you while it’s closed.</string>
     <string name="shade_let">Turn on notifications</string>
-    <string name="enrol_complete_shade">One more step: allow notifications, and approvals will arrive even when Hypernova isn’t on screen.</string>
+    <string name="enrol_complete_shade">One more step: allow notifications, and approvals will arrive even when Nebrio isn’t on screen.</string>
     <string name="replied_on_computer">Answered on the Mac’s screen</string>
     <string name="permit_shut">Closed with no answer</string>
     <string name="upcoming_caption">Up next</string>
@@ -485,7 +485,7 @@
     <string name="enclose_too_big">That file is over the 30 MB limit.</string>
     <string name="enclose_unreadable">Couldn’t read that file</string>
     <string name="enclose_no_lens">A camera app isn’t installed on this phone</string>
-    <string name="attach_camera_refused">Hypernova can\'t take a photo without the camera. Allow the camera in the phone\'s settings, or attach a photo instead.</string>
+    <string name="attach_camera_refused">Nebrio can\'t take a photo without the camera. Allow the camera in the phone\'s settings, or attach a photo instead.</string>
     <string name="enclose_byline">Attached from this phone</string>
     <!-- Attach, then Files: where the files are (owner, 2026-11-16). -->
     <string name="attach_on_phone">On this phone</string>
@@ -516,7 +516,7 @@
     <string name="shade_chats_feed">Session events</string>
     <string name="shade_chats_feed_blurb">Finished turns, crashed sessions and sessions stuck on terminal input, sent when the app isn’t open</string>
     <string name="upgrade_heading">New version</string>
-    <string name="upgrade_detail">Your server has Hypernova %1$s ready. Tap to update.</string>
+    <string name="upgrade_detail">Your server has Nebrio %1$s ready. Tap to update.</string>
     <string name="info_app_compile">%1$s (build %2$d)</string>
     <string name="level_alter">Choose a permission mode</string>
     <string name="occupied_heading">The terminal has unsent text</string>
@@ -795,7 +795,7 @@
     <string name="smt_note_rest">Between turns this session has no process, so nothing is connected. This is what its next turn would get.</string>
     <string name="smt_note_codex">This thread\'s own connections. Codex has one list, so on and off count for every project and thread here. It has no reconnect of one server: it reloads, which only brings back what\'s down.</string>
     <string name="smt_note_codex_idle">This thread isn\'t loaded on the server, so this is what Codex would load for it. Codex has one list, so on and off count for every project and thread here.</string>
-    <string name="smt_note_watched">This session\'s terminal isn\'t shared, so Hypernova can\'t see or change its connections. This is what a new session in this folder would get.</string>
+    <string name="smt_note_watched">This session\'s terminal isn\'t shared, so Nebrio can\'t see or change its connections. This is what a new session in this folder would get.</string>
     <string name="smt_note_ended">This session has ended, so it has no connections. This is what a new session in this folder would get.</string>
     <string name="smt_empty">No MCP servers in this session</string>
     <string name="smt_tools_count">%1$d tools</string>
@@ -825,7 +825,7 @@
     <string name="smt_failed_reconnect">It didn\'t reconnect.</string>
     <string name="smt_failed_disable">It\'s still on in this session.</string>
     <string name="smt_failed_enable">Turned on, but it didn\'t connect.</string>
-    <string name="smt_unconfirmed">Sent, but Hypernova couldn\'t see it happen. Open the terminal to check.</string>
+    <string name="smt_unconfirmed">Sent, but Nebrio couldn\'t see it happen. Open the terminal to check.</string>
     <string name="smt_next_turn_disable">Off from its next turn, and for new sessions in this folder.</string>
     <string name="smt_next_turn_enable">On from its next turn, and for new sessions in this folder.</string>
     <string name="smt_next_turn_disable_codex">Off everywhere in Codex. This thread picks it up once it\'s loaded again.</string>
@@ -842,12 +842,12 @@
     <string name="session_sheet_open_agent">Open the agent</string>
     <!-- The mode can't be changed from the phone: why. -->
     <string name="session_sheet_mode_ended">It has ended. Writing in it resumes it.</string>
-    <string name="session_sheet_mode_watched">Change it in its terminal on the Mac: Hypernova only watches that one.</string>
+    <string name="session_sheet_mode_watched">Change it in its terminal on the Mac: Nebrio only watches that one.</string>
     <string name="session_sheet_blocked">Blocked calls</string>
     <string name="session_sheet_folder">Folder</string>
     <string name="session_sheet_runs_in">Runs in</string>
     <string name="session_sheet_runs_terminal">A shared terminal</string>
-    <string name="session_sheet_runs_mac">Hypernova, on the Mac</string>
+    <string name="session_sheet_runs_mac">Nebrio, on the Mac</string>
     <string name="session_sheet_runs_watched">A terminal on the Mac</string>
     <string name="session_sheet_agent">Agent</string>
     <string name="session_sheet_provider">Provider</string>
@@ -1308,7 +1308,7 @@
     <string name="as_effort_of">Effort for %1$s</string>
     <string name="as_when_effort">Applies to new sessions on this model.</string>
     <string name="as_k_mode">Starting permission mode</string>
-    <string name="as_k_mode_body">What new sessions start in: in a terminal, in this app and on the desktop client. In a terminal, a project\'s own settings can override it. If this is Bypass, Don\'t ask or a word Hypernova doesn\'t know, New session opens on Ask. Bypass is only chosen there, each time.</string>
+    <string name="as_k_mode_body">What new sessions start in: in a terminal, in this app and on the desktop client. In a terminal, a project\'s own settings can override it. If this is Bypass, Don\'t ask or a word Nebrio doesn\'t know, New session opens on Ask. Bypass is only chosen there, each time.</string>
     <string name="as_k_thinking">Thinking summaries</string>
     <string name="as_k_thinking_body">Shows summaries of Claude\'s thinking when it\'s expanded. It changes what you see, not what the model does.</string>
     <string name="as_k_dream">Background memory consolidation</string>
@@ -1318,9 +1318,9 @@
     <string name="as_k_channel">Update channel</string>
     <string name="as_k_channel_body">Which releases auto-updates follow: the latest, or stable, about a week old. Homebrew installs ignore it.</string>
     <string name="as_k_input">Claude app: push when it needs you</string>
-    <string name="as_k_input_body">Anthropic\'s push to its Claude phone app, while Remote Control is connected. Not Hypernova\'s notifications.</string>
+    <string name="as_k_input_body">Anthropic\'s push to its Claude phone app, while Remote Control is connected. Not Nebrio\'s notifications.</string>
     <string name="as_k_agent_push">Claude app: push when Claude decides</string>
-    <string name="as_k_agent_push_body">Lets Claude push to Anthropic\'s Claude phone app, while Remote Control is connected. Not Hypernova\'s notifications.</string>
+    <string name="as_k_agent_push_body">Lets Claude push to Anthropic\'s Claude phone app, while Remote Control is connected. Not Nebrio\'s notifications.</string>
     <!-- Each agent's default model, near the top of its Settings page. -->
     <string name="as_dm_title">Default model</string>
     <string name="as_dm_claude_default">Claude Code\'s default</string>
@@ -1448,8 +1448,8 @@
     <!-- A server and the app that speak different protocols (the wire rename, 2026-11-24). -->
     <string name="gap_tag">Update</string>
     <string name="gap_server_title">Update this server</string>
-    <string name="gap_server_body">%1$s runs an older Hypernova than this app. Update it, then come back: it reconnects by itself.</string>
-    <string name="gap_server_step_auto">It updates itself within a few hours when its automatic updates are on (hypernova auto-update on).</string>
+    <string name="gap_server_body">%1$s runs an older Nebrio than this app. Update it, then come back: it reconnects by itself.</string>
+    <string name="gap_server_step_auto">It updates itself within a few hours when its automatic updates are on (nebrio auto-update on).</string>
     <string name="gap_server_step_now">Or update it now on that computer the way it was installed.</string>
     <string name="gap_app_title">Update the app</string>
     <string name="gap_app_body">%1$s speaks a newer protocol than this app. Update the app to use it.</string>

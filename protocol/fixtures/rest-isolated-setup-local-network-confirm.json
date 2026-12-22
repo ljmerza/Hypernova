@@ -2,6 +2,6 @@
   "status": 403,
   "refusal": {
     "cause": "confirm_needed",
-    "sentence": "With this on, an isolated session can reach every machine on this server’s network, this server included, on any port but Hypernova’s own and file sharing, without asking. Allow it?"
+    "sentence": "With this on, an isolated session can reach every machine on this server’s network, this server included, on any port but Nebrio’s own and file sharing, without asking. Allow it?"
   }
 }

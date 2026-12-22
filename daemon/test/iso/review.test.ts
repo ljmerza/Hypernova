@@ -1,5 +1,5 @@
 // What an isolated session's copy has that its start didn't, and bringing it back (docs/PROTOCOL.md, "Review and bring back"): the
-// review lists the commits since the start and the uncommitted changes with counts, flags the files the start's `.hypernova/protected` names
+// review lists the commits since the start and the uncommitted changes with counts, flags the files the start's `.nebrio/protected` names
 // and the ones that make the owner's tools run something, and the two ways back (cherry-pick onto the real folder's branch, a new branch)
 // each refuse with their reason. On real git, a real folder and its copy made as the guide makes them (`git clone --no-hardlinks`, origin
 // removed); nothing of the server runs. The routes are in review-route.test.ts.
@@ -44,7 +44,7 @@ async function pair(tag = ''): Promise<{ real: string; copy: string; start: NonN
   git(real, 'config', 'user.name', 'Test')
   git(real, 'config', 'user.email', 'test@example.test')
   commit(real, 'start', {
-    'a.txt': lines('one', 'two', 'three'), 'src/code.txt': `code${tag}\n`, '.hypernova/protected': lines('# what must not change', 'secrets/', '*.lock', '/deploy.sh'),
+    'a.txt': lines('one', 'two', 'three'), 'src/code.txt': `code${tag}\n`, '.nebrio/protected': lines('# what must not change', 'secrets/', '*.lock', '/deploy.sh'),
   })
   const copy = place.at('home', 'code', `copy${n}`)
   git(place.dir, 'clone', '-q', '--no-hardlinks', real, copy)
@@ -99,15 +99,28 @@ test('review: the commits since the start and the uncommitted changes, file by f
 test('review: files the start’s protected list names are flagged, also when the session edits the list itself', async () => {
   const { copy, at } = await pair()
   // The session takes its own protection out of the list and then changes what it protected.
-  commit(copy, 'work', { '.hypernova/protected': lines('# nothing'), 'secrets/key.txt': 'k\n', 'pkg/deps.lock': 'l\n', 'deploy.sh': 'd\n', 'sub/deploy.sh': 'ok\n', 'src/ok.txt': 'ok\n' })
+  commit(copy, 'work', { '.nebrio/protected': lines('# nothing'), 'secrets/key.txt': 'k\n', 'pkg/deps.lock': 'l\n', 'deploy.sh': 'd\n', 'sub/deploy.sh': 'ok\n', 'src/ok.txt': 'ok\n' })
   put(copy, 'secrets/more.txt', 'm\n')
   put(copy, '.claude/settings.json', '{}\n')
   const r = await reviewCopy(at)
   assert.equal(r.protectedGlobs, 3, 'the list is the one the start had')
   const byWhy = (why: string) => r.flagged.filter((f) => f.why === why).map((f) => f.location).sort()
-  assert.deepEqual(byWhy('protected'), ['.hypernova/protected', 'deploy.sh', 'pkg/deps.lock', 'secrets/key.txt', 'secrets/more.txt'])
+  assert.deepEqual(byWhy('protected'), ['.nebrio/protected', 'deploy.sh', 'pkg/deps.lock', 'secrets/key.txt', 'secrets/more.txt'])
   assert.deepEqual(byWhy('runs'), ['.claude/settings.json'], 'a file that makes the owner’s tools run something is flagged for that')
   assert.equal(r.flagged.some((f) => f.location === 'src/ok.txt' || f.location === 'sub/deploy.sh'), false, '/deploy.sh is the top one only')
+})
+
+test('review: a protected list from before the app was called Nebrio still counts, with the new one or alone', async () => {
+  const { copy, at } = await pair()
+  commit(copy, 'both lists', { '.hypernova/protected': lines('old/') })
+  const start = (await gitStart(copy))!
+  commit(copy, 'work', { '.hypernova/protected': lines('# nothing'), 'old/a.txt': 'a\n', 'x.lock': 'x\n' })
+  const r = await reviewCopy({ ...at, start })
+  assert.equal(r.protectedGlobs, 4)
+  assert.deepEqual(r.flagged.map((f) => f.location).sort(), ['.hypernova/protected', 'old/a.txt', 'x.lock'])
+  git(copy, 'rm', '-q', '.nebrio/protected')
+  git(copy, 'commit', '-q', '-m', 'only the old one')
+  assert.equal((await reviewCopy({ ...at, start: (await gitStart(copy))! })).protectedGlobs, 0, 'an empty list is a list')
 })
 
 test('review: the list is read from the start’s commit, and a start the server has no record of counts no commits', async () => {
@@ -213,7 +226,7 @@ test('bring back, apply: the copy’s commits are cherry-picked onto the branch 
   assert.equal(git(real, 'branch', '--show-current'), 'main')
   assert.equal(out.head, git(real, 'rev-parse', 'HEAD').slice(0, 12))
   assert.equal(git(remote, 'rev-parse', 'main'), pushed, 'nothing was pushed')
-  assert.equal(git(real, 'for-each-ref', 'refs/hypernova'), '', 'the name it fetched under is gone')
+  assert.equal(git(real, 'for-each-ref', 'refs/nebrio'), '', 'the name it fetched under is gone')
   assert.equal(git(copy, 'log', '--format=%s', '-1'), 'feat: two', 'the copy is as it was')
 })
 
@@ -285,7 +298,7 @@ test('bring back, refused when the work doesn’t apply cleanly, naming the file
   assert.equal(readFileSync(join(real, 'src/code.txt'), 'utf8'), 'mine\n')
   assert.equal(existsSync(join(real, '.git', 'CHERRY_PICK_HEAD')), false)
   assert.equal(git(real, 'status', '--short'), 'M src/code.txt')
-  assert.equal(git(real, 'for-each-ref', 'refs/hypernova'), '')
+  assert.equal(git(real, 'for-each-ref', 'refs/nebrio'), '')
 })
 
 test('bring back, refused for a folder that isn’t where the copy came from, or can’t be written, or is mid-way', async () => {

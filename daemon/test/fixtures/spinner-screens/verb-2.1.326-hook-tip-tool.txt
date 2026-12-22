@@ -4,7 +4,7 @@
  ▝▝   ▝▝   /tmp/hn-spin-iB5FBn/proj
 
 
-❯ [Hypernova test] spinner 1                                                                        
+❯ [Nebrio test] spinner 1                                                                        
 
   Ran 1 shell command 
 
@@ -12,7 +12,7 @@
 
 ✻ Sautéed for 13s · done 10:37 PM
 
-❯ [Hypernova test] spinner 2                                                                        
+❯ [Nebrio test] spinner 2                                                                        
 
   Running 1 shell command…
   ⎿  $ sleep 3

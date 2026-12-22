@@ -22,7 +22,7 @@ const files: Record<string, string> = { 'a b.txt': 'WORDS-OF-A-B', 'a.txt': 'WOR
 for (const [name, words] of Object.entries(files)) writeFileSync(join(proj, name), `${words}\n`)
 const at = (name: string) => `@"${join(proj, name)}"`
 
-const T = '[Hypernova test]'
+const T = '[Nebrio test]'
 const asked: string[] = []
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({

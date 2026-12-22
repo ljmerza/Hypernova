@@ -7,7 +7,7 @@ import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const place = await throwaway('hn-mcp-view-', { real: false, codex: 'codex', ports: true, made: ['home', 'claude'], env: { HYPERNOVA_WSL: '0' } })
+const place = await throwaway('hn-mcp-view-', { real: false, codex: 'codex', ports: true, made: ['home', 'claude'], env: { NEBRIO_WSL: '0' } })
 const scratch = place.dir
 const HOME = place.home
 const CLAUDE = place.claude!

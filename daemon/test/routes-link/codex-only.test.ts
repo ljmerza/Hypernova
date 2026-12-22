@@ -26,9 +26,9 @@ throwawayEnv(scratch, { HOME: home, CLAUDE_CONFIG_DIR: claudeConfig })
 delete process.env.CLAUDE_BIN
 // No Claude Code anywhere the server looks: its usual places are under the (empty) home.
 process.env.PATH = '/usr/bin:/bin'
-process.env.HYPERNOVA_CODEX = fakeCodexExe(join(codexDir, 'codex'))
+process.env.NEBRIO_CODEX = fakeCodexExe(join(codexDir, 'codex'))
 const codexSocket = join(scratch, 'cx.sock')
-process.env.HYPERNOVA_CODEX_SOCKET = codexSocket
+process.env.NEBRIO_CODEX_SOCKET = codexSocket
 
 const codex = new StandInCodex()
 await codex.start(codexSocket)

@@ -35,7 +35,7 @@ const MICROSOFT_OUTSIDE_RELEASE = versionLine('6.8.0-45-generic', 'builder@micro
 
 // The script's own words.
 const EXPERIMENTAL =
-  '  This is WSL on Windows. Hypernova\'s support for it is experimental: see docs/INSTALL.md, "Windows (experimental)".'
+  '  This is WSL on Windows. Nebrio\'s support for it is experimental: see docs/INSTALL.md, "Windows (experimental)".'
 const NAT = "  WSL's default network (NAT) keeps this PC off your phone's Wi-Fi."
 const MIRRORED =
   '  Mirrored networking lets the phone in; that, and keeping WSL running with no window open, are in the guide.'
@@ -141,7 +141,7 @@ describe('install-linux.sh WSL notes', () => {
         const shutdown = at('"wsl --shutdown" in PowerShell', (l) => /wsl --shutdown\b.*PowerShell/.test(l))
         const reopen = at(`opening ${distro} again`, (l) => l.includes(`open ${distro} again`))
         const anyway = at('"installing anyway" note', (l) => /Installing anyway/.test(l))
-        at('"hypernova run" to start the server until then', (l) => /\bhypernova run\b/.test(l))
+        at('"nebrio run" to start the server until then', (l) => /\bnebrio run\b/.test(l))
         assert.ok(
           lines.slice(0, boot).some((l) => /systemd/.test(l)),
           `${name}: no note, before the steps, that systemd isn't running`,
@@ -169,7 +169,7 @@ describe('install-linux.sh WSL notes', () => {
         const lines = hint(name, { version: WSL1, systemd, env })
         assert.ok(lines.includes(EXPERIMENTAL), `${name}: no experimental note`)
         const wsl1 = lines.find((l) => /WSL 1\b/.test(l) && /meant for WSL 2/.test(l))
-        assert.ok(wsl1, `${name}: no note that Hypernova is meant for WSL 2`)
+        assert.ok(wsl1, `${name}: no note that Nebrio is meant for WSL 2`)
         assert.match(wsl1, /PowerShell/, `${name}: the command isn't said to be for PowerShell`)
         assert.ok(
           wsl1.endsWith(`wsl --set-version ${distro} 2`),
@@ -179,8 +179,8 @@ describe('install-linux.sh WSL notes', () => {
     }
   })
 
-  test("WSL with the owner's own kernel: WSL all the same when WSL_DISTRO_NAME is set or HYPERNOVA_WSL=1", () => {
-    for (const env of [{ WSL_DISTRO_NAME: 'Ubuntu' }, { WSL_DISTRO_NAME: 'Arch' }, { HYPERNOVA_WSL: '1' }] as Record<string, string>[]) {
+  test("WSL with the owner's own kernel: WSL all the same when WSL_DISTRO_NAME is set or NEBRIO_WSL=1", () => {
+    for (const env of [{ WSL_DISTRO_NAME: 'Ubuntu' }, { WSL_DISTRO_NAME: 'Arch' }, { NEBRIO_WSL: '1' }] as Record<string, string>[]) {
       const name = `own kernel, env ${JSON.stringify(env)}`
       const lines = hint(name, { version: OWN_KERNEL, systemd: true, env })
       assert.ok(lines.includes(EXPERIMENTAL), `${name}: not taken for WSL`)
@@ -191,7 +191,7 @@ describe('install-linux.sh WSL notes', () => {
     assertSilent('own kernel, no WSL variables', { version: OWN_KERNEL, systemd: true })
   })
 
-  test('silent for ordinary Linux, Microsoft outside the release, no or empty version file, containers, HYPERNOVA_WSL=0', () => {
+  test('silent for ordinary Linux, Microsoft outside the release, no or empty version file, containers, NEBRIO_WSL=0', () => {
     for (const [kind, version] of ORDINARY) {
       for (const systemd of [true, false]) assertSilent(`${kind} kernel, systemd ${systemd}`, { version, systemd })
     }
@@ -199,12 +199,12 @@ describe('install-linux.sh WSL notes', () => {
     assertSilent('empty version file', { version: '', systemd: false })
     assertSilent('no version file', { version: null, systemd: false })
     for (const [kind, version] of WSL2_KERNELS) {
-      assertSilent(`HYPERNOVA_CONTAINER=1 on ${kind}`, { version, systemd: false, env: { HYPERNOVA_CONTAINER: '1' } })
-      assertSilent(`HYPERNOVA_WSL=0 on ${kind}`, { version, systemd: false, env: { HYPERNOVA_WSL: '0' } })
-      assertSilent(`HYPERNOVA_WSL=0 and WSL_DISTRO_NAME on ${kind}`, {
+      assertSilent(`NEBRIO_CONTAINER=1 on ${kind}`, { version, systemd: false, env: { NEBRIO_CONTAINER: '1' } })
+      assertSilent(`NEBRIO_WSL=0 on ${kind}`, { version, systemd: false, env: { NEBRIO_WSL: '0' } })
+      assertSilent(`NEBRIO_WSL=0 and WSL_DISTRO_NAME on ${kind}`, {
         version,
         systemd: false,
-        env: { HYPERNOVA_WSL: '0', WSL_DISTRO_NAME: 'Ubuntu' },
+        env: { NEBRIO_WSL: '0', WSL_DISTRO_NAME: 'Ubuntu' },
       })
     }
   })

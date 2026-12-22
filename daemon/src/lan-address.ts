@@ -147,7 +147,7 @@ const validPort = (s: string | undefined): number | null | false => {
   return n >= 1 && n <= 65535 ? n : false
 }
 
-/** HYPERNOVA_ADVERTISE: one private address, optionally with a port. */
+/** NEBRIO_ADVERTISE: one private address, optionally with a port. */
 export function parseAdvertise(raw: string | undefined): { address: string; port: number | null } | null {
   if (typeof raw !== 'string') return null
   const text = raw.trim()

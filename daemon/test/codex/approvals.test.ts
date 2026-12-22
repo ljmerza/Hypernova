@@ -73,9 +73,9 @@ test('a timed-out answer cancels and stops the turn', () => withTurn(async (r, i
 test('a secret question leaves the terminal notice and no answer', () => withTurn(async (r, id, turn) => {
   const rid = r.fake.request('item/tool/requestUserInput', { threadId: id, turnId: turn, itemId: 'q', questions: [{ id: 'pw', header: 'Password', question: 'Password?', isSecret: true }] })
   await until(() => r.host.notices(id).length > 0)
-  assert.deepEqual(r.host.notices(id).map((n) => [n.text, n.tone]), [['Codex is asking something Hypernova can’t show. Open the terminal to answer it.', 'warn']])
+  assert.deepEqual(r.host.notices(id).map((n) => [n.text, n.tone]), [['Codex is asking something Nebrio can’t show. Open the terminal to answer it.', 'warn']])
   assert.equal(r.host.asks.length, 0)
-  // and requests Hypernova doesn't know at all
+  // and requests Nebrio doesn't know at all
   r.fake.request('item/somethingElse/request', { threadId: id })
   r.fake.request('item/commandExecution/requestApproval', { threadId: 'unknown-thread', command: 'ls' })
   await pause(50)

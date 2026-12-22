@@ -128,12 +128,12 @@ test('panelOf: any panel, its question as drawn and how it stands', () => {
   assert.equal(panelOf(screen(['────────', '❯ ', '────────'])), null)
 })
 
-// Claude Code 2.1.326 drawing a job for a  client 150 columns wide, seen in Hypernova's 100-column
+// Claude Code 2.1.326 drawing a job for a  client 150 columns wide, seen in Nebrio's 100-column
 // holder (term-sync-e2e.test.ts): the panel's rows wrapped into each other, so neither its question nor its footer reads.
 // That's why the daemon draws the terminal again for its own size before it gives up on a panel.
 test("readAside: a panel drawn for another client’s size doesn’t read", () => {
   const hidden = readFileSync(join(import.meta.dirname, 'fixtures', 'attach-screens', 'btw-panel-drawn-for-150.txt'), 'utf8')
-  assert.equal(readAside(hidden, '[Hypernova test] side while hidden'), null)
+  assert.equal(readAside(hidden, '[Nebrio test] side while hidden'), null)
   assert.equal(panelOf(hidden), null)
 })
 

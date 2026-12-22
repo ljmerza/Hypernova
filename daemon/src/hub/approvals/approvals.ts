@@ -21,9 +21,9 @@ export const HANDED_BACK = Object.freeze({
 })
 
 const CODEX_PAUSED =
-  'Paused: nobody answered for 10 minutes, so Hypernova said no and stopped Codex until you’re back.'
+  'Paused: nobody answered for 10 minutes, so Nebrio said no and stopped Codex until you’re back.'
 const CLAUDE_PAUSED =
-  'Paused: nobody answered for 10 minutes, so Hypernova said no and asked Claude to wait for you.'
+  'Paused: nobody answered for 10 minutes, so Nebrio said no and asked Claude to wait for you.'
 
 /** Looks in a row without the dialog that settle it. */
 const LOOKS_GONE = 2

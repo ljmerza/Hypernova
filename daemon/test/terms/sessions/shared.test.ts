@@ -43,7 +43,7 @@ test('a new conversation in a real holder: its arguments in order, the provider\
   assert.match(id, UUID)
   const args = ['--session-id', id, '--model', 'opus', '--permission-mode', 'default', '--effort', 'high', '--append-system-prompt', 'Be brief.', '--add-dir', '/tmp/a', '--', 'Fix the flaky test in the parser']
   assert.deepEqual(starts[0].args, args)
-  assert.equal(starts[0].origin, 'hypernova')
+  assert.equal(starts[0].origin, 'nebrio')
   assert.equal(starts[0].sessionId, id)
   const T = r.sessionsApi.startedTerm(id)!
   assert.ok(T)

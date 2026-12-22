@@ -18,7 +18,7 @@ const scratch = place.dir
 const claudeDir = place.claude!
 const proj = place.at('proj')
 
-const T = '[Hypernova test]'
+const T = '[Nebrio test]'
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
   dir: join(scratch, 'fake'),
@@ -61,7 +61,7 @@ after(async () => {
   // Only what this test started: Claude Code's background daemon of this throwaway home, then the holders and
   // their claudes, by the pids their own files name.
   if (realClaude) await stopAgentDaemon(realClaude, proj)
-  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
+  endRecorded([join(process.env.NEBRIO_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
   fake.server.closeAllConnections?.()
   await fake.close()
   // The transcripts go with the throwaway home when the file's process ends.

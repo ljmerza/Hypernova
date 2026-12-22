@@ -32,11 +32,11 @@ answers() {
   done
   return 1
 }
-main_pid() { systemctl --user show hypernova.service --property=MainPID --value 2>/dev/null; }
+main_pid() { systemctl --user show nebrio.service --property=MainPID --value 2>/dev/null; }
 
 want=${TAG#v}
 had=$(version_in "$APP/daemon")
-say "updating Hypernova's server from ${had:-?} to $want ($SRC)"
+say "updating Nebrio's server from ${had:-?} to $want ($SRC)"
 
 rm -rf "$APP/daemon.rollback"
 if ! cp -a "$APP/daemon" "$APP/daemon.rollback"; then
@@ -62,7 +62,7 @@ fi
 # In. A service still on the old process (setup couldn't restart it) is restarted now.
 if [ "$(main_pid)" = "$OLDPID" ]; then
   say "the service still runs the old daemon (pid $OLDPID): restarting it"
-  systemctl --user restart hypernova.service || true
+  systemctl --user restart nebrio.service || true
 fi
 if answers && [ "$(main_pid)" != "$OLDPID" ]; then
   rm -rf "$APP/daemon.rollback"
@@ -82,4 +82,4 @@ code=4
 # The verdict before the restart: the old daemon reads it as it starts again.
 finish
 trap - EXIT
-systemctl --user restart hypernova.service
+systemctl --user restart nebrio.service

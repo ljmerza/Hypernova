@@ -136,6 +136,8 @@ function holderMeta(file: string): KeeperMeta | null {
     const m = JSON.parse(fs.readFileSync(file, 'utf8'))
     if (!m || typeof m !== 'object' || Array.isArray(m)) return null
     if (typeof m.pid !== 'number') return null
+    // One opened before the app was called Nebrio keeps writing the old word until it ends.
+    if (m.origin === 'hypernova') m.origin = 'nebrio'
     return m as KeeperMeta
   } catch {
     return null
@@ -178,7 +180,7 @@ function sameTerm(a: SessionTerm | null | undefined, b: SessionTerm | null): boo
 /** A holder's origin (its own word, kept in its meta) as a session's `startedIn` word. */
 function sessionOrigin(origin: unknown): unknown {
   if (origin === 'terminal') return 'tty'
-  if (origin === 'hypernova') return 'this_app'
+  if (origin === 'nebrio') return 'this_app'
   return origin
 }
 
@@ -797,7 +799,7 @@ export function openHolders(host: HoldersHost): Holders {
     const args = method === 'console' ? ['auth', 'login', '--console'] : ['auth', 'login', '--claudeai']
     const { id, pid } = start({
       file: claude, cwd: host.homeDir(), args, env: host.defaultProviderEnv(), cols: LOGIN_COLS, rows: LOGIN_ROWS,
-      origin: 'hypernova', sessionId: null, autoTrust: false,
+      origin: 'nebrio', sessionId: null, autoTrust: false,
     })
     host.log('started a sign-in terminal', id)
     noteDebug(id, claude, args, { term: id })
@@ -868,7 +870,7 @@ export function openHolders(host: HoldersHost): Holders {
     if (!thread.started) throw host.codexError(409, 'not_started', 'Codex hasn’t started this conversation yet. Send a message first.')
     await host.codexReady()
     const id = startCodexTerm({
-      sessionId, cwd: thread.cwd, args: ['resume', sessionId], origin: 'hypernova', autoTrust: true,
+      sessionId, cwd: thread.cwd, args: ['resume', sessionId], origin: 'nebrio', autoTrust: true,
     })
     if (!(await waitFor(id, WAIT_FOR_MS))) {
       throw host.codexError(409, 'terminal_busy', 'The terminal didn’t start. Try again in a moment.')

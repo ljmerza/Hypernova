@@ -1,6 +1,6 @@
 // Shared terminals, daemon side (docs/PROTOCOL.md, "Shared terminals"). The work is done by three pieces written
 // from descriptions and kept as they came: terms/holders/ (finding the holders, their control connections, which
-// session each runs, typing and keys, starting them, a phone's view), terms/window/ (the `hn` file, Claude Code's
+// session each runs, typing and keys, starting them, a phone's view), terms/window/ (the `nb` file, Claude Code's
 // subcommands, a window on the Mac) and terms/sessions/ (typing prompts, menus, `claude agents` jobs, new sessions).
 // This file hands them the daemon and exports them under the names the rest of the daemon uses.
 import { join, dirname } from 'node:path'
@@ -77,7 +77,7 @@ const holders = openHolders({
 const windows = openWindows({
   supportDir: STATE_DIR,
   nodePath: process.execPath,
-  hnScript: join(dirname(fileURLToPath(import.meta.url)), 'termkeep', 'hn.ts'),
+  hnScript: join(dirname(fileURLToPath(import.meta.url)), 'termkeep', 'nb.ts'),
   env: process.env,
   findClaude: () => locateClaude(),
   canOpenWindows: () => has('openWindow'),
@@ -105,7 +105,7 @@ const windows = openWindows({
  * Every Claude Code start in a shared terminal passes here: one that must run isolated (a client's isolated start, or
  * any start of a session that ran isolated, resumed or forked) runs its container's relay instead (iso/sessions.ts).
  */
-function startClaudeTerm(o: { sessionId: string; cwd: string; args: string[]; env?: Record<string, string>; origin: 'terminal' | 'hypernova' }): string {
+function startClaudeTerm(o: { sessionId: string; cwd: string; args: string[]; env?: Record<string, string>; origin: 'terminal' | 'nebrio' }): string {
   const iso = isoStart(o)
   if (!iso) return holders.startTermSession(o)
   const env = { ...(o.env ?? {}), HN_ISO_ENV_NAMES: iso.envNames.join(',') }
@@ -196,7 +196,7 @@ export const ttyAlive = (id: string, pid: number | null): boolean => holders.ali
 export const ttyOf = (sessionId: string): string | null => holders.termOf(sessionId)
 export const ttyChildPid = (id: string): number | null => holders.childPid(id)
 export const bypassOk = (args: string[] | undefined): boolean => holders.bypassAllowed(args)
-export const swapCodexHolders = (h: { follow: (id: string, cwd: string, origin: 'terminal' | 'hypernova') => Promise<boolean> }): void => holders.useCodexFollower(h)
+export const swapCodexHolders = (h: { follow: (id: string, cwd: string, origin: 'terminal' | 'nebrio') => Promise<boolean> }): void => holders.useCodexFollower(h)
 export const ttyScreen = (id: string) => holders.termScreen(id)
 export const pushKeys = (id: string, data: string): boolean => holders.pressKeys(id, data)
 /** A `claude attach` holder's agent made to draw for [size] (default its own): another client may have drawn it last. */
@@ -205,10 +205,10 @@ export const endTty = (id: string): boolean => holders.endTerm(id)
 export const moveTty = (from: string, to: string | null, text?: string): boolean => holders.moveTerm(from, to, text)
 export const stopTty = (id: string, pid: number | null): void => holders.stopTerm(id, pid)
 export const endTtyAndWait = (id: string, ms?: number): Promise<boolean> => holders.endTermAndWait(id, ms)
-export const startTtyChat = (o: { sessionId: string; cwd: string; args: string[]; env: Record<string, string>; origin: 'terminal' | 'hypernova' }): string => startClaudeTerm(o)
+export const startTtyChat = (o: { sessionId: string; cwd: string; args: string[]; env: Record<string, string>; origin: 'terminal' | 'nebrio' }): string => startClaudeTerm(o)
 export const startSigninTty = (method: 'subscription' | 'console') => holders.startLoginTerm(method)
 export const endSigninTtys = (): void => holders.endLoginTerms()
-export const startCodexTty = (o: { sessionId: string | null; cwd: string; args: string[]; origin: 'terminal' | 'hypernova'; autoTrust: boolean; env?: Record<string, string> }): string => holders.startCodexTerm(o)
+export const startCodexTty = (o: { sessionId: string | null; cwd: string; args: string[]; origin: 'terminal' | 'nebrio'; autoTrust: boolean; env?: Record<string, string> }): string => holders.startCodexTerm(o)
 export const openCodexTty = (id: string): Promise<string> => holders.openCodexTerminal(id)
 export const sharedTtysReady = (): Promise<boolean> => holders.sharedTerminalsAvailable()
 export const ttyTicket = (termId: string, device: string | null): string => holders.terminalTicket(termId, device)
@@ -216,7 +216,7 @@ export const cashTicket = (ticket: string) => holders.redeemTicket(ticket)
 export const bridgePhone = (termId: string, ws: WebSocket, cols: number, rows: number): void => holders.relayPhone(termId, ws as unknown as PhoneSocket, cols, rows)
 export const isScroll = (data: unknown): data is string => holders.isScroll(data)
 
-// ── The `hn` file, Claude Code's subcommands, a window on the Mac ────────
+// ── The `nb` file, Claude Code's subcommands, a window on the Mac ────────
 export const HN_PATH = windows.hnPath
 export const writeHnLauncher = (): void => windows.writeHnBin()
 export const refreshClaudeShortcuts = (): void => windows.refreshClaudeCommands()

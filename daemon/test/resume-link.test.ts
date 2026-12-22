@@ -18,10 +18,10 @@ const kept = (sid: string, rest: object) => ({
 })
 // Written as the code before this rewrite wrote them, one of each state a restart can find.
 writeFileSync(join(place.support, 'resume.json'), JSON.stringify([
-  kept('kept-armed', { providerId: 'kept-provider', kind: 'provider', by: 'hypernova', state: 'armed', at: started + 30_000 }),
+  kept('kept-armed', { providerId: 'kept-provider', kind: 'provider', by: 'nebrio', state: 'armed', at: started + 30_000 }),
   kept('kept-off', { state: 'off', why: 'cancelled' }),
   kept('kept-ready', { state: 'ready', why: 'dropped', at: started - 1000, liftedAt: started - 1000 }),
-  kept('kept-fired', { state: 'fired', by: 'hypernova', firedAt: started - 1000 }),
+  kept('kept-fired', { state: 'fired', by: 'nebrio', firedAt: started - 1000 }),
   { sid: 'kept-claude', providerId: 'anthropic', since: started, kind: 'limit', text: 'stopped', resetsAt: null, state: 'armed', at: started + 5000, by: 'claude', why: null, rearms: 0, createdAt: started, noticed: true, noticeAt: started, firedAt: null, liftedAt: null },
 ]))
 
@@ -69,7 +69,7 @@ test('a resume.json from before the rewrite comes back as it was, and what was a
   await resume.tick()
   assert.deepEqual(typed.map((t) => t.id), ['kept-armed'])
   assert.equal(typed[0]!.text, CONTINUE_TEXT.provider)
-  assert.ok(JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'resume.json'), 'utf8')).every((e: { sid?: unknown }) => typeof e.sid === 'string'), 'the file is written back in the same shape')
+  assert.ok(JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'resume.json'), 'utf8')).every((e: { sid?: unknown }) => typeof e.sid === 'string'), 'the file is written back in the same shape')
 })
 
 test('a rate limit through the real hub and account arms at its reset and types the provider words', async () => {

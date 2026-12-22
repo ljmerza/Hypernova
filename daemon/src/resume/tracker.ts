@@ -71,7 +71,7 @@ export type WireAccount = AccountFacts
 
 export const WIRE = {
   state: { armed: 'scheduled', off: 'inactive', ready: 'due' },
-  by: { claude: 'claude', hypernova: 'this_app' },
+  by: { claude: 'claude', nebrio: 'this_app' },
   why: {
     cancelled: 'called_off',
     setting: 'preference',
@@ -382,7 +382,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
 
   /** The daemon's schedule (mutates). */
   const daemonSchedule = (rec: Stoppage, now: number): void => {
-    rec.by = 'hypernova'
+    rec.by = 'nebrio'
     const reset = currentReset(rec)
     if (reset == null) {
       rec.state = 'off'
@@ -421,7 +421,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
   const viewOf = (rec: Stoppage, s: SessionFacts, now: number): ResumeView | null => {
     if (rec.state !== 'armed' && rec.state !== 'off' && rec.state !== 'ready') return null
     if (rec.by === 'claude' && !rec.noticed && now - num(rec.createdAt) < TIMES.noticeWindow) return null
-    const canCancel = rec.state === 'armed' && (rec.by === 'hypernova' || hasSharedTerm(s))
+    const canCancel = rec.state === 'armed' && (rec.by === 'nebrio' || hasSharedTerm(s))
     let canArm = false
     if (rec.state === 'off') {
       if (rec.by === 'claude') canArm = hasSharedTerm(s) && rec.why !== 'far'
@@ -441,7 +441,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     let nearest: number | null = null
     for (const rec of records.values()) {
       let m: number | null = null
-      if (rec.state === 'armed' && rec.by === 'hypernova' && typeof rec.at === 'number') m = rec.at
+      if (rec.state === 'armed' && rec.by === 'nebrio' && typeof rec.at === 'number') m = rec.at
       else if (rec.by === 'claude' && !rec.noticed && now - num(rec.createdAt) < TIMES.noticeWindow) {
         m = num(rec.createdAt) + TIMES.noticeWindow + TIMES.noticeTimerExtra
       }
@@ -478,7 +478,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     resetsAt: block.resetsAt ?? null,
     state: 'off',
     at: block.resetsAt ?? null,
-    by: 'hypernova',
+    by: 'nebrio',
     why: null,
     rearms: 0,
     createdAt: now,
@@ -550,7 +550,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     rec.resetsAt = null
     rec.state = 'hidden'
     rec.at = null
-    rec.by = 'hypernova'
+    rec.by = 'nebrio'
     rec.rearms = 0
     rec.login = true
     // Change 1: a login record carries "again" through its firedAt, whatever its state.
@@ -732,17 +732,17 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
     if (s.state === 'ended') {
       if (rec.state === 'armed' && rec.by === 'claude') {
         rec.state = 'off'
-        rec.by = 'hypernova'
+        rec.by = 'nebrio'
         rec.why = 'exited'
         // Change 1: `at` is kept, and the look goes on with the rows below.
         log('exited', short(sid))
         changed(sid)
-      } else if (!(rec.by === 'hypernova' && (rec.state === 'armed' || rec.why === 'exited'))) {
+      } else if (!(rec.by === 'nebrio' && (rec.state === 'armed' || rec.why === 'exited'))) {
         remove(sid)
         return
       }
     }
-    if (rec.by === 'hypernova' && rec.kind === 'provider') {
+    if (rec.by === 'nebrio' && rec.kind === 'provider') {
       const t = host.providerTrouble(rec.providerId)
       if (t && (t.state === 'no_credit' || t.state === 'bad_key') && rec.state !== 'hidden') {
         rec.state = 'hidden'
@@ -763,7 +763,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
       return
     }
     if (rec.state === 'armed' && rec.at != null && now >= rec.at) {
-      if (rec.by === 'hypernova') {
+      if (rec.by === 'nebrio') {
         await carryOn(rec, s, now)
       } else if (now - rec.at > TIMES.tooLate && s.state !== 'working') {
         madeReady(rec, 'slept', now)
@@ -826,7 +826,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
         const newReset = block.resetsAt ?? null
         if (newReset !== (rec.resetsAt ?? null)) {
           rec.resetsAt = newReset
-          if (rec.by === 'hypernova' && (rec.state === 'armed' || rec.why === 'no_reset')) daemonSchedule(rec, now)
+          if (rec.by === 'nebrio' && (rec.state === 'armed' || rec.why === 'no_reset')) daemonSchedule(rec, now)
           log('reset_changed', short(sessionId), rec.state)
           changed(sessionId)
         }
@@ -910,7 +910,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
           rec.state = 'off'
           rec.at = rec.resetsAt ?? null
           rec.why = notice.why
-          rec.by = notice.why === 'exited' ? 'hypernova' : 'claude'
+          rec.by = notice.why === 'exited' ? 'nebrio' : 'claude'
           break
         case 'ready':
           rec.state = 'ready'
@@ -984,7 +984,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
       if (on && !view.canArm) throw refuse(409, 'not_available', WORDS.cantArm)
       if (!on && !view.canCancel) throw refuse(409, 'not_available', WORDS.cantCancel(host.machineWord))
 
-      if (rec.by === 'hypernova') {
+      if (rec.by === 'nebrio') {
         if (on) {
           rec.rearms = 0
           if (rec.why === 'exited' && rec.resetsAt == null) rec.resetsAt = now
@@ -994,7 +994,7 @@ export function openResumeTracker(host: ResumeHost): ResumeTracker {
           rec.at = currentReset(rec)
           rec.why = 'cancelled'
         }
-        log('switch', short(sessionId), on ? 'on' : 'off', 'by', 'hypernova', rec.state)
+        log('switch', short(sessionId), on ? 'on' : 'off', 'by', 'nebrio', rec.state)
         changed(sessionId)
         return
       }

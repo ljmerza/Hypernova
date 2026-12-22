@@ -72,7 +72,7 @@ export function fakeHost(): FakeHost {
     serverId: () => 'srv-1',
     version: '9.9.9',
     releasesUrl: 'https://example.invalid/releases/latest',
-    apkPlaces: { own: join(dir, 'own', 'Hypernova.apk'), bundled: join(dir, 'bundled', 'Hypernova.apk'), devDir: join(dir, 'dev') },
+    apkPlaces: { own: join(dir, 'own', 'Nebrio.apk'), bundled: join(dir, 'bundled', 'Nebrio.apk'), devDir: join(dir, 'dev') },
     env: name => h.envVars[name],
     randomToken: bytes => randomBytes(bytes).toString('base64url'),
     knownSecret: v => { h.secrets.push(v) },

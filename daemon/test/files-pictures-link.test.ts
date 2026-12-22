@@ -9,7 +9,7 @@ import { request } from 'node:http'
 import { join } from 'node:path'
 import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const place = await throwaway('hn-files-pictures-', { real: false, support: 'home/.local/share/hypernova', claude: 'home/.claude', ports: true, made: ['home', 'support', 'claude', 'zdot'] })
+const place = await throwaway('hn-files-pictures-', { real: false, support: 'home/.local/share/nebrio', claude: 'home/.claude', ports: true, made: ['home', 'support', 'claude', 'zdot'] })
 const box = place.dir
 const home = place.home
 const AGENT = place.claude!

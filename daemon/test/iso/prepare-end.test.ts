@@ -46,7 +46,7 @@ after(async () => {
   await clearWorld(w)
 })
 
-const start = () => daemon.call('POST', '/api/chats', { workspacePath: proj, prompt: '[Hypernova test] x', isIsolated: true, confirmIsolated: true })
+const start = () => daemon.call('POST', '/api/chats', { workspacePath: proj, prompt: '[Nebrio test] x', isIsolated: true, confirmIsolated: true })
 const claudeCalls = () => w.calls().filter((c) => c.includes('/opt/claude/claude'))
 const nothingLeft = async (when: string) => {
   assert.deepEqual([w.containers(), w.volumes(), w.runFolders()], [[], [], []], when)

@@ -113,7 +113,7 @@ async function getOrThrow(url: string, timeoutMs: number): Promise<Response> {
 class AnsweredError extends Error {}
 
 export async function fetchNode(m: Machine, say: (s: string) => void = () => {}): Promise<string> {
-  const dist = (m.env.HYPERNOVA_NODE_DIST || 'https://nodejs.org/dist').replace(/\/$/, '')
+  const dist = (m.env.NEBRIO_NODE_DIST || 'https://nodejs.org/dist').replace(/\/$/, '')
   const distHost = new URL(dist).host
   let index: unknown
   try {
@@ -135,7 +135,7 @@ export async function fetchNode(m: Machine, say: (s: string) => void = () => {})
   const data = Buffer.from(await tarRes.arrayBuffer())
   const actual = createHash('sha256').update(data).digest('hex')
   if (actual !== expected) {
-    throw new Error('The Node.js download didn’t match nodejs.org’s checksum, so Hypernova threw it away. Try again; if it keeps happening, something on the network is changing downloads.')
+    throw new Error('The Node.js download didn’t match nodejs.org’s checksum, so Nebrio threw it away. Try again; if it keeps happening, something on the network is changing downloads.')
   }
 
   fs.mkdirSync(m.nodesDir, { recursive: true, mode: 0o700 })

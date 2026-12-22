@@ -62,7 +62,7 @@ describe('setSessionModel', () => {
   })
   test('a terminal the server does not hold', async () => {
     st.addSession({ ref: 's1' }); st.live.add('s1')
-    await refused(() => sx.setSessionModel('s1', { llm: 'opus' }), 409, 'tty_llm', 'This session runs in a terminal Hypernova doesn’t hold. Type /model there on the Mac.')
+    await refused(() => sx.setSessionModel('s1', { llm: 'opus' }), 409, 'tty_llm', 'This session runs in a terminal Nebrio doesn’t hold. Type /model there on the Mac.')
   })
   test('ended: remembered for the next run, applies next turn', async () => {
     st.addSession({ ref: 's1', condition: 'over' }); rec('s1')
@@ -114,7 +114,7 @@ describe('the effort', () => {
     st.host.setRunEffort = () => 'next_turn'
     assert.deepEqual((await door.send('POST', '/api/chats/s1/depth', { depth: 'max' })).body, { depth: 'max', chat: st.host.sessionView('s1'), takesEffect: 'following_round' })
     st.addSession({ ref: 's2' }); st.live.add('s2')
-    assert.deepEqual((await door.send('POST', '/api/chats/s2/depth', { depth: 'max' })), { status: 409, body: { refusal: { cause: 'tty_depth', sentence: 'This session runs in a terminal Hypernova doesn’t hold. Type /effort there on the Mac.' } } })
+    assert.deepEqual((await door.send('POST', '/api/chats/s2/depth', { depth: 'max' })), { status: 409, body: { refusal: { cause: 'tty_depth', sentence: 'This session runs in a terminal Nebrio doesn’t hold. Type /effort there on the Mac.' } } })
     st.addSession({ ref: 's3', condition: 'over' })
     assert.deepEqual((await door.send('POST', '/api/chats/s3/depth', { depth: 'max' })), { status: 409, body: { refusal: { cause: 'not_open', sentence: 'Only an open session’s effort can be changed.' } } })
     assert.deepEqual(st.called('noteEffortSet'), [['s1']])
@@ -196,7 +196,7 @@ describe('restartShared', () => {
     st.addSession({ ref: 's1' }); st.restarting.add('s1')
     await refused(() => sx.restartShared('s1'), 409, 'occupied', 'This session is restarting right now. Try again in a moment.')
     st.restarting.delete('s1'); st.live.add('s1')
-    await refused(() => sx.restartShared('s1'), 409, 'tty_showing', 'It’s open in a terminal Hypernova doesn’t hold. Restart it there.')
+    await refused(() => sx.restartShared('s1'), 409, 'tty_showing', 'It’s open in a terminal Nebrio doesn’t hold. Restart it there.')
     st.live.delete('s1')
     await refused(() => sx.restartShared('s1'), 409, 'not_open', 'Nothing is running for this session: it loads its MCP servers with its next prompt.')
   })

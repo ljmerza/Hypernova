@@ -30,7 +30,7 @@
     "os": "linux",
     "missingFeatures": {
       "power": "Battery level is shown only when the server is a Mac.",
-      "showWindow": "There's no display on this server to open a window on. Use hn attach in a terminal instead, over SSH for example."
+      "showWindow": "There's no display on this server to open a window on. Use nb attach in a terminal instead, over SSH for example."
     }
   },
   "allowance": {

@@ -21,9 +21,9 @@ export const SERVER_ROOT: string = dirname(dirname(fileURLToPath(import.meta.url
 export type SdkPresence = { installed: boolean; version: string | null; wanted: string | null }
 
 export const SDK_MISSING_COMPUTER =
-  'Claude Code’s SDK isn’t installed on this Mac yet. Run hypernova setup again: it installs the daemon’s packages with npm.'
+  'Claude Code’s SDK isn’t installed on this Mac yet. Run nebrio setup again: it installs the daemon’s packages with npm.'
 export const SDK_ABSENT_LINUX =
-  'Claude Code’s SDK isn’t installed on this server. Run hypernova setup again: it installs the daemon’s packages with npm.'
+  'Claude Code’s SDK isn’t installed on this server. Run nebrio setup again: it installs the daemon’s packages with npm.'
 
 /** The one coded refusal for everything that needs the SDK while it isn't there. */
 export class SdkAbsentError extends Error {

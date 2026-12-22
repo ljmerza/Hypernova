@@ -60,7 +60,7 @@ test('GET /v1/snapshot: the minimal old snapshot for a paired phone, with the of
   assert.equal(p.id, PLACEHOLDER_ID)
   assert.equal(p.title, 'Update the app: this server speaks a newer protocol')
   assert.equal(p.state, 'ended')
-  assert.equal(p.origin, 'hypernova')
+  assert.equal(p.origin, 'nebrio')
   assert.equal(p.lastActivityAt, AT)
   assert.equal(p.createdAt, AT)
   assert.match(p.lastText, /Update this app to keep using it/)

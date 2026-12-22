@@ -19,32 +19,32 @@ function asker(answer: string | null | Error): { ask: () => string | null; calls
 
 /** An `ask` that must not be called. */
 const mustNotAsk = (): string | null => {
-  throw new Error('ask was called although HYPERNOVA_WSL_NETWORKING was set')
+  throw new Error('ask was called although NEBRIO_WSL_NETWORKING was set')
 }
 
 describe('wslNetworking', () => {
-  test('HYPERNOVA_WSL_NETWORKING, when set and not empty, is the answer and ask is not called', () => {
-    assert.equal(windowsNetMode({ HYPERNOVA_WSL_NETWORKING: 'mirrored' }, mustNotAsk), 'mirrored')
-    assert.equal(windowsNetMode({ HYPERNOVA_WSL_NETWORKING: 'nat' }, mustNotAsk), 'nat')
+  test('NEBRIO_WSL_NETWORKING, when set and not empty, is the answer and ask is not called', () => {
+    assert.equal(windowsNetMode({ NEBRIO_WSL_NETWORKING: 'mirrored' }, mustNotAsk), 'mirrored')
+    assert.equal(windowsNetMode({ NEBRIO_WSL_NETWORKING: 'nat' }, mustNotAsk), 'nat')
     const a = asker('nat')
-    assert.equal(windowsNetMode({ HYPERNOVA_WSL_NETWORKING: 'mirrored' }, a.ask), 'mirrored')
-    assert.equal(a.calls(), 0, 'ask was called although HYPERNOVA_WSL_NETWORKING was set')
+    assert.equal(windowsNetMode({ NEBRIO_WSL_NETWORKING: 'mirrored' }, a.ask), 'mirrored')
+    assert.equal(a.calls(), 0, 'ask was called although NEBRIO_WSL_NETWORKING was set')
   })
 
-  test('HYPERNOVA_WSL_NETWORKING is trimmed and lower-cased like any answer', () => {
-    assert.equal(windowsNetMode({ HYPERNOVA_WSL_NETWORKING: '  Mirrored\n' }, mustNotAsk), 'mirrored')
-    assert.equal(windowsNetMode({ HYPERNOVA_WSL_NETWORKING: 'NAT' }, mustNotAsk), 'nat')
+  test('NEBRIO_WSL_NETWORKING is trimmed and lower-cased like any answer', () => {
+    assert.equal(windowsNetMode({ NEBRIO_WSL_NETWORKING: '  Mirrored\n' }, mustNotAsk), 'mirrored')
+    assert.equal(windowsNetMode({ NEBRIO_WSL_NETWORKING: 'NAT' }, mustNotAsk), 'nat')
   })
 
-  test('HYPERNOVA_WSL_NETWORKING that is not one word gives null, not ask\'s answer', () => {
+  test('NEBRIO_WSL_NETWORKING that is not one word gives null, not ask\'s answer', () => {
     const a = asker('nat')
-    assert.equal(windowsNetMode({ HYPERNOVA_WSL_NETWORKING: 'not a mode' }, a.ask), null)
-    assert.equal(windowsNetMode({ HYPERNOVA_WSL_NETWORKING: 'nat2' }, a.ask), null)
+    assert.equal(windowsNetMode({ NEBRIO_WSL_NETWORKING: 'not a mode' }, a.ask), null)
+    assert.equal(windowsNetMode({ NEBRIO_WSL_NETWORKING: 'nat2' }, a.ask), null)
   })
 
-  test('HYPERNOVA_WSL_NETWORKING empty or unset: ask gives the answer', () => {
+  test('NEBRIO_WSL_NETWORKING empty or unset: ask gives the answer', () => {
     const empty = asker('mirrored')
-    assert.equal(windowsNetMode({ HYPERNOVA_WSL_NETWORKING: '' }, empty.ask), 'mirrored')
+    assert.equal(windowsNetMode({ NEBRIO_WSL_NETWORKING: '' }, empty.ask), 'mirrored')
     assert.equal(empty.calls(), 1)
     const unset = asker('nat')
     assert.equal(windowsNetMode({}, unset.ask), 'nat')
@@ -71,7 +71,7 @@ describe('wslNetworking', () => {
     assert.equal(windowsNetMode({}, asker('VirtioProxy').ask), 'virtioproxy')
     assert.equal(windowsNetMode({}, asker('bridged').ask), 'bridged')
     assert.equal(windowsNetMode({}, asker('none').ask), 'none')
-    assert.equal(windowsNetMode({ HYPERNOVA_WSL_NETWORKING: 'Futuremode' }, mustNotAsk), 'futuremode')
+    assert.equal(windowsNetMode({ NEBRIO_WSL_NETWORKING: 'Futuremode' }, mustNotAsk), 'futuremode')
   })
 
   test('a sentence (an older wslinfo\'s error message) is null', () => {
@@ -99,7 +99,7 @@ describe('wslNetworking', () => {
     assert.equal(windowsNetMode({}, a.ask), null)
     assert.equal(a.calls(), 1)
     assert.equal(
-      windowsNetMode({ HYPERNOVA_WSL_NETWORKING: '' }, () => {
+      windowsNetMode({ NEBRIO_WSL_NETWORKING: '' }, () => {
         throw new TypeError('not a string')
       }),
       null,

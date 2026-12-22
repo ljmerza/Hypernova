@@ -168,7 +168,7 @@ test('a session nobody knows becomes one: resting when started, else launching; 
   const created = calls.upserts.find(u => u[0] === 'new-a' && 'workFolder' in u[1])!
   assert.deepEqual(Object.keys(created[1]).sort(), ['condition', 'recentTime', 'startedIn', 'tty', 'workFolder'])
   assert.equal(sessions.get('new-b').condition, 'launching')
-  assert.equal(sessions.get('new-b').startedIn, 'this_app') // meta `hypernova`
+  assert.equal(sessions.get('new-b').startedIn, 'this_app') // meta `nebrio`
   assert.equal(sessions.get('new-b').workFolder, '/tmp/pb')
   assert.equal(sessions.get('new-b').canSkipAsking, false)
   await gone(holders, a)
@@ -222,14 +222,14 @@ test('hidden folders are never linked: no session made, none given its term, ses
 test('Codex: sessionId said on hello/state wins over the meta; followed at most once every 5 s; term set on a known session', async t => {
   const { holders, sessions, host } = fresh()
   const followed: any[] = []
-  const f = await fake(t, { meta: { agent: 'codex', sessionId: 'cx-meta', cwd: '/tmp/cx', origin: 'hypernova' }, hello: { started: true, caps: ['replace', 'mode', 'queued', 'unqueue'] } })
+  const f = await fake(t, { meta: { agent: 'codex', sessionId: 'cx-meta', cwd: '/tmp/cx', origin: 'nebrio' }, hello: { started: true, caps: ['replace', 'mode', 'queued', 'unqueue'] } })
   // Before a follower is set, nothing is followed.
   holders.scan()
   assert.equal(holders.sessionOf(f.id), 'cx-meta')
   holders.useCodexFollower({ follow: async (sid: string, cwd: string, origin: string) => { followed.push([sid, cwd, origin]); throw new Error('ignored') } })
   assert.ok(await until(() => holders.info(f.id)?.state !== null))
   assert.equal(followed.length, 1)
-  assert.deepEqual(followed[0], ['cx-meta', '/tmp/cx', 'hypernova'])
+  assert.deepEqual(followed[0], ['cx-meta', '/tmp/cx', 'nebrio'])
   // Codex sessions aren't made by this module (the follower does that).
   assert.equal(sessions.has('cx-meta'), false)
   host.upsertSession('cx-said', { workFolder: '/tmp/cx' })

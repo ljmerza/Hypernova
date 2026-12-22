@@ -9,7 +9,7 @@ import { request } from 'node:http'
 import { join } from 'node:path'
 import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const place = await throwaway('hn-files-link-', { real: false, support: 'home/.local/share/hypernova', claude: 'home/.claude', ports: true, made: ['home', 'support', 'claude', 'zdot'] })
+const place = await throwaway('hn-files-link-', { real: false, support: 'home/.local/share/nebrio', claude: 'home/.claude', ports: true, made: ['home', 'support', 'claude', 'zdot'] })
 const box = place.dir
 const home = place.home
 standInClaude(place, { name: 'not-claude', version: '0.0.1' })
@@ -106,7 +106,7 @@ test('every way out of the allowed folders is refused over the wire, in the shap
     assert.equal((await refusal('file', p)).code, 'folder_shut', p)
     assert.equal((await refusal('file', p, '&asFile=1')).code, 'folder_shut', p)
   }
-  for (const p of [join(APP, 'keys'), process.env.CLAUDE_CONFIG_DIR!, process.env.HYPERNOVA_SUPPORT!]) assert.equal((await refusal('files', p)).code, 'folder_shut', p)
+  for (const p of [join(APP, 'keys'), process.env.CLAUDE_CONFIG_DIR!, process.env.NEBRIO_SUPPORT!]) assert.equal((await refusal('files', p)).code, 'folder_shut', p)
   // Out of every allowed folder: through a link, by an absolute path, by `..`.
   for (const p of [join(APP, 'system', 'hostname'), '/etc/hostname']) assert.equal((await refusal('file', p)).code, 'beyond_workspaces', p)
   for (const p of [join(APP, 'system'), join(APP, '..', '..', '..')]) assert.equal((await refusal('files', p)).code, 'beyond_workspaces', p)
@@ -117,7 +117,7 @@ test('every way out of the allowed folders is refused over the wire, in the shap
   assert.doesNotMatch(gone.sentence, /ENOENT/)
   assert.equal((await refusal('files', join(APP, 'README.md'))).code, 'file_not_folder')
   assert.equal((await refusal('file', join(APP, 'lib'))).code, 'folder_not_file')
-  const att = await refusal('file', join(process.env.HYPERNOVA_SUPPORT!, 'attachments', '0123456789ab', 'x.png'))
+  const att = await refusal('file', join(process.env.NEBRIO_SUPPORT!, 'attachments', '0123456789ab', 'x.png'))
   assert.equal(att.code, 'upload_missing')
 })
 
@@ -221,6 +221,6 @@ test('the old names still answer for the rest of the daemon', () => {
 
 test('no secret reached a reply or the daemon’s log', () => {
   for (const b of bodies) assert.ok(!b.includes(MARKER), b.slice(0, 120))
-  const logs = process.env.HYPERNOVA_LOGS!
+  const logs = process.env.NEBRIO_LOGS!
   for (const f of existsSync(logs) ? readdirSync(logs) : []) assert.ok(!readFileSync(join(logs, f), 'utf8').includes(MARKER), f)
 })

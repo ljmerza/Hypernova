@@ -65,7 +65,7 @@ function socksDir(): string {
     return termsDir
   }
   const uid = typeof process.getuid === 'function' ? process.getuid() : 0
-  const d = `/tmp/hypernova-${uid}`
+  const d = `/tmp/nebrio-${uid}`
   try { fs.mkdirSync(d, { mode: 0o700 }) } catch (e: any) { if (e?.code !== 'EEXIST') throw e }
   const st = fs.lstatSync(d)
   if (!st.isDirectory() || st.uid !== uid || (st.mode & 0o077) !== 0) {
@@ -92,7 +92,7 @@ export type PeerKind = 'tty' | 'phone' | 'control'
 export type TtyApp = { app: string | null; socket?: string | null }
 export type KeeperSpec = {
   id: string; cwd: string; file: string; args: string[]; env: Record<string, string>; cols: number; rows: number
-  origin: 'terminal' | 'hypernova'
+  origin: 'terminal' | 'nebrio'
   sessionId: string | null
   terminal: TtyApp
   waitForTty: boolean
@@ -102,7 +102,7 @@ export type KeeperSpec = {
 }
 export type KeeperMeta = {
   v: 1; id: string; pid: number; childPid: number | null; cwd: string; args: string[]
-  origin: 'terminal' | 'hypernova'
+  origin: 'terminal' | 'nebrio'
   sessionId: string | null; createdAt: number; terminal: TtyApp; title: string; tty: number; phone: number
   agent?: 'codex'
 }
@@ -114,7 +114,7 @@ export type KeeperState = {
 // ---------------------------------------------------------------------------
 // Starting a keeper
 
-const PASSED_ENV = ['HOME', 'USER', 'LOGNAME', 'PATH', 'LANG', 'TMPDIR', 'HYPERNOVA_SUPPORT', 'HYPERNOVA_LOGS']
+const PASSED_ENV = ['HOME', 'USER', 'LOGNAME', 'PATH', 'LANG', 'TMPDIR', 'NEBRIO_SUPPORT', 'NEBRIO_LOGS']
 export const keeperScript: string = path.join(path.dirname(fileURLToPath(import.meta.url)), 'keeper.ts')
 
 export function startKeeper(spec: KeeperSpec, nodePath: string = process.execPath): number | null {
@@ -155,14 +155,14 @@ export function agentEnv(base: NodeJS.ProcessEnv, id: string, extra?: Record<str
   const out: Record<string, string> = {}
   for (const [k, v] of Object.entries(base)) {
     if (v === undefined) continue
-    if (DROPPED_ENV.has(k) || k.startsWith('HYPERNOVA_')) continue
+    if (DROPPED_ENV.has(k) || k.startsWith('NEBRIO_')) continue
     out[k] = v
   }
   out.TERM = 'xterm-256color'
   out.COLORTERM = base.COLORTERM ?? 'truecolor'
   out.LANG = base.LANG ?? 'en_US.UTF-8'
   if (extra) Object.assign(out, extra)
-  out.HYPERNOVA_TERM = id
+  out.NEBRIO_TERM = id
   return out
 }
 
