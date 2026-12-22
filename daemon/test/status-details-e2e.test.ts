@@ -4,6 +4,8 @@
 // Nothing reaches a model or the owner's own Claude Code. Skipped where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { locateClaude, sleep } from './helpers/e2e.ts'
 import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor, useProvider } from './helpers/kit.ts'
@@ -142,10 +144,14 @@ test('real Claude Code: the app’s turn clock and tokens against its spinner', 
   assert.ok(Date.now() - viewOf(asks).roundLaunchTime! > 12_000, 'turnStartedAt still counts from the start, for the sheet and Home')
   await idle(asks)
 
-  // ── Commands at once ──
-  plan.push({ blocks: [1, 2, 3, 4, 5, 6].map((n) => bash(`sleep ${6 + n}`)), outputTokens: 2900 })
+  // ── Commands at once ── Only ones that just read run together (2.1.355 runs six `sleep`s one after another): each reads a pipe, and ends when it's written to.
+  const pipes = [1, 2, 3, 4, 5, 6].map((n) => `pipe${n}`)
+  execFileSync('mkfifo', pipes, { cwd: proj })
+  plan.push({ blocks: pipes.map((p) => bash(`cat ${p}`)), outputTokens: 2900 }, { blocks: [{ text: 'All read.' }], outputTokens: 30 })
   const six = await start('[Hypernova test] six at once')
   await until('all six', () => viewOf(six).round?.currentTool?.inFlight === 6, 20_000)
-  await until('fewer as they end', () => (viewOf(six).round?.currentTool?.inFlight ?? 6) < 6, 30_000)
+  await writeFile(join(proj, pipes[0]!), 'one\n')
+  await until('fewer as they end', () => viewOf(six).round?.currentTool?.inFlight === 5, 10_000)
+  for (const p of pipes.slice(1)) await writeFile(join(proj, p), 'more\n')
   await idle(six)
 })

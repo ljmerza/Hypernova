@@ -36,7 +36,8 @@ const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const prompts: string[] = []
 const fake = await startFake({ dir: join(scratch, 'fake'), onMessages: (sid) => void prompts.push(sid) })
 useProvider(claudeDir, fake.url)
-trustFolders(home, [])
+// Trusted: since 2.1.353 Claude Code asks about a repository it doesn't know, also one in a made-up home.
+trustFolders(home, [work])
 // The fixture: a local settings file with a permission rule, at the top of the work tree.
 const LOCAL_FILE = join(work, '.claude', 'settings.local.json')
 writeFileSync(LOCAL_FILE, JSON.stringify({ permissions: { allow: ['Bash(echo hypernova-fixture-rule:*)'] } }))
