@@ -6470,6 +6470,19 @@ carries `reviewPrCount`, re-read on each registry poll; an older app ignores it.
   respawn anyway. One that can't be told, such as a session opened
   by hand in a terminal, stays as it is. The next message reads the whole conversation again (no prompt cache). An
   ended session opened again isn't a restart and keeps its model. An older server is 404, and an app then shows no switch.
+- **Speech** (`daemon/src/speech.ts`; owner, 2026-12-21). Voice typing read by the owner's own server, with a recogniser
+  that speaks the Wyoming protocol (Home Assistant's `wyoming-whisper` and the like). `GET /api/speech` answers
+  `{at: "host:port", isReady: boolean}`: where it asks, `127.0.0.1:10300` unless set, and whether a recogniser answered
+  there just now. `PUT` with `{at: "host:port" | null}` sets it (400 `setting_wrong` for anything else; null is the
+  usual place), kept as `speechAt` in `<support>/settings.json`. The socket is `GET /api/speech/live`, signed in as
+  `/api/live` is. The app sends the sound as binary messages (16-bit little-endian, one channel, 16 kHz) and
+  `{"topic":"speech.done"}` at the end. The server sends `{"topic":"speech.ready"}` at once,
+  `{"topic":"speech.words", firm, tentative}` while the owner talks (`firm` won't change any more), then
+  `{"topic":"speech.over", words}` with every word and closes. `{"topic":"speech.failed", cause, message}` ends it:
+  `speech_unavailable` (two readings in a row failed) or `occupied` (four are listening already). The recogniser reads
+  whole pieces, so a piece is read again as it grows, at least 400 ms of new sound apart; from 15 s it's settled at its
+  next pause of half a second, by 28 s at its quietest moment. Silence from the app for 30 s ends the socket. Neither the
+  sound nor the words are logged or written to disk. An older server is 404, and an app then uses its own recognizer.
 - **Restart session (`restart`):** so its MCP servers and settings load afresh. A shared terminal
   closes and the same conversation opens in a new one with `claude --resume <id>`: the same id, one
   card, the transcript untouched, its mode (never bypass), the model it was started on and its effort

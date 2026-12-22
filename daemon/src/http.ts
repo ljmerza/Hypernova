@@ -30,6 +30,7 @@ import { sessionMcpAct, sessionMcpLive, sessionMcpTools } from './mcp-session.ts
 import { extrasRoute } from './agent-extras.ts'
 import { startAgentUpdates, updateNotice, versionRoute } from './agent-update.ts'
 import { openFollowDefault } from './follow-default.ts'
+import { openSpeech } from './speech.ts'
 import { mcpRoute } from './mcp-routes.ts'
 import { changeSetting, settingsReply, undoChange } from './agent-settings-edit.ts'
 import { changeFormSetting, settingsForm, undoFormChange } from './agent-settings-form.ts'
@@ -425,6 +426,18 @@ const isolatedPick = async (id: string, menu: string, choice: number) => {
   return !!term && (await terms.pickInDialog(term, menu, { choice })).ok
 }
 
+// ── Voice typing through this server (speech.ts) ──
+const speechPrefs = () => store.settings as { speechAt?: unknown }
+const speech = openSpeech({
+  at: () => { const a = speechPrefs().speechAt; return typeof a === 'string' && a ? a : null },
+  setAt: (at) => {
+    if (at === null) delete speechPrefs().speechAt
+    else speechPrefs().speechAt = at
+    store.storeSettings()
+  },
+  log,
+})
+
 // ── Sessions on Default, restarted on the newest default (follow-default.ts) ──
 /** What the owner's Default is on the subscription: their own saved one, null where that's Claude Code's; and the model it runs. */
 const defaultOf = (list: Awaited<ReturnType<typeof listLlms>>[number]['llms']) => {
@@ -639,7 +652,7 @@ const servers = openServers({
   wasReplaced: (id) => !!replacedOf(id),
   replacement: (id) => wentOn(id),
   openRoutes: [pairing.open],
-  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn(), localNetwork: () => localNetworkOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), isolatedSetupRoute, follow.route, isolatedQueueRoute, isolatedChecksRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)) }), accountsRoute(savedLogins), isolatedReviewRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)), placeFor: iso.gitPlaceFor, folderOf: (id) => hub.getChat(id)?.workFolder ?? null, log }), sending.routes, sessionRoutes],
+  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, isolatedStartRoute({ next: sending.routes, on: () => isolatedOn(), localNetwork: () => localNetworkOn() }), isolatedChatRoute({ next: [sending.routes, sessionRoutes] }), isolatedSetupRoute, follow.route, speech.route, isolatedQueueRoute, isolatedChecksRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)) }), accountsRoute(savedLogins), isolatedReviewRoute({ running: (id) => iso.liveRuns().some((r) => r.ids.includes(id)), placeFor: iso.gitPlaceFor, folderOf: (id) => hub.getChat(id)?.workFolder ?? null, log }), sending.routes, sessionRoutes],
   localRoutes: [pairing.local, settingsPiece.local, isolatedCommandRoute({
     next: sending.routes,
     // Only ever typed into the session's own terminal, in its container.
@@ -676,6 +689,7 @@ const servers = openServers({
   snapshot: (deviceId) => settingsPiece.snapshot(deviceId),
   addClient: (c) => hub.joinClient(c),
   redeemTicket: (ticket) => terms.cashTicket(ticket),
+  speech: (ws) => speech.live(ws),
   relayPhone: (term, ws, cols, rows) => terms.bridgePhone(term, ws, cols, rows),
   started: () => {
     settingsPiece.start()

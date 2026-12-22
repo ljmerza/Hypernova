@@ -3,6 +3,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer } from 'ws'
+import { SPEECH_LIVE } from '../speech.ts'
 import type { WebSocket, RawData } from 'ws'
 import { Refusal, answer, bodyBytes, bodyJson } from './kit.ts'
 import type { Exchange, Route } from './kit.ts'
@@ -49,6 +50,8 @@ export type ServerHost = {
   legacy(call: Exchange): Promise<unknown> | unknown
   /** The old live feed's socket, authenticated and tracked here; returns what to call when it closes. */
   legacyFeed(ws: WebSocket, device: string | null, admin: boolean): () => void
+  /** A voice typing socket (speech.ts): sound in, words out. */
+  speech(ws: WebSocket): void
   /** The body of the 426 the old terminal socket's upgrade gets. */
   legacyRefusal(): unknown
   started(): () => void
@@ -621,6 +624,26 @@ export function openServers(host: ServerHost): Servers {
     })
   }
 
+  function openSpeechSocket(req: IncomingMessage, socket: Duplex, head: Buffer, device: string | null, fingerprint: string | null, via: 'api' | 'lan'): void {
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      const openedAt = Date.now()
+      const entry: Tracked = { ws, device, fingerprint }
+      tracked.add(entry)
+      ws.on('error', () => {})
+      ws.on('close', (code: number, reason: Buffer) => {
+        tracked.delete(entry)
+        host.dbg('ws', 'close', { kind: 'speech', device, code, reason: scrubReason(reason.toString('utf8')), ms: Date.now() - openedAt })
+      })
+      host.dbg('ws', 'open', { kind: 'speech', device, via })
+      try {
+        host.speech(ws)
+      } catch (err) {
+        host.log('speech socket error', err)
+        ws.close(1011, 'server error')
+      }
+    })
+  }
+
   function upgradeHandler(via: 'api' | 'lan'): (req: IncomingMessage, socket: Duplex, head: Buffer) => void {
     return (req, socket, head) => {
       socket.on('error', () => {})
@@ -659,13 +682,14 @@ export function openServers(host: ServerHost): Servers {
 
         const legacyFeed = route === '/v1/ws'
         const token = bearerOf(req.headers.authorization) ?? url.searchParams.get(legacyFeed ? 'token' : 'secret')
-        if ((route !== '/api/live' && !legacyFeed) || token === null || token === '') return refuse(socket, route, 'not-paired', via)
+        if ((route !== '/api/live' && route !== SPEECH_LIVE && !legacyFeed) || token === null || token === '') return refuse(socket, route, 'not-paired', via)
         let device: string | null = host.deviceForToken(token)?.id ?? null
         if (typeof device !== 'string' || device === '') device = null
         if (cert !== null && device !== cert.id) device = null
         const admin = device === null && via !== 'lan' && noProxy(req) && isAdminToken(token, host.adminToken)
         if (device === null && !admin) return refuse(socket, route, 'not-paired', via)
         if (legacyFeed) return openLegacyFeed(req, socket, head, device, admin, fingerprint, via)
+        if (route === SPEECH_LIVE) return openSpeechSocket(req, socket, head, device, fingerprint, via)
         openFeed(req, socket, head, device, admin, fingerprint, via)
       } catch (err) {
         host.log('ws upgrade error', err)

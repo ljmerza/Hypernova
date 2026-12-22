@@ -19,6 +19,15 @@ class SpeechSettings private constructor(private val prefs: Prefs) : TalkMemory 
         prefs.edit().putString("dictationEngine", keyOf(c)).apply()
     }
 
+    /** The owner's own server reads the words; [choice] is then what listens when it can't. */
+    var viaServer by mutableStateOf(prefs.getBoolean("viaServer", false))
+        private set
+
+    fun chooseServer(on: Boolean) {
+        viaServer = on
+        prefs.edit().putBoolean("viaServer", on).apply()
+    }
+
     override var firstTipShown: Boolean
         get() = prefs.getBoolean("firstHintShown", false)
         set(v) = prefs.edit().putBoolean("firstHintShown", v).apply()

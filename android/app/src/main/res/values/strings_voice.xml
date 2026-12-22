@@ -5,5 +5,21 @@
     <string name="voice_engine">Voice recognition</string>
     <string name="voice_engine_phone">Phone\'s recognizer</string>
     <string name="voice_engine_on_device">On-device only</string>
-    <string name="voice_engine_desc">Phone\'s recognizer: as your keyboard\'s voice typing, may use Google\'s servers. On-device only: never leaves the phone, less accurate.</string>
+    <string name="voice_engine_server">Your server</string>
+    <string name="voice_engine_desc">Phone\'s recognizer: as your keyboard\'s voice typing, may use Google\'s servers. On-device only: never leaves the phone, less accurate. Your server: goes to the server you\'re connected to and nowhere else.</string>
+    <string name="voice_server_looking">Asking %1$s…</string>
+    <string name="voice_server_ready">%1$s can listen.</string>
+    <string name="voice_server_none">%1$s has no speech recognizer at %2$s. Until it has, the phone\'s recognizer listens.</string>
+    <string name="voice_server_failed">%1$s couldn\'t say whether it can listen. It may need an update. Until it can, the phone\'s recognizer listens.</string>
+    <string name="voice_test">Test voice typing</string>
+    <string name="voice_test_desc">Pick a recognizer, read this out loud, then press Stop.</string>
+    <string name="voice_test_sentence">Fix the failing test, push the branch and open a pull request. When I tap a message, start from the bottom instead of the top.</string>
+    <string name="voice_test_server">Time your server</string>
+    <string name="voice_test_phone">Time the phone\'s</string>
+    <string name="voice_test_on_device">Time on-device</string>
+    <string name="voice_test_stop">Stop</string>
+    <string name="voice_test_result">%1$s: first words after %2$s s, finished %3$s s after Stop, %4$d of %5$d words wrong.</string>
+    <string name="voice_test_result_short">%1$s: finished %2$s s after Stop, %3$d of %4$d words wrong.</string>
+    <string name="voice_test_nothing">%1$s: nothing was heard.</string>
+    <string name="voice_test_no_mic">Turn the microphone on for Hypernova first, in the phone\'s settings.</string>
 </resources>

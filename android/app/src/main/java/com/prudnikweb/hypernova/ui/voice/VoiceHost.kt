@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -50,6 +51,7 @@ import com.prudnikweb.hypernova.data.Station
 import android.os.SystemClock
 import com.prudnikweb.hypernova.data.voice.TalkNote
 import com.prudnikweb.hypernova.data.voice.TimerHandle
+import com.prudnikweb.hypernova.data.voice.VoiceEngines
 import com.prudnikweb.hypernova.ui.session.Whirl
 import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 import com.prudnikweb.hypernova.ui.console.button
@@ -76,8 +78,8 @@ class VoiceBox internal constructor(
 
 /**
  * Voice typing for one box: [text] reads the box's words, [setText] replaces them, [onSend] is the box's Send (null
- * when the box doesn't send). Wires the shared logic to Android's microphone, recogniser, haptics, screen reader,
- * Back and the app going to the background.
+ * when the box doesn't send). Wires the shared logic to what listens (the owner's server or the phone's recogniser) and
+ * to Android's microphone, haptics, screen reader, Back and the app going to the background.
  */
 @Composable
 fun rememberVoiceBox(hub: Station, text: () -> String, setText: (String) -> Unit, onSend: (() -> Unit)? = null): VoiceBox {
@@ -101,7 +103,10 @@ fun rememberVoiceBox(hub: Station, text: () -> String, setText: (String) -> Unit
         )
     }
     val choice = settings.choice
-    val canListen = remember(hub, choice) { AndroidSpeech.canListen(context, choice) }
+    val viaServer = settings.viaServer
+    val canListen = remember(hub, choice, viaServer) { VoiceEngines.canListen(hub, context, settings) }
+    // Looking ahead, so the first take needn't wait to find out whether the server can listen.
+    LaunchedEffect(hub, viaServer) { VoiceEngines.lookUp(hub, settings) }
 
     val current by rememberUpdatedState(voice)
     val here by rememberUpdatedState(context)
@@ -125,7 +130,7 @@ fun rememberVoiceBox(hub: Station, text: () -> String, setText: (String) -> Unit
         voice.sendBox = onSend ?: {}
         voice.boxSends = onSend != null
         voice.speechAvailable = canListen
-        voice.startHearing = { AndroidSpeech.startHearing(context, settings.choice) }
+        voice.startHearing = { VoiceEngines.startHearing(hub, context, settings) }
         voice.micAllowed = { AndroidSpeech.micGranted(context) }
         voice.requestMic = {
             if (!settings.micRequestedBefore) {

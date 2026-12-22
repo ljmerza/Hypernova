@@ -201,6 +201,7 @@ export async function makeRig(over: Partial<ServerHost> = {}): Promise<Rig> {
       rig.tickets.delete(ticket)
       return t
     },
+    speech: (ws: WebSocket) => { ws.close(1000) },
     relayPhone(term, ws, cols, rows) { rig.relays.push({ term, ws, cols, rows }) },
     appInfo: () => rig.app.info,
     legacy(c) {
