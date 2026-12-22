@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -40,22 +41,27 @@ internal fun DeskAppSettings(shell: Shell) {
 /** The same for [hub]'s server, last on the page. */
 @Composable
 internal fun DeskServerSettings(shell: Shell, hub: Station) {
+    DeskAgentRows(shell, hub)
 }
 
 /** The page of Settings called [page]; [hub] is null with no server on screen. A name nothing answers to goes back. */
 @Composable
 internal fun DeskSettingsPage(shell: Shell, hub: Station?, page: String, onBack: () -> Unit) {
+    if (page.startsWith(AGENT_PAGE)) return DeskAgentPage(shell, hub, page, onBack)
     LaunchedEffect(page) { onBack() }
 }
 
 /** The widest a settings page grows: wider than Settings' own column, since a list and a form sit in it. */
 private val PAGE_MAX = 900.dp
 
+/** How wide the page on screen grows: a page with two panes asks for more. */
+internal val LocalDeskPageMax = compositionLocalOf { PAGE_MAX }
+
 /** A page both apps have, in this window: its title and Back in a row, then [content], which starts right under it. */
 @Composable
 internal fun DeskPageFrame(title: String, onBack: () -> Unit, subtitle: String?, content: @Composable BoxScope.(top: Dp, source: Modifier) -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = PAGE_MAX).fillMaxSize().padding(horizontal = 24.dp)) {
+        Column(Modifier.widthIn(max = LocalDeskPageMax.current).fillMaxSize().padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Prose(title, Modifier.semantics { heading() }, style = Lettering.banner, color = Hue.text)

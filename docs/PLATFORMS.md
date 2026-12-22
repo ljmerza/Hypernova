@@ -284,10 +284,11 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Settings: debug logging | There | The desktop's only part of the phone's Settings |
 | Settings: where the key and tokens are, alerts | Desktop only | |
 | Settings: an agent's permission rules | Partly | The phone's own parts (`sharedui`'s `ui/settings/AgentRulesParts.kt`), from Settings on the server on screen, and written to do all the phone does. Not settled: `RulesScreenTest` sometimes stays on Loading after the server has been asked, not yet explained, and it hasn't run against a real server |
-| Settings: providers, account and sign-in, agents' settings, MCP, plugins, skills, environment, versions | Not yet | |
+| Settings: providers, account and sign-in, agents' settings, MCP, plugins | Not yet | |
 | Settings: every one of an agent's settings, the form (`ui.settings` in `sharedui`, `AgentFormPane.kt`) | There | Same rows and same one-tap confirm as the phone, what runs code included: there's no fingerprint to wait for. A row with a screen of its own only says which, until those screens come |
 | Settings: accounts of Claude Code and Codex (`ui.settings.AccountsSection`) | There | The phone's own part, drawn by `sharedui` under Claude Code's section: the list with Main and Live, Save current as… and Rename under their button, the row's menu as a box, the switch with the server's ask in a dialog. Codex's accounts follow Claude Code's in that section, and a server without Claude Code shows none |
-| Settings: providers, account and sign-in, the short list of agents' settings, MCP, plugins, skills, environment, versions | Not yet | |
+| Settings: providers, account and sign-in, the short list of agents' settings, MCP, plugins | Not yet | |
+| Settings: an agent's skills, environment variables, raw settings files and version, with its check and update | There | A row per agent the server has, under the server's settings (`desktop/.../ui/AgentOwnPages.kt`): Version first, then Skills, Environment variables and, for Claude Code, the files as JSON. What they fetch, change and ask is the phone's (`SkillsParts.kt`, `EnvParts.kt`, `RawParts.kt`, `AgentVersionPart.kt` in `sharedui`'s `ui/settings`); the layout is each app's. From 900 dp of the window's width the list or the files stand beside what's chosen, the folder is picked from a box under its button, and Escape goes back a step. Tried against a fake server only |
 | Settings: notifications per group, top bar, typing, display, the server's switches (auto-update, debug, Browse outside projects), checklist, connection log | Not yet | |
 
 **What only a phone is for**

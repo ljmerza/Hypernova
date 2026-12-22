@@ -1522,6 +1522,96 @@ val Str.id: Int
         Str.nc_ask_answers -> R.string.nc_ask_answers
         Str.nc_ask_body -> R.string.nc_ask_body
         Str.nc_ask_action -> R.string.nc_ask_action
+        Str.as_extensions -> R.string.as_extensions
+        Str.as_skills -> R.string.as_skills
+        Str.as_skills_manage -> R.string.as_skills_manage
+        Str.as_title_claude -> R.string.as_title_claude
+        Str.as_title_codex -> R.string.as_title_codex
+        Str.av_also_itself -> R.string.av_also_itself
+        Str.av_check -> R.string.av_check
+        Str.av_check_what -> R.string.av_check_what
+        Str.av_checking -> R.string.av_checking
+        Str.av_confirm_what -> R.string.av_confirm_what
+        Str.av_err -> R.string.av_err
+        Str.av_installed -> R.string.av_installed
+        Str.av_installed_with -> R.string.av_installed_with
+        Str.av_newest -> R.string.av_newest
+        Str.av_nothing_newer -> R.string.av_nothing_newer
+        Str.av_on_stable -> R.string.av_on_stable
+        Str.av_output_hide -> R.string.av_output_hide
+        Str.av_output_show -> R.string.av_output_show
+        Str.av_run -> R.string.av_run
+        Str.av_section -> R.string.av_section
+        Str.av_too_old -> R.string.av_too_old
+        Str.av_unknown -> R.string.av_unknown
+        Str.av_update -> R.string.av_update
+        Str.av_updating -> R.string.av_updating
+        Str.env_add -> R.string.env_add
+        Str.env_add_hint -> R.string.env_add_hint
+        Str.env_add_name -> R.string.env_add_name
+        Str.env_add_value -> R.string.env_add_value
+        Str.env_check_action -> R.string.env_check_action
+        Str.env_check_title -> R.string.env_check_title
+        Str.env_delete -> R.string.env_delete
+        Str.env_delete_action -> R.string.env_delete_action
+        Str.env_delete_body -> R.string.env_delete_body
+        Str.env_delete_title -> R.string.env_delete_title
+        Str.env_err -> R.string.env_err
+        Str.env_file_trouble -> R.string.env_file_trouble
+        Str.env_guarded -> R.string.env_guarded
+        Str.env_hidden_value -> R.string.env_hidden_value
+        Str.env_new_value -> R.string.env_new_value
+        Str.env_new_value_body -> R.string.env_new_value_body
+        Str.env_none -> R.string.env_none
+        Str.env_overridden -> R.string.env_overridden
+        Str.env_refused -> R.string.env_refused
+        Str.env_row -> R.string.env_row
+        Str.env_save -> R.string.env_save
+        Str.env_scope_system -> R.string.env_scope_system
+        Str.env_switch -> R.string.env_switch
+        Str.env_when_claude -> R.string.env_when_claude
+        Str.env_when_codex -> R.string.env_when_codex
+        Str.mcp_folder -> R.string.mcp_folder
+        Str.mcp_folder_pick -> R.string.mcp_folder_pick
+        Str.mcp_home -> R.string.mcp_home
+        Str.pl_run_action -> R.string.pl_run_action
+        Str.pl_run_title -> R.string.pl_run_title
+        Str.raw_check_action -> R.string.raw_check_action
+        Str.raw_collapse_all -> R.string.raw_collapse_all
+        Str.raw_discard_action -> R.string.raw_discard_action
+        Str.raw_discard_body -> R.string.raw_discard_body
+        Str.raw_discard_title -> R.string.raw_discard_title
+        Str.raw_err -> R.string.raw_err
+        Str.raw_expand_all -> R.string.raw_expand_all
+        Str.raw_link -> R.string.raw_link
+        Str.raw_malformed -> R.string.raw_malformed
+        Str.raw_mode_json -> R.string.raw_mode_json
+        Str.raw_mode_settings -> R.string.raw_mode_settings
+        Str.raw_note -> R.string.raw_note
+        Str.raw_reopen -> R.string.raw_reopen
+        Str.raw_title -> R.string.raw_title
+        Str.raw_too_big -> R.string.raw_too_big
+        Str.sk_elsewhere -> R.string.sk_elsewhere
+        Str.sk_err -> R.string.sk_err
+        Str.sk_intro_claude -> R.string.sk_intro_claude
+        Str.sk_intro_codex -> R.string.sk_intro_codex
+        Str.sk_lock_author -> R.string.sk_lock_author
+        Str.sk_lock_flag -> R.string.sk_lock_flag
+        Str.sk_lock_other -> R.string.sk_lock_other
+        Str.sk_lock_plugin -> R.string.sk_lock_plugin
+        Str.sk_lock_policy -> R.string.sk_lock_policy
+        Str.sk_name_only -> R.string.sk_name_only
+        Str.sk_name_only_body -> R.string.sk_name_only_body
+        Str.sk_none -> R.string.sk_none
+        Str.sk_off -> R.string.sk_off
+        Str.sk_off_body -> R.string.sk_off_body
+        Str.sk_on -> R.string.sk_on
+        Str.sk_on_body -> R.string.sk_on_body
+        Str.sk_title_claude -> R.string.sk_title_claude
+        Str.sk_title_codex -> R.string.sk_title_codex
+        Str.sk_tokens -> R.string.sk_tokens
+        Str.sk_user_only -> R.string.sk_user_only
+        Str.sk_user_only_body -> R.string.sk_user_only_body
     }
 
 /** The plurals resource behind a [Plural]. */
@@ -1593,4 +1683,6 @@ val Plural.id: Int
         Plural.jobs_restart_q -> R.plurals.jobs_restart_q
         Plural.jobs_restart_refused -> R.plurals.jobs_restart_refused
         Plural.tips_note_line -> R.plurals.tips_note_line
+        Plural.av_confirm_running -> R.plurals.av_confirm_running
+        Plural.raw_hidden -> R.plurals.raw_hidden
     }

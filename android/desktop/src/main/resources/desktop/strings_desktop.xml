@@ -128,4 +128,9 @@
     <string name="desk_wait_forget">Forget %1$s</string>
     <string name="desk_wait_forget_note">Forgetting a server means pairing it again. Its token is removed from the keychain as soon as the keychain lets it.</string>
     <string name="desk_alerts_only_open">Alerts only come while this app is running. Closing the window ends it, so minimize the window instead.</string>
+    <string name="desk_agent_pages">Agents</string>
+    <string name="desk_agent_claude_row">Version, skills, environment variables and settings files.</string>
+    <string name="desk_agent_codex_row">Version, skills and environment variables.</string>
+    <string name="desk_agent_raw_row">Claude Code\'s settings files, as text.</string>
+    <string name="desk_skill_pick">Choose a skill to see it.</string>
 </resources>

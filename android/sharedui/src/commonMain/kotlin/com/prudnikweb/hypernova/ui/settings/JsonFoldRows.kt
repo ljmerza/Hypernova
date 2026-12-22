@@ -34,26 +34,29 @@ import com.prudnikweb.hypernova.ui.theme.Lettering
 
 /** A row of JSON being edited: its number, a fold control big enough for a thumb where it has one, its text, and what's folded in words. The JSON tab's and the form's. */
 @Composable
-fun JsonRow(row: FoldRow, onEdit: (String) -> Unit, onFold: (String) -> Unit) {
+fun JsonRow(row: FoldRow, onEdit: (String) -> Unit, onFold: (String) -> Unit, mark: SaidMark = PlainMark) {
     val region = row.region
     val isFolded = row.hidden != null
     val mono = Lettering.codeSmall.copy(color = Hue.text)
     val foldWords = if (region == null) "" else stringResource(if (isFolded) Str.raw_unfold else Str.raw_fold, region.path)
     Row(Modifier.fillMaxWidth(), verticalAlignment = if (region != null) Alignment.CenterVertically else Alignment.Top) {
-        Box(
-            Modifier
-                .size(44.dp, if (region != null) 44.dp else 4.dp)
-                .then(
-                    if (region != null) Modifier
-                        .semantics { contentDescription = foldWords }
-                        .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onFold(region.path) }
-                    else Modifier,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            // A chevron pointing on when folded, up when it can close.
-            if (region != null) Emblem(if (isFolded) Mark.Caret else Mark.Rise, size = 12.dp, color = Hue.textDim)
+        val fold: @Composable () -> Unit = {
+            Box(
+                Modifier
+                    .size(44.dp, if (region != null) 44.dp else 4.dp)
+                    .then(
+                        if (region != null) Modifier
+                            .semantics { contentDescription = foldWords }
+                            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onFold(region.path) }
+                        else Modifier,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                // A chevron pointing on when folded, up when it can close.
+                if (region != null) Emblem(if (isFolded) Mark.Caret else Mark.Rise, size = 12.dp, color = Hue.textDim)
+            }
         }
+        if (region != null) mark(foldWords, fold) else fold()
         Prose((row.firstLine until row.firstLine + row.lines).joinToString("\n"), style = Lettering.codeSmall, color = Hue.textFaint, modifier = Modifier.width(30.dp))
         Spacer(Modifier.width(6.dp))
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {

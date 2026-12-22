@@ -1112,6 +1112,16 @@ enum class Str {
     nc_answers, nc_answers_desc, nc_finished, nc_finished_desc, nc_waiting, nc_waiting_desc, nc_errors, nc_errors_desc,
     nc_limits, nc_limits_desc, nc_later, nc_later_desc, nc_updates, nc_updates_desc,
     nc_ask_master, nc_ask_answers, nc_ask_body, nc_ask_action,
+    // An agent's own pages in Settings: Version, Skills, Environment and the raw files.
+    as_extensions, as_skills, as_skills_manage, as_title_claude, as_title_codex, av_also_itself, av_check, av_check_what, av_checking, av_confirm_what,
+    av_err, av_installed, av_installed_with, av_newest, av_nothing_newer, av_on_stable, av_output_hide, av_output_show, av_run, av_section, av_too_old,
+    av_unknown, av_update, av_updating, env_add, env_add_hint, env_add_name, env_add_value, env_check_action, env_check_title, env_delete,
+    env_delete_action, env_delete_body, env_delete_title, env_err, env_file_trouble, env_guarded, env_hidden_value, env_new_value, env_new_value_body,
+    env_none, env_overridden, env_refused, env_row, env_save, env_scope_system, env_switch, env_when_claude, env_when_codex, mcp_folder, mcp_folder_pick,
+    mcp_home, pl_run_action, pl_run_title, raw_check_action, raw_collapse_all, raw_discard_action, raw_discard_body, raw_discard_title, raw_err,
+    raw_expand_all, raw_link, raw_malformed, raw_mode_json, raw_mode_settings, raw_note, raw_reopen, raw_title, raw_too_big, sk_elsewhere, sk_err,
+    sk_intro_claude, sk_intro_codex, sk_lock_author, sk_lock_flag, sk_lock_other, sk_lock_plugin, sk_lock_policy, sk_name_only, sk_name_only_body, sk_none,
+    sk_off, sk_off_body, sk_on, sk_on_body, sk_title_claude, sk_title_codex, sk_tokens, sk_user_only, sk_user_only_body,
 }
 
 enum class Plural {
@@ -1173,4 +1183,6 @@ enum class Plural {
     backend_panel_suspended,
     login_expiry_title_hours, login_expiry_until_hours, ccs_notice_title, jobs_outdated_title, jobs_restart_q, jobs_restart_refused,
     tips_note_line,
+    av_confirm_running,
+    raw_hidden,
 }

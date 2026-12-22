@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Identity
 import com.prudnikweb.hypernova.data.IdentityText
@@ -65,19 +64,13 @@ import com.prudnikweb.hypernova.ui.providers.BackendEditorPage
 import com.prudnikweb.hypernova.ui.providers.CommandToCopy
 import com.prudnikweb.hypernova.ui.providers.EditorHost
 import com.prudnikweb.hypernova.ui.providers.OverviewHost
-import com.prudnikweb.hypernova.ui.providers.ProvidersLook
+import com.prudnikweb.hypernova.ui.providers.providersLook
+import com.prudnikweb.hypernova.ui.platform.wordsNow
 import com.prudnikweb.hypernova.ui.providers.rememberBackendEditor
-import com.prudnikweb.hypernova.ui.theme.Hue
-import com.prudnikweb.hypernova.ui.theme.Lettering
 import kotlinx.coroutines.launch
 
 /** The phone's frame for the shared agents-and-providers pages (`ui/providers` in `:sharedui`): the top bar, the back gesture, and the hub's calls and models in the part's words. */
-private fun phoneProvidersLook(side: Dp = Spacing.side) = ProvidersLook(
-    band = Hue.text.copy(alpha = 0.09f),
-    ink = Hue.text, muted = Hue.textMuted, faint = Hue.textDim, accent = Hue.highlight, warning = Hue.caution, danger = Hue.alarm, rule = Hue.rule,
-    heading = Lettering.main, body = Lettering.fine, small = Lettering.fine.copy(fontSize = 12.sp, lineHeight = 16.sp), code = Lettering.codeSmall,
-    side = side,
-)
+private fun phoneProvidersLook(side: Dp = Spacing.side) = providersLook(side)
 
 private fun kindOf(kind: String) = when (kind) {
     "anthropic" -> BackendKind.Subscription
@@ -193,6 +186,7 @@ fun BackendsScreen(hub: Station, onBack: () -> Unit, onEdit: (id: String?, kind:
         backends = hub.backends.map { it.backend() },
     )
     val confirm = LocalAffirm.current
+    val words = wordsNow()
     val scope = rememberCoroutineScope()
     val names = mapOf(AgentId.Claude to stringResource(R.string.engine_worker_claude), AgentId.Codex to stringResource(R.string.engine_worker_codex))
     // The same confirm and update as the agent's Settings › Version: its
@@ -203,7 +197,7 @@ fun BackendsScreen(hub: Station, onBack: () -> Unit, onEdit: (id: String?, kind:
             hub.agentVersion(agent).onSuccess { v ->
                 when {
                     v.updating -> toast(context.getString(R.string.av_updating))
-                    v.canUpdate -> confirmAgentUpdate(context, confirm, toast, hub.computer.name, names.getValue(id), v) {
+                    v.canUpdate -> confirmAgentUpdate(words, confirm, hub.computer.name, names.getValue(id), v) {
                         scope.launch {
                             hub.updateAgent(agent)
                                 .onSuccess { toast(context.getString(R.string.av_updating)) }
