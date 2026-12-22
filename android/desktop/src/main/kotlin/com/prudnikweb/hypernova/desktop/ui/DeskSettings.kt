@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
@@ -31,6 +33,8 @@ import com.prudnikweb.hypernova.ui.theme.Prose
 /** This app's further settings, below the top bar's: each with the gap above it that it needs. */
 @Composable
 internal fun DeskAppSettings(shell: Shell) {
+    Spacer(Modifier.height(16.dp))
+    DeskNotifications()
 }
 
 /** The same for [hub]'s server, last on the page. */

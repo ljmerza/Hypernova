@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -186,6 +187,8 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
     var isolatedAsk by remember { mutableStateOf<IsolatedAsk?>(null) }
     var confirmingIsolated by remember { mutableStateOf(false) }
     val isolatedReadiness = rememberIsolatedReadiness(hub)
+    // The box's files: the app's one set, so they stay when the form goes.
+    val files = rememberStartFiles(shell, hub)
 
     // Everything below reads the states at the moment it's called.
     fun provider(): BackendInfo? = hub.backends.firstOrNull { it.ref == picks.providerId } ?: hub.backends.firstOrNull()
@@ -202,16 +205,19 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
         if (p == NEW || p == browserFolder || hub.workspaces.any { it.location == p }) return p
         return WorkspacePick.firstPick(hub.workspaces, null, null) ?: NEW
     }
-    /** Whether the isolated ask that counts (if any) can take the start as it stands: no new project with it. */
-    fun isolatedTakes(): Boolean = isolatedNow()?.takes(hasFiles = false, isNewProject = project() == NEW) != false
-    fun canStart(): Boolean = !busy && ready().any && box.text.isNotBlank() &&
+    /** Whether the isolated ask that counts (if any) can take the start as it stands: no files and no new project with it. */
+    fun isolatedTakes(): Boolean = isolatedNow()?.takes(hasFiles = files.any, isNewProject = project() == NEW) != false
+    fun canStart(): Boolean = !busy && ready().any && (box.text.isNotBlank() || files.any) && files.allSet &&
         (project() != NEW || WorkspacePick.nameAllowed(newName)) && !away() && isolatedTakes()
 
     /**
-     * Sends [req] as a start: busy, the words on their way, and what success and failure do. On success the choices
+     * Sends [asked] as a start: busy, the words on their way, and what success and failure do. On success the choices
      * are stored under [where]. A refusal with Claude Code's trust question, while the form is open, keeps the question.
+     * The box's files are claimed and go with it (none with an isolated ask); any failure puts them back at once.
      */
-    fun send(req: ChatOrder, where: String) {
+    fun send(asked: ChatOrder, where: String) {
+        val claimed: StartFiles.Claimed? = if (asked.isolated == null) files.claim() else null
+        val req = asked.copy(documents = claimed?.uploads.orEmpty())
         busy = true
         error = null
         life.onTheirWay = req.firstWords
@@ -219,6 +225,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
             val result = try {
                 hub.begin(req)
             } catch (e: CancellationException) {
+                claimed?.let(files::putBack)
                 throw e
             } catch (e: Throwable) {
                 Result.failure(e)
@@ -231,6 +238,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                 ChatDefaults.typed = ""
                 if (life.open) shell.started(server, id)
             }.onFailure { e ->
+                claimed?.let(files::putBack)
                 if (e is FolderTrustAsked && life.open) {
                     trustAsk = TrustAsk(e, req, where)
                 } else {
@@ -262,7 +270,6 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
             backendRef = if (codex) null else provider()?.ref,
             llm = if (codex) picks.codexModel else picks.choice?.setTo,
             askMode = if (codex) codexMode() else claudeMode(),
-            documents = emptyList(),
             engine = if (codex) EngineKind.CODEX else EngineKind.CLAUDE,
             depth = if (codex) picks.codexEffort else picks.effort.takeIf { ClaudeEffort.offered(provider()) },
             isolated = if (codex) null else isolated,
@@ -332,6 +339,11 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
     }
 
     val boxFocus = remember { FocusRequester() }
+    val slash = rememberStartSlash(hub, project().takeIf { it != NEW }, box.text, offered = !onCodex()) { words ->
+        box = TextFieldValue(words, TextRange(words.length))
+        // A pick with the pointer mustn't take the keyboard out of the box.
+        runCatching { boxFocus.requestFocus() }
+    }
     LaunchedEffect(pageFor) {
         if (pageFor == null) {
             delay(50)
@@ -382,24 +394,34 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                 FrostedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Ribbon(Ui.fresh_chat.text(), Modifier.semantics { heading() })
-                        AskArea(
-                            value = box,
-                            onChange = { box = it },
-                            placeholder = (if (codex) Ui.engine_request_fresh_cue else Ui.request_fresh_cue).text(),
-                            focus = boxFocus,
-                            onEnter = { shift ->
-                                when (EnterKeys.decide(EnterKey.DEFAULT, shift, canStart())) {
-                                    EnterDoes.Send -> start()
-                                    EnterDoes.NewLine -> {
-                                        val v = box
-                                        val s = v.selection.min
-                                        val e = v.selection.max
-                                        box = TextFieldValue(v.text.substring(0, s) + "\n" + v.text.substring(e), TextRange(s + 1))
+                        // One child of the card, so a list or strip that draws nothing adds no gap.
+                        Column {
+                            StartSlashList(slash)
+                            AskArea(
+                                value = box,
+                                onChange = { box = it },
+                                placeholder = (if (codex) Ui.engine_request_fresh_cue else Ui.request_fresh_cue).text(),
+                                focus = boxFocus,
+                                onKeyFirst = { e ->
+                                    slash.key(e) || (e.type == KeyEventType.KeyDown && e.key == Key.V && e.isCtrlPressed &&
+                                        isolatedNow() == null && files.pastePicture())
+                                },
+                                onEnter = { shift ->
+                                    when (EnterKeys.decide(EnterKey.DEFAULT, shift, canStart())) {
+                                        EnterDoes.Send -> start()
+                                        EnterDoes.NewLine -> {
+                                            val v = box
+                                            val s = v.selection.min
+                                            val e = v.selection.max
+                                            box = TextFieldValue(v.text.substring(0, s) + "\n" + v.text.substring(e), TextRange(s + 1))
+                                        }
+                                        EnterDoes.Nothing -> Unit
                                     }
-                                    EnterDoes.Nothing -> Unit
-                                }
-                            },
-                        )
+                                },
+                            )
+                            if (files.any) Spacer(Modifier.height(8.dp))
+                            StartFilesStrip(files)
+                        }
                         if (ready.choice) {
                             Titled(Ui.session_sheet_agent.text()) {
                                 Flow {
@@ -448,7 +470,7 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                                     error = null
                                 },
                                 onAddFolder = { pageFor = PageFor.ExtraFolder },
-                                hasFiles = false,
+                                hasFiles = files.any,
                                 isNewProject = project == NEW,
                             )
                         }
@@ -502,12 +524,20 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                         error?.takeIf { it.isNotEmpty() }?.let {
                             Prose(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, style = Lettering.fine, color = Hue.alarm)
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!isolatedOn) {
+                                StartFilesButton(files)
+                                Spacer(Modifier.weight(1f))
+                            }
                             Capsule(Ui.abort.text(), { shell.newSession = false }, kind = CapsuleKind.Faint)
                             Capsule(
                                 (if (busy) Ui.booting else Ui.begin).text(),
                                 { start() },
-                                modifier = if (can && !isolatedOn) SharedUi.platform.input.messageMenu(Modifier, LaterWords.startLater(), {}, { laterWords = box.text })
+                                modifier = if (can && !isolatedOn && box.text.isNotBlank()) SharedUi.platform.input.messageMenu(Modifier, LaterWords.startLater(), {}, { laterWords = box.text })
                                 else Modifier,
                                 kind = CapsuleKind.Main,
                                 enabled = can || busy,
@@ -594,11 +624,12 @@ internal fun NewSessionPane(hub: Station, shell: Shell, server: String, onBack: 
                     val m = if (codex) codexMode() else claudeMode()
                     hub.addDeferredNewSession(
                         folder, if (codex) EngineKind.CODEX else EngineKind.CLAUDE, m, words, whenJson,
-                        confirmRun = !codex && m == BYPASS,
+                        attachments = files.locations, confirmRun = !codex && m == BYPASS,
                     )
                 },
                 onSent = {
                     laterWords = null
+                    files.claim()
                     box = TextFieldValue("")
                     newName = ""
                     ChatDefaults.typed = ""
@@ -675,8 +706,12 @@ private fun PickerLayer(onClose: () -> Unit, content: @Composable () -> Unit) {
     LaunchedEffect(Unit) { runCatching { keys.requestFocus() } }
 }
 
+/** The prompt box. [onKeyFirst] gets each key on its way in (true: used up), before Enter is taken by [onEnter]. */
 @Composable
-private fun AskArea(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, placeholder: String, focus: FocusRequester, onEnter: (Boolean) -> Unit) {
+private fun AskArea(
+    value: TextFieldValue, onChange: (TextFieldValue) -> Unit, placeholder: String, focus: FocusRequester,
+    onKeyFirst: (KeyEvent) -> Boolean, onEnter: (Boolean) -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
     val description = Ui.request.text()
@@ -687,6 +722,7 @@ private fun AskArea(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, p
             .focusRequester(focus)
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { e ->
+                if (onKeyFirst(e)) return@onPreviewKeyEvent true
                 if (!isEnter(e)) return@onPreviewKeyEvent false
                 if (e.type == KeyEventType.KeyDown) onEnter(e.isShiftPressed)
                 true

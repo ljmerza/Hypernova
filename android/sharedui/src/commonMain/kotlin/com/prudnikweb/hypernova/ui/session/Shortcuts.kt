@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.session
 
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,7 +9,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,8 +19,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -183,16 +193,34 @@ private fun suggestionLines(list: List<Shortcut>, query: String): List<Suggestio
     return lines
 }
 
+/**
+ * The shortcuts [ShortcutSuggestions] draws for [state] and [query], in the order they are drawn, without the headings;
+ * empty while the list is being fetched, when that failed and when nothing matches.
+ */
+fun shownShortcuts(state: ShortcutsState, query: String): List<Shortcut> =
+    suggestionLines(state.entries.orEmpty(), query).mapNotNull { (it as? SuggestionLine.Command)?.command }
+
+/** Which of [lines] is [wanted]'s row: that very object's, else the first equal one's; -1 for none. */
+private fun lineOf(lines: List<SuggestionLine>, wanted: Shortcut?): Int {
+    if (wanted == null) return -1
+    val same = lines.indexOfFirst { it is SuggestionLine.Command && it.command === wanted }
+    return if (same >= 0) same else lines.indexOfFirst { it is SuggestionLine.Command && it.command == wanted }
+}
+
 private val listMaxHeight = 300.dp
 private val rowGap = 2.dp
 
-/** The "/" list over the message box: the commands matching [query], a tap calls [onPick]. */
+/**
+ * The "/" list over the message box: the commands matching [query], a tap calls [onPick]. The row of [highlighted] (the
+ * one the keys are on) is drawn as chosen and scrolled into view. [shownShortcuts] answers the same rows as a list.
+ */
 @Composable
 fun ShortcutSuggestions(
     state: ShortcutsState,
     query: String,
     onPick: (Shortcut) -> Unit,
     modifier: Modifier = Modifier,
+    highlighted: Shortcut? = null,
 ) {
     KitScreen {
         Panel(modifier.fillMaxWidth()) {
@@ -205,7 +233,7 @@ fun ShortcutSuggestions(
                     if (lines.isEmpty()) {
                         QuietWords(stringResource(Str.shortcuts_none))
                     } else {
-                        Suggestions(lines, onPick)
+                        Suggestions(lines, onPick, highlighted)
                     }
                 }
             }
@@ -214,13 +242,22 @@ fun ShortcutSuggestions(
 }
 
 @Composable
-private fun Suggestions(lines: List<SuggestionLine>, onPick: (Shortcut) -> Unit) {
+private fun Suggestions(lines: List<SuggestionLine>, onPick: (Shortcut) -> Unit, highlighted: Shortcut?) {
     val pick by rememberUpdatedState(onPick)
+    val scroll = rememberLazyListState()
+    val chosen = remember(lines, highlighted) { lineOf(lines, highlighted) }
+    LaunchedEffect(lines, chosen) {
+        if (chosen < 0) return@LaunchedEffect
+        // By the next frame these lines are laid out, so what is in view is known.
+        withFrameNanos { }
+        scroll.reveal(chosen)
+    }
     LazyColumn(
         Modifier.fillMaxWidth().heightIn(max = listMaxHeight),
+        state = scroll,
         verticalArrangement = Arrangement.spacedBy(rowGap),
     ) {
-        items(lines, contentType = { if (it is SuggestionLine.Heading) 0 else 1 }) { line ->
+        itemsIndexed(lines, contentType = { _, it -> if (it is SuggestionLine.Heading) 0 else 1 }) { index, line ->
             when (line) {
                 is SuggestionLine.Heading -> Prose(
                     if (line.server == null) stringResource(line.words) else stringResource(line.words, line.server),
@@ -232,6 +269,7 @@ private fun Suggestions(lines: List<SuggestionLine>, onPick: (Shortcut) -> Unit)
                     val c = line.command
                     ListRow(
                         title = rowTitle(c),
+                        modifier = if (index == chosen) chosenRow else Modifier,
                         detail = c.about.takeIf { it.isNotBlank() },
                         value = c.argsHint.takeIf { it.isNotBlank() },
                         chevron = false,
@@ -240,6 +278,44 @@ private fun Suggestions(lines: List<SuggestionLine>, onPick: (Shortcut) -> Unit)
                 }
             }
         }
+    }
+}
+
+/**
+ * The look of the row the keys are on (the kit's row has none of its own), and selected to TalkBack. It's drawn over the
+ * row, since the kit's row paints its own ground over the modifier it's given: a light tint, and a line inside its edge.
+ */
+private val chosenRow = Modifier
+    .drawWithContent {
+        drawContent()
+        drawRect(Hue.highlight, alpha = 0.12f)
+        val line = 1.dp.toPx()
+        drawRect(
+            Hue.highlight,
+            topLeft = Offset(line / 2, line / 2),
+            size = Size(size.width - line, size.height - line),
+            style = Stroke(line),
+        )
+    }
+    .semantics { selected = true }
+
+/** Scrolls just far enough for the line at [index] to be whole in view (its top, when it's taller than the view). */
+private suspend fun LazyListState.reveal(index: Int) {
+    fun line() = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    val wasLaidOut = line() != null
+    if (!wasLaidOut) {
+        val above = index < firstVisibleItemIndex
+        scrollToItem(index) // Its top is at the view's top now: just far enough when it was above.
+        if (above) return
+    }
+    val found = line() ?: return
+    val overTop = found.offset - layoutInfo.viewportStartOffset
+    val overBottom = found.offset + found.size - layoutInfo.viewportEndOffset
+    when {
+        // It was below and is at the top: back down until its end is at the view's end.
+        !wasLaidOut -> scrollBy(minOf(overBottom, overTop).toFloat())
+        overTop < 0 -> scrollBy(overTop.toFloat())
+        overBottom > 0 -> scrollBy(minOf(overBottom, overTop).toFloat())
     }
 }
 
