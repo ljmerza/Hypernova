@@ -1,6 +1,7 @@
 // Voice typing through this server (docs/PROTOCOL.md, "Speech"). An app sends the microphone's sound over a socket and gets
-// the words back while the owner still talks. The reading is done by a speech recogniser that speaks the Wyoming protocol
-// (Home Assistant's: wyoming-whisper and the like), on this machine unless settings.json says where (`speechAt`).
+// the words back while the owner still talks. A speech recogniser already on this machine does the reading, when there's one
+// that speaks the Wyoming protocol (`speechAt` in settings.json says where, if it's elsewhere). Else the server's own does
+// (speech/engine.ts), once the owner had it downloaded (speech/files.ts).
 //
 // The recogniser reads a whole piece of sound at a time, and the more it's given the better it knows the words, and the
 // longer it takes. So a take is read twice over. Quickly, for the words on the screen: only what was said since the last
@@ -11,9 +12,12 @@
 import { connect, type Socket } from 'node:net'
 import type { RawData, WebSocket } from 'ws'
 import { answer, Refusal, type Exchange, type Route } from './http/kit.ts'
+import type { SpeechEngine } from './speech/engine.ts'
+import type { SpeechFiles } from './speech/files.ts'
 
 export const SPEECH_PATH = '/api/speech'
 export const SPEECH_LIVE = '/api/speech/live'
+export const SPEECH_MODEL = '/api/speech/model'
 /** Where Wyoming's recognisers listen unless told otherwise. */
 export const SPEECH_AT = '127.0.0.1:10300'
 
@@ -46,6 +50,8 @@ export type SpeechDeps = {
   /** `host:port` as kept, or null for [SPEECH_AT]. */
   at(): string | null
   setAt(at: string | null): void
+  files: Pick<SpeechFiles, 'ready' | 'state' | 'start' | 'remove'>
+  engine: Pick<SpeechEngine, 'warm' | 'read' | 'stop'>
   log(...parts: unknown[]): void
 }
 
@@ -312,15 +318,35 @@ export function openSpeech(deps: SpeechDeps) {
   const at = () => deps.at() ?? SPEECH_AT
   let takes = 0
 
+  type Reader = (pcm: Buffer, signal: AbortSignal) => Promise<string>
+  /** What reads now: the recogniser that's here already, else the server's own, else nothing. */
+  async function reader(): Promise<{ by: 'other' | 'own'; read: Reader } | null> {
+    const to = at()
+    if (await speechReady(to)) return { by: 'other', read: (pcm, signal) => readSpeech(to, pcm, signal) }
+    return deps.files.ready() ? { by: 'own', read: (pcm, signal) => deps.engine.read(pcm, signal) } : null
+  }
+
   const route: Route = async (call: Exchange) => {
-    if (call.path !== SPEECH_PATH) return false
-    if (call.method === 'PUT') {
+    if (call.path === SPEECH_MODEL && call.method === 'PUT') {
+      const wanted = ((await call.body()) as { isWanted?: unknown } | null)?.isWanted
+      if (typeof wanted !== 'boolean') throw new Refusal(400, 'setting_wrong', 'That setting is either on or off.')
+      if (wanted) {
+        const why = deps.files.state().cannot
+        if (why) throw new Refusal(409, 'speech_cannot', why)
+        deps.files.start()
+      } else {
+        deps.engine.stop()
+        await deps.files.remove()
+      }
+    } else if (call.path !== SPEECH_PATH) return false
+    else if (call.method === 'PUT') {
       const body = (await call.body()) as { at?: unknown } | null
       const to = body?.at
       if (to !== null && (typeof to !== 'string' || to.length > 200 || !addressOf(to))) throw new Refusal(400, 'setting_wrong', 'Give the address as host:port.')
       deps.setAt(to === SPEECH_AT ? null : to)
     } else if (call.method !== 'GET') return false
-    answer(call.res, 200, { at: at(), isReady: await speechReady(at()) })
+    const by = (await reader())?.by ?? null
+    answer(call.res, 200, { at: at(), isReady: by !== null, by, model: deps.files.state() })
     return true
   }
 
@@ -330,14 +356,30 @@ export function openSpeech(deps: SpeechDeps) {
     const fail = (cause: string, message: string) => { tell({ topic: 'speech.failed', cause, message }); ws.close(1000) }
     if (takes >= speechLimits.takes) return fail('occupied', 'This server is already listening to others.')
     takes++
-    const to = at()
     const broke = (e: unknown) => {
       over = true
       if (ws.readyState !== ws.OPEN) return
-      deps.log('speech: the recogniser at', to, 'failed:', (e as Error)?.message ?? e)
+      deps.log('speech: a take failed:', (e as Error)?.message ?? e)
       fail('speech_unavailable', "The speech recogniser on this server didn't answer.")
     }
-    const take = openTake((pcm, signal) => readSpeech(to, pcm, signal), (firm, tentative) => tell({ topic: 'speech.words', firm, tentative }), broke)
+    // Found once a take, and again when a reading failed: the one that was here may have gone, and the server's own can go on.
+    let found = reader()
+    void found.then((f) => {
+      if (over || f?.by === 'other') return
+      if (f) deps.engine.warm()
+      else broke(new Error('there is no recogniser here'))
+    })
+    const read: Reader = async (pcm, signal) => {
+      const f = await found
+      if (!f) throw new Error('there is no recogniser here')
+      try {
+        return await f.read(pcm, signal)
+      } catch (e) {
+        found = reader()
+        throw e
+      }
+    }
+    const take = openTake(read, (firm, tentative) => tell({ topic: 'speech.words', firm, tentative }), broke)
     let odd = Buffer.alloc(0)
     let over = false
     let quiet = setTimeout(() => ws.terminate(), speechLimits.idleMs)

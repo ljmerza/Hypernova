@@ -178,11 +178,13 @@ on-device recognizer, and the audio never leaves the phone (no fallback to the o
 without one has no mic). Nebrio keeps no audio and writes no words down.
 
 **Your server** (2026-12-21; `data/voice/VoiceEngines.kt`, `daemon/src/speech.ts`): the audio goes over the phone's
-paired connection to the server, which hands it to the speech recognizer at `speechAt` (`127.0.0.1:10300` unless the
-owner sets another; one on another machine gets it unencrypted, as the Wyoming protocol has no encryption). The server
-keeps it in memory for the take only: neither the audio nor the words are logged or written to disk. A server that can't
-listen, or can't be reached, hands over to the phone's own recognizer as last chosen there: Phone's recognizer unless
-On-device only was.
+paired connection to the server the session is on. That hands it to the speech recognizer at `speechAt`
+(`127.0.0.1:10300` unless the owner sets another; one on another machine gets it unencrypted, as the Wyoming protocol has
+no encryption), or, with none there, to its own, a process on the same machine that has no network use. The server keeps it
+in memory for the take only: neither the audio nor the words are logged or written to disk. A server that can't listen, or
+can't be reached, hands over to the phone's own recognizer as last chosen there: Phone's recognizer unless On-device only
+was. The server's own is downloaded only when the owner taps Download, from `registry.npmjs.org` and `github.com`, and used
+only if it matches the SHA-512 or SHA-256 in `daemon/src/speech/files.ts`. It's native code, and runs as the server's user.
 
 ### Client debug logs
 
@@ -286,6 +288,7 @@ The rules are at the write (`daemon/src/debug-scrub.ts`), so no call site has to
 | Anthropic | Whatever Claude Code sends it, the same as when the user runs Claude Code in a terminal: prompts (those typed on the phone too), the files Claude reads, and usage. The usage probe starts Claude Code itself to read the subscription's limits (**unverified**: not checked again for this page). | Anything about Nebrio's phone or its pairing. Nebrio itself never calls Anthropic's API. |
 | The owner's network and VPN | That a phone connects to the server's port 47323, and when. The traffic is TLS to the server's pinned certificate. | Message contents. |
 | A provider (OpenRouter, a gateway) | What a session using that provider sends, with that provider's key. | Any other session. |
+| npm's registry and GitHub (a tap of Download for the speech recognizer) | The unauthenticated downloads of its engine and its model, once, from the server's address. | Any audio or words. |
 | nodejs.org, Anthropic's installer, GitHub (setup) | The downloads the user asks for (Node.js is verified against the checksums it publishes). | -- |
 | GitHub (the app's releases, while `releaseCheck` is on, the default, or `autoUpdate`, on by default) | The daemon's unauthenticated `GET` of `api.github.com/repos/ljmerza/Nebrio/releases/latest`, 30 s after start and every 6 hours (with the last ETag; none while a rate limit lasts), from the server's address with a `nebrio-daemon/<version>` user agent; and, for a newer release only, the downloads of its `nebrio-<tag>.json` and `nebrio-<tag>.apk`, and with `autoUpdate` on, of its `nebrio-server-<tag>-linux.tar.gz`. | No token, nothing about sessions, devices or pairing. |
 | `downloads.claude.ai` (a tap of Check for updates, Claude Code) | The daemon's unauthenticated `GET` of `claude-code-releases/latest` or `stable`, at most once in 5 minutes, from the server's address. The file `claude update` itself reads. | No token, nothing about sessions, devices or pairing. |

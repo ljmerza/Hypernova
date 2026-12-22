@@ -35,11 +35,13 @@ class VoiceSettingsTest {
     @get:Rule val rule = createComposeRule()
     private val settings get() = SpeechSettings.of(context.storage)
 
-    private class Hub(val answer: Result<JSONObject>, val base: DemoStation = DemoStation(), val named: String? = null) : Station by base {
+    private class Hub(var answer: Result<JSONObject>, val base: DemoStation = DemoStation(), val named: String? = null) : Station by base {
         override val computer get() = base.computer.let { c -> named?.let { c.copy(name = it) } ?: c }
         val asked = mutableListOf<String>()
+        var onPut: (JSONObject) -> Unit = {}
         override suspend fun agentExt(method: String, path: String, body: JSONObject?, slow: Boolean): Result<JSONObject> {
-            asked += "$method $path"
+            asked += "$method $path" + (body?.let { " $it" } ?: "")
+            if (method == "PUT") onPut(body!!)
             return answer
         }
     }
@@ -110,5 +112,49 @@ class VoiceSettingsTest {
         rule.onNodeWithText(line(R.string.voice_server_ready, "studio")).assertExists()
         rule.onNodeWithText(line(R.string.voice_server_none, "attic", "127.0.0.1:10300")).assertExists()
         rule.snap("settings_voice_servers")
+    }
+
+    private fun own(condition: String, got: Long = 0, isReady: Boolean = false, cannot: String? = null, trouble: String? = null) = Result.success(
+        JSONObject().put("at", "127.0.0.1:10300").put("isReady", isReady)
+            .put("model", JSONObject().put("condition", condition).put("got", got).put("bytes", 494_413_415L).put("cannot", cannot ?: JSONObject.NULL).put("trouble", trouble ?: JSONObject.NULL)),
+    )
+
+    @Config(qualifiers = "+h1300dp")
+    @Test fun aServerFetchesItsOwnRecognizerSaysHowFarItIsAndGivesItUpAgain() {
+        val hub = Hub(own("absent"), named = "attic")
+        up(hub)
+        choose(R.string.voice_engine_server)
+        rule.onNodeWithText(line(R.string.voice_model_absent, "attic", 494)).assertExists()
+        rule.snap("settings_voice_download")
+        hub.onPut = { hub.answer = own("fetching", 123_603_353) }
+        rule.onNodeWithText(str(R.string.voice_model_fetch)).performClick()
+        rule.waitForIdle()
+        assertEquals("""PUT /api/speech/model {"isWanted":true}""", hub.asked.last())
+        rule.onNodeWithText(line(R.string.voice_model_fetching, "attic", 24)).assertExists()
+        // Looked at again by itself, until it's there.
+        hub.answer = own("fetching", 494_413_415)
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        rule.onNodeWithText(line(R.string.voice_model_placing, "attic")).assertExists()
+        hub.answer = own("ready", 494_413_415, isReady = true)
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        rule.onNodeWithText(line(R.string.voice_server_ready, "attic")).assertExists()
+        hub.onPut = { hub.answer = own("absent") }
+        rule.onNodeWithText(str(R.string.voice_model_remove)).performClick()
+        rule.waitForIdle()
+        assertEquals("""PUT /api/speech/model {"isWanted":false}""", hub.asked.last())
+        rule.onNodeWithText(str(R.string.voice_model_fetch)).assertExists()
+    }
+
+    @Test fun aServerThatCantOrCouldntSaysWhyAndOnlyTheSecondCanBeTriedAgain() {
+        up(Hub(own("absent", cannot = "Too little memory."), named = "attic"), Hub(own("absent", trouble = "it was cut off"), named = "studio"), Hub(own("absent", isReady = true), named = "den"))
+        choose(R.string.voice_engine_server)
+        rule.onNodeWithText(line(R.string.voice_model_cannot, "attic", "Too little memory.")).assertExists()
+        rule.onNodeWithText(line(R.string.voice_model_trouble, "studio", "it was cut off")).assertExists()
+        rule.onNodeWithText(line(R.string.voice_server_ready, "den")).assertExists()
+        rule.onNodeWithText(str(R.string.voice_model_again)).assertExists()
+        // One that has a recognizer already isn't offered another.
+        rule.onNodeWithText(str(R.string.voice_model_fetch)).assertDoesNotExist()
     }
 }

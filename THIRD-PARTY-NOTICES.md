@@ -44,6 +44,8 @@ Read from the Maven POMs of its runtime classpath, 2026-11-02. Each package hold
 | zod and the other packages of the daemon's `node_modules` | MIT, ISC or Apache-2.0: see each package's own LICENSE file, which stays in the bundle |
 | The agents' settings schemas, copied unchanged into `daemon/src/schemas/`: SchemaStore's `claude-code-settings.json` (https://github.com/SchemaStore/schemastore) and OpenAI Codex's `codex-rs/core/config.schema.json` at tag `rust-v0.164.0` (https://github.com/openai/codex; "OpenAI Codex, Copyright 2025 OpenAI") | Apache-2.0, each repository's own licence |
 | Node.js (downloaded at first use from nodejs.org, not bundled) | MIT and others: https://github.com/nodejs/node/blob/main/LICENSE |
+| sherpa-onnx, with ONNX Runtime (downloaded from npm when the owner asks for the speech recognizer, not bundled) | Apache-2.0, and MIT |
+| Parakeet TDT 0.6b v2 by NVIDIA, as exported by sherpa-onnx (downloaded from its GitHub releases then, not bundled): https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2 | CC BY 4.0 |
 | JetBrains Mono | SIL Open Font License 1.1 (`Fonts/OFL-*.txt`) |
 
 Nebrio does **not** include Claude Code, Codex or any other agent: it runs the copy you installed.

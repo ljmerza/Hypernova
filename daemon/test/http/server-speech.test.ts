@@ -8,7 +8,7 @@ import { openSpeech } from '../../src/speech.ts'
 
 let rig: Rig
 let opened = 0
-const speech = openSpeech({ at: () => '127.0.0.1:1', setAt() {}, log() {} })
+const speech = openSpeech({ at: () => '127.0.0.1:1', setAt() {}, log() {}, files: { ready: () => true, state: () => ({ condition: 'absent' as const, got: 0, bytes: 0, cannot: null, trouble: null }), start() {}, remove: async () => {} }, engine: { warm() {}, read: async () => '', stop() {} } })
 before(async () => { rig = await makeRig({ speech: (ws) => { opened++; speech.live(ws) } }) })
 after(async () => { await rig.close() })
 

@@ -17,6 +17,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,11 +34,14 @@ import io.github.ljmerza.nebrio.data.voice.AndroidSpeech
 import io.github.ljmerza.nebrio.data.voice.Hearing
 import io.github.ljmerza.nebrio.data.voice.HearingPhase
 import io.github.ljmerza.nebrio.data.voice.SpeechChoice
+import io.github.ljmerza.nebrio.data.voice.SpeechModel.Condition
 import io.github.ljmerza.nebrio.data.voice.SpeechServer
 import io.github.ljmerza.nebrio.data.voice.SpeechSettings
 import io.github.ljmerza.nebrio.data.voice.TrialResult
 import io.github.ljmerza.nebrio.data.voice.VoiceEngines
 import io.github.ljmerza.nebrio.data.voice.VoiceTrial
+import io.github.ljmerza.nebrio.data.voice.fetchSpeechModel
+import io.github.ljmerza.nebrio.data.voice.removeSpeechModel
 import io.github.ljmerza.nebrio.data.voice.speechServer
 import io.github.ljmerza.nebrio.ui.components.Button
 import io.github.ljmerza.nebrio.ui.components.Panel
@@ -49,6 +53,7 @@ import io.github.ljmerza.nebrio.ui.console.strong
 import io.github.ljmerza.nebrio.ui.theme.Prose
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The three ways as Settings shows them: the server, or one of the phone's own ([SpeechChoice]). */
 private enum class Engine { Phone, OnDevice, Server }
@@ -90,22 +95,66 @@ fun VoiceRecognitionSection(hub: Station? = Kernel.running, servers: List<Statio
     }
 }
 
-/** Whether [hub]'s server can listen, for the sessions on it. */
+/** Whether [hub]'s server can listen, for the sessions on it; and its own recognizer, for one that has none: fetched here, and taken away. */
 @Composable
 private fun ServerLine(hub: Station) {
+    val scope = rememberCoroutineScope()
     var answer by remember(hub) { mutableStateOf<Result<SpeechServer>?>(null) }
-    LaunchedEffect(hub) { answer = hub.speechServer().also { VoiceEngines.note(hub, it) } }
-    val name = hub.computer.name
-    val got = answer
-    val at = got?.getOrNull()
-    val line = when {
-        got == null -> stringResource(R.string.voice_server_looking, name)
-        at == null -> stringResource(R.string.voice_server_failed, name)
-        at.isReady -> stringResource(R.string.voice_server_ready, name)
-        else -> stringResource(R.string.voice_server_none, name, at.at)
+    var trouble by remember(hub) { mutableStateOf<String?>(null) }
+    fun take(r: Result<SpeechServer>) {
+        answer = r
+        VoiceEngines.note(hub, r)
+    }
+    fun ask(call: suspend () -> Result<SpeechServer>) {
+        scope.launch {
+            trouble = null
+            call().onSuccess { take(Result.success(it)) }.onFailure { trouble = it.message }
+        }
+    }
+    LaunchedEffect(hub) { take(hub.speechServer()) }
+    val at = answer?.getOrNull()
+    val model = at?.model
+    // While it comes, how far it is; a look that fails (the phone was out of reach) is only tried again.
+    if (model?.condition == Condition.Fetching) LaunchedEffect(hub) {
+        while (true) {
+            delay(LOOK_MS)
+            hub.speechServer().onSuccess { take(Result.success(it)) }
+        }
     }
     val look = kitLook()
-    Prose(line, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = look.body, color = look.muted)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Prose(serverWords(hub.computer.name, answer), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = look.body, color = look.muted)
+        trouble?.let { Prose(it, style = look.body, color = look.muted) }
+        when {
+            model == null -> Unit
+            model.condition == Condition.Fetching -> Button(stringResource(R.string.voice_model_stop), { ask { hub.removeSpeechModel() } })
+            model.condition == Condition.Ready -> Button(stringResource(R.string.voice_model_remove), { ask { hub.removeSpeechModel() } })
+            at.isReady || model.cannot != null -> Unit
+            else -> Button(stringResource(if (model.trouble != null) R.string.voice_model_again else R.string.voice_model_fetch), { ask { hub.fetchSpeechModel() } })
+        }
+    }
+}
+
+private const val LOOK_MS = 1_500L
+
+/** What [name]'s [answer] comes to; null until it's in. */
+@Composable
+private fun serverWords(name: String, answer: Result<SpeechServer>?): String {
+    val at = answer?.getOrNull()
+    val model = at?.model
+    val trouble = model?.trouble
+    val cannot = model?.cannot
+    return when {
+        answer == null -> stringResource(R.string.voice_server_looking, name)
+        at == null -> stringResource(R.string.voice_server_failed, name)
+        model?.condition == Condition.Fetching && model.percent == 100 -> stringResource(R.string.voice_model_placing, name)
+        model?.condition == Condition.Fetching -> stringResource(R.string.voice_model_fetching, name, model.percent)
+        at.isReady -> stringResource(R.string.voice_server_ready, name)
+        model == null -> stringResource(R.string.voice_server_none, name, at.at)
+        cannot != null -> stringResource(R.string.voice_model_cannot, name, cannot)
+        trouble != null -> stringResource(R.string.voice_model_trouble, name, trouble)
+        else -> stringResource(R.string.voice_model_absent, name, (model.bytes / 1_000_000).toInt())
+    }
 }
 
 /** Reads one sentence through a recognizer of the owner's choosing and says how fast and how right it was. The words go nowhere. */

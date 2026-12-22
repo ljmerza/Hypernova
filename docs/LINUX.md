@@ -182,6 +182,7 @@ Inside `<state>`:
 | `nb`, the status line script | `bin/` |
 | The app, downloaded from the latest release for the phones | `android/` |
 | The server's own update | `updates/`, `server-update.json` |
+| The speech recognizer, once it's downloaded, about 670 MB | `speech/` |
 | Isolated sessions: the image's id, the sign-in token (0600), the home's public address as last looked up, each running one's folder, the server's copy of their transcripts, which sessions ran isolated, the ones `nebrio isolated run` started, the starts waiting in its queue, the end checks' results and what they moved out, and the uncommitted work a run from the command left, as a patch | `iso/image.json`, `iso/token`, `iso/home-address.json`, `iso/runs/`, `iso/cfg/`, `iso/sessions.json`, `iso/command.json`, `iso/queue.json`, `iso/checks.json`, `iso/quarantine/`, `iso/kept/` |
 | The saved accounts of Claude Code and Codex: each one's whole sign-in, kept as saved, and which is main (`nebrio accounts`; the files are 0600 in 0700 folders and are never shown or sent) | `logins/claude/`, `logins/codex/` |
 

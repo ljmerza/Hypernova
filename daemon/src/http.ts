@@ -31,6 +31,8 @@ import { extrasRoute } from './agent-extras.ts'
 import { startAgentUpdates, updateNotice, versionRoute } from './agent-update.ts'
 import { openFollowDefault } from './follow-default.ts'
 import { openSpeech } from './speech.ts'
+import { speechEngine } from './speech/engine.ts'
+import { speechFiles } from './speech/files.ts'
 import { mcpRoute } from './mcp-routes.ts'
 import { changeSetting, settingsReply, undoChange } from './agent-settings-edit.ts'
 import { changeFormSetting, settingsForm, undoFormChange } from './agent-settings-form.ts'
@@ -428,7 +430,10 @@ const isolatedPick = async (id: string, menu: string, choice: number) => {
 
 // ── Voice typing through this server (speech.ts) ──
 const speechPrefs = () => store.settings as { speechAt?: unknown }
+const speechOwn = speechFiles({ dir: join(STATE_DIR, 'speech'), log })
 const speech = openSpeech({
+  files: speechOwn,
+  engine: speechEngine({ home: speechOwn.home, log }),
   at: () => { const a = speechPrefs().speechAt; return typeof a === 'string' && a ? a : null },
   setAt: (at) => {
     if (at === null) delete speechPrefs().speechAt

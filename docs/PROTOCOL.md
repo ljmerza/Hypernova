@@ -6470,11 +6470,20 @@ carries `reviewPrCount`, re-read on each registry poll; an older app ignores it.
   respawn anyway. One that can't be told, such as a session opened
   by hand in a terminal, stays as it is. The next message reads the whole conversation again (no prompt cache). An
   ended session opened again isn't a restart and keeps its model. An older server is 404, and an app then shows no switch.
-- **Speech** (`daemon/src/speech.ts`; owner, 2026-12-21). Voice typing read by the owner's own server, with a recogniser
-  that speaks the Wyoming protocol (Home Assistant's `wyoming-whisper` and the like). `GET /api/speech` answers
-  `{at: "host:port", isReady: boolean}`: where it asks, `127.0.0.1:10300` unless set, and whether a recogniser answered
-  there just now. `PUT` with `{at: "host:port" | null}` sets it (400 `setting_wrong` for anything else; null is the
-  usual place), kept as `speechAt` in `<support>/settings.json`. The socket is `GET /api/speech/live`, signed in as
+- **Speech** (`daemon/src/speech.ts`, `daemon/src/speech/`; owner, 2026-12-21 and 2026-12-22). Voice typing read by the
+  owner's own server. A recogniser that's already on the machine and speaks the Wyoming protocol (Home Assistant's
+  `wyoming-whisper` and the like) is used when it answers; else the server's own is, once it has been fetched.
+  `GET /api/speech` answers `{at: "host:port", isReady: boolean, by: "other" | "own" | null, model}`: where it looks for the
+  first, `127.0.0.1:10300` unless set, whether either can listen now, and which. `model` is its own:
+  `{condition: "absent" | "fetching" | "ready", got, bytes, cannot: string | null, trouble: string | null}`, the bytes
+  come and in all (at `got` = `bytes` it's being unpacked), why this server can't have it (a system it isn't made for,
+  under 4 GB of memory) and why the last try failed. `PUT /api/speech` with `{at: "host:port" | null}` sets the place (400
+  `setting_wrong` for anything else; null is the usual one), kept as `speechAt` in `<support>/settings.json`.
+  `PUT /api/speech/model` with `{isWanted: boolean}` fetches its own, or stops that and takes it away, and answers as the
+  `GET` does, at once (409 `speech_cannot` with the sentence). It's sherpa-onnx's engine from npm's registry and NVIDIA's
+  Parakeet TDT 0.6b v2 from sherpa-onnx's GitHub releases, about 490 MB, 670 MB in `<support>/speech`; each file's
+  checksum is in `speech/files.ts`, and one that differs is thrown away. English only. It runs in a process of its own
+  (`speech/reader.ts`) that starts with a take and ends 10 minutes after the last, 1 to 2 GB while it runs. The socket is `GET /api/speech/live`, signed in as
   `/api/live` is. The app sends the sound as binary messages (16-bit little-endian, one channel, 16 kHz) and
   `{"topic":"speech.done"}` at the end. The server sends `{"topic":"speech.ready"}` at once,
   `{"topic":"speech.words", firm, tentative}` while the owner talks (`firm` won't change any more), then
