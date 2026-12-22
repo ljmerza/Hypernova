@@ -1782,6 +1782,11 @@ val Str.id: Int
         Str.sk_tokens -> R.string.sk_tokens
         Str.sk_user_only -> R.string.sk_user_only
         Str.sk_user_only_body -> R.string.sk_user_only_body
+        Str.backends -> R.string.backends
+        Str.backends_blurb -> R.string.backends_blurb
+        Str.signin_sheet_title -> R.string.signin_sheet_title
+        Str.signin_replaces -> R.string.signin_replaces
+        Str.signin_done -> R.string.signin_done
     }
 
 /** The plurals resource behind a [Plural]. */
@@ -1856,4 +1861,5 @@ val Plural.id: Int
         Plural.tips_note_line -> R.plurals.tips_note_line
         Plural.av_confirm_running -> R.plurals.av_confirm_running
         Plural.raw_hidden -> R.plurals.raw_hidden
+        Plural.engines_settings_blurb -> R.plurals.engines_settings_blurb
     }

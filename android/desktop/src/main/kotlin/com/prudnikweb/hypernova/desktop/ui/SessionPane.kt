@@ -181,7 +181,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
     val following = remember { ChatFollowing() }
     // The window's ways out, with a file opening in the side pane where the window says it's on the phone.
     val window = LocalLauncher.current
-    val opener = remember(window, s.ref) { window.withFilesInPane({ hub.chat(s.ref)?.workFolder ?: s.workFolder }, { hub.chat(s.ref)?.workspace ?: s.workspace }) }
+    val opener = remember(window, s.ref) { window.withFilesInPane({ hub.chat(s.ref)?.workFolder ?: s.workFolder }, { hub.chat(s.ref)?.workspace ?: s.workspace }).withProviderPages(shell) }
     val links = remember(opener) { LinkHandler(opener) }
     val box = remember { FocusRequester() }
     val status = rememberTopLine(hub, s, hub.posts(s.ref), hub.delivering(s.ref), away = if (hub.reach.condition == ReachState.Open) null else reachWord(hub.reach.condition, hub.reach.issue))

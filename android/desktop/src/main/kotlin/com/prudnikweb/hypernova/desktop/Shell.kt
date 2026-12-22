@@ -160,6 +160,7 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
     fun openFromAlert(server: String?, session: String?) {
         server?.let(Kernel::visit)
         settings = false
+        settingsPage = null
         adding = false
         val at = server ?: Kernel.activeId
         if (session != null && at != null) {

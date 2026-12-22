@@ -22,11 +22,8 @@ import com.prudnikweb.hypernova.data.AgentSettingsReply
 import com.prudnikweb.hypernova.data.AgentSettingsTooOld
 import com.prudnikweb.hypernova.data.AgentUpdateJob
 import com.prudnikweb.hypernova.data.AgentVersion
-import com.prudnikweb.hypernova.data.AreYouSure
-import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.agentVersion
 import com.prudnikweb.hypernova.data.checkAgentVersion
 import com.prudnikweb.hypernova.data.providers.BackendWords
@@ -139,33 +136,18 @@ fun AgentVersionPart(hub: Station, agent: String, fact: VersionFact) {
                     if (current?.canUpdate == true) {
                         val latest = current.latest.orEmpty()
                         Button(stringResource(Str.av_update, latest), {
-                            confirmAgentUpdate(words, confirm, server, name, current) {
+                            confirm(agentUpdateQuestion(words, server, name, current) {
                                 scope.launch {
                                     trouble = null
                                     took(hub.updateAgent(agent))
                                 }
-                            }
+                            })
                         }, kind = ButtonKind.Main, enabled = !checking)
                     }
                 }
             }
         }
     } }
-}
-
-/**
- * The confirm before an update, the same from this section and from Agents & providers: what changes and how, what's running,
- * what the update does to it, and any warning. [go] runs only after it's confirmed. It asks as before any of someone else's code.
- */
-fun confirmAgentUpdate(words: Strings, confirm: (AreYouSure) -> Unit, server: String, name: String, current: AgentVersion, go: () -> Unit) {
-    val latest = current.latest.orEmpty()
-    val parts = listOfNotNull(
-        words.getString(Str.av_confirm_what, name, current.version ?: words.getString(Str.av_unknown), latest, current.words.orEmpty()),
-        current.running.takeIf { it > 0 }?.let { words.getQuantityString(Plural.av_confirm_running, it, it) },
-        current.effect,
-        current.warning,
-    )
-    confirm(AreYouSure(words.getString(Str.pl_run_title, server), parts.joinToString("\n\n"), words.getString(Str.pl_run_action), risky = true, onYes = go))
 }
 
 /** How the update is doing, or how it ended, and what the updater itself said on request. */

@@ -476,7 +476,7 @@ private object DeskScreens : UiScreens {
 
     @Composable
     override fun Page(sourceKey: String, title: String, onBack: () -> Unit, subtitle: String?, content: @Composable BoxScope.(top: Dp, source: Modifier) -> Unit) =
-        DeskPageFrame(title, onBack, subtitle, content)
+        DeskPageFrame(title, onBack, subtitle, content = content)
 
     @Composable
     override fun pageBottom(): Dp = 24.dp

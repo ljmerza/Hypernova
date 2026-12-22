@@ -365,6 +365,10 @@ The phone's switches (`NotificationSwitches` in `:sharedui`), with no fold: the 
 
 An isolated session's review is the kit's own parts in the side pane (`ui.review`): a summary line, then the files that must not change in a box edged and tagged in the caution colour (`Hue.caution`, `ConsoleLook.ask`) above every list, then the commits and the two lists of files, a file opening on the Changes feature's own page for its lines. The way back is two buttons side by side under the folder and branch fields, the apply one in red because it writes in the real folder, and the server's ask comes up right under them, in a box edged in the caution colour with No in focus, never in a window of its own, so it works with the keys, fits a narrow window and sits where the pointer already is.
 
+## Providers and agents (the desktop)
+
+The phone's pages in the window's title row. From 900 dp of the page's width the list is a 400 dp column with the editor or the sign-in beside it under its own title, the page no wider than 1200 dp; narrower, one takes the other's place. Claude Code's sign-in is a neutral capsule over the list, and leaving something typed asks in the window's usual card.
+
 ## Motion
 - Easing: expo-out, `cubic-bezier(.16, 1, .3, 1)`.
 - Durations: 150ms for hover and press, 180ms for dialogs, 500ms for reveals, 600ms for sections.

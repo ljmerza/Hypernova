@@ -69,6 +69,7 @@
     <string name="desk_files_on_phone">Files open on your phone.</string>
     <string name="desk_terminal_on_phone">A session\'s live terminal is on your phone.</string>
     <string name="desk_settings_on_phone">That\'s in the phone\'s app, for now.</string>
+    <string name="desk_providers_pick">Choose a provider to change it, or connect a new one.</string>
     <string name="desk_tips_on_phone">The hidden gestures are for the phone. Settings has them there.</string>
     <string name="desk_agent_on_phone">An agent\'s own screen is on your phone.</string>
     <string name="desk_diagram_note">A diagram. It draws on your phone, and this is what it\'s made from.</string>

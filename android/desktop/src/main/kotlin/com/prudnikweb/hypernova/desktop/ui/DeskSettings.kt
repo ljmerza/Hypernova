@@ -35,20 +35,24 @@ import com.prudnikweb.hypernova.ui.theme.Prose
 @Composable
 internal fun DeskAppSettings(shell: Shell) {
     Spacer(Modifier.height(16.dp))
-    DeskNotifications()
+    DeskNotifications(saysNoTray = false)
 }
 
 /** The same for [hub]'s server, last on the page. */
 @Composable
 internal fun DeskServerSettings(shell: Shell, hub: Station) {
+    Box(Modifier.padding(top = 16.dp)) { ProvidersRow(shell, hub) }
     DeskAgentRows(shell, hub)
 }
 
 /** The page of Settings called [page]; [hub] is null with no server on screen. A name nothing answers to goes back. */
 @Composable
 internal fun DeskSettingsPage(shell: Shell, hub: Station?, page: String, onBack: () -> Unit) {
-    if (page.startsWith(AGENT_PAGE)) return DeskAgentPage(shell, hub, page, onBack)
-    LaunchedEffect(page) { onBack() }
+    when {
+        page.startsWith(PROVIDERS_PAGE) && hub != null -> ProvidersPage(shell, hub, page, onBack)
+        page.startsWith(AGENT_PAGE) -> DeskAgentPage(shell, hub, page, onBack)
+        else -> LaunchedEffect(page) { onBack() }
+    }
 }
 
 /** The widest a settings page grows: wider than Settings' own column, since a list and a form sit in it. */
@@ -59,9 +63,9 @@ internal val LocalDeskPageMax = compositionLocalOf { PAGE_MAX }
 
 /** A page both apps have, in this window: its title and Back in a row, then [content], which starts right under it. */
 @Composable
-internal fun DeskPageFrame(title: String, onBack: () -> Unit, subtitle: String?, content: @Composable BoxScope.(top: Dp, source: Modifier) -> Unit) {
+internal fun DeskPageFrame(title: String, onBack: () -> Unit, subtitle: String?, max: Dp? = null, content: @Composable BoxScope.(top: Dp, source: Modifier) -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = LocalDeskPageMax.current).fillMaxSize().padding(horizontal = 24.dp)) {
+        Column(Modifier.widthIn(max = max ?: LocalDeskPageMax.current).fillMaxSize().padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Prose(title, Modifier.semantics { heading() }, style = Lettering.banner, color = Hue.text)

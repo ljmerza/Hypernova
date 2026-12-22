@@ -1147,6 +1147,8 @@ enum class Str {
     raw_expand_all, raw_link, raw_malformed, raw_mode_json, raw_mode_settings, raw_note, raw_reopen, raw_title, raw_too_big, sk_elsewhere, sk_err,
     sk_intro_claude, sk_intro_codex, sk_lock_author, sk_lock_flag, sk_lock_other, sk_lock_plugin, sk_lock_policy, sk_name_only, sk_name_only_body, sk_none,
     sk_off, sk_off_body, sk_on, sk_on_body, sk_title_claude, sk_title_codex, sk_tokens, sk_user_only, sk_user_only_body,
+    // The agents and providers pages and their hosts (ui/settings/ProvidersHosts.kt), the desktop's row for them, and its question before something typed is left.
+    backends, backends_blurb, signin_sheet_title, signin_replaces, signin_done,
 }
 
 enum class Plural {
@@ -1212,4 +1214,5 @@ enum class Plural {
     tips_note_line,
     av_confirm_running,
     raw_hidden,
+    engines_settings_blurb,
 }

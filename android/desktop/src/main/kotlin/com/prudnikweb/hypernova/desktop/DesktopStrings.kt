@@ -249,6 +249,7 @@ enum class Ui {
     desk_agent_codex_row,
     desk_agent_raw_row,
     desk_skill_pick,
+    desk_providers_pick,
     desk_tips_on_phone,
     desk_diagram_note,
     request_cue,
