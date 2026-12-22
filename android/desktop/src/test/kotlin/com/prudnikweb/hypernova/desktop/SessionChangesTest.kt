@@ -249,6 +249,7 @@ class SessionChangesTest {
         assertTrue("the same line: ${handle().x()} and $at", abs(handle().x() - at) < 2f)
         onNode(hasText(word(Str.session_sheet_title)) and hasAnyAncestor(hasTestTag(SHEET_TAG))).performClick()
         waitForIdle()
+        until("the Git part has loaded") { there("3 files touched") }
         onNode(hasText("3 files touched")).performScrollTo().performClick()
         waitForIdle()
         opens("invoice.ts")
