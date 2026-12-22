@@ -1498,6 +1498,30 @@ val Str.id: Int
         Str.agents_fold_both -> R.string.agents_fold_both
         Str.pending_name_note -> R.string.pending_name_note
         Str.pending_name_said -> R.string.pending_name_said
+        Str.shade_prefs -> R.string.shade_prefs
+        Str.nc_master_desc -> R.string.nc_master_desc
+        Str.nc_master_off_desc -> R.string.nc_master_off_desc
+        Str.nc_which -> R.string.nc_which
+        Str.nc_which_all -> R.string.nc_which_all
+        Str.nc_which_some -> R.string.nc_which_some
+        Str.nc_answers -> R.string.nc_answers
+        Str.nc_answers_desc -> R.string.nc_answers_desc
+        Str.nc_finished -> R.string.nc_finished
+        Str.nc_finished_desc -> R.string.nc_finished_desc
+        Str.nc_waiting -> R.string.nc_waiting
+        Str.nc_waiting_desc -> R.string.nc_waiting_desc
+        Str.nc_errors -> R.string.nc_errors
+        Str.nc_errors_desc -> R.string.nc_errors_desc
+        Str.nc_limits -> R.string.nc_limits
+        Str.nc_limits_desc -> R.string.nc_limits_desc
+        Str.nc_later -> R.string.nc_later
+        Str.nc_later_desc -> R.string.nc_later_desc
+        Str.nc_updates -> R.string.nc_updates
+        Str.nc_updates_desc -> R.string.nc_updates_desc
+        Str.nc_ask_master -> R.string.nc_ask_master
+        Str.nc_ask_answers -> R.string.nc_ask_answers
+        Str.nc_ask_body -> R.string.nc_ask_body
+        Str.nc_ask_action -> R.string.nc_ask_action
     }
 
 /** The plurals resource behind a [Plural]. */

@@ -353,7 +353,7 @@ This keeps the key and tokens out of a copy of the client's folder. It doesn't k
 
 ### Alerts from the client
 
-When something needs you and the client's window isn't in front, an alert comes from the system's tray, saying which session is asking but not what it wants to run. Click it to bring the window back: the answer is given there, with the whole command in front of you. **Settings** in the client says whether your desktop can show them.
+When a session needs you, finishes or fails and the client's window isn't in front, an alert comes from the system's tray, saying which session but not what it said or wants to run. Click it to bring the window back with that session open: any answer is given there, with the whole command in front of you. **Settings** in the client says whether your desktop can show them.
 
 - **They only come while the client is running.** Closing the window ends it, so minimize the window instead.
 - **Plain GNOME has no tray this can use,** so nothing pops up there. The window's title counts what needs you, for example `(2) Hypernova`. A desktop with a tray works: KDE, Xfce and the like, or GNOME with a tray extension. That list is from how those desktops are described: only a bare X11 tray has been tried.

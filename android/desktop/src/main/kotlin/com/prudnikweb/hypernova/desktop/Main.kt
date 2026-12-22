@@ -69,6 +69,7 @@ fun startCore(platform: DesktopPlatform): Shell {
         HostWords.recall(platform.storage)
         Kernel.boot(platform)
         Kernel.flashSink = shell::say
+        platform.alerts.opened = shell::openFromAlert
         // The window is this app's whole presence: with no background to fall back on, it's always "on screen".
         Kernel.markInView(true)
     }
@@ -156,17 +157,13 @@ fun main() {
                 )
             }
             DisposableEffect(window) {
-                platform.alerts.opened = { server ->
-                    // The server that asked comes on screen; with All servers shown it stays shown ([Kernel.visit]).
-                    server?.let(Kernel::visit)
-                    shell.settings = false
-                    shell.adding = false
+                shell.raise = {
                     state.isMinimized = false
                     window.isVisible = true
                     window.toFront()
                     window.requestFocus()
                 }
-                onDispose { platform.alerts.opened = {} }
+                onDispose { shell.raise = {} }
             }
             CompositionLocalProvider(LocalWindowState provides state) {
                 Scaled(scale) { Root(shell, platform.tokens) }

@@ -19,9 +19,8 @@ import java.awt.event.MouseEvent
 import javax.swing.SwingUtilities
 
 /*
- * The tray alert: when something needs input and the
- * window isn't what the owner is looking at. What's worth an alert is decided where it is on a phone, in LiveHub and
- * NotificationPrefs. This only says it, and never what the request would run.
+ * The tray alert: the phone's notifications, on a desktop. What's worth an alert is decided where it is on a phone, in
+ * the hub (HubState) and NotificationPrefs. This only says it, and never what the request would run or a session said.
  */
 
 /** Where an alert can appear: the system's tray here, a stand-in in a test. */
@@ -90,12 +89,12 @@ class AwtTray(private val log: Log, private val image: () -> Image) : AlertSurfa
  * The data layer's [Alerter] on a desktop. [NetStation][com.prudnikweb.hypernova.data.NetStation] decides when to call it:
  * only with the window not in front or for a server not on screen, an agent's ask only once it has waited, and each
  * approval once ([Kernel.markInView] follows the focus for this: Main.kt). Then this takes the owner's switches
- * ([NotificationPrefsStore], off nowhere yet on a desktop) and keeps to what needs input: approvals, questions, plans,
- * a session waiting in its terminal, and an account that needs its owner. The rest of a phone's notices stay in the log.
+ * ([NotificationPrefsStore]).
  *
- * It says who asks, never what. A system's alert can sit in a history or show over a locked screen, as a phone's can,
- * and here nothing can tell the two apart, so this keeps a phone's lock-screen rule. There's no Allow on it at all:
- * Allow stays beside the whole command, on the card.
+ * It says who, never what. A system's alert can sit in a history or show over a locked screen, as a phone's can,
+ * and here nothing can tell the two apart. So a session's reply, its error, a command, a note's words and a server's
+ * reason are never in it; only the app's own words about an account or a computer are. There's no button on it
+ * either: AWT's alert has none, and nothing is allowed or denied from outside the window.
  *
  * An alert can't be taken back on these systems, so what's answered elsewhere just fades. A click finds the list as it is.
  */
@@ -108,12 +107,13 @@ class TrayNotifier(
     /** Each request said, newest last, as a second line of defence behind the hub's own. */
     private val told = LinkedHashSet<String>()
     private var lastServer: String? = null
+    private var lastSession: String? = null
 
-    /** What a click does, with the server the last alert was from. Main.kt brings the window forward. */
-    var opened: (server: String?) -> Unit = {}
+    /** What a click does, with the server and the session (where it has one) of the last alert. [startCore] sets it. */
+    var opened: (server: String?, session: String?) -> Unit = { _, _ -> }
 
     init {
-        surface.clicked = { opened(lastServer) }
+        surface.clicked = { opened(lastServer, lastSession) }
     }
 
     override fun mayAlert(): Boolean = surface.available
@@ -128,22 +128,31 @@ class TrayNotifier(
             else -> who?.let { Ui.shade_action.format(it) } ?: Ui.shade_action_bare.text()
         }
         val agent = a.workerRef != null
-        say(title, lookInTheWindow(from(server, a.workerCaption.takeIf { agent }, agent)), server)
+        say(title, under(from(server, a.workerCaption.takeIf { agent }, agent), Ui.desk_alert_body.text()), server, a.chatRef)
     }
 
     override fun alert(n: Alert, server: String?) {
-        if (n.category !in NEEDS_INPUT) {
-            log.d(TAG, "a notice, not shown: ${n.category}")
-            return
-        }
         if (!allowed(n.category)) return
-        // The hub says the account's once per episode, under one id, so only a session's are held to their id.
+        // The hub says the account's and a failed update's once, each under one id, so only a session's are held to their id.
         if (n.chatId != null && !firstTime("notice:$server:${n.ref}")) return
+        // A session's: who, then where it's from. A computer's own: its name is the heading already.
+        fun session(heading: Ui, body: Ui) = say(heading.format(n.heading), under(from(server, null, false), body.text()), server, n.chatId)
         when (n.category) {
-            Alert.Sort.Identity -> say(n.heading, n.content, server)
-            Alert.Sort.Pending -> say(Ui.alert_heading_pending.format(n.heading), lookInTheWindow(from(server, null, false)), server)
-            else -> say(Ui.alert_heading_wants_you.format(n.heading), lookInTheWindow(from(server, null, false)), server)
+            Alert.Sort.Done -> session(Ui.alert_heading_wrapped, Ui.desk_alert_done)
+            Alert.Sort.Broke -> session(Ui.alert_heading_fault, Ui.desk_alert_broke)
+            Alert.Sort.Pending -> session(Ui.alert_heading_pending, Ui.desk_alert_body)
+            Alert.Sort.Permit, Alert.Sort.Inquiry, Alert.Sort.Proposal -> session(Ui.alert_heading_wants_you, Ui.desk_alert_body)
+            // The server's reason could quote anything; the rest of these are the app's own words.
+            Alert.Sort.ServerUpdateFailed -> say(n.heading, Ui.desk_alert_update.text(), server, null)
+            Alert.Sort.Power -> say(Ui.alert_heading_wants_you.format(n.heading), n.content, server, null)
+            Alert.Sort.Identity, Alert.Sort.Cap, Alert.Sort.Upgrade, Alert.Sort.Later -> say(n.heading, n.content, server, n.chatId)
         }
+    }
+
+    /** A server's note: a message that's still waiting. The phone shows its words; here it's only that there is one. */
+    fun note(server: String?, title: String) {
+        if (!allowed(Alert.Sort.Later)) return
+        say(title.ifBlank { APP_NAME }, under(from(server, null, false), Ui.desk_alert_note.text()), server, null)
     }
 
     private fun allowed(kind: Alert.Sort) = NotificationPrefsStore.get(storage).allows(kind)
@@ -165,10 +174,11 @@ class TrayNotifier(
         }
     }
 
-    private fun lookInTheWindow(from: String?): String = listOfNotNull(from, Ui.desk_alert_body.text()).joinToString("\n")
+    private fun under(from: String?, words: String): String = listOfNotNull(from, words).joinToString("\n")
 
-    private fun say(title: String, text: String, server: String?) {
+    private fun say(title: String, text: String, server: String?, session: String?) {
         lastServer = server
+        lastSession = session
         surface.show(title, text)
     }
 
@@ -184,7 +194,6 @@ class TrayNotifier(
     private companion object {
         const val TAG = "Notify"
         const val MAX_TOLD = 500
-        val NEEDS_INPUT = setOf(Alert.Sort.Permit, Alert.Sort.Inquiry, Alert.Sort.Proposal, Alert.Sort.Pending, Alert.Sort.Identity)
     }
 }
 

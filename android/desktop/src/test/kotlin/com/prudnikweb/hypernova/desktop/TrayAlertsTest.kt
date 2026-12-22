@@ -128,10 +128,11 @@ class TrayAlertsTest {
         assertEquals(Ui.shade_plan.format("Migrate the payments table"), lastSaid().first)
 
         val opened = CopyOnWriteArrayList<String?>()
-        platform.alerts.opened = { opened += it }
+        val was = platform.alerts.opened
+        platform.alerts.opened = { server, session -> opened += server; opened += session }
         alerts.clicked()
-        assertEquals(listOf<String?>(Kernel.activeId), opened.toList())
-        platform.alerts.opened = {}
+        assertEquals(listOf<String?>(Kernel.activeId, "s1"), opened.toList())
+        platform.alerts.opened = was
     }
 
     @Test fun theOwnersSwitchesHoldAndTheCardsDontCare() = runDesktopComposeUiTest(900, 700) {
@@ -174,13 +175,9 @@ class TrayAlertsTest {
     private fun notice(kind: Alert.Sort, id: String = "$kind:s1:1", sessionId: String? = "s1", text: String = "the words") =
         Alert(id, kind, sessionId, "cosmos renderer", text)
 
-    @Test fun onlyWhatNeedsInputIsAnAlert() {
+    @Test fun aSessionsWordsAreNeverSaidAndTheAccountsAre() {
         val tray = StandTray()
         val n = notifier(tray)
-        for (k in listOf(Alert.Sort.Done, Alert.Sort.Broke, Alert.Sort.Upgrade, Alert.Sort.Cap, Alert.Sort.Power, Alert.Sort.Later, Alert.Sort.ServerUpdateFailed)) {
-            n.alert(notice(k))
-        }
-        assertEquals(emptyList<Pair<String, String>>(), tray.shown.toList())
         n.alert(notice(Alert.Sort.Pending, text = "what it's asking, maybe a secret"))
         assertEquals(Ui.alert_heading_pending.format("cosmos renderer") to Ui.desk_alert_body.text(), tray.shown.last())
         n.alert(notice(Alert.Sort.Pending))
@@ -208,7 +205,7 @@ class TrayAlertsTest {
         assertEquals(Ui.notif_server_from_agent.format("juniper", "implement:fix") + "\n" + Ui.desk_alert_body.text(), tray.shown.last().second)
 
         val heard = CopyOnWriteArrayList<String?>()
-        n.opened = { heard += it }
+        n.opened = { server, _ -> heard += server }
         tray.clicked()
         assertEquals("a click goes to the server of the last alert", listOf<String?>("other"), heard.toList())
     }

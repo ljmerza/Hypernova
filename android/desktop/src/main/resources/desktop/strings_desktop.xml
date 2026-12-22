@@ -96,8 +96,13 @@
     <string name="desk_folder_failed">The folder couldn\'t be opened here. Copy its path instead.</string>
     <string name="desk_folder_copied">Folder path copied</string>
     <string name="desk_alert_body">Open the window to see what it wants.</string>
+    <string name="desk_alert_done">Open the window to read its answer.</string>
+    <string name="desk_alert_broke">Open the window to see what happened.</string>
+    <string name="desk_alert_update">Its server\'s update didn\'t go through. Open the window to see why.</string>
+    <string name="desk_alert_note">A message is still waiting. Open the window to see why.</string>
+    <string name="desk_nc_master_off">Nothing from any server. The window still shows everything.</string>
     <string name="desk_alerts_title">Alerts</string>
-    <string name="desk_alerts_tray">When something needs you and this window isn\'t in front, an alert comes from the tray. Click it to come back here.</string>
+    <string name="desk_alerts_tray">When a session needs you, finishes or fails and this window isn\'t in front, an alert comes from the tray. Click it to open it here.</string>
     <string name="desk_alerts_no_tray">This desktop has no tray that this app can use, so no alert can appear. The window\'s title counts what needs you instead.</string>
     <string name="desk_key_title">This computer\'s key and sign-in tokens</string>
     <string name="desk_key_none">There\'s no key on this computer yet. One is made when it pairs.</string>

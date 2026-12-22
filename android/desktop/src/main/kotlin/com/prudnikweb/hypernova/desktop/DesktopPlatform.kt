@@ -279,10 +279,10 @@ object ProcessLink : BackgroundLink {
 }
 
 /**
- * Nothing is shown: an alert about a waiting message would lead nowhere from here. A note is still marked seen, so
- * what this window has passed over stays passed over.
+ * A server's notes: each is marked seen, so what this window has passed over stays passed over, and one that's new
+ * goes to [said] for the tray, which says there is one and not what it says.
  */
-class QuietNotes(private val log: Log, storage: Storage, server: String?) : NoteNotifier {
+class QuietNotes(storage: Storage, server: String?, private val said: (title: String) -> Unit = {}) : NoteNotifier {
     private val prefs = storage.prefs("hypernova")
     private val key = "notesSeen" + (server?.let { ".$it" } ?: "")
 
@@ -296,9 +296,7 @@ class QuietNotes(private val log: Log, storage: Storage, server: String?) : Note
         return true
     }
 
-    override fun post(key: String, title: String, text: String) {
-        log.d("Notify", "a note, not shown: a waiting message, which this window doesn't alert about")
-    }
+    override fun post(key: String, title: String, text: String) = said(title)
 }
 
 /** Everything the data layer needs, on this computer, its files under [home]. */
@@ -337,7 +335,7 @@ class DesktopPlatform(
     }
     override val background: BackgroundLink = ProcessLink
     override fun retryAlarm(): RetryAlarm = DesktopRetryAlarm(ticks, main)
-    override fun notes(server: String?): NoteNotifier = QuietNotes(log, folder, server)
+    override fun notes(server: String?): NoteNotifier = QuietNotes(folder, server) { alerts.note(server, it) }
     override fun notifier(): Alerter = alerts
     override fun thumbOf(path: String): Any? = null
     override fun started() = Unit

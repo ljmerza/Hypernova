@@ -1107,6 +1107,11 @@ enum class Str {
     acc_live_unknown, acc_live_unreadable, acc_save, acc_switch, acc_more, acc_rename, acc_make_main, acc_remove, acc_cancel, acc_name_title,
     acc_name_hint, acc_name_ok, acc_rename_title, acc_rename_ok, acc_switch_title, acc_switch_yes, acc_remove_title, acc_remove_body, acc_remove_yes,
     acc_action_failed, acc_unavailable, acc_checking, acc_row_spoken, acc_actions_spoken,
+    // Which notifications this device posts (ui/settings/NotificationSwitches.kt).
+    shade_prefs, nc_master_desc, nc_master_off_desc, nc_which, nc_which_all, nc_which_some,
+    nc_answers, nc_answers_desc, nc_finished, nc_finished_desc, nc_waiting, nc_waiting_desc, nc_errors, nc_errors_desc,
+    nc_limits, nc_limits_desc, nc_later, nc_later_desc, nc_updates, nc_updates_desc,
+    nc_ask_master, nc_ask_answers, nc_ask_body, nc_ask_action,
 }
 
 enum class Plural {

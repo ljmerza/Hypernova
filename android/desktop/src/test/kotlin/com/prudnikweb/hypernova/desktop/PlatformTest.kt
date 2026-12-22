@@ -332,10 +332,10 @@ class PlatformTest {
 
     @Test fun aNoteIsToldOnce() {
         DesktopStorage(home(), log).use { s ->
-            val n = QuietNotes(log, s, "srv")
+            val n = QuietNotes(s, "srv")
             assertTrue(n.firstTime(listOf("a", "b")))
             assertFalse(n.firstTime(listOf("a")))
-            assertTrue("per server", QuietNotes(log, s, "other").firstTime(listOf("b")))
+            assertTrue("per server", QuietNotes(s, "other").firstTime(listOf("b")))
         }
     }
 

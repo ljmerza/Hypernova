@@ -57,6 +57,9 @@ class HistoryView {
  * this computer's own key, then mutual TLS for everything after it. HubViewModel does the same on a phone.
  */
 class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
+    /** Brings the window to the front: set by Main.kt, which has the window. */
+    var raise: () -> Unit = {}
+
     /** "Pair another" over a server that's already paired. */
     var adding by mutableStateOf(false)
     /** The Settings screen is up: it goes over whatever was there, and goes back to it. */
@@ -148,6 +151,26 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
         }
         search(EVERY_SERVER, "")
         toTop = true
+    }
+
+    /**
+     * A click on an alert: the window in front, its server on screen (with All servers shown it stays shown,
+     * [Kernel.visit]), and its session in the pane, over whatever was there. An alert with no session leaves the page as it was.
+     */
+    fun openFromAlert(server: String?, session: String?) {
+        server?.let(Kernel::visit)
+        settings = false
+        adding = false
+        val at = server ?: Kernel.activeId
+        if (session != null && at != null) {
+            isolatedPage = false
+            rulesAgent = null
+            newSession = false
+            pickingServer = false
+            page = Page.Sessions
+            choose(at, session)
+        }
+        raise()
     }
 
     /** A session started from the form: its form goes, and it's what's on screen. */
