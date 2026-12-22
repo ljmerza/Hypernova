@@ -15,7 +15,10 @@ import com.prudnikweb.hypernova.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
 /** A session's open terminal: the connection and its screen ([session]), and the panel's state ([state]). */
-class LiveTerminal(val session: TermSession, val state: TerminalState)
+class LiveTerminal(val session: TermSession, val state: TerminalState) {
+    /** The state's key before anyone asked to connect. */
+    internal val unasked: Any = state.connectKey
+}
 
 /**
  * Keeps a session's terminal open while this is composed, wherever its view is drawn: connected, reconnected and
@@ -47,8 +50,9 @@ fun rememberLiveTerminal(hub: Station, sessionId: String, prefs: Prefs): LiveTer
         live.state.sessionPresence(chat != null, chat?.tty != null)
     }
     // Its own job: another ask to connect doesn't cut one that's under way, as on the phone.
+    // Not before the view is ready: a job queued then would run just after it, beside the one the view asks for.
     LaunchedEffect(live, live.state.connectKey) {
-        scope.launch { live.state.connectNow() }
+        if (live.state.connectKey != live.unasked) scope.launch { live.state.connectNow() }
     }
     // Over for good: the socket goes.
     LaunchedEffect(live, live.state.status) {

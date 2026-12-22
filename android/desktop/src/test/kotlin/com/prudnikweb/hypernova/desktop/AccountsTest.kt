@@ -157,6 +157,12 @@ class AccountsTest {
     private fun ComposeUiTest.shows(text: String, substring: Boolean = false) =
         until("“$text” is on the screen") { onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty() }
 
+    /** An action's answer is in: until then the rows' buttons are off, and a click on one does nothing. */
+    private fun ComposeUiTest.settled() {
+        until("the answer is in") { onAllNodes(hasText(word(Str.acc_checking))).fetchSemanticsNodes().isEmpty() }
+        waitForIdle()
+    }
+
     private fun ComposeUiTest.button(text: String, index: Int = 0) =
         onAllNodes(hasText(text) and hasClickAction()).let { if (index == 0) it.onFirst() else it[index] }
 
@@ -236,8 +242,10 @@ class AccountsTest {
         until("main went") { calls.any { it.first == "main" } }
         assertEquals("a2", calls.last().second.getString("account"))
         until("Work is main") { claude.accounts.first { it.getString("id") == "a2" }.getBoolean("main") }
+        settled()
         // Rename, with the old name there to change.
         onAllNodes(hasContentDescription(DesktopStrings.getString(Str.acc_actions_spoken, "Work"))).onFirst().performScrollTo().performClick()
+        shows(word(Str.acc_rename))
         onNode(hasText(word(Str.acc_rename))).performClick()
         until("the name box") { onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         onAllNodes(hasSetTextAction()).onFirst().performTextInput("Office")
@@ -246,7 +254,9 @@ class AccountsTest {
         assertEquals("a2", calls.last().second.getString("account"))
         assertTrue(calls.last().second.getString("name").endsWith("Office"))
         // Remove asks first, naming the account, and only on yes sends.
+        settled()
         onAllNodes(hasContentDescription(DesktopStrings.getString(Str.acc_actions_spoken, "Home"))).onFirst().performScrollTo().performClick()
+        shows(word(Str.acc_remove))
         onNode(hasText(word(Str.acc_remove))).performClick()
         shows(DesktopStrings.getString(Str.acc_remove_title, "Home"))
         assertTrue(calls.none { it.first == "remove" })
