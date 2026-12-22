@@ -30,8 +30,8 @@ object IsolatedContracts {
             assertFalse(s.isReady)
             assertEquals("isolated_off", s.obstacle)
             assertTrue(s.guidance!!.contains("hypernova isolated on"))
-            assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK, SetupField.COMMAND, SetupField.NOTE, SetupField.LIMIT), s.fields.map { it.field })
-            assertEquals(listOf(SetupField.TOGGLE, SetupField.STATUS, SetupField.STATUS, SetupField.TOGGLE, SetupField.TOGGLE, SetupField.TOGGLE, SetupField.STOPS), s.fields.map { it.widget })
+            assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK, SetupField.COMMAND, SetupField.NOTE, SetupField.NOTE_MODE, SetupField.LIMIT), s.fields.map { it.field })
+            assertEquals(listOf(SetupField.TOGGLE, SetupField.STATUS, SetupField.STATUS, SetupField.TOGGLE, SetupField.TOGGLE, SetupField.TOGGLE, SetupField.CHOICE, SetupField.STOPS), s.fields.map { it.widget })
             val toggle = s.field(SetupField.ISOLATED)!!
             assertFalse(toggle.isOn)
             assertTrue(toggle.wantsConfirm)
@@ -75,6 +75,14 @@ object IsolatedContracts {
         },
         "rest-isolated-setup-command-confirm" to { o -> assertTrue(refused(o, 403, "confirm_needed").startsWith("Any program running as you on this server")) },
         "rest-isolated-setup-note-confirm" to { o -> assertTrue(refused(o, 403, "confirm_needed").startsWith("A short note then goes into the context of every new Claude Code session")) },
+        "rest-isolated-setup-note-always" to { o ->
+            val f = IsolatedSetup.read(o).noteChoice!!
+            assertEquals("always", f.stop)
+            assertEquals(listOf("off", "tell", "always"), f.choices.map { it.value })
+            assertEquals("Turn on “Isolated sessions” first.", f.choices.last().needs)
+        },
+        "rest-isolated-setup-note-always-confirm" to { o -> assertTrue(refused(o, 403, "confirm_needed").startsWith("Agents will then start other agents by themselves")) },
+        "rest-isolated-setup-note-always-needs" to { o -> assertTrue(refused(o, 409, "isolated_off").contains("first")) },
         "rest-isolated-setup-ports-gone" to { o -> assertTrue(refused(o, 400, "setting_wrong").contains("Allow local network")) },
         "rest-isolated-setup-confirm" to { o -> assertTrue(refused(o, 403, "confirm_needed").endsWith("Turn them on?")) },
         "rest-isolated-setup-wrong" to { o -> assertTrue(refused(o, 400, "setting_wrong").contains("on (true) or off (false)")) },

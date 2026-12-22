@@ -43,7 +43,7 @@ writeFileSync(join(place.support, 'iso', 'token'), JSON.stringify({ name: 'ANTHR
 const { settings, hookKey } = await import('../../src/store.ts')
 const hub = await import('../../src/hub.ts')
 const hooks = await import('../../src/hooks.ts')
-const { NOTE } = await import('../../src/iso/note.ts')
+const { ALWAYS_NOTE, NOTE } = await import('../../src/iso/note.ts')
 const { createSharedChat, scanTtys, ttyOf, ttyScreen, watchDialogs } = await import('../../src/terms.ts')
 const { listShortcuts } = await import('../../src/commands.ts')
 const daemon = await pairedDaemon({ start: 'later', token: 'note-e2e-test-device-token-0123456789' })
@@ -193,6 +193,22 @@ test('a session the server runs through the Agent SDK for a person is told as an
   await until('its next turn', () => requestWith('lima sdk again'))
   assert.equal(times(requestWith('lima sdk again')!.text), 1)
   await until('it to rest', () => hub.getChat(id)?.condition === 'resting')
+})
+
+test('“Always use isolated agents”: a new session gets the owner’s yes instead, once, and not today’s words', { skip, timeout: 120_000 }, async () => {
+  const { createChat, deliverPrompt } = await import('../../src/runner.ts')
+  S.isolatedNoteMode = 'always'
+  try {
+    const id = createChat({ cwd: proj, title: `${T} always note` } as never) as unknown as string
+    await deliverPrompt(id, `${T} mike always`)
+    await until('its turn', () => requestWith('mike always'))
+    const text = requestWith('mike always')!.text
+    assert.equal(text.split(ALWAYS_NOTE).length - 1, 1)
+    assert.equal(times(text), 0)
+    await until('it to rest', () => hub.getChat(id)?.condition === 'resting')
+  } finally {
+    delete S.isolatedNoteMode
+  }
 })
 
 test('turned off: a new session has none', { skip, timeout: 120_000 }, async () => {

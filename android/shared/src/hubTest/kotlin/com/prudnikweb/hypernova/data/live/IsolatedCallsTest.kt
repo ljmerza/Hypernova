@@ -57,7 +57,7 @@ class IsolatedCallsTest {
         assertFalse(s.isReady)
         assertEquals("isolated_off", s.obstacle)
         assertTrue(s.guidance!!.contains("off"))
-        assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK, SetupField.COMMAND, SetupField.NOTE, SetupField.LIMIT), s.fields.map { it.field })
+        assertEquals(listOf(SetupField.ISOLATED, SetupField.TOKEN, SetupField.IMAGE, SetupField.LOCAL_NETWORK, SetupField.COMMAND, SetupField.NOTE, SetupField.NOTE_MODE, SetupField.LIMIT), s.fields.map { it.field })
         assertEquals("absent", s.field(SetupField.TOKEN)!!.condition)
         assertEquals("hypernova isolated token --setup", s.field(SetupField.TOKEN)!!.invocation)
         assertEquals("hypernova isolated token --setup", s.tokenCommand)
@@ -207,6 +207,20 @@ class IsolatedCallsTest {
         val off = sent("PUT", IsolatedCalls.SETUP)
         assertEquals(false, off.getBoolean("setTo"))
         assertEquals(false, off.getBoolean("sure"))
+    }
+
+    @Test fun choosingWhatAgentsAreToldAsksFirstThenSendsSure() {
+        connect()
+        answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup-note-always-confirm")
+        val e = rig.call { iso.chooseNote("always") }.exceptionOrNull()
+        assertTrue(e.toString(), e is IsolatedConfirmAsked)
+        assertTrue((e as IsolatedConfirmAsked).words.startsWith("Agents will then start other agents by themselves"))
+        assertEquals(false, sent("PUT", IsolatedCalls.SETUP).getBoolean("sure"))
+        answer("PUT", IsolatedCalls.SETUP, "rest-isolated-setup-note-always")
+        val s = rig.call { iso.chooseNote("always", sure = true) }.getOrThrow()
+        assertEquals("always", s.noteChoice?.stop)
+        val b = sent("PUT", IsolatedCalls.SETUP)
+        assertEquals(listOf("isolatedNoteMode", "always", true), listOf(b.getString("field"), b.getString("setTo"), b.getBoolean("sure")))
     }
 
     @Test fun theImageFromACheckoutIsRefusedInTheServersWords() {

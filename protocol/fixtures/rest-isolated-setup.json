@@ -53,6 +53,32 @@
       "about": "Gives each new Claude Code session on this server a short note: that it can start an isolated agent, only when you ask for it or agree, and where to read how. It does nothing while isolated sessions or Allow starting from the server are off, or while they aren’t ready."
     },
     {
+      "field": "isolatedNoteMode",
+      "heading": "Tell agents about it",
+      "widget": "choice",
+      "setTo": "off",
+      "wantsConfirm": true,
+      "about": "What Claude Code sessions on this server are told about isolated agents. The note is for new sessions. It does nothing while isolated sessions or Allow starting from the server are off, or while they aren’t ready.",
+      "choices": [
+        {
+          "value": "off",
+          "heading": "Off",
+          "about": "Nothing is added to a new session."
+        },
+        {
+          "value": "tell",
+          "heading": "Tell them they can",
+          "about": "A new session gets a short note: it can start an isolated agent, only when you ask for it or agree."
+        },
+        {
+          "value": "always",
+          "heading": "Always use isolated agents",
+          "needs": "Turn on “Isolated sessions” first.",
+          "about": "A new session’s note says you have already said yes. Claude’s own sub-agents are sent to isolated sessions, in running sessions too."
+        }
+      ]
+    },
+    {
       "field": "isolatedCommandLimit",
       "heading": "Isolated sessions at once",
       "widget": "stops",

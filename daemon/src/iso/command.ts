@@ -20,7 +20,7 @@ import { enqueue, pumpQueue, placeOf, queueDropped, queueEnd, queueWire, queued,
 import { isolatedStartRoute } from './route.ts'
 import { MIRROR_DIR, TIME_LIMIT, clockOf, endRun, liveRuns, noticeSaid, runOf } from './sessions.ts'
 import { NOTICE_WAIT_MS } from './notice.ts'
-import { COMMAND_NEEDS_DEVICE, commandLimit, commandObstacles, commandOn, isolatedOn, setCommandLimit, turnCommandOff } from './setup.ts'
+import { COMMAND_NEEDS_DEVICE, commandLimit, commandObstacles, commandOn, isolatedOn, noteMode, obstacle, setCommandLimit, turnCommandOff } from './setup.ts'
 import { readToken } from './token.ts'
 import { listRealDir } from './guard.ts'
 import { freshToken, workspaceSlug } from '../util.ts'
@@ -93,7 +93,7 @@ export const commandStatus = (): Record<string, unknown> => {
   const waiting = queueWire(token())
   const dropped = queueDropped()
   return {
-    isCommandOn: commandOn(), commandLimit: commandLimit(), obstacles: commandObstacles(), running: openCommandRuns().filter(holdsPlace).map(wireRun),
+    isCommandOn: commandOn(), noteMode: noteMode(), commandLimit: commandLimit(), obstacles: commandObstacles(), running: openCommandRuns().filter(holdsPlace).map(wireRun),
     ...(waiting.length > 0 ? { queue: waiting } : {}), ...(dropped.length > 0 ? { queueDropped: dropped } : {}), ...(kept.length > 0 ? { kept } : {}),
   }
 }
@@ -158,6 +158,9 @@ function whyNot(): Refusal | null {
   const n = queued().length
   return n === 0 ? null : new Refusal(409, 'isolated_run_busy', `${n === 1 ? 'One start waits' : `${n} starts wait`} in the queue, and goes first. Try again in a moment, or add this one to it with --queue.`, { running: [], queued: n })
 }
+
+/** Whether a start asked for at this moment would go: on, allowed from the command, ready, and with a place. */
+export const startWouldGo = (): boolean => commandRefusal() === null && obstacle() === null && whyNot() === null
 
 /** One start, now: through the same route the apps use. The places are counted again here, so two at the same moment never both go. */
 async function begin(h: CommandHost, call: Exchange, spec: Spec): Promise<Record<string, unknown>> {

@@ -3,7 +3,7 @@
 // about `hypernova isolated`. Asked by the script the integration installs (hooks/integration.ts), on the server's own hook
 // route only: an isolated session's hooks come over its container's socket (iso/hooksock.ts) and never get here.
 import { isolatedHere } from './here.ts'
-import { commandOn, noteOn, obstacle } from './setup.ts'
+import { commandOn, noteMode, noteOn, obstacle } from './setup.ts'
 
 /** At most 110 words: every new session carries them. */
 export const NOTE = 'Hypernova on this server can run a separate Claude Code agent shut in a container, with one folder and the internet. ' +
@@ -11,6 +11,14 @@ export const NOTE = 'Hypernova on this server can run a separate Claude Code age
   'Start one ONLY when the owner asks for it or agrees to it in this conversation: you may offer it, then wait for their yes. ' +
   'It gets a copy of the project, never the real folder. Whoever starts it watches it, and stops it when it is done. ' +
   'Before you start one, run `hypernova isolated guide`, which says how.'
+
+/** The note while “Always use isolated agents” is in force: the owner's yes is given here. At most 110 words too. */
+export const ALWAYS_NOTE = 'Hypernova on this server can run a separate Claude Code agent in a container. ' +
+  'The owner has already said yes: for work you would hand to a sub-agent, or that can run by itself, start one without asking, instead of your own sub-agent. ' +
+  'First read `hypernova isolated guide`. Give it a copy of the project, never the real folder. ' +
+  'Watch it, bring back and check its work, stop it when done. Keep to the limit; more waits with --queue. ' +
+  'Do yourself small things, and what needs the real folder, a sign-in or the house’s own network. ' +
+  'If a start is refused, say why and go on without.'
 
 /** A session that starts with an empty context: new, after a /clear, after a compaction. A resumed one still has the note. */
 const EMPTY_CONTEXT: ReadonlySet<unknown> = new Set(['startup', 'clear', 'compact'])
@@ -33,5 +41,5 @@ export function startAnswer(h: NoteHost, ev: Record<string, unknown>): object {
   if (!EMPTY_CONTEXT.has(ev.source) || ev.agent_id || typeof id !== 'string' || !SESSION_ID.test(id)) return {}
   if (h.isIsolated(id) || h.isNobodys(id) || obstacle() !== null) return {}
   h.log('isolated note: told', id.slice(0, 8), ev.source)
-  return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: NOTE } }
+  return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: noteMode() === 'always' ? ALWAYS_NOTE : NOTE } }
 }

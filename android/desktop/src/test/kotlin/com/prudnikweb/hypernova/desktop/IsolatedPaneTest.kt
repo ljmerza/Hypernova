@@ -2,6 +2,12 @@ package com.prudnikweb.hypernova.desktop
 
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -104,7 +110,24 @@ class IsolatedPaneTest {
         d.on("PUT", IsolatedCalls.SETUP) { req ->
             val b = req.json
             val own = mapOf("isolatedCommand" to "rest-isolated-setup-command-confirm", "isolatedNote" to "rest-isolated-setup-note-confirm")[b.getString("field")]
-            if (!b.optBoolean("sure") && !(own != null && !b.getBoolean("setTo"))) {
+            if (b.getString("field") == "isolatedNoteMode") {
+                // As the server: the third asks unless it's chosen already, the second only from off.
+                val f = fieldOf("isolatedNoteMode")
+                val to = b.getString("setTo")
+                val ask = when {
+                    b.optBoolean("sure") || to == f.getString("setTo") -> null
+                    to == "always" -> "rest-isolated-setup-note-always-confirm"
+                    to == "tell" && f.getString("setTo") == "off" -> "rest-isolated-setup-note-confirm"
+                    else -> null
+                }
+                if (ask != null) {
+                    val r = fixture(ask).getJSONObject("refusal")
+                    FakeDaemon.refusal(403, r.getString("cause"), r.getString("sentence"))
+                } else {
+                    f.put("setTo", to)
+                    json(200, ready)
+                }
+            } else if (!b.optBoolean("sure") && !(own != null && !b.getBoolean("setTo"))) {
                 val r = fixture(own ?: "rest-isolated-setup-local-network-confirm").getJSONObject("refusal")
                 FakeDaemon.refusal(403, r.getString("cause"), r.getString("sentence"))
             } else {
@@ -318,7 +341,9 @@ class IsolatedPaneTest {
         assertFalse(sent().last().getBoolean("sure"))
     }
 
+    /** A server from before the three choices has the switch alone, and it works as it did. */
     @Test fun tellingAgentsAsksTheServersConfirmAndTurnsOffWithoutAsking() = runDesktopComposeUiTest(1200, 1000) {
+        without("isolatedNoteMode")
         fun sent() = d.calls("PUT", IsolatedCalls.SETUP).map { JSONObject(it.body) }
         up()
         settings()
@@ -339,6 +364,113 @@ class IsolatedPaneTest {
         assertEquals(3, sent().size)
         assertFalse(sent().last().getBoolean("setTo"))
         assertFalse(sent().last().getBoolean("sure"))
+    }
+
+    // ─── What agents are told: three choices (the owner, 2026-12-22) ───
+
+    private fun without(name: String) {
+        val a = ready.getJSONArray("fields")
+        ready.put("fields", JSONArray((0 until a.length()).map { a.getJSONObject(it) }.filter { it.getString("field") != name }))
+    }
+
+    private val rowsSaid = listOf("Off", "Tell them they can", "Always use isolated agents")
+
+    private fun choiceRow(word: String) = hasText(word) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+
+    private fun ComposeUiTest.choice(word: String) = onNode(choiceRow(word))
+
+    /** Which of the three is selected. */
+    private fun ComposeUiTest.chosen(): List<String> =
+        rowsSaid.filter { onAllNodes(choiceRow(it) and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).fetchSemanticsNodes().isNotEmpty() }
+
+    /** The third choice as a server with everything on has it: nothing to turn on first. */
+    private fun allowAlways() {
+        fieldOf("isolatedNoteMode").getJSONArray("choices").getJSONObject(2).remove("needs")
+    }
+
+    private fun ComposeUiTest.notePage() {
+        up()
+        settings()
+        openPage()
+        until("the three rows") { onAllNodes(choiceRow(rowsSaid[2])).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun modesSent() = d.calls("PUT", IsolatedCalls.SETUP).map { JSONObject(it.body) }
+
+    private fun said(name: String) = fixture(name).getJSONObject("refusal").getString("sentence")
+
+    @Test fun whatAgentsAreToldIsThreeRowsWithOneChosenAndALineEach() = runDesktopComposeUiTest(1200, 1000) {
+        allowAlways()
+        notePage()
+        assertEquals(listOf("Off"), chosen())
+        for (about in listOf("Nothing is added to a new session.", "only when you ask for it or agree.", "Claude’s own sub-agents are sent to isolated sessions")) {
+            onNode(hasText(about, substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertExists()
+        }
+        onNodeWithText("The note is for new sessions.", substring = true).assertExists()
+        // One thing, not two: the old switch isn't beside its own three rows.
+        assertEquals(0, onAllNodes(hasText("Tell agents about it") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).fetchSemanticsNodes().size)
+    }
+
+    @Test fun theSecondAndThirdChoiceAskTheServersConfirmAndGoingBackAsksNothing() = runDesktopComposeUiTest(1200, 1000) {
+        allowAlways()
+        notePage()
+        choice("Always use isolated agents").performScrollTo().performClick()
+        val words = said("rest-isolated-setup-note-always-confirm")
+        until("the server's confirm") { runCatching { onNodeWithText(words).assertExists() }.isSuccess }
+        assertEquals(listOf("Off"), chosen())
+        assertEquals(listOf(false), modesSent().map { it.getBoolean("sure") })
+        picture("isonote-confirm")
+        onNodeWithText(word(Str.iso_settings_confirm_yes)).performClick()
+        until("the third chosen") { chosen() == listOf("Always use isolated agents") }
+        assertEquals(listOf(false, true), modesSent().map { it.getBoolean("sure") })
+        assertTrue(modesSent().all { it.getString("field") == "isolatedNoteMode" && it.getString("setTo") == "always" })
+        choice("Tell them they can").performClick()
+        until("the second chosen") { chosen() == listOf("Tell them they can") }
+        choice("Off").performClick()
+        until("off chosen") { chosen() == listOf("Off") }
+        assertEquals(listOf("always", "always", "tell", "off"), modesSent().map { it.getString("setTo") })
+        // From off, the second asks too, in the switch's own words.
+        choice("Tell them they can").performClick()
+        val tell = said("rest-isolated-setup-note-confirm")
+        until("its confirm") { runCatching { onNodeWithText(tell).assertExists() }.isSuccess }
+        onAllNodes(hasText(word(Str.iso_confirm_no))).onLast().performClick()
+        waitForIdle()
+        assertEquals(listOf("Off"), chosen())
+        assertEquals("a no sends nothing more", 5, modesSent().size)
+    }
+
+    @Test fun theThirdSaysWhatToTurnOnFirstAndSendsNothing() = runDesktopComposeUiTest(1200, 1000) {
+        notePage()
+        val third = choice("Always use isolated agents")
+        third.performScrollTo().assertIsNotEnabled()
+        third.assert(hasText("Turn on “Isolated sessions” first.", substring = true))
+        third.performClick()
+        waitForIdle()
+        assertEquals(0, modesSent().size)
+    }
+
+    @Test fun aChoiceIsMadeFromTheKeyboard() = runDesktopComposeUiTest(1200, 1000) {
+        fieldOf("isolatedNoteMode").put("setTo", "always")
+        allowAlways()
+        notePage()
+        choice("Off").performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus)
+        waitForIdle()
+        choice("Off").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        until("off chosen") { chosen() == listOf("Off") }
+    }
+
+    @Test fun theThreeRowsAsPicturesWide() = picturesAt("wide", 1600, 900)
+    @Test fun theThreeRowsAsPicturesOrdinary() = picturesAt("ordinary", 1200, 800)
+    @Test fun theThreeRowsAsPicturesNarrow() = picturesAt("narrow", 600, 700)
+
+    private fun picturesAt(name: String, width: Int, height: Int) = runDesktopComposeUiTest(width, height) {
+        fieldOf("isolatedNoteMode").put("setTo", "tell")
+        notePage()
+        // The rows and what is under them.
+        onNodeWithText("Isolated sessions at once").performScrollTo()
+        waitForIdle()
+        picture("isonote-$name")
     }
 
     @Test fun cancelSendsNothingAndARefusalKeepsTheWords() = runDesktopComposeUiTest(1200, 1000) {

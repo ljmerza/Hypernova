@@ -81,6 +81,10 @@ data class IsolatedAsk(val network: String = Isolation.INTERNET, val folders: Li
     }
 }
 
+/** One row of a [SetupField.CHOICE] field: the value the server takes, its name, what it does, and what has to be turned on first. */
+@Immutable
+data class SetupChoice(val value: String, val heading: String, val about: String, val needs: String? = null)
+
 /** One of the server's isolated settings, described as data. */
 @Immutable
 data class SetupField(
@@ -96,6 +100,8 @@ data class SetupField(
     /** A [STOPS] field's stops, as the server names them (`"1"`, `"3"`, `"unlimited"`), and the one in force. */
     val stops: List<String> = emptyList(),
     val stop: String? = null,
+    /** A [CHOICE] field's rows, as the server names them; the value in force is [stop]. */
+    val choices: List<SetupChoice> = emptyList(),
 ) {
     /** The index of the stop in force, or null when the server named none, or one that isn't among its stops. */
     val stopIndex: Int? get() = stops.indexOf(stop).takeIf { it >= 0 }
@@ -107,6 +113,12 @@ data class SetupField(
         const val LOCAL_NETWORK = "isolatedLocalNetwork"
         const val COMMAND = "isolatedCommand"
         const val NOTE = "isolatedNote"
+
+        /** What new sessions are told, one of three (a [CHOICE] field beside [NOTE], which a server from before it has alone). */
+        const val NOTE_MODE = "isolatedNoteMode"
+
+        /** One of a few named choices, each a row with what it does. */
+        const val CHOICE = "choice"
 
         /** How many isolated sessions the server's own command may have running at once (a [STOPS] field). */
         const val LIMIT = "isolatedCommandLimit"
@@ -144,6 +156,9 @@ data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidan
      */
     val commandLimit: SetupField? get() = field(SetupField.LIMIT)?.takeIf { it.widget == SetupField.STOPS && it.stopIndex != null }
 
+    /** The field of what new sessions are told, with a value in force that is one of its choices; null from a server from before it. */
+    val noteChoice: SetupField? get() = field(SetupField.NOTE_MODE)?.takeIf { f -> f.widget == SetupField.CHOICE && f.choices.any { it.value == f.stop } }
+
     /** Whether the token is what keeps a start from going now, with the command that fixes it. */
     val needsToken: Boolean get() = obstacle == TOKEN_MISSING && tokenCommand != null
 
@@ -175,6 +190,14 @@ data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidan
             else -> null
         }
 
+        /** The rows of a choice; one with no value or no name is left out. */
+        private fun choices(a: JSONArray?): List<SetupChoice> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { i ->
+            val c = a.opt(i) as? JSONObject ?: return@mapNotNull null
+            val value = c.opt("value") as? String ?: return@mapNotNull null
+            val heading = c.opt("heading") as? String ?: return@mapNotNull null
+            SetupChoice(value, heading, c.optString("about", ""), c.opt("needs") as? String)
+        }
+
         fun read(o: JSONObject): IsolatedSetup {
             val list = o.optJSONArray("fields") ?: JSONArray()
             val fields = (0 until list.length()).mapNotNull { i ->
@@ -194,6 +217,7 @@ data class IsolatedSetup(val isReady: Boolean, val obstacle: String?, val guidan
                     wantsConfirm = f.opt("wantsConfirm") == true,
                     stops = if (stops == null) emptyList() else (0 until stops.length()).mapNotNull { stopName(stops.opt(it)) },
                     stop = stopName(setTo),
+                    choices = choices(f.optJSONArray("choices")),
                 )
             }
             return IsolatedSetup(o.opt("isReady") == true, o.opt("obstacle") as? String, o.opt("guidance") as? String, fields)
@@ -330,6 +354,10 @@ class IsolatedCalls(private val station: Station) {
     /** Whether each new Claude Code session there is told, in a short note, that it can start one. */
     suspend fun tellAgents(on: Boolean, sure: Boolean = false): Result<IsolatedSetup> =
         change(JSONObject().put("field", SetupField.NOTE).put("setTo", on), sure)
+
+    /** Chooses what new sessions are told: a [SetupChoice.value] of [SetupField.NOTE_MODE]. */
+    suspend fun chooseNote(value: String, sure: Boolean = false): Result<IsolatedSetup> =
+        change(JSONObject().put("field", SetupField.NOTE_MODE).put("setTo", value), sure)
 
     /**
      * How many sessions the server's own command may have running at once: one of the server's stops ([SetupField.stops]; `"unlimited"`

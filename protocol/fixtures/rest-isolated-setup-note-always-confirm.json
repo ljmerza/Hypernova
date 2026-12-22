@@ -1,0 +1,7 @@
+{
+  "status": 403,
+  "refusal": {
+    "cause": "confirm_needed",
+    "sentence": "Agents will then start other agents by themselves, up to the limit under “Isolated sessions at once”, and that uses more of your plan. Every new Claude Code session on this server is told you have already said yes, and Claude’s own sub-agents are sent to isolated sessions. Your own files aren’t changed. Choose it?"
+  }
+}

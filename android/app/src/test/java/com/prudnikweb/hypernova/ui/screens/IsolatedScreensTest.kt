@@ -542,8 +542,14 @@ class IsolatedScreensTest {
 
     private val noteSwitch = hasText("Tell agents about it") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
 
+    /** A server from before the three choices has the switch alone. */
+    private fun IsoHub.withoutTheChoices() {
+        val fields = setup.getJSONArray("fields")
+        for (i in fields.length() - 1 downTo 0) if (fields.getJSONObject(i).getString("field") == SetupField.NOTE_MODE) fields.remove(i)
+    }
+
     @Test fun tellingAgentsAsksTheServersConfirmAndOnlyAYesSendsSure() {
-        val hub = IsoHub()
+        val hub = IsoHub().apply { withoutTheChoices() }
         settings(hub)
         rule.onNode(noteSwitch).near().assertIsEnabled().assertIsOff().performClick()
         rule.waitForIdle()
@@ -570,7 +576,7 @@ class IsolatedScreensTest {
     }
 
     @Test fun tellingAgentsTurnsOffWithoutAsking() {
-        val hub = IsoHub().apply { fieldOf(setup, SetupField.NOTE).put("setTo", true) }
+        val hub = IsoHub().apply { withoutTheChoices(); fieldOf(setup, SetupField.NOTE).put("setTo", true) }
         settings(hub)
         rule.onNode(noteSwitch).near().assertIsEnabled().assertIsOn().performClick()
         rule.waitForIdle()

@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.AgentSettingsTooOld
@@ -32,6 +34,7 @@ import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.components.Panel
 import com.prudnikweb.hypernova.ui.components.PopupDialog
+import com.prudnikweb.hypernova.ui.components.RadioRow
 import com.prudnikweb.hypernova.ui.components.SheetButton
 import com.prudnikweb.hypernova.ui.components.StopSliderRow
 import com.prudnikweb.hypernova.ui.components.StateLine
@@ -54,7 +57,8 @@ private class Pending(val words: String, val go: suspend () -> Result<IsolatedSe
  * since 2026-12-09, titled by the host, so no heading here): the server's fields drawn from
  * their description (docs/PROTOCOL.md, "Isolated sessions", "From the apps"): a toggle, a state with the server command
  * that changes it (the token's value is never shown, only whether it's set), the image with Build when the server can build
- * it from here, "Allow local network", "Allow starting from the server" and "Tell agents about it". Turning a switch on, and
+ * it from here, "Allow local network", "Allow starting from the server" and "Tell agents about it" (three choices, or a
+ * switch on an older server). Turning a switch on, and
  * building, ask the server's confirm.
  */
 @Composable
@@ -130,7 +134,12 @@ fun IsolatedSettings(hub: Station, modifier: Modifier = Modifier) {
                     // How many may run at once: a slider, and only where the server has it and says a stop it has.
                     if (f.field == SetupField.LIMIT) {
                         if (f == s.commandLimit) LimitPart(f, limitTo, ::setLimit)
-                    } else FieldPart(f, view.busy, ::run, calls)
+                    } else if (f.field == SetupField.NOTE_MODE) {
+                        if (f == s.noteChoice) ChoicePart(f, view.busy) { to -> run({ calls.chooseNote(to) }, { calls.chooseNote(to, sure = true) }) }
+                    } else if (f.field != SetupField.NOTE || s.noteChoice == null) {
+                        // The switch for telling agents is only for a server from before its three choices.
+                        FieldPart(f, view.busy, ::run, calls)
+                    }
                 }
             }
         }
@@ -188,6 +197,28 @@ private fun LimitPart(f: SetupField, moved: String?, pick: (String) -> Unit) {
         f.heading, f.stops.map { if (it == SetupField.UNLIMITED) unlimited else it }, f.stops.indexOf(shown).coerceAtLeast(0),
         { pick(f.stops[it]) }, Modifier.fillMaxWidth(), detail = f.about, value = value,
     )
+}
+
+/**
+ * What agents are told ([SetupField.NOTE_MODE]): the heading, what it's about, and a row for each choice with one chosen. A
+ * row that needs something turned on first says what, and can't be picked; the server asks before the ones that want a yes.
+ */
+@Composable
+private fun ChoicePart(f: SetupField, busy: Boolean, pick: (String) -> Unit) {
+    val look = kitLook()
+    Column(Modifier.fillMaxWidth()) {
+        Panel {
+            BasicText(AnnotatedString(f.heading), Modifier.fillMaxWidth().semantics { heading() }, style = look.body.copy(color = look.ink), softWrap = true)
+            BasicText(AnnotatedString(f.about), Modifier.fillMaxWidth(), style = look.body.copy(color = look.muted), softWrap = true)
+        }
+        for (c in f.choices) {
+            val chosen = c.value == f.stop
+            RadioRow(
+                c.heading, chosen, { if (!chosen) pick(c.value) }, Modifier.fillMaxWidth(),
+                detail = listOfNotNull(c.about, c.needs).joinToString(" "), enabled = !busy && (chosen || c.needs == null),
+            )
+        }
+    }
 }
 
 /** The switches this app can change; another server's toggle is shown as it is. */

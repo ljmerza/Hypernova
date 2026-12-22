@@ -1,0 +1,7 @@
+{
+  "status": 409,
+  "refusal": {
+    "cause": "isolated_off",
+    "sentence": "Turn on “Isolated sessions” first."
+  }
+}

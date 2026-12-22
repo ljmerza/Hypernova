@@ -363,6 +363,8 @@ The phone's switches (`NotificationSwitches` in `:sharedui`), with no fold: the 
 
 ## Review changes (the desktop; owner, 2026-12-20)
 
+A setting that is one of a few, each needing a line to say what it does (what agents are told, on the Isolated sessions page), is its heading and a line, then a `RadioRow` each. A row that can't be chosen yet is dimmed and says what to turn on first.
+
 An isolated session's review is the kit's own parts in the side pane (`ui.review`): a summary line, then the files that must not change in a box edged and tagged in the caution colour (`Hue.caution`, `ConsoleLook.ask`) above every list, then the commits and the two lists of files, a file opening on the Changes feature's own page for its lines. The way back is two buttons side by side under the folder and branch fields, the apply one in red because it writes in the real folder, and the server's ask comes up right under them, in a box edged in the caution colour with No in focus, never in a window of its own, so it works with the keys, fits a narrow window and sits where the pointer already is.
 
 ## Providers and agents (the desktop)

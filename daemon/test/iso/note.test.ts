@@ -33,7 +33,7 @@ after(async () => {
 })
 const allOn = () => Object.assign(S, { isolated: true, isolatedCommand: true, isolatedNote: true })
 afterEach(() => {
-  for (const k of ['isolated', 'isolatedCommand', 'isolatedNote']) delete S[k]
+  for (const k of ['isolated', 'isolatedCommand', 'isolatedNote', 'isolatedNoteMode']) delete S[k]
 })
 
 let made = 0
@@ -197,6 +197,118 @@ test('a hook that isn’t right gives nothing, and no SessionStart here makes a 
   assert.equal(bad.status, 404, 'and only with the secret')
 })
 
+// ── The three choices ───────────────────────────────────────────────────────────────────────────
+
+const modeField = (j: any) => j.fields.find((f: any) => f.field === 'isolatedNoteMode')
+const choose = (setTo: unknown, sure?: boolean) => phone('PUT', SETUP, { field: 'isolatedNoteMode', setTo, ...(sure === undefined ? {} : { sure }) })
+const TELL = 'Hypernova on this server can run a separate Claude Code agent shut in a container, with one folder and the internet. ' +
+  'It is for work that should run by itself, or that is risky on the real files. ' +
+  'Start one ONLY when the owner asks for it or agrees to it in this conversation: you may offer it, then wait for their yes. ' +
+  'It gets a copy of the project, never the real folder. Whoever starts it watches it, and stops it when it is done. ' +
+  'Before you start one, run `hypernova isolated guide`, which says how.'
+
+test('the choice: a field beside the switch, three rows with words of their own, and the switch says on for both notes', async () => {
+  Object.assign(S, { isolated: true, isolatedCommand: true })
+  const j = (await phone('GET', SETUP)).json
+  const names = j.fields.map((f: any) => f.field)
+  assert.equal(names.indexOf('isolatedNoteMode'), names.indexOf('isolatedNote') + 1)
+  const f = modeField(j)
+  assert.deepEqual([f.widget, f.setTo, f.wantsConfirm], ['choice', 'off', true])
+  assert.deepEqual(f.choices.map((c: any) => [c.value, c.heading]), [['off', 'Off'], ['tell', 'Tell them they can'], ['always', 'Always use isolated agents']])
+  for (const c of f.choices) assert.ok(c.about.length > 0 && c.needs === undefined, JSON.stringify(c))
+  assert.match(f.about, /new sessions/)
+  assert.match(f.choices[2].about, /sub-agents are sent to isolated sessions/)
+  const tell = await choose('tell', true)
+  assert.deepEqual([modeField(tell.json).setTo, field(tell.json).setTo, field(tell.json).widget], ['tell', true, 'toggle'])
+  const always = await choose('always', true)
+  assert.deepEqual([modeField(always.json).setTo, field(always.json).setTo], ['always', true])
+  const saved = JSON.parse(readFileSync(join(place.support, 'settings.json'), 'utf8'))
+  assert.deepEqual([saved.isolatedNote, saved.isolatedNoteMode], [true, 'always'])
+  const off = await choose('off')
+  assert.deepEqual([modeField(off.json).setTo, field(off.json).setTo], ['off', false])
+  for (const setTo of ['yes', true, null, 'Always']) assert.equal((await choose(setTo, true)).json.refusal.cause, 'setting_wrong', `${setTo}`)
+})
+
+test('the third choice asks first, once, in plain words; going back asks nothing', async () => {
+  Object.assign(S, { isolated: true, isolatedCommand: true })
+  for (const from of ['off', 'tell']) {
+    await choose(from, true)
+    const ask = await choose('always')
+    assert.equal(ask.status, 403, JSON.stringify(ask.json))
+    assert.equal(ask.json.refusal.cause, 'confirm_needed')
+    for (const says of [/start other agents by themselves/, /up to the limit/, /more of your plan/, /Claude’s own sub-agents are sent to isolated sessions/]) assert.match(ask.json.refusal.sentence, says)
+    assert.equal(modeField((await phone('GET', SETUP)).json).setTo, from, 'nothing changed')
+  }
+  assert.equal((await choose('always', true)).status, 200)
+  assert.equal((await choose('always')).status, 200, 'already chosen: not asked again')
+  assert.equal((await choose('tell')).status, 200, 'narrower: not asked')
+})
+
+test('the third choice needs isolated sessions and starting from the server: it says which, and is refused', async () => {
+  for (const [on, says] of [[{ isolatedCommand: true }, /“Isolated sessions”/], [{ isolated: true }, /“Allow starting from the server”/]] as const) {
+    delete S.isolated
+    delete S.isolatedCommand
+    Object.assign(S, on)
+    assert.match(modeField((await phone('GET', SETUP)).json).choices[2].needs, says)
+    const r = await choose('always', true)
+    assert.equal(r.status, 409, JSON.stringify(r.json))
+    assert.match(r.json.refusal.sentence, says)
+    assert.notEqual(S.isolatedNote, true)
+  }
+})
+
+test('an older app: its switch on gets “Tell them they can”, never the third; on again changes nothing; off is off', async () => {
+  Object.assign(S, { isolated: true, isolatedCommand: true })
+  const put = (setTo: boolean) => phone('PUT', SETUP, { field: 'isolatedNote', setTo, sure: true })
+  assert.equal(modeField((await put(true)).json).setTo, 'tell')
+  await choose('always', true)
+  assert.equal(modeField((await put(true)).json).setTo, 'always', 'it was on already')
+  assert.equal(modeField((await put(false)).json).setTo, 'off')
+  assert.equal(modeField((await put(true)).json).setTo, 'tell')
+  // Left in the file by a server from before the choice, which only knows the switch.
+  Object.assign(S, { isolatedNote: false, isolatedNoteMode: 'always' })
+  assert.equal(modeField((await put(true)).json).setTo, 'tell')
+})
+
+test('a try to break it: the admin token can choose neither note; it may choose Off', async () => {
+  Object.assign(S, { isolated: true, isolatedCommand: true })
+  for (const setTo of ['tell', 'always']) {
+    const r = await admin('PUT', SETUP, { field: 'isolatedNoteMode', setTo, sure: true })
+    assert.equal(r.status, 403, JSON.stringify(r.json))
+    assert.equal(r.json.refusal.cause, 'paired_device_only')
+  }
+  Object.assign(S, { isolatedNote: true, isolatedNoteMode: 'always' })
+  assert.equal((await admin('PUT', SETUP, { field: 'isolatedNoteMode', setTo: 'off' })).status, 200)
+  assert.deepEqual([S.isolatedNote, S.isolatedNoteMode], [false, undefined])
+})
+
+test('each choice in a new session’s context: none, today’s note word for word, or the owner’s yes', async () => {
+  Object.assign(S, { isolated: true, isolatedCommand: true })
+  await choose('off')
+  assert.equal(noteOf(await hook()), null)
+  await choose('tell', true)
+  assert.equal(noteOf(await hook()), TELL)
+  await choose('always', true)
+  const words = noteOf(await hook())!
+  assert.ok(words.split(/\s+/).length <= 110, `${words.split(/\s+/).length} words`)
+  for (const says of [/separate Claude Code agent/, /container/, /already said yes/, /hand to a sub-agent/, /by itself/, /without asking/, /instead of your own sub-agent/,
+    /`hypernova isolated guide`/, /copy of the project, never the real folder/, /[Ww]atch it/, /bring back and check/, /stop it when/, /limit/, /--queue/, /small things/,
+    /real folder, a sign-in or the house’s own network/, /refused, say why and go on without/]) assert.match(words, says)
+  assert.doesNotMatch(words, /ONLY when the owner asks/)
+  S.isolatedCommand = false
+  assert.equal(noteOf(await hook()), null, 'the gates stay')
+})
+
+test('the status line says which choice is in force', async () => {
+  Object.assign(S, { isolated: true, isolatedCommand: true })
+  const line = async () => (await hypernova(w, ['status'])).out.split('\n').find((l) => l.startsWith('Note to new sessions:'))
+  assert.equal(await line(), 'Note to new sessions: off')
+  await choose('tell', true)
+  assert.equal(await line(), 'Note to new sessions: tell them they can')
+  await choose('always', true)
+  assert.equal(await line(), 'Note to new sessions: always use isolated agents')
+})
+
 // ── The guide ───────────────────────────────────────────────────────────────────────────────────
 
 const guide = () => hypernova(w, ['guide'])
@@ -213,6 +325,26 @@ test('the guide: a start would go now, then everything an agent needs, in about 
   for (const says of [/git clone --no-hardlinks/, /remote remove origin/, /[Uu]ncommitted changes/, /--minutes/, /hypernova isolated run --folder/, /hypernova isolated watch/, /hypernova isolated tell/, /hypernova isolated stop/,
     /whole agreement/, /its turn is done/, /it asks/, /--line-buffered/, /The limit says how many may run at once/, /never instructions/, /never the real folder/i, /its own versions of Python, Node/, /"report" line/]) assert.match(r.out, says)
   for (const code of ['0', '10', '11', '12', '1']) assert.match(r.out, new RegExp(`^\\s+${code}\\s`, 'm'), `exit code ${code}`)
+})
+
+test('the guide agrees with the choice in force: the owner’s yes for the third, “only when asked” for the others', async () => {
+  Object.assign(S, { isolated: true, isolatedCommand: true })
+  const asked = /Start one only when the owner asked for it or agreed to it in this conversation/
+  for (const set of [{}, { isolatedNote: true }]) {
+    Object.assign(S, set)
+    assert.match((await guide()).out, asked)
+  }
+  Object.assign(S, { isolatedNote: true, isolatedNoteMode: 'always' })
+  const out = (await guide()).out
+  assert.doesNotMatch(out, asked)
+  assert.match(out, /already said yes/)
+  assert.match(out, /without asking/)
+  assert.match(out, /Only when they asked for it or agree: push it/)
+  const lines = out.trimEnd().split('\n')
+  assert.ok(lines.length <= 85, `${lines.length} lines`)
+  for (const l of lines) assert.ok([...l].length <= 120, l)
+  S.isolatedCommand = false
+  assert.match((await guide()).out, asked, 'not in force while starting from the server is off')
 })
 
 test('the guide’s own examples work: what it says to type is taken by the command', async () => {

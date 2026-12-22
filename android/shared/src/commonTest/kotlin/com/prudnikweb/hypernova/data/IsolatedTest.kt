@@ -93,6 +93,20 @@ class IsolatedTest {
         assertNull(limitSetup(limit(true)).commandLimit)
     }
 
+    @Test fun whatAgentsAreToldIsReadAsItsChoicesAndAnOlderServerHasNone() {
+        val choices = org.json.JSONArray()
+            .put(JSONObject().put("value", "off").put("heading", "Off").put("about", "Nothing."))
+            .put(JSONObject().put("value", "always").put("heading", "Always").put("about", "Always.").put("needs", "Turn it on first."))
+            .put(JSONObject().put("heading", "no value"))
+        fun field(setTo: Any) = JSONObject().put("field", "isolatedNoteMode").put("widget", "choice").put("setTo", setTo).put("choices", choices)
+        val f = limitSetup(field("off")).noteChoice!!
+        assertEquals("off", f.stop)
+        assertEquals(listOf(SetupChoice("off", "Off", "Nothing."), SetupChoice("always", "Always", "Always.", "Turn it on first.")), f.choices)
+        // A value that isn't among them, or an older server's switch alone: the switch, as before.
+        assertNull(limitSetup(field("sometimes")).noteChoice)
+        assertNull(limitSetup(JSONObject().put("field", "isolatedNote").put("widget", "toggle").put("setTo", true)).noteChoice)
+    }
+
     @Test fun theTokenCommandIsTheServersWhileNoTokenIsStoredAndNoneOnceItIs() {
         fun setup(condition: String, obstacle: String?) = IsolatedSetup.read(
             JSONObject().put("isReady", obstacle == null).put("obstacle", obstacle).put(

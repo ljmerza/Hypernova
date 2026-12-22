@@ -3,7 +3,7 @@
 // (iso/command.ts), which holds every rule; `watch` writes one whole line per step, for a person or a program.
 import { resolve } from 'node:path'
 import { daemonCall, type Machine } from './core/index.ts'
-import { GUIDE, guideTop } from './isolated-guide.ts'
+import { ALWAYS_GUIDE, GUIDE, guideTop } from './isolated-guide.ts'
 
 /** The most of a step's words on a plain line; --json has more (the server's own cut). */
 const LINE_WORDS = 300
@@ -334,7 +334,9 @@ async function limit(m: Machine, words: string[]): Promise<number> {
 async function guide(m: Machine, words: string[]): Promise<number> {
   only(read(words, {}), 0)
   const status = await daemonCall(m, 'GET', '/api/isolated', undefined, 5000).catch(() => null)
-  out(`${guideTop(status)}\n\n${GUIDE}`)
+  // The owner's yes only while it is in force: with starting from the server off, or no answer, the guide asks.
+  const always = status?.noteMode === 'always' && status.isCommandOn === true
+  out(`${guideTop(status)}\n\n${always ? ALWAYS_GUIDE : GUIDE}`)
   return 0
 }
 

@@ -65,8 +65,9 @@ import { isolatedReviewRoute } from './iso/review-route.ts'
 import { openLogins } from './logins/core.ts'
 import { accountsRoute } from './logins/route.ts'
 import { isolatedQueueRoute } from './iso/queue-route.ts'
-import { commandStatus, isolatedCommandRoute } from './iso/command.ts'
+import { commandStatus, isolatedCommandRoute, startWouldGo } from './iso/command.ts'
 import { isSessionStart, startAnswer } from './iso/note.ts'
+import { sentBack } from './iso/instead.ts'
 import { refuseIsolatedHere } from './iso/here.ts'
 import { recordedImage } from './iso/image.ts'
 import { RUNS_DIR } from './iso/paths.ts'
@@ -613,6 +614,9 @@ const savedLogins = openLogins({
 })
 
 // ── The listeners ────────────────────────────────────────────────────────
+/** One of the server's own one-off runs, or a `claude -p` or Agent SDK run it didn't start: nobody there to ask or agree. */
+const isNobodys = (id: string): boolean => hub.isQuietChat(id) || hub.headlessHook(id)
+
 const servers = openServers({
   apiPort: LOOPBACK_PORT,
   localPort: CLI_PORT,
@@ -649,9 +653,16 @@ const servers = openServers({
   servePreview: (req, res, token, rest, setCookie) => servePeek(req, res, token, rest, setCookie),
   hookPathOk: (path) => hookSecretOk(path),
   // A session's start is only answered, with the isolated sessions' note or nothing: no record is made or moved by it.
-  handleHook: async (ev, req, res) => (isSessionStart(ev)
-    ? startAnswer({ isIsolated: iso.isIsolated, isNobodys: (id) => hub.isQuietChat(id) || hub.headlessHook(id), log }, ev)
-    : onHookCall(ev, req, res)),
+  // A sub-agent sent to an isolated session (iso/instead.ts) is recorded as any tool call, and then answered with the deny.
+  handleHook: async (ev, req, res) => {
+    if (isSessionStart(ev)) return startAnswer({ isIsolated: iso.isIsolated, isNobodys, log }, ev)
+    const back = sentBack({
+      isIsolated: iso.isIsolated, isNobodys, canStart: startWouldGo, log,
+      isCodex: (id) => { const r = hub.getChat(id); return !!r && hub.isCodexChat(r) },
+    }, ev)
+    const answered = await onHookCall(ev, req, res)
+    return back ?? answered
+  },
   qaPage: () => qaHtml(),
   qaState: () => qaNow(),
   qaSave: (body) => qaStore(body),

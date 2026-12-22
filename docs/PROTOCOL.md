@@ -4446,6 +4446,16 @@ settings (below, "From the apps").
   from either); turning any of them on without `sure: true` is 403 `confirm_needed` with what it does (for the local network: that a session can reach
   every machine on the server's network, the server included; for the command: that any program running as the
   owner can then start them, as many at a time as the limit; for the note: that it goes into every new Claude Code session's context, and only asks); a bad value is 400 `setting_wrong`.
+  **What agents are told** is one of three, in the field `isolatedNoteMode` beside the boolean (`widget: "choice"`,
+  `setTo` `"off"`, `"tell"` or `"always"`; `choices`: `[{value, heading, about, needs?}]`, the rows as a client draws them;
+  `needs` says what has to be turned on before that row can be chosen). `isolatedNote` stays a boolean for older apps, on
+  for both `tell` and `always`; an app that finds `isolatedNoteMode` draws it in the switch's place, and a server from before
+  it has the switch alone. `PUT {field: "isolatedNoteMode", setTo, sure?}`: `tell` and `always` need a paired device (403
+  `paired_device_only`); going to `always` from anything else needs `isolated` and `isolatedCommand` on (409 `isolated_off`
+  or `isolated_command_off`) and `sure: true` (403 `confirm_needed`); `tell` from `off` needs `sure` as the switch does;
+  `off` and `always` to `tell` ask nothing; any other value is 400 `setting_wrong`. `isolatedNote: true` turns `off` into
+  `tell`, never into `always`, and leaves one that's on as it is; `false` is `off`. An app from before the field may show
+  it as a part it can't change.
   `isolatedCommandLimit` asks for no confirm, from a paired device or the admin token alike: its `setTo` is exactly `1`, `3`, `5`, `10` or the
   word `"unlimited"`, and any other value (`2`, `"3"`, `"Unlimited"`, `null`) is 400 `setting_wrong` with nothing changed. An
   older app's `isolatedHostPorts` (a list of server ports, gone) is 400 `setting_wrong` saying so, and
@@ -4695,7 +4705,9 @@ answer `feature_missing` like the rest.
   `hasImage`, `hasToken` and `runCount`, which counts the apps' too. `kept`, only when there is something to say, lists the latest five
   runs that ended with work uncommitted in their folder, newest first: `{ref, endedTime, why}`, `why` as `watch` says it. `obstacles` is everything that keeps a start from going
   now, a sentence each with what the owner turns on and where; empty when nothing does. `hypernova isolated guide` prints it above
-  its instructions.
+  its instructions. `noteMode` (`"off"`, `"tell"` or `"always"`; absent from an older server) is what new sessions are told,
+  which `status` says on its own line. While it's `always` and `isCommandOn`, the guide says the owner has already said yes,
+  where it otherwise says to start one only when the owner asked or agreed; pushing and opening a pull request are still asked.
 
 #### The note at a session's start
 
@@ -4704,6 +4716,12 @@ While `isolatedNote` is on, the server answers Claude Code's `SessionStart` hook
 run in a container here, what for, that it's started only when the owner asks for it or agrees to it in that conversation,
 that it gets a copy of the project, that whoever starts it watches and stops it, and that `hypernova isolated guide` says how.
 No file of the owner's has it.
+
+While the choice is `always` ("Always use isolated agents"), the words are `ALWAYS_NOTE` instead, at most 110 too: the owner has
+already said yes, so for work it would hand to a sub-agent, or that can run by itself, it starts an isolated session without
+asking; it reads the guide first, gives it a copy, watches it, brings back and checks the work and stops it; it keeps to the
+limit (`--queue`); it does itself small things and what needs the real folder, a sign-in or the house's own network; and if a
+start is refused it says why and goes on without.
 
 - **Given** at `source` `startup`, `clear` and `compact`, when the context is empty of it. Not at `resume`, whose context still has it
   (measured on 2.1.348), nor at a source the server doesn't know.
@@ -4714,6 +4732,27 @@ No file of the owner's has it.
   runs through the Agent SDK for a person gets it.
 - **Nothing else comes of it:** a `SessionStart` on the server's hook route makes no session and changes none.
 - **A server that's stopped, hangs or answers wrong** costs the start of a session at most a second, and shows nothing (Hooks, below).
+
+#### Sub-agents sent to isolated sessions
+
+While the choice is `always`, the server answers the `PreToolUse` hook of Claude Code's own sub-agent tool (`Agent`, or `Task`
+on older versions) with `permissionDecision: "deny"` and a reason that says to start an isolated session instead and where the
+guide is (`daemon/src/iso/instead.ts`). The call is recorded as any other first. This is in running sessions too, from the
+moment it's chosen. In the other two choices the server does nothing here.
+
+It only ever denies, and only that tool. The call goes on as if there were no such thing:
+
+- for a sub-agent type that only reads: `Explore`, `Plan`, `claude-code-guide`;
+- in a session that is or was isolated (its hooks come over its container's socket anyway), a Codex session, the server's own
+  look-ups, and a `claude -p` or Agent SDK run the server didn't start;
+- while a start would be refused now: isolated sessions or starting from the server off, no Claude Code, image or token, the
+  limit reached, or starts waiting in the queue;
+- when the same request (the same `subagent_type` and `prompt`) comes again in a session after it was sent back once. The server
+  remembers the last 500 and forgets them at a restart;
+- when the check fails or takes over half a second. A server that's stopped or hangs is as for every `PreToolUse` (Hooks, below).
+
+What else a start can be refused for (the folder, a full disk) isn't foreseen: the reason says to ask for the same sub-agent
+again, which goes through.
 
 ### Held prompts
 
@@ -8479,7 +8518,7 @@ removes precisely those entries and no others. `SessionStart` alone is a `comman
 | Hook | Timeout (s) | Required | What it does |
 |---|---|---|---|
 | PermissionRequest | 660 | yes | An approval (see Approvals). For a plan approval, the answer echoes the plan back as `updatedInput`, because an interactive plan dialog closes only that way. |
-| PreToolUse | 10 | yes | For a Read of a file that was attached, answers `allow` (see Attachments); for everything else it only observes. |
+| PreToolUse | 10 | yes | For a Read of a file that was attached, answers `allow` (see Attachments). While “Always use isolated agents” is chosen, answers `deny` to Claude Code's sub-agent tool (see Sub-agents sent to isolated sessions). For everything else it only observes. |
 | PostToolUse, PostToolUseFailure, UserPromptSubmit, Stop, Notification, SessionEnd | 10 | yes | Observes |
 | SessionStart | 5 | yes | A `command` hook. The answer is the isolated sessions' note, or nothing (see The note at a session's start) |
 | StopFailure | 10 | no | Claude Code fires it instead of Stop when an API error ended the turn (with its `error`, `error_details`, `last_assistant_message`). The session stops `resting` with `heldUp` (see Account); because its message is Claude Code's error, `latestWords` is left unchanged. |

@@ -2088,6 +2088,19 @@ test('isolated sessions from the apps: setup, its confirms, end checks, Restore,
   contract('rest-isolated-setup-command-confirm', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedCommand', setTo: true }), 403))
   // "Tell agents about it" (iso/note.ts): the same, with its own words.
   contract('rest-isolated-setup-note-confirm', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedNote', setTo: true }), 403))
+  // The third choice of what agents are told: what it needs first, its own words, and the choice as it then shows.
+  contract('rest-isolated-setup-note-always-needs', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedNoteMode', setTo: 'always' }), 409))
+  try {
+    Object.assign(s, { isolated: true, isolatedCommand: true })
+    contract('rest-isolated-setup-note-always-confirm', await refused(call('PUT', '/api/isolated/setup', { field: 'isolatedNoteMode', setTo: 'always' }), 403))
+    // Read with isolated sessions off, so the fixture is the same with and without Claude Code on the machine.
+    delete s.isolated
+    delete s.isolatedCommand
+    Object.assign(s, { isolatedNote: true, isolatedNoteMode: 'always' })
+    contract('rest-isolated-setup-note-always', await ok(get('/api/isolated/setup')))
+  } finally {
+    for (const k of ['isolated', 'isolatedCommand', 'isolatedNote', 'isolatedNoteMode']) delete s[k]
+  }
   // How many `hypernova isolated run` may have running at once (iso/limit.ts): the stops, set to one of them, and refused to any other.
   try {
     contract('rest-isolated-setup-limit', await ok(call('PUT', '/api/isolated/setup', { field: 'isolatedCommandLimit', setTo: 3 })))

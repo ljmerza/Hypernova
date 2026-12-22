@@ -62,6 +62,53 @@ export function setCommandLimit(v: unknown): CommandLimit {
 /** Whether new Claude Code sessions are told of it (iso/note.ts). */
 export const noteOn = (): boolean => S().isolatedNote === true
 const NOTE_NEEDS_DEVICE = 'Only a paired phone or desktop app can turn this on: in an app’s Settings, on this server’s Isolated sessions page, “Tell agents about it”.'
+const NOTE_CONFIRM = 'A short note then goes into the context of every new Claude Code session on this server, in every project: that it can start an isolated agent, and to do it only when you ask for it or agree to it. The note asks; it can’t make a session keep to that. Your own files aren’t changed. Turn it on?'
+const ALWAYS_CONFIRM = 'Agents will then start other agents by themselves, up to the limit under “Isolated sessions at once”, and that uses more of your plan. Every new Claude Code session on this server is told you have already said yes, and Claude’s own sub-agents are sent to isolated sessions. Your own files aren’t changed. Choose it?'
+
+/**
+ * What new sessions are told (iso/note.ts). `isolatedNote` is the switch an older app knows, and on for both notes;
+ * `isolatedNoteMode` is kept only while the third choice is in force, and says nothing while the switch is off.
+ */
+export type NoteMode = 'off' | 'tell' | 'always'
+export const noteMode = (): NoteMode => (!noteOn() ? 'off' : S().isolatedNoteMode === 'always' ? 'always' : 'tell')
+
+/** What has to be turned on before the third choice can be made; null when nothing has. */
+const alwaysNeeds = (): { code: string; words: string } | null =>
+  !isolatedOn() ? { code: 'isolated_off', words: 'Turn on “Isolated sessions” first.' }
+    : !commandOn() ? { code: 'isolated_command_off', words: 'Turn on “Allow starting from the server” first.' }
+      : null
+
+/** The one way the choice is changed, from the switch and from the three rows. */
+function chooseNote(to: NoteMode, byDevice: boolean, sure: boolean): void {
+  const from = noteMode()
+  if (to !== 'off' && !byDevice) throw new Refusal(403, 'paired_device_only', NOTE_NEEDS_DEVICE)
+  if (to === 'always' && from !== 'always') {
+    const needs = alwaysNeeds()
+    if (needs) throw new Refusal(409, needs.code, needs.words)
+    if (!sure) throw new Refusal(403, 'confirm_needed', ALWAYS_CONFIRM)
+  }
+  if (to === 'tell' && from === 'off' && !sure) throw new Refusal(403, 'confirm_needed', NOTE_CONFIRM)
+  S().isolatedNote = to !== 'off'
+  if (to === 'always') S().isolatedNoteMode = 'always'
+  else delete S().isolatedNoteMode
+}
+
+/** The three rows, in words a client draws as they are. */
+function noteField(): Record<string, unknown> {
+  const needs = alwaysNeeds()
+  return {
+    field: 'isolatedNoteMode', heading: 'Tell agents about it', widget: 'choice', setTo: noteMode(), wantsConfirm: true,
+    about: 'What Claude Code sessions on this server are told about isolated agents. The note is for new sessions. It does nothing while isolated sessions or Allow starting from the server are off, or while they aren’t ready.',
+    choices: [
+      { value: 'off', heading: 'Off', about: 'Nothing is added to a new session.' },
+      { value: 'tell', heading: 'Tell them they can', about: 'A new session gets a short note: it can start an isolated agent, only when you ask for it or agree.' },
+      {
+        value: 'always', heading: 'Always use isolated agents', ...(needs ? { needs: needs.words } : {}),
+        about: 'A new session’s note says you have already said yes. Claude’s own sub-agents are sent to isolated sessions, in running sessions too.',
+      },
+    ],
+  }
+}
 export function turnCommandOff(): void {
   S().isolatedCommand = false
   storeSettings()
@@ -149,8 +196,11 @@ export function setupView(): Record<string, unknown> {
       },
       {
         field: 'isolatedNote', heading: 'Tell agents about it', widget: 'toggle', setTo: noteOn(), wantsConfirm: true,
-        about: 'Gives each new Claude Code session on this server a short note: that it can start an isolated agent, only when you ask for it or agree, and where to read how. It does nothing while isolated sessions or Allow starting from the server are off, or while they aren’t ready.',
+        about: noteMode() === 'always'
+          ? 'Set to “Always use isolated agents”: new sessions are told you have already said yes, and Claude’s own sub-agents are sent to isolated sessions. Turning this off ends both.'
+          : 'Gives each new Claude Code session on this server a short note: that it can start an isolated agent, only when you ask for it or agree, and where to read how. It does nothing while isolated sessions or Allow starting from the server are off, or while they aren’t ready.',
       },
+      noteField(),
       {
         field: 'isolatedCommandLimit', heading: 'Isolated sessions at once', widget: 'stops', stops: [...COMMAND_LIMITS], setTo: commandLimit(),
         about: 'How many isolated sessions hypernova isolated run may have running at once. 1 unless you change it. Lowering it stops none that run: it only refuses a new start until fewer run. Each one has its own container, and so uses its own processor time, memory and disk.',
@@ -187,11 +237,11 @@ function change(b: Record<string, unknown>, byDevice: boolean): void {
     S().isolatedCommand = b.setTo
   } else if (b.field === 'isolatedNote') {
     if (typeof b.setTo !== 'boolean') wrong('Tell agents about it is on (true) or off (false).')
-    if (b.setTo && !byDevice) throw new Refusal(403, 'paired_device_only', NOTE_NEEDS_DEVICE)
-    if (b.setTo && !noteOn() && !sure) {
-      throw new Refusal(403, 'confirm_needed', 'A short note then goes into the context of every new Claude Code session on this server, in every project: that it can start an isolated agent, and to do it only when you ask for it or agree to it. The note asks; it can’t make a session keep to that. Your own files aren’t changed. Turn it on?')
-    }
-    S().isolatedNote = b.setTo
+    // An older app's switch: on is the second choice, never the third, and one already on stays as it is.
+    chooseNote(!b.setTo ? 'off' : noteMode() === 'always' ? 'always' : 'tell', byDevice, sure)
+  } else if (b.field === 'isolatedNoteMode') {
+    if (b.setTo !== 'off' && b.setTo !== 'tell' && b.setTo !== 'always') wrong('The note is off, tell or always.')
+    chooseNote(b.setTo, byDevice, sure)
   } else if (b.field === FIELD_LIMIT) {
     setCommandLimit(b.setTo)
   } else if (b.field === 'isolatedHostPorts') {

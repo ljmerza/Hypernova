@@ -324,6 +324,8 @@ class IsolatedSettingsPageTest {
         assertTrue(puts.all { it.get("setTo") in listOf(1, 3, 5, 10, "unlimited") })
     }
 
+    /** Tall enough for the whole page: a tap lands where the finger is, and the bottom bar lies over what is just scrolled to. */
+    @Config(qualifiers = "w378dp-h1800dp")
     @Test fun aTapOnTheTrackGoesToTheNearestStopAndNeverBetween() {
         val puts = mutableListOf<JSONObject>()
         limitPage(fixture(), puts)
@@ -386,6 +388,56 @@ class IsolatedSettingsPageTest {
         slider().performScrollTo()
         sliderSays(str(R.string.iso_limit_at_once, "3"))
         rule.onRoot().captureRoboImage("src/test/snapshots/iso_settings_limit.png")
+    }
+
+    // ─── What agents are told: three choices (the owner, 2026-12-22) ───
+
+    private fun choiceRow(word: String) = hasText(word) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+
+    @Test fun whatAgentsAreToldIsThreeRowsAndTheThirdAsksTheServersConfirm() {
+        val setup = ready().apply {
+            field("isolatedCommand").put("setTo", true)
+            field("isolatedNoteMode").getJSONArray("choices").getJSONObject(2).remove("needs")
+        }
+        val puts = mutableListOf<JSONObject>()
+        val words = fixture("rest-isolated-setup-note-always-confirm").getJSONObject("refusal").getString("sentence")
+        val d = pair(setup)
+        d.on("PUT", IsolatedCalls.SETUP) { req ->
+            puts += req.json
+            if (!req.json.getBoolean("sure")) FakeDaemon.refusal(403, "confirm_needed", words)
+            else {
+                setup.field("isolatedNoteMode").put("setTo", req.json.getString("setTo"))
+                json(200, setup)
+            }
+        }
+        serversPage(d)
+        rowSays(str(R.string.iso_sum_on, str(R.string.iso_net_internet_short)))
+        row().performScrollTo().performClick()
+        until("the three rows") { rule.onAllNodes(choiceRow("Always use isolated agents")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(choiceRow("Off") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
+        rule.onNode(choiceRow("Tell them they can")).assertExists()
+        rule.onAllNodes(isSwitch("Tell agents about it")).assertCountEquals0()
+        rule.onNode(choiceRow("Always use isolated agents")).performScrollTo().performClick()
+        until("the server's confirm") { rule.onAllNodesWithText(words).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(str(R.string.iso_settings_confirm_yes)).performClick()
+        until("the third chosen") {
+            rule.onAllNodes(choiceRow("Always use isolated agents") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(listOf(false, true), puts.map { it.getBoolean("sure") })
+        assertTrue(puts.all { it.getString("field") == "isolatedNoteMode" && it.getString("setTo") == "always" })
+    }
+
+    @Test fun anOlderServerStillHasTheSwitchForTellingAgents() {
+        val old = fixture()
+        val kept = JSONArray()
+        for (i in 0 until old.getJSONArray("fields").length()) {
+            val f = old.getJSONArray("fields").getJSONObject(i)
+            if (f.getString("field") != "isolatedNoteMode") kept.put(f)
+        }
+        old.put("fields", kept)
+        limitPage(old)
+        rule.onNode(isSwitch("Tell agents about it")).assertExists()
+        rule.onAllNodes(choiceRow("Tell them they can")).assertCountEquals0()
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteractionCollection.assertCountEquals0() {

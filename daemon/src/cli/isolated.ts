@@ -39,6 +39,8 @@ const USAGE = `usage: hypernova isolated <image [--from-checkout] | token [--set
   command off
            no more starting from here (only an app turns it on again)`
 
+const NOTE_WORDS: Record<string, string> = { off: 'off', tell: 'tell them they can', always: 'always use isolated agents' }
+
 /** Reads one line from stdin without echoing it on a terminal; all of stdin when it isn't one. */
 async function readSecret(): Promise<string> {
   const tty = process.stdin.isTTY === true
@@ -97,6 +99,8 @@ export async function runIsolated(m: Machine, words: string[]): Promise<number> 
       const r = await daemonCall(m, 'GET', '/api/isolated')
       out(`Isolated sessions: ${r.isOn ? 'on' : 'off'}; image ${r.hasImage ? 'built' : 'not built'}; token ${r.hasToken ? 'stored' : 'not stored'}; running ${r.runCount}`)
       out(`Starting from this command: ${r.isCommandOn ? 'on' : 'off'}; at a time: ${r.commandLimit ?? 1}`)
+      // A server from before the choice says nothing of it.
+      if (r.noteMode) out(`Note to new sessions: ${NOTE_WORDS[r.noteMode] ?? r.noteMode}`)
       for (const x of r.running ?? []) out(`  ${runLine(x)}`)
       // What waits for a place (run --queue), first to begin first, and what was dropped.
       if ((r.queue ?? []).length > 0) out('Waiting in the queue:')
