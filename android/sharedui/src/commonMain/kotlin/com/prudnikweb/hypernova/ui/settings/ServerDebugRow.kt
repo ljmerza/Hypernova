@@ -1,16 +1,17 @@
 package com.prudnikweb.hypernova.ui.settings
 
-import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.ServerDebug
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.Strings
+import com.prudnikweb.hypernova.ui.platform.SharedUi
+import com.prudnikweb.hypernova.ui.platform.wordsNow
 import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.ui.components.SwitchRow
 import kotlinx.coroutines.launch
@@ -22,22 +23,21 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun ServerDebugRow(hub: Station, debug: ServerDebug) {
-    val context = LocalContext.current
+    val words = wordsNow()
+    val dayAndTime = SharedUi.platform.clock.dayAndTime()
     val toast = LocalFlash.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    SwitchRow(context.getString(R.string.sd_title), debug.on, { want ->
+    SwitchRow(words.getString(Str.sd_title), debug.on, { want ->
         if (busy) return@SwitchRow
         busy = true
         scope.launch {
             hub.setServerDebug(want).onFailure { toast(it.message.orEmpty()) }
             busy = false
         }
-    }, detail = serverDebugLine(context, debug))
+    }, detail = serverDebugLine(words, dayAndTime, debug))
 }
 
 /** The row's line: when it ends, or what it does. */
-internal fun serverDebugLine(context: android.content.Context, d: ServerDebug): String =
-    if (d.on && d.until != null) {
-        context.getString(R.string.sd_on, DateUtils.formatDateTime(context, d.until, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_TIME))
-    } else context.getString(R.string.sd_off)
+internal fun serverDebugLine(words: Strings, dayAndTime: (Long) -> String, d: ServerDebug): String =
+    if (d.on && d.until != null) words.getString(Str.sd_on, dayAndTime(d.until!!)) else words.getString(Str.sd_off)

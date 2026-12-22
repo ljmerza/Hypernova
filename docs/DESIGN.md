@@ -362,6 +362,10 @@ On an ask whose server offers it, the desktop's card has one more button after A
 
 The phone's switches (`NotificationSwitches` in `:sharedui`), with no fold: the master switch across the top, then every group on show, two beside each other in boxes of one height where there's room and one under another where there isn't. With no tray, the kit's warning note sits above them.
 
+## The rest of Settings (the desktop)
+
+An agent's MCP servers and plugins are the phone's own pages: from 900dp of page the list stays at the left with what's chosen at the right, each half with its own title and Go back, and a quiet line stands at the right until something is chosen. Display (text size and font as the kit's choices, then Show agents in the session list) follows the notification switches, and the server's switches and the red Forget this server close the page.
+
 ## Review changes (the desktop; owner, 2026-12-20)
 
 A setting that is one of a few, each needing a line to say what it does (what agents are told, on the Isolated sessions page), is its heading and a line, then a `RadioRow` each. A row that can't be chosen yet is dimmed and says what to turn on first.

@@ -45,12 +45,12 @@ object AgentFolds {
 }
 
 /**
- * "Show agents in the session list" (owner, 2026-12-20), kept on this device and on until turned off: [on] is state, so a list
+ * "Show agents in the session list" (owner, 2026-12-20), kept on this device: on until turned off on a phone, off until turned on on a computer: [on] is state, so a list
  * that read it draws again when it changes. Settings writes it ([set]); [AgentFoldState] reads it for the phone's list.
  */
-class AgentsInList(private val prefs: Prefs) {
+class AgentsInList(private val prefs: Prefs, private val byDefault: Boolean = true) {
     /** Every row's in-progress isolated sessions and agents are listed under it. */
-    var on: Boolean by mutableStateOf(prefs.getBoolean(KEY, true))
+    var on: Boolean by mutableStateOf(prefs.getBoolean(KEY, byDefault))
         private set
 
     fun set(on: Boolean) {
@@ -60,7 +60,7 @@ class AgentsInList(private val prefs: Prefs) {
 
     /** What's kept, read again: for a test that changed it behind this one's back. */
     fun reload() {
-        on = prefs.getBoolean(KEY, true)
+        on = prefs.getBoolean(KEY, byDefault)
     }
 
     companion object {
@@ -69,7 +69,7 @@ class AgentsInList(private val prefs: Prefs) {
 
         /** The one for the life of the app, on [storage] the first time it's asked for: every [Storage] of the app is the same files. */
         @Synchronized
-        fun of(storage: Storage): AgentsInList = kept ?: AgentsInList(storage.prefs("hypernova.agents_list")).also { kept = it }
+        fun of(storage: Storage, byDefault: Boolean = true): AgentsInList = kept ?: AgentsInList(storage.prefs("hypernova.agents_list"), byDefault).also { kept = it }
 
         /** Forgets the one made, so the next [of] reads again: for a test that starts the app afresh. */
         @Synchronized
@@ -149,7 +149,12 @@ class AgentFoldState(private val kv: KeyValue, private val scope: String, privat
 
         @Synchronized
         fun of(storage: Storage, server: String): AgentFoldState = states.getOrPut(server) {
-            AgentFoldState(keptIn(storage, server), server) { if (Kernel.platform.agentsFollowSetting) AgentsInList.of(storage).on else null }
+            AgentFoldState(keptIn(storage, server), server) {
+                val follows = Kernel.platform.agentsFollowSetting
+                val on = AgentsInList.of(storage, follows).on
+                // Where rows open by hand, off leaves them to that; on lists them all, and a row can still be shut ([flip]).
+                if (follows) on else true.takeIf { on }
+            }
         }
     }
 }

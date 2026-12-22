@@ -204,27 +204,40 @@ class AgentFoldRowsTest {
         AgentFoldState.of(Kernel.platform.storage, server).reload()
     }
 
-    // ── The phone's setting is not the desktop's ─────────────────────────────────────────────────
+    // ── Show agents in the session list ─────────────────────────────────────────────────
 
-    /** With the phone's setting [on] or off, the window's rows are shut until a click and open by it. */
-    private fun ComposeUiTest.byHandWhatEverTheSetting(on: Boolean) {
+    /** Settings' "Show agents in the session list" at [on] for [body], then off again, as a computer has it. */
+    private fun withSetting(on: Boolean, body: () -> Unit) {
         val setting = com.prudnikweb.hypernova.data.AgentsInList.of(Kernel.platform.storage)
         try {
             setting.set(on)
-            assertFalse("the desktop follows no setting", Kernel.platform.agentsFollowSetting)
-            up()
-            assertFalse("shut until a click, with the setting $on", has(kid1))
-            open()
-            assertTrue("open by the click, with the setting $on", has(kid1))
-            mark("2 isolated sessions, 3 agents, hide").assertExists()
+            body()
         } finally {
-            setting.set(true)
+            Kernel.activeId?.let { AgentFoldState.of(Kernel.platform.storage, it).unflipAll() }
+            setting.set(false)
         }
     }
 
-    @Test fun thePhonesSettingForAgentsInTheListOnChangesNothingHereTheMouseStillOpensEachRow() = runDesktopComposeUiTest(1200, 800) { byHandWhatEverTheSetting(true) }
+    @Test fun withShowAgentsInTheListOnEveryRowIsOpenAndAClickStillShutsOne() = runDesktopComposeUiTest(1200, 800) {
+        withSetting(true) {
+            up()
+            until("listed with no click") { has(kid1) && has(agents.first()) }
+            mark("2 isolated sessions, 3 agents, hide").performClick()
+            waitForIdle()
+            assertFalse(has(kid1))
+            mark("2 isolated sessions, 3 agents, show").assertExists()
+        }
+    }
 
-    @Test fun thePhonesSettingForAgentsInTheListOffChangesNothingHereEither() = runDesktopComposeUiTest(1200, 800) { byHandWhatEverTheSetting(false) }
+    @Test fun withItOffTheMouseOpensEachRow() = runDesktopComposeUiTest(1200, 800) {
+        withSetting(false) {
+            up()
+            assertFalse("shut until a click", has(kid1))
+            open()
+            assertTrue("open by the click", has(kid1))
+            mark("2 isolated sessions, 3 agents, hide").assertExists()
+        }
+    }
 
     // ── What each row opens ──────────────────────────────────────────────────────────────────────
 

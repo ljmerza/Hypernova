@@ -81,6 +81,7 @@ object DesktopRig {
             shell.page = Page.Sessions
             shell.newSession = false
             shell.isolatedPage = false
+            shell.settingsPage = null
             // Home's note about the tips is up on a new install: every test starts with it seen, and the ones about it un-see them ([unseeTips]).
             PrefsTipsLedger(platform.storage.prefs(TIPS_PREFS)).see(TipIds.all)
         }

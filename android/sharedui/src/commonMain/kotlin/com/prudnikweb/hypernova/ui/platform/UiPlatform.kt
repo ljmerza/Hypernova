@@ -188,6 +188,10 @@ interface UiClock {
     @Composable fun style(): ClockStyle
     /** A date as this device writes it short, with its month named: "4 Dec 2026", "Dec 4, 2026". The phone's own setting, the computer's own format. */
     @Composable fun mediumDate(): (Long) -> String
+    /** How long ago a moment was, in this system's words: "3 hours ago". */
+    @Composable fun sinceNow(): (Long) -> String
+    /** A moment as its weekday and time: "Tue 14:05". */
+    @Composable fun dayAndTime(): (Long) -> String
     /** This locale's own order for [skeleton]'s fields, as a SimpleDateFormat pattern. */
     fun bestDatePattern(locale: Locale, skeleton: String): String
 }

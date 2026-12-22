@@ -7,6 +7,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -98,15 +99,15 @@ import com.prudnikweb.hypernova.ui.theme.Lettering
 import com.prudnikweb.hypernova.ui.theme.Prose
 
 /*
- * An agent's own pages in this window's Settings: Version with the ways to Skills, Environment variables and the raw settings
- * files. What they fetch, change and ask is the phone's (ui/settings in :sharedui); how they're laid out is this window's:
+ * An agent's own pages in this window's Settings: Version with the ways to MCP servers, Plugins (DeskExtensionPages.kt), Skills,
+ * Environment variables and the raw settings files. What they fetch, change and ask is the phone's (ui/settings in :sharedui); how they're laid out is this window's:
  * list and file beside each other from [WIDE] of the page's width up.
  */
 
 /** The names of these pages in [Shell.settingsPage]: "agent:claude", "agent:claude:skills", and so on. */
 internal const val AGENT_PAGE = "agent:"
 
-private val WIDE = 900.dp
+internal val WIDE = 900.dp
 private val PAGE_WIDEST = 1200.dp
 private val FILES_WIDTH = 340.dp
 
@@ -149,6 +150,8 @@ internal fun DeskAgentPage(shell: Shell, hub: Station?, page: String, onBack: ()
     val up = { shell.settingsPage = AGENT_PAGE + agent }
     key(hub, agent, part) {
         when (part) {
+            "mcp" -> DeskMcpPages(hub, agent, up)
+            "plugins" -> DeskPluginPages(hub, agent, up)
             "skills" -> SkillsPage(hub, agent, up)
             "env" -> EnvPage(hub, agent, up)
             "raw" -> RawPage(hub, agent, up)
@@ -157,9 +160,9 @@ internal fun DeskAgentPage(shell: Shell, hub: Station?, page: String, onBack: ()
     }
 }
 
-/** A page titled [title] with Back, where Back and Escape both call [onStep]: one step back. [content] is told whether there's room for two panes. */
+/** [content] with Escape calling [onStep], one step back, wherever in it the keys are. */
 @Composable
-private fun StepPage(hub: Station, title: String, onStep: () -> Unit, content: @Composable (wide: Boolean) -> Unit) {
+internal fun EscapeSteps(onStep: () -> Unit, content: @Composable BoxWithConstraintsScope.() -> Unit) {
     val focus = remember { FocusRequester() }
     var held by remember { mutableStateOf(false) }
     val step by rememberUpdatedState(onStep)
@@ -181,7 +184,15 @@ private fun StepPage(hub: Station, title: String, onStep: () -> Unit, content: @
                 } else false
             }
             .focusable(),
-    ) {
+        content = content,
+    )
+}
+
+/** A page titled [title] with Back, where Back and Escape both call [onStep]: one step back. [content] is told whether there's room for two panes. */
+@Composable
+private fun StepPage(hub: Station, title: String, onStep: () -> Unit, content: @Composable (wide: Boolean) -> Unit) {
+    val step by rememberUpdatedState(onStep)
+    EscapeSteps(onStep) {
         val wide = maxWidth >= WIDE
         CompositionLocalProvider(LocalDeskPageMax provides PAGE_WIDEST) {
             KitScreen {
@@ -249,6 +260,8 @@ private fun AgentOverview(shell: Shell, hub: Station, agent: String, onBack: () 
                 shell.settingsPage = "$AGENT_PAGE$agent:$part"
             }
             Ribbon(stringResource(Str.as_extensions))
+            ListRow(stringResource(Str.as_mcp), Modifier.fillMaxWidth(), detail = stringResource(Str.as_mcp_manage), onClick = { open("mcp") })
+            ListRow(stringResource(Str.as_plugins), Modifier.fillMaxWidth(), detail = stringResource(Str.as_plugins_manage), onClick = { open("plugins") })
             ListRow(stringResource(Str.as_skills), Modifier.fillMaxWidth(), detail = stringResource(Str.as_skills_manage), onClick = { open("skills") })
             ListRow(stringResource(Str.env_title), Modifier.fillMaxWidth(), detail = stringResource(Str.env_row), onClick = { open("env") })
             if (!codex) ListRow(stringResource(Str.raw_title), Modifier.fillMaxWidth(), detail = Ui.desk_agent_raw_row.text(), onClick = { open("raw") })

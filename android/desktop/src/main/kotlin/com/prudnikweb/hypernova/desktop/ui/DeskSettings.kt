@@ -36,6 +36,8 @@ import com.prudnikweb.hypernova.ui.theme.Prose
 internal fun DeskAppSettings(shell: Shell) {
     Spacer(Modifier.height(16.dp))
     DeskNotifications(saysNoTray = false)
+    Spacer(Modifier.height(16.dp))
+    DeskDisplay()
 }
 
 /** The same for [hub]'s server, last on the page. */
@@ -43,6 +45,8 @@ internal fun DeskAppSettings(shell: Shell) {
 internal fun DeskServerSettings(shell: Shell, hub: Station) {
     Box(Modifier.padding(top = 16.dp)) { ProvidersRow(shell, hub) }
     DeskAgentRows(shell, hub)
+    Spacer(Modifier.height(16.dp))
+    DeskServerOptions(shell, hub)
 }
 
 /** The page of Settings called [page]; [hub] is null with no server on screen. A name nothing answers to goes back. */

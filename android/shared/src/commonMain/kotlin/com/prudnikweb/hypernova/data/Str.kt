@@ -1149,6 +1149,12 @@ enum class Str {
     sk_off, sk_off_body, sk_on, sk_on_body, sk_title_claude, sk_title_codex, sk_tokens, sk_user_only, sk_user_only_body,
     // The agents and providers pages and their hosts (ui/settings/ProvidersHosts.kt), the desktop's row for them, and its question before something typed is left.
     backends, backends_blurb, signin_sheet_title, signin_replaces, signin_done,
+    su_title, su_desc, su_installing, su_waiting, su_unavailable, su_last,
+    sd_title, sd_on, sd_off, prefs_documents, prefs_explore_heading, prefs_explore_blurb,
+    prefs_explore_reason, prefs_explore_verify_heading, prefs_explore_verify_under, st_browse_check_action, unlist_computer, unlist_q,
+    unlist, st_display, st_text_size, st_text_size_desc, st_text_small, st_text_default,
+    st_text_large, st_font, st_font_desc, st_font_console, st_font_original, st_font_noto,
+    st_agents_in_list, st_agents_in_list_desc, as_mcp_manage, as_plugins_manage,
 }
 
 enum class Plural {

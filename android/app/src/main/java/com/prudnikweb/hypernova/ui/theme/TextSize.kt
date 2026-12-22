@@ -12,10 +12,10 @@ import androidx.compose.runtime.mutableStateOf
  * change shows at once.
  */
 object TextSize {
-    const val SMALL = 0.85f
-    const val DEFAULT = 1f
-    const val LARGE = 1.15f
-    private val SCALES = listOf(SMALL, DEFAULT, LARGE)
+    const val SMALL = TextSizes.SMALL
+    const val DEFAULT = TextSizes.DEFAULT
+    const val LARGE = TextSizes.LARGE
+    private val SCALES = TextSizes.ALL
     private const val PREFS = "hypernova_display"
     private const val KEY = "text_scale"
     private var current: MutableState<Float>? = null

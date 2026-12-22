@@ -130,8 +130,8 @@
     <string name="desk_wait_forget_note">Forgetting a server means pairing it again. Its token is removed from the keychain as soon as the keychain lets it.</string>
     <string name="desk_alerts_only_open">Alerts only come while this app is running. Closing the window ends it, so minimize the window instead.</string>
     <string name="desk_agent_pages">Agents</string>
-    <string name="desk_agent_claude_row">Version, skills, environment variables and settings files.</string>
-    <string name="desk_agent_codex_row">Version, skills and environment variables.</string>
+    <string name="desk_agent_claude_row">Version, MCP servers, plugins, skills, environment variables and settings files.</string>
+    <string name="desk_agent_codex_row">Version, MCP servers, plugins, skills and environment variables.</string>
     <string name="desk_agent_raw_row">Claude Code\'s settings files, as text.</string>
     <string name="desk_skill_pick">Choose a skill to see it.</string>
     <string name="desk_term_find">Find</string>
@@ -149,4 +149,8 @@
     <string name="desk_term_paste_title">Paste more than one line?</string>
     <string name="desk_term_paste_body">The program in this terminal doesn’t take a paste as one piece, so each line is entered as it arrives.</string>
     <string name="desk_term_paste_yes">Paste lines</string>
+    <string name="desk_mcp_pick">Choose a server to see it.</string>
+    <string name="desk_plugin_pick">Choose a plugin to see it.</string>
+    <string name="desk_unlist_detail">This computer stops seeing its sessions. To pair again, run hypernova pair on the server and paste the new link.</string>
+    <string name="desk_unlisted_disconnected">Gone from this computer. The server couldn\'t be reached, so remove this computer there too.</string>
 </resources>

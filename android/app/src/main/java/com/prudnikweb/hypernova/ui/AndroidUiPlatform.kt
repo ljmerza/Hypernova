@@ -1,6 +1,7 @@
 package com.prudnikweb.hypernova.ui
 
 
+import android.text.format.DateUtils
 import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Chat
 import com.prudnikweb.hypernova.ui.changes.EditsDialog
@@ -273,6 +274,15 @@ private object PhoneInput : UiInput {
 }
 
 private object PhoneClock : UiClock {
+    @Composable
+    override fun sinceNow(): (Long) -> String = remember { { at -> DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() } }
+
+    @Composable
+    override fun dayAndTime(): (Long) -> String {
+        val context = LocalContext.current
+        return remember(context) { { at -> DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_TIME) } }
+    }
+
     @Composable
     override fun style(): ClockStyle = ClockStyle(LocalConfiguration.current.locales[0], DateFormat.is24HourFormat(LocalContext.current))
 

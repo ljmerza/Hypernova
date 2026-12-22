@@ -415,6 +415,12 @@ private object DeskInput : UiInput {
 
 private object DeskClock : UiClock {
     @Composable
+    override fun sinceNow(): (Long) -> String = remember { { at -> agoWords(System.currentTimeMillis() - at) } }
+
+    @Composable
+    override fun dayAndTime(): (Long) -> String = remember { { at -> SimpleDateFormat("EEE " + DesktopStrings.timePattern(false), DesktopStrings.locale).format(Date(at)) } }
+
+    @Composable
     override fun mediumDate(): (Long) -> String = remember { { at -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(at)) } }
 
     /** A JVM can't read a 12 or 24 hour setting, so it goes by what this locale's own short time does. */

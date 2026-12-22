@@ -399,7 +399,7 @@ fun SessionsScreen(hub: Station, statuses: List<ServerStatus>, shell: Shell) {
             if (onStats || shell.newSession || !onSessions || typed) return false
             val id = (if (twoPanes || chosenId != null) chosenKey else cursor) ?: return false
             val row = folded.firstNotNullOfOrNull { (_, r) -> r.firstOrNull { it.row.item.key == id && it.folds } } ?: return false
-            foldOf(row.row.item).set(row.row.item.session.ref, on)
+            foldOf(row.row.item).let { fold -> if ((row.row.item.session.ref in fold.open) != on) fold.flip(row.row.item.session.ref) }
             return true
         }
         /** The menu key, or Shift+F10: the menu of the row the keys are on. False where there's none. */
@@ -726,7 +726,7 @@ private fun SessionList(rows: List<Pair<HomeGroup, List<FoldedRow<HomeCard<Stati
                                 hit = if (find.typed) hitOf(c) else null,
                                 unread = marks != null && homeGroup(s) == HomeGroup.Completed && ReadState.unread(marks, s),
                                 modifier = Modifier.widthIn(max = COLUMN).fillMaxWidth().familyJoin(row, look).graphicsLayer { alpha = if (stale || c.offline) STALE_ALPHA else 1f }.then(menuOf(c.hub).onRow(s)),
-                                mark = if (folded.folds) ({ FoldMark(folded.count, folded.open) { foldOf(c).toggle(s.ref) } }) else null,
+                                mark = if (folded.folds) ({ FoldMark(folded.count, folded.open) { foldOf(c).flip(s.ref) } }) else null,
                                 where = c.name?.let { serverTag(it, live = !c.offline) },
                                 offline = c.offline,
                             )

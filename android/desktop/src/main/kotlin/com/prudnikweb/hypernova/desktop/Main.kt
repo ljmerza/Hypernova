@@ -41,6 +41,7 @@ import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.data.Http
 import com.prudnikweb.hypernova.desktop.ui.Root
 import com.prudnikweb.hypernova.desktop.ui.Scaled
+import com.prudnikweb.hypernova.desktop.ui.TextSized
 import com.prudnikweb.hypernova.ui.components.logo
 import kotlinx.coroutines.flow.onEach
 import java.awt.GraphicsEnvironment
@@ -68,6 +69,7 @@ fun startCore(platform: DesktopPlatform): Shell {
     val start = {
         // Worded for the computer last paired, before it has said anything (HypernovaApp does this on a phone).
         HostWords.recall(platform.storage)
+        Display.reload(platform.storage)
         Kernel.boot(platform)
         Kernel.flashSink = shell::say
         platform.alerts.opened = shell::openFromAlert
@@ -171,7 +173,7 @@ fun main(args: Array<String>) {
             }
             LaunchedEffect(Unit) { shell.takeLinks(LinkInbox(platform.folder.home), link) }
             CompositionLocalProvider(LocalWindowState provides state) {
-                Scaled(scale) { Root(shell, platform.tokens) }
+                Scaled(scale) { TextSized { Root(shell, platform.tokens) } }
             }
         }
     }

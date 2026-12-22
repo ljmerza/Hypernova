@@ -1787,6 +1787,40 @@ val Str.id: Int
         Str.signin_sheet_title -> R.string.signin_sheet_title
         Str.signin_replaces -> R.string.signin_replaces
         Str.signin_done -> R.string.signin_done
+        Str.su_title -> R.string.su_title
+        Str.su_desc -> R.string.su_desc
+        Str.su_installing -> R.string.su_installing
+        Str.su_waiting -> R.string.su_waiting
+        Str.su_unavailable -> R.string.su_unavailable
+        Str.su_last -> R.string.su_last
+        Str.sd_title -> R.string.sd_title
+        Str.sd_on -> R.string.sd_on
+        Str.sd_off -> R.string.sd_off
+        Str.prefs_documents -> R.string.prefs_documents
+        Str.prefs_explore_heading -> R.string.prefs_explore_heading
+        Str.prefs_explore_blurb -> R.string.prefs_explore_blurb
+        Str.prefs_explore_reason -> R.string.prefs_explore_reason
+        Str.prefs_explore_verify_heading -> R.string.prefs_explore_verify_heading
+        Str.prefs_explore_verify_under -> R.string.prefs_explore_verify_under
+        Str.st_browse_check_action -> R.string.st_browse_check_action
+        Str.unlist_computer -> R.string.unlist_computer
+        Str.unlist_q -> R.string.unlist_q
+        Str.unlist -> R.string.unlist
+        Str.st_display -> R.string.st_display
+        Str.st_text_size -> R.string.st_text_size
+        Str.st_text_size_desc -> R.string.st_text_size_desc
+        Str.st_text_small -> R.string.st_text_small
+        Str.st_text_default -> R.string.st_text_default
+        Str.st_text_large -> R.string.st_text_large
+        Str.st_font -> R.string.st_font
+        Str.st_font_desc -> R.string.st_font_desc
+        Str.st_font_console -> R.string.st_font_console
+        Str.st_font_original -> R.string.st_font_original
+        Str.st_font_noto -> R.string.st_font_noto
+        Str.st_agents_in_list -> R.string.st_agents_in_list
+        Str.st_agents_in_list_desc -> R.string.st_agents_in_list_desc
+        Str.as_mcp_manage -> R.string.as_mcp_manage
+        Str.as_plugins_manage -> R.string.as_plugins_manage
     }
 
 /** The plurals resource behind a [Plural]. */

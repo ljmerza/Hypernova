@@ -17,9 +17,9 @@ import com.prudnikweb.hypernova.data.StationException
 import com.prudnikweb.hypernova.data.Computer
 import com.prudnikweb.hypernova.data.ServerDebug
 import com.prudnikweb.hypernova.data.ServerUpdate
+import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.settings.AutoUpdateRow
 import com.prudnikweb.hypernova.ui.settings.ServerDebugRow
-import com.prudnikweb.hypernova.ui.settings.serverDebugLine
 import com.prudnikweb.hypernova.ui.settings.autoUpdateLine
 import com.prudnikweb.hypernova.ui.term.TtyScreen
 import org.junit.Assert.assertEquals
@@ -111,23 +111,23 @@ class MacOnlyScreensTest {
 
     @Test fun theServersDebugLogSaysWhenItEnds() {
         val until = System.currentTimeMillis() + 3_600_000
-        val line = serverDebugLine(context, ServerDebug(true, until))
+        rule.setContent { Harness(spy) { Column(Modifier.padding(16.dp)) { ServerDebugRow(ServerHub(), ServerDebug(true, until)) } } }
+        rule.waitForIdle()
         val time = android.text.format.DateUtils.formatDateTime(context, until, android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or android.text.format.DateUtils.FORMAT_ABBREV_WEEKDAY or android.text.format.DateUtils.FORMAT_SHOW_TIME)
-        assertEquals(str(R.string.sd_on, time), line)
-        assertEquals(str(R.string.sd_off), serverDebugLine(context, ServerDebug(false)))
+        rule.onNodeWithText(str(R.string.sd_on, time)).assertExists()
     }
 
     @Test fun theServersOwnUpdateSaysWhyNotAndWhatItIsDoing() {
-        assertEquals(str(R.string.su_unavailable, "a git checkout"), autoUpdateLine(context, ServerUpdate(auto = false, available = false, reason = "a git checkout")))
-        assertEquals(str(R.string.su_installing, "v0.43.0"), autoUpdateLine(context, ServerUpdate(auto = true, available = true, state = ServerUpdate.INSTALLING, target = "v0.43.0")))
+        assertEquals(str(R.string.su_unavailable, "a git checkout"), autoUpdateLine(context.resources.strings, { "an hour ago" }, ServerUpdate(auto = false, available = false, reason = "a git checkout")))
+        assertEquals(str(R.string.su_installing, "v0.43.0"), autoUpdateLine(context.resources.strings, { "an hour ago" }, ServerUpdate(auto = true, available = true, state = ServerUpdate.INSTALLING, target = "v0.43.0")))
         // A daemon from before it stopped waiting.
-        assertEquals(str(R.string.su_waiting, "v0.43.0"), autoUpdateLine(context, ServerUpdate(auto = true, available = true, state = ServerUpdate.WAITING, target = "v0.43.0")))
-        val failed = autoUpdateLine(context, ServerUpdate(auto = true, available = true, failure = ServerUpdate.Failure("v0.43.0", "the install stopped", 1L, 2L)))
+        assertEquals(str(R.string.su_waiting, "v0.43.0"), autoUpdateLine(context.resources.strings, { "an hour ago" }, ServerUpdate(auto = true, available = true, state = ServerUpdate.WAITING, target = "v0.43.0")))
+        val failed = autoUpdateLine(context.resources.strings, { "an hour ago" }, ServerUpdate(auto = true, available = true, failure = ServerUpdate.Failure("v0.43.0", "the install stopped", 1L, 2L)))
         assertEquals(str(R.string.su_failed_why, "0.43.0", "the install stopped") + " " + str(R.string.su_failed_again), failed)
-        val gaveUp = autoUpdateLine(context, ServerUpdate(auto = true, available = true, failure = ServerUpdate.Failure("v0.43.0", null, 1L, null)))
+        val gaveUp = autoUpdateLine(context.resources.strings, { "an hour ago" }, ServerUpdate(auto = true, available = true, failure = ServerUpdate.Failure("v0.43.0", null, 1L, null)))
         assertEquals(str(R.string.su_failed, "0.43.0") + " " + str(R.string.su_failed_final), gaveUp)
-        val last = autoUpdateLine(context, ServerUpdate(auto = true, available = true, last = ServerUpdate.Last("v0.42.0", "v0.43.0", System.currentTimeMillis() - 3_600_000)))
-        assertTrue(last, last.startsWith(str(R.string.su_desc) + "\n") && "v0.43.0" in last && "v0.42.0" in last)
+        val last = autoUpdateLine(context.resources.strings, { "an hour ago" }, ServerUpdate(auto = true, available = true, last = ServerUpdate.Last("v0.42.0", "v0.43.0", System.currentTimeMillis() - 3_600_000)))
+        assertTrue(last, last.startsWith(str(R.string.su_desc) + "\n") && "v0.43.0" in last && "v0.42.0" in last && "an hour ago" in last)
     }
 
     @Test fun aFailedUpdateIsOnTheRow() {

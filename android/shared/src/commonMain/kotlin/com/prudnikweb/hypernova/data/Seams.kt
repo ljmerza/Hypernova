@@ -229,7 +229,8 @@ interface Platform {
 
     /**
      * The list's agents (data/AgentFold.kt) follow the setting "Show agents in the session list", on or off for every row at
-     * once (the phone's), rather than a fold the person opens row by row (the desktop's: false).
+     * once (the phone's), rather than a fold the person opens row by row (the desktop's: false, where the setting is off until
+     * turned on, and on lists every row's).
      */
     val agentsFollowSetting: Boolean get() = true
 }
