@@ -204,24 +204,11 @@ internal fun ColumnScope.SessionSheetBody(
                         // Claude Code's rules in effect, folded (RulesPart.kt); Codex has none.
                         if (!session.codex) RulesPart(hub, session)
                     }
-                    SheetTab.Agents -> {
-                        SheetSeam(stringResource(Str.session_sheet_agents), trail = if (atWork > 0) consoleCase(stringResource(Str.workers_live, atWork)) else null)
-                        AgentsPart(agents, atWork, onOpen = { id -> onDismiss(); opener.agent(session.ref, id) })
-                        // The isolated sessions it started (StartedPart.kt): no seam when there are none.
-                        val started = hub.startedFrom(session.ref)
-                        if (started.isNotEmpty()) {
-                            val going = started.count { it.occupied }
-                            SheetSeam(stringResource(Str.iso_started), trail = if (going > 0) consoleCase(stringResource(Str.workers_live, going)) else null)
-                            StartedPart(hub, started, onOpen = { id -> onDismiss(); opener.chat(id) })
-                        }
-                        // Its background commands (ShellsPart.kt): no seam when it has none, or the Mac doesn't say.
-                        val shells = sheetShells(hub.workers(session.ref))
-                        if (shells.isNotEmpty()) {
-                            val going = shellsAtWork(session, shells)
-                            SheetSeam(stringResource(Str.session_sheet_shells), trail = if (going > 0) consoleCase(stringResource(Str.workers_live, going)) else null)
-                            ShellsPart(shells)
-                        }
-                    }
+                    SheetTab.Agents -> AgentsBoard(
+                        hub, session,
+                        onAgent = { id -> onDismiss(); opener.agent(session.ref, id) },
+                        onSession = { id -> onDismiss(); opener.chat(id) },
+                    )
                     SheetTab.Mcp -> McpTab(hub, session, onDismiss)
                     SheetTab.Commands -> CommandsTab(hub, session, onDismiss, onModel)
                     SheetTab.Session -> {
@@ -263,6 +250,39 @@ internal fun ColumnScope.SessionSheetBody(
             }
             Button(stringResource(Str.thread_dismiss), onDismiss, kind = ButtonKind.Quiet)
         }
+    }
+}
+
+/**
+ * A session's agents board: its agents at work by workflow, the isolated sessions it started and its background commands. The sheet's
+ * Agents tab, and the desktop's board in its side pane. [row]: what a system adds to the row of an agent (its id) or of a started
+ * session (its id, and it), for a pointer and keys.
+ */
+@Composable
+internal fun AgentsBoard(
+    hub: Station,
+    session: Chat,
+    onAgent: (String) -> Unit,
+    onSession: (String) -> Unit,
+    row: @Composable (ref: String, started: Chat?) -> Modifier = { _, _ -> Modifier },
+) {
+    val agents = sheetAgents(hub.workers(session.ref))
+    val atWork = agentsAtWork(session, agents)
+    SheetSeam(stringResource(Str.session_sheet_agents), trail = if (atWork > 0) consoleCase(stringResource(Str.workers_live, atWork)) else null)
+    AgentsPart(agents, atWork, onAgent, row)
+    // The isolated sessions it started (StartedPart.kt): no seam when there are none.
+    val started = hub.startedFrom(session.ref)
+    if (started.isNotEmpty()) {
+        val going = started.count { it.occupied }
+        SheetSeam(stringResource(Str.iso_started), trail = if (going > 0) consoleCase(stringResource(Str.workers_live, going)) else null)
+        StartedPart(hub, started, onSession, row)
+    }
+    // Its background commands (ShellsPart.kt): no seam when it has none, or the Mac doesn't say.
+    val shells = sheetShells(hub.workers(session.ref))
+    if (shells.isNotEmpty()) {
+        val going = shellsAtWork(session, shells)
+        SheetSeam(stringResource(Str.session_sheet_shells), trail = if (going > 0) consoleCase(stringResource(Str.workers_live, going)) else null)
+        ShellsPart(shells)
     }
 }
 
@@ -419,7 +439,7 @@ private fun PermissionsPart(hub: Station, s: Chat, change: Boolean, atBlocked: B
  * 1/7") and its agents at work under it, then the others. A tap on an agent opens its screen.
  */
 @Composable
-private fun AgentsPart(agents: SheetAgents, atWork: Int, onOpen: (String) -> Unit) {
+private fun AgentsPart(agents: SheetAgents, atWork: Int, onOpen: (String) -> Unit, row: @Composable (String, Chat?) -> Modifier) {
     if (agents.isEmpty) {
         // The board isn't on this phone yet: the seam's count says it.
         if (atWork == 0) Prose(stringResource(Str.session_sheet_no_agents), style = Lettering.fine, color = Hue.textDim, modifier = Modifier.padding(start = 4.dp))
@@ -435,9 +455,9 @@ private fun AgentsPart(agents: SheetAgents, atWork: Int, onOpen: (String) -> Uni
     }
     for (w in agents.workflows) {
         WorkflowRow(w)
-        for (a in w.agents) SheetAgentRow(a, now, indent = true, onOpen = { onOpen(a.ref) })
+        for (a in w.agents) key(a.ref) { SheetAgentRow(a, now, indent = true, onOpen = { onOpen(a.ref) }, row(a.ref, null)) }
     }
-    for (a in agents.loose) SheetAgentRow(a, now, indent = false, onOpen = { onOpen(a.ref) })
+    for (a in agents.loose) key(a.ref) { SheetAgentRow(a, now, indent = false, onOpen = { onOpen(a.ref) }, row(a.ref, null)) }
 }
 
 /** A running workflow: its name, and its agents done of those it has started so far. */
@@ -456,14 +476,14 @@ private fun WorkflowRow(w: SheetWorkflow) {
 
 /** One agent at work: a mint dot, its label, what it does now and how long it has run; a tap opens it. */
 @Composable
-private fun SheetAgentRow(a: WorkerRecord, now: Long, indent: Boolean, onOpen: () -> Unit) {
+private fun SheetAgentRow(a: WorkerRecord, now: Long, indent: Boolean, onOpen: () -> Unit, extra: Modifier) {
     val res = wordsNow()
     val doing = a.busyWith?.takeIf { it.isNotBlank() } ?: stringResource(Str.session_sheet_agent_working)
     val time = durationWords(res, now - a.launchTime)
     val said = stringResource(Str.session_sheet_agent_said, a.caption, doing, time)
     LocalConsole.current?.let { look ->
         ConsoleRow(
-            a.caption, look, Modifier.fillMaxWidth().padding(start = if (indent) 14.dp else 0.dp, bottom = 8.dp).semantics(mergeDescendants = true) { contentDescription = said },
+            a.caption, look, Modifier.fillMaxWidth().padding(start = if (indent) 14.dp else 0.dp, bottom = 8.dp).then(extra).semantics(mergeDescendants = true) { contentDescription = said },
             detail = doing, end = time, lead = { _ -> Box(Modifier.size(7.dp).background(look.live)) },
             trail = { tint -> Emblem(Mark.Caret, size = 10.dp, color = tint) },
             onClick = onOpen, onClickLabel = stringResource(Str.session_sheet_open_agent),
@@ -474,6 +494,7 @@ private fun SheetAgentRow(a: WorkerRecord, now: Long, indent: Boolean, onOpen: (
         Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
+            .then(extra)
             .choiceShape(10.dp)
             .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = stringResource(Str.session_sheet_open_agent), onClick = onOpen)
             .semantics(mergeDescendants = true) { contentDescription = said }

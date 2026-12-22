@@ -10,6 +10,11 @@ import com.prudnikweb.hypernova.ui.theme.Prose
 import com.prudnikweb.hypernova.ui.theme.Lettering
 import androidx.compose.foundation.LocalScrollbarStyle
 import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +45,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.semantics.Role
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.desktop.DesktopStrings
+import com.prudnikweb.hypernova.ui.components.Emblem
+import com.prudnikweb.hypernova.ui.components.Mark
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalUriHandler
@@ -193,7 +206,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                     if (SidePane.back?.invoke() != true) SidePane.close()
                     true
                 }
-                is Side.Sheet, is Side.Agent -> {
+                is Side.Sheet, is Side.Agent, is Side.Board -> {
                     SidePane.close()
                     true
                 }
@@ -205,8 +218,8 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
         onDispose {
             if (ChatKeys.escape === escape) ChatKeys.escape = null
             if (ChatKeys.sheet === toggle) ChatKeys.sheet = null
-            // Choosing another session folds the sheet, as leaving the phone's chat does, and its project's files and its agent's page with it (they're of this one). What changed stays, and shows the next one's.
-            if (SidePane.shown.value is Side.Sheet || SidePane.shown.value is Side.Files || SidePane.shown.value is Side.Agent || SidePane.shown.value is Side.Review) SidePane.close()
+            // Choosing another session folds the sheet, as leaving the phone's chat does, and its project's files, its agents board and its agent's page with it (they're of this one). What changed stays, and shows the next one's.
+            if (SidePane.shown.value is Side.Sheet || SidePane.shown.value is Side.Files || SidePane.shown.value is Side.Agent || SidePane.shown.value is Side.Board || SidePane.shown.value is Side.Review) SidePane.close()
         }
     }
     val quick = rememberQuickSend(hub, s.ref, onBusy = shell::say)
@@ -222,11 +235,11 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
             val wide = shell.side.width
             val region = maxWidth
             val beside = room >= CHAT_MIN + wide
-            val inPlace = (side is Side.Changes || side is Side.Files || side is Side.Agent || side is Side.Review) && !beside
+            val inPlace = (side is Side.Changes || side is Side.Files || side is Side.Agent || side is Side.Board || side is Side.Review) && !beside
             Row(Modifier.fillMaxSize()) {
             if (inPlace) Box(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
-                Column(Modifier.fillMaxSize().testTag(if (side is Side.Files) FILES_TAG else if (side is Side.Agent) AGENT_TAG else if (side is Side.Review) REVIEW_PANE_TAG else CHANGES_TAG).popupFrost(null, radius = 20.dp).padding(18.dp)) {
-                    if (side is Side.Files) FilesSide(hub, s, side, inPlace = true) else if (side is Side.Agent) AgentSide(hub, s, side, inPlace = true) else if (side is Side.Review) ReviewSide(hub, s, inPlace = true) else ChangesSide(hub, s, inPlace = true)
+                Column(Modifier.fillMaxSize().testTag(if (side is Side.Files) FILES_TAG else if (side is Side.Agent) AGENT_TAG else if (side is Side.Board) BOARD_TAG else if (side is Side.Review) REVIEW_PANE_TAG else CHANGES_TAG).popupFrost(null, radius = 20.dp).padding(18.dp)) {
+                    if (side is Side.Files) FilesSide(hub, s, side, inPlace = true) else if (side is Side.Agent) AgentSide(hub, s, side, inPlace = true) else if (side is Side.Board) BoardSide(hub, s, menu, inPlace = true) else if (side is Side.Review) ReviewSide(hub, s, inPlace = true) else ChangesSide(hub, s, inPlace = true)
                 }
             } else Column(
                 Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = if (side != null && beside) 4.dp else 16.dp, top = 8.dp, bottom = 16.dp),
@@ -240,7 +253,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 // The top bar, between what it is and the chat: what Settings chose. A click opens the session sheet.
                 ChatAllowance(
                     hub, s, usage, agentsAtWork(s, sheetAgents(hub.workers(s.ref))), git, onCompact = { quick("/compact") },
-                    onOpen = { SidePane.openSheet(SheetAt.Overview) }, onAgents = { SidePane.openSheet(SheetAt.Agents) }, onBlocked = { SidePane.openSheet(SheetAt.Blocked) },
+                    onOpen = { SidePane.openSheet(SheetAt.Overview) }, onAgents = { SidePane.openBoard() }, onBlocked = { SidePane.openSheet(SheetAt.Blocked) },
                     more = stripMore(s), modifier = Modifier.fillMaxWidth(),
                 )
                 ChatList(hub, s, shell, following, box, Modifier.weight(1f).fillMaxWidth()) {
@@ -260,6 +273,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 if (side is Side.Changes) SidePanel(wide, CHANGES_TAG) { ChangesSide(hub, s, inPlace = false) }
                 if (side is Side.Files) SidePanel(wide, FILES_TAG) { FilesSide(hub, s, side, inPlace = false) }
                 if (side is Side.Agent) SidePanel(wide, AGENT_TAG) { AgentSide(hub, s, side, inPlace = false) }
+                if (side is Side.Board) SidePanel(wide, BOARD_TAG) { BoardSide(hub, s, menu, inPlace = false) }
                 if (side is Side.Review) SidePanel(wide, REVIEW_PANE_TAG) { ReviewSide(hub, s, inPlace = false) }
             }
             if (beside && sheet != null) key(sheet) {
@@ -387,13 +401,25 @@ private fun Facts(s: Chat, modifier: Modifier = Modifier) {
     FrostedCard(modifier) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (fact in factsOf(s, now)) {
-                Row {
+                Row(if (fact.board) Modifier.fillMaxWidth().opensBoard() else Modifier) {
                     Prose(fact.label, Modifier.width(FACT_LABEL), style = Lettering.fine, color = Hue.textDim, maxLines = 1)
-                    Prose(fact.value, Modifier.weight(1f), style = Lettering.fine, color = Hue.text)
+                    Prose(fact.value, if (fact.board) Modifier else Modifier.weight(1f), style = Lettering.fine, color = if (fact.board) Hue.highlight else Hue.text)
+                    if (fact.board) Emblem(Mark.Caret, Modifier.padding(start = 8.dp).align(Alignment.CenterVertically), size = 12.dp, color = Hue.highlight)
                 }
             }
         }
     }
+}
+
+/** The facts' line that opens the agents board: a hand and a wash under the pointer or the keys, said as the phone's strip says it. */
+@Composable
+private fun Modifier.opensBoard(): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val focused by source.collectIsFocusedAsState()
+    return pointerHoverIcon(PointerIcon.Hand)
+        .background(if (hovered || focused) Hue.text.copy(alpha = 0.08f) else Color.Transparent)
+        .clickable(source, indication = null, role = Role.Button, onClickLabel = DesktopStrings.getString(Str.top_bar_agents_open)) { SidePane.openBoard() }
 }
 
 private val FACT_LABEL = 128.dp

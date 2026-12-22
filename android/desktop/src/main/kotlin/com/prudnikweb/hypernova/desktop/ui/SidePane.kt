@@ -51,12 +51,15 @@ import com.prudnikweb.hypernova.ui.theme.Hue
 import java.awt.Cursor
 
 /**
- * What the one pane at the right of the chat holds. There is one: the session sheet, What changed, the project's files and an
+ * What the one pane at the right of the chat holds. There is one: the session sheet, What changed, the project's files, the agents board and an
  * agent's page share it, so opening one puts the others away.
  */
 internal sealed interface Side {
     data class Sheet(val at: SheetAt) : Side
     data object Changes : Side
+
+    /** The agents board of the session on screen (BoardSide.kt). */
+    data object Board : Side
 
     /** Review changes of the isolated session on screen: what its copy has that its start didn't, and the way back (ui.review). */
     data object Review : Side
@@ -70,6 +73,9 @@ internal sealed interface Side {
      */
     data class Files(val root: String, val title: String, val start: String, val openAt: String?, val line: Int?, val serial: Int) : Side
 }
+
+/** The tag of the agents board in the side pane, for the tests. */
+const val BOARD_TAG = "agents-board"
 
 /** The pane's state, for the session on screen and the keys. */
 internal object SidePane {
@@ -94,6 +100,11 @@ internal object SidePane {
     fun openReview() {
         takeKeys = true
         shown.value = Side.Review
+    }
+
+    fun openBoard() {
+        takeKeys = true
+        shown.value = Side.Board
     }
 
     fun openAgent(session: String, agent: String) {

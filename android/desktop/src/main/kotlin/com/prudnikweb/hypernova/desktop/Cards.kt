@@ -236,7 +236,8 @@ fun whyWords(a: Identity, server: String, now: Long): String = when (a.condition
 }
 
 /** A line of the pane's facts. */
-data class Fact(val label: String, val value: String)
+/** [board]: the line opens the session's agents board. */
+data class Fact(val label: String, val value: String, val board: Boolean = false)
 
 /**
  * What's known of a session without opening it, from what the list already has, in the phone's session sheet's words
@@ -256,7 +257,7 @@ fun factsOf(s: Chat, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Fac
     if (isolation == null) add(Fact(Ui.session_sheet_runs_in.text(), runs.text()))
     else isolatedFacts(isolation, DesktopStrings).forEach { (label, value) -> add(Fact(label, value)) }
     add(Fact(Ui.session_sheet_agent.text(), if (s.codex) Ui.engine_worker_codex.text() else Ui.anthropic_agent.text()))
-    if (s.busyWorkerCount > 0 && s.stage != ChatStage.Over) add(Fact(Ui.session_sheet_agents.text(), Ui.workers_live.format(s.busyWorkerCount)))
+    if (s.busyWorkerCount > 0 && s.stage != ChatStage.Over) add(Fact(Ui.session_sheet_agents.text(), Ui.workers_live.format(s.busyWorkerCount), board = true))
     if (s.waitingCount > 0) add(Fact(Ui.upcoming_caption.text(), Ui.upcoming.format(s.waitingCount)))
     s.contextUsedPercent?.let { add(Fact(Ui.st_top_bar_context.text(), "${it.roundToInt()}%")) }
     val ended = s.stage == ChatStage.Over

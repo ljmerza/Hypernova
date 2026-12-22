@@ -22,7 +22,7 @@ import com.prudnikweb.hypernova.ui.platform.stringResource
  * each with its state and, while it works, what it's doing; a tap opens it.
  */
 @Composable
-internal fun StartedPart(hub: Station, started: List<Chat>, onOpen: (String) -> Unit) {
+internal fun StartedPart(hub: Station, started: List<Chat>, onOpen: (String) -> Unit, row: @Composable (ref: String, started: Chat?) -> Modifier = { _, _ -> Modifier }) {
     for (s in started) key(s.ref) {
         val look = kitLook()
         val stall = currentStall(hub, s)
@@ -34,7 +34,7 @@ internal fun StartedPart(hub: Station, started: List<Chat>, onOpen: (String) -> 
             else -> look.idle
         }
         ListRow(
-            s.name, Modifier.padding(bottom = 8.dp),
+            s.name, Modifier.padding(bottom = 8.dp).then(row(s.ref, s)),
             detail = s.busyWith.takeIf { s.occupied && it.isNotBlank() },
             value = when {
                 stall != null -> stallLabel(stall)
