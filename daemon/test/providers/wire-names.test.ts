@@ -210,7 +210,7 @@ test('a model list: exactly backendRef, comesFrom, llms, verifiedTime, trouble (
   const [stock] = await a.m.listModels()
   assertList(stock!, true, 'stock')
   assert.deepEqual([stock!.comesFrom, stock!.trouble], ['stock', 'no_route'])
-  assert.deepEqual(stock!.setDefault, { setTo: 'sonnet', llm: 'claude-sonnet-5-5', handle: 'Sonnet 5.5' })
+  assert.deepEqual(stock!.setDefault, { setTo: 'sonnet', llm: 'claude-sonnet-5-6', handle: 'Sonnet 5.6' })
 
   // claude + null.
   const b = modelsStand([SUB, OR, GW])

@@ -96,10 +96,10 @@ class DataApiModelCatalogTest {
     @Test fun claudeIsExactlyTheFive() {
         assertEquals(
             listOf(
-                LlmChoice(null, "Default", "claude-opus-5-5", "Claude Code’s own choice", 1_000_000),
-                LlmChoice("opus", "Opus 5.5", "claude-opus-5-5", "For complex work and everyday tasks", 1_000_000),
-                LlmChoice("fable", "Fable 5.1", "claude-fable-5-1", "For your toughest challenges", 1_000_000),
-                LlmChoice("sonnet", "Sonnet 5.5", "claude-sonnet-5-5", "Most efficient for simpler tasks", 1_000_000),
+                LlmChoice(null, "Default", "claude-opus-5-6", "Claude Code’s own choice", 1_000_000),
+                LlmChoice("opus", "Opus 5.6", "claude-opus-5-6", "For complex work and everyday tasks", 1_000_000),
+                LlmChoice("fable", "Fable 5.2", "claude-fable-5-2", "For your toughest challenges", 1_000_000),
+                LlmChoice("sonnet", "Sonnet 5.6", "claude-sonnet-5-6", "Most efficient for simpler tasks", 1_000_000),
                 LlmChoice("haiku", "Haiku 5.5", "claude-haiku-5-5", "Fastest for quick answers", 1_000_000),
             ),
             LlmCatalog.STOCK,
@@ -196,10 +196,10 @@ class DataApiModelCatalogTest {
         assertNull(LlmCatalog.defaultName(listOf(LlmList("anthropic", "stock", LlmCatalog.STOCK)), null, false))
         // A stand-in with a set default does say.
         assertEquals(
-            "Sonnet 5.5",
+            "Sonnet 5.6",
             LlmCatalog.defaultName(listOf(LlmList("anthropic", "stock", LlmCatalog.STOCK, setDefault = SetDefault("sonnet", null, "S"))), null, false),
         )
-        assertEquals("Opus 5.5", LlmCatalog.defaultName(listOf(LlmList("anthropic", "claude", LlmCatalog.STOCK)), null, false))
+        assertEquals("Opus 5.6", LlmCatalog.defaultName(listOf(LlmList("anthropic", "claude", LlmCatalog.STOCK)), null, false))
         assertEquals("Sonnet 5.5", LlmCatalog.defaultName(LlmCatalog.decode(JSONObject(example)), null, false))
         // A Default row without a model: the set default's name, else null.
         val bare = listOf(LlmChoice(null, "Default"))

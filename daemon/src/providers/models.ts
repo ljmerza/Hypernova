@@ -42,10 +42,10 @@ function afterSlash(id: string): string {
 
 /** The subscription's list while Claude Code hasn't answered. */
 export const CLAUDE_BUILTIN: readonly LlmChoice[] = Object.freeze([
-  option({ setTo: null, llm: 'claude-opus-5-5', about: 'Claude Code’s own choice', windowTokens: 1_000_000, handle: 'Default' }),
-  option({ setTo: 'opus', llm: 'claude-opus-5-5', about: 'For complex work and everyday tasks', windowTokens: 1_000_000, handle: 'Opus 5.5' }),
-  option({ setTo: 'fable', llm: 'claude-fable-5-1', about: 'For your toughest challenges', windowTokens: 1_000_000, handle: 'Fable 5.1' }),
-  option({ setTo: 'sonnet', llm: 'claude-sonnet-5-5', about: 'Most efficient for simpler tasks', windowTokens: 1_000_000, handle: 'Sonnet 5.5' }),
+  option({ setTo: null, llm: 'claude-opus-5-6', about: 'Claude Code’s own choice', windowTokens: 1_000_000, handle: 'Default' }),
+  option({ setTo: 'opus', llm: 'claude-opus-5-6', about: 'For complex work and everyday tasks', windowTokens: 1_000_000, handle: 'Opus 5.6' }),
+  option({ setTo: 'fable', llm: 'claude-fable-5-2', about: 'For your toughest challenges', windowTokens: 1_000_000, handle: 'Fable 5.2' }),
+  option({ setTo: 'sonnet', llm: 'claude-sonnet-5-6', about: 'Most efficient for simpler tasks', windowTokens: 1_000_000, handle: 'Sonnet 5.6' }),
   option({ setTo: 'haiku', llm: 'claude-haiku-5-5', about: 'Fastest for quick answers', windowTokens: 1_000_000, handle: 'Haiku 5.5' }),
 ].map(o => Object.freeze(o)))
 

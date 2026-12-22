@@ -13,6 +13,7 @@ type PriceRule = { key: string; info: ModelInfo; re: RegExp }
 
 /** A null price: the model's name and window are known, its prices aren't. */
 const RAW: Array<[string, string, Cost | null, number]> = [
+  ['opus-5-6', 'Opus 5.6', price(4, 20, 5, 8, 0.2), 1_000_000],
   ['opus-5-5', 'Opus 5.5', price(4, 20, 5, 8, 0.2), 1_000_000],
   ['opus-5', 'Opus 5', price(5, 25, 6.25, 10, 0.5), 1_000_000],
   ['opus-4-8', 'Opus 4.8', price(5, 25, 6.25, 10, 0.5), 1_000_000],
@@ -21,6 +22,7 @@ const RAW: Array<[string, string, Cost | null, number]> = [
   ['opus-4-5', 'Opus 4.5', price(5, 25, 6.25, 10, 0.5), 200_000],
   ['opus-4-1', 'Opus 4.1', price(15, 75, 18.75, 30, 1.5), 200_000],
   ['opus-4', 'Opus 4', price(15, 75, 18.75, 30, 1.5), 200_000],
+  ['sonnet-5-6', 'Sonnet 5.6', price(2, 10, 2.5, 4, 0.1), 1_000_000],
   ['sonnet-5-5', 'Sonnet 5.5', price(2, 10, 2.5, 4, 0.1), 1_000_000],
   ['sonnet-5', 'Sonnet 5', price(2, 10, 2.5, 4, 0.2), 1_000_000],
   ['sonnet-4-6', 'Sonnet 4.6', price(3, 15, 3.75, 6, 0.3), 200_000],
@@ -34,9 +36,10 @@ const RAW: Array<[string, string, Cost | null, number]> = [
   }, 1_000_000],
   ['haiku-4-5', 'Haiku 4.5', price(1, 5, 1.25, 2, 0.1), 200_000],
   ['3-5-haiku', 'Haiku 3.5', price(0.8, 4, 1, 1.6, 0.08), 200_000],
-  ['fable-5-2', 'Fable 5.2', null, 1_000_000],
+  ['fable-5-2', 'Fable 5.2', price(8, 40, 10, 16, 0.2), 1_000_000],
   ['fable-5-1', 'Fable 5.1', price(10, 50, 12.5, 20, 0.25), 1_000_000],
   ['fable-5', 'Fable 5', price(10, 50, 12.5, 20, 1), 1_000_000],
+  ['mythos-5-2', 'Mythos 5.2', price(8, 40, 10, 16, 0.2), 1_000_000],
   ['mythos-5-1', 'Mythos 5.1', price(10, 50, 12.5, 20, 0.25), 1_000_000],
   ['mythos-5', 'Mythos 5', price(10, 50, 12.5, 20, 1), 1_000_000],
 ]
@@ -66,9 +69,11 @@ export function llmInfo(model: string | null | undefined): ModelInfo | null {
 
 const DEFAULT_WINDOW = 200_000
 const BIG_WINDOW = 1_000_000
+/** Every model from 5 on so far has the big window: a newer one than the table knows is taken to have it too. */
+const FROM_FIVE = /(?:^|[^a-z0-9])(?:opus|sonnet|haiku|fable|mythos)-(?:[5-9]|[1-9]\d)(?!\d)/
 
 export function contextSize(model: string | null, used: number, asked: string | null): number {
-  const usual = llmInfo(model)?.window ?? DEFAULT_WINDOW
+  const usual = llmInfo(model)?.window ?? (FROM_FIVE.test((model ?? '').toLowerCase()) ? BIG_WINDOW : DEFAULT_WINDOW)
   const big = [asked, model].some(name => /\[1m\]/i.test(name ?? ''))
   if (big || used > usual) return Math.max(BIG_WINDOW, usual)
   return usual

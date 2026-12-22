@@ -146,10 +146,10 @@ test('plainDescription', () => {
 
 test('CLAUDE_BUILTIN exactly', () => {
   assert.deepEqual(CLAUDE_BUILTIN.map(o => [o.setTo, o.handle, o.llm, o.about, o.windowTokens]), [
-    [null, 'Default', 'claude-opus-5-5', 'Claude Code’s own choice', 1000000],
-    ['opus', 'Opus 5.5', 'claude-opus-5-5', 'For complex work and everyday tasks', 1000000],
-    ['fable', 'Fable 5.1', 'claude-fable-5-1', 'For your toughest challenges', 1000000],
-    ['sonnet', 'Sonnet 5.5', 'claude-sonnet-5-5', 'Most efficient for simpler tasks', 1000000],
+    [null, 'Default', 'claude-opus-5-6', 'Claude Code’s own choice', 1000000],
+    ['opus', 'Opus 5.6', 'claude-opus-5-6', 'For complex work and everyday tasks', 1000000],
+    ['fable', 'Fable 5.2', 'claude-fable-5-2', 'For your toughest challenges', 1000000],
+    ['sonnet', 'Sonnet 5.6', 'claude-sonnet-5-6', 'Most efficient for simpler tasks', 1000000],
     ['haiku', 'Haiku 5.5', 'claude-haiku-5-5', 'Fastest for quick answers', 1000000],
   ])
   for (const o of CLAUDE_BUILTIN) assert.deepEqual([o.cost, o.earlierVersions, o.seat], [null, false, null])
@@ -454,12 +454,12 @@ test('claudeModelsNow and claudeChoicesNow: the built-in list, then Claude Code�
   s.setAsk(() => gate.promise)
   const { claudeModelsNow, claudeChoicesNow } = s.m
   assert.deepEqual(claudeModelsNow(), [
-    { model: 'claude-opus-5-5', name: 'Opus 5.5' }, { model: 'claude-fable-5-1', name: 'Fable 5.1' },
-    { model: 'claude-sonnet-5-5', name: 'Sonnet 5.5' }, { model: 'claude-haiku-5-5', name: 'Haiku 5.5' },
+    { model: 'claude-opus-5-6', name: 'Opus 5.6' }, { model: 'claude-fable-5-2', name: 'Fable 5.2' },
+    { model: 'claude-sonnet-5-6', name: 'Sonnet 5.6' }, { model: 'claude-haiku-5-5', name: 'Haiku 5.5' },
   ])
   assert.deepEqual(claudeChoicesNow(), [
-    { value: 'opus', name: 'Opus 5.5' }, { value: 'fable', name: 'Fable 5.1' },
-    { value: 'sonnet', name: 'Sonnet 5.5' }, { value: 'haiku', name: 'Haiku 5.5' },
+    { value: 'opus', name: 'Opus 5.6' }, { value: 'fable', name: 'Fable 5.2' },
+    { value: 'sonnet', name: 'Sonnet 5.6' }, { value: 'haiku', name: 'Haiku 5.5' },
   ])
   await flush()
   assert.equal(s.asks, 1)   // started behind, once

@@ -167,7 +167,7 @@ class DataApiWireTwoTest {
         assertFalse(BackendTrial("ok", "", null, null, 0L).success)
         assertFalse(CodexIdentity(true, "apiKey", null).onKey)
         assertNull(LlmCatalog.defaultName(listOf(LlmList("anthropic", "stock", LlmCatalog.STOCK)), null, false))
-        assertEquals("Opus 5.5", LlmCatalog.defaultName(listOf(LlmList("anthropic", "builtin", LlmCatalog.STOCK)), null, false))
+        assertEquals("Opus 5.6", LlmCatalog.defaultName(listOf(LlmList("anthropic", "builtin", LlmCatalog.STOCK)), null, false))
         // Codex.
         assertEquals(
             CodexFacts(false, false, false),

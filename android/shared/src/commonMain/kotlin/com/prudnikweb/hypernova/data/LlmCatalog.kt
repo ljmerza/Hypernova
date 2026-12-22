@@ -1,5 +1,3 @@
-// The model picker without the screen: the models each provider offers, the names shown, search, the
-// picker's sections, prices and context sizes in a few characters (SPEC.md, section 2).
 package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable
@@ -88,10 +86,10 @@ object LlmCatalog {
     // ── The lists ──
 
     val STOCK: List<LlmChoice> = listOf(
-        LlmChoice(null, "Default", "claude-opus-5-5", "Claude Code’s own choice", 1_000_000),
-        LlmChoice("opus", "Opus 5.5", "claude-opus-5-5", "For complex work and everyday tasks", 1_000_000),
-        LlmChoice("fable", "Fable 5.1", "claude-fable-5-1", "For your toughest challenges", 1_000_000),
-        LlmChoice("sonnet", "Sonnet 5.5", "claude-sonnet-5-5", "Most efficient for simpler tasks", 1_000_000),
+        LlmChoice(null, "Default", "claude-opus-5-6", "Claude Code’s own choice", 1_000_000),
+        LlmChoice("opus", "Opus 5.6", "claude-opus-5-6", "For complex work and everyday tasks", 1_000_000),
+        LlmChoice("fable", "Fable 5.2", "claude-fable-5-2", "For your toughest challenges", 1_000_000),
+        LlmChoice("sonnet", "Sonnet 5.6", "claude-sonnet-5-6", "Most efficient for simpler tasks", 1_000_000),
         LlmChoice("haiku", "Haiku 5.5", "claude-haiku-5-5", "Fastest for quick answers", 1_000_000),
     )
 

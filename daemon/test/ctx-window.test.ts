@@ -69,11 +69,10 @@ test('a Fable 5.2 session at 150k reads 15% with its status line missing or stal
   assert.deepEqual(ask(s).windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
   writeStatusBar(s.sid, 'claude-fable-5-2', 1_000_000, 7 * 3600_000)
   assert.deepEqual(ask(s).windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
-  // Its name is known now; its price isn't, so its cost stays unpriced as before.
   const u = ask(s)
   assert.equal(u.modelCaption, 'Fable 5.2')
-  assert.equal(u.dollars, null)
-  assert.equal(su.callCost('claude-fable-5-2', { input_tokens: 1000 }), null)
+  assert.ok(u.dollars! > 0)
+  assert.equal(su.callCost('claude-fable-5-2', { input_tokens: 1_000_000 }), 8)
 })
 
 test('a learned window is used for another session of the same model; the session’s own fresh status line still wins', () => {

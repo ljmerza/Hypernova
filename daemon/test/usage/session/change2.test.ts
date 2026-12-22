@@ -30,24 +30,41 @@ function ctx(c: { bucket: number; percentUsed: number; precise: boolean } | null
 
 // 1. The table.
 
-test('change 2, table: Fable 5.2 has a name and a window but no price', () => {
+test('change 2, table: Fable 5.2 has a name, a window and a price', () => {
   const info = llmInfo('claude-fable-5-2')
   assert.equal(info?.name, 'Fable 5.2')
   assert.equal(info?.window, 1_000_000)
-  assert.equal(info?.price, null)
+  assert.deepEqual(info?.price, { input: 8, output: 40, write5m: 10, write1h: 16, read: 0.2, search: 0.01 })
   assert.equal(llmInfo('claude-fable-5-1')?.name, 'Fable 5.1')
   assert.equal(llmInfo('claude-fable-5')?.name, 'Fable 5')
   assert.equal(contextSize('claude-fable-5-2', 150_000, null), 1_000_000)
-  assert.equal(turnCost('claude-fable-5-2', { input_tokens: 1000 }), null)
+  assert.equal(turnCost('claude-fable-5-2', { input_tokens: 1_000_000 }), 8)
 })
 
-test('change 2, table: a Fable 5.2 session on the subscription, nothing priced', (t) => {
+test('Opus 5.6 and Sonnet 5.6 have their own rows', () => {
+  for (const [id, name, input, output, read] of [['claude-opus-5-6', 'Opus 5.6', 4, 20, 0.2], ['claude-sonnet-5-6', 'Sonnet 5.6', 2, 10, 0.1]] as const) {
+    const info = llmInfo(`${id}-20261221`)
+    assert.equal(info?.name, name)
+    assert.equal(info?.window, 1_000_000)
+    assert.deepEqual([info?.price?.input, info?.price?.output, info?.price?.read], [input, output, read])
+  }
+})
+
+test('a model newer than the table has the big window and no price; an older or unknown one the usual window', () => {
+  for (const id of ['claude-opus-5-7', 'claude-sonnet-6', 'claude-haiku-12-1']) {
+    assert.equal(contextSize(id, 150_000, null), 1_000_000, id)
+    assert.equal(turnCost(id, { input_tokens: 1000 }), null, id)
+  }
+  for (const id of ['claude-opus-4-9', 'claude-x-1', 'gpt-5', null]) assert.equal(contextSize(id, 150_000, null), 200_000, String(id))
+})
+
+test('change 2, table: a Fable 5.2 session on the subscription, priced', (t) => {
   const l = layout(t)
   append(l.transcript, prompt() + replyLine('m1', 'claude-fable-5-2', { input_tokens: 150_000, output_tokens: 10 }))
   const r = openSessionUsage(fakeHost(l.statusFolder)).sessionUsage(l.rec)
   assert.equal(r.llm, 'claude-fable-5-2')
   assert.equal(r.modelCaption, 'Fable 5.2')
-  assert.equal(r.dollars, null)
+  assert.equal(r.dollars, 1.2004)
   assert.equal(r.preciseCost, false)
   assert.deepEqual(r.windowTokens, { consumed: 150_000, bucket: 1_000_000, percentUsed: 15, precise: false })
 })
