@@ -1,5 +1,11 @@
 package com.prudnikweb.hypernova.desktop
 
+import com.prudnikweb.hypernova.desktop.DesktopRig.render
+import com.prudnikweb.hypernova.ui.components.IsMenuBox
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -114,6 +120,34 @@ class SessionSheetTest {
         onNode(onTheCard).assertDoesNotExist()
         assertEquals(null, shell.toast)
         onNodeWithText(word(Str.session_sheet_tab_overview)).assertIsDisplayed()
+    }
+
+    /** The model's line in the sheet opens its picker as a box where the mouse was, not over the middle of the window; the pick goes to the server. */
+    @Test fun theModelIsPickedInABoxWhereItWasPressed() = runDesktopComposeUiTest(1700, 1100) {
+        d.snapshot = snapshot("vega", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices").put("llm", "claude-opus") })) {
+            put("backends", JSONArray().put(JSONObject().put("ref", "anthropic").put("handle", "Anthropic").put("category", "subscription").put("shipped", true)))
+        }
+        d.ok("GET", "/api/llms", JSONObject().put("backends", JSONArray().put(JSONObject().put("backendRef", "anthropic").put("comesFrom", "server").put("llms", JSONArray()
+            .put(JSONObject().put("handle", "Default").put("llm", "claude-opus"))
+            .put(JSONObject().put("handle", "Sonnet 5.6").put("setTo", "sonnet").put("llm", "claude-sonnet-5-6").put("about", "Most efficient"))))))
+        d.ok("POST", "/api/chats/s1/llm", JSONObject().put("llm", "claude-sonnet-5-6").put("takesEffect", "immediately").put("chat", session("s1", state = "resting", title = name) { put("llm", "claude-sonnet-5-6") }))
+        up()
+        openSheet()
+        val line = onNode(hasContentDescription(DesktopStrings.getString(Str.facts_llm_spoken, com.prudnikweb.hypernova.data.LlmNames.short("claude-opus"))) and hasClickAction() and hasAnyAncestor(hasTestTag(SHEET_TAG)))
+        line.performScrollTo()
+        val pressed = line.fetchSemanticsNode().boundsInWindow.center
+        line.performMouseInput { click(center) }
+        waitForIdle()
+        val box = onNode(SemanticsMatcher.keyIsDefined(IsMenuBox))
+        until("the box") { runCatching { box.assertIsDisplayed() }.isSuccess }
+        val at = box.fetchSemanticsNode().boundsInWindow
+        assertTrue("a corner of it at the press: $at, $pressed", minOf(kotlin.math.abs(at.left - pressed.x), kotlin.math.abs(at.right - pressed.x)) < 12f && minOf(kotlin.math.abs(at.top - pressed.y), kotlin.math.abs(at.bottom - pressed.y)) < 12f)
+        until("the models") { runCatching { onNode(hasText("Sonnet 5.6", substring = true) and hasAnyAncestor(SemanticsMatcher.keyIsDefined(IsMenuBox))).assertIsDisplayed() }.isSuccess }
+        render("model-box-1700x1100")
+        onNode(hasText("Sonnet 5.6", substring = true) and hasClickAction() and hasAnyAncestor(SemanticsMatcher.keyIsDefined(IsMenuBox))).performClick()
+        until("it's asked") { d.count("POST", "/api/chats/s1/llm") == 1 }
+        assertEquals("sonnet", d.calls("POST", "/api/chats/s1/llm").single().json.getString("llm"))
+        until("the box is gone") { onAllNodes(SemanticsMatcher.keyIsDefined(IsMenuBox)).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test fun closeAndEscapePutItAway() = runDesktopComposeUiTest(1700, 1100) {

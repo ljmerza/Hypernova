@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.desktop.ui
 
+import com.prudnikweb.hypernova.ui.components.MenuAnchor
 import com.prudnikweb.hypernova.ui.components.Liveliness
 import com.prudnikweb.hypernova.ui.components.FrostedCard
 import com.prudnikweb.hypernova.ui.components.Capsule
@@ -199,6 +200,13 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
     val side = SidePane.shown.value
     val sheet = (side as? Side.Sheet)?.at
     var modelOpen by remember { mutableStateOf(false) }
+    // The model picker is a box where it was asked for with the mouse; from the keys there's no such place, and it comes up in the window's middle.
+    val presses = remember { LastPress() }
+    var modelAt by remember { mutableStateOf<MenuAnchor?>(null) }
+    val askModel = {
+        modelAt = presses.justNow()?.let(MenuAnchor::Point)
+        modelOpen = true
+    }
     // The other agent's switch, as a card over the window: which agent it goes to, as the phone keeps it.
     var moveTo by remember(s.ref) { mutableStateOf<String?>(null) }
     // Escape goes back a step in the pane, then puts it away, before it goes on to the window's keys; Ctrl+I opens the sheet or puts it away (SessionsScreen).
@@ -237,7 +245,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
         attachDropped(files, { attach.take(it) }, shell::say)
     }
     CompositionLocalProvider(LocalLauncher provides opener, LocalUriHandler provides links, LocalReviewEntry provides review) {
-        FileDrop(drop, Modifier.fillMaxSize()) {
+        FileDrop(drop, Modifier.fillMaxSize().then(presses.modifier)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val askMax = maxHeight * ASK_SHARE
             val statusMax = maxHeight * STATUS_SHARE
@@ -297,7 +305,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 var menuPage by remember { mutableStateOf<MenuPage?>(null) }
                 SidePanel(wide, SHEET_TAG) {
                     SessionSheetBody(
-                        hub, s, usage, onModel = { modelOpen = true }, onSwitchAgent = { to -> SidePane.close(); moveTo = to },
+                        hub, s, usage, onModel = askModel, onSwitchAgent = { to -> SidePane.close(); moveTo = to },
                         onRetried = {},onEmptied = { SidePane.close() }, onDismiss = { SidePane.close() }, onMenu = { menuPage = it },
                         atBlocked = sheet == SheetAt.Blocked, atAgents = sheet == SheetAt.Agents, onCompact = { quick("/compact") },
                     )
@@ -307,13 +315,13 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
             }
             if (!beside && sheet != null) key(sheet) {
                 SessionSheet(
-                    hub, s, usage, onModel = { modelOpen = true }, onSwitchAgent = { to -> SidePane.close(); moveTo = to },
+                    hub, s, usage, onModel = askModel, onSwitchAgent = { to -> SidePane.close(); moveTo = to },
                     onRetried = {},onEmptied = { SidePane.close() }, onDismiss = { SidePane.close() },
                     atBlocked = sheet == SheetAt.Blocked, atAgents = sheet == SheetAt.Agents, onCompact = { quick("/compact") },
                 )
             }
             // The menu brings its own model picker; two at once would both show a switch's questions.
-            if (menu.shown?.ref != s.ref) ModelPickerHost(hub, s, modelOpen, onDismiss = { modelOpen = false })
+            if (menu.shown?.ref != s.ref) ModelPickerHost(hub, s, modelOpen, onDismiss = { modelOpen = false }, under = modelAt)
             moveTo?.let { to ->
                 EngineMoveSheet(hub, s, to, onSwitched = { id -> moveTo = null; opener.moveChat(id) }, onDismiss = { moveTo = null })
             }

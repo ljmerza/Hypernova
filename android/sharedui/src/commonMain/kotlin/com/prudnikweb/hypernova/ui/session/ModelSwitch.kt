@@ -20,26 +20,30 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.ui.home.CodexLlmSheet
 import com.prudnikweb.hypernova.ui.home.LlmPicker
+import com.prudnikweb.hypernova.ui.home.codexLlmName
+import com.prudnikweb.hypernova.data.BackendInfo
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.CodexLlm
 import com.prudnikweb.hypernova.ui.components.SheetButton
 import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Prose
-import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.LocalLifeScope
 import com.prudnikweb.hypernova.ui.LocalFlash
 import com.prudnikweb.hypernova.data.LlmCatalog
-import com.prudnikweb.hypernova.ui.components.LlmChip
+import com.prudnikweb.hypernova.data.LlmChange
 import com.prudnikweb.hypernova.data.LlmList
 import com.prudnikweb.hypernova.data.LlmNames
-import com.prudnikweb.hypernova.data.LlmChange
+import com.prudnikweb.hypernova.ui.components.LlmChip
+import com.prudnikweb.hypernova.ui.components.MenuAnchor
 import com.prudnikweb.hypernova.data.PaidLlm
 import com.prudnikweb.hypernova.ui.components.CapsuleKind
 import com.prudnikweb.hypernova.ui.components.PopupDialog
-import com.prudnikweb.hypernova.data.BackendInfo
-import com.prudnikweb.hypernova.data.Chat
+import com.prudnikweb.hypernova.data.Station
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.SwitchAsked
@@ -225,7 +229,7 @@ internal fun modelSwitchWaits(sessionId: String): Boolean {
 // ─── The host ───────────────────────────────────────────────────────────────
 
 @Composable
-internal fun ModelPickerHost(hub: Station, s: Chat, open: Boolean, onDismiss: () -> Unit) {
+internal fun ModelPickerHost(hub: Station, s: Chat, open: Boolean, onDismiss: () -> Unit, under: MenuAnchor? = null) {
     val state = SwitchLedger.of(s.ref)
     val scope = LocalLifeScope.current
     val toast = LocalFlash.current
@@ -240,12 +244,15 @@ internal fun ModelPickerHost(hub: Station, s: Chat, open: Boolean, onDismiss: ()
         SwitchLedger.clearSaying(s.ref)
         onDismiss()
     }
+    val stand = remember(s.ref) { PickerStand() }
     if ((open || state.asked != null) && canChangeModel(s)) {
-        if (s.codex) CodexLlmPicker(hub, s, onDismiss = close)
+        // Taken once as the picker comes up, so a later anchor doesn't move it while it is there.
+        val place = remember(stand) { stand.comeUp(open, under) }
+        if (s.codex) ChatCodexPicker(hub, s, place, close)
         else {
             val provider = hub.backends.firstOrNull { it.ref == (s.backendRef ?: SUBSCRIPTION_ID) }
                 ?: hub.backends.firstOrNull { it.shipped }
-            if (provider != null) ChatLlmPicker(hub, s, provider, state, close)
+            if (provider != null) ChatLlmPicker(hub, s, provider, state, place, close)
         }
     }
 
@@ -267,9 +274,69 @@ internal fun ModelPickerHost(hub: Station, s: Chat, open: Boolean, onDismiss: ()
 /** The subscription's provider id: a session without one runs on it. */
 private const val SUBSCRIPTION_ID = "anthropic"
 
+/** Where a session's picker last stood: one that comes back up by itself, with Claude Code's question, stands there again. */
+private class PickerStand {
+    private var stood = false
+    private var place: MenuAnchor? = null
+
+    /** The place of a picker coming up now: [under] when the owner [opened] it (or it never stood), else its last one. */
+    fun comeUp(opened: Boolean, under: MenuAnchor?): MenuAnchor? {
+        if (opened || !stood) place = under
+        stood = true
+        return place
+    }
+}
+
+/**
+ * A Codex session's model and effort, standing at [under]: what [CodexLlmPicker] does, which has no place to give its
+ * sheet. Keep the two alike.
+ */
+@Composable
+private fun ChatCodexPicker(hub: Station, s: Chat, under: MenuAnchor?, close: () -> Unit) {
+    var models by remember { mutableStateOf<List<CodexLlm>?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        hub.codexLlms().fold(
+            onSuccess = { models = it },
+            onFailure = { note = it.message; models = emptyList() },
+        )
+    }
+    val scope = LocalLifeScope.current
+    val toast = LocalFlash.current
+    val words = wordsNow()
+    // A session whose model isn't known yet runs Codex's default.
+    val running = s.llm.ifEmpty { null }
+    CodexLlmSheet(
+        models = models,
+        note = note,
+        model = running,
+        effort = null,
+        withEffort = true,
+        onDone = { model, effort ->
+            close()
+            if (model != running || effort != null) {
+                val list = models
+                scope.launch {
+                    hub.changeCodexLlm(s.ref, model, effort).fold(
+                        onSuccess = { answer ->
+                            if (answer.fromNextRound) {
+                                val name = codexLlmName(list, model, words.getString(Str.llm_caption_standard))
+                                toast(words.getString(Str.llm_following_round, name))
+                            }
+                        },
+                        onFailure = { toast(it.message ?: "") },
+                    )
+                }
+            }
+        },
+        under = under,
+        onDismiss = close,
+    )
+}
+
 /** The running session's own provider's models, with what is being said about its switch over them. */
 @Composable
-private fun ChatLlmPicker(hub: Station, s: Chat, provider: BackendInfo, state: SwitchNow, close: () -> Unit) {
+private fun ChatLlmPicker(hub: Station, s: Chat, provider: BackendInfo, state: SwitchNow, under: MenuAnchor?, close: () -> Unit) {
     var lists by remember { mutableStateOf<List<LlmList>?>(null) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
@@ -326,5 +393,6 @@ private fun ChatLlmPicker(hub: Station, s: Chat, provider: BackendInfo, state: S
         },
         onDismiss = close,
         top = top,
+        under = under,
     )
 }
