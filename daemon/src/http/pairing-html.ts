@@ -60,18 +60,23 @@ ${script}</body>
 `
 }
 
-export function enrolPage(o: { name: string; appLink: string; intentLink: string; downloadLink: string }): string {
+/**
+ * [autoLink] is what the page follows by itself, null once it has. Chrome opens no app by itself from a page that was reached
+ * through its certificate warning, or where the app isn't installed: it goes to the link's fallback, which is this page again,
+ * without an [autoLink]. A tap on the button may always open the app; its own fallback is the download.
+ */
+export function enrolPage(o: { name: string; appLink: string; intentLink: string; autoLink: string | null; downloadLink: string }): string {
   const body = `<h1>Pair with ${esc(o.name)}.</h1>
-<p class="quiet">Open Nebrio on this phone to finish pairing.</p>
+<p class="quiet">${o.autoLink === null ? 'Tap <b>Open Nebrio</b> to finish pairing.' : 'Open Nebrio on this phone to finish pairing.'}</p>
 <a id="open" class="btn primary" href="${esc(o.intentLink)}">Open Nebrio</a>
 <a class="btn outline" href="${esc(o.downloadLink)}">Get the app first</a>
 <p class="faint">If nothing happens, install the app with the second button, then scan the code again.</p>`
   const script = `<script>
 (function () {
   var app = ${scriptString(o.appLink)};
-  var intent = ${scriptString(o.intentLink)};
+  var auto = ${o.autoLink === null ? 'null' : scriptString(o.autoLink)};
   if (/Android/i.test(navigator.userAgent)) {
-    setTimeout(function () { window.location.href = intent; }, 300);
+    if (auto) setTimeout(function () { window.location.href = auto; }, 300);
   } else {
     document.getElementById('open').setAttribute('href', app);
   }
@@ -81,10 +86,14 @@ export function enrolPage(o: { name: string; appLink: string; intentLink: string
   return page('Pair with Nebrio', 420, body, script)
 }
 
+/**
+ * The link has no `download` attribute: with one, Chrome on Android fetches the file outside the tab, where the owner's yes to the
+ * computer's own certificate doesn't count, and stays at "download pending". The answer's headers say it's a file, and its name.
+ */
 export function downloadPage(o: { versionLine: string; sha256: string; groupedSha: string }): string {
   const body = `<h1>Get Nebrio for Android.</h1>
 <p class="mono quiet">${esc(o.versionLine)}</p>
-<a class="btn primary" href="/download/android/Nebrio.apk" download="Nebrio.apk">Download the app</a>
+<a class="btn primary" href="/download/android/Nebrio.apk">Download the app</a>
 <p class="quiet">SHA-256 of the file<br><span class="mono sum">${esc(o.groupedSha)}</span></p>
 <p class="warn">Opened over your own Wi‑Fi, your browser can't vouch for this page (the computer's certificate is its own), so the checksum above must be the one shown next to the code on your computer. If it isn't, don't install.</p>
 <ol>
