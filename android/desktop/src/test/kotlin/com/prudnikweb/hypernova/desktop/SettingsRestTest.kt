@@ -87,12 +87,7 @@ class SettingsRestTest {
         }
     }
 
-    /**
-     * These pages' answers come after a moment, as a real server's do. Even so, a phone's page in this harness now and then
-     * keeps its list's first drawing though the reply is in (seen 2026-12-22 with the MCP and plugin pages: the fetch had
-     * answered, nothing was in flight, and on a plugin's page another change the list reads drew it). Why isn't known, nor
-     * whether the real window does it (docs/PLATFORMS.md). [arrive] opens such a page again.
-     */
+    /** These pages' answers come after a moment, as a real server's do. */
     private fun slowly(body: String) = json(200, JSONObject(body)).setBodyDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS)
 
     private fun servePlugins() {
@@ -108,15 +103,19 @@ class SettingsRestTest {
         d.on("GET", "/api/engines/tool-servers/tool-list") { slowly(MCP_TOOLS) }
     }
 
-    /** [open]s a page and waits for [text] on it; one left undrawn is left and opened again, three times at most. */
+    /** [open]s a page and waits for [text] on it. */
     private fun ComposeUiTest.arrive(text: String, open: () -> Unit) {
-        repeat(3) {
-            open()
-            if (runCatching { until("\"$text\" on screen", 8_000) { shows(text) } }.isSuccess) return
-            escape()
-        }
         open()
         see(text)
+    }
+
+    /**
+     * A row of the agent's page, once the page has all come: the version's rows arrive after it and push those below down,
+     * and a row that moves while the mouse is on it isn't clicked. This server says nothing of versions, so the words for that arrive.
+     */
+    private fun ComposeUiTest.manage(row: Str) {
+        see(str(Str.av_too_old, "vega", str(Str.engine_worker_claude)))
+        tap(str(row))
     }
 
     private fun current(name: String = "vega", more: JSONObject.() -> Unit = {}) = snapshot(name) {
@@ -174,7 +173,7 @@ class SettingsRestTest {
         serveMcp()
         up()
         tap(Ui.desk_agent_claude_row.text())
-        arrive("docs.example.com") { tap(str(Str.as_mcp_manage)) }
+        arrive("docs.example.com") { manage(Str.as_mcp_manage) }
         see(Ui.desk_mcp_pick.text())
         arrive("GITHUB_TOKEN") { tap("github") }
         assertTrue("the list stays", shows("docs.example.com"))
@@ -191,10 +190,10 @@ class SettingsRestTest {
         serveMcp()
         up()
         tap(Ui.desk_agent_claude_row.text())
-        arrive("docs.example.com") { tap(str(Str.as_mcp_manage)) }
+        arrive("docs.example.com") { manage(Str.as_mcp_manage) }
         arrive("GITHUB_TOKEN") { tap("github") }
         assertFalse(shows("docs.example.com"))
-        arrive("docs.example.com") { if (shows(str(Str.as_mcp_manage))) tap(str(Str.as_mcp_manage)) else tap(Ui.go_previous.text()) }
+        arrive("docs.example.com") { if (shows(str(Str.as_mcp_manage))) manage(Str.as_mcp_manage) else tap(Ui.go_previous.text()) }
         tap(str(Str.mcp_add))
         see(str(Str.mcp_add_title))
         assertFalse(shows("docs.example.com"))
@@ -206,7 +205,7 @@ class SettingsRestTest {
         servePlugins()
         up()
         tap(Ui.desk_agent_claude_row.text())
-        arrive("testmp · 1.0.0") { tap(str(Str.as_plugins_manage)) }
+        arrive("testmp · 1.0.0") { manage(Str.as_plugins_manage) }
         see(Ui.desk_plugin_pick.text())
         arrive("A test plugin") { tap("hello") }
         assertTrue("beside each other", bounds("A test plugin").left > bounds("hello").right)
@@ -353,7 +352,7 @@ class SettingsRestTest {
         tap(Ui.desk_agent_claude_row.text())
         see(str(Str.as_mcp_manage))
         render("settingsrest-agent-$size")
-        arrive("docs.example.com") { tap(str(Str.as_mcp_manage)) }
+        arrive("docs.example.com") { manage(Str.as_mcp_manage) }
         render("settingsrest-mcp-list-$size")
         arrive("GITHUB_TOKEN") { tap("github") }
         render("settingsrest-mcp-server-$size")
@@ -363,7 +362,7 @@ class SettingsRestTest {
         render("settingsrest-mcp-add-$size")
         escape()
         escape()
-        arrive("testmp · 1.0.0") { tap(str(Str.as_plugins_manage)) }
+        arrive("testmp · 1.0.0") { manage(Str.as_plugins_manage) }
         render("settingsrest-plugins-list-$size")
         arrive("A test plugin") { tap("hello") }
         render("settingsrest-plugin-$size")

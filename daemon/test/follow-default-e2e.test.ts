@@ -4,7 +4,7 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { locateClaude } from './helpers/e2e.ts'
 import { endRecorded, pairedDaemon, stopAgentDaemon, throwaway, trustFolders, until as waitFor, useProvider } from './helpers/kit.ts'
 
@@ -31,7 +31,7 @@ after(async () => {
 })
 const until = (what: string, check: () => unknown, ms = 60_000) => waitFor(what, check, { ms, every: 100, detail: () => JSON.stringify(hub.listChats().map((s) => [s.condition, s.llm])) })
 const settle = () => new Promise((done) => setTimeout(done, 1000))
-const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : [p] })
+const files = (d: string): string[] => (existsSync(d) ? readdirSync(d) : []).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : [p] })
 /** The model of each reply in session [id]'s transcript. */
 const replies = (id: string): string[] => files(join(claudeDir, 'projects')).filter((p) => p.endsWith(`${id}.jsonl`))
   .flatMap((p) => readFileSync(p, 'utf8').split('\n')).filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.type === 'assistant').map((o) => o.message.model)
