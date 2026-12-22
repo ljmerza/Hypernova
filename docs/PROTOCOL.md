@@ -6479,9 +6479,11 @@ carries `reviewPrCount`, re-read on each registry poll; an older app ignores it.
   `{"topic":"speech.done"}` at the end. The server sends `{"topic":"speech.ready"}` at once,
   `{"topic":"speech.words", firm, tentative}` while the owner talks (`firm` won't change any more), then
   `{"topic":"speech.over", words}` with every word and closes. `{"topic":"speech.failed", cause, message}` ends it:
-  `speech_unavailable` (two readings in a row failed) or `occupied` (four are listening already). The recogniser reads
-  whole pieces, so a piece is read again as it grows, at least 400 ms of new sound apart; from 15 s it's settled at its
-  next pause of half a second, by 28 s at its quietest moment. Silence from the app for 30 s ends the socket. Neither the
+  `speech_unavailable` (two readings in a row failed) or `occupied` (four are listening already). The sound is
+  read twice over. Quick readings, at least 200 ms of new sound apart, take only what was said since the last short
+  pause, and are only ever `tentative`. A careful one takes the whole piece at each pause of half a second and puts
+  `tentative` right. From 15 s a piece is settled into `firm` at its next pause, by 28 s at its quietest moment. What
+  `speech.over` has comes from careful readings alone. Silence from the app for 30 s ends the socket. Neither the
   sound nor the words are logged or written to disk. An older server is 404, and an app then uses its own recognizer.
 - **Restart session (`restart`):** so its MCP servers and settings load afresh. A shared terminal
   closes and the same conversation opens in a new one with `claude --resume <id>`: the same id, one

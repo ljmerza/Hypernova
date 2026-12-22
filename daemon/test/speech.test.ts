@@ -3,7 +3,7 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import { EventEmitter } from 'node:events'
-import { addressOf, cutAt, join, openSpeech, openTake, RATE, readSpeech, SPEECH_AT, speechLimits, speechReady, wyoming } from '../src/speech.ts'
+import { addressOf, cutAt, endsQuiet, join, openSpeech, openTake, RATE, readSpeech, SPEECH_AT, speechLimits, speechReady, stillQuiet, wyoming } from '../src/speech.ts'
 
 const open: Server[] = []
 after(() => { for (const s of open) s.close() })
@@ -134,6 +134,72 @@ test('a long take settles at its pauses and every sound is read once in the end'
   assert.equal(lengths.reduce((a, b) => a + b, 0), 45_500)
   assert.ok(Math.max(...read) <= speechLimits.longestMs + 9000, `${read}`)
   assert.ok(said.some((l) => l.startsWith('[')), 'settled words were shown')
+})
+
+/** A recogniser that writes down the length of every reading, and says how many ms of a voice it heard. */
+function counting(delay = 0) {
+  const read: number[] = []
+  const voiced = (pcm: Buffer) => { let n = 0; for (let i = 0; i < pcm.length; i += 640) if (Math.max(...Array.from({ length: 16 }, (_, k) => Math.abs(pcm.readInt16LE(Math.min(pcm.length - 2, i + k * 38))))) > 1000) n += 20; return n }
+  return { read, ear: async (pcm: Buffer) => { read.push(pcm.length / 32); if (delay) await sleep(delay); return `v${voiced(pcm)}` } }
+}
+const talk = async (take: ReturnType<typeof openTake>, sounds: Buffer[]) => {
+  for (const b of sounds) for (let i = 0; i < b.length; i += 6400) { take.hear(b.subarray(i, i + 6400)); await sleep(1) }
+}
+
+test('a pause is told from a voice, and any sound after it counts as said', () => {
+  assert.equal(endsQuiet(Buffer.concat([voice(2000), hush(520)])), true)
+  assert.equal(endsQuiet(Buffer.concat([voice(2000), hush(400)])), false)
+  assert.equal(endsQuiet(Buffer.concat([hush(600), voice(900)])), false)
+  assert.equal(endsQuiet(hush(3000)), false, 'nothing was said yet')
+  const paused = Buffer.concat([voice(2000), hush(600)])
+  assert.equal(stillQuiet(Buffer.concat([paused, hush(900)]), paused.length), true)
+  // A soft last word, far under the voice before it: it's said, and has to be read.
+  assert.equal(stillQuiet(Buffer.concat([paused, sound(60, 300)]), paused.length), false)
+  assert.equal(stillQuiet(Buffer.concat([paused, sound(10, 2000)]), paused.length), false, 'less than a frame')
+})
+
+test('while talking only the last stretch is read, and what is kept was read whole', async () => {
+  const { read, ear } = counting()
+  const said: string[] = []
+  const take = openTake(ear, (firm, soft) => void said.push(`${firm} ${soft}`.trim()))
+  // A short breath every 3 s: enough for the quick readings to go on from, never a real pause.
+  await talk(take, Array.from({ length: 4 }, () => [voice(2700), hush(300)]).flat())
+  await sleep(20)
+  assert.ok(Math.max(...read) <= speechLimits.quickLongestMs, `${read}`)
+  assert.ok(said.some((s) => s.split(' ').length > 1), 'the quick words were put together')
+  assert.match(await take.finish(), /^v\d+$/, 'one reading of it all, not the quick ones')
+  assert.equal(read.at(-1), 12_000)
+})
+
+test('a pause has the careful reading done, so stopping after it waits for nothing', async () => {
+  const { read, ear } = counting()
+  const said: string[] = []
+  const take = openTake(ear, (_, soft) => void said.push(soft))
+  await talk(take, [voice(5000), hush(1200)])
+  await sleep(20)
+  const before = read.length
+  assert.equal(said.at(-1), await take.finish())
+  assert.equal(read.length, before)
+  assert.ok(read.at(-1)! >= 5400, `${read}`)
+})
+
+test('a word after the pause is read before the end, however soft', async () => {
+  const { read, ear } = counting()
+  const take = openTake(ear, () => {})
+  await talk(take, [voice(3000), hush(800)])
+  await sleep(20)
+  take.hear(sound(100, 400))
+  await take.finish()
+  assert.equal(read.at(-1), 3900)
+})
+
+test('words on the screen never go and come back when a piece settles', async () => {
+  const { ear } = counting(3)
+  const said: number[] = []
+  const take = openTake(ear, (firm, soft) => void said.push([...`${firm} ${soft}`.matchAll(/v(\d+)/g)].reduce((n, m) => n + Number(m[1]), 0)))
+  await talk(take, Array.from({ length: 5 }, () => [voice(5400), hush(600)]).flat())
+  await take.finish()
+  for (let i = 1; i < said.length; i++) assert.ok(said[i]! >= said[i - 1]! - 100, `${said[i - 1]} then ${said[i]}`)
 })
 
 test("a full stop the cut made goes when the sentence carries on", () => {
