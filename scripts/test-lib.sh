@@ -184,7 +184,7 @@ tl_user_systemctl() {
 
 tl_service_pid() {
   local pid
-  pid=$(tl_user_systemctl show hypernova.service --property=MainPID --value 2>/dev/null) || pid=''
+  pid=$(tl_user_systemctl show nebrio.service --property=MainPID --value 2>/dev/null) || pid=''
   pid=${pid//$'\r'/}
   if [[ -n $pid ]]; then printf '%s\n' "$pid"; fi
   return 0

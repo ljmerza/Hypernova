@@ -1,4 +1,4 @@
-// What an isolated session does, as short steps for `hypernova isolated watch` (docs/PROTOCOL.md, "From the server's
+// What an isolated session does, as short steps for `nebrio isolated watch` (docs/PROTOCOL.md, "From the server's
 // command"): what it's asked, what it says, each tool call and each failure, its helpers' too. Read from the server's own
 // copy of its transcripts (made through the guard, iso/guard.ts), never from a file the session can write, by the same
 // reader the chats use. Everything in it is the session's word: it's made plain ([plainWords]) before it leaves here.

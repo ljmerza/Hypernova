@@ -1,4 +1,4 @@
-// The command-line piece of Hypernova: everything the rest of the product reaches.
+// The command-line piece of Nebrio: everything the rest of the product reaches.
 export type {
   CheckRow, CliHost, ClaudeLogin, ClientLogRow, CodexFacts, CommandExtra, CommandFlags, ExecOptions, ExecResult,
   IntegrationState, LingerResult, MacService, Machine, Tick, Os, ParsedCommand, QrCode, QrLevel, ServiceFacts, Tools, WslFacts,

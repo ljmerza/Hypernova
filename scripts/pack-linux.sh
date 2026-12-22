@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Linux server package: dist/linux/hypernova-<version>.tar.gz in
+# Builds the Linux server package: dist/linux/nebrio-<version>.tar.gz in
 # the repository this script sits in (the parent of its scripts/ folder).
 #
 # Prints the archive's absolute path on stdout and nothing else; any other
@@ -39,7 +39,7 @@ version=$(read_version "$repo/daemon/package.json") ||
 [[ -n $version && $version != */* && $version != . && $version != .. ]] ||
 	die "unusable version '$version' in $repo/daemon/package.json"
 
-top=hypernova-$version
+top=nebrio-$version
 out_dir=$repo/dist/linux
 archive=$out_dir/$top.tar.gz
 
@@ -52,6 +52,7 @@ files=(
 	"THIRD-PARTY-NOTICES.md=THIRD-PARTY-NOTICES.md"
 	"LICENSE-Apache-2.0.txt=third_party/LICENSE-Apache-2.0.txt"
 	"scripts/install-linux.sh=scripts/install-linux.sh"
+	"scripts/from-hypernova.sh=scripts/from-hypernova.sh"
 )
 
 # Check every input before making anything, so a failure leaves nothing new.
@@ -75,7 +76,7 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-stage=$(mktemp -d "${TMPDIR:-/tmp}/hypernova-pack.XXXXXX")
+stage=$(mktemp -d "${TMPDIR:-/tmp}/nebrio-pack.XXXXXX")
 root=$stage/$top
 
 # Plain mkdir and cp (no -p): modes follow the umask, times are not kept.

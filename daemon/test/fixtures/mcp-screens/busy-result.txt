@@ -24,7 +24,7 @@
      here and won't reconnect after the next launch. Disable and re-enable it in /mcp to persist the
      re-enable.
 
-❯ [Hypernova test] slow
+❯ [Nebrio test] slow
 
 · Doing…
                                                                   Successfully reconnected to many

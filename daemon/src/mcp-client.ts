@@ -265,7 +265,7 @@ export async function talkTo(config: Record<string, unknown>, cwd: string = HOME
       wire = type === 'http' ? httpWire(url, strings(config.headers), deadline.signal) : await Promise.race([sseWire(url, strings(config.headers), deadline.signal), stopped])
     } else throw new TalkFailed('no_direct')
     const go = async (w: Wire): Promise<RawFacts> => {
-      const init = await w.request('initialize', { protocolVersion: MCP_REVISION, capabilities: {}, clientInfo: { name: 'hypernova', version: '1' } })
+      const init = await w.request('initialize', { protocolVersion: MCP_REVISION, capabilities: {}, clientInfo: { name: 'nebrio', version: '1' } })
       w.notify('notifications/initialized', {})
       const caps = init?.capabilities ?? {}
       const tools = caps.tools === undefined ? [] : await listAll(w, 'tools/list', 'tools')

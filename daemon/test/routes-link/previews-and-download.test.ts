@@ -88,7 +88,7 @@ mkdirSync(locked)
 // The app the download serves.
 const apkBytes = randomBytes(5000)
 mkdirSync(join(scratch, 'support', 'android'), { recursive: true })
-writeFileSync(join(scratch, 'support', 'android', 'hypernova.apk'), apkBytes)
+writeFileSync(join(scratch, 'support', 'android', 'nebrio.apk'), apkBytes)
 
 // ── The server ─────────────────────────────────────────────────────────────────────────────────────────
 let close: (() => Promise<void>) | undefined
@@ -221,11 +221,11 @@ function rangedGet(path: string, range: string): Promise<{ status: number; heade
 
 test('the app download carries on from a byte offset', async () => {
   const from = 1234
-  const res = await rangedGet('/download/android/Hypernova.apk', `bytes=${from}-`)
+  const res = await rangedGet('/download/android/Nebrio.apk', `bytes=${from}-`)
   assert.equal(res.status, 206, `status: ${res.body.toString('utf8').slice(0, 200)}`)
   assert.equal(res.body.length, apkBytes.length - from, 'the rest of the file, no more and no less')
   assert.ok(res.body.equals(apkBytes.subarray(from)), 'the bytes from the offset on')
   assert.equal(res.headers['content-type'], 'application/vnd.android.package-archive')
   const disposition = String(res.headers['content-disposition'] ?? '')
-  assert.ok(disposition.startsWith('attachment; filename="Hypernova.apk"'), `content-disposition: ${disposition}`)
+  assert.ok(disposition.startsWith('attachment; filename="Nebrio.apk"'), `content-disposition: ${disposition}`)
 })

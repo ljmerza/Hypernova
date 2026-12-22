@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for taking an interest in Hypernova. The project is alpha, and it changes quickly.
+Thank you for taking an interest in Nebrio. The project is alpha, and it changes quickly.
 
 Planning more than a small fix? Then start with an issue that describes the change you have in
 mind. Security problems never go into public issues: see [SECURITY.md](SECURITY.md) for how to
@@ -42,33 +42,33 @@ scripts/pack-linux.sh
 
 A test must not rely on your own machine. That means no real Claude sign-in, no files in the home
 folder or in the live support folder, and no fixed ports that belong to a running install. Use a
-temporary folder with `HYPERNOVA_SUPPORT`, and port `0` when a test needs a port. A test that really
+temporary folder with `NEBRIO_SUPPORT`, and port `0` when a test needs a port. A test that really
 needs one operating system is skipped on the others, with the reason given. The route tests in
 `daemon/test/mac-only-routes.test.ts` are skipped on a Mac in this way.
 
 ## Running a second daemon next to a live one
 
-If you use Hypernova yourself while you work on it, never aim a test at your own install. Run a
+If you use Nebrio yourself while you work on it, never aim a test at your own install. Run a
 second daemon with its own folder, its own log and its own ports, like this:
 
 ```bash
 cd daemon
-HYPERNOVA_SUPPORT=/tmp/hn-test/support HYPERNOVA_LOGS=/tmp/hn-test/logs \
-HYPERNOVA_API_PORT=48321 HYPERNOVA_LOCAL_PORT=48322 HYPERNOVA_LAN_PORT=48323 \
+NEBRIO_SUPPORT=/tmp/hn-test/support NEBRIO_LOGS=/tmp/hn-test/logs \
+NEBRIO_API_PORT=48321 NEBRIO_LOCAL_PORT=48322 NEBRIO_LAN_PORT=48323 \
 CLAUDE_CONFIG_DIR=/tmp/hn-test/claude \
 node src/main.ts
 ```
 
-- With `HYPERNOVA_SUPPORT` set, the daemon also leaves your `~/.zshrc` alone: it doesn't put the
-  `claude` shell function in. `HYPERNOVA_LOGS` keeps its lines out of your real `daemon.log`.
+- With `NEBRIO_SUPPORT` set, the daemon also leaves your `~/.zshrc` alone: it doesn't put the
+  `claude` shell function in. `NEBRIO_LOGS` keeps its lines out of your real `daemon.log`.
 - Your own daemon still sees every interactive `claude` on the computer. So start test sessions
   with `--settings '{"disableAllHooks":true}'`, and then no approval reaches your phone. Title their
-  prompts "[Hypernova test]", and delete their transcripts when you are done.
+  prompts "[Nebrio test]", and delete their transcripts when you are done.
 - Setting `CLAUDE_CONFIG_DIR` to a scratch folder keeps the test daemon's sessions and its Claude
   sign-in apart from yours.
-- The `hypernova` command reads the same variables. Even so, never run `hypernova setup` or
-  `hypernova uninstall` for a test copy. The systemd user service always has the same name
-  (`hypernova.service`), so either command would replace or remove your real one.
+- The `nebrio` command reads the same variables. Even so, never run `nebrio setup` or
+  `nebrio uninstall` for a test copy. The systemd user service always has the same name
+  (`nebrio.service`), so either command would replace or remove your real one.
 - The fake provider in `daemon/test/fake-provider/` lets you try other providers, limits and
   auto-continue without paying for anything. It is described in
   [docs/DEV-SETUP.md](docs/DEV-SETUP.md).

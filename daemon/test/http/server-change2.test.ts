@@ -283,7 +283,7 @@ test('change 2: an error on an /api/ path has the new shape and code; on the che
   r = await call(rig.local, '/local/only')
   assert.deepEqual([r.status, r.json], [401, errOld('unauthorized', 'Missing the admin token.')])
   r = await call(rig.api, '/qa/state')
-  assert.deepEqual([r.status, r.json], [401, errOld('unauthorized', 'Open the checklist from the Hypernova app.')])
+  assert.deepEqual([r.status, r.json], [401, errOld('unauthorized', 'Open the checklist from the Nebrio app.')])
   r = await call(rig.local, '/qa/other', { headers: bearer(ADMIN) })
   assert.deepEqual([r.status, r.json], [404, errOld('not_found', 'Unknown endpoint.')])
   r = await call(rig.local, '/hooks/nope', { method: 'POST' })

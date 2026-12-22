@@ -181,7 +181,7 @@ test('one being edited is never sent, nor anything behind it, until the owner ha
   held.hold('other', 'kept', null)
   const k = held.heldOf('other')[0]!
   held.setHeldEditing('other', k.id, true)
-  assert.equal(JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'held.json'), 'utf8')).other[0].editing, true)
+  assert.equal(JSON.parse(readFileSync(join(process.env.NEBRIO_SUPPORT!, 'held.json'), 'utf8')).other[0].editing, true)
   held.removeHeld('other', k.id)
 })
 
@@ -196,7 +196,7 @@ test('a line moves with its conversation, ahead of anything held in the next ses
 
 test('the line is kept in held.json and read back by a daemon started again', async () => {
   held.hold('s8', 'survives a restart', 'c8')
-  const file = join(process.env.HYPERNOVA_SUPPORT!, 'held.json')
+  const file = join(process.env.NEBRIO_SUPPORT!, 'held.json')
   assert.ok(existsSync(file))
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).s8[0].prompt, 'survives a restart')
   // A second copy of the module, as a new daemon reads it (the query makes it a module of its own).

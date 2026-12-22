@@ -95,7 +95,7 @@ test('change 3: each state, who and why word, in resumeFor and in pickUp', (t) =
   }
   const whos: [Stoppage['by'], string][] = [
     ['claude', 'claude'],
-    ['hypernova', 'this_app'],
+    ['nebrio', 'this_app'],
   ]
   for (const [by, actor] of whos) {
     const { tr, session } = one(t, entry({ sid: 's1', state: 'off', by, noticed: true }), { blocked: block('limit') })
@@ -183,7 +183,7 @@ test('change 3: the stored file still holds today’s words after a change that 
   tr.onBlockChange('s1', block('limit', { resetsAt: T0 + HOUR }), T0)
   let r = rec(h, 's1')!
   assert.equal(r.state, 'armed')
-  assert.equal(r.by, 'hypernova')
+  assert.equal(r.by, 'nebrio')
   assert.equal(r.kind, 'limit')
   await tr.setAutoContinue('s1', false)
   r = rec(h, 's1')!

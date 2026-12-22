@@ -6,7 +6,7 @@ export type WhyWord = 'cancelled' | 'setting' | 'far' | 'repeated' | 'exited' | 
 export type ResumeView = {
   state: 'armed' | 'off' | 'ready'
   at: number | null
-  by: 'claude' | 'hypernova'
+  by: 'claude' | 'nebrio'
   canCancel: boolean
   canArm: boolean
   why: WhyWord | null
@@ -36,7 +36,7 @@ export type Stoppage = {
   resetsAt: number | null
   state: 'armed' | 'off' | 'ready' | 'fired' | 'hidden'
   at: number | null
-  by: 'claude' | 'hypernova'
+  by: 'claude' | 'nebrio'
   why: WhyWord | null
   rearms: number
   createdAt: number

@@ -14,7 +14,7 @@ export type ChatRecord = {
   ref: string                     // id
   heading: string                 // title: "New session" until something names it
   workFolder: string              // cwd
-  startedIn: 'this_app' | 'tty'   // origin: 'hypernova' | 'terminal'
+  startedIn: 'this_app' | 'tty'   // origin: 'nebrio' | 'terminal'
   // state: 'starting' | 'working' | 'needs_you' | 'idle' | 'error' | 'ended' ('error' has no row: kept)
   condition: 'launching' | 'busy' | 'your_turn' | 'resting' | 'error' | 'over'
   backendRef: string              // providerId

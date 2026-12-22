@@ -128,7 +128,7 @@ test('notice reset: the record goes, in every state', (t) => {
 
 test('notice armed: armed by Claude Code at its moment or else the reset', (t) => {
   for (const state of STATES) {
-    const { h, tr } = withRecord(t, { state, by: 'hypernova', why: 'setting' })
+    const { h, tr } = withRecord(t, { state, by: 'nebrio', why: 'setting' })
     tr.onNotice('s1', N.armed(T0 + 2 * HOUR), T0 + SEC)
     const r = rec(h, 's1')!
     assert.equal(r.state, 'armed', state)
@@ -145,7 +145,7 @@ test('notice armed: armed by Claude Code at its moment or else the reset', (t) =
 
 test('notice cancelled: ready if ever lifted (at liftedAt), else off at the reset', (t) => {
   for (const state of STATES) {
-    const { h, tr } = withRecord(t, { state, by: 'hypernova' })
+    const { h, tr } = withRecord(t, { state, by: 'nebrio' })
     tr.onNotice('s1', N.cancelled, T0 + SEC)
     const r = rec(h, 's1')!
     assert.equal(r.state, 'off', state)
@@ -170,7 +170,7 @@ test('notice off: off at the record’s own reset, the notice’s why; exited is
       assert.equal(r.state, 'off')
       assert.equal(r.at, T0 + HOUR, 'the record’s own resetsAt')
       assert.equal(r.why, why)
-      assert.equal(r.by, why === 'exited' ? 'hypernova' : 'claude')
+      assert.equal(r.by, why === 'exited' ? 'nebrio' : 'claude')
     }
   }
 })
@@ -178,7 +178,7 @@ test('notice off: off at the record’s own reset, the notice’s why; exited is
 test('notice ready: ready at the notice’s moment, liftedAt kept or set', (t) => {
   for (const why of ['slept', 'dropped'] as const) {
     for (const state of STATES) {
-      const { h, tr } = withRecord(t, { state, by: 'hypernova' })
+      const { h, tr } = withRecord(t, { state, by: 'nebrio' })
       tr.onNotice('s1', N.ready(why), T0 + SEC)
       const r = rec(h, 's1')!
       assert.equal(r.state, 'ready')
@@ -211,7 +211,7 @@ test('old notices are ignored: older than the latest taken, or more than 60 s be
 })
 
 test('login records ignore notices', (t) => {
-  const { h, tr } = withRecord(t, { login: true, kind: 'logged_out', state: 'hidden', by: 'hypernova' })
+  const { h, tr } = withRecord(t, { login: true, kind: 'logged_out', state: 'hidden', by: 'nebrio' })
   for (const n of [N.reset, N.armed(null), N.cancelled, N.off('setting'), N.ready('slept')]) tr.onNotice('s1', n, T0 + SEC)
   assert.equal(h.saves.length, 0)
 })

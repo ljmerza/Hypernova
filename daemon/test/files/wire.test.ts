@@ -229,7 +229,7 @@ test('change 6: a file for a folder, a folder for a file, and opening refused co
   // The computer won't let the server open it: EACCES anywhere, EPERM off a Mac. The Mac's own refusal keeps its code.
   for (const [code, onMac, what] of [['EACCES', false, 'file'], ['EACCES', true, 'folder'], ['EPERM', false, 'folder']] as const) {
     const r = diskFailure(Object.assign(new Error('x'), { code }), what, onMac ? 'Mac' : 'server', onMac)
-    assert.deepEqual([r.status, r.code, r.message], [403, 'opening_refused', `Hypernova isn’t allowed to open this ${what} on this computer.`], code)
+    assert.deepEqual([r.status, r.code, r.message], [403, 'opening_refused', `Nebrio isn’t allowed to open this ${what} on this computer.`], code)
   }
   assert.equal(diskFailure(Object.assign(new Error('x'), { code: 'EPERM' }), 'file', 'Mac', true).code, 'computer_privacy')
   if (!isRoot) {
@@ -240,7 +240,7 @@ test('change 6: a file for a folder, a folder for a file, and opening refused co
       assert.deepEqual([r.status, r.code], [403, 'opening_refused'])
       assert.doesNotMatch(r.code, old)
     }
-    assert.deepEqual(await f.folderReadable(closed), { code: 'opening_refused', message: 'Hypernova isn’t allowed to open this folder on this computer.' })
+    assert.deepEqual(await f.folderReadable(closed), { code: 'opening_refused', message: 'Nebrio isn’t allowed to open this folder on this computer.' })
   }
 }))
 

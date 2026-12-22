@@ -28,7 +28,7 @@ async function fake(t: any, opts: any) {
 
 function startReal(holders: any, name: string, cols = 100, rows = 30) {
   const agent = writeAgent(dirs.work, name)
-  const s = holders.startHolder({ file: agent.file, cwd: dirs.work, args: [], env: {}, cols, rows, origin: 'hypernova', sessionId: null, autoTrust: false })
+  const s = holders.startHolder({ file: agent.file, cwd: dirs.work, args: [], env: {}, cols, rows, origin: 'nebrio', sessionId: null, autoTrust: false })
   started.push(s)
   return { ...s, rec: agent.rec }
 }

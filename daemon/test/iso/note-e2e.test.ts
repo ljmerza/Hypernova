@@ -12,10 +12,10 @@ import { endRecorded, pairedDaemon, throwaway, trustFolders, until as waitFor, u
 
 const realClaude = locateClaude()
 const skip = process.platform !== 'linux' ? 'isolated sessions run on a Linux server only' : realClaude ? false : CLAUDE_MISSING
-const place = await throwaway('hn-note-e2e-', { clean: true, quiet: true, ports: true, make: ['proj', 'support/iso'], env: { HYPERNOVA_NO_DEV_APK: '1', ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) } })
+const place = await throwaway('hn-note-e2e-', { clean: true, quiet: true, ports: true, make: ['proj', 'support/iso'], env: { NEBRIO_NO_DEV_APK: '1', ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) } })
 const proj = place.at('proj')
 const claudeDir = place.claude!
-const T = '[Hypernova test]'
+const T = '[Nebrio test]'
 
 type Asked = { sid: string; text: string; hasTools: boolean; isMain: boolean }
 const asked: Asked[] = []

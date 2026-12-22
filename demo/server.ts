@@ -4,7 +4,7 @@
 //   node demo/server.ts                every server in demo/data
 //   node demo/server.ts orion vega     just those
 //
-// Started plainly it is a launcher (one child per server); started with HYPERNOVA_DEMO_CHILD it is one server.
+// Started plainly it is a launcher (one child per server); started with NEBRIO_DEMO_CHILD it is one server.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { chmodSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
@@ -41,14 +41,14 @@ function allServers(): string[] {
 }
 
 function basePort(): number {
-  const raw = process.env.HYPERNOVA_DEMO_PORT
+  const raw = process.env.NEBRIO_DEMO_PORT
   if (raw === undefined || raw === '') return DEFAULT_PORT
   const n = Number(raw)
-  if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`HYPERNOVA_DEMO_PORT must be a usable port number, 1 to 65535, but it is "${raw}"`)
+  if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`NEBRIO_DEMO_PORT must be a usable port number, 1 to 65535, but it is "${raw}"`)
   return n
 }
 
-const demoHome = (): string => resolvePath(process.env.HYPERNOVA_DEMO_HOME || join(homedir(), '.cache', 'hypernova-demo'))
+const demoHome = (): string => resolvePath(process.env.NEBRIO_DEMO_HOME || join(homedir(), '.cache', 'nebrio-demo'))
 
 function checkNames(names: string[], servers: string[]): void {
   for (const n of names) {
@@ -74,10 +74,10 @@ function launch(asked: string[]): void {
       stdio: 'inherit',
       env: {
         ...process.env,
-        HYPERNOVA_DEMO_CHILD: name,
-        HYPERNOVA_DEMO_CHILD_PORT: String(port),
-        HYPERNOVA_SUPPORT: join(home, name),
-        HYPERNOVA_LOGS: join(home, name, 'logs'),
+        NEBRIO_DEMO_CHILD: name,
+        NEBRIO_DEMO_CHILD_PORT: String(port),
+        NEBRIO_SUPPORT: join(home, name),
+        NEBRIO_LOGS: join(home, name, 'logs'),
       },
     })
     children.set(name, child)
@@ -168,13 +168,13 @@ function bearer(req: IncomingMessage): string {
 
 async function serve(name: string, port: number): Promise<void> {
   const home = demoHome()
-  const folder = resolvePath(process.env.HYPERNOVA_SUPPORT ?? '')
+  const folder = resolvePath(process.env.NEBRIO_SUPPORT ?? '')
   const rel = relative(home, folder)
   if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error(`This demo server won't run in ${folder}, since that folder is outside the demo's home ${home}`)
   checkNames([name], allServers())
   mkdirSync(folder, { recursive: true, mode: 0o700 })
 
-  // Only now, with HYPERNOVA_SUPPORT set for this server, may the daemon's modules be loaded.
+  // Only now, with NEBRIO_SUPPORT set for this server, may the daemon's modules be loaded.
   const store: Store = await import('../daemon/src/store.ts')
   const tls: Tls = await import('../daemon/src/tls.ts')
   const util: Util = await import('../daemon/src/util.ts')
@@ -184,7 +184,7 @@ async function serve(name: string, port: number): Promise<void> {
   const identity = tls.serverKeys()
   if (!identity) throw new Error(`${name}: can't serve without certificates, and none could be created in ${folder}`)
 
-  const address = process.env.HYPERNOVA_DEMO_ADDRESS || DEFAULT_ADDRESS
+  const address = process.env.NEBRIO_DEMO_ADDRESS || DEFAULT_ADDRESS
   const dataDir = join(DATA, name)
 
   // ----- reply files
@@ -241,7 +241,7 @@ async function serve(name: string, port: number): Promise<void> {
     q.set('fp', identity!.fingerprint)
     q.set('lan', address)
     q.set('lp', String(port))
-    link = `hypernova://pair?${q.toString()}`
+    link = `nebrio://pair?${q.toString()}`
     const file = join(folder, 'pair-link')
     const tmp = `${file}.${process.pid}.tmp`
     writeFileSync(tmp, link + '\n', { mode: 0o600 })
@@ -502,10 +502,10 @@ async function serve(name: string, port: number): Promise<void> {
 
 // ------------------------------------------------------------------------------------------------ start
 
-const child = process.env.HYPERNOVA_DEMO_CHILD
+const child = process.env.NEBRIO_DEMO_CHILD
 if (child) {
-  const port = Number(process.env.HYPERNOVA_DEMO_CHILD_PORT)
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`HYPERNOVA_DEMO_CHILD_PORT should hold this child's port number, 1 to 65535, yet holds "${process.env.HYPERNOVA_DEMO_CHILD_PORT}"`)
+  const port = Number(process.env.NEBRIO_DEMO_CHILD_PORT)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`NEBRIO_DEMO_CHILD_PORT should hold this child's port number, 1 to 65535, yet holds "${process.env.NEBRIO_DEMO_CHILD_PORT}"`)
   await serve(child, port)
 } else {
   launch(process.argv.slice(2))

@@ -1,11 +1,11 @@
 #!/bin/bash
 # The box's `claude` (Dockerfile.box puts it first on the PATH and in CLAUDE_BIN, so the daemon, the
 # shell and `docker exec` all come here). It runs the real Claude Code in ~/.local/bin. With
-# HYPERNOVA_BOX_AUTONOMOUS=1, a permission mode given on the command line (a phone's session names
+# NEBRIO_BOX_AUTONOMOUS=1, a permission mode given on the command line (a phone's session names
 # one) becomes bypassPermissions; settings.json's defaultMode covers runs that name none
 # (box-config.py). Off, it changes nothing. Only in the box: never on a host.
 REAL="$HOME/.local/bin/claude"
-if [ "${HYPERNOVA_BOX_AUTONOMOUS:-0}" != 1 ]; then exec "$REAL" "$@"; fi
+if [ "${NEBRIO_BOX_AUTONOMOUS:-0}" != 1 ]; then exec "$REAL" "$@"; fi
 args=()
 mode_next=0
 rest=0

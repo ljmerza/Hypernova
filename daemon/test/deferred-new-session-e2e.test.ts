@@ -12,7 +12,7 @@ const realClaude = locateClaude()
 const bin = realClaude ? realpathSync(realClaude) : ''
 const skip = realClaude ? false : CLAUDE_MISSING
 
-const place = await throwaway('hn-later-e2e-', { clean: true, quiet: true, ports: true, make: ['proj', 'server', 'logs', 'marks'], env: { HYPERNOVA_WSL: '0', ...(realClaude ? { CLAUDE_BIN: bin } : {}) } })
+const place = await throwaway('hn-later-e2e-', { clean: true, quiet: true, ports: true, make: ['proj', 'server', 'logs', 'marks'], env: { NEBRIO_WSL: '0', ...(realClaude ? { CLAUDE_BIN: bin } : {}) } })
 const scratch = place.dir
 const claudeDir = place.claude!
 const proj = place.at('proj')
@@ -81,7 +81,7 @@ after(async () => {
   await daemon.close()
   deferred().stop()
   if (realClaude) await stopAgentDaemon(bin, proj)
-  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
+  endRecorded([join(process.env.NEBRIO_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
 })
 
@@ -95,14 +95,14 @@ async function fired(itemId: string): Promise<string> {
 }
 
 test('in a shared terminal: an item that fires once starts one session in the folder with the words and the mode, the approved server only, no question', { skip, timeout: 180_000 }, async () => {
-  const add = await call('POST', '/api/later', { startChat: { directory: proj, engine: 'claude', askMode: 'acceptEdits', heading: '[Hypernova test] nightly' }, content: 'Say hello [Hypernova test].', schedule: { category: 'once', moment: Date.now() + 500 } })
+  const add = await call('POST', '/api/later', { startChat: { directory: proj, engine: 'claude', askMode: 'acceptEdits', heading: '[Nebrio test] nightly' }, content: 'Say hello [Nebrio test].', schedule: { category: 'once', moment: Date.now() + 500 } })
   assert.equal(add.status, 200, JSON.stringify(add.json))
   const itemId = add.json.planned.ref
   const sid = await fired(itemId)
   const r = hub.getChat(sid)!
   assert.equal(r.workFolder, proj, 'in the folder')
-  assert.ok(transcript(sid).includes('Say hello [Hypernova test].'), 'with the words')
-  assert.equal(r.heading, '[Hypernova test] nightly')
+  assert.ok(transcript(sid).includes('Say hello [Nebrio test].'), 'with the words')
+  assert.equal(r.heading, '[Nebrio test] nightly')
   await until('Claude Code to report its mode', () => hub.getChat(sid)?.askMode === 'acceptEdits')
   await sleep(2000)
   assert.equal(started('good'), true, 'the approved server started')
@@ -127,7 +127,7 @@ test('as a `claude agents` job: the same', { skip, timeout: 180_000 }, async () 
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ ...set, enabledMcpjsonServers: ['good', 'sdkgood', 'agentgood'] }))
   settings.claudeAgents = true
   try {
-    const add = await call('POST', '/api/later', { startChat: { directory: folder, engine: 'claude', askMode: null, heading: null }, content: 'Say hello as a job [Hypernova test].', schedule: { category: 'once', moment: Date.now() } })
+    const add = await call('POST', '/api/later', { startChat: { directory: folder, engine: 'claude', askMode: null, heading: null }, content: 'Say hello as a job [Nebrio test].', schedule: { category: 'once', moment: Date.now() } })
     assert.equal(add.status, 200, JSON.stringify(add.json))
     const sid = await fired(add.json.planned.ref)
     await sleep(2000)
@@ -146,13 +146,13 @@ test('through the SDK: what a session started this way runs is only what’s app
   cfg.projects[folder] = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true }
   writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify(cfg))
   writeMcp(folder, 'sdkgood', 'sdkevil')
-  const guarded = createSession({ cwd: folder, prompt: 'Say hello [Hypernova test].', approvedMcpOnly: true })
+  const guarded = createSession({ cwd: folder, prompt: 'Say hello [Nebrio test].', approvedMcpOnly: true })
   await until('the guarded turn to reply', () => replied(guarded))
   await sleep(2000)
   assert.equal(started('sdkgood'), true, 'the approved one started')
   assert.equal(started('sdkevil'), false, 'the other did not')
   // The same folder, not so marked: as it was, so the check above is the guard's doing.
-  const plain = createSession({ cwd: folder, prompt: 'Say hello again [Hypernova test].' })
+  const plain = createSession({ cwd: folder, prompt: 'Say hello again [Nebrio test].' })
   await until('the plain turn to reply', () => replied(plain))
   await until('a plain session to start the other', () => started('sdkevil'), 15_000)
 })

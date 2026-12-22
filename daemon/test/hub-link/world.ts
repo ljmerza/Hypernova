@@ -21,7 +21,7 @@ export type Scene = {
 
 /**
  * Makes one fresh folder under the system's temporary folder and points the server, Claude Code and the
- * shell at folders inside it: HYPERNOVA_SUPPORT, HYPERNOVA_LOGS, CLAUDE_CONFIG_DIR and HOME (all made).
+ * shell at folders inside it: NEBRIO_SUPPORT, NEBRIO_LOGS, CLAUDE_CONFIG_DIR and HOME (all made).
  */
 export function makeWorld(name: string): Scene {
   const scratch = scratchDir(`hub-link-${name}-`)

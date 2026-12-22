@@ -8,8 +8,8 @@ let rig: Rig
 before(async () => { rig = await makeRig() })
 after(async () => { await rig.close() })
 
-const forbidden = { error: { code: 'forbidden', message: 'Open the checklist from Hypernova.' } }
-const noKey = { error: { code: 'unauthorized', message: 'Open the checklist from the Hypernova app.' } }
+const forbidden = { error: { code: 'forbidden', message: 'Open the checklist from Nebrio.' } }
+const noKey = { error: { code: 'unauthorized', message: 'Open the checklist from the Nebrio app.' } }
 
 async function keyFromRedirect(): Promise<string> {
   const r = await call(rig.local, '/qa')

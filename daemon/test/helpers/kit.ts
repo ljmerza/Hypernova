@@ -18,7 +18,7 @@ export type { Got }
 export type ThrowawayOptions = {
   /** Resolve links in the folder's path (default true). */
   real?: boolean
-  /** First delete every CLAUDE*, ANTHROPIC*, HYPERNOVA* and HN_* variable (default false). */
+  /** First delete every CLAUDE*, ANTHROPIC*, NEBRIO* and HN_* variable (default false). */
   clean?: boolean
   /** Also set TMPDIR (sub-path `tmp`), DISABLE_AUTOUPDATER=1 and CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1. */
   quiet?: boolean
@@ -54,7 +54,7 @@ export type Place = {
   at: (...parts: string[]) => string
 }
 
-const AGENT_PREFIXES = ['CLAUDE', 'ANTHROPIC', 'HYPERNOVA', 'HN_']
+const AGENT_PREFIXES = ['CLAUDE', 'ANTHROPIC', 'NEBRIO', 'HN_']
 const REAL_SERVER_PORTS = [47321, 47322, 47323]
 
 export async function throwaway(prefix: string, o: ThrowawayOptions = {}): Promise<Place> {
@@ -88,8 +88,8 @@ export async function throwaway(prefix: string, o: ThrowawayOptions = {}): Promi
   }
 
   const set: Record<string, string | undefined> = {
-    HYPERNOVA_SUPPORT: place.support,
-    HYPERNOVA_LOGS: place.logs,
+    NEBRIO_SUPPORT: place.support,
+    NEBRIO_LOGS: place.logs,
     HOME: place.home,
     CLAUDE_CONFIG_DIR: place.claude,
     ZDOTDIR: place.zdot,
@@ -101,9 +101,9 @@ export async function throwaway(prefix: string, o: ThrowawayOptions = {}): Promi
     place.api = await freePort([])
     place.local = await freePort([place.api])
     Object.assign(set, {
-      HYPERNOVA_API_PORT: `${place.api}`,
-      HYPERNOVA_LOCAL_PORT: `${place.local}`,
-      HYPERNOVA_LAN_PORT: o.ports === true ? '0' : `${o.ports}`,
+      NEBRIO_API_PORT: `${place.api}`,
+      NEBRIO_LOCAL_PORT: `${place.local}`,
+      NEBRIO_LAN_PORT: o.ports === true ? '0' : `${o.ports}`,
     })
   }
   for (const [name, value] of Object.entries(set)) if (value !== undefined) process.env[name] = value
@@ -178,8 +178,8 @@ export function pairedDaemon(o: DaemonOptions = {}): Promise<Daemon> {
   let api: number
   let local: number
   try {
-    api = portFromEnv('HYPERNOVA_API_PORT')
-    local = portFromEnv('HYPERNOVA_LOCAL_PORT')
+    api = portFromEnv('NEBRIO_API_PORT')
+    local = portFromEnv('NEBRIO_LOCAL_PORT')
   } catch (error) {
     return Promise.reject(error)
   }

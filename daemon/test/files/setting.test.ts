@@ -156,7 +156,7 @@ test('folderReadable: readable, a file, gone, mode 000', withHost(async s => {
     const closed = path.join(s.projects, 'closed')
     fs.mkdirSync(closed)
     fs.chmodSync(closed, 0o000)
-    assert.deepEqual(await f.folderReadable(closed), { code: 'opening_refused', message: 'Hypernova isn’t allowed to open this folder on this computer.' })
+    assert.deepEqual(await f.folderReadable(closed), { code: 'opening_refused', message: 'Nebrio isn’t allowed to open this folder on this computer.' })
   }
   assert.equal(timeouts(), before)
 }))
@@ -176,7 +176,7 @@ test('folderReadable: a read that never answers is computer_privacy, with no tim
     const before = timeouts()
     const started = performance.now()
     const answer = await f.folderReadable(s.projects, 50)
-    assert.deepEqual(answer, { code: 'computer_privacy', message: 'The Mac is asking whether Hypernova may open that folder. Allow it on the Mac, then try again.' })
+    assert.deepEqual(answer, { code: 'computer_privacy', message: 'The Mac is asking whether Nebrio may open that folder. Allow it on the Mac, then try again.' })
     assert.ok(performance.now() - started < 2000)
     assert.equal(timeouts(), before)
   } finally {

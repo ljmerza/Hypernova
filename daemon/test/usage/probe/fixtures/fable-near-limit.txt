@@ -1,6 +1,6 @@
  ▐▛███▜▌   Claude Code v2.1.326
 ▝▜█████▛▘  Opus 5.5 · Claude Max
-  ▘▘ ▝▝    ~/.local/share/hypernova/usage-probe
+  ▘▘ ▝▝    ~/.local/share/nebrio/usage-probe
 
 ❯ /usage
 

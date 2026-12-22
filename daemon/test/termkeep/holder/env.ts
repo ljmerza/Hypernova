@@ -18,8 +18,8 @@ for (const d of [homeDir, support, logs, binDir, cwdDir]) fs.mkdirSync(d, { recu
 
 process.env.HOME = homeDir
 // A real host: the state folder and the logs follow these (and startKeeper passes them on to the holder).
-process.env.HYPERNOVA_SUPPORT = support
-process.env.HYPERNOVA_LOGS = logs
+process.env.NEBRIO_SUPPORT = support
+process.env.NEBRIO_LOGS = logs
 // A real host's agent folder is CLAUDE_CONFIG_DIR, else $HOME/.claude. The holder isn't passed CLAUDE_CONFIG_DIR by
 // startKeeper, so its host uses $HOME/.claude: point this process's at the same folder (under the test's root).
 process.env.CLAUDE_CONFIG_DIR = path.join(homeDir, '.claude')

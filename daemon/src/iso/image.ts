@@ -1,4 +1,4 @@
-// The isolated sessions' image: built by `hypernova isolated image` from the installed server's own copy of
+// The isolated sessions' image: built by `nebrio isolated image` from the installed server's own copy of
 // iso/image (never from a folder a session could write: a git checkout is refused unless asked for, as in
 // tests), labelled, and recorded by id. Sessions run the recorded id, never a tag.
 import { execFileSync } from 'node:child_process'

@@ -1,7 +1,7 @@
-// `hypernova isolated token --setup` (docs/LINUX.md, "The commands"; docs/SECURITY-MODEL.md, risk 28): `claude
+// `nebrio isolated token --setup` (docs/LINUX.md, "The commands"; docs/SECURITY-MODEL.md, risk 28): `claude
 // setup-token` in a pseudo-terminal of this process's own, relayed to the person's terminal both ways, so they see its
 // sign-in link and answer its prompts as usual. A headless terminal (the one the shared terminals' holder keeps) mirrors
-// what it draws; the token is read off the mirror and stored as `hypernova isolated token` stores it (token.ts).
+// what it draws; the token is read off the mirror and stored as `nebrio isolated token` stores it (token.ts).
 //
 // The token lives only in this process: the child's output, the mirror and a string. It is never put in a file but its
 // own, a log, an argument list or another process's environment. From the moment the mirror shows the token screen
@@ -22,8 +22,8 @@ import { storeToken } from './token.ts'
 export const TOKEN_SHAPE = /^sk-ant-oat\d{2}-[A-Za-z0-9_-]{20,}$/
 /** How much of the token the relayed screen still shows: `sk-ant-oat01-` and four more. */
 export const SHOWN = 17
-// The terminal modes setup-token may have turned on, back off: keys, paste, focus, the mouse, the cursor, colours. (hn.ts
-// has the same list, but importing it here would wait on itself when this runs inside `hn isolated`.)
+// The terminal modes setup-token may have turned on, back off: keys, paste, focus, the mouse, the cursor, colours. (nb.ts
+// has the same list, but importing it here would wait on itself when this runs inside `nb isolated`.)
 const RESET_MODES = '\x1b[<u\x1b[>4;0m\x1b[?2004l\x1b[?1004l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2031l\x1b[?25h\x1b[0m'
 const HEADING = 'Your OAuth token'
 const FOOTING = 'Store this token securely'
@@ -33,7 +33,7 @@ const PREFIX = /sk-ant-[A-Za-z0-9_-]*/g
 const EDGES = /^[\s│┃║]+|[\s│┃║]+$/g
 
 export const TWO_STEP =
-  'The two-step way: run claude setup-token, then hypernova isolated token, and paste the token it printed.'
+  'The two-step way: run claude setup-token, then nebrio isolated token, and paste the token it printed.'
 
 const bare = (row: string): string => row.replace(EDGES, '')
 

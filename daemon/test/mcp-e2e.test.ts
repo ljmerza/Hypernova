@@ -13,7 +13,7 @@ const realClaude = locateClaude()
 const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
 
-const place = await throwaway('hn-mcp-e2e-', { codex: 'codex', ports: true, made: ['home', 'claude'], env: { HYPERNOVA_WSL: '0' } })
+const place = await throwaway('hn-mcp-e2e-', { codex: 'codex', ports: true, made: ['home', 'claude'], env: { NEBRIO_WSL: '0' } })
 const scratch = place.dir
 process.env.CLAUDE_BIN = bin || join(scratch, 'none')
 const CLAUDE = place.claude!

@@ -36,7 +36,7 @@ const line = (o: object) => JSON.stringify(o) + '\n'
 writeFileSync(path, line({
   type: 'user', uuid: '73a37986-65b7-4ad7-9780-5f977d94ea77', parentUuid: null, isSidechain: false,
   timestamp: new Date().toISOString(), sessionId: ID, promptSource: 'typed',
-  message: { role: 'user', content: `@"${shot}"\n\n[Hypernova test] look at this` },
+  message: { role: 'user', content: `@"${shot}"\n\n[Nebrio test] look at this` },
 }))
 hub.upsertChat(ID, { workFolder: CWD, transcriptPath: path, startedIn: 'tty', heading: 'Look at this', condition: 'busy', recentTime: Date.now() })
 const rec = hub.getChat(ID)!
@@ -45,7 +45,7 @@ test('the posts route sends a prompt’s file as location, handle, mediaType and
   const posts = postsOut(hub.readerFor(rec).events) as Record<string, any>[]
   const prompt = posts.find((p) => p.category === 'user')
   assert.ok(prompt, 'the prompt is a post')
-  assert.equal(prompt.content, '[Hypernova test] look at this')
+  assert.equal(prompt.content, '[Nebrio test] look at this')
   assert.deepEqual(prompt.documents, [wire(shot, 'shot.png', 'image/png', 9)])
 })
 
@@ -59,10 +59,10 @@ test('post.added on the live feed carries the same file in the wire’s names', 
 
 test('a prompt typed with a file while Claude works waits in upcoming with its file in the wire’s names', () => {
   hub.readerFor(rec)
-  appendFileSync(path, line({ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), sessionId: ID, content: `@"${notes}"\n\n[Hypernova test] and read these` }))
+  appendFileSync(path, line({ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), sessionId: ID, content: `@"${notes}"\n\n[Nebrio test] and read these` }))
   hub.scanTranscripts()
   const s = hub.listChats().find((x) => (x as unknown as { ref: string }).ref === ID) as unknown as { upcoming: Record<string, any>[] }
   assert.equal(s.upcoming.length, 1, 'the typed prompt waits')
-  assert.equal(s.upcoming[0]!.content, '[Hypernova test] and read these')
+  assert.equal(s.upcoming[0]!.content, '[Nebrio test] and read these')
   assert.deepEqual(s.upcoming[0]!.documents, [wire(notes, 'notes.txt', 'text/plain', 10)])
 })

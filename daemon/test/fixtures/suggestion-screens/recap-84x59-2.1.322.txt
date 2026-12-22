@@ -9,7 +9,7 @@
 ▎ it assesses as lower-risk, and blocks the rest.
 ▎ https://code.claude.com/docs/en/permission-modes
 
-❯ [Hypernova test] a                                                                
+❯ [Nebrio test] a                                                                
 
 ● All done.
 
@@ -18,13 +18,13 @@
 ❯ /rename pax-floater-step14-qa 
   ⎿  Session renamed to: pax-floater-step14-qa
 
-❯ [Hypernova test] b                                                                
+❯ [Nebrio test] b                                                                
 
 ● All done.
 
 ✻ Baked for 0s · done 2:50 PM
 
-❯ [Hypernova test] c                                                                
+❯ [Nebrio test] c                                                                
 
 ● All done.
 

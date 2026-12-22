@@ -96,7 +96,7 @@ export function openInstall(deps: InstallDeps): Install {
   }
 
   function locate(): string | null {
-    const forced = deps.env.HYPERNOVA_CODEX
+    const forced = deps.env.NEBRIO_CODEX
     if (forced && isFile(forced)) return forced
     const home = deps.homeDir
     const fixed = deps.platform === 'darwin'
@@ -144,7 +144,7 @@ export function openInstall(deps: InstallDeps): Install {
   }
 
   async function sharedSocket(bin: string): Promise<string> {
-    const override = deps.env.HYPERNOVA_CODEX_SOCKET
+    const override = deps.env.NEBRIO_CODEX_SOCKET
     if (override) return override
     const first = await runningSocket(bin)
     if (first) return first

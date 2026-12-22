@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { join } from 'node:path'
 import { pairedDaemon } from '../helpers/kit.ts'
 import { sleep } from '../helpers/e2e.ts'
-import { LINUX_ONLY, asAdmin, clearWorld, hypernova, isolatedWorld, until } from './command-kit.ts'
+import { LINUX_ONLY, asAdmin, clearWorld, nebrio, isolatedWorld, until } from './command-kit.ts'
 
 const test = (name: string, fn: () => Promise<void>) => anyTest(name, { skip: LINUX_ONLY, timeout: 120_000 }, fn)
 const w = await isolatedWorld('hn-iso-keep-')
@@ -54,7 +54,7 @@ const stop = (id: string) => admin('POST', `${RUNS}/${id}/stop`, {})
 async function started(folder: string, minutes = 30): Promise<{ id: string; run: string; endBy: number }> {
   turnOn()
   w.scenario([{ says: 'Done.' }])
-  const r = await admin('POST', RUNS, { folder, task: '[Hypernova test] tidy the parser', minutes })
+  const r = await admin('POST', RUNS, { folder, task: '[Nebrio test] tidy the parser', minutes })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   await until('the turn to be done', async () => (await steps(r.json.ref)).waiting === 'message', { ms: 20_000 })
   return { id: r.json.ref, run: iso.liveRuns().find((x) => x.ids.includes(r.json.ref))!.ref, endBy: r.json.endBy }
@@ -129,10 +129,10 @@ test('1: the warning comes once, 10 minutes before the end, typed in as a messag
   const record = JSON.parse(readFileSync(COMMAND_FILE, 'utf8')).find((r: any) => r.ids.includes(id))
   assert.ok(Math.abs(record.warnedTime - Date.now()) < 60_000, 'when it was said')
   assert.equal((await stop(id)).status, 200)
-  const watched = await hypernova(w, ['watch', id])
+  const watched = await nebrio(w, ['watch', id])
   assert.match(watched.out, new RegExp(`\\d warned +of the time limit: its time ends at ${clock(endBy)}\\n`))
   assert.equal(watched.out.match(/ warned /g)?.length, 1)
-  const json = (await hypernova(w, ['watch', id, '--json'])).out.split('\n').filter(Boolean).map((l) => JSON.parse(l))
+  const json = (await nebrio(w, ['watch', id, '--json'])).out.split('\n').filter(Boolean).map((l) => JSON.parse(l))
   assert.deepEqual(json.filter((l) => l.step === 'warned').map((l) => l.key), ['time-warning'])
 })
 
@@ -270,14 +270,14 @@ test('2: at its time limit the patch and the commits are kept, in the run’s re
   assert.equal(git(dir, 'status', '--short', '--ignored'), before)
   assert.ok(existsSync(join(dir, 'new.txt')) && existsSync(join(dir, 'ign')))
 
-  const watched = await hypernova(w, ['watch', id])
+  const watched = await nebrio(w, ['watch', id])
   assert.equal(watched.code, 11, watched.out)
   assert.match(watched.out, new RegExp(` ended +stopped at its time limit; 4 files uncommitted, kept as ${escaped(patch)}; 1 commit since its start\\n`))
   assert.match(watched.out, / kept +[0-9a-f]{7} work: a\n.* kept +not in the patch: bin\.dat\n$/)
-  const status = await hypernova(w, ['status'])
+  const status = await nebrio(w, ['status'])
   assert.match(status.out, /Ended with work left uncommitted, kept by the server:\n/)
   assert.match(status.out, new RegExp(`  ${id}  \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d  stopped at its time limit; 4 files uncommitted, kept as ${escaped(patch)}`))
-  const json = (await hypernova(w, ['watch', id, '--json'])).out.split('\n').filter(Boolean).map((l) => JSON.parse(l))
+  const json = (await nebrio(w, ['watch', id, '--json'])).out.split('\n').filter(Boolean).map((l) => JSON.parse(l))
   assert.deepEqual(json.find((l) => l.step === 'ended').kept.map((x: any) => [x.uncommitted, x.patch, x.details.length]), [[4, patch, 2]])
 })
 
@@ -293,7 +293,7 @@ test('2: stopped, the same is kept and said', async () => {
   assert.ok(readFileSync(patch, 'utf8').includes('+++ b/new.txt'))
   assert.deepEqual(ended.kept[0].commits.map((c: any) => c.subject), ['work: a'])
   assert.ok(existsSync(join(dir, 'new.txt')), 'the copy stays')
-  assert.match((await hypernova(w, ['watch', id])).out, new RegExp(` ended +it was closed; 4 files uncommitted, kept as ${escaped(patch)}; 1 commit since its start\\n`))
+  assert.match((await nebrio(w, ['watch', id])).out, new RegExp(` ended +it was closed; 4 files uncommitted, kept as ${escaped(patch)}; 1 commit since its start\\n`))
 })
 
 test('2: nothing uncommitted says so, and keeps no patch', async () => {
@@ -305,8 +305,8 @@ test('2: nothing uncommitted says so, and keeps no patch', async () => {
   assert.equal(ended.why, 'it was closed; nothing uncommitted; no commits since its start')
   assert.deepEqual([ended.kept[0].uncommitted, ended.kept[0].patch, ended.kept[0].commits], [0, null, []])
   assert.ok(!existsSync(join(KEPT_DIR, run)), 'no folder for nothing')
-  assert.doesNotMatch((await hypernova(w, ['status'])).out, new RegExp(`${id}.*nothing uncommitted`), 'status lists only what was kept')
-  assert.match((await hypernova(w, ['watch', id])).out, / ended +it was closed; nothing uncommitted; no commits since its start\n.* checks +nothing found\n$/)
+  assert.doesNotMatch((await nebrio(w, ['status'])).out, new RegExp(`${id}.*nothing uncommitted`), 'status lists only what was kept')
+  assert.match((await nebrio(w, ['watch', id])).out, / ended +it was closed; nothing uncommitted; no commits since its start\n.* checks +nothing found\n$/)
 })
 
 test('2: a copy that isn’t a git repository says it can’t, and is left as it is', async () => {
@@ -323,7 +323,7 @@ test('2: a copy that isn’t a git repository says it can’t, and is left as it
   assert.deepEqual([ended.kept[0].uncommitted, ended.kept[0].patch, ended.kept[0].commits], [0, null, null])
   assert.ok(!existsSync(join(KEPT_DIR, run)))
   assert.deepEqual(readdirSync(dir).sort(), ['f.txt', 'g.txt'], 'the copy stays')
-  const watched = await hypernova(w, ['watch', id])
+  const watched = await nebrio(w, ['watch', id])
   assert.equal(watched.code, 11)
   assert.match(watched.out, / ended +stopped at its time limit; can’t tell what it left uncommitted: it isn’t a git repository of its own\n/)
 })

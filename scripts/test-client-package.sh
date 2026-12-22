@@ -29,7 +29,7 @@
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$REPO/android/desktop/packaging/client-names.sh"
-WINDOW="$(sed -n 's/^const val APP_NAME = "\(.*\)"$/\1/p' "$REPO/android/desktop/src/main/kotlin/com/prudnikweb/hypernova/desktop/AppName.kt")"
+WINDOW="$(sed -n 's/^const val APP_NAME = "\(.*\)"$/\1/p' "$REPO/android/desktop/src/main/kotlin/io/github/ljmerza/nebrio/desktop/AppName.kt")"
 DEMO_PORT=47391
 
 kind='' pkg='' probe='' version='' shots='' next='' next_version='' keychain='' via_script=''
@@ -55,7 +55,7 @@ ok() { printf 'ok    %s\n' "$*"; }
 [ "$kind" = tarball ] || [ -n "${CI:-}" ] || die "this installs on this machine for real, so only with CI set: a runner or a throwaway container"
 [ -z "$keychain" ] || [ -n "${CI:-}" ] || die "--keychain changes this machine's keychains on a Mac, so only with CI set: a runner or a throwaway container"
 # A tarball tried on someone's own computer stays out of their keychain, whatever happens below.
-[ -n "${CI:-}" ] || export HYPERNOVA_CLIENT_KEYCHAIN=off
+[ -n "${CI:-}" ] || export NEBRIO_CLIENT_KEYCHAIN=off
 case "$version" in *[!0-9.]*|*.*.*.*) die "--version wants three numbers, not $version" ;; *.*.*) ;; *) die "--version wants three numbers, not $version" ;; esac
 [ -d "$REPO/daemon/node_modules/ws" ] || die "the demo server needs daemon/node_modules: npm ci --ignore-scripts in daemon/"
 [ -z "$via_script" ] || [ "$kind" != msi ] || die "--get-client installs nothing on Windows: it only says where the .msi is"
@@ -106,7 +106,7 @@ until_true() {
 # What each system does differently. ROOT is the install, LAUNCHER starts it, APPDIR holds its jars and resources.
 ROOT='' LAUNCHER='' APPDIR=''
 
-# scripts/get-client.sh in the install's place. HYPERNOVA_CLIENT_DIR is its way to take a package that's on no release yet.
+# scripts/get-client.sh in the install's place. NEBRIO_CLIENT_DIR is its way to take a package that's on no release yet.
 get_client() { # <what to run it under...>
   local rel="$tmp/release" base tag out
   base="$(basename "$pkg")"
@@ -117,16 +117,16 @@ get_client() { # <what to run it under...>
   cp "$pkg" "$rel/"
   printf '%064d  %s\n' 0 "$base" >"$rel/SHA256SUMS"
   set +e
-  out="$("$@" env HYPERNOVA_TAG="$tag" HYPERNOVA_CLIENT_DIR="$rel" bash "$REPO/scripts/get-client.sh" ${script_flags:+"$script_flags"} 2>&1 </dev/null)"
+  out="$("$@" env NEBRIO_TAG="$tag" NEBRIO_CLIENT_DIR="$rel" bash "$REPO/scripts/get-client.sh" ${script_flags:+"$script_flags"} 2>&1 </dev/null)"
   code=$?
   set -e
   [ "$code" -ne 0 ] || die "get-client.sh installed a package with the wrong checksum: $out"
   case "$out" in *"doesn't match $tag's SHA256SUMS"*) ok "get-client.sh refuses a wrong checksum" ;; *) die "get-client.sh, on a wrong checksum: $out" ;; esac
   if command -v sha256sum >/dev/null; then sum="$(sha256sum <"$pkg")"; else sum="$(shasum -a 256 <"$pkg")"; fi
   printf '%s  %s\n' "${sum%% *}" "$base" >"$rel/SHA256SUMS"
-  "$@" env HYPERNOVA_TAG="$tag" HYPERNOVA_CLIENT_DIR="$rel" bash "$REPO/scripts/get-client.sh" ${script_flags:+"$script_flags"} </dev/null 2>&1 | tee "$tmp/get-client.txt" \
+  "$@" env NEBRIO_TAG="$tag" NEBRIO_CLIENT_DIR="$rel" bash "$REPO/scripts/get-client.sh" ${script_flags:+"$script_flags"} </dev/null 2>&1 | tee "$tmp/get-client.txt" \
     || die "get-client.sh failed"
-  grep -q 'hypernova pair' "$tmp/get-client.txt" || die "get-client.sh didn't say the next step"
+  grep -q 'nebrio pair' "$tmp/get-client.txt" || die "get-client.sh didn't say the next step"
   ok "get-client.sh installed it, the checksum matching"
 }
 
@@ -141,13 +141,13 @@ linux_up() {
   shot() { command -v import >/dev/null || return 0; DISPLAY=":$xvfb" import -window root "$1" || true; }
   # A person's path here is the menu's entry, which runs this.
   open_as_a_person() {
-    DISPLAY=":$xvfb" HYPERNOVA_CLIENT_HOME="$tmp/first-home" "$LAUNCHER" >"$tmp/first-window.log" 2>&1 &
+    DISPLAY=":$xvfb" NEBRIO_CLIENT_HOME="$tmp/first-home" "$LAUNCHER" >"$tmp/first-window.log" 2>&1 &
     app_pid=$!
   }
   # The tokens are in the keychain by now, with --keychain: the app itself, not what starts the keychain for it, is what's stopped.
   open_on_pairing() {
     rm -f "$tmp/app.pid"
-    under_keychain sh -c 'echo $$ >"$0"; exec env DISPLAY="$1" HYPERNOVA_CLIENT_HOME="$2" "$3"' "$tmp/app.pid" ":$xvfb" "$1" "$LAUNCHER" >"$tmp/paired-window.log" 2>&1 &
+    under_keychain sh -c 'echo $$ >"$0"; exec env DISPLAY="$1" NEBRIO_CLIENT_HOME="$2" "$3"' "$tmp/app.pid" ":$xvfb" "$1" "$LAUNCHER" >"$tmp/paired-window.log" 2>&1 &
     until_true 20 test -s "$tmp/app.pid" || die "the app didn't start"
     app_pid="$(cat "$tmp/app.pid")"
   }
@@ -195,19 +195,19 @@ keychain_linux() {
         sleep 1
         : >"$go"
       ) &
-      exec "$@"' "$HYPERNOVA_PROBE_GO" "$@"
+      exec "$@"' "$NEBRIO_PROBE_GO" "$@"
   }
   # How many items there are, none of them printed. Only a Secret Service can list them.
-  items_in_keychain() { with_keychain sh -c "secret-tool search --all service hypernova-client 2>/dev/null | grep -c '^\['"; }
+  items_in_keychain() { with_keychain sh -c "secret-tool search --all service nebrio-client 2>/dev/null | grep -c '^\['"; }
   # A token's far shorter than this. secret-tool cuts what it's given at 8,192 bytes and still exits 0 (seen in a container),
   # which is why nothing leaves a file before it has come back whole.
   long="$(head -c 4096 /dev/zero | tr '\0' A)"
-  [ "$(with_keychain sh -c 'printf %s "$1" | secret-tool store --label=long service hypernova-client-long account a && secret-tool lookup service hypernova-client-long account a; secret-tool clear service hypernova-client-long account a' sh "$long")" = "$long" ] || die "4 KB didn't come back from the keyring whole"
+  [ "$(with_keychain sh -c 'printf %s "$1" | secret-tool store --label=long service nebrio-client-long account a && secret-tool lookup service nebrio-client-long account a; secret-tool clear service nebrio-client-long account a' sh "$long")" = "$long" ] || die "4 KB didn't come back from the keyring whole"
   ok "4 KB goes in the keyring and comes back whole"
 }
 no_display() {
   set +e
-  out="$(env -u DISPLAY HYPERNOVA_CLIENT_HOME="$tmp/no-display" "$LAUNCHER" 2>&1)"
+  out="$(env -u DISPLAY NEBRIO_CLIENT_HOME="$tmp/no-display" "$LAUNCHER" 2>&1)"
   code=$?
   set -e
   [ "$code" = 2 ] || die "with no display: exit $code, not 2: $out"
@@ -274,7 +274,7 @@ install_dmg() {
     get_client env
     [ -d "$ROOT" ] || die "get-client.sh didn't put it in /Applications, which this runner can write to"
     # What a file really has after curl, on this Mac: that's what INSTALL.md tells people, and the package above isn't curl's.
-    if curl -fsSL https://raw.githubusercontent.com/ljmerza/Hypernova/main/THIRD-PARTY-NOTICES.md -o "$tmp/by-curl"; then
+    if curl -fsSL https://raw.githubusercontent.com/ljmerza/Nebrio/main/THIRD-PARTY-NOTICES.md -o "$tmp/by-curl"; then
       if xattr -p com.apple.quarantine "$tmp/by-curl" >/dev/null 2>&1; then die "a file fetched with curl has the quarantine flag on this Mac: docs/INSTALL.md is wrong"; fi
       ok "a file fetched with curl has no quarantine flag on this macOS"
     else
@@ -319,7 +319,7 @@ SWIFT
   shot() { screencapture -x "$1" || true; }
   open_as_a_person() { open "$ROOT"; }
   open_on_pairing() {
-    HYPERNOVA_CLIENT_HOME="$1" "$LAUNCHER" >"$tmp/paired-window.log" 2>&1 &
+    NEBRIO_CLIENT_HOME="$1" "$LAUNCHER" >"$tmp/paired-window.log" 2>&1 &
     app_pid=$!
   }
   stop_app() {
@@ -331,7 +331,7 @@ SWIFT
 }
 # A keychain of its own, unlocked, and the default: a runner's login keychain may not be either.
 keychain_dmg() {
-  test_keychain="$tmp/hypernova-test.keychain-db"
+  test_keychain="$tmp/nebrio-test.keychain-db"
   security create-keychain -p throwaway "$test_keychain"
   security set-keychain-settings "$test_keychain"
   security unlock-keychain -p throwaway "$test_keychain"
@@ -339,10 +339,10 @@ keychain_dmg() {
   security list-keychains -d user -s "$test_keychain" $(security list-keychains -d user | tr -d '"')
   security default-keychain -d user -s "$test_keychain"
   with_keychain() { "$@"; }
-  keychain_gone() { env HYPERNOVA_CLIENT_KEYCHAIN=off "$@"; }
+  keychain_gone() { env NEBRIO_CLIENT_KEYCHAIN=off "$@"; }
   keychain_gone_says=file:TurnedOff
   keychain_gone_waits=TurnedOff
-  no_bus() { env HYPERNOVA_CLIENT_KEYCHAIN=off "$@"; }
+  no_bus() { env NEBRIO_CLIENT_KEYCHAIN=off "$@"; }
 }
 remove_dmg() {
   rm -rf "$ROOT"
@@ -422,7 +422,7 @@ PS1
   shot() { win shot "$(native "$1")" || true; }
   open_as_a_person() { win shortcut "$CLIENT_TITLE"; }
   open_on_pairing() {
-    HYPERNOVA_CLIENT_HOME="$(native "$1")" "$LAUNCHER" >"$tmp/paired-window.log" 2>&1 &
+    NEBRIO_CLIENT_HOME="$(native "$1")" "$LAUNCHER" >"$tmp/paired-window.log" 2>&1 &
     app_pid=$!
   }
   stop_app() {
@@ -437,10 +437,10 @@ keychain_msi() {
   with_keychain() { "$@"; }
   # Each secret is a sealed file in the folder.
   items_in_keychain() { ls "$paired"/*.dpapi | wc -l | tr -d ' '; }
-  keychain_gone() { env HYPERNOVA_CLIENT_KEYCHAIN=off "$@"; }
+  keychain_gone() { env NEBRIO_CLIENT_KEYCHAIN=off "$@"; }
   keychain_gone_says=file:TurnedOff
   keychain_gone_waits=TurnedOff
-  no_bus() { env HYPERNOVA_CLIENT_KEYCHAIN=off "$@"; }
+  no_bus() { env NEBRIO_CLIENT_KEYCHAIN=off "$@"; }
 }
 remove_msi() {
   if [ -n "$next" ]; then
@@ -476,7 +476,7 @@ ok "it opens: a window named $WINDOW"
 if [ -n "$via_script" ] && [ "$kind" = dmg ]; then
   # While it's open, get-client.sh leaves it alone. This is what `pgrep` sees of a real running app.
   set +e
-  out="$(HYPERNOVA_TAG=none-needed HYPERNOVA_CLIENT_DIR="$tmp/release" bash "$REPO/scripts/get-client.sh" 2>&1 </dev/null)"
+  out="$(NEBRIO_TAG=none-needed NEBRIO_CLIENT_DIR="$tmp/release" bash "$REPO/scripts/get-client.sh" 2>&1 </dev/null)"
   code=$?
   set -e
   [ "$code" -ne 0 ] || die "get-client.sh replaced the app while it was open: $out"
@@ -490,7 +490,7 @@ stop_app
 
 mkdir "$tmp/demo"
 # A second server, for the tokens' way: each keeps its own.
-HYPERNOVA_DEMO_ADDRESS=127.0.0.1 HYPERNOVA_DEMO_PORT="$DEMO_PORT" HYPERNOVA_DEMO_HOME="$(native "$tmp/demo")" \
+NEBRIO_DEMO_ADDRESS=127.0.0.1 NEBRIO_DEMO_PORT="$DEMO_PORT" NEBRIO_DEMO_HOME="$(native "$tmp/demo")" \
   node "$REPO/demo/server.ts" atlas ${keychain:+juniper} >"$tmp/demo.log" 2>&1 &
 demo_pid=$!
 until_true 60 test -s "$tmp/demo/atlas/pair-link" || die "the demo server didn't start"
@@ -500,15 +500,15 @@ connected() { grep -c 'connected over mutual TLS' "$tmp/demo.log" || true; }
 paired="$tmp/paired-home"
 mkdir "$paired"
 # probe_run <name> <link's file, or nothing to start on the folder's pairing> [what to run it under...]
-# On $probe_home, $paired unless a step says otherwise. HYPERNOVA_PROBE_* given in front of it go through to the probe.
+# On $probe_home, $paired unless a step says otherwise. NEBRIO_PROBE_* given in front of it go through to the probe.
 # With the client's debug output on: its developer lines in the probe's log, and on a failure the end of its debug log in
 # the answer, so a failure says why. Both are among what the secret checks below read.
 probe_home="$paired"
 probe_run() {
   local name="$1" link="$2" answer="$tmp/probe-$1.txt" pid
   shift 2
-  "$@" env HYPERNOVA_CLIENT_HOME="$(native "$probe_home")" HYPERNOVA_PROBE_LINK="$link" HYPERNOVA_PROBE_OUT="$(native "$answer")" \
-    HYPERNOVA_CLIENT_DEBUG=1 JAVA_TOOL_OPTIONS="-javaagent:$probe" "$LAUNCHER" >"$tmp/probe-$name.log" 2>&1 &
+  "$@" env NEBRIO_CLIENT_HOME="$(native "$probe_home")" NEBRIO_PROBE_LINK="$link" NEBRIO_PROBE_OUT="$(native "$answer")" \
+    NEBRIO_CLIENT_DEBUG=1 JAVA_TOOL_OPTIONS="-javaagent:$probe" "$LAUNCHER" >"$tmp/probe-$name.log" 2>&1 &
   pid=$!
   until_true 150 test -s "$answer" || die "the probe ($name) gave no answer"
   wait "$pid" || true
@@ -520,7 +520,7 @@ key_is() { # <probe> <where>
 }
 
 # The first pairing is on the file, as every install before this was.
-probe_run first "$(native "$tmp/demo/atlas/pair-link")" env HYPERNOVA_CLIENT_KEYCHAIN=off
+probe_run first "$(native "$tmp/demo/atlas/pair-link")" env NEBRIO_CLIENT_KEYCHAIN=off
 answer="$tmp/probe-first.txt"
 cat "$answer"
 java_home="$(sed -n 's/^java.home=//p' "$answer" | tr '\\' '/')"
@@ -542,7 +542,7 @@ ok "paired with the demo server: an EC key, a certificate on it, mutual TLS"
 token_is() { # <probe> <where>
   [ "$(said_by "$1" token.place)" = "$2" ] || die "$1: the token is at $(said_by "$1" token.place), not $2"
 }
-token_in_file() { sed -n 's/.*\\"token\\":\\"\([^\\"]*\)\\".*/\1/p' "$1/prefs/hypernova.json"; }
+token_in_file() { sed -n 's/.*\\"token\\":\\"\([^\\"]*\)\\".*/\1/p' "$1/prefs/nebrio.json"; }
 no_token_in() { # <token> <where...>
   local token="$1"
   shift
@@ -551,7 +551,7 @@ no_token_in() { # <token> <where...>
   fi
 }
 key_journey() {
-  local key_file="$paired/device-key.json" settings="$paired/prefs/hypernova.json" secret old new first_token second_token
+  local key_file="$paired/device-key.json" settings="$paired/prefs/nebrio.json" secret old new first_token second_token
   key_is first file:TurnedOff
   token_is first file:TurnedOff
   [ -s "$key_file" ] || die "no key file after the first pairing"
@@ -584,27 +584,27 @@ key_journey() {
   # With DPAPI the same login can undo what's copied along: that's all it is on Windows.
   if [ "$kind" != msi ]; then
     cp -R "$paired" "$tmp/copied"
-    probe_home="$tmp/copied" HYPERNOVA_PROBE_EXPECT=waiting probe_run copied '' with_keychain
+    probe_home="$tmp/copied" NEBRIO_PROBE_EXPECT=waiting probe_run copied '' with_keychain
     [ "$(said_by copied token.waiting)" = Gone ] || die "a copy of the folder: $(said_by copied token.waiting), not Gone"
     no_token_in "$first_token" "$tmp/copied"
     rm -rf "$tmp/copied"
     ok "a copy of the folder holds no token and can't connect, even beside the same keychain"
   fi
 
-  HYPERNOVA_PROBE_EXPECT=waiting probe_run locked '' keychain_gone
+  NEBRIO_PROBE_EXPECT=waiting probe_run locked '' keychain_gone
   [ "$(said_by locked token.waiting)" = "$keychain_gone_waits" ] || die "locked: $(said_by locked token.waiting), not $keychain_gone_waits"
   key_is locked nowhere
   grep -q 'tokenInKeychain' "$settings" || die "the server's entry didn't survive a locked start"
   no_token_in "$first_token" "$paired"
   ok "locked at the start with the token inside: it says so, connects to nothing, and loses nothing ($keychain_gone_waits)"
 
-  HYPERNOVA_PROBE_EXPECT=waiting probe_run locked-no-bus '' no_bus
+  NEBRIO_PROBE_EXPECT=waiting probe_run locked-no-bus '' no_bus
   [ "$(said_by locked-no-bus token.waiting)" = "$keychain_gone_waits" ] || die "no keychain: $(said_by locked-no-bus token.waiting), not $keychain_gone_waits"
   grep -q 'tokenInKeychain' "$settings" || die "the server's entry didn't survive no keychain at all"
   ok "no keychain running at all: the same, and nothing lost"
 
   if [ "$kind" = deb ] || [ "$kind" = tarball ]; then
-    HYPERNOVA_PROBE_GO="$tmp/unlocked" HYPERNOVA_PROBE_EXPECT=waiting probe_run unlocked '' keychain_unlocks
+    NEBRIO_PROBE_GO="$tmp/unlocked" NEBRIO_PROBE_EXPECT=waiting probe_run unlocked '' keychain_unlocks
     [ "$(said_by unlocked token.waiting)" = Locked ] || die "before the password: $(said_by unlocked token.waiting), not Locked"
     key_is unlocked keychain
     token_is unlocked keychain
@@ -612,7 +612,7 @@ key_journey() {
     ok "a real locked keyring, unlocked with the app running: Try again connected, on the same key and token, with no new pairing"
   fi
 
-  HYPERNOVA_PROBE_EXPECT=waiting probe_run second "$(native "$tmp/demo/juniper/pair-link")" keychain_gone
+  NEBRIO_PROBE_EXPECT=waiting probe_run second "$(native "$tmp/demo/juniper/pair-link")" keychain_gone
   key_is second "$keychain_gone_says"
   token_is second "$keychain_gone_says"
   [ -s "$key_file" ] || die "no key file with the keychain gone"
@@ -625,12 +625,12 @@ key_journey() {
   no_token_in "$first_token" "$paired"
   ok "a second server paired with the keychain gone: a new key and its token in the file, connected, the first still waiting ($keychain_gone_says)"
 
-  HYPERNOVA_PROBE_EXPECT=waiting probe_run second-no-bus '' no_bus
+  NEBRIO_PROBE_EXPECT=waiting probe_run second-no-bus '' no_bus
   key_is second-no-bus "$keychain_gone_says"
   [ "$(said_by second-no-bus key.public)" = "$new" ] || die "with no keychain at all it didn't keep the file's key"
   ok "no keychain running at all: the file's key and token, connected"
 
-  HYPERNOVA_PROBE_SERVERS=2 probe_run back '' with_keychain
+  NEBRIO_PROBE_SERVERS=2 probe_run back '' with_keychain
   key_is back keychain
   token_is back keychain
   [ "$(said_by back key.public)" = "$new" ] || die "the file's key didn't win"
@@ -643,7 +643,7 @@ key_journey() {
   fi
   ok "the keychain back: both servers linked, each on its own token, the file's key over the old one, no token in a file"
 
-  HYPERNOVA_PROBE_SERVERS=2 HYPERNOVA_PROBE_FORGET=juniper probe_run forgot '' with_keychain
+  NEBRIO_PROBE_SERVERS=2 NEBRIO_PROBE_FORGET=juniper probe_run forgot '' with_keychain
   [ "$(said_by forgot servers)" = atlas ] || die "after Forget: $(said_by forgot servers)"
   if type items_in_keychain >/dev/null 2>&1; then
     [ "$(items_in_keychain)" = 2 ] || die "the keyring has $(items_in_keychain) items after Forget, not the key and one token"

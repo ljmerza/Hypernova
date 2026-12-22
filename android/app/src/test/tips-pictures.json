@@ -54,7 +54,7 @@
         378,
         205
       ],
-      "sha256": "5ca2bed643c1ab10c4c42e49ec3a18c5d24c5bf0d77a37c51b72e74fb5c1f5f1"
+      "sha256": "be74d62c5b32d55bdf2764f246ff1b3cefdc70df6c252ebaef69f2bc5cd782da"
     },
     {
       "name": "tip_chat_code",
@@ -142,7 +142,7 @@
         588,
         1224
       ],
-      "sha256": "ca0bef7d23a650b3828e5ffef8efb354752453feff9e65439eeb3db649c1e8a1",
+      "sha256": "3816c94b850f5bb0faade1fa5b6d45c83905deaa9dbb974d958cf905f74636c1",
       "skip": [
         1020,
         1128
@@ -157,7 +157,7 @@
         378,
         260
       ],
-      "sha256": "042d9dca8bedcf01c3b237d3fe7af41909b2c9452849b1ce0a17f3500acb528e"
+      "sha256": "0bc156b67a9b06e59040f780146b96ee207c159b18cb10c18cb45ba2af122527"
     },
     {
       "name": "tip_terminal_key",
@@ -190,7 +190,7 @@
         378,
         1287
       ],
-      "sha256": "869521da108f4b57a6d73877cfa24f76768f771fe00c0723aa55994157266600"
+      "sha256": "108673bd424864e9715203d5f273bcb774c76a67940de8f40b44581d20c07c5b"
     }
   ]
 }

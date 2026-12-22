@@ -8,7 +8,7 @@
 //   1. Only the folder asked is trusted, never a folder above it: a folder inside a git repository whose root is above
 //      it is refused (Claude Code would trust the whole repository), and so is any question but the plain one for
 //      exactly that folder (the repository's, or the home folder's that lasts one session).
-//   2. Hypernova never trusts the home folder or a folder above it, Claude Code's or Hypernova's own folders, or a
+//   2. Nebrio never trusts the home folder or a folder above it, Claude Code's or Nebrio's own folders, or a
 //      folder holding keys: `refusedWhy` says which (the folders isolated sessions refuse).
 //   3. The one-off runs with every hook off, no MCP server and the user's own API key helper (or none), so nothing
 //      of the folder's own runs while it asks; the session that starts afterwards runs as any session there would.
@@ -23,7 +23,7 @@ export type ScreenText = { text: string }
 export type TrustHost = {
   /** The Claude Code program, or null when there is none. */
   findClaude(): string | null
-  /** Why Hypernova won't trust [folder] (rule 2), in words for a person; null when it may. */
+  /** Why Nebrio won't trust [folder] (rule 2), in words for a person; null when it may. */
   refusedWhy(folder: string): string | null
   /** Claude Code's own file says [folder] itself (not a folder above it) has had its trust question answered Yes. */
   trustedHere(folder: string): Promise<boolean>
@@ -176,7 +176,7 @@ export type FolderTrust = {
    * [shown] is the folder as the client named it (its `directory`), [cwd] by default.
    */
   refusalOf(output: string, cwd: string, shown?: string): TrustRefusal | null
-  /** Why Hypernova won't trust [folder] as a refusal, or null when it may (rules 1 and 2). */
+  /** Why Nebrio won't trust [folder] as a refusal, or null when it may (rules 1 and 2). */
   blocked(folder: string): TrustRefusal | null
   /** Trusts [folder] as the person's Yes to Claude Code's question would; throws a refusal when it can't. */
   trust(folder: string): Promise<void>
@@ -189,11 +189,11 @@ export function openFolderTrust(host: TrustHost, clock: TrustClock = realClock):
 
   function blocked(folder: string): TrustRefusal | null {
     const why = host.refusedWhy(folder)
-    if (why) return refusal(409, 'trust_refused', `Hypernova won’t trust this folder for you: ${why} ${runClaudeHere(folder)}`)
+    if (why) return refusal(409, 'trust_refused', `Nebrio won’t trust this folder for you: ${why} ${runClaudeHere(folder)}`)
     const root = repositoryAbove(folder, host.exists)
     if (root) {
       return refusal(409, 'trust_refused',
-        `Hypernova won’t trust this folder for you: it’s part of the repository at ${root}, and Claude Code would trust the whole repository. ${runClaudeHere(folder)}`)
+        `Nebrio won’t trust this folder for you: it’s part of the repository at ${root}, and Claude Code would trust the whole repository. ${runClaudeHere(folder)}`)
     }
     return null
   }
@@ -251,7 +251,7 @@ export function openFolderTrust(host: TrustHost, clock: TrustClock = realClock):
         if (seen.kind === 'folder') return 'asked'
         if (seen.kind !== 'none') {
           host.log('trust: Claude Code asked something else in', folder, `(${seen.kind}); left it unanswered`)
-          throw refusal(409, 'trust_refused', 'Claude Code’s question wasn’t the one for this folder alone, so Hypernova didn’t answer it. Nothing was trusted or started.')
+          throw refusal(409, 'trust_refused', 'Claude Code’s question wasn’t the one for this folder alone, so Nebrio didn’t answer it. Nothing was trusted or started.')
         }
         if (host.inputBox(lines) != null && (await host.trustedHere(folder))) return 'trusted'
       }

@@ -7,13 +7,13 @@ import { join } from 'node:path'
 export type WatchLimits = { bytes: number; inodes: number; floorBytes: number; floorInodes: number }
 
 const MB = 1024 * 1024
-/** The limits, from the server's environment when set (HYPERNOVA_ISO_DISK_MB, HYPERNOVA_ISO_INODES, HYPERNOVA_ISO_FLOOR_MB). */
+/** The limits, from the server's environment when set (NEBRIO_ISO_DISK_MB, NEBRIO_ISO_INODES, NEBRIO_ISO_FLOOR_MB). */
 export function limitsFromEnv(env: NodeJS.ProcessEnv = process.env): WatchLimits {
   const n = (v: string | undefined, d: number): number => (v !== undefined && /^\d+$/.test(v) ? Number(v) : d)
   return {
-    bytes: n(env.HYPERNOVA_ISO_DISK_MB, 4096) * MB,
-    inodes: n(env.HYPERNOVA_ISO_INODES, 200_000),
-    floorBytes: n(env.HYPERNOVA_ISO_FLOOR_MB, 50 * 1024) * MB,
+    bytes: n(env.NEBRIO_ISO_DISK_MB, 4096) * MB,
+    inodes: n(env.NEBRIO_ISO_INODES, 200_000),
+    floorBytes: n(env.NEBRIO_ISO_FLOOR_MB, 50 * 1024) * MB,
     floorInodes: 100_000,
   }
 }

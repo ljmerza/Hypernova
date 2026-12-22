@@ -46,11 +46,11 @@ test('the log gets only its lines: never an environment, a screen or a prompt', 
   process.env.SOME_TOKEN = SECRET
   try {
     // Each holder goes on the cleanup list as soon as it's started, before anything waits for it.
-    const id = holders.startTermSession({ sessionId: 'abcdef0123456789', cwd: dirs.work, args: ['--append', PROMPT], env: { API_KEY: SECRET }, origin: 'hypernova' })
+    const id = holders.startTermSession({ sessionId: 'abcdef0123456789', cwd: dirs.work, args: ['--append', PROMPT], env: { API_KEY: SECRET }, origin: 'nebrio' })
     started.push({ id, pid: null })
     const login = holders.startLoginTerm('console')
     started.push({ id: login.termId, pid: login.pid })
-    const cx = holders.startCodexTerm({ sessionId: null, cwd: dirs.work, args: [PROMPT], origin: 'hypernova', autoTrust: false, env: { CX_KEY: SECRET } })
+    const cx = holders.startCodexTerm({ sessionId: null, cwd: dirs.work, args: [PROMPT], origin: 'nebrio', autoTrust: false, env: { CX_KEY: SECRET } })
     started.push({ id: cx, pid: null })
     for (const x of [id, login.termId, cx]) {
       assert.equal(await holders.waitFor(x), true)

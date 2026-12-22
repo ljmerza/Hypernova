@@ -22,9 +22,9 @@ export const agentTarget = (cli: Pick<Cli, 'uid'>) => `${guiDomain(cli)}/${LAUNC
 /** What the commands call the service: its label on a Mac, its unit on Linux. */
 export const serviceName = (cli: Pick<Cli, 'os'>) => (cli.os === 'darwin' ? LAUNCH_LABEL : UNIT)
 /** The line that starts a stopped daemon. */
-export const startHint = (cli: Pick<Cli, 'os' | 'uid'>) => (cli.os === 'darwin' ? `launchctl kickstart -k ${agentTarget(cli)}` : 'systemctl --user start hypernova')
+export const startHint = (cli: Pick<Cli, 'os' | 'uid'>) => (cli.os === 'darwin' ? `launchctl kickstart -k ${agentTarget(cli)}` : 'systemctl --user start nebrio')
 /** The line that restarts a daemon. */
-export const restartHint = (cli: Pick<Cli, 'os' | 'uid'>) => (cli.os === 'darwin' ? `launchctl kickstart -k ${agentTarget(cli)}` : 'systemctl --user restart hypernova')
+export const restartHint = (cli: Pick<Cli, 'os' | 'uid'>) => (cli.os === 'darwin' ? `launchctl kickstart -k ${agentTarget(cli)}` : 'systemctl --user restart nebrio')
 
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
@@ -44,7 +44,7 @@ export function plistText(cli: Pick<Cli, 'home' | 'daemonDir' | 'logDir' | 'env'
   const args = [node, '--disable-warning=ExperimentalWarning', join(cli.daemonDir, 'src', 'main.ts')]
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Hypernova's server (written by "hypernova setup"; "hypernova uninstall" removes it). -->
+<!-- Nebrio's server (written by "nebrio setup"; "nebrio uninstall" removes it). -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
@@ -72,7 +72,7 @@ ${env.map(([k, v]) => `    <key>${k}</key>\n    <string>${xml(v)}</string>`).joi
        leaves the daemon's other children alone too, as on Linux. -->
   <key>AbandonProcessGroup</key>
   <true/>
-  <!-- The daemon keeps its own log (hypernova logs), and rolls it, which would strand launchd's
+  <!-- The daemon keeps its own log (nebrio logs), and rolls it, which would strand launchd's
        open file: launchd gets only what escapes it. -->
   <key>StandardOutPath</key>
   <string>/dev/null</string>

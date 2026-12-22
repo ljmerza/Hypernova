@@ -86,12 +86,12 @@ test('real Claude Code: every mode change on a shared terminal and on a job', { 
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 500), setInterval(pollClaudeAgents, 1000))
 
   settings.claudeAgents = false
-  const term = await start(proj, '[Hypernova test] a terminal')
+  const term = await start(proj, '[Nebrio test] a terminal')
   await until('the terminal at rest', () => viewOf(term).condition === 'resting', 60_000)
   const onTerm = await goThrough(term, 'terminal')
 
   settings.claudeAgents = true
-  const job = await createAgentsSession({ cwd: proj, prompt: '[Hypernova test] a job' })
+  const job = await createAgentsSession({ cwd: proj, prompt: '[Nebrio test] a job' })
   await until('the daemon to read the list', () => hub.agentJobOf(job) != null, 60_000)
   await until('the job at rest', () => viewOf(job).condition === 'resting', 60_000)
   const onJob = await goThrough(job, 'job')

@@ -52,7 +52,7 @@ a { color: #7FFFA0; }
 </head>
 <body>
 <main>
-<p class="mark">hypernova<span>/</span></p>
+<p class="mark">nebrio<span>/</span></p>
 ${body}
 </main>
 ${script}</body>
@@ -62,8 +62,8 @@ ${script}</body>
 
 export function enrolPage(o: { name: string; appLink: string; intentLink: string; downloadLink: string }): string {
   const body = `<h1>Pair with ${esc(o.name)}.</h1>
-<p class="quiet">Open Hypernova on this phone to finish pairing.</p>
-<a id="open" class="btn primary" href="${esc(o.intentLink)}">Open Hypernova</a>
+<p class="quiet">Open Nebrio on this phone to finish pairing.</p>
+<a id="open" class="btn primary" href="${esc(o.intentLink)}">Open Nebrio</a>
 <a class="btn outline" href="${esc(o.downloadLink)}">Get the app first</a>
 <p class="faint">If nothing happens, install the app with the second button, then scan the code again.</p>`
   const script = `<script>
@@ -78,26 +78,26 @@ export function enrolPage(o: { name: string; appLink: string; intentLink: string
 })();
 </script>
 `
-  return page('Pair with Hypernova', 420, body, script)
+  return page('Pair with Nebrio', 420, body, script)
 }
 
 export function downloadPage(o: { versionLine: string; sha256: string; groupedSha: string }): string {
-  const body = `<h1>Get Hypernova for Android.</h1>
+  const body = `<h1>Get Nebrio for Android.</h1>
 <p class="mono quiet">${esc(o.versionLine)}</p>
-<a class="btn primary" href="/download/android/Hypernova.apk" download="Hypernova.apk">Download the app</a>
+<a class="btn primary" href="/download/android/Nebrio.apk" download="Nebrio.apk">Download the app</a>
 <p class="quiet">SHA-256 of the file<br><span class="mono sum">${esc(o.groupedSha)}</span></p>
 <p class="warn">Opened over your own Wi‑Fi, your browser can't vouch for this page (the computer's certificate is its own), so the checksum above must be the one shown next to the code on your computer. If it isn't, don't install.</p>
 <ol>
 <li>Tap <b>Download the app</b>. If your browser asks whether to keep the file, keep it.</li>
 <li>Open it from the notification, or from Files → Downloads.</li>
-<li>Tap <b>Install</b>, or <b>Update</b> if Hypernova is already on this phone. The first time, Android asks to let your browser install apps: allow it, then go back.</li>
+<li>Tap <b>Install</b>, or <b>Update</b> if Nebrio is already on this phone. The first time, Android asks to let your browser install apps: allow it, then go back.</li>
 </ol>
 <p class="faint">Updating keeps your pairing and settings.</p>`
-  return page('Get Hypernova', 440, body)
+  return page('Get Nebrio', 440, body)
 }
 
 export function noApkPage(releasesUrl: string): string {
-  const body = `<h1>Get Hypernova for Android.</h1>
-<p class="quiet">The Android app isn’t on this computer. Get the APK (<b>hypernova-client-v…-android.apk</b>) from <a href="${esc(releasesUrl)}">Hypernova’s latest release</a>.</p>`
-  return page('Get Hypernova', 440, body)
+  const body = `<h1>Get Nebrio for Android.</h1>
+<p class="quiet">The Android app isn’t on this computer. Get the APK (<b>nebrio-client-v…-android.apk</b>) from <a href="${esc(releasesUrl)}">Nebrio’s latest release</a>.</p>`
+  return page('Get Nebrio', 440, body)
 }

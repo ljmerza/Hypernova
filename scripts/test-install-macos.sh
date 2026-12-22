@@ -110,23 +110,23 @@ done
 printf 'aaaa  node-v24.9.0-darwin-arm64.tar.gz\naaaa  node-v24.9.0-darwin-x64.tar.gz\naaaa  node-v24.9.0-linux-x64.tar.gz\n' > "$DIST/SHASUMS256.txt"
 
 # A package: the install script and a daemon's package.json, as pack-macos.sh lays them out.
-PKG="$WORK/pkg/hypernova-1.2.3"
+PKG="$WORK/pkg/nebrio-1.2.3"
 mkdir -p "$PKG/scripts" "$PKG/daemon/src/cli"
 cp "$SCRIPTS/install-macos.sh" "$PKG/scripts/"
 chmod +x "$PKG/scripts/install-macos.sh"
-printf '{\n  "name": "hypernova-daemon",\n  "version": "1.2.3"\n}\n' > "$PKG/daemon/package.json"
-: > "$PKG/daemon/src/cli/hypernova.ts"
+printf '{\n  "name": "nebrio-daemon",\n  "version": "1.2.3"\n}\n' > "$PKG/daemon/package.json"
+: > "$PKG/daemon/src/cli/nebrio.ts"
 
 # Where this bash is (not a machine's /usr/local/bin in general: a runner has a Node.js there).
 BASH_DIR="$(dirname "$(command -v bash)")"
 newhome() { HOMEDIR="$WORK/home-$RANDOM$RANDOM"; mkdir -p "$HOMEDIR"; LOG="$HOMEDIR/log"; : > "$LOG"; }
 # <script> <args...>: under the stand-ins, with no node on PATH. Its words and its exit in OUT and RC.
 run() {
-  OUT="$(env HOME="$HOMEDIR" PATH="$BIN:/usr/bin:/bin:$BASH_DIR" FAKE_LOG="$LOG" FAKE_DIST="$DIST" HYPERNOVA_NODE_DIST=https://nodejs.test/dist "$@" 2>&1 </dev/null)"
+  OUT="$(env HOME="$HOMEDIR" PATH="$BIN:/usr/bin:/bin:$BASH_DIR" FAKE_LOG="$LOG" FAKE_DIST="$DIST" NEBRIO_NODE_DIST=https://nodejs.test/dist "$@" 2>&1 </dev/null)"
   RC=$?
 }
 
-SUPPORT_REL='Library/Application Support/Hypernova'
+SUPPORT_REL='Library/Application Support/Nebrio'
 
 echo "install-macos.sh"
 newhome
@@ -135,8 +135,8 @@ run bash "$SCRIPTS/install-macos.sh" --from "$PKG"
 has "Node.js comes from nodejs.org, for this processor" "$OUT" 'Downloading Node.js v24.9.0'
 log="$(cat "$LOG")"
 has "the arm64 tarball" "$log" 'node-v24.9.0-darwin-arm64.tar.gz'
-has "setup runs from the package, with Hypernova's Node" "$log" "node-arm64 --disable-warning=ExperimentalWarning $PKG/daemon/src/cli/hypernova.ts setup --from $PKG/daemon"
-[ -x "$HOMEDIR/$SUPPORT_REL/node/v24.9.0/bin/node" ] && ok "Node.js goes in Hypernova's own folder, spaces and all" || bad "no node in the support folder" "$(find "$HOMEDIR" | head -20)"
+has "setup runs from the package, with Nebrio's Node" "$log" "node-arm64 --disable-warning=ExperimentalWarning $PKG/daemon/src/cli/nebrio.ts setup --from $PKG/daemon"
+[ -x "$HOMEDIR/$SUPPORT_REL/node/v24.9.0/bin/node" ] && ok "Node.js goes in Nebrio's own folder, spaces and all" || bad "no node in the support folder" "$(find "$HOMEDIR" | head -20)"
 [ "$(cat "$HOMEDIR/$SUPPORT_REL/node-path")" = "$HOMEDIR/$SUPPORT_REL/node/v24.9.0/bin/node" ] && ok "and is recorded for the service" || bad "node-path wrong"
 hasnt "no word of the Command Line Tools when they're there" "$OUT" 'xcode-select'
 has "a browser's quarantine flag comes off the package" "$log" "xattr -dr com.apple.quarantine $PKG"
@@ -181,46 +181,46 @@ run bash "$SCRIPTS/install-macos.sh" --help
 has "--help says how" "$OUT" 'scripts/install-macos.sh --from <file.tar.gz>'
 
 newhome
-( cd "$WORK/pkg" && tar -czf "$WORK/server.tar.gz" hypernova-1.2.3 )
+( cd "$WORK/pkg" && tar -czf "$WORK/server.tar.gz" nebrio-1.2.3 )
 run bash "$SCRIPTS/install-macos.sh" --from "$WORK/server.tar.gz"
-has "it takes a package as a file too" "$(cat "$LOG")" '/hypernova-1.2.3/daemon/src/cli/hypernova.ts setup --from'
+has "it takes a package as a file too" "$(cat "$LOG")" '/nebrio-1.2.3/daemon/src/cli/nebrio.ts setup --from'
 
 echo "server-setup.sh"
-# As the .pkg lays it out: bin/ beside lib/hypernova-server.
+# As the .pkg lays it out: bin/ beside lib/nebrio-server.
 PREFIX="$WORK/usr-local"
-mkdir -p "$PREFIX/bin" "$PREFIX/lib/hypernova-server/scripts" "$PREFIX/lib/hypernova-server/daemon"
-cp "$SCRIPTS/server-setup.sh" "$PREFIX/bin/hypernova-server-setup"
-printf '{\n  "version": "1.2.3"\n}\n' > "$PREFIX/lib/hypernova-server/daemon/package.json"
+mkdir -p "$PREFIX/bin" "$PREFIX/lib/nebrio-server/scripts" "$PREFIX/lib/nebrio-server/daemon"
+cp "$SCRIPTS/server-setup.sh" "$PREFIX/bin/nebrio-server-setup"
+printf '{\n  "version": "1.2.3"\n}\n' > "$PREFIX/lib/nebrio-server/daemon/package.json"
 for s in install-macos.sh install-linux.sh; do
-  printf '#!/bin/sh\necho "%s $*" >> "$FAKE_LOG"\n' "$s" > "$PREFIX/lib/hypernova-server/scripts/$s"
-  chmod +x "$PREFIX/lib/hypernova-server/scripts/$s"
+  printf '#!/bin/sh\necho "%s $*" >> "$FAKE_LOG"\n' "$s" > "$PREFIX/lib/nebrio-server/scripts/$s"
+  chmod +x "$PREFIX/lib/nebrio-server/scripts/$s"
 done
-chmod +x "$PREFIX/bin/hypernova-server-setup"
+chmod +x "$PREFIX/bin/nebrio-server-setup"
 newhome
-run bash "$PREFIX/bin/hypernova-server-setup"
+run bash "$PREFIX/bin/nebrio-server-setup"
 [ "$RC" -eq 0 ] && ok "no flags, and nothing installed yet: it runs" || bad "setup: exit $RC" "$OUT"
-has "on a Mac, the Mac's script, from the folder beside it" "$(cat "$LOG")" "install-macos.sh --from $PREFIX/lib/hypernova-server"
+has "on a Mac, the Mac's script, from the folder beside it" "$(cat "$LOG")" "install-macos.sh --from $PREFIX/lib/nebrio-server"
 : > "$LOG"
-run bash "$PREFIX/bin/hypernova-server-setup" --yes --no-claude
-has "flags go on" "$(cat "$LOG")" 'install-macos.sh --from '"$PREFIX"'/lib/hypernova-server --yes --no-claude'
+run bash "$PREFIX/bin/nebrio-server-setup" --yes --no-claude
+has "flags go on" "$(cat "$LOG")" 'install-macos.sh --from '"$PREFIX"'/lib/nebrio-server --yes --no-claude'
 : > "$LOG"
-run env FAKE_OS=Linux bash "$PREFIX/bin/hypernova-server-setup"
+run env FAKE_OS=Linux bash "$PREFIX/bin/nebrio-server-setup"
 has "on Linux, the Linux script" "$(cat "$LOG")" 'install-linux.sh --from'
 mkdir -p "$HOMEDIR/$SUPPORT_REL/app/daemon"
 printf '{\n  "version": "1.3.0"\n}\n' > "$HOMEDIR/$SUPPORT_REL/app/daemon/package.json"
 : > "$LOG"
-run bash "$PREFIX/bin/hypernova-server-setup"
+run bash "$PREFIX/bin/nebrio-server-setup"
 [ "$RC" -eq 0 ] && has "a newer server of your own isn't gone back on" "$OUT" 'already on 1.3.0, newer than this package (1.2.3)' || bad "newer: exit $RC" "$OUT"
 [ ! -s "$LOG" ] && ok "and the install doesn't run" || bad "the install ran" "$(cat "$LOG")"
-run bash "$PREFIX/bin/hypernova-server-setup" --force
+run bash "$PREFIX/bin/nebrio-server-setup" --force
 has "--force does" "$(cat "$LOG")" 'install-macos.sh --from'
 printf '{\n  "version": "1.2.3"\n}\n' > "$HOMEDIR/$SUPPORT_REL/app/daemon/package.json"
 : > "$LOG"
-run bash "$PREFIX/bin/hypernova-server-setup"
+run bash "$PREFIX/bin/nebrio-server-setup"
 has "the same version installs again" "$(cat "$LOG")" 'install-macos.sh --from'
 printf '{\n  "version": "1.10.0"\n}\n' > "$HOMEDIR/$SUPPORT_REL/app/daemon/package.json"
 : > "$LOG"
-run bash "$PREFIX/bin/hypernova-server-setup"
+run bash "$PREFIX/bin/nebrio-server-setup"
 has "1.10.0 is newer than 1.2.3, as numbers" "$OUT" 'already on 1.10.0'
 
 echo "get.sh"
@@ -241,29 +241,29 @@ GH="$DIST/latest"
 A=https://github.test/dl
 cat > "$GH" <<EOF
 { "assets": [
-  { "browser_download_url": "$A/hypernova-client-v1.2.3-android.apk" },
-  { "browser_download_url": "$A/hypernova-server-v1.2.3-linux-amd64.deb" },
-  { "browser_download_url": "$A/hypernova-server-v1.2.3-linux.tar.gz" },
-  { "browser_download_url": "$A/hypernova-server-v1.2.3-macos-arm64.pkg" },
-  { "browser_download_url": "$A/hypernova-server-v1.2.3-macos-arm64.tar.gz" },
-  { "browser_download_url": "$A/hypernova-server-v1.2.3-macos-x64.tar.gz" }
+  { "browser_download_url": "$A/nebrio-client-v1.2.3-android.apk" },
+  { "browser_download_url": "$A/nebrio-server-v1.2.3-linux-amd64.deb" },
+  { "browser_download_url": "$A/nebrio-server-v1.2.3-linux.tar.gz" },
+  { "browser_download_url": "$A/nebrio-server-v1.2.3-macos-arm64.pkg" },
+  { "browser_download_url": "$A/nebrio-server-v1.2.3-macos-arm64.tar.gz" },
+  { "browser_download_url": "$A/nebrio-server-v1.2.3-macos-x64.tar.gz" }
 ] }
 EOF
 # Each package holds a script that says which it is, so the right one running is what's seen.
 for name in macos-arm64 macos-x64 linux; do
-  d="$WORK/get-$name/hypernova-1.2.3/scripts"
+  d="$WORK/get-$name/nebrio-1.2.3/scripts"
   mkdir -p "$d"
   s=install-macos.sh; [ "$name" = linux ] && s=install-linux.sh
   printf '#!/bin/sh\necho "%s %s args:$*" >> "$FAKE_LOG"\n' "$name" "$s" > "$d/$s"
   chmod +x "$d/$s"
-  tar -czf "$DIST/hypernova-server-v1.2.3-$name.tar.gz" -C "$WORK/get-$name" hypernova-1.2.3
+  tar -czf "$DIST/nebrio-server-v1.2.3-$name.tar.gz" -C "$WORK/get-$name" nebrio-1.2.3
 done
 newhome
 run bash "$SCRIPTS/get.sh"
 [ "$RC" -eq 0 ] && ok "get.sh runs with no options" || bad "get.sh: exit $RC" "$OUT"
 has "a Mac on Apple silicon gets its package and script" "$(cat "$LOG")" 'macos-arm64 install-macos.sh args:'
 has "it asks for a new terminal" "$OUT" 'Open a new terminal'
-has "and calls the app the client, by its name" "$OUT" 'hypernova-client-<tag>-android.apk'
+has "and calls the app the client, by its name" "$OUT" 'nebrio-client-<tag>-android.apk'
 newhome
 run env FAKE_ARM64=0 bash "$SCRIPTS/get.sh" --yes
 has "an Intel Mac gets its own, and the options go on" "$(cat "$LOG")" 'macos-x64 install-macos.sh args:--yes'

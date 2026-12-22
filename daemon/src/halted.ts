@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Post, HaltedBy } from './normalize/contract.ts'
 
-/** The hook's `source` as the wire says it: a person (here, at the keyboard, or Hypernova's own Stop), another session's Claude, or Claude Code itself. */
+/** The hook's `source` as the wire says it: a person (here, at the keyboard, or Nebrio's own Stop), another session's Claude, or Claude Code itself. */
 export function haltedByOf(source: string | null): HaltedBy {
   switch (source) {
     case 'user':

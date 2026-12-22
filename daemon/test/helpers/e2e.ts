@@ -60,14 +60,14 @@ export async function unusedPort(): Promise<number> {
 
 /**
  * The daemon's three listeners for this test: the API and the local route on free loopback ports, the
- * local-network listener off. Sets HYPERNOVA_API_PORT, HYPERNOVA_LOCAL_PORT and HYPERNOVA_LAN_PORT.
+ * local-network listener off. Sets NEBRIO_API_PORT, NEBRIO_LOCAL_PORT and NEBRIO_LAN_PORT.
  */
 export async function usePorts(): Promise<{ api: number; local: number }> {
   const api = await unusedPort()
   const local = await unusedPort()
-  process.env.HYPERNOVA_API_PORT = `${api}`
-  process.env.HYPERNOVA_LOCAL_PORT = `${local}`
-  process.env.HYPERNOVA_LAN_PORT = '0'
+  process.env.NEBRIO_API_PORT = `${api}`
+  process.env.NEBRIO_LOCAL_PORT = `${local}`
+  process.env.NEBRIO_LAN_PORT = '0'
   return { api, local }
 }
 
@@ -91,7 +91,7 @@ export function locateClaude(): string | undefined {
 /** Takes out every variable that could point Claude Code, a provider or a daemon at something real. */
 export function clearAgentEnv(): void {
   for (const name of Object.keys(process.env)) {
-    if (name.startsWith('CLAUDE') || name.startsWith('ANTHROPIC') || name.startsWith('HYPERNOVA') || name.startsWith('HN_')) delete process.env[name]
+    if (name.startsWith('CLAUDE') || name.startsWith('ANTHROPIC') || name.startsWith('NEBRIO') || name.startsWith('HN_')) delete process.env[name]
   }
 }
 
@@ -102,8 +102,8 @@ export function clearAgentEnv(): void {
  */
 export function throwawayEnv(scratch: string, more: Record<string, string> = {}): void {
   Object.assign(process.env, {
-    HYPERNOVA_SUPPORT: join(scratch, 'support'),
-    HYPERNOVA_LOGS: join(scratch, 'logs'),
+    NEBRIO_SUPPORT: join(scratch, 'support'),
+    NEBRIO_LOGS: join(scratch, 'logs'),
     HOME: join(scratch, 'home'),
     ZDOTDIR: join(scratch, 'zdot'),
     TMPDIR: join(scratch, 'tmp'),

@@ -63,7 +63,7 @@ const MSG_FORK_FAILED = 'Claude Code couldn’t go back to that point in this co
 export const STOP_REASONS = {
   terminal: 'The earlier session’s terminal didn’t close',
   job: 'claude agents didn’t stop the earlier session',
-  elsewhere: 'The earlier session is open in a terminal Hypernova doesn’t hold',
+  elsewhere: 'The earlier session is open in a terminal Nebrio doesn’t hold',
   threw: 'The earlier session couldn’t be stopped',
   timeout: 'The earlier session didn’t stop in time',
 } as const
@@ -273,7 +273,7 @@ export function openRewind(host: RewindHost): Rewinder {
     const fields: NewSessionFields = {
       cwd: s.cwd,
       transcriptPath,
-      origin: 'hypernova',
+      origin: 'nebrio',
       state: 'idle',
       title: s.title,
       providerId: s.providerId,

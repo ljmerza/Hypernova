@@ -9,13 +9,13 @@
 ▎ blocks the rest.
 ▎ https://code.claude.com/docs/en/permission-modes
 
-❯ [Hypernova test] one                                                                              
+❯ [Nebrio test] one                                                                              
 
 ● All done.
 
 ✻ Churned for 0s · done 3:02 PM
 
-❯ [Hypernova test] two                                                                              
+❯ [Nebrio test] two                                                                              
 
 ● All done.
 

@@ -62,15 +62,15 @@ test('newestOf every case', () => {
   assert.equal(newestOf(['d', 'e'], of), 'd')
 })
 
-test('locate: HYPERNOVA_CODEX existing wins', locateOpts, withTemp((dir) => {
+test('locate: NEBRIO_CODEX existing wins', locateOpts, withTemp((dir) => {
   const bin = fakeCodexProgram(dir)
-  const inst = openInstall(deps(path.join(dir, 'home'), { env: { HYPERNOVA_CODEX: bin } }))
+  const inst = openInstall(deps(path.join(dir, 'home'), { env: { NEBRIO_CODEX: bin } }))
   assert.equal(inst.locate(), bin)
 }))
 
-test('locate: HYPERNOVA_CODEX missing and nothing found gives null without asking the shell', locateOpts, withTemp((dir) => {
+test('locate: NEBRIO_CODEX missing and nothing found gives null without asking the shell', locateOpts, withTemp((dir) => {
   let asked = 0
-  const inst = openInstall(deps(path.join(dir, 'home'), { env: { HYPERNOVA_CODEX: path.join(dir, 'nope') }, loginShell: () => { asked++; return '/bin/false' } }))
+  const inst = openInstall(deps(path.join(dir, 'home'), { env: { NEBRIO_CODEX: path.join(dir, 'nope') }, loginShell: () => { asked++; return '/bin/false' } }))
   assert.equal(inst.locate(), null)
   assert.equal(asked, 0)
 }))
@@ -94,8 +94,8 @@ test('locate: candidates under a fake home and package manager dirs, newest wins
   inst = openInstall(deps(home, { packageManagerDirs: () => [pmNew, pmOld] }))
   assert.equal(inst.locate(), path.join(pmNew, 'codex'))
 
-  // HYPERNOVA_CODEX set but missing: candidates still count
-  inst = openInstall(deps(home, { env: { HYPERNOVA_CODEX: path.join(dir, 'gone') }, packageManagerDirs: () => [pmOld] }))
+  // NEBRIO_CODEX set but missing: candidates still count
+  inst = openInstall(deps(home, { env: { NEBRIO_CODEX: path.join(dir, 'gone') }, packageManagerDirs: () => [pmOld] }))
   assert.equal(inst.locate(), path.join(pmOld, 'codex'))
 }))
 
@@ -141,12 +141,12 @@ test('versionOf caches per file time and gives null when the program can’t ans
 
 test('check: missing, too old, exact floor, silent', locateOpts, withTemp((dir) => {
   const home = path.join(dir, 'home')
-  assert.deepEqual(openInstall(deps(home, { env: { HYPERNOVA_CODEX: path.join(dir, 'x') } })).check(), { path: null, version: null, ok: false })
+  assert.deepEqual(openInstall(deps(home, { env: { NEBRIO_CODEX: path.join(dir, 'x') } })).check(), { path: null, version: null, ok: false })
   for (const [v, ok] of [['0.162.0', false], ['0.163.0', true], ['0.170.0', true], [null, false]] as const) {
     const d = path.join(dir, 'v' + String(v))
     fs.mkdirSync(d)
     const bin = fakeCodexProgram(d, v)
-    const c = openInstall(deps(home, { env: { HYPERNOVA_CODEX: bin } })).check()
+    const c = openInstall(deps(home, { env: { NEBRIO_CODEX: bin } })).check()
     assert.deepEqual(c, { path: bin, version: v, ok })
     assert.deepEqual(linesOf(path.join(d, 'calls.log')), [], 'nothing but --version runs')
   }
@@ -154,7 +154,7 @@ test('check: missing, too old, exact floor, silent', locateOpts, withTemp((dir) 
 
 test('sharedSocket: the override runs nothing', withTemp(async (dir) => {
   const bin = fakeCodexProgram(dir)
-  const d = deps(dir, { env: { HYPERNOVA_CODEX_SOCKET: '/tmp/test.sock' } })
+  const d = deps(dir, { env: { NEBRIO_CODEX_SOCKET: '/tmp/test.sock' } })
   assert.equal(await openInstall(d).sharedSocket(bin), '/tmp/test.sock')
   assert.deepEqual(linesOf(path.join(dir, 'calls.log')), [])
   assert.equal(d.traces.length, 0)

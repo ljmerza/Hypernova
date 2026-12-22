@@ -1,8 +1,8 @@
-// A `claude -p` run started outside Hypernova, with the real Claude Code in a throwaway home against the fake provider,
+// A `claude -p` run started outside Nebrio, with the real Claude Code in a throwaway home against the fake provider,
 // while a test daemon runs with its hooks installed: it never appears on Home or in History, no client hears of it, and
-// its permission ask is answered as if Hypernova weren't there, so the run carries on by itself. Once with
+// its permission ask is answered as if Nebrio weren't there, so the run carries on by itself. Once with
 // `--no-session-persistence` (as a script run, the owner's case), once with its transcript kept, which History doesn't
-// read in at start either. A session Hypernova starts through the Agent SDK at the same time stays listed. The registry
+// read in at start either. A session Nebrio starts through the Agent SDK at the same time stays listed. The registry
 // entry the run writes is the one in fixtures/headless. Nothing reaches a model or the owner's own Claude Code. Skipped
 // where Claude Code isn't installed (CI).
 import { after, before, test } from 'node:test'
@@ -19,7 +19,7 @@ const place = await throwaway('hn-headless-', { clean: true, quiet: true, ports:
 const scratch = place.dir
 const claudeDir = place.claude!
 const proj = place.at('proj')
-const T = '[Hypernova test]'
+const T = '[Nebrio test]'
 
 /** What Claude Code told the model of each Bash call's ask: the tool_result it sent back. */
 const toolResults: string[] = []
@@ -98,7 +98,7 @@ after(async () => {
   await fake.close()
 })
 
-/** `claude -p` in the project, outside Hypernova, as a script runs it: its session id, once it has ended. */
+/** `claude -p` in the project, outside Nebrio, as a script runs it: its session id, once it has ended. */
 function claudeP(extra: string[]): Promise<{ code: number | null; sid: string; out: any }> {
   return new Promise((done, fail) => {
     const child = spawn(realClaude!, ['-p', `${T} headless run`, '--output-format', 'json', ...extra], { cwd: proj, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -137,11 +137,11 @@ async function headlessRun(extra: string[]): Promise<string> {
   assert.equal(entry.entrypoint, 'sdk-cli')
   assert.equal(entry.kind, 'interactive')
   assert.deepEqual(Object.keys(entry).sort(), Object.keys(FIXTURE).sort(), 'the fixture has the fields it writes')
-  // Its hooks came, PermissionRequest among them, and were answered as if Hypernova weren't there.
+  // Its hooks came, PermissionRequest among them, and were answered as if Nebrio weren't there.
   await until('its hooks in the debug log', () => hookLines(sid).some((l) => l.includes('PermissionRequest')), 10_000)
   assert.equal(everAsked.has(sid), false, 'no ask on the phone')
   assert.equal(toolResults.length, before + 1)
-  assert.doesNotMatch(toolResults.at(-1)!, /Hypernova/, 'Claude Code decided the ask by itself')
+  assert.doesNotMatch(toolResults.at(-1)!, /Nebrio/, 'Claude Code decided the ask by itself')
   // Nowhere on Home, in History or on the wire.
   assert.equal(everListed.has(sid), false, 'never listed')
   assert.equal(hub.getChat(sid), undefined)
@@ -152,7 +152,7 @@ async function headlessRun(extra: string[]): Promise<string> {
   return sid
 }
 
-test('claude -p --no-session-persistence outside Hypernova: no card, no History row, no ask, nothing sent', { skip, timeout: 150_000 }, async () => {
+test('claude -p --no-session-persistence outside Nebrio: no card, no History row, no ask, nothing sent', { skip, timeout: 150_000 }, async () => {
   await headlessRun(['--no-session-persistence'])
 })
 
@@ -165,7 +165,7 @@ test('claude -p with its transcript kept: the same, and History doesn’t read i
   assert.equal(hub.listChats().some((s) => s.ref === sid), false)
 })
 
-test('a session Hypernova starts through the Agent SDK at the same time stays listed', { skip, timeout: 150_000 }, async () => {
+test('a session Nebrio starts through the Agent SDK at the same time stays listed', { skip, timeout: 150_000 }, async () => {
   const made = createChat({ cwd: proj, title: `${T} own sdk session` } as never)
   const id = typeof made === 'string' ? made : (made as { id: string }).id
   deliverPrompt(id, `${T} own session`)

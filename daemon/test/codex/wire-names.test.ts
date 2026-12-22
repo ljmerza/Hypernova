@@ -116,7 +116,7 @@ test('each renamed code is the one thrown in its case', async () => {
       assert.equal((await refusal(r.codex.startConversation({ cwd: '/w', prompt: '  ' }))).code, 'words_missing')
       assert.equal((await refusal(r.codex.sendPrompt('nope', 'x'))).code, 'chat_missing')
       const now = Date.now()
-      r.codex.saveRecord({ id: 'never-1', cwd: '/w', title: 'x', model: null, effort: null, mode: 'read-only', createdAt: now, lastActivityAt: now, origin: 'hypernova', started: false })
+      r.codex.saveRecord({ id: 'never-1', cwd: '/w', title: 'x', model: null, effort: null, mode: 'read-only', createdAt: now, lastActivityAt: now, origin: 'nebrio', started: false })
       r.codex.restoreOnBoot()
       assert.equal((await refusal(r.codex.sendPrompt('never-1', 'x'))).code, 'never_begun')
       r.fake.handlers['thread/start'] = () => { throw { code: -32000, message: 'no' } }
@@ -141,7 +141,7 @@ test('each renamed code is the one thrown in its case', async () => {
     try {
       assert.equal((await refusal(r.codex.needLink())).code, 'codex_outdated')
       assert.equal((await refusal(r.codex.startConversation({ cwd: '/w', prompt: 'hi' }))).code, 'codex_missing')
-      process.env.HYPERNOVA_CODEX = path.join(r.binDir, 'missing')
+      process.env.NEBRIO_CODEX = path.join(r.binDir, 'missing')
       assert.equal((await refusal(r.codex.needLink())).code, 'codex_missing')
     } finally { await r.done() }
   }

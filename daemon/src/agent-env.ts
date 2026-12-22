@@ -74,7 +74,7 @@ const GUARDED_SHAPES: readonly RegExp[] = [
   /HELPER/, // apiKeyHelper's relatives: commands that fetch credentials
   /_TOKEN_FILE(_|$)/,
   /_FILE_DESCRIPTOR$/,
-  /^HYPERNOVA_/,
+  /^NEBRIO_/,
 ]
 
 export type Protection = 'refused' | 'guarded' | 'plain'

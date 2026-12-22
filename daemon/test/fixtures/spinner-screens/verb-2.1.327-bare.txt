@@ -4,7 +4,7 @@
  ▝▝   ▝▝   /tmp/hn-spin-8TPiqx/proj
 
 
-❯ [Hypernova test] spinner 1                                                                        
+❯ [Nebrio test] spinner 1                                                                        
 
 
 

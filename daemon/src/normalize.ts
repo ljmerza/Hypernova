@@ -1,4 +1,4 @@
-// Claude Code transcript lines and Agent SDK messages → Hypernova events (docs/PROTOCOL.md, "Reading
+// Claude Code transcript lines and Agent SDK messages → Nebrio events (docs/PROTOCOL.md, "Reading
 // transcripts"), under the names the rest of the daemon uses. The reader and the masking are in
 // normalize/, written from a description and kept as they came; this file only connects them to the
 // daemon's helpers.

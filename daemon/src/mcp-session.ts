@@ -703,7 +703,7 @@ async function actAtRest(rec: SessionRec, action: McpAction, name: string): Prom
 async function actOnCodex(rec: SessionRec, action: McpAction, name: string): Promise<Acted> {
   const base = { agent: 'codex' as const, kind: 'codex' as const, folder: folderId(rec.workFolder) }
   if (action === 'reconnect') {
-    if (!(await reloadShared())) throw new McpRefused(409, 'not_here', 'Hypernova isn’t connected to Codex’s shared app-server, so nothing here reaches this thread.')
+    if (!(await reloadShared())) throw new McpRefused(409, 'not_here', 'Nebrio isn’t connected to Codex’s shared app-server, so nothing here reaches this thread.')
   } else await codexToggle(name, action === 'enable')
   const t0 = Date.now()
   for (;;) {

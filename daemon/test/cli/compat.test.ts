@@ -18,15 +18,15 @@ function oldInstall(k: Awaited<ReturnType<typeof kit>>): Record<string, string> 
     [nodeBin]: '#!/bin/sh\n',
     [m.nodeRecord]: nodeBin + '\n',
     [path.join(m.daemonDir, 'install.json')]: '{"source":"package","version":"0.27.0","at":1}\n',
-    [path.join(m.daemonDir, 'package.json')]: JSON.stringify({ name: 'hypernova-daemon', version: '0.27.0' }),
+    [path.join(m.daemonDir, 'package.json')]: JSON.stringify({ name: 'nebrio-daemon', version: '0.27.0' }),
     [path.join(m.daemonDir, 'src', 'main.ts')]: '// old daemon\n',
     [m.serviceFile]: '[Unit]\nDescription=old unit\n',
-    [m.commandFile]: "#!/bin/sh\n# Hypernova's command (written by `hypernova setup`; old wording)\nexec old\n",
+    [m.commandFile]: "#!/bin/sh\n# Nebrio's command (written by `nebrio setup`; old wording)\nexec old\n",
     [path.join(m.stateDir, 'admin-token')]: TOKEN + '\n',
     [path.join(m.stateDir, 'settings.json')]: '{"lanAccess":true,"autoUpdate":false}',
     [path.join(m.stateDir, 'devices.json')]: '[{"id":"d1","name":"Pixel"}]',
     [path.join(m.stateDir, 'client-logs', 'd1', 'a.log')]: 'client\n',
-    [path.join(m.stateDir, 'bin', 'hn')]: '#!/bin/sh\n',
+    [path.join(m.stateDir, 'bin', 'nb')]: '#!/bin/sh\n',
     [path.join(k.home, '.bashrc')]: BASHRC,
     [path.join(k.home, '.claude', 'settings.json')]: CLAUDE_SETTINGS,
   }
@@ -47,7 +47,7 @@ test('an existing install survives setup, then uninstall removes it', async (t) 
   assert.equal(fs.readFileSync(m.serviceFile, 'utf8'), serviceUnitText(m, nodeBin))
   assert.equal(fs.readFileSync(m.nodeRecord, 'utf8'), nodeBin + '\n')
   assert.ok(k.text().includes(`  ✓ Node.js v24.22.1 · ~/${path.relative(k.home, nodeBin)}`))
-  for (const name of ['admin-token', 'devices.json', 'client-logs/d1/a.log', 'bin/hn']) {
+  for (const name of ['admin-token', 'devices.json', 'client-logs/d1/a.log', 'bin/nb']) {
     assert.equal(fs.readFileSync(path.join(m.stateDir, name), 'utf8'), files[path.join(m.stateDir, name)], name)
   }
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(m.stateDir, 'settings.json'), 'utf8')), { lanAccess: true, autoUpdate: false, claudeAgents: true })

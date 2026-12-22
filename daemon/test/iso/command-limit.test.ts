@@ -1,6 +1,6 @@
-// How many isolated sessions `hypernova isolated run` may have running at once (docs/PROTOCOL.md, "From the server's command",
+// How many isolated sessions `nebrio isolated run` may have running at once (docs/PROTOCOL.md, "From the server's command",
 // "How many at once"; docs/SECURITY-MODEL.md, risk 28): 1, 3, 5, 10 or unlimited, 1 unless the owner sets it, set from a paired
-// app or from `hypernova isolated limit`, kept over a restart. Through the real routes, terminals and command, with a stand-in
+// app or from `nebrio isolated limit`, kept over a restart. Through the real routes, terminals and command, with a stand-in
 // for Docker and Claude Code (command-kit.ts): nothing here reaches the real ones. The restart has its own part at the end of
 // command-restart.test.ts.
 import { after, afterEach, before, test as anyTest } from 'node:test'
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { pairedDaemon } from '../helpers/kit.ts'
-import { LINUX_ONLY, adminToken, asAdmin, clearWorld, hypernova, isolatedWorld, until } from './command-kit.ts'
+import { LINUX_ONLY, adminToken, asAdmin, clearWorld, nebrio, isolatedWorld, until } from './command-kit.ts'
 
 const test = (name: string, fn: () => Promise<void>) => anyTest(name, { skip: LINUX_ONLY, timeout: 240_000 }, fn)
 const w = await isolatedWorld('hn-iso-limit-')
@@ -47,7 +47,7 @@ const folder = (n: number): string => {
   mkdirSync(d, { recursive: true })
   return d
 }
-const start = (n: number, more: Record<string, unknown> = {}) => admin('POST', RUNS, { folder: folder(n), task: '[Hypernova test] tidy the parser', ...more })
+const start = (n: number, more: Record<string, unknown> = {}) => admin('POST', RUNS, { folder: folder(n), task: '[Nebrio test] tidy the parser', ...more })
 const steps = async (id: string) => (await admin('GET', `${RUNS}/${id}/steps?after=0`)).json
 const stop = (id: string) => admin('POST', `${RUNS}/${id}/stop`, {})
 /** Sets the limit from a paired app, as its slider does. */
@@ -182,29 +182,29 @@ test('only 1, 3, 5, 10 and unlimited are taken, from an app, from the command’
   assert.equal(S[FIELD], 5, 'none of them changed it')
   assert.equal((await status()).commandLimit, 5)
   for (const word of ['2', '0', 'many', 'Unlimited', '-1', '3x', '03']) {
-    const r = await hypernova(w, ['limit', word])
+    const r = await nebrio(w, ['limit', word])
     assert.equal(r.code, 2, word)
-    assert.match(r.err, /usage: hypernova isolated/)
+    assert.match(r.err, /usage: nebrio isolated/)
   }
-  assert.equal((await hypernova(w, ['limit', '3', '5'])).code, 2)
+  assert.equal((await nebrio(w, ['limit', '3', '5'])).code, 2)
   assert.equal(S[FIELD], 5)
 })
 
 test('set from the command: it says it with no word, sets with one, and an app sees it', async () => {
   turnOn()
-  const none = await hypernova(w, ['limit'])
+  const none = await nebrio(w, ['limit'])
   assert.equal(none.code, 0, none.err)
   assert.match(none.out, /Isolated sessions at once from this command: 1\n/)
-  const three = await hypernova(w, ['limit', '3'])
+  const three = await nebrio(w, ['limit', '3'])
   assert.equal(three.code, 0, three.err)
   assert.match(three.out, /Isolated sessions at once from this command: 3\n/)
   assert.equal(S[FIELD], 3)
   assert.equal((await phone('GET', SETUP)).json.fields.find((x: any) => x.field === FIELD).setTo, 3)
-  assert.match((await hypernova(w, ['limit'])).out, /: 3\n/)
-  const all = await hypernova(w, ['limit', 'unlimited'])
+  assert.match((await nebrio(w, ['limit'])).out, /: 3\n/)
+  const all = await nebrio(w, ['limit', 'unlimited'])
   assert.match(all.out, /Isolated sessions at once from this command: unlimited\n/)
   assert.equal((await phone('GET', SETUP)).json.fields.find((x: any) => x.field === FIELD).setTo, 'unlimited')
-  assert.equal((await hypernova(w, ['limit', '1'])).code, 0)
+  assert.equal((await nebrio(w, ['limit', '1'])).code, 0)
   assert.equal(S[FIELD], 1)
 })
 
@@ -213,7 +213,7 @@ test('kept with the server’s other settings, on disk, and read back from there
   assert.equal((await setFromApp(5)).status, 200)
   const file = () => JSON.parse(readFileSync(join(place.support, 'settings.json'), 'utf8'))
   assert.equal(file()[FIELD], 5)
-  assert.equal((await hypernova(w, ['limit', 'unlimited'])).code, 0)
+  assert.equal((await nebrio(w, ['limit', 'unlimited'])).code, 0)
   assert.equal(file()[FIELD], 'unlimited')
   assert.equal(file().isolatedCommand, true, 'beside the others, which stand')
   const { commandLimit } = await import('../../src/iso/setup.ts')
@@ -237,7 +237,7 @@ test('lowering it below how many run stops none; it only refuses until fewer run
   assert.equal(refused.json.refusal.cause, 'isolated_run_busy')
   assert.match(refused.json.refusal.sentence, /^One isolated session at a time from this command: /)
   assert.equal(refused.json.refusal.running.length, 3)
-  assert.match((await hypernova(w, ['limit'])).out, /: 1\n.*3 run now.*none is stopped/s)
+  assert.match((await nebrio(w, ['limit'])).out, /: 1\n.*3 run now.*none is stopped/s)
   await stop(ids[0])
   assert.equal((await start(3)).json.refusal.cause, 'isolated_run_busy', '2 run, 1 is the limit')
   await stop(ids[1])
@@ -250,7 +250,7 @@ test('raising it takes effect at once, for the next start', async () => {
   turnOn()
   await startMany(1)
   assert.equal((await start(1)).json.refusal.cause, 'isolated_run_busy')
-  assert.equal((await hypernova(w, ['limit', '3'])).code, 0)
+  assert.equal((await nebrio(w, ['limit', '3'])).code, 0)
   assert.equal((await start(1)).status, 200)
 })
 
@@ -259,14 +259,14 @@ test('tell and stop act on the right one, and watch follows each by its id', asy
   assert.equal((await setFromApp(3)).status, 200)
   const [a, b, c] = await startMany(3)
   for (const id of [a, b, c]) await until('its turn', async () => (await steps(id)).waiting === 'message', { ms: 30_000 })
-  const told = await hypernova(w, ['tell', b, 'only for the second'])
+  const told = await nebrio(w, ['tell', b, 'only for the second'])
   assert.equal(told.code, 0, told.err)
   await until('its answer', async () => JSON.stringify((await steps(b)).steps).includes('You said: only for the second'), { ms: 30_000 })
   for (const id of [a, c]) assert.ok(!JSON.stringify((await steps(id)).steps).includes('only for the second'), id)
   // Each is watched on its own: its own words, its own end.
-  const watchA = hypernova(w, ['watch', a])
-  const watchC = hypernova(w, ['watch', c])
-  const stopped = await hypernova(w, ['stop', a])
+  const watchA = nebrio(w, ['watch', a])
+  const watchC = nebrio(w, ['watch', c])
+  const stopped = await nebrio(w, ['stop', a])
   assert.equal(stopped.code, 0, stopped.err)
   assert.equal(w.containers().length, 2, 'only the first one’s container is gone')
   const ra = await watchA
@@ -292,16 +292,16 @@ test('status lists every one that runs, each by its id, and says the limit', asy
   assert.equal(j.commandLimit, 3)
   assert.equal(j.runCount, 3)
   assert.deepEqual(j.running.map((r: any) => r.ref).sort(), [...ids].sort())
-  const out = (await hypernova(w, ['status'])).out
+  const out = (await nebrio(w, ['status'])).out
   for (const id of ids) assert.match(out, new RegExp(`^  ${id}  .*internet only`, 'm'))
   assert.match(out, /Starting from this command: on; at a time: 3\n/)
   assert.match(out, /running 3/)
   await stop(ids[1])
   assert.deepEqual((await status()).running.map((r: any) => r.ref).sort(), [ids[0], ids[2]].sort())
-  await hypernova(w, ['limit', 'unlimited'])
-  assert.match((await hypernova(w, ['status'])).out, /Starting from this command: on; at a time: unlimited\n/)
-  await hypernova(w, ['limit', '1'])
-  assert.match((await hypernova(w, ['status'])).out, /Starting from this command: on; at a time: 1\n/)
+  await nebrio(w, ['limit', 'unlimited'])
+  assert.match((await nebrio(w, ['status'])).out, /Starting from this command: on; at a time: unlimited\n/)
+  await nebrio(w, ['limit', '1'])
+  assert.match((await nebrio(w, ['status'])).out, /Starting from this command: on; at a time: 1\n/)
 })
 
 test('a start that fails ends only itself, with others running', async () => {

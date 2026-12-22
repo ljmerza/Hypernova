@@ -63,7 +63,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   else if (m.method === 'initialize') send({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params.protocolVersion, capabilities: caps, serverInfo: { name: 'standin', version: '1.0.0' } } })
   else if (m.method === 'tools/list') reply({ tools: [{ name: 'ping', description: 'Answers pong.', inputSchema: { type: 'object', properties: {} } }] })
   else if (m.method === 'prompts/list') reply({ prompts: [{ name: 'summarize', description: 'A stand-in MCP prompt' }] })
-  else if (m.method === 'prompts/get') reply({ messages: [{ role: 'user', content: { type: 'text', text: 'Stand-in prompt from ' + who + ' [Hypernova test]' } }] })
+  else if (m.method === 'prompts/get') reply({ messages: [{ role: 'user', content: { type: 'text', text: 'Stand-in prompt from ' + who + ' [Nebrio test]' } }] })
   else if (m.method === 'resources/list') reply({ resources: [] })
   else if (m.method === 'skills/list' && modern) reply({ skills })
   else if (m.id !== undefined) reply({})

@@ -4,9 +4,9 @@
     <string name="tile_chats_blurb">Every session that needs you, on each of your computers, with Deny and Allow right here.</string>
     <string name="widget_nothing">Nothing needs you</string>
     <string name="widget_no_computer">No computer paired</string>
-    <string name="tile_enrol">Pair in Hypernova</string>
+    <string name="tile_enrol">Pair in Nebrio</string>
     <string name="tile_dialing">Connecting…</string>
-    <string name="tile_app_only">Hypernova must be open to refresh</string>
+    <string name="tile_app_only">Nebrio must be open to refresh</string>
     <string name="tile_latest_refreshed">Updated %1$s</string>
     <string name="tile_disconnected">No connection</string>
     <!-- Nothing needs you on the computers it can reach; these it can't (names, comma-separated). -->

@@ -1,5 +1,5 @@
 // Isolated sessions on a Mac (iso/here.ts; docs/PROTOCOL.md, "Isolated sessions"): they need Docker on a Linux server,
-// so on a Mac their routes answer 501 feature_missing with capability "isolated" and `hypernova isolated` says why and
+// so on a Mac their routes answer 501 feature_missing with capability "isolated" and `nebrio isolated` says why and
 // exits 1, before anything is started. A Mac is played on any machine by a child Node whose process.platform is darwin.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -12,7 +12,7 @@ import { throwaway } from '../helpers/kit.ts'
 const place = await throwaway('hn-iso-here-', { real: true, made: ['home'] })
 const SRC = join(import.meta.dirname, '..', '..', 'src')
 const AS_MAC = `data:text/javascript,Object.defineProperty(process,'platform',{value:'darwin'})`
-const env = { ...process.env, HOME: place.home, HYPERNOVA_SUPPORT: place.support, HYPERNOVA_LOGS: place.logs }
+const env = { ...process.env, HOME: place.home, NEBRIO_SUPPORT: place.support, NEBRIO_LOGS: place.logs }
 
 const { ISOLATED_WHY_NOT, isolatedHere, refuseIsolatedHere } = await import('../../src/iso/here.ts')
 
@@ -53,8 +53,8 @@ test('on a Mac: the setup, turning on, the image and a start are refused; an ord
   assert.deepEqual(got, { setup: refused, turnOn: refused, image: refused, start: refused, ordinary: ['went', false] })
 })
 
-test('on a Mac: hypernova isolated says why and exits 1, for each of its commands; usage still answers', () => {
-  const cli = join(SRC, 'cli', 'hypernova.ts')
+test('on a Mac: nebrio isolated says why and exits 1, for each of its commands; usage still answers', () => {
+  const cli = join(SRC, 'cli', 'nebrio.ts')
   for (const words of [['status'], ['on'], ['off'], ['image'], ['token', '--setup'], ['token'], ['run', '--folder', '/nowhere', 'x'], ['watch', 'x'], ['tell', 'x', 'y'], ['stop', 'x']]) {
     const r = spawnSync(process.execPath, ['--import', AS_MAC, cli, 'isolated', ...words], { env, encoding: 'utf8', timeout: 60_000, input: '' })
     assert.equal(r.status, 1, `${words.join(' ')}: ${r.stdout}${r.stderr}`)
@@ -63,5 +63,5 @@ test('on a Mac: hypernova isolated says why and exits 1, for each of its command
   }
   const help = spawnSync(process.execPath, ['--import', AS_MAC, cli, 'isolated', 'help'], { env, encoding: 'utf8', timeout: 60_000 })
   assert.equal(help.status, 0)
-  assert.match(help.stderr, /^usage: hypernova isolated/)
+  assert.match(help.stderr, /^usage: nebrio isolated/)
 })

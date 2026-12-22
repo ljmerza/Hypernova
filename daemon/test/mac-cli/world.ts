@@ -246,7 +246,7 @@ export async function startDaemon(status: Record<string, unknown> = sampleStatus
         case 'GET /local/status': return send(200, daemon.status)
         case 'GET /local/devices': return send(200, { devices: [] })
         case 'POST /local/pair/start':
-          return send(200, { link: PAIR_LINK, appLink: 'hypernova://pair?lan=192.168.31.7%3A47390', expiresAt: Date.now() + 10 * 60000 })
+          return send(200, { link: PAIR_LINK, appLink: 'nebrio://pair?lan=192.168.31.7%3A47390', expiresAt: Date.now() + 10 * 60000 })
         case 'POST /local/settings': return send(200, { ok: true })
         case 'POST /local/integration/install': return send(200, integration)
         case 'POST /local/integration/uninstall':
@@ -333,12 +333,12 @@ export function makeWorld(o: WorldOptions = {}): World {
 
 /** A daemon folder `findDaemonIn` accepts, to install from. */
 export function makeDaemonSource(w: World, version = '0.31.2'): string {
-  const dir = path.join(w.scratch, 'source', 'hypernova-daemon-pkg')
+  const dir = path.join(w.scratch, 'source', 'nebrio-daemon-pkg')
   fs.mkdirSync(path.join(dir, 'src', 'cli'), { recursive: true })
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'hypernova-daemon', version, type: 'module' }, null, 2))
-  fs.writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify({ name: 'hypernova-daemon', lockfileVersion: 3 }))
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'nebrio-daemon', version, type: 'module' }, null, 2))
+  fs.writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify({ name: 'nebrio-daemon', lockfileVersion: 3 }))
   fs.writeFileSync(path.join(dir, 'src', 'main.ts'), '// the stand-in daemon entry; nothing runs it\n')
-  fs.writeFileSync(path.join(dir, 'src', 'cli', 'hypernova.ts'), '// the stand-in command entry; nothing runs it\n')
+  fs.writeFileSync(path.join(dir, 'src', 'cli', 'nebrio.ts'), '// the stand-in command entry; nothing runs it\n')
   return dir
 }
 
@@ -347,17 +347,17 @@ export function makeDaemonSource(w: World, version = '0.31.2'): string {
  * `Fonts/JetBrainsMono.ttf` with the given bytes. Returns the checkout folder and the daemon folder in it.
  */
 export function makeCheckoutSource(w: World, font: Buffer, version = '0.32.0-dev'): { checkout: string; daemonDir: string } {
-  const checkout = path.join(w.scratch, 'src-checkout', 'hypernova')
+  const checkout = path.join(w.scratch, 'src-checkout', 'nebrio')
   fs.mkdirSync(path.join(checkout, '.git', 'refs'), { recursive: true })
   fs.writeFileSync(path.join(checkout, '.git', 'HEAD'), 'ref: refs/heads/sample-branch\n')
   fs.mkdirSync(path.join(checkout, 'Fonts'), { recursive: true })
   fs.writeFileSync(path.join(checkout, 'Fonts', 'JetBrainsMono.ttf'), font)
   const daemonDir = path.join(checkout, 'daemon')
   fs.mkdirSync(path.join(daemonDir, 'src', 'cli'), { recursive: true })
-  fs.writeFileSync(path.join(daemonDir, 'package.json'), JSON.stringify({ name: 'hypernova-daemon', version, type: 'module' }, null, 2))
-  fs.writeFileSync(path.join(daemonDir, 'package-lock.json'), JSON.stringify({ name: 'hypernova-daemon', lockfileVersion: 3, sample: 'checkout' }))
+  fs.writeFileSync(path.join(daemonDir, 'package.json'), JSON.stringify({ name: 'nebrio-daemon', version, type: 'module' }, null, 2))
+  fs.writeFileSync(path.join(daemonDir, 'package-lock.json'), JSON.stringify({ name: 'nebrio-daemon', lockfileVersion: 3, sample: 'checkout' }))
   fs.writeFileSync(path.join(daemonDir, 'src', 'main.ts'), '// the checkout’s daemon entry; nothing runs it\n')
-  fs.writeFileSync(path.join(daemonDir, 'src', 'cli', 'hypernova.ts'), '// the checkout’s command entry; nothing runs it\n')
+  fs.writeFileSync(path.join(daemonDir, 'src', 'cli', 'nebrio.ts'), '// the checkout’s command entry; nothing runs it\n')
   return { checkout, daemonDir }
 }
 
@@ -365,7 +365,7 @@ export function makeCheckoutSource(w: World, font: Buffer, version = '0.32.0-dev
 export function makeInstalled(w: World): { node: string } {
   const d = w.m.daemonDir
   fs.mkdirSync(path.join(d, 'src'), { recursive: true })
-  fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ name: 'hypernova-daemon', version: '0.31.2' }))
+  fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ name: 'nebrio-daemon', version: '0.31.2' }))
   fs.writeFileSync(path.join(d, 'src', 'main.ts'), '// stand-in\n')
   const node = path.join(w.scratch, 'node-runtime', 'bin', 'node')
   fs.mkdirSync(path.dirname(node), { recursive: true })

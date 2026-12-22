@@ -25,7 +25,7 @@ throwawayEnv(scratch, {
   ZDOTDIR: zdot,
   CLAUDE_CONFIG_DIR: claudeConfig,
   CLAUDE_BIN: pretendClaude,
-  HYPERNOVA_CODEX: join(scratch, 'nothing-installed-here', 'codex'),
+  NEBRIO_CODEX: join(scratch, 'nothing-installed-here', 'codex'),
 })
 
 const { settings } = await import('../../src/store.ts')
@@ -37,8 +37,8 @@ after(() => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const START = '# >>> hypernova shared terminals (lets your phone see and type into claude sessions; safe to delete) hn:sep=1'
-const END = '# <<< hypernova shared terminals'
+const START = '# >>> nebrio shared terminals (lets your phone see and type into claude sessions; safe to delete) nb:sep=1'
+const END = '# <<< nebrio shared terminals'
 
 // ── R7 ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -83,10 +83,10 @@ test(
     const at = lines.findIndex((l) => l.trimStart().startsWith('function codex {'))
     assert.ok(at >= 0, `a codex function while Codex is on:\n${on}`)
     assert.ok(
-      (lines[at + 1] ?? '').startsWith('  if [[ -t 0 && -t 1 && -z "$HYPERNOVA_TERM" && -z "$HYPERNOVA_OFF"'),
+      (lines[at + 1] ?? '').startsWith('  if [[ -t 0 && -t 1 && -z "$NEBRIO_TERM" && -z "$NEBRIO_OFF"'),
       `the codex function opens with the terminal check:\n${on}`,
     )
-    const setter = rc.kind === 'zsh' ? 'HYPERNOVA_CODEX="${commands[codex]}"' : 'HYPERNOVA_CODEX="$(type -P codex)"'
+    const setter = rc.kind === 'zsh' ? 'NEBRIO_CODEX="${commands[codex]}"' : 'NEBRIO_CODEX="$(type -P codex)"'
     const runLine = lines.find((l) => {
       const s = l.indexOf(setter)
       if (s < 0) return false

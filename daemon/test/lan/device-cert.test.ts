@@ -8,14 +8,14 @@ import { scratchDir } from '../helpers/e2e.ts'
 import { csrDer, ecKey, rsaKey, sha256Hex } from './helpers/pki.ts'
 
 const scratch = scratchDir('hn-lan-devicecert-')
-process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
-process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
+process.env.NEBRIO_SUPPORT = join(scratch, 'support')
+process.env.NEBRIO_LOGS = join(scratch, 'logs')
 process.env.HOME = join(scratch, 'home')
 mkdirSync(process.env.HOME, { recursive: true })
-process.env.HYPERNOVA_LAN_PORT = '0'
-process.env.HYPERNOVA_WSL = '0'
-delete process.env.HYPERNOVA_WSL_NETWORKING
-delete process.env.HYPERNOVA_ADVERTISE // never set; an inherited one must not change lanInfo()
+process.env.NEBRIO_LAN_PORT = '0'
+process.env.NEBRIO_WSL = '0'
+delete process.env.NEBRIO_WSL_NETWORKING
+delete process.env.NEBRIO_ADVERTISE // never set; an inherited one must not change lanInfo()
 
 const tls = await import('../../src/tls.ts')
 const { settings } = await import('../../src/store.ts')

@@ -1,4 +1,4 @@
-// `hypernova auto-update` against what the server really answers (updateWire): the command's own tests (cli/commands.test.ts)
+// `nebrio auto-update` against what the server really answers (updateWire): the command's own tests (cli/commands.test.ts)
 // give it an answer they make up, so a field named differently on the two sides passed there and printed "undefined".
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

@@ -3,7 +3,7 @@
 
 import type { Ruling, Ask, AskOptions, Managed, PermissionResult, RunnerHost } from './contract.ts'
 
-const DENIED = 'The user denied this from Hypernova.'
+const DENIED = 'The user denied this from Nebrio.'
 /** Decisions that mean "yes" from the person. Anything else is never an allow. */
 const YES = new Set(['allow', 'always', 'session'])
 

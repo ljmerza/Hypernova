@@ -5,7 +5,7 @@ import { fake } from './fake-state.ts'
 fake.httpLoads++
 
 export function openListeners(): () => Promise<void> {
-  const api = Number(process.env.HYPERNOVA_API_PORT)
+  const api = Number(process.env.NEBRIO_API_PORT)
   const plan = fake.plans.get(api) ?? {}
   fake.opens.push(api)
   let asked = 0

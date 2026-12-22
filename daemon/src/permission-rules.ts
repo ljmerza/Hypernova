@@ -28,7 +28,7 @@ export type RuleSource = 'managed' | 'session' | 'local' | 'project' | 'user'
  */
 export type RuleFile = {
   source: RuleSource
-  /** The file, or null for the session's own (from Hypernova: no file). */
+  /** The file, or null for the session's own (from Nebrio: no file). */
   path: string | null
   state: 'ok' | 'missing' | 'unreadable' | 'invalid' | 'too_big'
   allow: string[]
@@ -150,7 +150,7 @@ function fileRules(source: RuleSource, path: string): { file: RuleFile; managedO
 
 /**
  * The rules for a session in [cwd]: the managed policy (only when it has a file there), then the
- * session's own [session] rules (only when Hypernova knows some), then the project's
+ * session's own [session] rules (only when Nebrio knows some), then the project's
  * `settings.local.json` and `settings.json`, then the user's. Read fresh each time (they're small).
  */
 export function rulesInEffect(cwd: string, session: { allow: string[] } = { allow: [] }, claudeDir: string = CLAUDE_DIR): RulesInEffect {

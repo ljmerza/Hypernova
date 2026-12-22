@@ -70,7 +70,7 @@ export type TimelineHelpers = Pick<CodexHost, 'toolRow' | 'userRow' | 'joinFiles
 /** The helpers the approval cards take from the host. */
 export type AskHelpers = Pick<CodexHost, 'maskSecrets' | 'toolLine'>
 
-export type Origin = 'hypernova' | 'terminal'
+export type Origin = 'nebrio' | 'terminal'
 
 /** One entry of codex-threads.json. Unknown fields are kept as they are. */
 export type ThreadRecord = {

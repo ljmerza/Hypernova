@@ -34,7 +34,7 @@ esac
 fake(CLAUDE_DIR, CLAUDE, (v) => `${v} (Claude Code)`)
 fake(CODEX_DIR, CODEX, (v) => `codex-cli ${v}`)
 process.env.CLAUDE_BIN = CLAUDE
-process.env.HYPERNOVA_CODEX = CODEX
+process.env.NEBRIO_CODEX = CODEX
 
 const set = (dir: string, file: string, text: string) => writeFileSync(join(dir, file), text)
 const calls = (dir: string) => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : [])
@@ -62,13 +62,13 @@ before(async () => {
     res.end(`${release}\n`)
   })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
-  process.env.HYPERNOVA_CLAUDE_RELEASES = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+  process.env.NEBRIO_CLAUDE_RELEASES = `http://127.0.0.1:${(server.address() as { port: number }).port}`
 })
 after(() => {
   server.close()
 })
 
-const stateFile = () => join(process.env.HYPERNOVA_SUPPORT!, 'agent-updates.json')
+const stateFile = () => join(process.env.NEBRIO_SUPPORT!, 'agent-updates.json')
 beforeEach(() => {
   forgetAgentUpdates()
   rmSync(stateFile(), { force: true })
@@ -82,9 +82,9 @@ beforeEach(() => {
   set(CODEX_DIR, 'update', 'exit 0\n')
   release = '2.1.320'
   lookups = 0
-  delete process.env.HYPERNOVA_AGENT_UPDATE_MS
+  delete process.env.NEBRIO_AGENT_UPDATE_MS
   process.env.CLAUDE_BIN = CLAUDE
-  process.env.HYPERNOVA_CODEX = CODEX
+  process.env.NEBRIO_CODEX = CODEX
 })
 
 class Refusal extends Error {
@@ -317,7 +317,7 @@ test('Codex that can’t tell how it was installed says so', async () => {
 
 test('not installed says so, and a check or an update can’t run', async () => {
   process.env.CLAUDE_BIN = join(scratch, 'no-such-claude')
-  process.env.HYPERNOVA_CODEX = join(scratch, 'no-such-codex')
+  process.env.NEBRIO_CODEX = join(scratch, 'no-such-codex')
   const v = await look('codex')
   assert.equal(v.present, false)
   assert.equal(v.release, null)
@@ -381,8 +381,8 @@ test('a real change is read back and said in plain words', async () => {
   assert.ok(v.chore.closeTime >= v.chore.launchTime)
   assert.ok(v.chore.printout.includes('Installing update...'))
   assert.ok(!('pid' in v.chore))
-  assert.ok(!existsSync(join(process.env.HYPERNOVA_SUPPORT!, 'agent-updates', 'claude.log')), 'the raw output is gone')
-  assert.match(readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8'), /agent update: claude updated, 2\.1\.316 to 2\.1\.320/)
+  assert.ok(!existsSync(join(process.env.NEBRIO_SUPPORT!, 'agent-updates', 'claude.log')), 'the raw output is gone')
+  assert.match(readFileSync(join(process.env.NEBRIO_LOGS!, 'daemon.log'), 'utf8'), /agent update: claude updated, 2\.1\.316 to 2\.1\.320/)
 })
 
 test('“Successfully updated” with the same version is no success: measured, Claude Code says it when npm did nothing', async () => {
@@ -449,7 +449,7 @@ test('one at a time per program: a second is refused while the first runs, the o
 })
 
 test('an update that runs too long is stopped, and says so', async () => {
-  process.env.HYPERNOVA_AGENT_UPDATE_MS = '150'
+  process.env.NEBRIO_AGENT_UPDATE_MS = '150'
   await check('claude')
   set(CLAUDE_DIR, 'update', 'echo started; exec sleep 30\n')
   await update('claude')
@@ -475,7 +475,7 @@ exit 1
   await update('claude')
   const running = await look('claude')
   const v = await settled('claude')
-  for (const shown of [JSON.stringify(running), JSON.stringify(v), readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8')]) {
+  for (const shown of [JSON.stringify(running), JSON.stringify(v), readFileSync(join(process.env.NEBRIO_LOGS!, 'daemon.log'), 'utf8')]) {
     for (const s of secrets) assert.ok(!shown.includes(s), s)
     assert.ok(!shown.includes('.claude.json'))
     // eslint-disable-next-line no-control-regex
@@ -617,7 +617,7 @@ test('a restart reads the last look’s time from the file, so a restart loop ne
   forgetAgentUpdates()
 })
 
-test('Codex is looked at only while it’s on for Hypernova', async () => {
+test('Codex is looked at only while it’s on for Nebrio', async () => {
   codexOn = false
   daily()
   try {
@@ -650,7 +650,7 @@ test('a failed look shows nothing, keeps what the last one found, logs a word an
   assert.deepEqual(told, ['claude'], 'nothing new to tell')
   for (const later of [now + DAY + 60_000, now + DAY + HOUR, now + 2 * DAY - 1]) await dailyLook(later)
   assert.equal(lookups, 2, 'no retry before the next day')
-  assert.match(readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8'), /the daily look at claude found no newest version \(release_list\); the next is in a day/)
+  assert.match(readFileSync(join(process.env.NEBRIO_LOGS!, 'daemon.log'), 'utf8'), /the daily look at claude found no newest version \(release_list\); the next is in a day/)
   forgetAgentUpdates()
 })
 

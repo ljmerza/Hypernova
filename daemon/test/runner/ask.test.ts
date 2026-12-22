@@ -129,7 +129,7 @@ async function answer(t: { after(fn: () => void): void }, name: string, input: R
   return { r, ...env }
 }
 
-const DENIED = 'The user denied this from Hypernova.'
+const DENIED = 'The user denied this from Nebrio.'
 
 test('answer table: timeout and terminal, for every kind', async (t) => {
   for (const name of ['Bash', 'AskUserQuestion', 'ExitPlanMode']) {

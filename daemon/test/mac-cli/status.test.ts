@@ -22,7 +22,7 @@ test('R18: status on a running Mac names the pid, the active label, login start 
   const daemonLine = w.tools.lines.find((l) => l.trimStart().startsWith('Daemon '))
   assert.equal(daemonLine, `  ${'Daemon'.padEnd(12)} running (pid ${RUNNING_PID}), ${LAUNCH_LABEL} active, starts when you log in`)
   const logLine = w.tools.lines.find((l) => l.trimStart().startsWith('Log '))
-  assert.equal(logLine, `  ${'Log'.padEnd(12)} ~/Library/Logs/Hypernova/daemon.log`)
+  assert.equal(logLine, `  ${'Log'.padEnd(12)} ~/Library/Logs/Nebrio/daemon.log`)
 })
 
 test('R18: status --json reports the LaunchAgent’s facts as the service', async (t) => {
@@ -45,7 +45,7 @@ test('R18: status with no USER in the env still names the pid, the label and the
   makeInstalled(w)
   assert.equal(await cmdStatus(w.m, cliHost, {}, []), 0, w.tools.text)
   assert.equal(statusLine(w.tools.lines, 'Daemon'), `  ${'Daemon'.padEnd(12)} running (pid ${RUNNING_PID}), ${LAUNCH_LABEL} active, starts when you log in`)
-  assert.equal(statusLine(w.tools.lines, 'Log'), `  ${'Log'.padEnd(12)} ~/Library/Logs/Hypernova/daemon.log`)
+  assert.equal(statusLine(w.tools.lines, 'Log'), `  ${'Log'.padEnd(12)} ~/Library/Logs/Nebrio/daemon.log`)
 })
 
 test('R18: status finds Claude Code in ~/.local/bin and says whether it is signed in', async (t) => {
@@ -80,7 +80,7 @@ test('R18: status says Claude Code isn’t installed when it is nowhere', async 
     assert.ok(line, w.tools.text)
     return
   }
-  assert.equal(line, `  ${'Claude Code'.padEnd(12)} not installed (hypernova setup)`, w.tools.text)
+  assert.equal(line, `  ${'Claude Code'.padEnd(12)} not installed (nebrio setup)`, w.tools.text)
   assert.equal(w.tools.ran('claude').length, 0)
 })
 
@@ -97,7 +97,7 @@ test('R18: status shows the local route’s port and addresses, an account that 
   const lines = w.tools.lines
   assert.equal(statusLine(lines, 'Local route'), `  ${'Local route'.padEnd(12)} port 48219 on 192.168.58.20, 10.77.0.4`, w.tools.text)
   assert.equal(statusLine(lines, 'Account'), `  ${'Account'.padEnd(12)} limited: the weekly limit resets Thursday at 09:00 (sample words)`, w.tools.text)
-  assert.equal(statusLine(lines, 'Codex'), `  ${'Codex'.padEnd(12)} not installed (optional: hypernova codex)`, w.tools.text)
+  assert.equal(statusLine(lines, 'Codex'), `  ${'Codex'.padEnd(12)} not installed (optional: nebrio codex)`, w.tools.text)
   assert.ok(own.requests.some((r) => r.method === 'GET' && r.path === '/local/status'))
 
   // An account that is fine has no Account line.
@@ -114,7 +114,7 @@ test('R19: status and pair with the daemon stopped and no agent say how to start
   assert.equal(await cmdStatus(w.m, cliHost, {}, []), 1)
   const status = w.tools.text
   assert.ok(w.tools.lines.some((l) => /Daemon\s+not running, no service installed$/.test(l)), status)
-  assert.ok(status.includes(`Start it: launchctl kickstart -k ${TARGET} (or hypernova run)`), status)
+  assert.ok(status.includes(`Start it: launchctl kickstart -k ${TARGET} (or nebrio run)`), status)
   assert.ok(!status.includes('systemctl'))
 
   const from = w.tools.lines.length
@@ -139,7 +139,7 @@ test('R20: pair on a Mac with the daemon answering prints the pairing link', asy
 test('R23: logs says there is no log yet at the Mac log path, then prints just the last line', async (t) => {
   const w = disposeAfter(t, makeWorld())
   assert.equal(await cmdLogs(w.m, cliHost, {}, []), 1)
-  assert.ok(w.tools.text.includes('No log yet at ~/Library/Logs/Hypernova/daemon.log'), w.tools.text)
+  assert.ok(w.tools.text.includes('No log yet at ~/Library/Logs/Nebrio/daemon.log'), w.tools.text)
 
   fs.mkdirSync(w.m.logDir, { recursive: true })
   fs.writeFileSync(path.join(w.m.logDir, 'daemon.log'), [

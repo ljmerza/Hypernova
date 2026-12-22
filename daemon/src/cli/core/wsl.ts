@@ -14,7 +14,7 @@ function modeWord(text: string): string | null {
 export async function readWslNetworking(m: Machine): Promise<string | null> {
   const wsl = m.wsl
   if (!wsl) return null
-  const fromEnv = m.env.HYPERNOVA_WSL_NETWORKING
+  const fromEnv = m.env.NEBRIO_WSL_NETWORKING
   if (fromEnv !== undefined) return modeWord(fromEnv)
   // A container or WSL 1 has no networking mode to ask about.
   if (wsl.container || wsl.version === 1) return null
@@ -27,7 +27,7 @@ export function wslBehindNatFor(host: Pick<CliHost, 'wslBehindRouter'>, wsl: Wsl
 }
 
 export function lanPortFor(m: Pick<Machine, 'env'>): number {
-  return Number(m.env.HYPERNOVA_LAN_PORT) || 47323
+  return Number(m.env.NEBRIO_LAN_PORT) || 47323
 }
 
 export function distroOf(wsl: WslFacts): string {
@@ -35,7 +35,7 @@ export function distroOf(wsl: WslFacts): string {
 }
 
 export function wslSystemdFix(wsl: WslFacts): string {
-  return `Turn it on: add these two lines to /etc/wsl.conf (sudo nano /etc/wsl.conf)\n  [boot]\n  systemd=true\nthen in PowerShell on Windows: wsl --shutdown, open ${distroOf(wsl)} again and run hypernova setup.\n(${MS_SYSTEMD})`
+  return `Turn it on: add these two lines to /etc/wsl.conf (sudo nano /etc/wsl.conf)\n  [boot]\n  systemd=true\nthen in PowerShell on Windows: wsl --shutdown, open ${distroOf(wsl)} again and run nebrio setup.\n(${MS_SYSTEMD})`
 }
 
 export function wslMachineRows(wsl: WslFacts): CheckRow[] {
@@ -44,7 +44,7 @@ export function wslMachineRows(wsl: WslFacts): CheckRow[] {
   }
   if (wsl.version === 1) {
     return [{
-      name: 'wsl', mark: 'warn', text: 'WSL 1: Hypernova on Windows is meant for WSL 2 (systemd, a real Linux kernel).',
+      name: 'wsl', mark: 'warn', text: 'WSL 1: Nebrio on Windows is meant for WSL 2 (systemd, a real Linux kernel).',
       fix: `In PowerShell on Windows: wsl --set-version ${distroOf(wsl)} 2   (${GUIDE})`,
     }]
   }
@@ -52,7 +52,7 @@ export function wslMachineRows(wsl: WslFacts): CheckRow[] {
   if (wsl.systemdRunning) {
     rows.push({ name: 'wsl-systemd', mark: 'ok', text: 'systemd runs this distribution: the service starts with it' })
   } else {
-    rows.push({ name: 'wsl-systemd', mark: 'warn', text: 'WSL doesn’t run systemd here, so there’s no service: Hypernova stops with the terminal it runs in.', fix: wslSystemdFix(wsl) })
+    rows.push({ name: 'wsl-systemd', mark: 'warn', text: 'WSL doesn’t run systemd here, so there’s no service: Nebrio stops with the terminal it runs in.', fix: wslSystemdFix(wsl) })
   }
   rows.push({
     name: 'wsl-awake', mark: 'info',
@@ -74,7 +74,7 @@ export function wslNetworkRow(host: Pick<CliHost, 'wslBehindRouter'>, wsl: WslFa
     return {
       name: 'wsl-network', mark: 'info',
       text: `WSL’s mirrored networking: this Linux has Windows’ own addresses, so a phone on the same Wi‑Fi can reach it directly once Windows’ Hyper-V firewall lets port ${port} in.`,
-      fix: `In PowerShell as administrator, once:\n  New-NetFirewallHyperVRule -Name Hypernova -DisplayName "Hypernova local route" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts ${port}\n(${MS_NETWORKING})`,
+      fix: `In PowerShell as administrator, once:\n  New-NetFirewallHyperVRule -Name Nebrio -DisplayName "Nebrio local route" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts ${port}\n(${MS_NETWORKING})`,
     }
   }
   let mode: string
@@ -95,7 +95,7 @@ export function wslPairingHint(m: Pick<Machine, 'env'>, host: Pick<CliHost, 'wsl
   const port = lanPortFor(m)
   if (!wslBehindNatFor(host, wsl, networking)) {
     if (networking === 'mirrored' && wsl.version !== 1) {
-      return { mark: 'info', text: `WSL’s mirrored networking: a phone on the same Wi‑Fi can pair directly once Windows’ Hyper-V firewall lets port ${port} in (hypernova doctor has the command).` }
+      return { mark: 'info', text: `WSL’s mirrored networking: a phone on the same Wi‑Fi can pair directly once Windows’ Hyper-V firewall lets port ${port} in (nebrio doctor has the command).` }
     }
     const who = wsl.version === 1 ? 'WSL 1 shares Windows’ network' : (networking ? `WSL’s ${networking} networking` : 'WSL’s networking')
     return { mark: 'info', text: `${who}: a phone on the same Wi‑Fi can pair directly if Windows lets port ${port} in.` }

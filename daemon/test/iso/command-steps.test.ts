@@ -1,4 +1,4 @@
-// What `hypernova isolated watch` is given of a session's own words (iso/command-steps.ts; docs/SECURITY-MODEL.md, risk 28):
+// What `nebrio isolated watch` is given of a session's own words (iso/command-steps.ts; docs/SECURITY-MODEL.md, risk 28):
 // terminal escapes and control characters out, secrets masked, long text cut; and the steps read from the server's copy.
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'

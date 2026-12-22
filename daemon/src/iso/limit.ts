@@ -1,4 +1,4 @@
-// When `hypernova isolated run` is refused for how many run (docs/PROTOCOL.md, "From the server's command", "How many at
+// When `nebrio isolated run` is refused for how many run (docs/PROTOCOL.md, "From the server's command", "How many at
 // once"): the limit is the owner's (iso/setup.ts, `commandLimit`: 1, 3, 5, 10 or unlimited), the places taken are the
 // containers the command started that still hold one (iso/command.ts), and a start that goes on takes the next one alone.
 import { Refusal } from '../http/kit.ts'

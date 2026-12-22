@@ -77,14 +77,14 @@ jobs:
         run: scripts/test-server-deb.sh --deb "$DEB" ubuntu:24.04 debian:12
       - uses: actions/upload-artifact@v7
         with:
-          name: hypernova-server-linux-${{ matrix.arch }}-deb
-          path: dist/deb/hypernova-server_*.deb
+          name: nebrio-server-linux-${{ matrix.arch }}-deb
+          path: dist/deb/nebrio-server_*.deb
       - name: Attach to the release
         if: ${{ inputs.attach }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          named="dist/hypernova-server-$TAG-linux-${{ matrix.arch }}.deb"
+          named="dist/nebrio-server-$TAG-linux-${{ matrix.arch }}.deb"
           cp "$DEB" "$named"
           gh release upload "$TAG" "$named" --clobber
 
@@ -128,7 +128,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          named="dist/hypernova-server-$TAG-macos-${{ matrix.arch }}.tar.gz"
+          named="dist/nebrio-server-$TAG-macos-${{ matrix.arch }}.tar.gz"
           cp "$TGZ" "$named"
           gh release upload "$TAG" "$named" --clobber
       - name: Build the .pkg
@@ -143,16 +143,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          named="dist/hypernova-server-$TAG-macos-${{ matrix.arch }}.pkg"
+          named="dist/nebrio-server-$TAG-macos-${{ matrix.arch }}.pkg"
           cp "$PKG" "$named"
           gh release upload "$TAG" "$named" --clobber
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
-          name: hypernova-server-macos-${{ matrix.arch }}
+          name: nebrio-server-macos-${{ matrix.arch }}
           if-no-files-found: ignore
           path: |
-            dist/macos/hypernova-server-*
+            dist/macos/nebrio-server-*
 
   # The daemon's whole suite on a Mac. Nothing depends on it, so it never holds a package back. Its
   # first run failed 13 tests, all sorted out;

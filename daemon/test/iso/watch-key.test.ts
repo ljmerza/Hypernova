@@ -1,4 +1,4 @@
-// `hypernova isolated watch --json` gives each step line the server's own key (docs/LINUX.md; docs/PROTOCOL.md, "From the server's
+// `nebrio isolated watch --json` gives each step line the server's own key (docs/LINUX.md; docs/PROTOCOL.md, "From the server's
 // command"), so a program that follows a session and replays from the start can tell what it has. The real command runs against a
 // stand-in for the server's steps route that is a real StepReader over real transcript files, which is replaced mid-way by a
 // reader rebuilt from the same files (what the server does 10 minutes after the last look, or when it restarts).
@@ -11,7 +11,7 @@ import { throwaway } from '../helpers/kit.ts'
 
 const place = await throwaway('hn-iso-key-', { ports: true, make: ['copy/projects/-srv-dev-atlas'] })
 const { StepReader } = await import('../../src/iso/command-steps.ts')
-const { hypernova } = await import('./command-kit.ts')
+const { nebrio } = await import('./command-kit.ts')
 
 const ID = '66666666-2222-4333-8444-555555555555'
 const dir = place.at('copy')
@@ -66,8 +66,8 @@ function again(): void {
   looks = 0
   held = null
 }
-const world = { place } as Parameters<typeof hypernova>[0]
-const watch = (...flags: string[]) => hypernova(world, ['watch', ID, ...flags])
+const world = { place } as Parameters<typeof nebrio>[0]
+const watch = (...flags: string[]) => nebrio(world, ['watch', ID, ...flags])
 
 const KEYED = ['asked', 'says', 'tool', 'failed', 'problem', 'report']
 const jsonOf = (out: string): Record<string, any>[] => out.trimEnd().split('\n').map((l) => JSON.parse(l))

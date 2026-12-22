@@ -52,9 +52,9 @@ test('R14: setup on a fresh Mac home installs the LaunchAgent, the daemon and th
 
   assert.ok(tools.text.includes('run `claude` once on this Mac'), tools.text)
 
-  const commandRow = out.findIndex((l) => l.startsWith('  ! The hypernova command'))
+  const commandRow = out.findIndex((l) => l.startsWith('  ! The nebrio command'))
   assert.ok(commandRow >= 0, tools.text)
-  assert.ok(out[commandRow].includes('~/.local/bin/hypernova'))
+  assert.ok(out[commandRow].includes('~/.local/bin/nebrio'))
   assert.match(out[commandRow + 1], /Not on your PATH yet: open a new terminal/)
   assert.ok(!/Ubuntu/.test(tools.text))
 
@@ -147,7 +147,7 @@ test('R15: setup with nobody at the screen leaves the service for later and says
   assert.ok(row, text)
   assert.ok(row.includes(NO_DOMAIN_ERROR), row)
   assert.ok(text.includes('Automatic login'))
-  assert.ok(text.includes('hypernova run'))
+  assert.ok(text.includes('nebrio run'))
   assert.equal(fs.existsSync(w.m.serviceFile), false)
   assert.equal(w.tools.launchctlCalls().some((a) => a[0] === 'bootstrap'), false)
 })

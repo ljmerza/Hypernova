@@ -18,11 +18,11 @@
     <string name="notif_moved_on">Not sent: this was already answered, or it has changed. Open the session to see it now.</string>
 
     <!-- A Linux server or PC paired (data/HostWords.kt): its own words in place of a Mac's. -->
-    <string name="issue_not_live_linux">The Hypernova service has stopped on this server. Running hypernova doctor there shows what went wrong and how to get it back up.</string>
-    <string name="issue_tls_linux">The secure connection to your server failed. On it, run hypernova doctor to see what\'s wrong; if it keeps failing, pair again.</string>
-    <string name="unenrolled_detail_linux">%1$s has stopped trusting this phone. To pair again, run hypernova pair there and scan the code that appears.</string>
-    <string name="issue_unenrolled_linux">This phone was unpaired by the server. To pair it again, run hypernova pair there.</string>
-    <string name="issue_passcode_lapsed_linux">That code ran out: each lasts 10 minutes and works once. On the server, run hypernova pair again, then scan the new code.</string>
+    <string name="issue_not_live_linux">The Nebrio service has stopped on this server. Running nebrio doctor there shows what went wrong and how to get it back up.</string>
+    <string name="issue_tls_linux">The secure connection to your server failed. On it, run nebrio doctor to see what\'s wrong; if it keeps failing, pair again.</string>
+    <string name="unenrolled_detail_linux">%1$s has stopped trusting this phone. To pair again, run nebrio pair there and scan the code that appears.</string>
+    <string name="issue_unenrolled_linux">This phone was unpaired by the server. To pair it again, run nebrio pair there.</string>
+    <string name="issue_passcode_lapsed_linux">That code ran out: each lasts 10 minutes and works once. On the server, run nebrio pair again, then scan the new code.</string>
 
     <string name="blank_calm_heading">All sessions are idle</string>
     <string name="blank_calm_detail">Start a session, or resume one that ended.</string>
@@ -78,22 +78,22 @@
     <string name="session_delete_body_plain">It goes from this list. The conversation stays in History, to read or to write in, which resumes it.</string>
     <string name="session_delete_body_leave_open">The terminal on the server stays open, and Claude Code keeps running there. It goes from this list into History, and comes back here when it gets a new prompt there.</string>
     <string name="session_delete_cant_q">Can\'t remove “%1$s” yet</string>
-    <string name="session_delete_cant_body">It\'s open in a terminal on the server that Hypernova doesn\'t hold, so it can\'t close it from here. Close it there, then remove it.</string>
+    <string name="session_delete_cant_body">It\'s open in a terminal on the server that Nebrio doesn\'t hold, so it can\'t close it from here. Close it there, then remove it.</string>
     <string name="err_rename">Couldn\'t rename the session. Try again.</string>
     <string name="err_stop_session">Couldn\'t end the session. Try again.</string>
     <string name="err_delete_session">Couldn\'t remove the session. Try again.</string>
-    <string name="err_delete_older">This server runs an older Hypernova, which can only remove claude agents jobs and Codex sessions. Update it, then try again.</string>
+    <string name="err_delete_older">This server runs an older Nebrio, which can only remove claude agents jobs and Codex sessions. Update it, then try again.</string>
     <!-- A claude agents job on an older Claude Code than the one installed (docs/PROTOCOL.md, Session.agentOutdated): `claude respawn`. -->
     <string name="session_restart">Restart</string>
     <string name="session_restart_q">Restart “%1$s”?</string>
     <string name="session_restart_full">Restart session</string>
     <string name="session_restart_line">Reloads its MCP servers and settings. The conversation carries on.</string>
     <string name="session_restart_body_work">A running turn stops, and anything waiting for an answer goes with it. The conversation carries on, and its MCP servers and settings load afresh.</string>
-    <string name="session_restart_body_watched">A terminal open on it on the server closes, and hn attach opens the new one. The conversation carries on, and its MCP servers and settings load afresh.</string>
+    <string name="session_restart_body_watched">A terminal open on it on the server closes, and nb attach opens the new one. The conversation carries on, and its MCP servers and settings load afresh.</string>
     <string name="session_restart_cant_q">Can\'t restart “%1$s” here</string>
-    <string name="session_restart_cant_body">It\'s open in a terminal on the server that Hypernova doesn\'t hold, so it can\'t restart it from here. Restart it there.</string>
+    <string name="session_restart_cant_body">It\'s open in a terminal on the server that Nebrio doesn\'t hold, so it can\'t restart it from here. Restart it there.</string>
     <string name="session_restarting">Restarting “%1$s”.</string>
-    <string name="err_restart_older">This server runs an older Hypernova, which can\'t restart this session. Update it, then try again.</string>
+    <string name="err_restart_older">This server runs an older Nebrio, which can\'t restart this session. Update it, then try again.</string>
     <!-- The session sheet's Session tab, above Restart: the version the job runs, then the installed one. -->
     <string name="session_outdated">Runs Claude Code %1$s; %2$s is installed.</string>
     <string name="err_restart_session">Couldn\'t restart the session. Try again.</string>
@@ -131,7 +131,7 @@
     <string name="iso_checking">Asking the server whether isolated sessions are ready…</string>
     <string name="iso_network">Network</string>
     <string name="iso_net_internet_does">Public addresses only. Your network, this server and your home’s own address stay closed.</string>
-    <string name="iso_net_lan_does">Other machines on this server’s network too, and this server like any of them. Hypernova itself, file sharing and your home’s own address stay closed.</string>
+    <string name="iso_net_lan_does">Other machines on this server’s network too, and this server like any of them. Nebrio itself, file sharing and your home’s own address stay closed.</string>
     <string name="iso_net_where">Allow local network, in this server’s settings under Isolated sessions, sets it.</string>
     <string name="iso_net_internet_short">Internet only</string>
     <string name="iso_net_lan_short">Local network</string>

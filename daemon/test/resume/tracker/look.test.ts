@@ -91,7 +91,7 @@ test('look: ended: Claude Code’s armed record becomes the daemon’s exited an
   await tr.check()
   let r = rec(h, 's1')!
   assert.equal(r.state, 'off')
-  assert.equal(r.by, 'hypernova')
+  assert.equal(r.by, 'nebrio')
   assert.equal(r.why, 'exited')
   assert.equal(r.at, T0 + MIN)
   // left as it is by further looks while the block stays

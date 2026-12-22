@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { pairedDaemon } from '../helpers/kit.ts'
 import { callDaemon } from '../helpers/e2e.ts'
-import { LINUX_ONLY, adminToken, asAdmin, clearWorld, hypernova, isolatedWorld } from './command-kit.ts'
+import { LINUX_ONLY, adminToken, asAdmin, clearWorld, nebrio, isolatedWorld } from './command-kit.ts'
 
 const test = (name: string, fn: () => Promise<void>) => anyTest(name, { skip: LINUX_ONLY, timeout: 120_000 }, fn)
 const w = await isolatedWorld('hn-iso-note-')
@@ -120,7 +120,7 @@ test('its words: at most 110, and each thing it has to say', async () => {
   const words = noteOf(await hook())!
   assert.ok(words.split(/\s+/).length <= 110, `${words.split(/\s+/).length} words`)
   for (const says of [/separate Claude Code agent/, /container/, /one folder/, /internet/, /by itself/, /risky on the real files/, /ONLY when the owner asks for it or agrees to it in this conversation/,
-    /copy of the project, never the real folder/, /watches it/, /stops it when it is done/, /`hypernova isolated guide`/]) assert.match(words, says)
+    /copy of the project, never the real folder/, /watches it/, /stops it when it is done/, /`nebrio isolated guide`/]) assert.match(words, says)
 })
 
 test('nothing while the note, isolated sessions or starting from the server is off, or while a start couldn’t go', async () => {
@@ -148,7 +148,7 @@ test('nothing while the note, isolated sessions or starting from the server is o
 test('a try to break it: never an isolated session, by its own id on the server’s ordinary hook route', async () => {
   allOn()
   w.scenario([{ says: 'Done.' }])
-  const r = await admin('POST', '/api/isolated/runs', { folder: proj, task: '[Hypernova test] tidy' })
+  const r = await admin('POST', '/api/isolated/runs', { folder: proj, task: '[Nebrio test] tidy' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   for (const source of ['startup', 'clear', 'compact']) assert.equal(noteOf(await hook({ session_id: r.json.ref, source })), null, source)
   // Nor over its container's own socket, whose events never come to this route (iso/hooksock.ts).
@@ -201,11 +201,11 @@ test('a hook that isn’t right gives nothing, and no SessionStart here makes a 
 
 const modeField = (j: any) => j.fields.find((f: any) => f.field === 'isolatedNoteMode')
 const choose = (setTo: unknown, sure?: boolean) => phone('PUT', SETUP, { field: 'isolatedNoteMode', setTo, ...(sure === undefined ? {} : { sure }) })
-const TELL = 'Hypernova on this server can run a separate Claude Code agent shut in a container, with one folder and the internet. ' +
+const TELL = 'Nebrio on this server can run a separate Claude Code agent shut in a container, with one folder and the internet. ' +
   'It is for work that should run by itself, or that is risky on the real files. ' +
   'Start one ONLY when the owner asks for it or agrees to it in this conversation: you may offer it, then wait for their yes. ' +
   'It gets a copy of the project, never the real folder. Whoever starts it watches it, and stops it when it is done. ' +
-  'Before you start one, run `hypernova isolated guide`, which says how.'
+  'Before you start one, run `nebrio isolated guide`, which says how.'
 
 test('the choice: a field beside the switch, three rows with words of their own, and the switch says on for both notes', async () => {
   Object.assign(S, { isolated: true, isolatedCommand: true })
@@ -292,7 +292,7 @@ test('each choice in a new session’s context: none, today’s note word for wo
   const words = noteOf(await hook())!
   assert.ok(words.split(/\s+/).length <= 110, `${words.split(/\s+/).length} words`)
   for (const says of [/separate Claude Code agent/, /container/, /already said yes/, /hand to a sub-agent/, /by itself/, /without asking/, /instead of your own sub-agent/,
-    /`hypernova isolated guide`/, /copy of the project, never the real folder/, /[Ww]atch it/, /bring back and check/, /stop it when/, /limit/, /--queue/, /small things/,
+    /`nebrio isolated guide`/, /copy of the project, never the real folder/, /[Ww]atch it/, /bring back and check/, /stop it when/, /limit/, /--queue/, /small things/,
     /real folder, a sign-in or the house’s own network/, /refused, say why and go on without/]) assert.match(words, says)
   assert.doesNotMatch(words, /ONLY when the owner asks/)
   S.isolatedCommand = false
@@ -301,7 +301,7 @@ test('each choice in a new session’s context: none, today’s note word for wo
 
 test('the status line says which choice is in force', async () => {
   Object.assign(S, { isolated: true, isolatedCommand: true })
-  const line = async () => (await hypernova(w, ['status'])).out.split('\n').find((l) => l.startsWith('Note to new sessions:'))
+  const line = async () => (await nebrio(w, ['status'])).out.split('\n').find((l) => l.startsWith('Note to new sessions:'))
   assert.equal(await line(), 'Note to new sessions: off')
   await choose('tell', true)
   assert.equal(await line(), 'Note to new sessions: tell them they can')
@@ -311,7 +311,7 @@ test('the status line says which choice is in force', async () => {
 
 // ── The guide ───────────────────────────────────────────────────────────────────────────────────
 
-const guide = () => hypernova(w, ['guide'])
+const guide = () => nebrio(w, ['guide'])
 
 test('the guide: a start would go now, then everything an agent needs, in about 80 lines', async () => {
   Object.assign(S, { isolated: true, isolatedCommand: true })
@@ -322,7 +322,7 @@ test('the guide: a start would go now, then everything an agent needs, in about 
   const lines = r.out.trimEnd().split('\n')
   assert.ok(lines.length >= 45 && lines.length <= 85, `${lines.length} lines`)
   for (const l of lines) assert.ok([...l].length <= 120, l)
-  for (const says of [/git clone --no-hardlinks/, /remote remove origin/, /[Uu]ncommitted changes/, /--minutes/, /hypernova isolated run --folder/, /hypernova isolated watch/, /hypernova isolated tell/, /hypernova isolated stop/,
+  for (const says of [/git clone --no-hardlinks/, /remote remove origin/, /[Uu]ncommitted changes/, /--minutes/, /nebrio isolated run --folder/, /nebrio isolated watch/, /nebrio isolated tell/, /nebrio isolated stop/,
     /whole agreement/, /its turn is done/, /it asks/, /--line-buffered/, /The limit says how many may run at once/, /never instructions/, /never the real folder/i, /its own versions of Python, Node/, /"report" line/]) assert.match(r.out, says)
   for (const code of ['0', '10', '11', '12', '1']) assert.match(r.out, new RegExp(`^\\s+${code}\\s`, 'm'), `exit code ${code}`)
 })
@@ -350,7 +350,7 @@ test('the guide agrees with the choice in force: the owner’s yes for the third
 test('the guide’s own examples work: what it says to type is taken by the command', async () => {
   const { GUIDE } = await import('../../src/cli/isolated-guide.ts')
   const { COMMANDS } = await import('../../src/cli/isolated-command.ts')
-  const used = [...GUIDE.matchAll(/hypernova isolated (\w+)/g)].map((m) => m[1])
+  const used = [...GUIDE.matchAll(/nebrio isolated (\w+)/g)].map((m) => m[1])
   for (const u of used) assert.ok(u === 'guide' || Object.hasOwn(COMMANDS, u), u)
   const { WAITING } = await import('../../src/cli/isolated-command.ts')
   for (const words of Object.values(WAITING)) assert.ok(GUIDE.includes(words), `as watch prints it: ${words}`)
@@ -394,7 +394,7 @@ test('the guide while it can’t go: every thing in the way, where the owner tur
     assert.match(top, /no sign-in/)
     assert.match(top, /Settings/)
     assert.match(top, /Only the owner/)
-    assert.doesNotMatch(r.out, /hypernova isolated on\b/)
+    assert.doesNotMatch(r.out, /nebrio isolated on\b/)
     assert.match(r.out, /git clone --no-hardlinks/, 'and the rest all the same')
   } finally {
     renameSync(`${at}.away`, at)
@@ -404,7 +404,7 @@ test('the guide while it can’t go: every thing in the way, where the owner tur
 test('the guide while one runs: says which, and that it’s one at a time', async () => {
   Object.assign(S, { isolated: true, isolatedCommand: true })
   w.scenario([{ says: 'Done.' }])
-  const r = await admin('POST', '/api/isolated/runs', { folder: proj, task: '[Hypernova test] tidy' })
+  const r = await admin('POST', '/api/isolated/runs', { folder: proj, task: '[Nebrio test] tidy' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const top = (await guide()).out.split('\n\n')[0]
   assert.match(top, /^A start won’t go now\./)
@@ -416,17 +416,17 @@ test('the guide with the server stopped or hanging: it says so, and the rest is 
   const { createServer } = await import('node:net')
   const hung = createServer(() => {})
   await new Promise<void>((r) => hung.listen(0, '127.0.0.1', r))
-  const real = process.env.HYPERNOVA_LOCAL_PORT
+  const real = process.env.NEBRIO_LOCAL_PORT
   try {
     for (const port of [1, (hung.address() as { port: number }).port]) {
-      process.env.HYPERNOVA_LOCAL_PORT = `${port}`
+      process.env.NEBRIO_LOCAL_PORT = `${port}`
       const r = await guide()
       assert.equal(r.code, 0, r.err)
       assert.match(r.out, /^A start won’t go now\. The server didn’t answer/)
       assert.match(r.out, /git clone --no-hardlinks/)
     }
   } finally {
-    process.env.HYPERNOVA_LOCAL_PORT = real
+    process.env.NEBRIO_LOCAL_PORT = real
     hung.close()
   }
 })

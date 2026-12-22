@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { editsOf, gitLineTimeout } from '../src/changes.ts'
 import { throwaway } from './helpers/kit.ts'
 
-const place = await throwaway('hypernova-gitline-', { real: false, claude: false, zdot: false, made: ['home'] })
+const place = await throwaway('nebrio-gitline-', { real: false, claude: false, zdot: false, made: ['home'] })
 const scratch = place.dir
 const bare = place.at('up.git')
 const repo = place.at('repo')

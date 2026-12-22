@@ -7,7 +7,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync,
 import { join } from 'node:path'
 import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const place = await throwaway('hn-agent-settings-edit-', { real: false, codex: 'codex', ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home', 'claude', 'codex'] })
+const place = await throwaway('hn-agent-settings-edit-', { real: false, codex: 'codex', ports: true, env: { NEBRIO_WSL: '0' }, made: ['home', 'claude', 'codex'] })
 const scratch = place.dir
 const CLAUDE = place.claude!
 const CODEX = place.codex!
@@ -633,7 +633,7 @@ test('one backup per change: the old bytes, mode 0600, in the support folder, ne
   const [one, ...more] = backups()
   assert.deepEqual(more, [])
   assert.match(one!, /^claude-\d+$/)
-  const file = join(process.env.HYPERNOVA_SUPPORT!, 'settings-backups', one!)
+  const file = join(process.env.NEBRIO_SUPPORT!, 'settings-backups', one!)
   assert.equal(readFileSync(file, 'utf8'), RICH_JSON)
   assert.equal(statSync(file).mode & 0o777, 0o600)
   assert.equal(statSync(backupDir()).mode & 0o777, 0o700)
@@ -854,7 +854,7 @@ test('a missing file: no hash, and what can be set when it’s made; no folder: 
 // ── The log ──────────────────────────────────────────────────────────────
 
 test('the log: one line per change with the agent, key and old and new values; never a value it couldn’t show', async () => {
-  const logFile = join(process.env.HYPERNOVA_LOGS!, 'daemon.log')
+  const logFile = join(process.env.NEBRIO_LOGS!, 'daemon.log')
   const lines = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter((l) => l.includes('agent settings:')) : [])
   const before = lines().length
   const secret = 'sk-ant-api03-PLANTEDLogAbcdefghijklmnop0123456789'

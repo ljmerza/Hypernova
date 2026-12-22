@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { callDaemon } from '../helpers/e2e.ts'
 import { pairedDaemon, throwaway, until } from '../helpers/kit.ts'
-import { hypernova, type World } from './command-kit.ts'
+import { nebrio, type World } from './command-kit.ts'
 
 const LINUX_ONLY = process.platform !== 'linux' && 'isolated sessions run on a Linux server only'
 const test = (name: string, fn: () => Promise<void>) => anyTest(name, { skip: LINUX_ONLY, timeout: 60_000 }, fn)
@@ -186,7 +186,7 @@ test('a place frees: the first start is tried by itself, and the next waits behi
 })
 
 // ── The command ──
-const cli = (words: string[], o: { onOut?: (all: string) => void } = {}) => hypernova({ place } as unknown as World, words, o)
+const cli = (words: string[], o: { onOut?: (all: string) => void } = {}) => nebrio({ place } as unknown as World, words, o)
 
 test('run --queue says it waits, in what place and how to follow it or take it out; --json says it as data; without it, it is refused', async () => {
   turnOn()
@@ -196,8 +196,8 @@ test('run --queue says it waits, in what place and how to follow it or take it o
   const id = /^Queued, 1st: (q-\S+)/.exec(first.out)?.[1]
   assert.ok(id, first.out)
   assert.match(first.out, new RegExp(`Queued, 1st: ${id}  ${proj}, internet only, 20 minutes from when it starts`))
-  assert.match(first.out, new RegExp(`hypernova isolated watch ${id}`))
-  assert.match(first.out, new RegExp(`hypernova isolated unqueue ${id}`))
+  assert.match(first.out, new RegExp(`nebrio isolated watch ${id}`))
+  assert.match(first.out, new RegExp(`nebrio isolated unqueue ${id}`))
   const json = await cli(['run', '--queue', '--json', '--folder', work, 'Second'])
   assert.equal(json.code, 0, json.err)
   assert.equal(JSON.parse(json.out).place, 2)
@@ -235,7 +235,7 @@ test('unqueue takes one out; one that is not there is said and exits 1', async (
   assert.deepEqual(queue.queued(), [])
   const again = await cli(['unqueue', a.id])
   assert.equal(again.code, 1)
-  assert.match(again.err, /isn’t a session hypernova isolated run started/)
+  assert.match(again.err, /isn’t a session nebrio isolated run started/)
 })
 
 test('watch of one that waits says so and its place, and when it is taken out says that and ends with 12', async () => {

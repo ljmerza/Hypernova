@@ -1,6 +1,6 @@
 <resources>
     <string name="thread_fault_computer">Can’t reach the server for usage. Is it online?</string>
-    <string name="thread_fault_old_computer">The server has an older Hypernova than this phone. Update Hypernova on the server.</string>
+    <string name="thread_fault_old_computer">The server has an older Nebrio than this phone. Update Nebrio on the server.</string>
     <string name="thread_dismiss">Hide this</string>
 
     <string name="thread_condense">Compact</string>
@@ -69,7 +69,7 @@
     </plurals>
     <string name="thread_backtrack_documents">Claude’s edits to files won’t be undone.</string>
     <string name="chat_rewind_closes">Its terminal closes.</string>
-    <string name="chat_rewind_stays">It’s open in a terminal Hypernova can’t close, so it stays on Home beside the rewound one.</string>
+    <string name="chat_rewind_stays">It’s open in a terminal Nebrio can’t close, so it stays on Home beside the rewound one.</string>
     <string name="thread_backtrack_go">Rewind</string>
     <string name="thread_backtracking">Rewinding…</string>
     <string name="thread_backtracked">Rewind done. The prompt box has your earlier message.</string>

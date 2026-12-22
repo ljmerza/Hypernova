@@ -87,9 +87,9 @@ test('folderPage and findFile: opening_refused on a mode-000 folder', { skip: is
   put(path.join(dir, 'x.txt'), 'inside')
   fs.chmodSync(dir, 0o000)
   let r = await refusal(f.folderPage(dir))
-  assert.deepEqual([r.status, r.code, r.message], [403, 'opening_refused', 'Hypernova isn’t allowed to open this folder on this computer.'])
+  assert.deepEqual([r.status, r.code, r.message], [403, 'opening_refused', 'Nebrio isn’t allowed to open this folder on this computer.'])
   r = await refusal(f.findFile(path.join(dir, 'x.txt'), null))
-  assert.deepEqual([r.status, r.code, r.message], [403, 'opening_refused', 'Hypernova isn’t allowed to open this file on this computer.'])
+  assert.deepEqual([r.status, r.code, r.message], [403, 'opening_refused', 'Nebrio isn’t allowed to open this file on this computer.'])
   assert.doesNotMatch(JSON.stringify([r.message, r.extra]), /EACCES|permission|closed/i)
 }))
 
@@ -100,10 +100,10 @@ test('the failure table, the Mac words by a fake EPERM, and no system text', () 
     ['ELOOP', false, 'folder', 404, 'nothing_there', 'That folder isn’t on the server any more.'],
     ['ENOTDIR', false, 'folder', 400, 'file_not_folder', 'That’s a file, not a folder.'],
     ['EISDIR', false, 'file', 400, 'folder_not_file', 'That’s a folder, not a file.'],
-    ['EPERM', true, 'folder', 403, 'computer_privacy', 'macOS doesn’t let Hypernova open this folder. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.'],
-    ['EPERM', true, 'file', 403, 'computer_privacy', 'macOS doesn’t let Hypernova open this file. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.'],
-    ['EPERM', false, 'file', 403, 'opening_refused', 'Hypernova isn’t allowed to open this file on this computer.'],
-    ['EACCES', true, 'folder', 403, 'opening_refused', 'Hypernova isn’t allowed to open this folder on this computer.'],
+    ['EPERM', true, 'folder', 403, 'computer_privacy', 'macOS doesn’t let Nebrio open this folder. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.'],
+    ['EPERM', true, 'file', 403, 'computer_privacy', 'macOS doesn’t let Nebrio open this file. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.'],
+    ['EPERM', false, 'file', 403, 'opening_refused', 'Nebrio isn’t allowed to open this file on this computer.'],
+    ['EACCES', true, 'folder', 403, 'opening_refused', 'Nebrio isn’t allowed to open this folder on this computer.'],
     ['EIO', false, 'file', 500, 'failure_inside', 'Couldn’t open that file.'],
   ]
   for (const [code, onMac, what, status, wire, message] of table) {

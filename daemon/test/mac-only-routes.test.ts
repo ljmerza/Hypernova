@@ -8,7 +8,7 @@ import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
 const LINUX = process.platform === 'linux'
 // Plain Linux, not WSL (whose sentences differ: platform/platform.test.ts).
-const place = await throwaway('hn-maconly-', { real: false, ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home'] })
+const place = await throwaway('hn-maconly-', { real: false, ports: true, env: { NEBRIO_WSL: '0' }, made: ['home'] })
 const scratch = place.dir
 standInClaude(place)
 
@@ -29,7 +29,7 @@ test('POST …/show-window on Linux: 501 feature_missing {capability: "showWindo
   assert.equal(r.json.refusal.cause, 'feature_missing')
   assert.equal(r.json.refusal.capability, 'showWindow')
   assert.equal(r.json.refusal.sentence, UNAVAILABLE.showWindow)
-  assert.match(r.json.refusal.sentence, /hn attach/)
+  assert.match(r.json.refusal.sentence, /nb attach/)
 
   hub.upsertChat('sess-sdk', { workFolder: scratch, startedIn: 'this_app', heading: 'No terminal', condition: 'resting' })
   const none = await call('POST', '/api/chats/sess-sdk/show-window', {})

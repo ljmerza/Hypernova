@@ -42,9 +42,9 @@ export function parseDuration(s: string): number {
 }
 
 function folder(env: NodeJS.ProcessEnv): string {
-  if (env.HYPERNOVA_SUPPORT) return join(env.HYPERNOVA_SUPPORT, 'fake-provider')
+  if (env.NEBRIO_SUPPORT) return join(env.NEBRIO_SUPPORT, 'fake-provider')
   const uid = typeof process.getuid === 'function' ? process.getuid() : 'user'
-  return join(tmpdir(), `hypernova-fake-${uid}`)
+  return join(tmpdir(), `nebrio-fake-${uid}`)
 }
 
 function portOf(flags: Map<string, string>, env: NodeJS.ProcessEnv): number {
@@ -110,9 +110,9 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, out: (s: stri
       return 0
     }
     case 'setup': {
-      const support = env.HYPERNOVA_SUPPORT
-      if (!support) throw new CliError("HYPERNOVA_SUPPORT isn't set: set it to the test daemon's folder")
-      const daemon = flags.get('daemon') ?? `127.0.0.1:${env.HYPERNOVA_LOCAL_PORT ?? ''}`
+      const support = env.NEBRIO_SUPPORT
+      if (!support) throw new CliError("NEBRIO_SUPPORT isn't set: set it to the test daemon's folder")
+      const daemon = flags.get('daemon') ?? `127.0.0.1:${env.NEBRIO_LOCAL_PORT ?? ''}`
       const m = /^127\.0\.0\.1:(\d+)$/.exec(daemon)
       const dport = m ? Number(m[1]) : NaN
       if (!m || dport === REAL_DAEMON_PORT || dport < 1 || dport > 65535) {

@@ -138,7 +138,7 @@ test('a pending rename can’t be edited as a held message', () => {
 
 test('a pending rename is kept in held.json, as held prompts are, and read back by a daemon started again', async () => {
   held.holdRename('r9', 'Survives')
-  const file = join(process.env.HYPERNOVA_SUPPORT!, 'held.json')
+  const file = join(process.env.NEBRIO_SUPPORT!, 'held.json')
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).r9[0].rename, 'Survives')
   const again = (await import(`../src/held.ts?${'restart'}`)) as typeof held
   assert.equal(again.pendingName('r9'), 'Survives')

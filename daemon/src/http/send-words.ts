@@ -7,7 +7,7 @@ export const W = {
   unsupported: 'Codex sessions can’t do this.',
   needsAnswer: 'Claude is waiting for your answer above. Answer it first.',
   heldNoTerminal: 'This session isn’t running in a shared terminal.',
-  liveNoTerminal: 'This session runs in a terminal Hypernova doesn’t hold.',
+  liveNoTerminal: 'This session runs in a terminal Nebrio doesn’t hold.',
   switched: 'This conversation went on in another session. Write there.',
   bgDidntOpen: 'The background session didn’t open. Try again in a moment.',
   termShowsOther: 'The terminal shows another session. Try again in a moment.',
@@ -20,7 +20,7 @@ export const W = {
   noProject: 'Pick a project for the session.',
   badProject: 'That project folder doesn’t exist.',
   badCodexMode: 'Codex runs read-only or workspace-write.',
-  bypassRoot: 'Claude Code won’t skip permissions as root. Run Hypernova as a normal user (see docs/LINUX.md), or pick another mode.',
+  bypassRoot: 'Claude Code won’t skip permissions as root. Run Nebrio as a normal user (see docs/LINUX.md), or pick another mode.',
   unknownEffort: 'Claude Code’s effort is low, medium, high, xhigh or max.',
   empty: 'Write something first.',
   unknownModel: 'Say which model: one from the list, or null for the default.',
@@ -31,7 +31,7 @@ export const W = {
   termDidntClose: 'The session’s terminal didn’t close. Try again in a moment.',
   notAgents: 'A Codex session can’t be restarted here.',
   restarting: 'This session is restarting right now. Try again in a moment.',
-  termOpen: 'It’s open in a terminal Hypernova doesn’t hold. Restart it there.',
+  termOpen: 'It’s open in a terminal Nebrio doesn’t hold. Restart it there.',
   notOpenRestart: 'Nothing is running for this session: it loads its MCP servers with its next prompt.',
   notOpenEffort: 'Only an open session’s effort can be changed.',
   badMode: 'That isn’t a permission mode this can start in.',
@@ -54,7 +54,7 @@ export const codexNoEffort = (name: string) => `${name} doesn’t offer that rea
 export const confirmPaid = (name: string) => `This session runs on ${name}, which costs money. Confirm to switch its model.`
 export const changeWaiting = (thing: string) => `Claude is showing something in the terminal (a question or a menu). Answer it first, then change the ${thing}.`
 export const changeNeedsAnswer = (thing: string) => `Claude is waiting for your answer. Answer it first, then change the ${thing}.`
-export const notHeldTerminal = (cmd: string, machine: string) => `This session runs in a terminal Hypernova doesn’t hold. Type ${cmd} there on the ${machine}.`
+export const notHeldTerminal = (cmd: string, machine: string) => `This session runs in a terminal Nebrio doesn’t hold. Type ${cmd} there on the ${machine}.`
 export const methodWords: Record<string, string> = {
   model: 'Change the model with POST.',
   effort: 'Change the effort with POST.',

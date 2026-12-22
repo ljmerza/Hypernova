@@ -25,12 +25,12 @@ export type Looks = {
   bin: string
 }
 
-const DROPPED_PREFIXES = ['HYPERNOVA_', 'CLAUDE_', 'FAKE_USAGE']
+const DROPPED_PREFIXES = ['NEBRIO_', 'CLAUDE_', 'FAKE_USAGE']
 
 /**
- * Steps 1 to 3 of the environment: drop every HYPERNOVA_*, CLAUDE_* and FAKE_USAGE* variable, make a
- * scratch folder in the system's temporary folder (real path), and point HYPERNOVA_SUPPORT,
- * HYPERNOVA_LOGS, CLAUDE_CONFIG_DIR, HOME and TMPDIR into it (HOME, CLAUDE_CONFIG_DIR and TMPDIR made).
+ * Steps 1 to 3 of the environment: drop every NEBRIO_*, CLAUDE_* and FAKE_USAGE* variable, make a
+ * scratch folder in the system's temporary folder (real path), and point NEBRIO_SUPPORT,
+ * NEBRIO_LOGS, CLAUDE_CONFIG_DIR, HOME and TMPDIR into it (HOME, CLAUDE_CONFIG_DIR and TMPDIR made).
  */
 export function makeScratch(label: string): Scratch {
   for (const name of Object.keys(process.env)) {
@@ -38,8 +38,8 @@ export function makeScratch(label: string): Scratch {
   }
   const root = realpathSync(mkdtempSync(join(tmpdir(), `usage-${label}-`)))
 
-  process.env.HYPERNOVA_SUPPORT = join(root, 'support')
-  process.env.HYPERNOVA_LOGS = join(root, 'logs')
+  process.env.NEBRIO_SUPPORT = join(root, 'support')
+  process.env.NEBRIO_LOGS = join(root, 'logs')
   process.env.CLAUDE_CONFIG_DIR = join(root, 'claude-config')
   process.env.HOME = join(root, 'home')
   process.env.TMPDIR = join(root, 'tmp')

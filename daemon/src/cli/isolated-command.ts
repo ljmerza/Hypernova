@@ -1,4 +1,4 @@
-// `hypernova isolated run`, `watch`, `tell`, `stop`, `unqueue` and `limit` (docs/LINUX.md; docs/PROTOCOL.md, "From the server's command"): start one
+// `nebrio isolated run`, `watch`, `tell`, `stop`, `unqueue` and `limit` (docs/LINUX.md; docs/PROTOCOL.md, "From the server's command"): start one
 // isolated session from this computer, follow it, send it a message, end it. They only ask the server's local API
 // (iso/command.ts), which holds every rule; `watch` writes one whole line per step, for a person or a program.
 import { resolve } from 'node:path'
@@ -109,11 +109,11 @@ async function run(m: Machine, words: string[]): Promise<number> {
   if (w.flags.has('--json')) out(JSON.stringify(r))
   else if (r.isQueued) {
     out(`Queued, ${ordinal(r.place)}: ${queuedLine(r)}`)
-    out(`It starts by itself when a place is free. Follow it with: hypernova isolated watch ${r.id}`)
-    out(`Take it out of the queue with: hypernova isolated unqueue ${r.id}`)
+    out(`It starts by itself when a place is free. Follow it with: nebrio isolated watch ${r.id}`)
+    out(`Take it out of the queue with: nebrio isolated unqueue ${r.id}`)
   } else {
     out(`Started ${runLine(r)}`)
-    out(`Follow it with: hypernova isolated watch ${r.ref}`)
+    out(`Follow it with: nebrio isolated watch ${r.ref}`)
   }
   return 0
 }
@@ -161,7 +161,7 @@ async function watch(m: Machine, words: string[]): Promise<number> {
         ? `if nobody answers by ${clock(r.menu.answersAt)} the server answers it: ${r.menu.answer.number}. ${r.menu.answer.caption}, the choice that keeps things as they are`
         : 'the server can’t tell which choice keeps things as they are, so it won’t answer it: answer it, or stop the run', {})
     }
-    say('waiting', now, `answer with hypernova isolated tell ${id} <number>, or in an app`, {})
+    say('waiting', now, `answer with nebrio isolated tell ${id} <number>, or in an app`, {})
   }
   /** All of what it said last in a turn that's done, held until that was said (or something came after it). */
   let report: any = null
@@ -283,7 +283,7 @@ async function tell(m: Machine, words: string[]): Promise<number> {
   return 0
 }
 
-/** `hypernova isolated unqueue <id>`: takes a start out of the queue, before it begins. */
+/** `nebrio isolated unqueue <id>`: takes a start out of the queue, before it begins. */
 async function unqueue(m: Machine, words: string[]): Promise<number> {
   const id = only(read(words, {}), 1)[0]
   await daemonCall(m, 'POST', `/api/isolated/runs/${encodeURIComponent(id)}/unqueue`, {}, 30_000)
@@ -298,7 +298,7 @@ async function stop(m: Machine, words: string[]): Promise<number> {
   return 0
 }
 
-/** `hypernova isolated command off`: from here it can only be turned off; the server refuses `on` and says where. */
+/** `nebrio isolated command off`: from here it can only be turned off; the server refuses `on` and says where. */
 async function command(m: Machine, words: string[]): Promise<number> {
   const what = only(read(words, {}), 1)[0]
   if (what !== 'on' && what !== 'off') throw new UsageError('command is on or off')
@@ -320,7 +320,7 @@ export function limitLines(status: any): string[] {
 
 const LIMITS = ['1', '3', '5', '10', 'unlimited']
 
-/** `hypernova isolated limit [1|3|5|10|unlimited]`: how many `run` may have going at once; says it when given nothing. */
+/** `nebrio isolated limit [1|3|5|10|unlimited]`: how many `run` may have going at once; says it when given nothing. */
 async function limit(m: Machine, words: string[]): Promise<number> {
   const w = read(words, {}).rest
   if (w.length > 1) throw new UsageError('too many words: the limit is one of 1, 3, 5, 10 or unlimited')
@@ -330,7 +330,7 @@ async function limit(m: Machine, words: string[]): Promise<number> {
   return 0
 }
 
-/** `hypernova isolated guide`: the whole way, for an agent to read. It's there whatever the settings say, and says at its top whether a start would go. */
+/** `nebrio isolated guide`: the whole way, for an agent to read. It's there whatever the settings say, and says at its top whether a start would go. */
 async function guide(m: Machine, words: string[]): Promise<number> {
   only(read(words, {}), 0)
   const status = await daemonCall(m, 'GET', '/api/isolated', undefined, 5000).catch(() => null)

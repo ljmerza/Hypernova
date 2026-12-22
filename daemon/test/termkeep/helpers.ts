@@ -60,7 +60,7 @@ export function agentSpec(mode: string, opts: object = {}, over: Partial<KeeperS
   return {
     id, cwd: scratch, file: process.execPath, args: [fixture, mode, JSON.stringify(opts)],
     env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '/tmp', TERM: 'xterm-256color', LANG: 'en_US.UTF-8' },
-    cols: 100, rows: 30, origin: 'hypernova', sessionId: null, terminal: { app: null }, waitForTty: false, autoTrust: false,
+    cols: 100, rows: 30, origin: 'nebrio', sessionId: null, terminal: { app: null }, waitForTty: false, autoTrust: false,
     ...over,
   }
 }
@@ -175,7 +175,7 @@ export async function waitGone(pid: number, ms = 8000): Promise<void> {
 // ---------------------------------------------------------------------------
 // Running hn
 
-export const hnScript = path.join(workDir, 'hn.ts')
+export const hnScript = path.join(workDir, 'nb.ts')
 
 const ptys: PtyRun[] = []
 after(() => { for (const r of ptys) r.kill() })

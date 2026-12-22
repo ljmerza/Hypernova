@@ -9,7 +9,7 @@ import { commandOn, noteMode } from './setup.ts'
 
 /** What the denied call is answered with: Claude reads it as the tool's error. */
 export const SENT_BACK = 'The owner of this server chose “Always use isolated agents”: start an isolated session for this instead of a sub-agent. ' +
-  '`hypernova isolated guide` says how; give it a copy, never the real folder. ' +
+  '`nebrio isolated guide` says how; give it a copy, never the real folder. ' +
   'If it can’t be one (a small thing, or it needs the real folder, a sign-in or the house’s network), or the start is refused, ' +
   'ask for this same sub-agent again: the second ask goes through.'
 

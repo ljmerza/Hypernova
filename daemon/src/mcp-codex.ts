@@ -101,7 +101,7 @@ export function withAppServer<T>(work: (req: Req) => Promise<T>): Promise<T> {
         waiting.set(id, { resolve: res, reject: rej })
         child.stdin.write(`${JSON.stringify({ id, method, ...(params === undefined ? {} : { params }) })}\n`)
       })
-    req('initialize', { clientInfo: { name: 'hypernova', version: '1' }, capabilities: { experimentalApi: true } })
+    req('initialize', { clientInfo: { name: 'nebrio', version: '1' }, capabilities: { experimentalApi: true } })
       .then(() => {
         child.stdin.write(`${JSON.stringify({ method: 'initialized' })}\n`)
         return work(req)

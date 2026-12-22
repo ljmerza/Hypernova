@@ -31,7 +31,7 @@ export function noProxy(req: IncomingMessage): boolean {
 
 /** The checklist key: a one-way function (HMAC-SHA256 keyed by the admin token) cut to 32 hex characters. */
 export function qaKeyFor(adminToken: string): string {
-  return createHmac('sha256', adminToken).update('hypernova checklist key v1').digest('hex').slice(0, 32)
+  return createHmac('sha256', adminToken).update('nebrio checklist key v1').digest('hex').slice(0, 32)
 }
 
 /** The request's URL parsed against a dummy origin. A leading `//` stays part of the path. */

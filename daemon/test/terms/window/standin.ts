@@ -44,7 +44,7 @@ export function standIn(supportDir: string, opts: { canOpen?: boolean; env?: Rec
   s.host = {
     supportDir,
     nodePath: '/stand-in/node',
-    hnScript: '/stand-in/hn.ts',
+    hnScript: '/stand-in/nb.ts',
     env: opts.env ?? {},
     findClaude: () => s.claude.path,
     canOpenWindows: () => opts.canOpen ?? true,

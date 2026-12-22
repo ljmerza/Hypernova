@@ -1,4 +1,4 @@
-// `hypernova accounts list | save | switch | main | rename | remove` (docs/LINUX.md) against the real routes, as the owner on the server: the
+// `nebrio accounts list | save | switch | main | rename | remove` (docs/LINUX.md) against the real routes, as the owner on the server: the
 // command only asks the local API with the admin token, so its words and exit codes are what's tried here. Fake sign-in files in the test's
 // own folders; no real sign-in, no network.
 import { test } from 'node:test'
@@ -43,7 +43,7 @@ test('list says the sign-in nothing has saved yet, and how to save it', async ()
   assert.match(text, /Claude Code/)
   assert.match(text, /none saved/)
   assert.match(text, /live: not saved yet \(one@example\.invalid\)/)
-  assert.match(text, /hypernova accounts save <name>/)
+  assert.match(text, /nebrio accounts save <name>/)
   assert.ok(!text.includes('FAKE'))
 })
 
@@ -108,7 +108,7 @@ test('--json prints the list as the server gives it; the engine can be named; wh
   for (const bad of [[], ['nonsense'], ['save'], ['switch'], ['rename', 'a'], ['remove'], ['main'], ['list', '--engine', 'gemini'], ['save', 'a', 'b'], ['switch', 'a', '--bogus']]) {
     const r = await run(bad)
     assert.equal(r.code, 2, JSON.stringify(bad))
-    assert.match(r.err.join('\n'), /usage: hypernova accounts/, JSON.stringify(bad))
+    assert.match(r.err.join('\n'), /usage: nebrio accounts/, JSON.stringify(bad))
   }
   // An engine this server doesn't have is the server's refusal, not a usage error.
   const codex = await run(['save', 'x', '--engine', 'codex'])

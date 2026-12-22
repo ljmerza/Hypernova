@@ -44,7 +44,7 @@ after(async () => {
 function oneCall(): Promise<string | undefined> {
   asked = []
   return new Promise((resolve) => {
-    const c = spawn(realClaude!, ['-p', '[Hypernova test] default model', '--output-format', 'json', '--settings', '{"disableAllHooks":true}'], { env, cwd: CWD, stdio: ['ignore', 'ignore', 'ignore'] })
+    const c = spawn(realClaude!, ['-p', '[Nebrio test] default model', '--output-format', 'json', '--settings', '{"disableAllHooks":true}'], { env, cwd: CWD, stdio: ['ignore', 'ignore', 'ignore'] })
     c.on('close', () => resolve(asked[0]))
   })
 }

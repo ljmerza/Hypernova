@@ -74,7 +74,7 @@ after(async () => {
   for (const t of timers) clearInterval(t)
   await closeServers?.()
   if (realClaude) await stopAgentDaemon(realClaude, proj)
-  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
+  endRecorded([join(process.env.NEBRIO_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
   // The test sessions' transcripts go with the throwaway home when the file's process ends.
 })
@@ -86,7 +86,7 @@ async function modelOf(marker: string): Promise<string> {
   return asked.find((a) => a.text.includes(marker))!.model
 }
 async function say(id: string, marker: string): Promise<string> {
-  const r = await call('POST', `/api/chats/${id}/say`, { content: `[Hypernova test] ${marker}` })
+  const r = await call('POST', `/api/chats/${id}/say`, { content: `[Nebrio test] ${marker}` })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const model = await modelOf(marker)
   await until(`${marker}: idle`, () => idle(id), 60_000)
@@ -99,7 +99,7 @@ async function phoneSwitch(id: string, model: string): Promise<void> {
   assert.equal(r.status, 200, JSON.stringify(r.json))
 }
 const logText = () => {
-  const f = join(process.env.HYPERNOVA_LOGS!, 'daemon.log')
+  const f = join(process.env.NEBRIO_LOGS!, 'daemon.log')
   return existsSync(f) ? readFileSync(f, 'utf8') : ''
 }
 
@@ -109,7 +109,7 @@ test('a phone switch leaves the default model where the owner set it: the sessio
 
   // A shared terminal, started with no model: on the owner's default.
   settings.claudeAgents = false
-  const term = terms.createSharedChat({ cwd: proj, prompt: '[Hypernova test] kd-term-start', extraArgs: QUIET })
+  const term = terms.createSharedChat({ cwd: proj, prompt: '[Nebrio test] kd-term-start', extraArgs: QUIET })
   await until('its terminal', () => terms.ttyOf(term) != null)
   assert.equal(await modelOf('kd-term-start'), 'claude-sonnet-5-6')
   await until('the reply', () => idle(term), 60_000)
@@ -146,13 +146,13 @@ test('a phone switch leaves the default model where the owner set it: the sessio
   assert.equal(saved(), 'sonnet')
 
   // A new session starts on the default.
-  const fresh = terms.createSharedChat({ cwd: proj, prompt: '[Hypernova test] kd-fresh-start', extraArgs: QUIET })
+  const fresh = terms.createSharedChat({ cwd: proj, prompt: '[Nebrio test] kd-fresh-start', extraArgs: QUIET })
   await until('the new terminal', () => terms.ttyOf(fresh) != null)
   assert.equal(await modelOf('kd-fresh-start'), 'claude-sonnet-5-6')
 
   // A `claude agents` job, switched through `claude attach`.
   settings.claudeAgents = true
-  const job = await terms.createAgentsSession({ cwd: proj, prompt: '[Hypernova test] kd-job-start', extraArgs: QUIET })
+  const job = await terms.createAgentsSession({ cwd: proj, prompt: '[Nebrio test] kd-job-start', extraArgs: QUIET })
   await until('the daemon to read the list', () => hub.agentJobOf(job) != null, 60_000)
   assert.equal(await modelOf('kd-job-start'), 'claude-sonnet-5-6')
   await until('the job’s reply', () => idle(job), 60_000)

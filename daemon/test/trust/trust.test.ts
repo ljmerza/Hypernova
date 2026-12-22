@@ -171,7 +171,7 @@ test('a folder inside a repository whose root is above it is refused before anyt
   assert.equal(seen.started.length, 0)
 })
 
-test('a folder Hypernova won’t trust is refused before anything starts', async () => {
+test('a folder Nebrio won’t trust is refused before anything starts', async () => {
   const { host, seen } = fakeHost({ refusedWhy: 'it holds keys or passwords.' })
   const words = await refusedAs(openFolderTrust(host, fakeClock()).trust(FOLDER), 'trust_refused')
   assert.match(words, /it holds keys or passwords\. Run claude in \/tmp\/hn-trust\/proj on the server once/)

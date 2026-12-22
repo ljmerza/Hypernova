@@ -1,6 +1,6 @@
 # Releasing
 
-This page explains how a Hypernova release is made. A release takes in the client (the Android APK
+This page explains how a Nebrio release is made. A release takes in the client (the Android APK
 and the desktop packages) and the server's packages, all carried by a GitHub release. Every section
 covers three things: what to build, how it is checked, and what must never leak out.
 
@@ -10,15 +10,15 @@ Every download says whether it's the server or the client (owner, 2026-11-01):
 
 | | File | Status |
 |---|---|---|
-| Client | `hypernova-client-vX.Y.Z-android.apk` | built |
-| Client | `hypernova-client-vX.Y.Z-linux-amd64.deb`, `…-linux-arm64.deb`, `…-linux-x64.tar.gz` (a folder to unpack), `…-macos-arm64.dmg`, `…-macos-x64.dmg`, `…-windows-x64.msi` | built, the desktop client; the Debian package is called `hypernova-client` |
-| Server | `hypernova-server-vX.Y.Z-linux.tar.gz` | built; the name servers update themselves from, and `get.sh`'s |
-| Server | `hypernova-server-vX.Y.Z-linux-amd64.deb`, `…-linux-arm64.deb` | built; the Debian package is called `hypernova-server` |
-| Server | `hypernova-server-vX.Y.Z-macos-arm64.tar.gz`, `…-macos-x64.tar.gz`, `…-macos-arm64.pkg`, `…-macos-x64.pkg` | built |
+| Client | `nebrio-client-vX.Y.Z-android.apk` | built |
+| Client | `nebrio-client-vX.Y.Z-linux-amd64.deb`, `…-linux-arm64.deb`, `…-linux-x64.tar.gz` (a folder to unpack), `…-macos-arm64.dmg`, `…-macos-x64.dmg`, `…-windows-x64.msi` | built, the desktop client; the Debian package is called `nebrio-client` |
+| Server | `nebrio-server-vX.Y.Z-linux.tar.gz` | built; the name servers update themselves from, and `get.sh`'s |
+| Server | `nebrio-server-vX.Y.Z-linux-amd64.deb`, `…-linux-arm64.deb` | built; the Debian package is called `nebrio-server` |
+| Server | `nebrio-server-vX.Y.Z-macos-arm64.tar.gz`, `…-macos-x64.tar.gz`, `…-macos-arm64.pkg`, `…-macos-x64.pkg` | built |
 | Both | `SHA256SUMS` | every file above that this release has |
-| Old names | `hypernova-vX.Y.Z.apk`, `hypernova-vX.Y.Z.json` | **never rename or drop.** Servers already running look for exactly these, and for `hypernova-server-vX.Y.Z-linux.tar.gz` |
+| Old names | `nebrio-vX.Y.Z.apk`, `nebrio-vX.Y.Z.json` | **never rename or drop.** Servers already running look for exactly these, and for `nebrio-server-vX.Y.Z-linux.tar.gz` |
 
-The `hypernova` command on a server keeps its name: it's used
+The `nebrio` command on a server keeps its name: it's used
 everywhere, and renaming it would break every install. The note keeps its name too: it describes the client and
 the server's package together.
 
@@ -38,15 +38,15 @@ publishes the next version, `vX.Y.Z` (below), with four files:
 
 | File | What |
 |---|---|
-| `hypernova-client-vX.Y.Z-android.apk` | the client, the Android app, signed with the release key (repo secrets), `:app:distRelease` |
-| `hypernova-vX.Y.Z.apk` | the same file, for servers that only know this name. A server reads the client's name first, this one if a release has no other, and fetches one (`daemon/src/releases.ts`) |
-| `hypernova-vX.Y.Z.json` | the version note, `{"versionCode": N, "versionName": "X.Y.Z", "sha256": "<the APK's SHA-256, hex>", "serverSha256": "<the server package's SHA-256, hex>"}`: `dist/hypernova.json` with the checksums added (`jq`, checked before it's attached; `serverSha256` from 2026-10-31, for servers that update themselves, docs/PROTOCOL.md, "The server's own update", which install nothing from a note without it). Servers read it to know the release's versionCode without downloading the APK, fetch the APK only when it's newer than the one they hand out, and offer it only when its SHA-256 matches (docs/PROTOCOL.md, "Where the offered APK comes from"). A release without it (from before 2026-10-31) is never offered by a server |
-| `hypernova-server-vX.Y.Z-linux.tar.gz` | the Linux server package, `scripts/pack-linux.sh` renamed: the daemon's sources and lockfile, the font, the install script, `LINUX.md` as its README. No `node_modules` and no Node, so one package serves x86_64 and arm64 (the install fetches Node.js for the server and builds node-pty there) |
+| `nebrio-client-vX.Y.Z-android.apk` | the client, the Android app, signed with the release key (repo secrets), `:app:distRelease` |
+| `nebrio-vX.Y.Z.apk` | the same file, for servers that only know this name. A server reads the client's name first, this one if a release has no other, and fetches one (`daemon/src/releases.ts`) |
+| `nebrio-vX.Y.Z.json` | the version note, `{"versionCode": N, "versionName": "X.Y.Z", "sha256": "<the APK's SHA-256, hex>", "serverSha256": "<the server package's SHA-256, hex>"}`: `dist/nebrio.json` with the checksums added (`jq`, checked before it's attached; `serverSha256` from 2026-10-31, for servers that update themselves, docs/PROTOCOL.md, "The server's own update", which install nothing from a note without it). Servers read it to know the release's versionCode without downloading the APK, fetch the APK only when it's newer than the one they hand out, and offer it only when its SHA-256 matches (docs/PROTOCOL.md, "Where the offered APK comes from"). A release without it (from before 2026-10-31) is never offered by a server |
+| `nebrio-server-vX.Y.Z-linux.tar.gz` | the Linux server package, `scripts/pack-linux.sh` renamed: the daemon's sources and lockfile, the font, the install script, `LINUX.md` as its README. No `node_modules` and no Node, so one package serves x86_64 and arm64 (the install fetches Node.js for the server and builds node-pty there) |
 
 One job builds both, so one push makes one release and every release has both, even when only the
 daemon changed. A release published by hand keeps the tag it was given, and gets them all
 attached under that tag's name (the note last, after the APK). Installing the server package: [INSTALL.md](INSTALL.md), "Install";
-in one line, `curl -fsSL https://ljmerza.github.io/Hypernova/get.sh | bash`.
+in one line, `curl -fsSL https://ljmerza.github.io/Nebrio/get.sh | bash`.
 
 ### The server's other packages
 
@@ -54,8 +54,8 @@ That job's release is then added to by `.github/workflows/server-packages.yml`, 
 
 | Job | Runner | Attaches, once its tests pass |
 |---|---|---|
-| `deb` (matrix) | `ubuntu-24.04`, `ubuntu-24.04-arm` | `hypernova-server-vX.Y.Z-linux-<arch>.deb`, after `scripts/test-server-deb.sh` on Ubuntu 24.04 and Debian 12 |
-| `macos` (matrix) | `macos-latest` (arm64), `macos-26-intel` (x64) | `hypernova-server-vX.Y.Z-macos-<arch>.tar.gz`, then `.pkg`, each after `scripts/test-macos-smoke.sh` |
+| `deb` (matrix) | `ubuntu-24.04`, `ubuntu-24.04-arm` | `nebrio-server-vX.Y.Z-linux-<arch>.deb`, after `scripts/test-server-deb.sh` on Ubuntu 24.04 and Debian 12 |
+| `macos` (matrix) | `macos-latest` (arm64), `macos-26-intel` (x64) | `nebrio-server-vX.Y.Z-macos-<arch>.tar.gz`, then `.pkg`, each after `scripts/test-macos-smoke.sh` |
 | `macos-unit` | `macos-latest` | nothing: the daemon's whole suite on a Mac, through `scripts/test-with-limits.mjs` (5 minutes a test, 10 a file, 19 the run, and a summary). `continue-on-error` until a run has shown it green; nothing depends on it either way |
 
 Then `android-release.yml`'s own `checksums` job, on `ubuntu-latest`, once this workflow and `client-packages.yml` have
@@ -73,14 +73,14 @@ is published, the `.deb`s and Mac files aren't there yet, and `get.sh` on a Mac 
 **To try these without publishing:** a pull request that touches them runs `server-packages.yml` with
 nothing attached, and keeps the files as the run's artifacts.
 
-The note `hypernova-vX.Y.Z.json` keeps exactly its fields: a server reads `versionCode`, `versionName`,
+The note `nebrio-vX.Y.Z.json` keeps exactly its fields: a server reads `versionCode`, `versionName`,
 `sha256` and `serverSha256`. The new files' checksums are in `SHA256SUMS`, not the note.
 
 ### The Mac packages
 
 **Tarball and `.pkg`, no `.dmg`.** A `.dmg` is for dragging an app to Applications; this is a background
 service set up per user, with nothing to drag. The `.pkg` does what the `.deb` does: `pkgbuild` and
-`productbuild` put the release in `/usr/local/lib/hypernova-server` and add `hypernova-server-setup`, and
+`productbuild` put the release in `/usr/local/lib/nebrio-server` and add `nebrio-server-setup`, and
 its scripts do nothing else. Its last page says what to run next. The tarball is what `get.sh` uses.
 
 **Unsigned.** What that shows a person: [INSTALL.md, "What macOS shows you"](INSTALL.md#what-macos-shows-you).
@@ -118,9 +118,9 @@ and so on, or a manual run, attaches nothing and keeps the files and screenshots
 
 | Job | Runner | Attaches, once `scripts/test-client-package.sh` has passed |
 |---|---|---|
-| `linux` (matrix) | `ubuntu-24.04`, `ubuntu-24.04-arm` | `hypernova-client-vX.Y.Z-linux-<arch>.deb`; on amd64 also `…-linux-x64.tar.gz`, the folder `:desktop:createDistributable` makes |
-| `macos` (matrix) | `macos-latest` (arm64), `macos-26-intel` (x64) | `hypernova-client-vX.Y.Z-macos-<arch>.dmg` |
-| `windows` | `windows-latest` | `hypernova-client-vX.Y.Z-windows-x64.msi` |
+| `linux` (matrix) | `ubuntu-24.04`, `ubuntu-24.04-arm` | `nebrio-client-vX.Y.Z-linux-<arch>.deb`; on amd64 also `…-linux-x64.tar.gz`, the folder `:desktop:createDistributable` makes |
+| `macos` (matrix) | `macos-latest` (arm64), `macos-26-intel` (x64) | `nebrio-client-vX.Y.Z-macos-<arch>.dmg` |
+| `windows` | `windows-latest` | `nebrio-client-vX.Y.Z-windows-x64.msi` |
 
 Each carries its own Java, all of its modules (`includeAllModules`). A package can only be built on its own system. No job
 installs the Android SDK: `:desktop` builds without it, and `ubuntu-24.04-arm` hasn't got one.
@@ -135,14 +135,14 @@ reaches the feed over mutual TLS. The real app is then started on that pairing, 
 certified device connected. On Windows a second `.msi` a patch newer goes over the first, and only one entry may be left.
 Then it's removed, and nothing may be left. The screenshots are in the run's artifacts: **look at them**, as a test can't.
 
-**The keychain** (`--keychain`, on each job): the device key's and the tokens' whole way, each step a real connection from the same folder, with no new pairing. Paired on the file, as an install from before is; both moved to the keychain, the key's file gone and the token out of the settings; a restart reads them back. A copy of the folder holds no token and connects to nothing, even beside the same keyring (not on Windows, where the same login can open it). Locked at the start, and with no keychain at all: the server waits, connects to nothing, and its entry stays. On Linux a real locked keyring, the password given with the app still running, and Try again connects on the same key and token. A second server paired with it locked: a new key and its token in the file, connected, the first still waiting. Back: both linked, each on its own token, the file's key over the old. Forget: that server and its item go (on Linux it counts the real keyring's items), the other connects. The first key and both tokens have to be in no log, no probe's answer, no file of the folder and not readable in the keyring. **It's always a throwaway keychain:** on Linux `dbus-run-session` and `gnome-keyring-daemon` in a temp home, on a Mac a new keychain made the default for the run (locked and missing are `HYPERNOVA_CLIENT_KEYCHAIN=off` there, as a runner can't lose its own, and it can't be unlocked in the same run), on Windows the runner's own user. It's strict: a failure on a Mac or Windows costs that package, not the release. **Those two have never run this.** Without `--keychain` and without `CI`, a tarball's run stays out of keychains altogether.
+**The keychain** (`--keychain`, on each job): the device key's and the tokens' whole way, each step a real connection from the same folder, with no new pairing. Paired on the file, as an install from before is; both moved to the keychain, the key's file gone and the token out of the settings; a restart reads them back. A copy of the folder holds no token and connects to nothing, even beside the same keyring (not on Windows, where the same login can open it). Locked at the start, and with no keychain at all: the server waits, connects to nothing, and its entry stays. On Linux a real locked keyring, the password given with the app still running, and Try again connects on the same key and token. A second server paired with it locked: a new key and its token in the file, connected, the first still waiting. Back: both linked, each on its own token, the file's key over the old. Forget: that server and its item go (on Linux it counts the real keyring's items), the other connects. The first key and both tokens have to be in no log, no probe's answer, no file of the folder and not readable in the keyring. **It's always a throwaway keychain:** on Linux `dbus-run-session` and `gnome-keyring-daemon` in a temp home, on a Mac a new keychain made the default for the run (locked and missing are `NEBRIO_CLIENT_KEYCHAIN=off` there, as a runner can't lose its own, and it can't be unlocked in the same run), on Windows the runner's own user. It's strict: a failure on a Mac or Windows costs that package, not the release. **Those two have never run this.** Without `--keychain` and without `CI`, a tarball's run stays out of keychains altogether.
 
 To try it on Linux here: in a throwaway `ubuntu:24.04` with `sudo`, `CI=true`, node on the path, `npm ci --ignore-scripts`
 in `daemon/`, and `xvfb xdotool imagemagick openssl`, plus `dbus gnome-keyring` (and `libsecret-tools` for `--tarball`) with `--keychain`. Build with `-PdesktopVersion=` the `--version` it's given. `--tarball` needs no `CI`, as it installs nothing, unless it's given `--keychain`.
 
-**The one line** (`scripts/get-client.sh`; docs/INSTALL.md, "The desktop client"). `pages.yml` serves it at `https://ljmerza.github.io/Hypernova/get-client.sh`, and `get.sh` a second time as `get-server.sh`, so it's live when it reaches `main`, whatever the release. It reads the release's list of files and its `SHA256SUMS`, so all it needs of this workflow is the files' names.
+**The one line** (`scripts/get-client.sh`; docs/INSTALL.md, "The desktop client"). `pages.yml` serves it at `https://ljmerza.github.io/Nebrio/get-client.sh`, and `get.sh` a second time as `get-server.sh`, so it's live when it reaches `main`, whatever the release. It reads the release's list of files and its `SHA256SUMS`, so all it needs of this workflow is the files' names.
 
-`client-packages.yml` proves it on the package just built, **after** that package is attached, so a fault in the script turns the run red and costs no file. `scripts/test-client-package.sh --get-client` has `get-client.sh` do the install, then runs the same checks as above (no `--keychain`, no pictures). It can't download a release that isn't out, so it uses `HYPERNOVA_CLIENT_DIR`, a test-only variable taking the files and a `SHA256SUMS` from a folder. A wrong checksum first, which must install nothing. On a Mac: refused while the app is open, and a file fetched with the runner's real `curl` has to have no quarantine flag. On Windows a step shows what it says on Git Bash, and that's all it does there. The job `get-client-script` runs `scripts/test-get-client.sh`, its decisions with stand-ins, under Ubuntu's bash, a Mac's own and bash 3.2 in Docker.
+`client-packages.yml` proves it on the package just built, **after** that package is attached, so a fault in the script turns the run red and costs no file. `scripts/test-client-package.sh --get-client` has `get-client.sh` do the install, then runs the same checks as above (no `--keychain`, no pictures). It can't download a release that isn't out, so it uses `NEBRIO_CLIENT_DIR`, a test-only variable taking the files and a `SHA256SUMS` from a folder. A wrong checksum first, which must install nothing. On a Mac: refused while the app is open, and a file fetched with the runner's real `curl` has to have no quarantine flag. On Windows a step shows what it says on Git Bash, and that's all it does there. The job `get-client-script` runs `scripts/test-get-client.sh`, its decisions with stand-ins, under Ubuntu's bash, a Mac's own and bash 3.2 in Docker.
 
 **The versions.** The tag gives `-PdesktopVersion`, and each system takes it its own way (`android/desktop/build.gradle.kts`;
 `./gradlew -q :desktop:packageVersions -PdesktopVersion=…` prints them):
@@ -159,11 +159,11 @@ Anything after the numbers (a tag by hand, `v0.30.0-rc1`) stays in the file's na
 **Windows upgrades** come from one fixed `upgradeUuid`. Never change it, a rename included: every install would stay beside the new one.
 
 **Icons.** `android/desktop/icons/`: `.icns` and `.ico` are checked in, made by `make-icons.py` (Pillow) from the 512 px
-`hypernova-client.png`, a stopgap crop. Run it again when that picture changes.
+`nebrio-client.png`, a stopgap crop. Run it again when that picture changes.
 
 **The licences.** `:desktop:clientLegal` puts `THIRD-PARTY-NOTICES.md`, the Apache License 2.0 text, the fonts' licences and
 `packaging/legal/LICENSES-skia-bundled.txt` in every package's `resources/legal` folder, beside the app's jars
-(`/opt/hypernova-client/lib/app/resources/legal` on Linux, `Contents/app/resources/legal` on a Mac, `app\resources\legal` on Windows). The Java carries its own in `legal`
+(`/opt/nebrio-client/lib/app/resources/legal` on Linux, `Contents/app/resources/legal` on a Mac, `app\resources\legal` on Windows). The Java carries its own in `legal`
 under its runtime. The other libraries' are inside their jars. What Skiko's native library holds was read from the strings
 in the Linux x64 library: when Skiko moves, look again.
 
@@ -235,8 +235,8 @@ client's under Client and the server's at the end, and takes the line away when 
 
 `scripts/rename-releases.sh` turns each `v0.2.0-ljm.N` release into `v0.2.N`: a new tag at the same
 commit, the release moved onto it and retitled, the tag names in its notes rewritten, its assets
-renamed (`hypernova-v0.2.0-ljm.N.apk` to `hypernova-v0.2.N.apk`, the server package likewise; an
-early plain `hypernova.apk` keeps its name), then the old tag deleted. The newest stays the latest
+renamed (`nebrio-v0.2.0-ljm.N.apk` to `nebrio-v0.2.N.apk`, the server package likewise; an
+early plain `nebrio.apk` keeps its name), then the old tag deleted. The newest stays the latest
 release until v0.3.0. It is a dry run (the plan, nothing changed) unless given `--apply`, and safe
 to run again. Run it before the first v0.3.0 is published, so that release's notes start from the
 last v0.2.N rather than from upstream's v0.2.0. Clones keep the old tags until
@@ -246,20 +246,21 @@ last v0.2.N rather than from upstream's v0.2.0. Clones keep the old tags until
 
 People install the **release build** of the APK. R8 shrinks and renames it, and it is built without
 the Compose tooling; it is not debuggable, so nobody with adb can `run-as` the app and read its
-pairing tokens; and **the Hypernova release key** signs it. Nobody is ever given the debug APK
-(`./gradlew :app:dist`, `dist/hypernova-debug.apk`): it exists for development only.
+pairing tokens; and **the Nebrio release key** signs it. Nobody is ever given the debug APK
+(`./gradlew :app:dist`, `dist/nebrio-debug.apk`): it exists for development only.
 
 ### The release key
 
 The workflow reads it from four repository secrets: `HYPERNOVA_KEYSTORE_B64` (base64 of the
-`.jks`), `HYPERNOVA_KEYSTORE_PASSWORD`, `HYPERNOVA_KEY_ALIAS` and `HYPERNOVA_KEY_PASSWORD`. It
+`.jks`), `HYPERNOVA_KEYSTORE_PASSWORD`, `HYPERNOVA_KEY_ALIAS` and `HYPERNOVA_KEY_PASSWORD`, named as they were
+before the app was called Nebrio: GitHub can't rename a secret or show it again. It
 writes them into a `keystore.properties` in the runner's temporary folder and points
-`HYPERNOVA_KEYSTORE_PROPS` at it.
+`NEBRIO_KEYSTORE_PROPS` at it.
 
 A local release build reads the same kind of file. Four entries go in
 `keystore.properties`: `storeFile` (relative to its own folder, or absolute), `storePassword`,
-`keyAlias` and `keyPassword`. If `HYPERNOVA_KEYSTORE_PROPS` is set, the file is read from there;
-if not, from `~/.hypernova-signing/keystore.properties` (folder `0700`, files `0600`), which is
+`keyAlias` and `keyPassword`. If `NEBRIO_KEYSTORE_PROPS` is set, the file is read from there;
+if not, from `~/.nebrio-signing/keystore.properties` (folder `0700`, files `0600`), which is
 **outside the repository**. A PKCS12 store has a single password, so both passwords are the same.
 `apksigner verify --print-certs` prints a release APK's signing certificate and its SHA-256 (see
 Verify).
@@ -267,10 +268,10 @@ Verify).
 **Back the key up, and keep it secret.** Android accepts an update only if the key that signed it
 is the one that signed the installed app. That means:
 
-- **Lose the key, and no update to Hypernova is ever possible again.** Every phone would then
+- **Lose the key, and no update to Nebrio is ever possible again.** Every phone would then
   lose its pairing and settings: the app would have to be uninstalled and replaced by a new one
   signed with a new key.
-- **A leaked key lets anyone build an "update" that phones accept as Hypernova.**
+- **A leaked key lets anyone build an "update" that phones accept as Nebrio.**
 
 Keep the `.jks` and its passwords together, somewhere other than the repository secrets (an
 encrypted drive, or a password manager's secure attachment). The repository, an unencrypted cloud
@@ -289,8 +290,8 @@ From `android/`, with JDK 21:
 
 It writes three files into `dist/`:
 
-- `hypernova.apk`, the release APK. It comes to about 13 MB, against about 48 MB for the debug one.
-- `hypernova.json` holds its version note, `{"versionCode": N, "versionName": "0.3.0"}`. For the
+- `nebrio.apk`, the release APK. It comes to about 13 MB, against about 48 MB for the debug one.
+- `nebrio.json` holds its version note, `{"versionCode": N, "versionName": "0.3.0"}`. For the
   versionCode, the build's minute counted from 2026-01-01 is used, so every build updates the one
   before it. The
   versionName is `-PappVersion` when that is given (a release, see "Versions" above); otherwise it
@@ -298,19 +299,19 @@ It writes three files into `dist/`:
   commits since, the commit, and `-dirty` for uncommitted changes (`0.5.0`,
   `0.5.0-3-g1a2b3c4-dirty`); or `0.0.0-dev` with no git or no tag. Settings → About shows it along
   with the build.
-- `hypernova-mapping.txt`, the mapping from R8. **Store it with the release**: the workflow uploads
+- `nebrio-mapping.txt`, the mapping from R8. **Store it with the release**: the workflow uploads
   it as an artifact, and it isn't published. Without it, a crash trace from this build can't be
   read; with it:
-  `$ANDROID_HOME/cmdline-tools/latest/bin/retrace dist/hypernova-mapping.txt trace.txt`.
+  `$ANDROID_HOME/cmdline-tools/latest/bin/retrace dist/nebrio-mapping.txt trace.txt`.
 
 `distRelease` won't start without the release key (it never publishes an APK signed with the debug
 key). Once the build is done, it checks the APK for v2 and v3 signatures and for exactly one
 signer, whose certificate has to be the keystore's own and never Android's debug key.
 
-The daemon serves `dist/hypernova.apk` and its note (or a copy of them in `<support>/android/`) on
+The daemon serves `dist/nebrio.apk` and its note (or a copy of them in `<support>/android/`) on
 the "Get the app" page and to the phone's in-app update; it prefers an APK whose name lacks `-debug`
 to a debug one. It also puts the latest GitHub release's APK into `<support>/android/` by itself
-when that release's versionCode (in its `hypernova-vX.Y.Z.json`) is higher than the one it hands
+when that release's versionCode (in its `nebrio-vX.Y.Z.json`) is higher than the one it hands
 out now. It checks 30 s after start and every 6 hours (`releaseCheck: false` switches this off),
 and connected phones are told about the new APK at once (`{topic:"latest_apk.changed"}`, docs/PROTOCOL.md).
 
@@ -325,10 +326,10 @@ The app carries no Tailscale node (removed 2026-10-30): no Go, gomobile, NDK or
 
 ```bash
 BT=$ANDROID_HOME/build-tools/37.0.0
-$BT/apksigner verify --print-certs --verbose --min-sdk-version 24 dist/hypernova.apk
+$BT/apksigner verify --print-certs --verbose --min-sdk-version 24 dist/nebrio.apk
 #   Verified using v2 scheme: true, v3 scheme: true; Number of signers: 1;
 #   certificate SHA-256 digest: the release key's
-$BT/aapt2 dump badging dist/hypernova.apk | grep -E "package:|sdkVersion|debuggable"
+$BT/aapt2 dump badging dist/nebrio.apk | grep -E "package:|sdkVersion|debuggable"
 #   minSdkVersion 29, targetSdkVersion 36, and no "application-debuggable" line
 ```
 
@@ -342,7 +343,7 @@ new and empty, and count:
 LC_ALL=C grep -a -r -c "$USER" <unzipped folder> | grep -v ':0$'     # expect nothing
 ```
 
-On a phone or emulator, `adb shell run-as com.prudnikweb.hypernova ls` has to answer "package not
+On a phone or emulator, `adb shell run-as io.github.ljmerza.nebrio ls` has to answer "package not
 debuggable".
 
 ### Moving from the debug build
@@ -351,15 +352,15 @@ Updating between the debug APK and the release one doesn't work on a phone, in e
 Android turns down an update signed with a different key, and the in-app update tells you "this
 update is signed with another key than the app on this phone". Nothing in the app pins a certificate
 of its own: the update's integrity rests on Android's check (`data/UpgradeSteps.kt`). The way across
-is to uninstall Hypernova once, install `hypernova.apk` and pair again. The server keeps one device
+is to uninstall Nebrio once, install `nebrio.apk` and pair again. The server keeps one device
 per install, so remove the old one with `DELETE /local/devices/{id}`.
 
 ## The server's packages
 
 ```bash
-scripts/pack-linux.sh              # dist/linux/hypernova-<version>.tar.gz; its path is the last line printed
-scripts/pack-deb.sh amd64          # dist/deb/hypernova-server_<version>_amd64.deb (or arm64)
-scripts/pack-macos.sh arm64        # dist/macos/hypernova-server-<version>-macos-arm64.tar.gz (or x64)
+scripts/pack-linux.sh              # dist/linux/nebrio-<version>.tar.gz; its path is the last line printed
+scripts/pack-deb.sh amd64          # dist/deb/nebrio-server_<version>_amd64.deb (or arm64)
+scripts/pack-macos.sh arm64        # dist/macos/nebrio-server-<version>-macos-arm64.tar.gz (or x64)
 scripts/pack-macos.sh arm64 --pkg  # …macos-arm64.pkg: on a Mac only
 
 scripts/test-server-deb.sh         # the .deb in Docker on Ubuntu 24.04, Debian 12 and 13: install, a user's

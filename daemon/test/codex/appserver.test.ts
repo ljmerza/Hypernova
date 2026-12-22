@@ -17,7 +17,7 @@ test('handshake: initialize then initialized, over a socket path with spaces', (
   assert.equal(link.isOpen, true)
   await fake.waitFor('initialized')
   assert.deepEqual(fake.calls.map((c) => c.method), ['initialize', 'initialized'])
-  assert.deepEqual(fake.calls[0]!.params, { clientInfo: { name: 'hypernova', title: 'Hypernova', version: '1.2.3' }, capabilities: { experimentalApi: true } })
+  assert.deepEqual(fake.calls[0]!.params, { clientInfo: { name: 'nebrio', title: 'Nebrio', version: '1.2.3' }, capabilities: { experimentalApi: true } })
   assert.equal(typeof fake.calls[0]!.id, 'number')
   assert.equal(fake.calls[1]!.id, undefined)
 }))

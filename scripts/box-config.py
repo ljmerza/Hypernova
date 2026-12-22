@@ -104,8 +104,8 @@ def remove(path):
 
 
 def strip_loopback_hooks(settings):
-    """The host's Hypernova hooks carry the host daemon's secret: they never land here (the box's own go in at
-    `hypernova integrate`)."""
+    """The host's Nebrio hooks carry the host daemon's secret: they never land here (the box's own go in at
+    `nebrio integrate`)."""
     hooks = settings.get("hooks")
     if not isinstance(hooks, dict):
         return 0

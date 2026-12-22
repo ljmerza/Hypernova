@@ -10,8 +10,8 @@ const roomy = { bytes: 64 * 1024 * 1024, inodes: 1000, floorBytes: 0, floorInode
 
 test('limits: defaults, and the environment’s when set', () => {
   assert.deepEqual(limitsFromEnv({}), { bytes: 4096 * 1048576, inodes: 200_000, floorBytes: 50 * 1024 * 1048576, floorInodes: 100_000 })
-  assert.equal(limitsFromEnv({ HYPERNOVA_ISO_DISK_MB: '1' }).bytes, 1048576)
-  assert.equal(limitsFromEnv({ HYPERNOVA_ISO_DISK_MB: '-1' }).bytes, 4096 * 1048576, 'nonsense ignored')
+  assert.equal(limitsFromEnv({ NEBRIO_ISO_DISK_MB: '1' }).bytes, 1048576)
+  assert.equal(limitsFromEnv({ NEBRIO_ISO_DISK_MB: '-1' }).bytes, 4096 * 1048576, 'nonsense ignored')
 })
 
 test('bytes, inodes and the floor each stop a session', () => {

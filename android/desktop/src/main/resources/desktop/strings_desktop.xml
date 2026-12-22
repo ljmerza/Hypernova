@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The words only the desktop app has. Everything else it says is the phone's (app/src/main/res/values). -->
 <resources>
-    <string name="desk_pair_help">On your server, run hypernova pair and copy the link it prints under the code. Paste it here. A link works once and lasts 10 minutes.</string>
+    <string name="desk_pair_help">On your server, run nebrio pair and copy the link it prints under the code. Paste it here. A link works once and lasts 10 minutes.</string>
     <string name="desk_pair_field">Pairing link</string>
     <string name="desk_pair_too_long">That\'s more text than a pairing link.</string>
-    <string name="desk_bad_link_body">That isn\'t a pairing link. Run hypernova pair on your server and paste the link it prints.</string>
-    <string name="desk_expired_body">Codes work once and last 10 minutes. On your server, run hypernova pair again and paste the new link.</string>
-    <string name="desk_closed_body">Your server takes a code only while it shows one. Run hypernova pair on it again and paste the new link.</string>
-    <string name="desk_too_many_body">Your server has stopped taking codes for now. Wait a little, run hypernova pair again and paste the new link.</string>
+    <string name="desk_bad_link_body">That isn\'t a pairing link. Run nebrio pair on your server and paste the link it prints.</string>
+    <string name="desk_expired_body">Codes work once and last 10 minutes. On your server, run nebrio pair again and paste the new link.</string>
+    <string name="desk_closed_body">Your server takes a code only while it shows one. Run nebrio pair on it again and paste the new link.</string>
+    <string name="desk_too_many_body">Your server has stopped taking codes for now. Wait a little, run nebrio pair again and paste the new link.</string>
     <string name="desk_pair_another">Pair another</string>
     <string name="desk_drop_folder">%1$s is a folder. Only files can be attached.</string>
     <string name="desk_link_linked">Linked</string>
@@ -20,7 +20,7 @@
     <string name="desk_link_unpaired">Not paired</string>
     <string name="desk_stale">These are the sessions as they were when it last answered.</string>
     <string name="desk_unpaired_title">%1$s no longer accepts this computer.</string>
-    <string name="desk_unpaired_body">To pair again, run hypernova pair on it and paste the link it prints.</string>
+    <string name="desk_unpaired_body">To pair again, run nebrio pair on it and paste the link it prints.</string>
     <string name="desk_pair_again">Pair again</string>
     <string name="desk_no_sessions">No sessions yet.</string>
     <string name="desk_no_sessions_body">They show here as soon as your server has some.</string>
@@ -111,13 +111,13 @@
     <string name="desk_key_file_down">Your system\'s keychain is locked or isn\'t running, so the key is in a private file in this app\'s folder for now. This computer still connects. The key moves to the keychain when you try again with it unlocked, or the next time this app starts.</string>
     <string name="desk_key_file_no_helper">The key is in a private file in this app\'s folder, because this app can\'t reach a keychain here. On Linux it needs secret-tool (the libsecret-tools package) and a running keychain such as GNOME Keyring or KWallet. It then moves there the next time this app starts.</string>
     <string name="desk_key_file_did_not_hold">Your system\'s keychain didn\'t give the key back correctly, so it stays in a private file in this app\'s folder. This computer still connects, and this app tries again the next time it starts.</string>
-    <string name="desk_key_file_off">The key is in a private file in this app\'s folder, because HYPERNOVA_CLIENT_KEYCHAIN is off.</string>
+    <string name="desk_key_file_off">The key is in a private file in this app\'s folder, because NEBRIO_CLIENT_KEYCHAIN is off.</string>
     <string name="desk_key_file_note">Any program running as you can read that file, and so can anyone with a copy of your home folder, unless the disk is encrypted.</string>
     <string name="desk_token_keychain">The sign-in token for each server you pair is in the keychain too, so a copy of this app\'s folder can\'t connect as this computer. Other programs running as you can still ask the keychain for them while you\'re logged in.</string>
     <string name="desk_token_file_down">Your system\'s keychain is locked or isn\'t running, so a sign-in token is in a private file in this app\'s folder for now. This computer still connects. The token moves to the keychain when you try again with it unlocked, or the next time this app starts.</string>
     <string name="desk_token_file_no_helper">The sign-in tokens are in a private file in this app\'s folder, because this app can\'t reach a keychain here.</string>
     <string name="desk_token_file_did_not_hold">Your system\'s keychain didn\'t give a sign-in token back correctly, so it stays in a private file in this app\'s folder. This computer still connects, and this app tries again the next time it starts.</string>
-    <string name="desk_token_file_off">The sign-in tokens are in a private file in this app\'s folder, because HYPERNOVA_CLIENT_KEYCHAIN is off.</string>
+    <string name="desk_token_file_off">The sign-in tokens are in a private file in this app\'s folder, because NEBRIO_CLIENT_KEYCHAIN is off.</string>
     <string name="desk_token_file_note">A copy of that file can connect as this computer until you unpair it on your server. Any program running as you can read it too.</string>
     <string name="desk_token_retry">Try again</string>
     <string name="desk_token_retrying">Asking the keychain…</string>
@@ -125,7 +125,7 @@
     <string name="desk_wait_locked">The sign-in token for %1$s is in your system\'s keychain, and the keychain is locked or isn\'t running. Nothing is lost and you don\'t need to pair again. Unlock it, then try again.</string>
     <string name="desk_wait_gone">Your system\'s keychain has no sign-in token for %1$s. If it\'s only locked, unlock it and try again. If the keychain was reset or this app\'s folder moved, the token is gone, and you\'ll need to pair again.</string>
     <string name="desk_wait_no_helper">The sign-in token for %1$s is in your system\'s keychain, and this app can\'t reach a keychain here. On Linux it needs secret-tool (the libsecret-tools package). Install it and start this app again.</string>
-    <string name="desk_wait_off">The sign-in token for %1$s is in your system\'s keychain, and HYPERNOVA_CLIENT_KEYCHAIN is off, so this app won\'t ask it. Remove that setting and start this app again.</string>
+    <string name="desk_wait_off">The sign-in token for %1$s is in your system\'s keychain, and NEBRIO_CLIENT_KEYCHAIN is off, so this app won\'t ask it. Remove that setting and start this app again.</string>
     <string name="desk_wait_forget">Forget %1$s</string>
     <string name="desk_wait_forget_note">Forgetting a server means pairing it again. Its token is removed from the keychain as soon as the keychain lets it.</string>
     <string name="desk_alerts_only_open">Alerts only come while this app is running. Closing the window ends it, so minimize the window instead.</string>
@@ -151,6 +151,6 @@
     <string name="desk_term_paste_yes">Paste lines</string>
     <string name="desk_mcp_pick">Choose a server to see it.</string>
     <string name="desk_plugin_pick">Choose a plugin to see it.</string>
-    <string name="desk_unlist_detail">This computer stops seeing its sessions. To pair again, run hypernova pair on the server and paste the new link.</string>
+    <string name="desk_unlist_detail">This computer stops seeing its sessions. To pair again, run nebrio pair on the server and paste the new link.</string>
     <string name="desk_unlisted_disconnected">Gone from this computer. The server couldn\'t be reached, so remove this computer there too.</string>
 </resources>

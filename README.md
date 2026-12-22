@@ -1,11 +1,11 @@
-# Hypernova
+# Nebrio
 
 **Your Claude Code and Codex fleet, in your pocket.**
 
-Hypernova is an Android app and a small server you run on your own machines. Pair one server or
+Nebrio is an Android app and a small server you run on your own machines. Pair one server or
 several and all your agents show up in one list, with the ones that need you at the top.
 
-[Releases](https://github.com/ljmerza/Hypernova/releases/latest) · [Install guide](docs/INSTALL.md) ·
+[Releases](https://github.com/ljmerza/Nebrio/releases/latest) · [Install guide](docs/INSTALL.md) ·
 [Linux server](docs/LINUX.md) · [Protocol](docs/PROTOCOL.md)
 
 <table>
@@ -44,7 +44,7 @@ with diffs and settings on screens you tap and the live terminal there when you 
 - **Know your usage.** Every server gets a meter for each agent's limits, and Usage over time adds up your
   hours and tokens. A Claude Code session stopped by a limit can carry on by itself after the reset.
 - **No cloud in between.** Today's Android app talks straight to your server over your Wi-Fi or your
-  own VPN, with mutual TLS. There's no Hypernova account or server and no push service in the way.
+  own VPN, with mutual TLS. There's no Nebrio account or server and no push service in the way.
 
 That's only the highlights: over 160 capabilities are already built. Setup is a `curl` line, a sign-in
 and a QR code. In the
@@ -55,35 +55,35 @@ app, Settings → Hidden gestures shows the holds, swipes and pinches that nothi
 **The server**, on Ubuntu or Debian (x86_64 or arm64), as the user who'll run the agents, not root.
 
 ```bash
-curl -fsSL https://ljmerza.github.io/Hypernova/get.sh | bash
+curl -fsSL https://ljmerza.github.io/Nebrio/get.sh | bash
 ```
 
 (`get-server.sh` is the same file, to go with the client's `get-client.sh` below. `get.sh` isn't going anywhere.)
 
-That installs the system packages it needs (it asks for sudo), Node.js, the Hypernova service and
+That installs the system packages it needs (it asks for sudo), Node.js, the Nebrio service and
 Claude Code. Log out and back in, or open a new SSH session, for your PATH and the `claude` function.
 Then sign in to Claude Code once and pair your phone.
 
 ```bash
 claude
-hypernova pair
+nebrio pair
 ```
 
 **The client**: install the Android app from the
-[latest release](https://github.com/ljmerza/Hypernova/releases/latest)
-(`hypernova-client-<tag>-android.apk`, Android 10 or later), tap **Scan** in it and point it at the QR code `hypernova pair` shows.
-`hypernova doctor` checks every piece if something doesn't work. A small desktop client for Linux, Mac and Windows is on
+[latest release](https://github.com/ljmerza/Nebrio/releases/latest)
+(`nebrio-client-<tag>-android.apk`, Android 10 or later), tap **Scan** in it and point it at the QR code `nebrio pair` shows.
+`nebrio doctor` checks every piece if something doesn't work. A small desktop client for Linux, Mac and Windows is on
 each release too, and on Linux or a Mac this installs it:
 
 ```bash
-curl -fsSL https://ljmerza.github.io/Hypernova/get-client.sh | bash
+curl -fsSL https://ljmerza.github.io/Nebrio/get-client.sh | bash
 ```
 
 It's unsigned, so Windows warns, and a Mac does for a browser's download, and that line has only run on Linux so far: [`docs/INSTALL.md`, "The desktop client"](docs/INSTALL.md#the-desktop-client).
 
-The server updates itself to new releases (`hypernova auto-update off` turns that off), and the same
+The server updates itself to new releases (`nebrio auto-update off` turns that off), and the same
 `curl` line updates it by hand. Each release also has the server as a `.deb`
-(`hypernova-server-<tag>-linux-amd64.deb`, then `hypernova-server-setup`). Docker, the box (a
+(`nebrio-server-<tag>-linux-amd64.deb`, then `nebrio-server-setup`). Docker, the box (a
 container of its own for Claude Code working unattended on a repository, docs/INSTALL.md, "The box")
 and the manual steps are in [`docs/LINUX.md`](docs/LINUX.md).
 
@@ -120,8 +120,8 @@ cd android && ./gradlew :app:assembleDebug :app:testDebugUnitTest   # the app; n
 Fonts and code in `third_party/` keep their own licenses, listed in
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
-Claude and Claude Code are Anthropic's products, and Codex is OpenAI's. Hypernova is an independent
+Claude and Claude Code are Anthropic's products, and Codex is OpenAI's. Nebrio is an independent
 project with no affiliation to Anthropic or OpenAI.
 
-Hypernova began as a fork of [prudnik-web/Hypernova](https://github.com/prudnik-web/Hypernova) by
+Nebrio was called Hypernova until 2.0 ([moving over](docs/INSTALL.md#from-hypernova)). It began as a fork of [prudnik-web/Hypernova](https://github.com/prudnik-web/Hypernova) by
 Nikita Prudnikov.

@@ -69,7 +69,7 @@ test('rule paired gate: order of steps, paired routes never reached unidentified
   // The checklist before the gate (it has its own key check).
   r = await call(rig.api, '/qa/state')
   assert.equal(r.status, 401)
-  assert.equal(r.json.error.message, 'Open the checklist from the Hypernova app.')
+  assert.equal(r.json.error.message, 'Open the checklist from the Nebrio app.')
   // Previews by link before the gate.
   r = await call(rig.api, '/p/good/index.html?x=1')
   assert.equal(r.status, 200)
@@ -167,7 +167,7 @@ test('rule local network: OPTIONS, the open routes, wrong device, certificate al
   // Without a certificate exactly these get further: the new ways in, and the old ones (to the legacy door).
   const open: [string, string][] = [
     ['GET', '/api/health'], ['POST', '/api/link-phone'], ['POST', '/api/phones/certificate'],
-    ['GET', '/download/android'], ['GET', '/download/android/Hypernova.apk'], ['GET', '/pair'],
+    ['GET', '/download/android'], ['GET', '/download/android/Nebrio.apk'], ['GET', '/pair'],
   ]
   for (const [m, p] of open) {
     const r = await call(rig.lan, p, { method: m })

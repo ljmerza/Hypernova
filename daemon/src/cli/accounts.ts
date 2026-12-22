@@ -1,11 +1,11 @@
-// `hypernova accounts list | save <name> | switch <name> | main <name> | rename <name> <new> | remove <name>` (docs/LINUX.md,
+// `nebrio accounts list | save <name> | switch <name> | main <name> | rename <name> <new> | remove <name>` (docs/LINUX.md,
 // "Saved accounts"): the owner's own way to the saved sign-ins of Claude Code and Codex on this server. It only asks the local API
 // (logins/route.ts) with the admin token, which holds every rule; it never reads a sign-in file or shows a token. A switch is asked
 // about first, in the server's words.
 import { createInterface } from 'node:readline'
 import { DaemonCallError, daemonCall, type Machine } from './core/index.ts'
 
-const USAGE = `usage: hypernova accounts <list | save <name> | switch <name> | main <name> | rename <name> <new name> | remove <name>> [--engine claude|codex]
+const USAGE = `usage: nebrio accounts <list | save <name> | switch <name> | main <name> | rename <name> <new name> | remove <name>> [--engine claude|codex]
   list [--json]         the saved accounts of each agent here: its name, which is main, which is live, and the live
                         sign-in when it isn't saved yet
   save <name>           save the sign-in that is live now under that name (sign in to the other account the usual way
@@ -52,7 +52,7 @@ function lines(engines: Wire[]): string[] {
     }
     if (e.available) {
       const l = e.live
-      if (l.state === 'unsaved') out.push(`  live: not saved yet (${l.email ?? 'no email'}). Save it: hypernova accounts save <name>`)
+      if (l.state === 'unsaved') out.push(`  live: not saved yet (${l.email ?? 'no email'}). Save it: nebrio accounts save <name>`)
       else if (l.state === 'none') out.push('  live: not signed in')
       else if (l.state === 'unknown') out.push('  live: signed in, but its files don’t say which account, so it can’t be saved or replaced')
       else if (l.state === 'unreadable') out.push('  live: its sign-in file can’t be read')
@@ -90,7 +90,7 @@ export async function runAccounts(m: Machine, words: string[], io: AccountsIo): 
     return await run(m, words, io)
   } catch (e) {
     if (e instanceof Usage) {
-      io.err(`hypernova accounts: ${e.message}`)
+      io.err(`nebrio accounts: ${e.message}`)
       io.err(USAGE)
       return 2
     }

@@ -33,7 +33,7 @@ const balances = openBalances({
 })
 /**
  * A balance as the providers piece makes it (the wire's names), in the store's own names: the store's views keep
- * them, as the hypernova command reads them, and the wire's are given where a view is sent (http/settings-wire.ts).
+ * them, as the nebrio command reads them, and the wire's are given where a view is sent (http/settings-wire.ts).
  */
 function storeBalance(b: BackendBalance | null): StoreBalance | null {
   if (!b) return null

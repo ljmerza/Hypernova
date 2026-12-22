@@ -1,5 +1,5 @@
 // Saved accounts through the real routes (docs/PROTOCOL.md, "Saved accounts"): a paired device, and the admin token on the local port (as the
-// `hypernova accounts` command uses it), list, save, switch with the server's ask first, rename, main and remove. The sign-in files are fakes in
+// `nebrio accounts` command uses it), list, save, switch with the server's ask first, rename, main and remove. The sign-in files are fakes in
 // the test's own Claude Code folder; no real sign-in, no real folder, no network. Codex isn't installed here, so it isn't listed.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

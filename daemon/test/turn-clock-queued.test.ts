@@ -43,13 +43,13 @@ const tool = (id: string) => ({ tool_name: 'Bash', tool_input: { command: 'sleep
 async function turnOneWithAQueuedPrompt(pid: number, sid: string): Promise<number> {
   const hook = hookOf(sid)
   const firstBusy = Date.now() - 20_000
-  await hook('UserPromptSubmit', { prompt: '[Hypernova test] one' })
+  await hook('UserPromptSubmit', { prompt: '[Nebrio test] one' })
   registered(pid, sid, 'busy', firstBusy, firstBusy - 1000)
   hub.scanRegistry()
   assert.ok(turnStartedAt(sid) !== null, 'turn one has a clock')
   // The queued prompt's UserPromptSubmit comes now, inside turn one: the same turn.
   const before = turnStartedAt(sid)
-  await hook('UserPromptSubmit', { prompt: '[Hypernova test] a turn of its own' })
+  await hook('UserPromptSubmit', { prompt: '[Nebrio test] a turn of its own' })
   assert.equal(turnStartedAt(sid), before)
   return firstBusy
 }

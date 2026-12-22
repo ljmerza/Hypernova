@@ -18,7 +18,7 @@ test('each kind of block is its heldUp cause, and comes back as the same kind', 
   }
 })
 
-test('a Codex rename says where its name is kept: codex stays, hypernova is this_app (batch wire-last)', () => {
+test('a Codex rename says where its name is kept: codex stays, nebrio is this_app (batch wire-last)', () => {
   assert.equal(nameKeptIn('codex'), 'codex')
-  assert.equal(nameKeptIn('hypernova'), 'this_app')
+  assert.equal(nameKeptIn('nebrio'), 'this_app')
 })

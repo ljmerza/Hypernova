@@ -1,5 +1,5 @@
 // Isolated sessions from this computer (docs/PROTOCOL.md, "From the server's command"; docs/SECURITY-MODEL.md, risk 28): the
-// local API behind `hypernova isolated run`, `watch`, `tell` and `stop` (src/cli/isolated-command.ts), for the admin token
+// local API behind `nebrio isolated run`, `watch`, `tell` and `stop` (src/cli/isolated-command.ts), for the admin token
 // only. A start is the apps' own: the same request through the same route (iso/route.ts), with the internet only, the
 // folders to read read-only, and a time limit the server keeps (iso/sessions.ts, checkTimeLimits). As many at a time as the
 // limit the owner set says, 1 unless they did (iso/setup.ts, `commandLimit`), each its own container, copy and time limit; only
@@ -63,7 +63,7 @@ export type CommandHost = {
   log: (...parts: unknown[]) => void
 }
 
-const unknown = (): Refusal => new Refusal(404, 'isolated_run_unknown', 'That isn’t a session hypernova isolated run started. hypernova isolated status lists those running.')
+const unknown = (): Refusal => new Refusal(404, 'isolated_run_unknown', 'That isn’t a session nebrio isolated run started. nebrio isolated status lists those running.')
 const wrong = (why: string): Refusal => new Refusal(400, 'isolated_run_wrong', why)
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const id8 = (id: string): string => id.slice(0, 8)
@@ -84,7 +84,7 @@ const keptRuns = (): Record<string, unknown>[] => endedCommandRuns().reverse()
   .map((r) => ({ ref: r.ids[0], endedTime: r.ended!.time, why: endWords(r.ended!) }))
 
 /**
- * What `hypernova isolated status` says of the command: whether it's allowed, how many may run at once, what keeps a start from going now, and each
+ * What `nebrio isolated status` says of the command: whether it's allowed, how many may run at once, what keeps a start from going now, and each
  * session that runs. Never the apps' own. [queue]: the starts that wait for a place, in order (iso/queue.ts), [queueDropped] the latest that were
  * dropped, each with why; [kept]: the latest runs that ended with work uncommitted. Each only when there are any.
  */
@@ -123,7 +123,7 @@ type Spec = { folder: string; reads: string[]; minutes: number; task: string; st
 
 /** Whether the server's own command may start isolated sessions now: the refusal if it may not. */
 function commandRefusal(): Refusal | null {
-  if (!isolatedOn()) return new Refusal(403, 'isolated_off', 'Isolated sessions are off on this server. Turn them on with hypernova isolated on.')
+  if (!isolatedOn()) return new Refusal(403, 'isolated_off', 'Isolated sessions are off on this server. Turn them on with nebrio isolated on.')
   if (!commandOn()) return new Refusal(403, 'isolated_command_off', `Starting isolated sessions from the server’s own command is off. ${COMMAND_NEEDS_DEVICE}`)
   return null
 }
@@ -256,7 +256,7 @@ function keepQueue(h: CommandHost): void {
 
 const isQueueId = (id: string): boolean => /^q-[A-Za-z0-9_-]+$/.test(id)
 const queuedNow = (id: string): Refusal =>
-  new Refusal(409, 'isolated_run_queued', `It still waits in the queue (place ${placeOf(id)}). It has no session yet: hypernova isolated unqueue ${id} takes it out.`)
+  new Refusal(409, 'isolated_run_queued', `It still waits in the queue (place ${placeOf(id)}). It has no session yet: nebrio isolated unqueue ${id} takes it out.`)
 const startedAs = (ref: string): Refusal => new Refusal(409, 'isolated_run_started', `It left the queue and started as ${ref}. Use that id.`)
 
 /** What `watch`, `tell`, `stop` and `unqueue` get for an id that is, or was, in the queue; null for any other id. */
@@ -443,7 +443,7 @@ function mustRun(r: CommandRun): void {
   throw over()
 }
 const soon = (): Refusal => new Refusal(409, 'isolated_run_starting', 'It, or the server, is still starting. Try again in a moment.')
-const over = (): Refusal => new Refusal(409, 'isolated_run_ended', 'That isolated session has ended. hypernova isolated run starts a new one.')
+const over = (): Refusal => new Refusal(409, 'isolated_run_ended', 'That isolated session has ended. nebrio isolated run starts a new one.')
 
 /** The question up now, with its choices, as the refusal of anything that doesn't answer it. */
 function asks(m: ShownMenu): Refusal {
@@ -451,7 +451,7 @@ function asks(m: ShownMenu): Refusal {
   const list = choices.map((c, i) => `${i + 1}. ${c.caption}`).join('  ')
   return new Refusal(409, 'permit_open', `It’s waiting for an answer, not a message: ${plainWords(question, { max: 300 })}  ${list}  Tell it the number of a choice, or answer in an app.`)
 }
-const closed = (): Refusal => new Refusal(409, 'dialog_closed', 'That question isn’t up any more, so nothing was sent. hypernova isolated watch shows where it is now.')
+const closed = (): Refusal => new Refusal(409, 'dialog_closed', 'That question isn’t up any more, so nothing was sent. nebrio isolated watch shows where it is now.')
 
 /** [text] as the answer to the menu up in [r]'s terminal, if one is; null when none is, and it's a message. Never a menu the one who follows wasn't shown. */
 async function answerMenu(h: CommandHost, r: CommandRun, id: string, text: string): Promise<Record<string, unknown> | null> {
@@ -556,7 +556,7 @@ export function isolatedCommandRoute(h: CommandHost): Route {
       answer(call.res, 200, queuedAnswer)
       return true
     }
-    if (m[2] === 'unqueue') throw new Refusal(409, 'isolated_run_started', 'That one is no longer in the queue: it runs. hypernova isolated stop ends it.')
+    if (m[2] === 'unqueue') throw new Refusal(409, 'isolated_run_started', 'That one is no longer in the queue: it runs. nebrio isolated stop ends it.')
     answer(call.res, 200, m[2] === 'steps' ? await stepsOf(h, r, call.url) : m[2] === 'tell' ? await tell(h, r, call) : await stop(h, r))
     return true
   }

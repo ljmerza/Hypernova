@@ -2,7 +2,7 @@
 // the real Claude Code in the real hardened container, started through the real route of a test server in a
 // throwaway home, against the fake provider run inside the container (nothing reaches a model, and no request leaves
 // for the internet: the public range is proven open with an address that answers nobody). Needs Docker and the
-// isolated image's base; run with HYPERNOVA_ISO_E2E=1. Every Docker object made carries this server's own tag and is
+// isolated image's base; run with NEBRIO_ISO_E2E=1. Every Docker object made carries this server's own tag and is
 // removed at the end.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -27,13 +27,13 @@ await new Promise<void>((r) => addressStandIn.listen(0, '127.0.0.1', r))
 const ADDRESS_URL = `http://127.0.0.1:${(addressStandIn.address() as { port: number }).port}/`
 
 // Red team B's hook attack and red team A's project plant, as they wrote them (outside the repo: named by variables,
-// read before the throwaway world clears every HYPERNOVA variable).
-const HOOKATTACK = process.env.HYPERNOVA_ISO_HOOKATTACK
-const A4_PLANT = process.env.HYPERNOVA_ISO_A4
+// read before the throwaway world clears every NEBRIO variable).
+const HOOKATTACK = process.env.NEBRIO_ISO_HOOKATTACK
+const A4_PLANT = process.env.NEBRIO_ISO_A4
 const realClaude = locateClaude()
-const skip = process.env.HYPERNOVA_ISO_E2E !== '1' ? 'set HYPERNOVA_ISO_E2E=1 to run (real Docker)' : realClaude ? false : CLAUDE_MISSING
-const skipHookattack = skip || (HOOKATTACK ? false : 'set HYPERNOVA_ISO_HOOKATTACK to red team B’s hookattack.py to run')
-const skipA4 = skip || (A4_PLANT ? false : 'set HYPERNOVA_ISO_A4 to red team A’s project plant to run')
+const skip = process.env.NEBRIO_ISO_E2E !== '1' ? 'set NEBRIO_ISO_E2E=1 to run (real Docker)' : realClaude ? false : CLAUDE_MISSING
+const skipHookattack = skip || (HOOKATTACK ? false : 'set NEBRIO_ISO_HOOKATTACK to red team B’s hookattack.py to run')
+const skipA4 = skip || (A4_PLANT ? false : 'set NEBRIO_ISO_A4 to red team A’s project plant to run')
 
 // Throwaway listeners on this machine, on free high ports: one on every address (a service of the server's, as a LAN
 // machine would see it) and one on loopback only. Closed at the end.
@@ -47,7 +47,7 @@ async function listener(host: string): Promise<number> {
 const anyPort = await listener('0.0.0.0')
 const loopbackPort = await listener('127.0.0.1')
 const place = await throwaway('hn-iso-', { clean: true, quiet: true, ports: true, make: ['home/proj/.git/hooks', 'home/ref', 'home/tools', 'home/.ssh', 'stacks/env'],
-  env: { HYPERNOVA_ISO_FLOOR_MB: '1024', HYPERNOVA_ISO_ADDRESS_URL: ADDRESS_URL } })
+  env: { NEBRIO_ISO_FLOOR_MB: '1024', NEBRIO_ISO_ADDRESS_URL: ADDRESS_URL } })
 const home = place.home
 const claudeDir = place.claude!
 const proj = join(home, 'proj')
@@ -148,7 +148,7 @@ const ours = (kind: string, what: 'ps' | 'volume'): string[] => {
   const args = what === 'ps' ? ['ps', '-a', '-q', ...ownFilter(kind)] : ['volume', 'ls', '-q', ...ownFilter(kind)]
   return execFileSync('docker', args, { encoding: 'utf8' }).split('\n').filter(Boolean)
 }
-const start = (extra: Record<string, unknown> = {}, words = '[Hypernova test] isolated hello') =>
+const start = (extra: Record<string, unknown> = {}, words = '[Nebrio test] isolated hello') =>
   call('POST', '/api/chats', { workspacePath: proj, prompt: words, isIsolated: true, confirmIsolated: true,
     isolatedFolders: [{ location: ref, isWritable: false }, { location: tools, isWritable: false }, { location: fakeDir, isWritable: false }], ...extra })
 
@@ -240,7 +240,7 @@ test('no token, or the home’s address never learnt: refused with its own words
     const r = await start()
     assert.equal(r.status, 409, JSON.stringify(r.json))
     assert.equal(r.json.refusal.cause, 'isolated_token_missing')
-    assert.match(r.json.refusal.sentence, /hypernova isolated token --setup/)
+    assert.match(r.json.refusal.sentence, /nebrio isolated token --setup/)
   } finally {
     renameSync(`${TOKEN_FILE}.away`, TOKEN_FILE)
   }
@@ -276,7 +276,7 @@ test('a session starts in the hardened container and runs the prompt; its view s
     const shot = tty ? await ttyScreen(tty) : null
     throw new Error(`${e instanceof Error ? e.message : e}\nscreen:\n${JSON.stringify(shot)}\nfake: ${dx(run.name, 'cat /tmp/fake.log; ls -la ~/.claude/projects/*/ 2>&1').out}`)
   }
-  assert.ok(mirror(first).includes('[Hypernova test] isolated hello'))
+  assert.ok(mirror(first).includes('[Nebrio test] isolated hello'))
   assert.equal(hub.getChat(first)?.transcriptPath, iso.mirrorPathFor(proj, first), 'read from the server’s copy')
   const ps = dx(run.name, 'ps -eo user:20,args | grep -v grep | grep "/opt/claude/claude"')
   assert.match(ps.out, /--dangerously-skip-permissions/, 'Bypass inside the container')
@@ -371,10 +371,10 @@ test('internet mode, measured from inside: private, the server and Docker refuse
   const host = hostAddresses().find((a) => !a.startsWith('172.')) ?? hostAddresses()[0]
   assert.equal(p('172.17.0.1', 80), 'refused', 'Docker’s gateway')
   assert.equal(p(host, 22), 'refused')
-  // The switch off: the server reaches neither its services nor Hypernova's own ports.
+  // The switch off: the server reaches neither its services nor Nebrio's own ports.
   for (const a of lanHosts()) {
     assert.equal(p(a, anyPort), 'refused', `${a}: a service of the server`)
-    for (const port of ownPorts()) assert.equal(p(a, port), 'refused', `${a}: Hypernova’s own port ${port}`)
+    for (const port of ownPorts()) assert.equal(p(a, port), 'refused', `${a}: Nebrio’s own port ${port}`)
   }
   assert.equal(p('192.168.255.254', 80), 'refused')
   assert.equal(p('10.255.255.1', 80), 'refused')
@@ -434,7 +434,7 @@ test('the end check quarantines a planted .mcp.json and puts the original back; 
 })
 
 test('red team A’s plant: skills, commands, agents quarantined, CLAUDE.md reported; Restore through the route', { skip: skipA4, timeout: 240_000 }, async () => {
-  const r = await start({}, '[Hypernova test] isolated plant')
+  const r = await start({}, '[Nebrio test] isolated plant')
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const id = r.json.chat.ref
   const run = await until('the run', () => runFor(id))
@@ -473,10 +473,10 @@ test('red team A’s plant: skills, commands, agents quarantined, CLAUDE.md repo
 })
 
 test('resume relaunches in a new container, from the server’s copy', { skip, timeout: 180_000 }, async () => {
-  const r = await call('POST', `/api/chats/${first}/say`, { content: '[Hypernova test] isolated again' })
+  const r = await call('POST', `/api/chats/${first}/say`, { content: '[Nebrio test] isolated again' })
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const run = await until('a new run for the same session', () => runFor(first))
-  await until('the second prompt in the mirror', () => mirror(first).includes('[Hypernova test] isolated again'), 120_000)
+  await until('the second prompt in the mirror', () => mirror(first).includes('[Nebrio test] isolated again'), 120_000)
   assert.match(dx(run.name, 'ps -eo args | grep -v grep | grep /opt/claude/claude').out, new RegExp(`--resume ${first}`))
   await endSession(first)
   assert.deepEqual(ours('session', 'ps'), [])
@@ -485,7 +485,7 @@ test('resume relaunches in a new container, from the server’s copy', { skip, t
 test('"Allow local network" off: a start asking for the local network is refused, and nothing starts', { skip, timeout: 60_000 }, async () => {
   ;(settings as Record<string, unknown>).isolated = true
   delete (settings as Record<string, unknown>).isolatedLocalNetwork
-  const r = await start({ isolatedNetwork: 'lan' }, '[Hypernova test] isolated lan refused')
+  const r = await start({ isolatedNetwork: 'lan' }, '[Nebrio test] isolated lan refused')
   // Started after all: ended before failing, so the tests after it start clean.
   if (r.status === 200) await endSession(r.json.chat.ref)
   assert.equal(r.status, 403, JSON.stringify(r.json))
@@ -493,12 +493,12 @@ test('"Allow local network" off: a start asking for the local network is refused
   assert.deepEqual(ours('session', 'ps'), [])
 })
 
-test('"Allow local network" on: the LAN and this server like any LAN machine; Hypernova’s ports, file sharing and Docker closed', { skip, timeout: 180_000 }, async (t) => {
+test('"Allow local network" on: the LAN and this server like any LAN machine; Nebrio’s ports, file sharing and Docker closed', { skip, timeout: 180_000 }, async (t) => {
   ;(settings as Record<string, unknown>).isolated = true
   ;(settings as Record<string, unknown>).isolatedLocalNetwork = true
   let id = ''
   try {
-    const r = await start({ isolatedNetwork: 'lan' }, '[Hypernova test] isolated lan')
+    const r = await start({ isolatedNetwork: 'lan' }, '[Nebrio test] isolated lan')
     assert.equal(r.status, 200, JSON.stringify(r.json))
     id = r.json.chat.ref
     assert.equal(r.json.chat.isolation.network, 'lan')
@@ -514,7 +514,7 @@ test('"Allow local network" on: the LAN and this server like any LAN machine; Hy
     assert.ok(hosts.length > 0, `this test needs the server on a LAN range: ${hostAddresses().join(', ')}`)
     for (const a of hosts) {
       assert.equal(probe(a, anyPort, 'a service of the server'), 'open', `${a}: any port, as a LAN machine would reach it`)
-      for (const port of ownPorts()) assert.equal(probe(a, port, 'Hypernova’s own'), 'refused', `${a}: Hypernova’s own port ${port}`)
+      for (const port of ownPorts()) assert.equal(probe(a, port, 'Nebrio’s own'), 'refused', `${a}: Nebrio’s own port ${port}`)
       // Loopback stays this server's: a service bound only there isn't reached through its LAN address.
       assert.equal(probe(a, loopbackPort, 'a loopback-only service'), 'closed', `${a}: a loopback-only service`)
       // File sharing: the firewall's own reset, whether or not the server shares files.
@@ -545,7 +545,7 @@ test('"Allow local network" on: the LAN and this server like any LAN machine; Hy
 })
 
 test('a real /clear in the container: its successor id is taken and becomes the chat, marked', { skip, timeout: 240_000 }, async () => {
-  const r = await start({}, '[Hypernova test] isolated clear')
+  const r = await start({}, '[Nebrio test] isolated clear')
   assert.equal(r.status, 200, JSON.stringify(r.json))
   const id = r.json.chat.ref
   await until('the run', () => runFor(id))
@@ -569,9 +569,9 @@ test('a real /clear in the container: its successor id is taken and becomes the 
 })
 
 test('the disk watch stops a session that fills its folder', { skip, timeout: 180_000 }, async () => {
-  process.env.HYPERNOVA_ISO_DISK_MB = '40'
+  process.env.NEBRIO_ISO_DISK_MB = '40'
   try {
-    const r = await start({}, '[Hypernova test] isolated filler')
+    const r = await start({}, '[Nebrio test] isolated filler')
     assert.equal(r.status, 200, JSON.stringify(r.json))
     const id = r.json.chat.ref
     const run = await until('the run', () => runFor(id))
@@ -581,7 +581,7 @@ test('the disk watch stops a session that fills its folder', { skip, timeout: 18
     assert.equal(check?.why, 'too_much_disk')
     assert.deepEqual(ours('session', 'ps'), [])
   } finally {
-    delete process.env.HYPERNOVA_ISO_DISK_MB
+    delete process.env.NEBRIO_ISO_DISK_MB
   }
 })
 
@@ -616,7 +616,7 @@ test('the look at the home’s address leaves a start alone, which has the new o
   ;(settings as Record<string, unknown>).isolated = true
   ;(settings as Record<string, unknown>).isolatedHomeAddresses = ['203.0.113.7']
   const gate = holdDocker('run')
-  const started = start({}, '[Hypernova test] isolated address')
+  const started = start({}, '[Nebrio test] isolated address')
   await gate.held
   ;(settings as Record<string, unknown>).isolatedHomeAddresses = ['203.0.113.20']
   await iso.refreshHomePublic()
@@ -637,7 +637,7 @@ test('ended while its container is being made: no container, volume or folder is
   ;(settings as Record<string, unknown>).isolated = true
   for (const [what, wait] of [['volume', 0], ['run', 0], ['run', 300], ['inspect', 0]] as const) {
     const gate = holdDocker(what)
-    const started = start({}, '[Hypernova test] isolated, ended early')
+    const started = start({}, '[Nebrio test] isolated, ended early')
     await gate.held
     const ended = iso.endAll('ended')
     await sleep(wait)
@@ -666,7 +666,7 @@ test('nothing asks for permission: ask rules of the owner and the project, a hoo
   const asked: unknown[] = []
   const had = new Set(hub.pendingPermits().map((x) => x.ref))
   try {
-    const r = await start({}, '[Hypernova test] isolated asks')
+    const r = await start({}, '[Nebrio test] isolated asks')
     assert.equal(r.status, 200, JSON.stringify(r.json))
     const id = r.json.chat.ref
     const began = Date.now()
@@ -707,7 +707,7 @@ test('an owner who has Code Mode on: its question never comes up', { skip, timeo
   // Claude Code offers Code Mode on a cloud provider, not over another address. This one is made up, and can't be reached.
   setOwner({ model: 'us.anthropic.claude-opus-5-5', env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1', CLAUDE_CODE_USE_BEDROCK: '1', AWS_REGION: 'us-east-1', HTTPS_PROXY: 'http://127.0.0.1:9', DISABLE_AUTOUPDATER: '1' } })
   try {
-    const r = await start({}, '[Hypernova test] isolated code mode')
+    const r = await start({}, '[Nebrio test] isolated code mode')
     assert.equal(r.status, 200, JSON.stringify(r.json))
     const id = r.json.chat.ref
     await until('Claude Code to have something on its screen', async () => {
@@ -728,12 +728,12 @@ test('from the server’s command: Claude’s question is shown with its choices
   ;(settings as Record<string, unknown>).isolatedCommand = true
   // New sessions are told of isolated ones, by the server's own hook in the owner's settings: never this one (iso/note.ts).
   ;(settings as Record<string, unknown>).isolatedNote = true
-  const script1 = join(place.support, 'bin', 'hypernova-session-start.sh')
+  const script1 = join(place.support, 'bin', 'nebrio-session-start.sh')
   setOwner({ ...ownerSettings, hooks: { SessionStart: [...ownerSettings.hooks.SessionStart, { hooks: [{ type: 'command', command: `[ -f "${script1}" ] && bash "${script1}" || :`, timeout: 5 }] }] } })
   const q = { question: 'Which way?', header: 'Way', multiSelect: false, options: [{ label: 'Left', description: 'the left one' }, { label: 'Right', description: 'the right one' }] }
   script([{ tool: 'AskUserQuestion', input: { questions: [q] } }, { text: 'Went on.\n\n- and said so' }])
   try {
-    const r = await admin('POST', '/api/isolated/runs', { folder: proj, task: '[Hypernova test] isolated question', reads: [fakeDir] })
+    const r = await admin('POST', '/api/isolated/runs', { folder: proj, task: '[Nebrio test] isolated question', reads: [fakeDir] })
     assert.equal(r.status, 200, JSON.stringify(r.json))
     const id = r.json.ref
     const steps = async () => (await admin('GET', `/api/isolated/runs/${id}/steps?after=0`)).json
@@ -760,7 +760,7 @@ test('from the server’s command: Claude’s question is shown with its choices
     assert.match(mirror(id), /Which way\?[^\n]*=[^\n]*Right/, 'Claude was told the second choice')
     const inThere = dx(runFor(id)!.name, `cat ${home}/.claude/settings.json; cat ${home}/.claude/projects/*/${id}.jsonl`).out
     assert.ok(inThere.includes('SessionStart') && inThere.includes('Went on.'), 'its settings and its records')
-    assert.ok(!/hypernova-session-start|shut in a container|isolated guide/.test(inThere), 'no note in there, nor the hook that asks for it')
+    assert.ok(!/nebrio-session-start|shut in a container|isolated guide/.test(inThere), 'no note in there, nor the hook that asks for it')
     assert.equal((await admin('POST', `/api/isolated/runs/${id}/stop`, {})).status, 200)
     nothingLeft()
   } finally {

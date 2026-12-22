@@ -77,7 +77,7 @@ after(async () => {
 })
 
 test('a shared terminal: a remote server’s refusal reaches the phone’s MCP tab as its server message, masked', { skip, timeout: 180_000 }, async () => {
-  const id = createSharedSession({ cwd: proj, prompt: '[Hypernova test] a refusing server' })
+  const id = createSharedSession({ cwd: proj, prompt: '[Nebrio test] a refusing server' })
   await until('its first reply', () => transcript(id).includes(CANNED))
   await until('its holder', () => !!termOf(id))
   await until('the server to have been asked', () => refusals.includes('initialize'))

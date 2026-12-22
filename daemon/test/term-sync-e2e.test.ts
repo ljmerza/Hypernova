@@ -3,7 +3,7 @@
 // job: its terminal on the phone was scrambled (frames drawn over each other, lines wrapped at the right edge), and a side
 // question was refused as "a question in the terminal" with none to see. Measured here: Claude Code draws a job for the
 // last of its `claude attach` clients to attach or resize, so a second client at another size (his own window) scrambles
-// Hypernova's holder; a phone opening it at the size it already had never made Claude Code draw for it; and a /btw panel
+// Nebrio's holder; a phone opening it at the size it already had never made Claude Code draw for it; and a /btw panel
 // asked while another client drew last could never be read, so it was never put away, and the next one was refused.
 // A throwaway home against the fake provider; nothing reaches a model. HN_SYNC_DUMP=<folder> keeps the screens seen.
 // Skipped where Claude Code isn't installed (CI).
@@ -23,7 +23,7 @@ const scratch = place.dir
 const claudeDir = place.claude!
 const proj = place.at('proj')
 
-const T = '[Hypernova test]'
+const T = '[Nebrio test]'
 const SIDE = 'The side answer, from the fake provider.'
 const { CANNED, launchStub: startFake } = await import('./fake-provider/server.ts')
 const fake = await startFake({
@@ -97,7 +97,7 @@ const waiting = (id: string) => {
   }
 }
 
-/** The owner's own window: `claude attach <job>` in a terminal of [cols] × [rows], which Hypernova knows nothing of. */
+/** The owner's own window: `claude attach <job>` in a terminal of [cols] × [rows], which Nebrio knows nothing of. */
 function otherWindow(job: string, cols: number, rows: number) {
   const p = pty.spawn(bin, ['attach', job], { name: 'xterm-256color', cols, rows, cwd: proj, env: process.env as Record<string, string> })
   p.onData(() => {})
@@ -180,9 +180,9 @@ test('a phone opening a job’s terminal that another `claude attach` drew last 
   await until('the daemon to know the job', () => hub.agentJobOf(id) != null)
   job = hub.agentJobOf(id)!
   tid = (await attachAgentsTerm(id, proj, job))!
-  assert.ok(tid, 'Hypernova’s claude attach opened')
+  assert.ok(tid, 'Nebrio’s claude attach opened')
   await until('its box', async () => !!findBox(await lines(tid)))
-  // The owner's window, wider: Claude Code now draws the job for it, and Hypernova's 100-column holder is scrambled.
+  // The owner's window, wider: Claude Code now draws the job for it, and Nebrio's 100-column holder is scrambled.
   otherWindow(job, 140, 40)
   await until('the holder drawn for the other window', async () => !findBox(await lines(tid)), 20_000)
   save('1-scrambled', (await lines(tid)).join('\n'))
@@ -240,7 +240,7 @@ test('a /btw panel left open is put away before the next question; one still ans
   await until('the slow panel open', async () => readAside((await lines(tid)).join('\n'), slow)?.state === 'asking', 15_000)
   await assert.rejects(askAside(id, `${T} side behind the slow one`), (e: any) => {
     assert.equal(e.code, 'dialog_open')
-    assert.match(e.message, /still being answered in the terminal: “\[Hypernova test\] side slow one”/)
+    assert.match(e.message, /still being answered in the terminal: “\[Nebrio test\] side slow one”/)
     return true
   })
   await until('the slow one answered', async () => readAside((await lines(tid)).join('\n'), slow)?.state === 'answered', 40_000)

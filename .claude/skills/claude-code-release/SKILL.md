@@ -1,11 +1,11 @@
 ---
 name: claude-code-release
-description: Check a new Claude Code release against Hypernova. Read the changelog for every version newer than the last one checked, find what touches what the daemon reads or drives, run the real-Claude e2e tests against the new binary, and report breaks, free wins and things worth building. Use when the owner says a new version of Claude Code (also written "quad code", "cloud code", "claude cod") came out, asks what the new Claude Code helps with, or a real-Claude e2e test starts failing after an update.
+description: Check a new Claude Code release against Nebrio. Read the changelog for every version newer than the last one checked, find what touches what the daemon reads or drives, run the real-Claude e2e tests against the new binary, and report breaks, free wins and things worth building. Use when the owner says a new version of Claude Code (also written "quad code", "cloud code", "claude cod") came out, asks what the new Claude Code helps with, or a real-Claude e2e test starts failing after an update.
 ---
 
-# A new Claude Code release, checked against Hypernova
+# A new Claude Code release, checked against Nebrio
 
-Hypernova reads Claude Code's screens, hooks, transcripts and registry, and drives its terminal and SDK. Every release can change one of those. The job is to find out which changes touch us, prove it with the real binary, and tell the owner plainly: what broke, what we get for free, and what could be built.
+Nebrio reads Claude Code's screens, hooks, transcripts and registry, and drives its terminal and SDK. Every release can change one of those. The job is to find out which changes touch us, prove it with the real binary, and tell the owner plainly: what broke, what we get for free, and what could be built.
 
 ## 1. Which versions are new
 
@@ -15,9 +15,9 @@ Hypernova reads Claude Code's screens, hooks, transcripts and registry, and driv
 
 ## 2. Sort every entry
 
-Read every line. An entry touches Hypernova when it changes something in this list (where the daemon handles it, under `daemon/src/`):
+Read every line. An entry touches Nebrio when it changes something in this list (where the daemon handles it, under `daemon/src/`):
 
-| Claude Code thing | Where Hypernova reads or drives it |
+| Claude Code thing | Where Nebrio reads or drives it |
 |---|---|
 | `/mcp` list and server pages | `mcp-screen.ts`, `mcp-session.ts` |
 | `/status` | `claude-status/`, `claude-status.ts` (the status probe) |
@@ -35,7 +35,7 @@ Read every line. An entry touches Hypernova when it changes something in this li
 
 Sort each entry into one of:
 - **Might break us**: changes a screen's layout or words, a key's meaning, a hook payload field, a transcript shape, a link format, a CLI flag, a registry value.
-- **Free win**: a fix to something Hypernova users hit (resume, rewind, compact, Monitors, background agents, paste, Esc, sleep and reconnect, start-up).
+- **Free win**: a fix to something Nebrio users hit (resume, rewind, compact, Monitors, background agents, paste, Esc, sleep and reconnect, start-up).
 - **Could build**: a new screen row, field, tool or command the phone could show.
 - **Not us**: VS Code, Windows, macOS-only, Bedrock, Vertex and Foundry, self-hosted runner, gateway, Code Mode internals, Remote Control.
 
@@ -52,7 +52,7 @@ For each "might break us", grep the files above for the thing that changed befor
 
 Plain words, in this order:
 1. **What broke, with proof.** The test, what Claude Code does now, and what the owner would see on the phone. Then 2–3 ways to fix it and a recommendation. Wait for his choice before changing anything (his CLAUDE.md asks for this on a break).
-2. **Free wins** that matter to Hypernova, a line each.
+2. **Free wins** that matter to Nebrio, a line each.
 3. **Could build**, a line each, as offers.
 4. **Not relevant**, as one short line of areas.
 

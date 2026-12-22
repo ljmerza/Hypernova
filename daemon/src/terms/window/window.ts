@@ -4,10 +4,10 @@ import * as path from 'node:path'
 export type WindowHost = {
   /** The server's state folder. */
   supportDir: string
-  /** The Node program running the server, and the `hn` tool's script, both absolute paths. */
+  /** The Node program running the server, and the `nb` tool's script, both absolute paths. */
   nodePath: string
   hnScript: string
-  /** The server's own environment (HYPERNOVA_SUPPORT and HYPERNOVA_LOGS are read from it). */
+  /** The server's own environment (NEBRIO_SUPPORT and NEBRIO_LOGS are read from it). */
   env: Record<string, string | undefined>
   /** Claude Code's program, or null when it isn't installed. */
   findClaude(): string | null
@@ -29,7 +29,7 @@ export type WindowHost = {
 }
 
 export type Windows = {
-  /** `<supportDir>/bin/hn`. */
+  /** `<supportDir>/bin/nb`. */
   hnPath: string
   writeHnBin(): void
   refreshClaudeCommands(): void
@@ -69,17 +69,17 @@ const HELP_MS = 15_000
 const AGAIN_MS = 400
 const OLD_AFTER_MS = 60_000
 
-const HN_COMMENT = "# Hypernova's shared terminals (written by the Hypernova daemon; `hn` for help)."
+const HN_COMMENT = "# Nebrio's shared terminals (written by the Nebrio daemon; `nb` for help)."
 
 /** Single-quotes [s] for POSIX sh: every byte comes through as it is, nothing is expanded. */
 export function shQuote(s: string): string {
   return "'" + s.replace(/'/g, "'\\''") + "'"
 }
 
-/** The `hn` command file's text for the given paths and environment. */
+/** The `nb` command file's text for the given paths and environment. */
 export function hnScriptText(nodePath: string, hnScript: string, env: Record<string, string | undefined>): string {
   const lines = ['#!/bin/sh', HN_COMMENT]
-  for (const name of ['HYPERNOVA_SUPPORT', 'HYPERNOVA_LOGS']) {
+  for (const name of ['NEBRIO_SUPPORT', 'NEBRIO_LOGS']) {
     const value = env[name]
     if (value !== undefined && value !== '') lines.push(`export ${name}=${shQuote(value)}`)
   }
@@ -143,7 +143,7 @@ function knownKey(value: string | null | undefined): AppKey | null {
 }
 
 export function openWindows(host: WindowHost): Windows {
-  const hnPath = path.join(host.supportDir, 'bin', 'hn')
+  const hnPath = path.join(host.supportDir, 'bin', 'nb')
 
   function writeHnBin(): void {
     fs.mkdirSync(path.dirname(hnPath), { recursive: true })

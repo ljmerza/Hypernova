@@ -1,7 +1,7 @@
 // POST /v1/client-logs over HTTP (docs/PROTOCOL.md, "Client logs"; client-logs.ts): a client's debug log
 // kept as untrusted text in <support>/client-logs/<device>/ under the server's own name (folders 0700,
 // files 0600), only for a paired device, plain text only, 6 MB at most, a rate limit, the newest few per
-// device, and 30 days. One way: nothing reads them back. `hypernova client-logs` finds them.
+// device, and 30 days. One way: nothing reads them back. `nebrio client-logs` finds them.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
@@ -128,7 +128,7 @@ test('the client chooses no part of the path, whatever it says, and its text is 
   assert.ok(!existsSync('/tmp/hn-pwned'))
   assert.deepEqual(readdirSync(CLIENT_LOGS_DIR), ['phone1'])
   // Nothing of it reaches the daemon's own log either.
-  const daemonLog = join(process.env.HYPERNOVA_LOGS!, 'daemon.log')
+  const daemonLog = join(process.env.NEBRIO_LOGS!, 'daemon.log')
   if (existsSync(daemonLog)) assert.ok(!readFileSync(daemonLog, 'utf8').includes('hn-pwned'))
 })
 
@@ -159,7 +159,7 @@ test('past 30 days they go, a stopped upload\'s leftovers and an emptied folder 
   assert.ok(!existsSync(dirname(stale.location)))
 })
 
-test('`hypernova client-logs` lists them newest first with their paths and never their contents', async () => {
+test('`nebrio client-logs` lists them newest first with their paths and never their contents', async () => {
   assert.deepEqual(parseCommandLine(['client-logs', '--latest']), { command: 'client-logs', flags: { latest: true }, words: [] })
   const printed = () => {
     const out: string[] = []

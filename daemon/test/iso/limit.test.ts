@@ -1,4 +1,4 @@
-// The count behind `hypernova isolated run`'s limit (iso/limit.ts, docs/PROTOCOL.md, "How many at once"): when a start is refused
+// The count behind `nebrio isolated run`'s limit (iso/limit.ts, docs/PROTOCOL.md, "How many at once"): when a start is refused
 // for how many run, and what the refusal says. The same through the real routes, terminals and command is in
 // command-limit.test.ts; this one needs neither Docker nor a terminal.
 import { test } from 'node:test'

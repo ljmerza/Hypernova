@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
-const place = await throwaway('hn-agent-rules-', { codex: 'codex', ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home', 'claude'] })
+const place = await throwaway('hn-agent-rules-', { codex: 'codex', ports: true, env: { NEBRIO_WSL: '0' }, made: ['home', 'claude'] })
 const scratch = place.dir
 const CLAUDE = place.claude!
 standInClaude(place)
@@ -22,7 +22,7 @@ await pairedDaemon({ token: TOKEN, phone: { name: 'Pixel', model: 'Pixel 9' } })
 const USER = join(CLAUDE, 'settings.json')
 beforeEach(() => {
   rmSync(USER, { force: true })
-  rmSync(join(process.env.HYPERNOVA_SUPPORT!, 'settings-backups'), { recursive: true, force: true })
+  rmSync(join(process.env.NEBRIO_SUPPORT!, 'settings-backups'), { recursive: true, force: true })
   rmSync(join(process.env.CODEX_HOME!, 'rules'), { recursive: true, force: true })
 })
 
@@ -367,7 +367,7 @@ test('a change backs up what was there, 0600, beside the other settings backups'
   const h = put({ permissions: { deny: [`Bash(x --token ${PLANT})`] } })
   const before = readFileSync(USER)
   await change({ operation: 'insert', pile: 'refuse', content: 'Read' }, h)
-  const dir = join(process.env.HYPERNOVA_SUPPORT!, 'settings-backups')
+  const dir = join(process.env.NEBRIO_SUPPORT!, 'settings-backups')
   const backups = readdirSync(dir).filter((n) => /^claude-\d+$/.test(n))
   assert.equal(backups.length, 1)
   assert.deepEqual(readFileSync(join(dir, backups[0]!)), before)
@@ -470,7 +470,7 @@ test('nothing secret in the daemon’s log, whatever was changed or refused', as
   await change({ operation: 'insert', pile: 'grant', content: `Bash(z --token ${PLANT})` }, c.body.digest)
   await change({ operation: 'insert', pile: 'refuse', content: `Bash(${PLANT}` }, c.body.digest)
   await change({ operation: 'delete', pile: 'refuse', position: 0 }, c.body.digest, { userSure: true })
-  const logs = readdirSync(process.env.HYPERNOVA_LOGS!).map((f) => readFileSync(join(process.env.HYPERNOVA_LOGS!, f), 'utf8')).join('\n')
+  const logs = readdirSync(process.env.NEBRIO_LOGS!).map((f) => readFileSync(join(process.env.NEBRIO_LOGS!, f), 'utf8')).join('\n')
   assert.match(logs, /agent settings: claude rules add deny/)
   assert.match(logs, /agent settings: claude rules delete deny \(loosens, confirmed\)/)
   assert.ok(!logs.includes(PLANT))

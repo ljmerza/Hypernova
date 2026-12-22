@@ -51,7 +51,7 @@ export function openMachine(host: CliHost, given: Partial<Machine> = {}): Machin
 
   const fromHost = host.stateDirs(system, env, home)
   const stateDir = given.stateDir ?? fromHost.state
-  const programDir = absolutePathFrom(env, 'HYPERNOVA_APP') ?? path.join(stateDir, 'app')
+  const programDir = absolutePathFrom(env, 'NEBRIO_APP') ?? path.join(stateDir, 'app')
   const serviceDir = host.serviceDirFor(system, env, home)
 
   const built: Machine = {
@@ -63,13 +63,13 @@ export function openMachine(host: CliHost, given: Partial<Machine> = {}): Machin
     uid: typeof process.getuid === 'function' ? process.getuid() : -1,
     stateDir,
     logDir: given.logDir ?? fromHost.logs,
-    apiPort: portFrom(env, 'HYPERNOVA_API_PORT', 47321),
-    localPort: portFrom(env, 'HYPERNOVA_LOCAL_PORT', 47322),
+    apiPort: portFrom(env, 'NEBRIO_API_PORT', 47321),
+    localPort: portFrom(env, 'NEBRIO_LOCAL_PORT', 47322),
     programDir,
     daemonDir: path.join(programDir, 'daemon'),
-    nodesDir: absolutePathFrom(env, 'HYPERNOVA_NODE_ROOT') ?? path.join(stateDir, 'node'),
-    nodeRecord: absolutePathFrom(env, 'HYPERNOVA_NODE_PATH') ?? path.join(stateDir, 'node-path'),
-    commandFile: absolutePathFrom(env, 'HYPERNOVA_LAUNCHER') ?? path.join(host.binDirFor(home), 'hypernova'),
+    nodesDir: absolutePathFrom(env, 'NEBRIO_NODE_ROOT') ?? path.join(stateDir, 'node'),
+    nodeRecord: absolutePathFrom(env, 'NEBRIO_NODE_PATH') ?? path.join(stateDir, 'node-path'),
+    commandFile: absolutePathFrom(env, 'NEBRIO_LAUNCHER') ?? path.join(host.binDirFor(home), 'nebrio'),
     serviceDir,
     serviceFile: path.join(serviceDir, host.serviceFileName(system)),
     selfDaemonDir: host.selfDaemonDir,

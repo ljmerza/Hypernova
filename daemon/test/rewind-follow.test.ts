@@ -17,7 +17,7 @@ const { wholeTranscript: parseTranscript, freshReadState: newParseState, readOne
 const FIX = join(import.meta.dirname, 'fixtures', 'rewind-transcripts')
 const lines = (name: string) => readFileSync(join(FIX, name), 'utf8').split('\n').filter(Boolean)
 const said = (st: { events: any[] }) => st.events.filter((e) => e.kind === 'user' || e.kind === 'assistant').map((e) => `${e.kind}: ${e.text}`)
-const T = '[Hypernova test]'
+const T = '[Nebrio test]'
 
 test('a rewound transcript reads as the conversation the terminal is in: the turns rewound away are gone', () => {
   const st = parseTranscript(lines('rewound.jsonl').join('\n'))

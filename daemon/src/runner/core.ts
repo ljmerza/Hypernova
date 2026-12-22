@@ -69,7 +69,7 @@ export function openRunner(host: RunnerHost): Runner {
       out[k] = v
     }
     for (const [k, v] of Object.entries(extra ?? {})) out[k] = v
-    out.HYPERNOVA_MANAGED = '1'
+    out.NEBRIO_MANAGED = '1'
     return out
   }
 
@@ -87,7 +87,7 @@ export function openRunner(host: RunnerHost): Runner {
     if (opts.approvedMcpOnly === true) record.approvedMcpOnly = true
     host.saveManaged(record)
     host.upsertSession(id, {
-      cwd: opts.cwd, origin: 'hypernova', state: 'starting', title, providerId: provider.id, model, effort,
+      cwd: opts.cwd, origin: 'nebrio', state: 'starting', title, providerId: provider.id, model, effort,
       permissionMode, createdAt: now, lastActivityAt: now,
     })
     const s = host.getSession(id)
@@ -104,7 +104,7 @@ export function openRunner(host: RunnerHost): Runner {
     const t = title ?? 'New session'
     host.saveManaged({ id, cwd, providerId, model: null, permissionMode: 'default', createdAt: now, title: t, forkFrom: parentId })
     host.upsertSession(id, {
-      cwd, origin: 'hypernova', state: 'idle', title: t, providerId, model: null, permissionMode: 'default',
+      cwd, origin: 'nebrio', state: 'idle', title: t, providerId, model: null, permissionMode: 'default',
       createdAt: now, lastActivityAt: now,
     })
     const s = host.getSession(id)

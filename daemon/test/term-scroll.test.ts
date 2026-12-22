@@ -39,7 +39,7 @@ test("a phone's scrolling reaches claude without taking a Mac window's size", as
     env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color', LANG: 'en_US.UTF-8' },
     cols: 80,
     rows: 24,
-    origin: 'hypernova',
+    origin: 'nebrio',
     sessionId: null,
     terminal: { app: null },
     waitForTty: false,

@@ -4,7 +4,7 @@
  ▝▝   ▝▝   /tmp/hn-spin-KskXV1/proj
 
 
-❯ [Hypernova test] spinner 1                                                                        
+❯ [Nebrio test] spinner 1                                                                        
 
   Ran 1 shell command 
 
@@ -12,7 +12,7 @@
 
 ✻ Worked for 13s · done 10:38 PM
 
-❯ [Hypernova test] spinner 2                                                                        
+❯ [Nebrio test] spinner 2                                                                        
 
 
 

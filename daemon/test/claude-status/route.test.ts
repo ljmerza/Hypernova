@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { pairedDaemon, standInClaude, throwaway } from '../helpers/kit.ts'
 import { fakeClock, fakeHost } from './fake-host.ts'
 
-const place = await throwaway('hn-status-route-', { ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home', 'claude'] })
+const place = await throwaway('hn-status-route-', { ports: true, env: { NEBRIO_WSL: '0' }, made: ['home', 'claude'] })
 const scratch = place.dir
 standInClaude(place)
 

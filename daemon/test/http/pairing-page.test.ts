@@ -46,13 +46,13 @@ test('rule 6: the local page base is the socket local address (or advertised), n
     assert.ok(!r.text.includes('evil'), 'nothing from request headers reaches the page')
     const base = 'https://127.0.0.1:8443'
     const { app, intent } = scriptLinks(r.text)
-    assert.ok(app.startsWith(`hypernova://pair?v=1&u=${enc(base)}&c=${code}&n=Box`))
+    assert.ok(app.startsWith(`nebrio://pair?v=1&u=${enc(base)}&c=${code}&n=Box`))
     assert.ok(intent.includes(`S.browser_fallback_url=${enc(base + '/download/android')};end`))
     assert.ok(r.text.includes(`href="${base}/download/android"`))
 
     s.h.advertisedAddr = { address: '203.0.113.7', port: 443 }
     const a = await call(s.port, 'GET', `/pair?c=${code}`, { headers: evil })
-    assert.ok(scriptLinks(a.text).app.startsWith(`hypernova://pair?v=1&u=${enc('https://203.0.113.7:8443')}&`))
+    assert.ok(scriptLinks(a.text).app.startsWith(`nebrio://pair?v=1&u=${enc('https://203.0.113.7:8443')}&`))
 
     s.h.lan = null
     const off = await call(s.port, 'GET', `/pair?c=${code}`, { headers: LAN })
@@ -73,13 +73,13 @@ test("rule 6: the query's own fp, lan, lp never reach the page; the server's ext
       assert.ok(!r.text.includes('EVILFP') && !r.text.includes('6.6.6.6') && !r.text.includes('evil.example'))
       const { app, intent } = scriptLinks(r.text)
       assert.ok(app.endsWith(`&n=Box${ours}`), app)
-      assert.ok(intent.includes(`&n=Box${ours}#Intent;scheme=hypernova;package=com.prudnikweb.hypernova;`))
+      assert.ok(intent.includes(`&n=Box${ours}#Intent;scheme=nebrio;package=io.github.ljmerza.nebrio;`))
     }
     // loopback API: any code shows a page, but without the server's extras
     const r = await call(s.port, 'GET', `/pair?c=notlive&n=Box${q}`)
     assert.equal(r.status, 200)
     const { app } = scriptLinks(r.text)
-    assert.equal(app, `hypernova://pair?v=1&u=${enc(`http://127.0.0.1:${s.port}`)}&c=notlive&n=Box`)
+    assert.equal(app, `nebrio://pair?v=1&u=${enc(`http://127.0.0.1:${s.port}`)}&c=notlive&n=Box`)
     assert.ok(!r.text.includes('AB:CD:EF'))
   } finally { await s.done() }
 })
@@ -93,13 +93,13 @@ test('pairing page: loopback base is publicBase, name falls back to machineName,
     assert.equal(r.headers['cache-control'], 'no-store')
     const base = `http://127.0.0.1:${s.port}`
     const { app, intent } = scriptLinks(r.text)
-    assert.equal(app, `hypernova://pair?v=1&u=${enc(base)}&c=&n=Studio`)
-    assert.equal(intent, `intent://pair?v=1&u=${enc(base)}&c=&n=Studio#Intent;scheme=hypernova;package=com.prudnikweb.hypernova;S.browser_fallback_url=${enc(base + '/download/android')};end`)
+    assert.equal(app, `nebrio://pair?v=1&u=${enc(base)}&c=&n=Studio`)
+    assert.equal(intent, `intent://pair?v=1&u=${enc(base)}&c=&n=Studio#Intent;scheme=nebrio;package=io.github.ljmerza.nebrio;S.browser_fallback_url=${enc(base + '/download/android')};end`)
     assert.ok(r.text.includes(`var app = ${JSON.stringify(app)};`))
     assert.ok(r.text.includes(`var intent = ${JSON.stringify(intent)};`))
-    assert.ok(r.text.includes('<title>Pair with Hypernova</title>'))
+    assert.ok(r.text.includes('<title>Pair with Nebrio</title>'))
     assert.ok(r.text.includes('<h1>Pair with Studio.</h1>'))
-    const order = ['hypernova<span>/</span>', 'Pair with Studio.', 'Open Hypernova on this phone to finish pairing.', '>Open Hypernova</a>', '>Get the app first</a>', 'If nothing happens, install the app with the second button, then scan the code again.']
+    const order = ['nebrio<span>/</span>', 'Pair with Studio.', 'Open Nebrio on this phone to finish pairing.', '>Open Nebrio</a>', '>Get the app first</a>', 'If nothing happens, install the app with the second button, then scan the code again.']
     let at = -1
     for (const piece of order) {
       const i = r.text.indexOf(piece)

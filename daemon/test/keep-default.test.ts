@@ -1,4 +1,4 @@
-// The default model stays where the owner set it when Hypernova switches a session's model (keep-default.ts).
+// The default model stays where the owner set it when Nebrio switches a session's model (keep-default.ts).
 // Claude Code's interactive `/model` saves the
 // pick as the user settings' `model`; the daemon puts back what was there, only for its own switches, and never over a
 // change made in between. The rules first, on a stand-in file; then the real writer on scratch files.
@@ -264,7 +264,7 @@ test('the real file: only the model’s bytes change, the rest of the file as it
     return typedYes
   })
   assert.equal(readFileSync(FILE, 'utf8'), '{\n  "env": {}\n}\n')
-  assert.ok(!existsSync(join(process.env.HYPERNOVA_SUPPORT!, 'settings-backups', 'last-claude.json')), 'no Undo record of its own')
+  assert.ok(!existsSync(join(process.env.NEBRIO_SUPPORT!, 'settings-backups', 'last-claude.json')), 'no Undo record of its own')
 })
 
 test('the real file: a link, a read-only file and an odd value are left alone', async () => {

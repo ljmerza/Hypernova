@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { throwaway } from '../helpers/kit.ts'
 
-await throwaway('hypernova-auto-check-', { clean: true, quiet: true })
+await throwaway('nebrio-auto-check-', { clean: true, quiet: true })
 const { dialogOf } = await import('../../src/term-link.ts')
 const { AUTO_CHECK_REF, autoCheckPick } = await import('../../src/term/auto-check.ts')
 

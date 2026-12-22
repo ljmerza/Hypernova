@@ -115,7 +115,7 @@ test('R22: doctor says the agent isn’t installed when its file is gone too', a
   const r = row(await doctorRows(w), 'service')
   assert.equal(r.mark, 'fail')
   assert.match(r.text, /isn’t installed/)
-  assert.equal(r.fix, 'Run hypernova setup.')
+  assert.equal(r.fix, 'Run nebrio setup.')
 })
 
 test('R22: doctor warns about a disabled agent with the launchctl enable line', async (t) => {

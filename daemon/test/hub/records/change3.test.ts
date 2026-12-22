@@ -59,7 +59,7 @@ test('change 3: the enum words of a working, waiting, idle and ended session are
   assert.equal(recs.view(recs.getSession('s1')!).condition, 'launching')
   // The old words are gone from every message sent.
   const wire = JSON.stringify(sessionMsgs())
-  for (const old of ['"working"', '"needs_you"', '"idle"', '"ended"', '"starting"', '"terminal"', '"hypernova"', '"mac_restart"']) {
+  for (const old of ['"working"', '"needs_you"', '"idle"', '"ended"', '"starting"', '"terminal"', '"nebrio"', '"mac_restart"']) {
     assert.ok(!wire.includes(old), `${old} was sent`)
   }
   // Where it started, and what closed it.

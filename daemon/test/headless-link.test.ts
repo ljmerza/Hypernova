@@ -45,7 +45,7 @@ function transcript(id: string, entrypoint: string | undefined, cwd = proj): str
   const line = (o: object) => JSON.stringify({ parentUuid: null, isSidechain: false, cwd, sessionId: id, version: '2.1.340', ...(entrypoint ? { entrypoint } : {}), timestamp: new Date().toISOString(), ...o })
   writeFileSync(path, [
     JSON.stringify({ type: 'api-request-route', provider: 'customEndpoint', credential: 'token', sessionId: id }),
-    line({ type: 'user', uuid: `${id}-u`, message: { role: 'user', content: '[Hypernova test] headless' } }),
+    line({ type: 'user', uuid: `${id}-u`, message: { role: 'user', content: '[Nebrio test] headless' } }),
     line({ type: 'assistant', uuid: `${id}-a`, parentUuid: `${id}-u`, message: { role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn' } }),
   ].join('\n') + '\n')
   return path
@@ -74,11 +74,11 @@ const BASH = { tool_name: 'Bash', tool_input: { command: 'touch made-by-test.txt
 /** A headless run's whole life as 2.1.340 lives it: hooks while its entry is there, SessionEnd after it's gone. */
 async function headlessLife(id: string, entrypoint: string): Promise<void> {
   const entry = register(id, entrypoint)
-  assert.deepEqual(await within(hook(id, 'UserPromptSubmit', { prompt: '[Hypernova test] headless' })), {})
+  assert.deepEqual(await within(hook(id, 'UserPromptSubmit', { prompt: '[Nebrio test] headless' })), {})
   assert.deepEqual(await within(hook(id, 'PreToolUse', { ...BASH, tool_use_id: 'toolu_1' })), {})
   const ask = hook(id, 'PermissionRequest', { ...BASH, permission_suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'touch *' }], behavior: 'allow', destination: 'localSettings' }] })
   assert.equal(asked(id).length, 0, 'no ask on the phone')
-  assert.deepEqual(await within(ask), {}, 'answered at once, as if Hypernova weren’t there')
+  assert.deepEqual(await within(ask), {}, 'answered at once, as if Nebrio weren’t there')
   hub.scanRegistry()
   hub.scanRegistry()
   assert.equal(listed(id), false, 'no card while it runs')
@@ -92,7 +92,7 @@ async function headlessLife(id: string, entrypoint: string): Promise<void> {
 }
 
 for (const entrypoint of ['sdk-cli', 'sdk-ts', 'sdk-py']) {
-  test(`a run Hypernova didn't start, entrypoint ${entrypoint}: its hooks are ignored and it is listed nowhere`, async () => {
+  test(`a run Nebrio didn't start, entrypoint ${entrypoint}: its hooks are ignored and it is listed nowhere`, async () => {
     await headlessLife(newId(entrypoint), entrypoint)
   })
 }
@@ -120,7 +120,7 @@ test('a hook from a persisted claude -p run whose entry is already gone: its tra
 test('the same hooks from a person’s claude (entrypoint cli) still make its card: the harness can see one', async () => {
   const id = newId('cli')
   register(id, 'cli')
-  assert.deepEqual(await within(hook(id, 'UserPromptSubmit', { prompt: '[Hypernova test] typed' })), {})
+  assert.deepEqual(await within(hook(id, 'UserPromptSubmit', { prompt: '[Nebrio test] typed' })), {})
   assert.equal(listed(id), true)
   hub.scanRegistry()
   assert.equal(listed(id), true)
@@ -147,7 +147,7 @@ test('a claude -p session resumed in a person’s terminal (same id, entrypoint 
   assert.equal(listed(id), true)
 })
 
-test('a session Hypernova started through the SDK (its own record) stays listed, its entry and transcript saying sdk-ts', () => {
+test('a session Nebrio started through the SDK (its own record) stays listed, its entry and transcript saying sdk-ts', () => {
   const id = newId('own-sdk')
   store.storeManaged({ id, cwd: proj, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'sdk' })
   transcript(id, 'sdk-ts')
@@ -160,7 +160,7 @@ test('a session Hypernova started through the SDK (its own record) stays listed,
   assert.equal(listed(id), true)
 })
 
-test('History at start: a recent claude -p or SDK transcript Hypernova didn’t start isn’t read in; a person’s, an older one’s and its own are', () => {
+test('History at start: a recent claude -p or SDK transcript Nebrio didn’t start isn’t read in; a person’s, an older one’s and its own are', () => {
   const foreign = ['sdk-cli', 'sdk-ts', 'sdk-py'].map((e) => {
     const id = newId(`history-${e}`)
     transcript(id, e)

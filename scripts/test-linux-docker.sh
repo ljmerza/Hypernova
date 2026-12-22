@@ -9,9 +9,9 @@
 #   scripts/test-linux-docker.sh [--no-build] [--no-claude] [--keep]
 #
 # --no-build uses the image as it is; --no-claude builds it without Claude
-# Code; --keep leaves the last container running. Image: $HYPERNOVA_E2E_IMAGE
-# (default hypernova-e2e, kept); containers, volumes and the derived image are
-# named from $HYPERNOVA_E2E_PREFIX-<pid> and removed at the end.
+# Code; --keep leaves the last container running. Image: $NEBRIO_E2E_IMAGE
+# (default nebrio-e2e, kept); containers, volumes and the derived image are
+# named from $NEBRIO_E2E_PREFIX-<pid> and removed at the end.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -36,9 +36,9 @@ done
 source "$HERE/test-lib.sh"
 TL_KEEP=$KEEP
 
-IMAGE=${HYPERNOVA_E2E_IMAGE:-hypernova-e2e}
+IMAGE=${NEBRIO_E2E_IMAGE:-nebrio-e2e}
 IMAGE_UP=$IMAGE-up
-P=${HYPERNOVA_E2E_PREFIX:-hypernova-e2e}-$$
+P=${NEBRIO_E2E_PREFIX:-nebrio-e2e}-$$
 BOX_A=$P
 BOX_B=$P-b
 BOX_UP=$P-up
@@ -49,17 +49,17 @@ HOST_B=nova-box-b
 DEVICE='Kestrel Phone'
 WORD=quillwort
 
-H=/home/hypernova
-DATA=$H/.local/share/hypernova
-HN=/opt/hypernova/bin/hypernova
+H=/home/nebrio
+DATA=$H/.local/share/nebrio
+HN=/opt/nebrio/bin/nebrio
 
-# The library's helpers work on the current container as the user hypernova.
+# The library's helpers work on the current container as the user nebrio.
 TL_BOX=$BOX_A
-TL_USER=hypernova
+TL_USER=nebrio
 
 cleanup() {
   if [[ $KEEP == 1 ]]; then
-    echo "Kept: docker exec -it -u hypernova $TL_BOX bash"
+    echo "Kept: docker exec -it -u nebrio $TL_BOX bash"
     return 0
   fi
   local c v
@@ -97,7 +97,7 @@ wait_up() {
 }
 # read_file <container> <path>: the file's content, or nothing.
 read_file() {
-  docker exec -u hypernova "$1" cat "$2" 2>/dev/null || true
+  docker exec -u nebrio "$1" cat "$2" 2>/dev/null || true
 }
 
 if [[ $BUILD == 1 ]]; then
@@ -129,11 +129,11 @@ tl_has "the log starts with the daemon starting" "$(sed -n 1,5p <<<"$logs")" 'st
 step "What's in the image and what's in the volume"
 st=$(hn status 2>&1) || true
 tl_has "status: no local route until the owner turns it on" "$st" 'Local route +off'
-tl_has "hypernova version" "$(hn version 2>&1 || true)" '^hypernova [0-9]'
-listing=$(tl_user sh -c 'ls -d "$@" 2>&1' sh /opt/hypernova/app/daemon/src/main.ts \
+tl_has "nebrio version" "$(hn version 2>&1 || true)" '^nebrio [0-9]'
+listing=$(tl_user sh -c 'ls -d "$@" 2>&1' sh /opt/nebrio/app/daemon/src/main.ts \
   "$DATA/daemon.json" "$DATA/admin-token" "$DATA/app" 2>&1) || true
 tl_has "the daemon in the image; identity in the volume, no app copy there" "$listing" \
-  '^/opt/hypernova/app/daemon/src/main\.ts$' \
+  '^/opt/nebrio/app/daemon/src/main\.ts$' \
   "^$(re "$DATA")/daemon\.json\$" \
   "^$(re "$DATA")/admin-token\$" \
   "$(re "$DATA")/app'?: No such file"
@@ -156,7 +156,7 @@ for ((i = 1; i <= 10; i++)); do
 done
 tl_has "the local route answers over HTTPS on $IP:47323" "$lan" '"ok":true'
 
-step "hypernova status"
+step "nebrio status"
 st=$(hn status 2>&1) && rc=0 || rc=$?
 if [[ $rc == 0 ]]; then tl_pass "status exited 0"; else tl_fail "status exited $rc" "$st"; fi
 tl_has "status: daemon, phone API, local route, integration, devices" "$st" \
@@ -166,12 +166,12 @@ tl_has "status: daemon, phone API, local route, integration, devices" "$st" \
   'Integration +hooks, status line, claude function' \
   'Devices +none yet'
 
-step "hypernova doctor"
+step "nebrio doctor"
 doc=$(hn doctor 2>&1) || true
 want=(
   '✓ Linux on .*(x64|arm64)'
   '✓ Node\.js v[0-9]+\.'
-  '✓ The daemon in /opt/hypernova/app/daemon'
+  '✓ The daemon in /opt/nebrio/app/daemon'
   '✓ Shared terminals: node-pty works'
   '! No systemd user service here'
   "✓ Daemon answering as “$(re "$HOST")”"
@@ -239,19 +239,19 @@ echo "boxed-claude says: $*"
 exec sleep 120' >/dev/null 2>&1 || true
 # An interactive bash in a pseudo-terminal whose input stays open; PATH is
 # set again after ~/.bashrc so the stand-in comes first.
-docker exec -d -u hypernova -w "$H" -e "HOME=$H" -e "INNER=PATH=/tmp/fake:\$PATH; claude $WORD" "$TL_BOX" \
+docker exec -d -u nebrio -w "$H" -e "HOME=$H" -e "INNER=PATH=/tmp/fake:\$PATH; claude $WORD" "$TL_BOX" \
   sh -c 'sleep 150 | PATH="/tmp/fake:$PATH" script -qfec "bash -i -c \"\$INNER\"" /dev/null >/tmp/claude-shell.log 2>&1' \
   >/dev/null 2>&1 || true
 holders=''
 for ((i = 1; i <= 10; i++)); do
-  holders=$(tl_user "$DATA/bin/hn" ls 2>&1) || true
-  if grep -Eq '^[0-9a-f]{10}  hypernova +[0-9]+s  window open' <<<"$holders"; then break; fi
+  holders=$(tl_user "$DATA/bin/nb" ls 2>&1) || true
+  if grep -Eq '^[0-9a-f]{10}  nebrio +[0-9]+s  window open' <<<"$holders"; then break; fi
   if ((i < 10)); then sleep 1; fi
 done
-tl_has "hn ls shows the terminal, open in a window" "$holders" '^[0-9a-f]{10}  hypernova +[0-9]+s  window open'
-node=$(tl_user cat /opt/hypernova/node-path 2>/dev/null) || node=''
+tl_has "nb ls shows the terminal, open in a window" "$holders" '^[0-9a-f]{10}  nebrio +[0-9]+s  window open'
+node=$(tl_user cat /opt/nebrio/node-path 2>/dev/null) || node=''
 node=${node//[$'\r\n']/}
-screen=$(tl_holder_screen "$TL_BOX" hypernova /opt/hypernova/app/daemon "${node:-/opt/hypernova/node-path}")
+screen=$(tl_holder_screen "$TL_BOX" nebrio /opt/nebrio/app/daemon "${node:-/opt/nebrio/node-path}")
 tl_has "the holder's terminal shows the stand-in with the word" \
   "$screen"$'\n'"$(tr -d '\n' <<<"$screen")" "boxed-claude says: $WORD"
 
@@ -291,7 +291,7 @@ step "A rebuilt image with the same volume: $BOX_UP"
 user=$(docker image inspect -f '{{.Config.User}}' "$IMAGE" 2>/dev/null) || user=''
 user=${user//[$'\r\n']/}
 # Only the version changes; the image's user is put back as it was.
-bump='RUN python3 -c '\''import json, sys; p = sys.argv[1]; d = json.load(open(p)); d["version"] = "9.9.9"; open(p, "w").write(json.dumps(d, indent=2) + "\n")'\'' /opt/hypernova/app/daemon/package.json'
+bump='RUN python3 -c '\''import json, sys; p = sys.argv[1]; d = json.load(open(p)); d["version"] = "9.9.9"; open(p, "w").write(json.dumps(d, indent=2) + "\n")'\'' /opt/nebrio/app/daemon/package.json'
 dockerfile="FROM $IMAGE"
 if [[ -n $user ]]; then
   dockerfile+=$'\nUSER root\n'"$bump"$'\n'"USER $user"
@@ -313,7 +313,7 @@ else
   tl_fail "$BOX_UP doesn't answer within 60 s" "$(docker logs "$BOX_UP" 2>&1 | tail -n 20 || true)"
 fi
 tl_has "the new version, the phone still paired" "$(hn version 2>&1 || true)"$'\n'"$(hn status 2>&1 || true)" \
-  'hypernova 9\.9\.9' 'Hypernova 9\.9\.9' "Devices +1 paired \($(re "$DEVICE")\)"
+  'nebrio 9\.9\.9' 'Nebrio 9\.9\.9' "Devices +1 paired \($(re "$DEVICE")\)"
 daemon_json_up=$(read_file "$BOX_UP" "$DATA/daemon.json")
 if [[ -n $DAEMON_JSON_A && $daemon_json_up == "$DAEMON_JSON_A" ]]; then
   tl_pass "the identity (daemon.json) carried over in the volume"
@@ -323,7 +323,7 @@ fi
 
 step "The restart policy"
 docker update --restart unless-stopped "$BOX_UP" >/dev/null 2>&1 || true
-pid=$(docker exec "$BOX_UP" pgrep -f 'cli/hypernova.ts run' 2>/dev/null) || pid=''
+pid=$(docker exec "$BOX_UP" pgrep -f 'cli/nebrio.ts run' 2>/dev/null) || pid=''
 pid=$(head -n 1 <<<"$pid")
 pid=${pid//[$'\r\n ']/}
 if [[ $pid =~ ^[0-9]+$ ]]; then
@@ -334,7 +334,7 @@ if [[ $pid =~ ^[0-9]+$ ]]; then
     tl_fail "port 47321 didn't come back within 60 s of kill -9 $pid"
   fi
 else
-  tl_fail "no daemon process (cli/hypernova.ts run) found" "$pid"
+  tl_fail "no daemon process (cli/nebrio.ts run) found" "$pid"
 fi
 
 step "Uninstall"
@@ -345,15 +345,15 @@ tl_has "uninstall says what it removed and what stays" "$un" \
   'Kept: paired phones and settings' \
   'Claude Code and its sign-in stay'
 left=$(tl_user sh -c '
-  n=$(grep -c "hypernova shared terminals" "$HOME/.bashrc" 2>/dev/null); echo "bashrc marker lines: ${n:-0}"
+  n=$(grep -c "nebrio shared terminals" "$HOME/.bashrc" 2>/dev/null); echo "bashrc marker lines: ${n:-0}"
   n=$(grep -c "/hooks/" "$HOME/.claude/settings.json" 2>/dev/null); echo "settings hook lines: ${n:-0}"
-  ls -d /opt/hypernova/app /opt/hypernova/bin/hypernova 2>&1
-  ls "$HOME/.local/share/hypernova" 2>&1' 2>&1) || true
+  ls -d /opt/nebrio/app /opt/nebrio/bin/nebrio 2>&1
+  ls "$HOME/.local/share/nebrio" 2>&1' 2>&1) || true
 tl_has "the integration and the program are gone, the state stays" "$left" \
   '^bashrc marker lines: 0$' \
   '^settings hook lines: 0$' \
-  "/opt/hypernova/app'?: No such file" \
-  "/opt/hypernova/bin/hypernova'?: No such file" \
+  "/opt/nebrio/app'?: No such file" \
+  "/opt/nebrio/bin/nebrio'?: No such file" \
   '^(devices\.json|identity|admin-token)$'
 
 tl_end

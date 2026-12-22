@@ -3,7 +3,7 @@ import { closeSpaces } from './output.ts'
 
 export const CODEX_INSTALL_LINE = 'npm i -g @openai/codex'
 export const CODEX_SIGNIN_LINE = 'codex login --device-auth'
-export const CODEX_INSTALL_FIX = `${CODEX_INSTALL_LINE}   (needs Node.js and npm; or Codex's own build from its GitHub releases, in ~/.local/bin)\n${CODEX_SIGNIN_LINE}\nhypernova codex on`
+export const CODEX_INSTALL_FIX = `${CODEX_INSTALL_LINE}   (needs Node.js and npm; or Codex's own build from its GitHub releases, in ~/.local/bin)\n${CODEX_SIGNIN_LINE}\nnebrio codex on`
 
 function planLabel(plan: string): string {
   if (plan === 'prolite') return 'Pro Lite'
@@ -18,24 +18,24 @@ export function codexRows(c: CodexFacts | null | undefined, alone: boolean): Che
   if (!c.present) {
     return [{
       name: 'codex', mark: alone ? 'fail' : 'warn',
-      text: closeSpaces(`Codex ${version} is too old: Hypernova needs ${c.lower} or later${c.location ? ` (${c.location})` : ''}.`),
+      text: closeSpaces(`Codex ${version} is too old: Nebrio needs ${c.lower} or later${c.location ? ` (${c.location})` : ''}.`),
       fix: 'codex update',
     }]
   }
   if (!c.isOn) {
     return [{
       name: 'codex', mark: alone ? 'warn' : 'info',
-      text: closeSpaces(`Codex ${version}${c.location ? ` (${c.location})` : ''}, off for Hypernova.`).replace(' ,', ','),
-      fix: 'hypernova codex on',
+      text: closeSpaces(`Codex ${version}${c.location ? ` (${c.location})` : ''}, off for Nebrio.`).replace(' ,', ','),
+      fix: 'nebrio codex on',
     }]
   }
   const rows: CheckRow[] = []
   if (c.issue) {
-    rows.push({ name: 'codex', mark: 'warn', text: `Codex: ${c.issue}`, fix: 'hypernova logs' })
+    rows.push({ name: 'codex', mark: 'warn', text: `Codex: ${c.issue}`, fix: 'nebrio logs' })
   } else {
     rows.push({
       name: 'codex', mark: c.linked ? 'ok' : 'info',
-      text: closeSpaces(`Codex ${version}, on for Hypernova${c.linked ? '' : ' (connecting)'}${c.location ? ` (${c.location})` : ''}`).replace(' ,', ','),
+      text: closeSpaces(`Codex ${version}, on for Nebrio${c.linked ? '' : ' (connecting)'}${c.location ? ` (${c.location})` : ''}`).replace(' ,', ','),
     })
   }
   if (c.identity?.loggedIn === false) {

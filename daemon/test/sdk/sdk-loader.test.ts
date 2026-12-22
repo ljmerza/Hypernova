@@ -63,17 +63,17 @@ describe('SdkMissingError', () => {
     assert.equal(error.code, 'agent_kit_absent')
   })
 
-  test('both messages are exact, use the typographic apostrophe and name hypernova setup', () => {
+  test('both messages are exact, use the typographic apostrophe and name nebrio setup', () => {
     assert.equal(
       SDK_MISSING_COMPUTER,
-      'Claude Code’s SDK isn’t installed on this Mac yet. Run hypernova setup again: it installs the daemon’s packages with npm.',
+      'Claude Code’s SDK isn’t installed on this Mac yet. Run nebrio setup again: it installs the daemon’s packages with npm.',
     )
     assert.equal(
       SDK_ABSENT_LINUX,
-      'Claude Code’s SDK isn’t installed on this server. Run hypernova setup again: it installs the daemon’s packages with npm.',
+      'Claude Code’s SDK isn’t installed on this server. Run nebrio setup again: it installs the daemon’s packages with npm.',
     )
     for (const message of [SDK_MISSING_COMPUTER, SDK_ABSENT_LINUX]) {
-      assert.match(message, /hypernova setup/)
+      assert.match(message, /nebrio setup/)
       assert.ok(!message.includes("'"), 'no straight apostrophe')
     }
   })
@@ -96,7 +96,7 @@ describe('sdkLoader: load()', () => {
     assert.equal(error.status, 409)
     assert.equal(error.code, 'agent_kit_absent')
     assert.ok([SDK_MISSING_COMPUTER, SDK_ABSENT_LINUX].includes(error.message))
-    assert.match(error.message, /hypernova setup/)
+    assert.match(error.message, /nebrio setup/)
     assert.deepEqual(loader.state(0), { installed: false, version: null, wanted: null })
   })
 

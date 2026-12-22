@@ -9,10 +9,10 @@ import { randomUUID } from 'node:crypto'
 import { throwaway } from './helpers/kit.ts'
 
 // Scratch state, never the owner's.
-const place = await throwaway('hypernova-ctx-', {
+const place = await throwaway('nebrio-ctx-', {
   zdot: false,
   made: ['home', 'claude/projects/ctx', 'support/statusline'],
-  env: { HYPERNOVA_BOOTED_AT: String(Date.now() - 24 * 3600_000) },
+  env: { NEBRIO_BOOTED_AT: String(Date.now() - 24 * 3600_000) },
 })
 const scratch = place.dir
 

@@ -332,7 +332,7 @@ test('security 8: turning Codex on needs Codex here (409, nothing set)', async (
   try {
     const reply = await r.ask('POST', '/api/codex-engine', { token: DEVICE('d1'), body: { isOn: true } })
     assert.equal(reply.status, 409)
-    assert.deepEqual(reply.body, { refusal: { cause: 'codex_missing', sentence: 'Codex isn’t installed on this computer, or it’s too old for Hypernova.' } })
+    assert.deepEqual(reply.body, { refusal: { cause: 'codex_missing', sentence: 'Codex isn’t installed on this computer, or it’s too old for Nebrio.' } })
     assert.equal(r.called('setCodexEnabled'), false)
     const off = await r.ask('POST', '/api/codex-engine', { token: DEVICE('d1'), body: { isOn: false } })
     assert.equal(off.status, 200)

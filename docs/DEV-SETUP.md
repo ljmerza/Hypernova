@@ -1,4 +1,4 @@
-# Building and running Hypernova locally
+# Building and running Nebrio locally
 
 On some networks, `dl.google.com` delivers small files but stalls on big ones. Google's Maven
 repository and the Android SDK repository are both hosted there, so the machine these notes
@@ -10,7 +10,7 @@ a mirror only on a machine that opts in.**
 ## Gradle (Google Maven)
 
 - `~/.gradle/gradle.properties` sets
-  `hypernova.googleMirror=https://maven.aliyun.com/repository/google`.
+  `nebrio.googleMirror=https://maven.aliyun.com/repository/google`.
 - If the property is set, `android/settings.gradle.kts` takes `com.android.*`, `com.google.*` and
   `androidx.*` from the mirror *in place of* `google()`. Those three groups are the only ones it
   covers; any other dependency is fetched from Maven Central.
@@ -26,9 +26,9 @@ a mirror only on a machine that opts in.**
 - `platforms/android-37.0` was put in by hand, with a `package.xml` written for it, because AGP
   ignores a platform that has none. Compose 1.12 and Haze 2 both need compileSdk 37.
 - Emulator: the system image is `system-images/android-36/google_apis/arm64-v8a` (r07). The AVD is
-  called `hypernova`: it matches a Nothing Phone 3 in size (1260×2800 at 480dpi), and has gesture
+  called `nebrio`: it matches a Nothing Phone 3 in size (1260×2800 at 480dpi), and has gesture
   navigation and the punch-hole cutout overlay switched on.
-  - To run it headless on the Mac's GPU: `emulator -avd hypernova -no-window -no-audio -gpu host`.
+  - To run it headless on the Mac's GPU: `emulator -avd nebrio -no-window -no-audio -gpu host`.
   - Avoid `-gpu swiftshader_indirect`. Drawing in software takes about 800 ms per frame, so any
     motion is meaningless.
 
@@ -44,7 +44,7 @@ a mirror only on a machine that opts in.**
 
 ## Screen tests (Robolectric and Roborazzi)
 
-The tests in `android/app/src/test/java/com/prudnikweb/hypernova/ui/screens/` draw Home, the chat,
+The tests in `android/app/src/test/java/io/github/ljmerza/nebrio/ui/screens/` draw Home, the chat,
 the session sheet, the New session sheet, parts of Settings, and Usage over time on the JVM, using
 Robolectric with Compose's test rule. They run against a fake hub (`DemoStation`, `Samples`), with no
 phone and no network. Each test clicks, checks what the fake hub was asked to do, and takes a
@@ -93,23 +93,23 @@ those processes one after another, so `slowestTestClasses` in `desktop/build.gra
 which ones start first. When a class becomes one of the slowest, add it to that list. A class that
 is missing from the list still runs.
 
-- **Where it keeps things:** `~/.local/share/hypernova-client` on Linux (`$XDG_DATA_HOME` when that
-  is set), `~/Library/Application Support/Hypernova Client` on a Mac, and
-  `%LOCALAPPDATA%\Hypernova Client` on Windows. `HYPERNOVA_CLIENT_HOME` overrides it. Use it for a
-  test copy, because a folder holds only one pairing and one key. `HYPERNOVA_CLIENT_DEBUG=1` sends
+- **Where it keeps things:** `~/.local/share/nebrio-client` on Linux (`$XDG_DATA_HOME` when that
+  is set), `~/Library/Application Support/Nebrio Client` on a Mac, and
+  `%LOCALAPPDATA%\Nebrio Client` on Windows. `NEBRIO_CLIENT_HOME` overrides it. Use it for a
+  test copy, because a folder holds only one pairing and one key. `NEBRIO_CLIENT_DEBUG=1` sends
   the log to standard error (warnings always go there anyway).
 - **Its key and tokens:** these are kept in the system keychain, in items that belong to that
   folder. A test copy therefore leaves items in your
   keychain.
-  `HYPERNOVA_CLIENT_KEYCHAIN=off` keeps them in the folder's files instead, and `:desktop:test`
+  `NEBRIO_CLIENT_KEYCHAIN=off` keeps them in the folder's files instead, and `:desktop:test`
   always runs that way. If the keychain is switched back on later, they move into it. If it is
   switched off after they have moved, a server waits for its token, which isn't asked for.
 - **To try it with nothing real behind it:** pair it with the demo server (`demo/README.md`) on
-  loopback. The demo server tells a client to dial the address in `HYPERNOVA_DEMO_ADDRESS`; by
+  loopback. The demo server tells a client to dial the address in `NEBRIO_DEMO_ADDRESS`; by
   default that is the emulator's name for this machine.
 
   ```bash
-  HYPERNOVA_DEMO_ADDRESS=127.0.0.1 HYPERNOVA_DEMO_PORT=47391 HYPERNOVA_DEMO_HOME=/tmp/demo-home node demo/server.ts atlas
+  NEBRIO_DEMO_ADDRESS=127.0.0.1 NEBRIO_DEMO_PORT=47391 NEBRIO_DEMO_HOME=/tmp/demo-home node demo/server.ts atlas
   # Paste the link it prints. The link is also written to /tmp/demo-home/atlas/pair-link.
   ```
 
@@ -120,12 +120,12 @@ is missing from the list still runs.
 - **The size on screen:** the window works out its own scale (`Scale.kt`). `Ctrl` `+`, `Ctrl` `-` and
   `Ctrl` `0` zoom in, zoom out and go back to automatic. The zoom is kept in `prefs/window.json` as
   `zoomPercent`. To see what the rule chooses, delete that file or use a fresh
-  `HYPERNOVA_CLIENT_HOME`. `GDK_SCALE` or `J2D_UISCALE` still beat the rule, but not a saved
+  `NEBRIO_CLIENT_HOME`. `GDK_SCALE` or `J2D_UISCALE` still beat the rule, but not a saved
   zoom.
 - **Trying a real window with no display:** in a throwaway `ubuntu:24.04` container, install the
   `.deb` together with `xvfb imagemagick xdotool openbox`. Run `Xvfb :1 -screen 0 3840x2160x24 &`,
   then `DISPLAY=:1 openbox &` (without a window manager no window has focus, so nothing can be
-  typed), then `DISPLAY=:1 hypernova-client` from `/opt/hypernova-client/bin`.
+  typed), then `DISPLAY=:1 nebrio-client` from `/opt/nebrio-client/bin`.
   `import -window root x.png` takes a picture, and `xdotool` really clicks and types.
   `Xvfb -dpi 163` exercises the DPI part of the rule, and `xsettingsd` with `Xft/DPI 147456` the
   desktop part (the number is the DPI times 1024). `Xvfb +xinerama` stacks its two screens on top
@@ -183,8 +183,8 @@ receives is passed on anywhere, and neither header values nor bodies go into its
 
 - `node test/fake-provider/cli.ts start --port 48279` starts it. The same server plays the part of
   OpenRouter under `/or/…`, where the tests choose the balance behind `/or/v1/key`. The control
-  token lives in `$HYPERNOVA_SUPPORT/fake-provider/token` (0600).
-- Only a **test** daemon should use it. Such a daemon has `HYPERNOVA_SUPPORT`, ports of its own,
+  token lives in `$NEBRIO_SUPPORT/fake-provider/token` (0600).
+- Only a **test** daemon should use it. Such a daemon has `NEBRIO_SUPPORT`, ports of its own,
   and a `CLAUDE_CONFIG_DIR` that points at a scratch folder; that way no Claude sign-in comes into
   it, and the transcripts of its sessions stay away from the owner's daemon. On that daemon,
   running `node test/fake-provider/cli.ts setup --daemon 127.0.0.1:<its local port>` creates a
@@ -214,16 +214,16 @@ receives is passed on anywhere, and neither header values nor bodies go into its
 Codex's own shared app-server has the daemon as one of its clients, and the server's socket is
 named by `codex app-server daemon version`. The owner's own Codex uses the same server, so the
 Codex sessions a test daemon makes are real Codex threads on the owner's account. Give each one
-the title "[Hypernova test]", and once the test is done, archive it (`thread/archive`, or
+the title "[Nebrio test]", and once the test is done, archive it (`thread/archive`, or
 `codex archive <id>`).
 
 - `daemon/test/fake-codex/server.ts` is a stand-in app-server for tests. It can send approvals,
-  and it plays a turn through by itself. Setting `HYPERNOVA_CODEX` (a codex binary; the fake's
-  script answers `--version`) and `HYPERNOVA_CODEX_SOCKET` (a socket) sends the daemon to those
+  and it plays a turn through by itself. Setting `NEBRIO_CODEX` (a codex binary; the fake's
+  script answers `--version`) and `NEBRIO_CODEX_SOCKET` (a socket) sends the daemon to those
   instead, so the real Codex daemon is bypassed.
 - A test daemon gets Codex switched on by `{"codex": true}` in its `settings.json`, or by
   `POST /local/settings {"codex": true}`. When the shell runs `codex`, what actually runs is that
-  daemon's `<support>/bin/hn run-codex`.
+  daemon's `<support>/bin/nb run-codex`.
 - For a Mac with Codex but no Claude Code: run the daemon with a scratch `HOME`, with
   `PATH=/usr/bin:/bin` and without `CLAUDE_BIN`, so that `claude` is found neither in its usual
   places nor by the login shell (`daemon/test/routes-link/codex-only.test.ts` does exactly this).

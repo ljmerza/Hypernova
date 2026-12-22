@@ -62,10 +62,12 @@ class Ws extends EventEmitter {
   done() { this.emit('message', Buffer.from('{"topic":"speech.done"}'), false) }
   of(topic: string) { return this.sent.filter((m) => m.topic === topic) }
 }
+/** No recogniser of the server's own: test/speech-own.test.ts has it. */
+const NO_OWN = { files: { ready: () => false, state: () => ({ condition: 'absent' as const, got: 0, bytes: 0, cannot: null, trouble: null }), start() {}, remove: async () => {} }, engine: { warm() {}, read: async () => '', stop() {} } }
 const server = (at: string | null) => {
   const logged: string[] = []
   let kept = at
-  return { logged, kept: () => kept, s: openSpeech({ at: () => kept, setAt: (a) => { kept = a }, log: (...p) => void logged.push(p.join(' ')) }) }
+  return { logged, kept: () => kept, s: openSpeech({ ...NO_OWN, at: () => kept, setAt: (a) => { kept = a }, log: (...p) => void logged.push(p.join(' ')) }) }
 }
 
 test('an address is host:port', () => {
@@ -265,7 +267,7 @@ test('the address is read, set and refused', async () => {
     return took ? out : null
   }
   assert.equal((await ask('GET')).at, SPEECH_AT)
-  assert.deepEqual(await ask('PUT', { at }), { at, isReady: true })
+  assert.deepEqual(await ask('PUT', { at }), { at, isReady: true, by: 'other', model: NO_OWN.files.state() })
   assert.equal(kept(), at)
   await assert.rejects(ask('PUT', { at: 'http://box' }), (e: any) => e.code === 'setting_wrong')
   await assert.rejects(ask('PUT', {}), (e: any) => e.code === 'setting_wrong')

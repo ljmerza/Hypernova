@@ -71,9 +71,9 @@ after(async () => {
   await fake.close()
 })
 
-const SEVERAL = 'look at the auth changes and ignore the tests. Also check the migrations. [Hypernova test]'
-const LINES = 'look at the auth changes\nand ignore the tests.\n\nAlso check the migrations.\nAnd the docs. [Hypernova test]'
-const LONG = `look at the auth changes. ${'Also check the migrations and then the rest of it. '.repeat(30)}And the docs. [Hypernova test]`
+const SEVERAL = 'look at the auth changes and ignore the tests. Also check the migrations. [Nebrio test]'
+const LINES = 'look at the auth changes\nand ignore the tests.\n\nAlso check the migrations.\nAnd the docs. [Nebrio test]'
+const LONG = `look at the auth changes. ${'Also check the migrations and then the rest of it. '.repeat(30)}And the docs. [Nebrio test]`
 
 async function started(what: string, words: string, kind = 'ability'): Promise<string> {
   const r = await call('POST', '/api/chats', { workspacePath: proj, prompt: `/hn-plain ${words}`, askMode: 'default' })

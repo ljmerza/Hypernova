@@ -220,7 +220,7 @@ describe('the copy (rules 7 to 11)', () => {
     const add = f.calls.find((c) => c[0] === 'addSession')!
     assert.equal(add[1], f.newId)
     assert.deepEqual(add[2], {
-      cwd: f.session.cwd, transcriptPath: f.besidePath, origin: 'hypernova', state: 'idle', title: 'Trip planning (rewound)',
+      cwd: f.session.cwd, transcriptPath: f.besidePath, origin: 'nebrio', state: 'idle', title: 'Trip planning (rewound)',
       providerId: 'anthropic', model: 'claude-sonnet-x', effort: 'high', permissionMode: 'acceptEdits',
       createdAt: 1_700_000_000_000, lastActivityAt: 1_812_345_678_000, costUsd: 1.25,
     })
@@ -401,7 +401,7 @@ describe('stopping the original (rules 12 to 15)', () => {
   test('open in a terminal elsewhere: the original stays', async (t) => {
     const f = fixture(t, { openElsewhere: true })
     const r = await run(f, 'u-2')
-    assert.equal(r.originalStays, STAYS('The earlier session is open in a terminal Hypernova doesn’t hold'))
+    assert.equal(r.originalStays, STAYS('The earlier session is open in a terminal Nebrio doesn’t hold'))
     assert.ok(!f.names().includes('replace'))
   })
 
@@ -511,7 +511,7 @@ describe('Change 1: the names clients see', () => {
     const g = fixture(t, { openElsewhere: true })
     const stays = await run(g, 'u-3')
     assert.deepEqual(Object.keys(stays), ['chat', 'content', 'documents', 'originalStays'])
-    assert.equal(stays.originalStays, STAYS('The earlier session is open in a terminal Hypernova doesn’t hold'))
+    assert.equal(stays.originalStays, STAYS('The earlier session is open in a terminal Nebrio doesn’t hold'))
     assert.deepEqual(stays.documents, [])
   })
 

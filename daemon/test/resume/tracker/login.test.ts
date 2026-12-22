@@ -25,7 +25,7 @@ test('login: followed and hidden while signed out', async (t) => {
     resetsAt: null,
     state: 'hidden',
     at: null,
-    by: 'hypernova',
+    by: 'nebrio',
     why: null,
     rearms: 0,
     createdAt: T0,

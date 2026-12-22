@@ -32,7 +32,7 @@ const fake = await startFake({
     // The turn's first request: nothing of Claude's in it yet.
     const first = msgs.every((m) => m.role !== 'assistant') ? msgs.map((m) => textOf(m.content)).join(' ') : ''
     for (const [words, reply] of plan) {
-      if (first.includes(`[Hypernova test] ${words}`)) {
+      if (first.includes(`[Nebrio test] ${words}`)) {
         plan.delete(words)
         return reply
       }
@@ -82,7 +82,7 @@ const firedFor = (id: string): string[] =>
       return []
     }
   })
-const logOf = (id: string) => readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8').split('\n').filter((l) => /approval (opened|closed)/.test(l) && l.includes(` in ${id.slice(0, 8)}`))
+const logOf = (id: string) => readFileSync(join(process.env.NEBRIO_LOGS!, 'daemon.log'), 'utf8').split('\n').filter((l) => /approval (opened|closed)/.test(l) && l.includes(` in ${id.slice(0, 8)}`))
 const waitingIn = (id: string) => hub.pendingPermits().filter((a) => a.chatRef === id)
 const stateOf = (id: string) => hub.getChat(id)?.condition
 
@@ -120,7 +120,7 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   // Named, as the owner's job is: an unnamed job's `claude attach` titled itself "Claude Code" here, not the
   // job's name (its first prompt), so the daemon took it for a holder that drifted and read no dialog off it.
   const job = async (words: string) => {
-    const id = await createAgentsSession({ cwd: proj, prompt: `[Hypernova test] ${words}`, permissionMode: 'auto', extraArgs: ['--name', `Hypernova test ${words}`] })
+    const id = await createAgentsSession({ cwd: proj, prompt: `[Nebrio test] ${words}`, permissionMode: 'auto', extraArgs: ['--name', `Nebrio test ${words}`] })
     await until('the daemon to know the job', () => hub.agentJobOf(id) != null)
     return id
   }
@@ -187,7 +187,7 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
 
   // ── 4. A real ask (a shared terminal, nobody at it) still shows and waits for the phone ──
   plan.set('the phone answers', bash('curl -s -m 1 http://127.0.0.1:9/ ; touch phone-marker'))
-  const waits = createSharedSession({ cwd: proj, prompt: '[Hypernova test] the phone answers', permissionMode: 'auto' })
+  const waits = createSharedSession({ cwd: proj, prompt: '[Nebrio test] the phone answers', permissionMode: 'auto' })
   await until('the approval', () => waitingIn(waits).length === 1)
   await sleep(4000)
   assert.equal(waitingIn(waits).length, 1, 'still waiting, nothing settled it')

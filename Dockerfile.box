@@ -1,16 +1,16 @@
-# The box: an isolated Hypernova with its own Claude Code, for automated work on a repository in a
+# The box: an isolated Nebrio with its own Claude Code, for automated work on a repository in a
 # volume, which a phone pairs with and watches (docs/LINUX.md, "The box"; docs/INSTALL.md, "The box").
 # It shares nothing live with the host: its own daemon, its own Claude Code and its own ~/.claude.
 # The host's Claude Code configuration (settings, CLAUDE.md, skills, agents, commands, plugins and
 # the MCP servers) is copied in at each start from read-only mounts; the login is a token from
 # `claude setup-token` in CLAUDE_CODE_OAUTH_TOKEN. Outgoing traffic reaches public addresses only, or an allowlist (box-firewall.sh).
 #
-#   docker build -f Dockerfile.box -t hypernova-box .
+#   docker build -f Dockerfile.box -t nebrio-box .
 #
 # The container starts as root only to set up the firewall and read the host's mounted
 # configuration (in /host-claude, which only root can open); everything else runs as the
-# `hypernova` user with no capabilities and no way to gain any. Run commands in it as that user:
-#   docker exec -u hypernova -it hypernova-box bash
+# `nebrio` user with no capabilities and no way to gain any. Run commands in it as that user:
+#   docker exec -u nebrio -it nebrio-box bash
 FROM ubuntu:24.04
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -25,39 +25,39 @@ RUN apt-get update \
 # The user's id is 1000, a host's first user's, so a repository bind-mounted from there is its to
 # write (--build-arg UID= for another); Ubuntu's own `ubuntu` user, which has it, goes.
 ARG UID=1000
-RUN userdel -r ubuntu 2>/dev/null || true; useradd --create-home --shell /bin/bash --uid "$UID" hypernova \
- && mkdir -p /opt/hypernova/bin /work && chown -R hypernova:hypernova /opt/hypernova /work \
+RUN userdel -r ubuntu 2>/dev/null || true; useradd --create-home --shell /bin/bash --uid "$UID" nebrio \
+ && mkdir -p /opt/nebrio/bin /work && chown -R nebrio:nebrio /opt/nebrio /work \
  && install -d -m 0700 -o root -g root /host-claude
 
 # The box's own scripts: root's, in a root-owned folder, since root runs them at each start and the
 # user mustn't be able to change them.
-COPY --chown=root:root --chmod=0755 scripts/box-entrypoint.sh /usr/local/lib/hypernova-box/entrypoint.sh
-COPY --chown=root:root --chmod=0755 scripts/box-firewall.sh /usr/local/lib/hypernova-box/firewall.sh
-COPY --chown=root:root --chmod=0755 scripts/box-start.sh /usr/local/lib/hypernova-box/start.sh
-COPY --chown=root:root --chmod=0755 scripts/box-pairing.sh /usr/local/lib/hypernova-box/pairing.sh
-COPY --chown=root:root --chmod=0644 scripts/box-config.py /usr/local/lib/hypernova-box/config.py
+COPY --chown=root:root --chmod=0755 scripts/box-entrypoint.sh /usr/local/lib/nebrio-box/entrypoint.sh
+COPY --chown=root:root --chmod=0755 scripts/box-firewall.sh /usr/local/lib/nebrio-box/firewall.sh
+COPY --chown=root:root --chmod=0755 scripts/box-start.sh /usr/local/lib/nebrio-box/start.sh
+COPY --chown=root:root --chmod=0755 scripts/box-pairing.sh /usr/local/lib/nebrio-box/pairing.sh
+COPY --chown=root:root --chmod=0644 scripts/box-config.py /usr/local/lib/nebrio-box/config.py
 
-USER hypernova
-WORKDIR /home/hypernova
-ENV HYPERNOVA_APP=/opt/hypernova/app HYPERNOVA_NODE_ROOT=/opt/hypernova/node HYPERNOVA_NODE_PATH=/opt/hypernova/node-path HYPERNOVA_LAUNCHER=/opt/hypernova/bin/hypernova HYPERNOVA_CONTAINER=1 HYPERNOVA_BOX=1
+USER nebrio
+WORKDIR /home/nebrio
+ENV NEBRIO_APP=/opt/nebrio/app NEBRIO_NODE_ROOT=/opt/nebrio/node NEBRIO_NODE_PATH=/opt/nebrio/node-path NEBRIO_LAUNCHER=/opt/nebrio/bin/nebrio NEBRIO_CONTAINER=1 NEBRIO_BOX=1
 # The box's `claude` (box-claude.sh, put in after the install) comes first: it hands on to the real
 # one in ~/.local/bin.
-ENV PATH=/usr/local/lib/hypernova-box/bin:/opt/hypernova/bin:/home/hypernova/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENV PATH=/usr/local/lib/nebrio-box/bin:/opt/nebrio/bin:/home/nebrio/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-COPY --chown=hypernova:hypernova daemon/package.json daemon/package-lock.json /tmp/hypernova/daemon/
-COPY --chown=hypernova:hypernova daemon/src /tmp/hypernova/daemon/src
-COPY --chown=hypernova:hypernova android/app/src/main/res/font/jetbrains_mono.ttf /tmp/hypernova/Fonts/JetBrainsMono.ttf
-COPY --chown=hypernova:hypernova scripts/install-linux.sh /tmp/hypernova/scripts/install-linux.sh
+COPY --chown=nebrio:nebrio daemon/package.json daemon/package-lock.json /tmp/nebrio/daemon/
+COPY --chown=nebrio:nebrio daemon/src /tmp/nebrio/daemon/src
+COPY --chown=nebrio:nebrio android/app/src/main/res/font/jetbrains_mono.ttf /tmp/nebrio/Fonts/JetBrainsMono.ttf
+COPY --chown=nebrio:nebrio scripts/install-linux.sh /tmp/nebrio/scripts/install-linux.sh
 
 # As the server image: the hooks carry the daemon's secret, so they go in at each start, never here.
-RUN bash /tmp/hypernova/scripts/install-linux.sh --from /tmp/hypernova --yes --no-integration \
- && rm -rf /tmp/hypernova \
- && rm -f /home/hypernova/.local/share/hypernova/daemon.json /home/hypernova/.local/share/hypernova/admin-token /home/hypernova/.local/share/hypernova/hook-secret
+RUN bash /tmp/nebrio/scripts/install-linux.sh --from /tmp/nebrio --yes --no-integration \
+ && rm -rf /tmp/nebrio \
+ && rm -f /home/nebrio/.local/share/nebrio/daemon.json /home/nebrio/.local/share/nebrio/admin-token /home/nebrio/.local/share/nebrio/hook-secret
 
 USER root
-COPY --chown=root:root --chmod=0755 scripts/box-claude.sh /usr/local/lib/hypernova-box/bin/claude
-ENV CLAUDE_BIN=/usr/local/lib/hypernova-box/bin/claude
+COPY --chown=root:root --chmod=0755 scripts/box-claude.sh /usr/local/lib/nebrio-box/bin/claude
+ENV CLAUDE_BIN=/usr/local/lib/nebrio-box/bin/claude
 WORKDIR /work
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/lib/hypernova-box/entrypoint.sh"]
-CMD ["hypernova", "run"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/lib/nebrio-box/entrypoint.sh"]
+CMD ["nebrio", "run"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD curl -fsS --max-time 4 http://127.0.0.1:47321/v1/health >/dev/null || exit 1

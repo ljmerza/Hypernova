@@ -1,11 +1,11 @@
-// What `hypernova isolated guide` prints: the whole way of working with an isolated session, written for an agent to read and
+// What `nebrio isolated guide` prints: the whole way of working with an isolated session, written for an agent to read and
 // follow. The note at a session's start (iso/note.ts) sends it here. Its examples are the command's own (isolated-command.ts).
 
 /** Whether a start would go now, from GET /api/isolated ([status]; null when the server didn't answer). */
 export function guideTop(status: any): string {
   const no = 'A start won’t go now.'
   // Nothing from it, or an answer without what's asked for (a server from before this command).
-  if (!Array.isArray(status?.obstacles)) return `${no} The server didn’t answer: hypernova status says more.`
+  if (!Array.isArray(status?.obstacles)) return `${no} The server didn’t answer: nebrio status says more.`
   const running = status.running ?? []
   const obstacles: string[] = status.obstacles
   if (obstacles.length > 0) {
@@ -55,7 +55,7 @@ or that is risky on the real files. Start one only when the owner asked for it o
 
 4. Start it. The limit says how many may run at once (the top of this guide says what it is now, and how many run);
    a start over it is refused; --queue makes it wait and start by itself (unqueue). --read adds a read-only folder.
-hypernova isolated run --folder "$COPY" --minutes 60 <<'TASK'
+nebrio isolated run --folder "$COPY" --minutes 60 <<'TASK'
 Fix the failing tests in test/parser. Change only src/parser and test/parser. Don't add packages.
 Done is: npm test passes. Commit on the branch fix-parser, with messages like "fix: the empty file".
 End by saying what you did and what you couldn't.
@@ -63,7 +63,7 @@ TASK
    It prints the id.
 
 5. Follow it to the end. Whoever starts it watches it.
-     hypernova isolated watch <id>
+     nebrio isolated watch <id>
    It runs as long as the agent does: start it in the background and read what it has printed, line by line. A filter
    can hold lines back until the end: no head or tail, and grep only with --line-buffered.
    These lines need you:
@@ -84,11 +84,11 @@ TASK
      1   watch lost it: run it again, it starts from the beginning
 
 6. Tell it something, or answer it.
-     hypernova isolated tell <id> "Also cover the empty file."
-     hypernova isolated tell <id> 2          the number of a choice, for the question watch showed last
+     nebrio isolated tell <id> "Also cover the empty file."
+     nebrio isolated tell <id> 2          the number of a choice, for the question watch showed last
 
 7. Stop it when it's done. Its container is removed; the copy stays.
-     hypernova isolated stop <id>
+     nebrio isolated stop <id>
 
 8. Read every change before you run any of it.
      git -C "$COPY" status --short --ignored

@@ -13,17 +13,17 @@ import type { Creds, LanCall, PhoneGot, Socketed } from './helpers/phone.ts'
 
 // ---------------------------------------------------------------------------------------------------------------
 // The environment, before any import of the product: everything inside the scratch folder.
-clearAgentEnv() // nothing inherited may point the server at anything real (HYPERNOVA_ADVERTISE included)
+clearAgentEnv() // nothing inherited may point the server at anything real (NEBRIO_ADVERTISE included)
 const scratch = scratchDir('hn-lan-daemon-')
 for (const d of ['home', 'zdot', 'tmp', 'claude-config', 'bin', 'phones', 'projects']) mkdirSync(join(scratch, d), { recursive: true })
 const agentBin = join(scratch, 'bin', 'agent-version.sh')
 writeFileSync(agentBin, '#!/bin/sh\necho "2.0.0 (Claude Code)"\nexit 0\n')
 chmodSync(agentBin, 0o755)
-const ports = await usePorts() // HYPERNOVA_API_PORT, HYPERNOVA_LOCAL_PORT, HYPERNOVA_LAN_PORT=0
+const ports = await usePorts() // NEBRIO_API_PORT, NEBRIO_LOCAL_PORT, NEBRIO_LAN_PORT=0
 throwawayEnv(scratch, {
   CLAUDE_CONFIG_DIR: join(scratch, 'claude-config'),
   CLAUDE_BIN: agentBin,
-  HYPERNOVA_WSL: '0',
+  NEBRIO_WSL: '0',
 })
 
 const { openListeners, startEnrolment } = await import('../../src/http.ts')

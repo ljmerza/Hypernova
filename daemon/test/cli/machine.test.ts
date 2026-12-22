@@ -14,15 +14,15 @@ test('openMachine derives the folders from the host and the home', (t) => {
   assert.equal(m.os, 'linux')
   assert.equal(m.cpu, process.arch)
   assert.equal(m.account, 'ada')
-  assert.equal(m.stateDir, path.join(home, '.local/share/hypernova'))
-  assert.equal(m.logDir, path.join(home, '.local/state/hypernova'))
+  assert.equal(m.stateDir, path.join(home, '.local/share/nebrio'))
+  assert.equal(m.logDir, path.join(home, '.local/state/nebrio'))
   assert.equal(m.programDir, path.join(m.stateDir, 'app'))
   assert.equal(m.daemonDir, path.join(m.stateDir, 'app', 'daemon'))
   assert.equal(m.nodesDir, path.join(m.stateDir, 'node'))
   assert.equal(m.nodeRecord, path.join(m.stateDir, 'node-path'))
-  assert.equal(m.commandFile, path.join(home, '.local/bin/hypernova'))
+  assert.equal(m.commandFile, path.join(home, '.local/bin/nebrio'))
   assert.equal(m.serviceDir, path.join(home, '.config/systemd/user'))
-  assert.equal(m.serviceFile, path.join(home, '.config/systemd/user/hypernova.service'))
+  assert.equal(m.serviceFile, path.join(home, '.config/systemd/user/nebrio.service'))
   assert.equal(m.apiPort, 47321)
   assert.equal(m.localPort, 47322)
   assert.equal(m.selfDaemonDir, host.selfDaemonDir)
@@ -36,32 +36,32 @@ test('home comes from HOME when not given', (t) => {
   assert.equal(m.home, home)
 })
 
-test('HYPERNOVA_APP and its companions, when absolute; relative values are ignored', (t) => {
+test('NEBRIO_APP and its companions, when absolute; relative values are ignored', (t) => {
   const home = makeHome(t)
   const host = standInHost(home)
   const env = {
     HOME: home,
-    HYPERNOVA_APP: path.join(home, 'opt-app'),
-    HYPERNOVA_NODE_ROOT: path.join(home, 'nodes'),
-    HYPERNOVA_NODE_PATH: path.join(home, 'rec', 'node-path'),
-    HYPERNOVA_LAUNCHER: path.join(home, 'bin', 'hn'),
-    HYPERNOVA_API_PORT: '5001',
-    HYPERNOVA_LOCAL_PORT: '5002',
+    NEBRIO_APP: path.join(home, 'opt-app'),
+    NEBRIO_NODE_ROOT: path.join(home, 'nodes'),
+    NEBRIO_NODE_PATH: path.join(home, 'rec', 'node-path'),
+    NEBRIO_LAUNCHER: path.join(home, 'bin', 'nb'),
+    NEBRIO_API_PORT: '5001',
+    NEBRIO_LOCAL_PORT: '5002',
   }
   const m = openMachine(host, { env, tools: standInTools() })
   assert.equal(m.programDir, path.join(home, 'opt-app'))
   assert.equal(m.daemonDir, path.join(home, 'opt-app', 'daemon'))
   assert.equal(m.nodesDir, path.join(home, 'nodes'))
   assert.equal(m.nodeRecord, path.join(home, 'rec', 'node-path'))
-  assert.equal(m.commandFile, path.join(home, 'bin', 'hn'))
+  assert.equal(m.commandFile, path.join(home, 'bin', 'nb'))
   assert.equal(m.apiPort, 5001)
   assert.equal(m.localPort, 5002)
 
-  const rel = openMachine(host, { env: { HOME: home, HYPERNOVA_APP: 'app', HYPERNOVA_NODE_ROOT: 'n', HYPERNOVA_NODE_PATH: 'p', HYPERNOVA_LAUNCHER: 'l' }, tools: standInTools() })
+  const rel = openMachine(host, { env: { HOME: home, NEBRIO_APP: 'app', NEBRIO_NODE_ROOT: 'n', NEBRIO_NODE_PATH: 'p', NEBRIO_LAUNCHER: 'l' }, tools: standInTools() })
   assert.equal(rel.programDir, path.join(rel.stateDir, 'app'))
   assert.equal(rel.nodesDir, path.join(rel.stateDir, 'node'))
   assert.equal(rel.nodeRecord, path.join(rel.stateDir, 'node-path'))
-  assert.equal(rel.commandFile, path.join(home, '.local/bin/hypernova'))
+  assert.equal(rel.commandFile, path.join(home, '.local/bin/nebrio'))
 })
 
 test('given fields win over everything', (t) => {
@@ -74,19 +74,19 @@ test('given fields win over everything', (t) => {
 })
 
 test('the carried variables reach the command file and the unit, in order', (t) => {
-  const { m } = testMachine(t, { env: { HYPERNOVA_LAUNCHER: '/l/hn', HYPERNOVA_SUPPORT: 'yes', HYPERNOVA_LAN_PORT: '5003', OTHER: 'no' } })
+  const { m } = testMachine(t, { env: { NEBRIO_LAUNCHER: '/l/hn', NEBRIO_SUPPORT: 'yes', NEBRIO_LAN_PORT: '5003', OTHER: 'no' } })
   const unit = serviceUnitText(m, '/n/bin/node')
   const envLines = unit.split('\n').filter((l) => l.startsWith('Environment='))
   assert.deepEqual(envLines.slice(2), [
-    'Environment="HYPERNOVA_SUPPORT=yes"',
-    'Environment="HYPERNOVA_LAN_PORT=5003"',
-    'Environment="HYPERNOVA_LAUNCHER=/l/hn"',
+    'Environment="NEBRIO_SUPPORT=yes"',
+    'Environment="NEBRIO_LAN_PORT=5003"',
+    'Environment="NEBRIO_LAUNCHER=/l/hn"',
   ])
   const cmd = commandFileText(m, '/n/bin/node')
   assert.deepEqual(cmd.split('\n').filter((l) => l.startsWith('export ')), [
-    "export HYPERNOVA_SUPPORT='yes'",
-    "export HYPERNOVA_LAN_PORT='5003'",
-    "export HYPERNOVA_LAUNCHER='/l/hn'",
+    "export NEBRIO_SUPPORT='yes'",
+    "export NEBRIO_LAN_PORT='5003'",
+    "export NEBRIO_LAUNCHER='/l/hn'",
   ])
   assert.ok(!unit.includes('OTHER') && !cmd.includes('OTHER'))
   assert.equal(CARRIED_VARS.length, 9)

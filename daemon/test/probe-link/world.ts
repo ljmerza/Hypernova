@@ -14,8 +14,8 @@ export const FAKE_CLAUDE: string = join(dirname(fileURLToPath(import.meta.url)),
 
 export type Scene = {
   scratch: string        // the real path of the test file's mkdtemp folder
-  support: string        // HYPERNOVA_SUPPORT
-  logs: string           // HYPERNOVA_LOGS
+  support: string        // NEBRIO_SUPPORT
+  logs: string           // NEBRIO_LOGS
   config: string         // CLAUDE_CONFIG_DIR
   home: string           // HOME
   tmp: string            // TMPDIR
@@ -63,8 +63,8 @@ export function throwawayWorld(prefix: string): Scene {
   clearAgentEnv()
   for (const name of ['DISABLE_AUTOUPDATER', 'DISABLE_TELEMETRY', 'DISABLE_ERROR_REPORTING', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC']) delete process.env[name]
   Object.assign(process.env, {
-    HYPERNOVA_SUPPORT: w.support,
-    HYPERNOVA_LOGS: w.logs,
+    NEBRIO_SUPPORT: w.support,
+    NEBRIO_LOGS: w.logs,
     CLAUDE_CONFIG_DIR: w.config,
     HOME: w.home,
     TMPDIR: w.tmp,

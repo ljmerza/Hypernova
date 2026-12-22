@@ -28,11 +28,11 @@ function atRest(id: string): void {
 
 test('say, as the app sends it from the box (HubChat.kt): its words and its send reference reach the terminal', async () => {
   atRest('s1')
-  const r = await door.send('POST', '/api/chats/s1/say', { content: '[Hypernova test] hello', sendRef: 'app-ref-1', park: true })
+  const r = await door.send('POST', '/api/chats/s1/say', { content: '[Nebrio test] hello', sendRef: 'app-ref-1', park: true })
   assert.equal(r.status, 200, JSON.stringify(r.body))
   const typed = st.called('typeInto')
   assert.equal(typed.length, 1, JSON.stringify(st.calls.map((c) => c.name)))
-  assert.equal(typed[0]![1], '[Hypernova test] hello')
+  assert.equal(typed[0]![1], '[Nebrio test] hello')
   assert.equal(typed[0]![3], 'app-ref-1')
 })
 
@@ -60,7 +60,7 @@ test('proceed after a limit, as the app sends it (HubCalls.kt): the limit’s ow
 })
 
 test('a new chat in a new project, as the app sends it: the project is made with its name', async () => {
-  const r = await door.send('POST', '/api/chats', { prompt: '[Hypernova test] first', askMode: 'default', createWorkspace: { handle: 'fresh-one', isRepo: true } })
+  const r = await door.send('POST', '/api/chats', { prompt: '[Nebrio test] first', askMode: 'default', createWorkspace: { handle: 'fresh-one', isRepo: true } })
   assert.equal(r.status, 200, JSON.stringify(r.body))
   assert.deepEqual(st.called('createProject'), [['fresh-one', true]])
 })

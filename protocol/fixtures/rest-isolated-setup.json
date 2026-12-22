@@ -1,7 +1,7 @@
 {
   "isReady": false,
   "obstacle": "isolated_off",
-  "guidance": "Isolated sessions are off on this server. Turn them on in Settings, under Isolated sessions, or run hypernova isolated on there.",
+  "guidance": "Isolated sessions are off on this server. Turn them on in Settings, under Isolated sessions, or run nebrio isolated on there.",
   "fields": [
     {
       "field": "isolated",
@@ -16,14 +16,14 @@
       "heading": "Sign-in",
       "widget": "status",
       "condition": "absent",
-      "invocation": "hypernova isolated token --setup",
+      "invocation": "nebrio isolated token --setup",
       "about": "A token from claude setup-token, kept on the server. Set or change it there; its value never leaves it."
     },
     {
       "field": "image",
       "heading": "Image",
       "widget": "status",
-      "invocation": "hypernova isolated image",
+      "invocation": "nebrio isolated image",
       "canBuild": false,
       "condition": "absent",
       "about": "The container image isolated sessions run in, built on the server with Docker."
@@ -34,7 +34,7 @@
       "widget": "toggle",
       "setTo": false,
       "wantsConfirm": true,
-      "about": "Lets a session reach other machines on this server’s network, and this server like any of them. Hypernova itself and file sharing stay closed."
+      "about": "Lets a session reach other machines on this server’s network, and this server like any of them. Nebrio itself and file sharing stay closed."
     },
     {
       "field": "isolatedCommand",
@@ -42,7 +42,7 @@
       "widget": "toggle",
       "setTo": false,
       "wantsConfirm": true,
-      "about": "Lets hypernova isolated run, and so any program running as you on this server, start and steer isolated sessions, as many at a time as “Isolated sessions at once” says (1 unless you change it), with the internet only and a time limit. They show in the apps like any other."
+      "about": "Lets nebrio isolated run, and so any program running as you on this server, start and steer isolated sessions, as many at a time as “Isolated sessions at once” says (1 unless you change it), with the internet only and a time limit. They show in the apps like any other."
     },
     {
       "field": "isolatedNote",
@@ -90,7 +90,7 @@
         "unlimited"
       ],
       "setTo": 1,
-      "about": "How many isolated sessions hypernova isolated run may have running at once. 1 unless you change it. Lowering it stops none that run: it only refuses a new start until fewer run. Each one has its own container, and so uses its own processor time, memory and disk."
+      "about": "How many isolated sessions nebrio isolated run may have running at once. 1 unless you change it. Lowering it stops none that run: it only refuses a new start until fewer run. Each one has its own container, and so uses its own processor time, memory and disk."
     }
   ]
 }

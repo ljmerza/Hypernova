@@ -9,12 +9,12 @@ import { throwaway } from './helpers/kit.ts'
 
 const place = await throwaway('hn-cxs-', { real: false, claude: 'home/.claude', make: ['support'] })
 const support = place.support
-process.env.HYPERNOVA_CODEX = place.at('no-codex-here')
+process.env.NEBRIO_CODEX = place.at('no-codex-here')
 
 const threadsFile = join(support, 'codex-threads.json')
 writeFileSync(threadsFile, JSON.stringify([
   { id: 'thread-terminal', cwd: '/p/old', title: 'From a terminal', model: 'gpt-x', effort: 'high', mode: 'workspace-write', chosen: true, createdAt: 1000, lastActivityAt: 2000, origin: 'terminal', started: true, fromALaterVersion: { kept: true } },
-  { id: 'thread-never', cwd: '/p/old', title: 'Never written down', model: null, effort: null, mode: 'read-only', createdAt: 3000, lastActivityAt: 3000, origin: 'hypernova', started: false },
+  { id: 'thread-never', cwd: '/p/old', title: 'Never written down', model: null, effort: null, mode: 'read-only', createdAt: 3000, lastActivityAt: 3000, origin: 'nebrio', started: false },
   { id: 'thread-full', cwd: '/p/old', title: 'Its own full access', model: 'gpt-x', effort: null, mode: 'danger-full-access', createdAt: 4000, lastActivityAt: 4000, origin: 'terminal', started: true },
 ]))
 writeFileSync(join(support, 'switches.json'), JSON.stringify({ a: { to: 'b' }, b: { from: 'a', to: 'c' }, c: { from: 'b' } }))

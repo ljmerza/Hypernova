@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { sleep } from './helpers/e2e.ts'
 import { pairedDaemon, standInClaude, throwaway, until as waitFor } from './helpers/kit.ts'
 
-const place = await throwaway('hypernova-model-confirm-', { real: false, ports: true, made: ['home', 'fake', 'proj', 'claude/sessions'] })
+const place = await throwaway('nebrio-model-confirm-', { real: false, ports: true, made: ['home', 'fake', 'proj', 'claude/sessions'] })
 const scratch = place.dir
 const FAKE = place.at('fake')
 process.env.FAKE_MODEL_DIR = FAKE
@@ -67,7 +67,7 @@ test('POST …/model on a shared terminal where Claude Code asks: answered "No, 
   const id = 'aaaaaaaa-0000-4000-8000-00000000c0f1'
   store.storeManaged({ id, cwd: join(scratch, 'proj'), providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
   hub.upsertChat(id, { workFolder: join(scratch, 'proj'), startedIn: 'this_app', condition: 'resting', llm: 'claude-sonnet-5-5' })
-  terms.startTtyChat({ sessionId: id, cwd: join(scratch, 'proj'), args: [], env: {}, origin: 'hypernova' })
+  terms.startTtyChat({ sessionId: id, cwd: join(scratch, 'proj'), args: [], env: {}, origin: 'nebrio' })
   await until('its terminal', () => terms.ttyOf(id) != null)
   const tid = terms.ttyOf(id)!
   await until('its box', async () => /❯ $/m.test((await terms.ttyScreen(tid))?.text ?? ''))
@@ -124,7 +124,7 @@ test('POST …/effort on a shared terminal where Claude Code asks: answered "No,
   rmSync(join(FAKE, 'answers'), { force: true })
   store.storeManaged({ id, cwd: join(scratch, 'proj'), providerId: 'anthropic', model: null, effort: 'high', permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
   hub.upsertChat(id, { workFolder: join(scratch, 'proj'), startedIn: 'this_app', condition: 'resting', llm: 'claude-opus-4-6', depth: 'high' })
-  terms.startTtyChat({ sessionId: id, cwd: join(scratch, 'proj'), args: [], env: {}, origin: 'hypernova' })
+  terms.startTtyChat({ sessionId: id, cwd: join(scratch, 'proj'), args: [], env: {}, origin: 'nebrio' })
   await until('its terminal', () => terms.ttyOf(id) != null)
   const tid = terms.ttyOf(id)!
   await until('its box', async () => /❯ $/m.test((await terms.ttyScreen(tid))?.text ?? ''))

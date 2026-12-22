@@ -145,7 +145,7 @@ export function openHookEvents(host: HookHost): HookEvents {
       case 'deny': {
         const fallback = kind === 'plan'
           ? 'The user wants to keep planning. Ask what to change.'
-          : 'The user denied this from Hypernova.'
+          : 'The user denied this from Nebrio.'
         const message = typeof a.message === 'string' && a.message !== '' ? a.message : fallback
         return decide({ behavior: 'deny', message })
       }
@@ -236,7 +236,7 @@ export function openHookEvents(host: HookHost): HookEvents {
           const out: Record<string, unknown> = {
             hookEventName: 'PreToolUse',
             permissionDecision: 'allow',
-            permissionDecisionReason: 'A file you attached in Hypernova',
+            permissionDecisionReason: 'A file you attached in Nebrio',
           }
           if (updated !== null && updated !== undefined) out.updatedInput = updated
           return { hookSpecificOutput: out }

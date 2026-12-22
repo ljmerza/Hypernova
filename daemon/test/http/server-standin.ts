@@ -103,7 +103,7 @@ export async function makeRig(over: Partial<ServerHost> = {}): Promise<Rig> {
   const openRoutes: Route[] = [
     async (call) => {
       const p = call.path
-      if (p === '/api/link-phone' || p === '/api/phones/certificate' || p === '/download/android' || p === '/download/android/Hypernova.apk' || p === '/pair' || p === '/open') {
+      if (p === '/api/link-phone' || p === '/api/phones/certificate' || p === '/download/android' || p === '/download/android/Nebrio.apk' || p === '/pair' || p === '/open') {
         rig.routeCalls.push({ list: 'open', call })
         answer(call.res, 200, { list: 'open', path: p, deviceId: call.deviceId, admin: call.admin, lan: call.lan })
         return true

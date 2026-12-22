@@ -104,7 +104,7 @@ test('subscription SDK: model has no reset', (t) => {
   const r = rec(h, 's1')!
   assert.equal(r.state, 'off')
   assert.equal(r.why, 'no_reset')
-  assert.equal(r.by, 'hypernova')
+  assert.equal(r.by, 'nebrio')
 })
 
 test('subscription SDK: setting off', (t) => {
@@ -117,7 +117,7 @@ test('subscription SDK: setting off', (t) => {
   const r = rec(h, 's1')!
   assert.equal(r.state, 'off')
   assert.equal(r.why, 'setting')
-  assert.equal(r.by, 'hypernova')
+  assert.equal(r.by, 'nebrio')
   assert.equal(r.at, T0 + HOUR)
 })
 
@@ -136,10 +136,10 @@ test('subscription SDK: armed with the spread (30 to 90 s after the reset, round
     tr.onBlockChange('s1', block('limit', { resetsAt: T0 + HOUR }), T0)
     const r = rec(h, 's1')!
     assert.equal(r.state, 'armed')
-    assert.equal(r.by, 'hypernova')
+    assert.equal(r.by, 'nebrio')
     assert.equal(r.at, T0 + HOUR + spread)
     assert.equal(r.why, null)
-    assert.ok(h.logs.some((l) => l.includes('armed') && l.includes('hypernova') && l.includes(Math.round((HOUR + spread) / 1000))))
+    assert.ok(h.logs.some((l) => l.includes('armed') && l.includes('nebrio') && l.includes(Math.round((HOUR + spread) / 1000))))
   }
 })
 
@@ -200,7 +200,7 @@ test('another provider limited: takes the provider’s reset and the provider sp
   const r = rec(h, 'p1')!
   assert.equal(r.resetsAt, T0 + 10 * MIN)
   assert.equal(r.state, 'armed')
-  assert.equal(r.by, 'hypernova')
+  assert.equal(r.by, 'nebrio')
   assert.equal(r.at, T0 + 10 * MIN + 5 * SEC + 1852)
 })
 
@@ -242,7 +242,7 @@ test('another provider limited, not deliverable: off at the reset', (t) => {
   assert.equal(r.state, 'off')
   assert.equal(r.at, T0 + 10 * MIN)
   assert.equal(r.why, null)
-  assert.equal(r.by, 'hypernova')
+  assert.equal(r.by, 'nebrio')
 })
 
 test('another provider: deliverable as SDK or ended', (t) => {

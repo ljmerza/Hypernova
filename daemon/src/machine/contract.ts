@@ -63,7 +63,7 @@ export type RestartHost = {
   log(...parts: unknown[]): void
   /** The machine's own boot time by its uptime (epoch ms). */
   hostBootedAt(): number
-  /** A boot time given for tests and test servers (the HYPERNOVA_BOOTED_AT variable), or undefined. */
+  /** A boot time given for tests and test servers (the NEBRIO_BOOTED_AT variable), or undefined. */
   bootedAtOverride: string | undefined
   /** Whether the server runs in a container. */
   inContainer(): boolean

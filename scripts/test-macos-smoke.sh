@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Hypernova's server on macOS itself, end to end, with its real launchd. CI's Mac
+# Nebrio's server on macOS itself, end to end, with its real launchd. CI's Mac
 # runners run it (.github/workflows/server-packages.yml). Nobody should run it on a Mac they use: it
 # installs the real service under its real label, and removes it again.
 #
-#   scripts/test-macos-smoke.sh --tarball <hypernova-server-…-macos-<arch>.tar.gz>
-#   scripts/test-macos-smoke.sh --pkg <hypernova-server-…-macos-<arch>.pkg>       (sudo; run after --tarball)
+#   scripts/test-macos-smoke.sh --tarball <nebrio-server-…-macos-<arch>.tar.gz>
+#   scripts/test-macos-smoke.sh --pkg <nebrio-server-…-macos-<arch>.pkg>       (sudo; run after --tarball)
 #
 # It installs with a clean environment (no Homebrew, no runner's Node on PATH), as a fresh Mac would,
 # with a stand-in for Claude Code that prints its arguments and waits: nothing signs in, and nothing
@@ -15,8 +15,8 @@
 #   - the API answers on loopback only; a pairing code is made (LibreSSL's openssl makes the certs);
 #   - a session's holder survives `launchctl kickstart -k`, a kill -9 (KeepAlive brings the daemon
 #     back) and running the install again, and the new daemon finds the session;
-#   - `hypernova auto-update` says a Mac doesn't update itself;
-#   - `hypernova uninstall` takes out the agent, the command and the shell block, and keeps the state.
+#   - `nebrio auto-update` says a Mac doesn't update itself;
+#   - `nebrio uninstall` takes out the agent, the command and the shell block, and keeps the state.
 # With no login session at the screen on the runner there's no gui domain: setup then only warns, and
 # this says loudly (::warning) that the LaunchAgent went untested instead of pretending.
 # Bash 3.2, as a Mac ships.
@@ -30,13 +30,13 @@ case "$MODE" in
 esac
 [ "$(uname -s)" = Darwin ] || { echo "test-macos-smoke.sh: this runs on a Mac (scripts/test-install-macos.sh is what runs elsewhere)." >&2; exit 2; }
 
-LABEL=com.prudnikweb.hypernova.daemon
+LABEL=io.github.ljmerza.nebrio.daemon
 UIDN="$(id -u)"
 TARGET="gui/$UIDN/$LABEL"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-STATE="$HOME/Library/Application Support/Hypernova"
-LOGS="$HOME/Library/Logs/Hypernova"
-HN="$HOME/.local/bin/hypernova"
+STATE="$HOME/Library/Application Support/Nebrio"
+LOGS="$HOME/Library/Logs/Nebrio"
+HN="$HOME/.local/bin/nebrio"
 # A fresh Mac: the system's folders and nothing else.
 CLEAN=(env -i HOME="$HOME" USER="$(id -un)" LOGNAME="$(id -un)" PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG=en_US.UTF-8)
 
@@ -107,24 +107,24 @@ printf '{"releaseCheck":false,"claudeAgents":false}\n' > "$STATE/settings.json"
 if [ "$MODE" = --tarball ]; then
   WORK="$(mktemp -d)"
   tar -xzf "$FILE" -C "$WORK"
-  INSTALL=("$WORK"/hypernova-*/scripts/install-macos.sh)
+  INSTALL=("$WORK"/nebrio-*/scripts/install-macos.sh)
   [ -x "${INSTALL[0]}" ] && ok "the tarball holds an executable install-macos.sh" || bad "no install-macos.sh in the tarball" "$(tar -tzf "$FILE" | head -20)"
   refuse "no install-linux.sh beside it" "$(tar -tzf "$FILE")" 'install-linux\.sh'
   OUT="$("${CLEAN[@]}" /bin/bash "${INSTALL[0]}" --yes 2>&1 </dev/null)"; RC=$?
 else
   sudo installer -pkg "$FILE" -target / 2>&1 | tail -3
   [ "${PIPESTATUS[0]}" -eq 0 ] && ok "installer takes the .pkg" || bad "installer refused the .pkg"
-  expect "pkgutil knows it" "$(pkgutil --pkg-info com.prudnikweb.hypernova.server 2>&1)" 'package-id: com\.prudnikweb\.hypernova\.server'
-  [ -x /usr/local/bin/hypernova-server-setup ] && [ -f /usr/local/lib/hypernova-server/daemon/src/main.ts ] && ok "the setup command and the release are in /usr/local" || bad "the .pkg's files aren't there"
+  expect "pkgutil knows it" "$(pkgutil --pkg-info io.github.ljmerza.nebrio.server 2>&1)" 'package-id: io\.github\.ljmerza\.nebrio\.server'
+  [ -x /usr/local/bin/nebrio-server-setup ] && [ -f /usr/local/lib/nebrio-server/daemon/src/main.ts ] && ok "the setup command and the release are in /usr/local" || bad "the .pkg's files aren't there"
   [ ! -e "$PLIST" ] && ok "installing the .pkg loaded no service" || bad "the .pkg left a plist"
   [ -z "$(health 47322)" ] && ok "and nothing answers yet" || bad "something answers before setup"
-  OUT="$("${CLEAN[@]}" /usr/local/bin/hypernova-server-setup --yes 2>&1 </dev/null)"; RC=$?
+  OUT="$("${CLEAN[@]}" /usr/local/bin/nebrio-server-setup --yes 2>&1 </dev/null)"; RC=$?
 fi
 [ "$RC" -eq 0 ] && ok "the install exits 0" || bad "the install exited $RC" "$OUT"
 printf '%s\n' "$OUT" | sed 's/^/    | /'
-expect "it fetched Node.js for this Mac and readied the terminal module without compiling" "$OUT" 'Downloading Node\.js v24\.' '✓ The daemon installed in ~/Library/Application Support/Hypernova/app/daemon · shared terminals ready' '✓ Claude Code 2\.1\.0 · ~/\.local/bin/claude'
+expect "it fetched Node.js for this Mac and readied the terminal module without compiling" "$OUT" 'Downloading Node\.js v24\.' '✓ The daemon installed in ~/Library/Application Support/Nebrio/app/daemon · shared terminals ready' '✓ Claude Code 2\.1\.0 · ~/\.local/bin/claude'
 NODE_BIN="$(cat "$STATE/node-path" 2>/dev/null)"
-expect "Node.js is in Hypernova's own folder, and is this Mac's processor" "$NODE_BIN $(file "$NODE_BIN" 2>/dev/null)" 'Application Support/Hypernova/node/v24\.' "Mach-O 64-bit executable $(uname -m)"
+expect "Node.js is in Nebrio's own folder, and is this Mac's processor" "$NODE_BIN $(file "$NODE_BIN" 2>/dev/null)" 'Application Support/Nebrio/node/v24\.' "Mach-O 64-bit executable $(uname -m)"
 [ -f "$STATE/app/daemon/node_modules/node-pty/prebuilds/darwin-$(uname -m | sed 's/x86_64/x64/')/pty.node" ] && ok "node-pty's prebuilt binary is there" || bad "no prebuilt node-pty" "$(ls "$STATE/app/daemon/node_modules/node-pty/prebuilds" 2>&1)"
 [ ! -d "$STATE/app/daemon/node_modules/node-pty/build" ] && ok "nothing was compiled: Apple's Command Line Tools aren't needed for it" || bad "node-pty was built here, so a Mac without Xcode's tools would have failed"
 [ -x "$STATE/app/daemon/node_modules/node-pty/prebuilds/darwin-$(uname -m | sed 's/x86_64/x64/')/spawn-helper" ] && ok "spawn-helper is executable (the daemon's postinstall)" || bad "spawn-helper isn't executable"
@@ -146,7 +146,7 @@ else
   expect "setup says why there's no service" "$OUT" 'Nobody is logged in at this Mac'
   "${CLEAN[@]}" "$HN" run >"$LOGS.run.log" 2>&1 &
   RUN_PID=$!
-  wait_health 60 || bad "hypernova run doesn't answer"
+  wait_health 60 || bad "nebrio run doesn't answer"
 fi
 expect "the phone API answers" "$(health 47321)" '"ok":true'
 expect "the local API answers" "$(health 47322)" '"ok":true'
@@ -154,16 +154,16 @@ refuse "the API isn't on the network" "$(lsof -nP -iTCP:47321 -iTCP:47322 -sTCP:
 
 STATUS="$(hn status 2>&1)"; RC=$?
 printf '%s\n' "$STATUS" | sed 's/^/    | /'
-[ "$RC" -eq 0 ] && ok "hypernova status exits 0" || bad "status exited $RC"
+[ "$RC" -eq 0 ] && ok "nebrio status exits 0" || bad "status exited $RC"
 [ "$GUI" -eq 1 ] && expect "status names the agent, its pid and when it starts" "$STATUS" "Daemon +running \\(pid [0-9]+\\), $LABEL active, starts when you log in"
 DOCTOR="$(hn doctor 2>&1)"; RC=$?
 printf '%s\n' "$DOCTOR" | sed 's/^/    | /'
-[ "$RC" -eq 0 ] && ok "hypernova doctor finds no problem" || bad "doctor exited $RC" "$DOCTOR"
+[ "$RC" -eq 0 ] && ok "nebrio doctor finds no problem" || bad "doctor exited $RC" "$DOCTOR"
 expect "doctor knows this Mac" "$DOCTOR" '✓ macOS on (arm64|x64)' '✓ Shared terminals: node-pty works' '✓ Phone API and local API on loopback only' '✓ Claude Code signed in \(max\)'
 [ "$GUI" -eq 1 ] && expect "doctor reads the agent" "$DOCTOR" "✓ $LABEL running \\(pid [0-9]+\\), starts when you log in" 'A Mac starts its LaunchAgent at login'
 refuse "no word of systemd or a menu bar" "$STATUS$DOCTOR" 'systemctl|lingering|Lingering|menu bar|apt-get'
 PAIR="$(hn pair --no-wait --no-qr 2>&1)"; RC=$?
-[ "$RC" -eq 0 ] && ok "hypernova pair makes a code" || bad "pair exited $RC" "$PAIR"
+[ "$RC" -eq 0 ] && ok "nebrio pair makes a code" || bad "pair exited $RC" "$PAIR"
 [ -f "$STATE/tls/ca.crt" ] && ok "the system's openssl (LibreSSL) made the local route's certificates" || bad "no local route certificates" "$(ls -la "$STATE/tls" 2>&1)"
 UPD="$(hn auto-update 2>&1)"
 expect "auto-update says a Mac doesn't update itself, and how to" "$UPD" 'A Mac doesn’t update itself yet' 'get\.sh \| bash'
@@ -171,8 +171,8 @@ expect "the log is where it says" "$(hn logs -n 5 2>&1)" '.'
 
 # The shell block, for the login shell it's written for.
 if [ "$(dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null | awk '{print $2}')" = /bin/zsh ]; then
-  expect "the shell block is in ~/.zshrc, with ~/.local/bin" "$(cat "$HOME/.zshrc" 2>/dev/null)" '# >>> hypernova shared terminals' '\.local/bin:\$PATH' 'function claude'
-  expect "a new zsh finds hypernova and claude" "$("${CLEAN[@]}" /bin/zsh -ic 'command -v hypernova; whence -w claude' 2>&1)" '\.local/bin/hypernova' 'claude: function'
+  expect "the shell block is in ~/.zshrc, with ~/.local/bin" "$(cat "$HOME/.zshrc" 2>/dev/null)" '# >>> nebrio shared terminals' '\.local/bin:\$PATH' 'function claude'
+  expect "a new zsh finds nebrio and claude" "$("${CLEAN[@]}" /bin/zsh -ic 'command -v nebrio; whence -w claude' 2>&1)" '\.local/bin/nebrio' 'claude: function'
 else
   echo "    (login shell isn't zsh: no block to check)"
 fi
@@ -225,7 +225,7 @@ if [ "$GUI" -eq 1 ]; then
 else
   kill "$RUN_PID" 2>/dev/null
   wait "$RUN_PID" 2>/dev/null
-  alive "$HOLDER" && ok "the holder survives the daemon's end (hypernova run: no launchd here)" || bad "the holder ended with the daemon"
+  alive "$HOLDER" && ok "the holder survives the daemon's end (nebrio run: no launchd here)" || bad "the holder ended with the daemon"
 fi
 
 [ "$FAIL" -eq 0 ] || dump
@@ -233,7 +233,7 @@ fi
 # ── Uninstall: the agent, the command and the shell block go, the state stays ──
 UN="$(hn uninstall --yes 2>&1)"; RC=$?
 printf '%s\n' "$UN" | sed 's/^/    | /'
-[ "$RC" -eq 0 ] && ok "hypernova uninstall exits 0" || bad "uninstall exited $RC" "$UN"
+[ "$RC" -eq 0 ] && ok "nebrio uninstall exits 0" || bad "uninstall exited $RC" "$UN"
 if [ "$GUI" -eq 1 ]; then
   expect "it says so" "$UN" "✓ $LABEL stopped and removed"
   launchctl print "$TARGET" >/dev/null 2>&1 && bad "launchd still has the agent" || ok "launchd no longer has the agent"
@@ -242,7 +242,7 @@ for _ in 1 2 3 4 5; do [ -z "$(health 47322)" ] && break; sleep 1; done
 [ -z "$(health 47322)" ] && ok "nothing answers any more" || bad "the daemon still answers"
 [ ! -e "$PLIST" ] && [ ! -e "$HN" ] && [ ! -e "$STATE/app" ] && ok "the plist, the command and the daemon are gone" || bad "something stayed" "$(ls -la "$PLIST" "$HN" "$STATE/app" 2>&1)"
 [ -f "$STATE/admin-token" ] && ok "the state stays" || bad "the state went too"
-refuse "the shell block is out" "$(cat "$HOME/.zshrc" 2>/dev/null)" 'hypernova shared terminals'
+refuse "the shell block is out" "$(cat "$HOME/.zshrc" 2>/dev/null)" 'nebrio shared terminals'
 refuse "and it never mentions a menu bar" "$UN" 'menu bar|Lingering'
 
 # Clean for the next run on this runner: the holder, the state, the .pkg's files.
@@ -250,8 +250,8 @@ refuse "and it never mentions a menu bar" "$UN" 'menu bar|Lingering'
 pkill -f 'stand-in|sleep 1800' 2>/dev/null
 "${CLEAN[@]}" /bin/rm -rf "$STATE" "$LOGS"
 if [ "$MODE" = --pkg ]; then
-  sudo rm -rf /usr/local/lib/hypernova-server /usr/local/bin/hypernova-server-setup
-  sudo pkgutil --forget com.prudnikweb.hypernova.server >/dev/null 2>&1
+  sudo rm -rf /usr/local/lib/nebrio-server /usr/local/bin/nebrio-server-setup
+  sudo pkgutil --forget io.github.ljmerza.nebrio.server >/dev/null 2>&1
 fi
 
 printf '\n%s passed, %s failed.\n' "$PASS" "$FAIL"

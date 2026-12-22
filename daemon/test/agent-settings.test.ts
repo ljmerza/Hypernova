@@ -10,7 +10,7 @@ import { pairedDaemon, standInClaude, throwaway } from './helpers/kit.ts'
 
 // Its real path: a Mac's temp folder is under a link (/var is /private/var), and Claude Code files local
 // servers under a repository's real path, as the daemon looks them up.
-const place = await throwaway('hn-agent-settings-', { codex: 'codex', ports: true, env: { HYPERNOVA_WSL: '0' }, made: ['home', 'claude', 'codex'] })
+const place = await throwaway('hn-agent-settings-', { codex: 'codex', ports: true, env: { NEBRIO_WSL: '0' }, made: ['home', 'claude', 'codex'] })
 const scratch = place.dir
 const CLAUDE = place.claude!
 const CODEX = place.codex!

@@ -13,7 +13,7 @@ const CLI = join(WORK, 'fake-provider', 'cli.ts')
 
 function baseEnv(extra: Record<string, string | undefined>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env }
-  for (const k of ['HYPERNOVA_SUPPORT', 'HYPERNOVA_LOCAL_PORT', 'FAKE_PORT', 'NODE_TEST_CONTEXT']) delete env[k]
+  for (const k of ['NEBRIO_SUPPORT', 'NEBRIO_LOCAL_PORT', 'FAKE_PORT', 'NODE_TEST_CONTEXT']) delete env[k]
   for (const [k, v] of Object.entries(extra)) if (v !== undefined) env[k] = v
   return env
 }
@@ -45,7 +45,7 @@ async function unusedPort(): Promise<number> {
 async function withSupport() {
   const f = await start({ dir: (root) => join(root, 'support', 'fake-provider') })
   const support = join(f.root, 'support')
-  return { f, support, env: baseEnv({ HYPERNOVA_SUPPORT: support, FAKE_PORT: String(f.port) }) }
+  return { f, support, env: baseEnv({ NEBRIO_SUPPORT: support, FAKE_PORT: String(f.port) }) }
 }
 
 test('cli fault adds what it says', async () => {
@@ -68,7 +68,7 @@ test('cli fault adds what it says', async () => {
     assert.ok(Math.abs(x.until - (Date.now() / 1000 + 600)) < 3, `until ${x.until}`)
 
     // --port instead of FAKE_PORT; other flags; flags not given are left out.
-    const env2 = baseEnv({ HYPERNOVA_SUPPORT: support })
+    const env2 = baseEnv({ NEBRIO_SUPPORT: support })
     const r2 = await run(['fault', 'slow', '--port', String(f.port), '--ms', '250', '--bytes', '12'], env2)
     assert.equal(r2.code, 0, r2.stderr)
     const y = (await faultsAndLog(f)).faults[1]
@@ -112,7 +112,7 @@ test('cli refuses an unknown kind, a bad duration, a bad number and a missing to
     const b = await run(['balance', 'lots'], env)
     assert.equal(b.code, 1)
 
-    const missing = await run(['clear'], baseEnv({ HYPERNOVA_SUPPORT: join(support, 'nowhere'), FAKE_PORT: String(f.port) }))
+    const missing = await run(['clear'], baseEnv({ NEBRIO_SUPPORT: join(support, 'nowhere'), FAKE_PORT: String(f.port) }))
     assert.equal(missing.code, 1)
     assert.match(missing.stderr, /token/)
 
@@ -166,7 +166,7 @@ test('cli with nothing or an unknown command prints a usage line and exits 0', a
   const t = await tempDir()
   try {
     for (const args of [[], ['what']]) {
-      const r = await run(args, baseEnv({ HYPERNOVA_SUPPORT: t.root }))
+      const r = await run(args, baseEnv({ NEBRIO_SUPPORT: t.root }))
       assert.equal(r.code, 0)
       assert.equal(r.stdout.trimEnd().split('\n').length, 1)
       for (const c of ['start', 'setup', 'fault', 'clear', 'log', 'balance']) assert.ok(r.stdout.includes(c))
@@ -176,15 +176,15 @@ test('cli with nothing or an unknown command prints a usage line and exits 0', a
   }
 })
 
-test('cli setup refuses the real daemon, a non-loopback daemon and a missing HYPERNOVA_SUPPORT', async () => {
+test('cli setup refuses the real daemon, a non-loopback daemon and a missing NEBRIO_SUPPORT', async () => {
   const t = await tempDir()
   try {
     await writeFile(join(t.root, 'admin-token'), 'adm\n')
-    const env = baseEnv({ HYPERNOVA_SUPPORT: t.root })
+    const env = baseEnv({ NEBRIO_SUPPORT: t.root })
     const real = await run(['setup', '--daemon', '127.0.0.1:47322'], env)
     assert.equal(real.code, 1)
     assert.match(real.stderr, /test daemon/)
-    const realEnv = await run(['setup'], baseEnv({ HYPERNOVA_SUPPORT: t.root, HYPERNOVA_LOCAL_PORT: '47322' }))
+    const realEnv = await run(['setup'], baseEnv({ NEBRIO_SUPPORT: t.root, NEBRIO_LOCAL_PORT: '47322' }))
     assert.equal(realEnv.code, 1)
     for (const d of ['10.0.0.1:4000', 'localhost:4000', '0.0.0.0:4000', 'example.com:80', '127.0.0.1', '127.0.0.1:', '127.0.0.1:80/x', 'http://127.0.0.1:4000']) {
       const r = await run(['setup', '--daemon', d], env)
@@ -195,7 +195,7 @@ test('cli setup refuses the real daemon, a non-loopback daemon and a missing HYP
     assert.equal(noPort.code, 1)
     const noSupport = await run(['setup', '--daemon', '127.0.0.1:4000'], baseEnv({}))
     assert.equal(noSupport.code, 1)
-    assert.match(noSupport.stderr, /HYPERNOVA_SUPPORT/)
+    assert.match(noSupport.stderr, /NEBRIO_SUPPORT/)
   } finally {
     await t.done()
   }
@@ -224,7 +224,7 @@ test('cli setup sends exactly the request given to a test daemon on loopback', a
       apiKey: 'fake-or-key',
       models: { default: 'fake-model', opus: 'fake-model', sonnet: 'fake-model', haiku: 'fake-model' },
     })
-    const r = await run(['setup', '--daemon', `127.0.0.1:${dport}`], baseEnv({ HYPERNOVA_SUPPORT: t.root, FAKE_PORT: '40123' }))
+    const r = await run(['setup', '--daemon', `127.0.0.1:${dport}`], baseEnv({ NEBRIO_SUPPORT: t.root, FAKE_PORT: '40123' }))
     assert.equal(r.code, 0, r.stderr)
     assert.equal(got.length, 1)
     assert.equal(got[0]!.method, 'POST')
@@ -235,11 +235,11 @@ test('cli setup sends exactly the request given to a test daemon on loopback', a
     assert.match(r.stdout, /201/)
     assert.ok(r.stdout.includes('{"provider":{"id":"p1"}}'))
 
-    // The daemon from HYPERNOVA_LOCAL_PORT, the stand-in's port from --port, or the default.
-    const r2 = await run(['setup', '--port', '40999'], baseEnv({ HYPERNOVA_SUPPORT: t.root, HYPERNOVA_LOCAL_PORT: String(dport) }))
+    // The daemon from NEBRIO_LOCAL_PORT, the stand-in's port from --port, or the default.
+    const r2 = await run(['setup', '--port', '40999'], baseEnv({ NEBRIO_SUPPORT: t.root, NEBRIO_LOCAL_PORT: String(dport) }))
     assert.equal(r2.code, 0, r2.stderr)
     assert.deepEqual(JSON.parse(got[1]!.body), expected(40999))
-    const r3 = await run(['setup'], baseEnv({ HYPERNOVA_SUPPORT: t.root, HYPERNOVA_LOCAL_PORT: String(dport) }))
+    const r3 = await run(['setup'], baseEnv({ NEBRIO_SUPPORT: t.root, NEBRIO_LOCAL_PORT: String(dport) }))
     assert.equal(r3.code, 0, r3.stderr)
     assert.deepEqual(JSON.parse(got[2]!.body), expected(48279))
   } finally {
@@ -256,7 +256,7 @@ test('cli start on a free port answers /api/hello and exits 0 on SIGTERM', async
   await mkdir(support)
   const child = spawn(process.execPath, [CLI, 'start', '--port', String(port)], {
     cwd: WORK,
-    env: baseEnv({ HYPERNOVA_SUPPORT: support }),
+    env: baseEnv({ NEBRIO_SUPPORT: support }),
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   let stdout = ''

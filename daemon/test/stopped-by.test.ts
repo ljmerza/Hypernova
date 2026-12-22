@@ -45,7 +45,7 @@ const interrupted = (sid: string, which: 'interrupted' | 'interruptedForTool', u
 
 /** A session in a terminal with one prompt read: [sid]'s turn under way. */
 function started(sid: string): void {
-  write(sid, [prompt(sid, `p-${sid}`, '[Hypernova test] count slowly')])
+  write(sid, [prompt(sid, `p-${sid}`, '[Nebrio test] count slowly')])
   hub.readerFor(hub.upsertChat(sid, { workFolder: cwd, startedIn: 'tty', condition: 'busy', transcriptPath: hub.transcriptFile(cwd, sid) }))
 }
 const stops = (sid: string) => hub.postsFor(sid).filter((e: any) => e.kind === 'notice' && 'haltedBy' in e) as any[]
@@ -110,7 +110,7 @@ test('one line per stopped turn: a second turn stopped gets its own', async () =
   const sid = 'st-two-turns'
   started(sid)
   await hook(recorded('esc', sid))
-  write(sid, [prompt(sid, 'p2', '[Hypernova test] again')])
+  write(sid, [prompt(sid, 'p2', '[Nebrio test] again')])
   hub.scanTranscripts()
   await hook(recorded('session', sid))
   assert.deepEqual(stops(sid).map((e) => e.haltedBy), ['person', 'other_chat'])

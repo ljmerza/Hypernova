@@ -18,11 +18,11 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
-UI = "com.prudnikweb.hypernova.ui"
+UI = "io.github.ljmerza.nebrio.ui"
 A = "android/"
-PHONE_UI = A + "app/src/main/java/com/prudnikweb/hypernova/ui/"
-DESK_UI = A + "desktop/src/main/kotlin/com/prudnikweb/hypernova/desktop/ui/"
-SHAREDUI_UI = A + "sharedui/src/commonMain/kotlin/com/prudnikweb/hypernova/ui/"
+PHONE_UI = A + "app/src/main/java/io/github/ljmerza/nebrio/ui/"
+DESK_UI = A + "desktop/src/main/kotlin/io/github/ljmerza/nebrio/desktop/ui/"
+SHAREDUI_UI = A + "sharedui/src/commonMain/kotlin/io/github/ljmerza/nebrio/ui/"
 
 
 class Allowed(NamedTuple):
@@ -252,7 +252,7 @@ def check_shared(root: Path, shared: List[Source], out: List[Breach]) -> None:
         (re.compile(r"(?<![\w.])(java\.awt(?:\.\w+)*|javax\.swing(?:\.\w+)*)"), seam),
         (re.compile(r"(?<![\w.])(R\.[a-z]\w*)"), "Add a Str key: a line in Str.kt and in StringIds.kt."),
         (re.compile(r"^\s*import\s+([\w.]*\.R)(?:\.\w+)*\s*$"), "Add a Str key: a line in Str.kt and in StringIds.kt."),
-        (re.compile(r"(?<![\w.])(com\.prudnikweb\.hypernova\.(?:ui|desktop)(?:\.\w+)*)"), "Data and logic don't know the screens. Move what both need into :shared, or the drawing into :sharedui."),
+        (re.compile(r"(?<![\w.])(io\.github\.ljmerza\.nebrio\.(?:ui|desktop)(?:\.\w+)*)"), "Data and logic don't know the screens. Move what both need into :shared, or the drawing into :sharedui."),
         (re.compile(r"(?<![\w.])(org\.jetbrains\.(?:compose|skia)(?:\.\w+)*)"), "Drawing goes in :sharedui."),
     ]
     compose = re.compile(r"(?<![\w.])androidx\.compose\.([\w.*]+)")
@@ -651,7 +651,7 @@ def check(root: Path) -> Tuple[List[Breach], int, int]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Hypernova's architecture rules, without compiling.")
+    parser = argparse.ArgumentParser(description="Nebrio's architecture rules, without compiling.")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help="the repository (default: this one)")
     parser.add_argument("--kit-counts", action="store_true", help="print today's KIT_ALLOWED, to paste in after a batch moves to the kit")
     args = parser.parse_args()

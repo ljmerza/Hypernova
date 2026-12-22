@@ -17,21 +17,21 @@ test('servicePathValue: node’s folder first, no folder twice', () => {
 })
 
 test('serviceUnitText, line by line', () => {
-  const text = serviceUnitText({ home: '/home/ada', daemonDir: '/home/ada/.local/share/hypernova/app/daemon', env: {} }, '/n/bin/node')
+  const text = serviceUnitText({ home: '/home/ada', daemonDir: '/home/ada/.local/share/nebrio/app/daemon', env: {} }, '/n/bin/node')
   assert.ok(text.endsWith('\n'))
   const lines = text.split('\n')
-  assert.ok(lines[0].startsWith('#') && lines[0].includes('hypernova setup') && lines[0].includes('hypernova uninstall'))
+  assert.ok(lines[0].startsWith('#') && lines[0].includes('nebrio setup') && lines[0].includes('nebrio uninstall'))
   const rest = lines.filter((l) => !l.startsWith('#'))
   assert.deepEqual(rest, [
     '[Unit]',
-    'Description=Hypernova, a control room for Claude Code',
+    'Description=Nebrio, a control room for Claude Code',
     'After=network-online.target',
     'Wants=network-online.target',
     '',
     '[Service]',
     'Type=simple',
-    'ExecStart="/n/bin/node" --disable-warning=ExperimentalWarning "/home/ada/.local/share/hypernova/app/daemon/src/main.ts"',
-    'WorkingDirectory=/home/ada/.local/share/hypernova/app/daemon',
+    'ExecStart="/n/bin/node" --disable-warning=ExperimentalWarning "/home/ada/.local/share/nebrio/app/daemon/src/main.ts"',
+    'WorkingDirectory=/home/ada/.local/share/nebrio/app/daemon',
     'Environment="PATH=/n/bin:/home/ada/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"',
     'Environment="LANG=C.UTF-8"',
     'Restart=on-failure',
@@ -51,44 +51,44 @@ test('serviceUnitText, line by line', () => {
 })
 
 test('serviceUnitText escapes %, quotes and backslashes the systemd way', () => {
-  const text = serviceUnitText({ home: '/h', daemonDir: '/opt/100%/da"emon', env: { HYPERNOVA_LOGS: 'C:\\x "y" 5%' } }, '/n%/bin/no"de')
+  const text = serviceUnitText({ home: '/h', daemonDir: '/opt/100%/da"emon', env: { NEBRIO_LOGS: 'C:\\x "y" 5%' } }, '/n%/bin/no"de')
   const lines = text.split('\n')
   assert.ok(lines.includes('ExecStart="/n%%/bin/no\\"de" --disable-warning=ExperimentalWarning "/opt/100%%/da\\"emon/src/main.ts"'))
   assert.ok(lines.includes('WorkingDirectory=/opt/100%%/da"emon'))
-  assert.ok(lines.includes('Environment="HYPERNOVA_LOGS=C:\\\\x \\"y\\" 5%%"'))
+  assert.ok(lines.includes('Environment="NEBRIO_LOGS=C:\\\\x \\"y\\" 5%%"'))
   assert.ok(lines.includes('Environment="PATH=/n%%/bin:/h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"'))
 })
 
 test('serviceUnitText writes only the carried variables that are set', () => {
-  const text = serviceUnitText({ home: '/h', daemonDir: '/d', env: { HYPERNOVA_API_PORT: '1', HYPERNOVA_APP: '/a', SECRET: 's', HOME: '/h' } }, '/n/node')
+  const text = serviceUnitText({ home: '/h', daemonDir: '/d', env: { NEBRIO_API_PORT: '1', NEBRIO_APP: '/a', SECRET: 's', HOME: '/h' } }, '/n/node')
   const envs = text.split('\n').filter((l) => l.startsWith('Environment='))
-  assert.deepEqual(envs.slice(2), ['Environment="HYPERNOVA_API_PORT=1"', 'Environment="HYPERNOVA_APP=/a"'])
+  assert.deepEqual(envs.slice(2), ['Environment="NEBRIO_API_PORT=1"', 'Environment="NEBRIO_APP=/a"'])
   assert.ok(!text.includes('SECRET'))
 })
 
 test('a carried variable set to the empty string writes no line, in the unit and the command file', () => {
-  const env = { HYPERNOVA_SUPPORT: '', HYPERNOVA_API_PORT: '1', HYPERNOVA_APP: '', HYPERNOVA_LAUNCHER: '/l' }
+  const env = { NEBRIO_SUPPORT: '', NEBRIO_API_PORT: '1', NEBRIO_APP: '', NEBRIO_LAUNCHER: '/l' }
   const unit = serviceUnitText({ home: '/h', daemonDir: '/d', env }, '/n/node')
   const envs = unit.split('\n').filter((l) => l.startsWith('Environment='))
-  assert.deepEqual(envs.slice(2), ['Environment="HYPERNOVA_API_PORT=1"', 'Environment="HYPERNOVA_LAUNCHER=/l"'])
-  assert.ok(!unit.includes('HYPERNOVA_SUPPORT'))
-  assert.ok(!unit.includes('HYPERNOVA_APP'))
-  assert.equal(unit, serviceUnitText({ home: '/h', daemonDir: '/d', env: { HYPERNOVA_API_PORT: '1', HYPERNOVA_LAUNCHER: '/l' } }, '/n/node'))
+  assert.deepEqual(envs.slice(2), ['Environment="NEBRIO_API_PORT=1"', 'Environment="NEBRIO_LAUNCHER=/l"'])
+  assert.ok(!unit.includes('NEBRIO_SUPPORT'))
+  assert.ok(!unit.includes('NEBRIO_APP'))
+  assert.equal(unit, serviceUnitText({ home: '/h', daemonDir: '/d', env: { NEBRIO_API_PORT: '1', NEBRIO_LAUNCHER: '/l' } }, '/n/node'))
   const cmd = commandFileText({ daemonDir: '/d', env }, '/n/node')
   const exports = cmd.split('\n').filter((l) => l.startsWith('export '))
-  assert.deepEqual(exports, ["export HYPERNOVA_API_PORT='1'", "export HYPERNOVA_LAUNCHER='/l'"])
-  assert.equal(cmd, commandFileText({ daemonDir: '/d', env: { HYPERNOVA_API_PORT: '1', HYPERNOVA_LAUNCHER: '/l' } }, '/n/node'))
+  assert.deepEqual(exports, ["export NEBRIO_API_PORT='1'", "export NEBRIO_LAUNCHER='/l'"])
+  assert.equal(cmd, commandFileText({ daemonDir: '/d', env: { NEBRIO_API_PORT: '1', NEBRIO_LAUNCHER: '/l' } }, '/n/node'))
 })
 
 test('commandFileText is exact', () => {
   const text = commandFileText({ daemonDir: '/d/daemon', env: {} }, '/n/bin/node')
   assert.equal(text, [
     '#!/bin/sh',
-    "# Hypernova's command (written by `hypernova setup`; `hypernova uninstall` removes it).",
+    "# Nebrio's command (written by `nebrio setup`; `nebrio uninstall` removes it).",
     "N='/n/bin/node'",
-    "C='/d/daemon/src/cli/hypernova.ts'",
+    "C='/d/daemon/src/cli/nebrio.ts'",
     'if [ ! -x "$N" ] || [ ! -f "$C" ]; then',
-    '  echo "hypernova: its files are gone. Install it again: curl -fsSL https://ljmerza.github.io/Hypernova/get.sh | bash" >&2',
+    '  echo "nebrio: its files are gone. Install it again: curl -fsSL https://ljmerza.github.io/Nebrio/get.sh | bash" >&2',
     '  exit 1',
     'fi',
     'exec "$N" --disable-warning=ExperimentalWarning "$C" "$@"',
@@ -97,13 +97,13 @@ test('commandFileText is exact', () => {
 })
 
 test('commandFileText single-quote escaping', () => {
-  const text = commandFileText({ daemonDir: "/it's/daemon", env: { HYPERNOVA_SUPPORT: "a'b" } }, "/n'/node")
+  const text = commandFileText({ daemonDir: "/it's/daemon", env: { NEBRIO_SUPPORT: "a'b" } }, "/n'/node")
   const lines = text.split('\n')
-  assert.equal(lines[2], "export HYPERNOVA_SUPPORT='a'\\''b'")
+  assert.equal(lines[2], "export NEBRIO_SUPPORT='a'\\''b'")
   assert.equal(lines[3], "N='/n'\\''/node'")
-  assert.equal(lines[4], "C='/it'\\''s/daemon/src/cli/hypernova.ts'")
+  assert.equal(lines[4], "C='/it'\\''s/daemon/src/cli/nebrio.ts'")
   // The shell reads them back as written.
-  const out = execFileSync('/bin/sh', ['-c', `${lines[2]}\n${lines[3]}\nprintf '%s|%s' "$HYPERNOVA_SUPPORT" "$N"`], { encoding: 'utf8' })
+  const out = execFileSync('/bin/sh', ['-c', `${lines[2]}\n${lines[3]}\nprintf '%s|%s' "$NEBRIO_SUPPORT" "$N"`], { encoding: 'utf8' })
   assert.equal(out, "a'b|/n'/node")
 })
 
@@ -113,7 +113,7 @@ test('the command file, run with sh when its files are gone, says so and exits 1
   assert.equal(fs.statSync(m.commandFile).mode & 0o777, 0o755)
   const r = spawnSync('/bin/sh', [m.commandFile, 'status'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home } })
   assert.equal(r.status, 1)
-  assert.equal(r.stderr, 'hypernova: its files are gone. Install it again: curl -fsSL https://ljmerza.github.io/Hypernova/get.sh | bash\n')
+  assert.equal(r.stderr, 'nebrio: its files are gone. Install it again: curl -fsSL https://ljmerza.github.io/Nebrio/get.sh | bash\n')
 })
 
 test('the command file runs node with the command when its files are there', (t) => {
@@ -121,11 +121,11 @@ test('the command file runs node with the command when its files are there', (t)
   const fakeNode = path.join(home, 'fakebin', 'node')
   fs.writeFileSync(fakeNode, '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o755 })
   fs.mkdirSync(path.join(m.daemonDir, 'src', 'cli'), { recursive: true })
-  fs.writeFileSync(path.join(m.daemonDir, 'src', 'cli', 'hypernova.ts'), '')
+  fs.writeFileSync(path.join(m.daemonDir, 'src', 'cli', 'nebrio.ts'), '')
   writeCommandFile(m, fakeNode)
   const r = spawnSync('/bin/sh', [m.commandFile, 'pair', '--no-wait'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })
   assert.equal(r.status, 0)
-  assert.deepEqual(r.stdout.trim().split('\n'), ['--disable-warning=ExperimentalWarning', path.join(m.daemonDir, 'src/cli/hypernova.ts'), 'pair', '--no-wait'])
+  assert.deepEqual(r.stdout.trim().split('\n'), ['--disable-warning=ExperimentalWarning', path.join(m.daemonDir, 'src/cli/nebrio.ts'), 'pair', '--no-wait'])
 })
 
 test('writeCommandFile makes it 0755 even over an existing file', (t) => {
@@ -143,9 +143,9 @@ test('isOurCommandFile', (t) => {
   assert.equal(isOurCommandFile(p), false)
   fs.writeFileSync(p, '#!/bin/sh\necho someone else\n')
   assert.equal(isOurCommandFile(p), false)
-  fs.writeFileSync(p, "#!/bin/sh\n# Hypernova's command (written by `hypernova setup` in 0.20)\nexec x\n")
+  fs.writeFileSync(p, "#!/bin/sh\n# Nebrio's command (written by `nebrio setup` in 0.20)\nexec x\n")
   assert.equal(isOurCommandFile(p), true)
-  fs.writeFileSync(p, "# Hypernova's command (written by hypernova setup)\n")
+  fs.writeFileSync(p, "# Nebrio's command (written by nebrio setup)\n")
   assert.equal(isOurCommandFile(p), false)
   fs.rmSync(p)
   fs.mkdirSync(p)
@@ -263,9 +263,9 @@ test('installUserService writes the unit and runs reload, enable, restart', asyn
 
 test('installUserService throws with systemctl’s own words', async (t) => {
   const { m } = testMachine(t, { locate: ['systemctl'], answer: systemdAnswers({ failOn: 'enable', failText: 'Failed to enable unit: Access denied\n' }) })
-  await assert.rejects(installUserService(m, '/n/node'), { message: 'systemctl --user enable hypernova.service: Failed to enable unit: Access denied' })
+  await assert.rejects(installUserService(m, '/n/node'), { message: 'systemctl --user enable nebrio.service: Failed to enable unit: Access denied' })
   const silent = testMachine(t, { locate: ['systemctl'], answer: (c) => (c.base === 'systemctl' ? (c.args[1] === 'restart' ? { code: 5 } : { code: 0 }) : undefined) })
-  await assert.rejects(installUserService(silent.m, '/n/node'), { message: 'systemctl --user restart hypernova.service: exit 5' })
+  await assert.rejects(installUserService(silent.m, '/n/node'), { message: 'systemctl --user restart nebrio.service: exit 5' })
 })
 
 test('removeUserService: disable, remove, reload', async (t) => {
@@ -274,14 +274,14 @@ test('removeUserService: disable, remove, reload', async (t) => {
   fs.writeFileSync(m.serviceFile, 'x')
   assert.deepEqual(await removeUserService(m), [])
   assert.equal(fs.existsSync(m.serviceFile), false)
-  assert.deepEqual(tools.calls.map((c) => c.args.slice(1).join(' ')), ['show-environment', 'disable --now hypernova.service', 'daemon-reload'])
+  assert.deepEqual(tools.calls.map((c) => c.args.slice(1).join(' ')), ['show-environment', 'disable --now nebrio.service', 'daemon-reload'])
 })
 
 test('removeUserService notes a failing disable when the unit is there', async (t) => {
   const { m } = testMachine(t, { locate: ['systemctl'], answer: systemdAnswers({ failOn: 'disable', failText: 'Access denied\n' }) })
   fs.mkdirSync(m.serviceDir, { recursive: true })
   fs.writeFileSync(m.serviceFile, 'x')
-  assert.deepEqual(await removeUserService(m), ['systemctl --user disable --now hypernova.service: Access denied'])
+  assert.deepEqual(await removeUserService(m), ['systemctl --user disable --now nebrio.service: Access denied'])
   assert.equal(fs.existsSync(m.serviceFile), false)
   const absent = testMachine(t, { locate: ['systemctl'], answer: systemdAnswers({ failOn: 'disable' }) })
   assert.deepEqual(await removeUserService(absent.m), [])

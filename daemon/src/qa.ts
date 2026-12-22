@@ -174,7 +174,7 @@ const QA_HTML = `<!doctype html>
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#14110E">
 <meta name="referrer" content="no-referrer">
-<title>Hypernova checklist</title>
+<title>Nebrio checklist</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="${escapeHtml(FONTS)}">
@@ -185,7 +185,7 @@ ${QA_CSS}
 <body>
 <div class="page">
 <header>
-<div class="wordmark">hypernova<span class="slash">/</span></div>
+<div class="wordmark">nebrio<span class="slash">/</span></div>
 <h1>Checks to run.</h1>
 <p class="lead">${escapeHtml(LEAD)}</p>
 </header>

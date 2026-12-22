@@ -91,7 +91,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   // ---- in-memory thread state ----
   const following = new Set<string>()
   const historyRead = new Set<string>()
-  const waiting = new Map<string, { cwd: string; origin: 'hypernova' | 'terminal' }>()
+  const waiting = new Map<string, { cwd: string; origin: 'nebrio' | 'terminal' }>()
   const lives = new Map<string, Running>()
   const asksWaiting = new Map<string | number, AbortController>()
   const inFlight = new Map<string, Promise<any>>()
@@ -230,7 +230,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     following.add(id)
     const t = threads.get(id)
     if (!t) return
-    const decides = t.origin === 'hypernova' || t.chosen === true
+    const decides = t.origin === 'nebrio' || t.chosen === true
     const changes: Partial<ThreadRecord> = { started: true }
     const sessionPatch: Record<string, unknown> = {}
     if (!decides) {
@@ -280,7 +280,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     })
   }
 
-  function followTerminal(id: string, cwd: string, origin: 'hypernova' | 'terminal'): Promise<boolean> {
+  function followTerminal(id: string, cwd: string, origin: 'nebrio' | 'terminal'): Promise<boolean> {
     if (threads.has(id)) return join(id)
     waiting.set(id, { cwd, origin })
     return single('terminal:' + id, async () => {
@@ -639,7 +639,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     if (typeof id !== 'string' || !known(id) || m.id === undefined || m.id === null) return
     const card = cardOf(m, id, changedPathsOf(id), { maskSecrets: (t) => host.maskSecrets(t), toolLine: (n, i) => host.toolLine(n, i) })
     if (!card) {
-      host.addNotice(id, 'Codex is asking something Hypernova can’t show. Open the terminal to answer it.', 'warn')
+      host.addNotice(id, 'Codex is asking something Nebrio can’t show. Open the terminal to answer it.', 'warn')
       return
     }
     const requestId = m.id
@@ -680,7 +680,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   }
 
   function rulesFor(t: ThreadRecord): Record<string, unknown> {
-    if (t.origin !== 'hypernova' && t.chosen !== true) return {}
+    if (t.origin !== 'nebrio' && t.chosen !== true) return {}
     return {
       sandboxPolicy: t.mode === 'workspace-write' ? { ...WORKSPACE_WRITE_POLICY, writableRoots: [] } : { ...READ_ONLY_POLICY },
       approvalPolicy: 'on-request',
@@ -842,7 +842,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
       title: host.clip(o.title ?? (o.prompt ? host.titleOfPrompt(o.prompt) : 'New session'), 80) ?? 'New session',
       model: typeof r?.model === 'string' ? r.model : o.model ?? null,
       effort: o.effort ?? (typeof r?.reasoningEffort === 'string' ? r.reasoningEffort : null),
-      mode, createdAt: at, lastActivityAt: at, origin: 'hypernova', started: false,
+      mode, createdAt: at, lastActivityAt: at, origin: 'nebrio', started: false,
     }
     threads.save(rec)
     host.updateSession(id, { ...basics(rec), state: 'starting', lastActivityAt: at })
@@ -885,9 +885,9 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     return lives.get(id)?.turn ? 'next_turn' : 'now'
   }
 
-  async function renameThread(id: string, name: string): Promise<'codex' | 'hypernova'> {
+  async function renameThread(id: string, name: string): Promise<'codex' | 'nebrio'> {
     if (!known(id)) throw noSession()
-    let where: 'codex' | 'hypernova' = 'hypernova'
+    let where: 'codex' | 'nebrio' = 'nebrio'
     if (threads.get(id)!.started) {
       const l = await needLink()
       try {
@@ -935,7 +935,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     if (!c.path) return null
     const on = host.isCodexOn()
     const problem = !c.ok
-      ? `Hypernova needs Codex ${FLOOR_VERSION} or later (this one is ${c.version ?? 'unknown'}).`
+      ? `Nebrio needs Codex ${FLOOR_VERSION} or later (this one is ${c.version ?? 'unknown'}).`
       : on ? conn.problem() : null
     const u = currentUsage(at)
     return {

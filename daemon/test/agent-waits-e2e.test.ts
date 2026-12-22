@@ -19,7 +19,7 @@ const proj = place.at('proj')
 const seen = place.at('seen')
 
 const SHELL_SECONDS = 50
-const T = '[Hypernova test] an agent waits on its own shell'
+const T = '[Nebrio test] an agent waits on its own shell'
 type CannedTurn = { blocks: Array<{ text: string } | { tool: string; input: Record<string, unknown> }>; outputTokens?: number }
 const text = (m: any): string => (typeof m?.content === 'string' ? m.content : (m?.content ?? []).map((b: any) => (b.type === 'text' ? b.text : '')).join('\n'))
 const results = (users: any[]) => users.flatMap((m: any) => (Array.isArray(m.content) ? m.content : [])).filter((b: any) => b.type === 'tool_result').length

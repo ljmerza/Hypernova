@@ -1,6 +1,6 @@
 // Review and bring back for an isolated session's copy (docs/PROTOCOL.md, "Review and bring back"; docs/SECURITY-MODEL.md, risk 30):
 // what the copy has that its start didn't (its commits since the start and its uncommitted changes, file by file, with counts), which of
-// those files must not change (the project's `.hypernova/protected`, read as it was at the start, and the files that make the owner's tools
+// those files must not change (the project's `.nebrio/protected`, read as it was at the start, and the files that make the owner's tools
 // run something), and the two ways of bringing the work back into the real folder: its commits cherry-picked onto the branch the real
 // folder is on, or made a new branch there. The server does all the git; nothing is ever pushed.
 // Git runs as in "What changed": for a copy a running session can write, inside that session's container (changes/ gets the place from
@@ -18,7 +18,9 @@ import { keepFolder, type GitStart } from './keep.ts'
 import { KEPT_DIR } from './paths.ts'
 
 /** The file of a project that lists what an isolated session's work must not change: one glob per line. */
-export const PROTECTED_FILE = '.hypernova/protected'
+export const PROTECTED_FILE = '.nebrio/protected'
+/** The same file's name before the app was called Nebrio: one a project has still counts. */
+export const OLD_PROTECTED_FILE = '.hypernova/protected'
 
 const GIT_MS = 60_000
 const LIST_MAX = 8 * 1024 * 1024
@@ -137,7 +139,7 @@ export const globsOf = (body: string): RegExp[] => body.split('\n').slice(0, PAT
 export function flagsOf(locations: readonly string[], globs: readonly RegExp[]): Flag[] {
   const out: Flag[] = []
   for (const location of locations) {
-    if (location === PROTECTED_FILE || globs.some((g) => g.test(location))) out.push({ location, why: 'protected' })
+    if (location === PROTECTED_FILE || location === OLD_PROTECTED_FILE || globs.some((g) => g.test(location))) out.push({ location, why: 'protected' })
     else if (runsOnItsOwn(location)) out.push({ location, why: 'runs' })
   }
   return out
@@ -217,11 +219,16 @@ async function freshFiles(w: Where): Promise<Listed | null> {
   return out
 }
 
-/** What the start's own `.hypernova/protected` said: its globs, null when the start had none or none is known. */
+/** What the start's own `.nebrio/protected` said: its globs, null when the start had none or none is known. */
 async function protectedAt(w: Where, base: string | null): Promise<RegExp[] | null> {
   if (base === null || !SHA.test(base)) return null
-  const r = await git(w, ['show', `${base}:${PROTECTED_FILE}`], { maxBytes: PROTECTED_MAX })
-  return ok(r) ? globsOf(text(r)) : null
+  // Both names count, together: a project's list from before the app was called Nebrio goes on protecting what it names.
+  let globs: RegExp[] | null = null
+  for (const file of [PROTECTED_FILE, OLD_PROTECTED_FILE]) {
+    const r = await git(w, ['show', `${base}:${file}`], { maxBytes: PROTECTED_MAX })
+    if (ok(r)) globs = [...(globs ?? []), ...globsOf(text(r))]
+  }
+  return globs
 }
 
 const short = (id: string): string => id.slice(0, 12)
@@ -473,7 +480,7 @@ async function bringOnce(c: Copy, ctx: FolderContext, b: Bring): Promise<{ how: 
   }
 
   // Doing it. The copy's commits come into the real folder's own store first, under a name of ours that goes again.
-  const ref = `refs/hypernova/incoming-${process.pid}`
+  const ref = `refs/nebrio/incoming-${process.pid}`
   const fetched = await git(rw, ['fetch', '--no-tags', '--no-write-fetch-head', '--quiet', c.folder, `+HEAD:${b.how === 'branch' ? `refs/heads/${branch}` : ref}`], { globals: ['-c', 'transfer.fsckObjects=true'] })
   if (!ok(fetched)) refuse(500, 'bring_back_failed', 'Git couldn’t fetch the copy’s commits into the real folder. Nothing was changed.')
   const got = await headOf(rw, b.how === 'branch' ? `refs/heads/${branch}` : ref)

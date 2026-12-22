@@ -80,7 +80,7 @@ test('sdkAwayRule is never; every function works taken off the object', async (t
   t.after(() => host.cleanup())
   const { childEnv, createSession, prepareFork, sendPrompt, takeQueued, interrupt, setMode, setEffort, isRunning, runningQuery, sdkAwayRule, testTurn } = runner
   assert.equal(sdkAwayRule(), 'never')
-  assert.equal(childEnv({}).HYPERNOVA_MANAGED, '1')
+  assert.equal(childEnv({}).NEBRIO_MANAGED, '1')
   const id = createSession({ cwd: '/w' })
   const fork = prepareFork(id, '/w', 'anthropic')
   const gate = deferred()

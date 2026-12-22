@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { throwaway } from './helpers/kit.ts'
 
-const { dir: scratch } = await throwaway('hypernova-test-', { zdot: false, made: [] })
+const { dir: scratch } = await throwaway('nebrio-test-', { zdot: false, made: [] })
 
 const hub = await import('../src/hub.ts')
 const agents = await import('../src/agents.ts')
@@ -238,7 +238,7 @@ test('a daemon restart reads the same answer from the transcript: running, past 
       console.log(JSON.stringify({ s: JSON.parse(JSON.stringify(hub.view(hub.getChat(${JSON.stringify(id)})))), list: agents.listWorkers(${JSON.stringify(id)}).processes }))
       process.exit(0)
     `
-    return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, HYPERNOVA_SUPPORT: join(scratch, 'support-restarted'), HYPERNOVA_LOGS: join(scratch, 'logs2') }, encoding: 'utf8' }).trim().split('\n').pop()!)
+    return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, NEBRIO_SUPPORT: join(scratch, 'support-restarted'), NEBRIO_LOGS: join(scratch, 'logs2') }, encoding: 'utf8' }).trim().split('\n').pop()!)
   }
   const live = run('resting')
   const status = (o: { list: { ref: string; progress: string }[] }, task: string) => o.list.find((x) => x.ref === task)!.progress

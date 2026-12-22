@@ -41,7 +41,7 @@ const fake = await startFake({
       answers.push(said)
       return null
     }
-    return JSON.stringify(body.messages ?? []).includes('[Hypernova test] ask') ? { blocks: [{ tool: 'AskUserQuestion', input: QUESTION }] } : null
+    return JSON.stringify(body.messages ?? []).includes('[Nebrio test] ask') ? { blocks: [{ tool: 'AskUserQuestion', input: QUESTION }] } : null
   },
 })
 useProvider(claudeDir, fake.url)
@@ -73,12 +73,12 @@ after(async () => {
   for (const t of timers) clearInterval(t)
   await daemon.close()
   // Only what this test started: the holders and the claude processes in its own folders.
-  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
+  endRecorded([join(process.env.NEBRIO_SUPPORT!, 'terms'), join(claudeDir, 'sessions')])
   await fake.close()
 })
 
 test('the MCP servers checklist: a tap ticks or unticks a row, read back off the screen, and Enable selected saves them', { skip, timeout: 180_000 }, async () => {
-  const id = createSharedSession({ cwd: mcpDir, title: '[Hypernova test] checklist', extraArgs: SETTINGS })
+  const id = createSharedSession({ cwd: mcpDir, title: '[Nebrio test] checklist', extraArgs: SETTINGS })
   await until('the checklist on the session', () => menu(id)?.submit != null)
   const first = menu(id)!
   assert.equal(first.heading, '3 new MCP servers found in this project')
@@ -116,7 +116,7 @@ test('the MCP servers checklist: a tap ticks or unticks a row, read back off the
 })
 
 test('AskUserQuestion with multiSelect: rows tick, Submit goes on to the review, and the answer names what was ticked', { skip, timeout: 180_000 }, async () => {
-  const id = createSharedSession({ cwd: askDir, prompt: '[Hypernova test] ask about checks', extraArgs: SETTINGS })
+  const id = createSharedSession({ cwd: askDir, prompt: '[Nebrio test] ask about checks', extraArgs: SETTINGS })
   await until('the checklist on the session', () => menu(id)?.submit != null)
   const form = menu(id)!
   assert.equal(form.heading, 'Which checks should run before release?')

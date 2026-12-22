@@ -31,7 +31,7 @@ const KEYS: Record<string, string> = {
   turn: 'round', turnStartedAt: 'roundLaunchTime',
 }
 const KEYS_BACK = flip(KEYS)
-const WHO_STARTED: Record<string, string> = { hypernova: 'this_app', terminal: 'tty' }
+const WHO_STARTED: Record<string, string> = { nebrio: 'this_app', terminal: 'tty' }
 const ENDED_BY: Record<string, string> = { mac_restart: 'computer_restart' }
 const TERM_KEYS: Record<string, string> = { id: 'ref', mac: 'computerCols', phone: 'handsetCols' }
 const QUEUE_KEYS: Record<string, string> = { id: 'ref', text: 'content', files: 'documents', at: 'moment', clientId: 'sendRef' }
@@ -66,7 +66,7 @@ export type HeldUp = { cause: string; content: string; refillTime: number | null
 const CAUSE: Record<string, string> = { limit: 'cap_hit', model: 'llm_capped', logged_out: 'signed_out', provider: 'backend', no_credit: 'credit_out', no_subscription: 'plan_absent', on_hold: 'paused_now' }
 const PICKUP_KEYS: Record<string, string> = { state: 'condition', at: 'moment', by: 'actor', canCancel: 'canAbort', canArm: 'canSchedule', why: 'because' }
 const PICKUP_STATE: Record<string, string> = { armed: 'scheduled', off: 'inactive', ready: 'due' }
-const PICKUP_BY: Record<string, string> = { hypernova: 'this_app' }
+const PICKUP_BY: Record<string, string> = { nebrio: 'this_app' }
 const PICKUP_WHY: Record<string, string> = {
   back: 'returned_here', cancelled: 'called_off', dropped: 'discarded', exited: 'quit', far: 'way_off', no_reset: 'no_refill',
   repeated: 'again_said', setting: 'preference', slept: 'suspended',
@@ -265,5 +265,5 @@ export function answerOut(a: { verdict: string; sentence?: string; responses?: R
   return out
 }
 
-/** Where a Codex session's new name is kept (the rename answer's persisted), in the wire's words: codex stays, hypernova is this_app. */
-export const nameKeptIn = (where: string): string => (where === 'hypernova' ? 'this_app' : where)
+/** Where a Codex session's new name is kept (the rename answer's persisted), in the wire's words: codex stays, nebrio is this_app. */
+export const nameKeptIn = (where: string): string => (where === 'nebrio' ? 'this_app' : where)

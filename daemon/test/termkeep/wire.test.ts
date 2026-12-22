@@ -88,25 +88,25 @@ const REMOVED = [
 ]
 
 test('agentEnv removes, forces and layers', () => {
-  const base: NodeJS.ProcessEnv = { KEEP: '1', UNDEF: undefined, HYPERNOVA_X: 'a', HYPERNOVA_TERM: 'old', TERM: 'dumb', CLAUDE_CODE_OTHER: 'kept' }
+  const base: NodeJS.ProcessEnv = { KEEP: '1', UNDEF: undefined, NEBRIO_X: 'a', NEBRIO_TERM: 'old', TERM: 'dumb', CLAUDE_CODE_OTHER: 'kept' }
   for (const k of REMOVED) base[k] = 'x'
   const e = agentEnv(base, 'id1')
   for (const k of REMOVED) assert.equal(k in e, false, k)
-  assert.equal('HYPERNOVA_X' in e, false)
+  assert.equal('NEBRIO_X' in e, false)
   assert.equal('UNDEF' in e, false)
   assert.equal(e.KEEP, '1')
   assert.equal(e.CLAUDE_CODE_OTHER, 'kept')
   assert.equal(e.TERM, 'xterm-256color')
   assert.equal(e.COLORTERM, 'truecolor')
   assert.equal(e.LANG, 'en_US.UTF-8')
-  assert.equal(e.HYPERNOVA_TERM, 'id1')
+  assert.equal(e.NEBRIO_TERM, 'id1')
 
-  const e2 = agentEnv({ COLORTERM: '24bit', LANG: 'de_DE.UTF-8' }, 'id2', { TERM: 'xterm', HYPERNOVA_TERM: 'nope', NEW: 'n', LANG: 'C' })
+  const e2 = agentEnv({ COLORTERM: '24bit', LANG: 'de_DE.UTF-8' }, 'id2', { TERM: 'xterm', NEBRIO_TERM: 'nope', NEW: 'n', LANG: 'C' })
   assert.equal(e2.COLORTERM, '24bit')
   assert.equal(e2.TERM, 'xterm')
   assert.equal(e2.LANG, 'C')
   assert.equal(e2.NEW, 'n')
-  assert.equal(e2.HYPERNOVA_TERM, 'id2')
+  assert.equal(e2.NEBRIO_TERM, 'id2')
   assert.equal(agentEnv({ LANG: 'de_DE.UTF-8' }, 'x').LANG, 'de_DE.UTF-8')
 })
 
@@ -152,11 +152,11 @@ test('socket path falls back to a short private folder when the terms folder is 
   const code = `const w = await import(${JSON.stringify(path.join(workDir, 'wire.ts'))});
     console.log(JSON.stringify([w.socketPathOf('abcdef0123'), w.codexBridgePathOf('abcdef0123'), w.metaPathOf('abcdef0123')]))`
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
-    env: { ...process.env, HYPERNOVA_SUPPORT: long }, encoding: 'utf8',
+    env: { ...process.env, NEBRIO_SUPPORT: long }, encoding: 'utf8',
   })
   assert.equal(r.status, 0, r.stderr)
   const [sock, cx, meta] = JSON.parse(r.stdout)
-  const d = `/tmp/hypernova-${process.getuid!()}`
+  const d = `/tmp/nebrio-${process.getuid!()}`
   assert.equal(sock, `${d}/abcdef0123.sock`)
   assert.equal(cx, `${d}/abcdef0123.cx.sock`)
   assert.equal(meta, path.join(long, 'terms', 'abcdef0123.json'))
@@ -165,7 +165,7 @@ test('socket path falls back to a short private folder when the terms folder is 
 
   // a short one stays in terms
   const r2 = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
-    env: { ...process.env, HYPERNOVA_SUPPORT: path.join(scratch, 's') }, encoding: 'utf8',
+    env: { ...process.env, NEBRIO_SUPPORT: path.join(scratch, 's') }, encoding: 'utf8',
   })
   assert.equal(JSON.parse(r2.stdout)[0], path.join(scratch, 's', 'terms', 'abcdef0123.sock'))
 })

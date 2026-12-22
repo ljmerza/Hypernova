@@ -60,7 +60,7 @@ export class AppServerLink {
     if (this.#closed) throw new Error('Codex disconnected')
     try {
       const result = await this.call('initialize', {
-        clientInfo: { name: 'hypernova', title: 'Hypernova', version: clientVersion },
+        clientInfo: { name: 'nebrio', title: 'Nebrio', version: clientVersion },
         capabilities: { experimentalApi: true },
       }, 10_000)
       this.#send({ method: 'initialized' })

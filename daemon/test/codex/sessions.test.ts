@@ -39,13 +39,13 @@ test('starting a conversation: thread/start, turn/start, the record and the sess
     })
     assert.equal(r.fake.count('thread/resume'), 0)
     const s = r.host.session(id)!
-    for (const [k, v] of Object.entries({ agent: 'codex', providerId: 'codex', transcriptPath: '', bypassAvailable: false, cwd: '/work/proj', title: 'Fix the bug', origin: 'hypernova', model: 'gpt-test', permissionMode: 'read-only' })) {
+    for (const [k, v] of Object.entries({ agent: 'codex', providerId: 'codex', transcriptPath: '', bypassAvailable: false, cwd: '/work/proj', title: 'Fix the bug', origin: 'nebrio', model: 'gpt-test', permissionMode: 'read-only' })) {
       assert.deepEqual(s[k], v, k)
     }
     assert.equal(r.host.events(id).filter((e) => e.id === 'u:c-1').length, 1)
     assert.equal(r.host.events(id).find((e) => e.id === 'u:c-1')!.clientId, 'c-1')
     const rec = recordsOnDisk(r).find((t: any) => t.id === id)
-    assert.equal(rec.origin, 'hypernova')
+    assert.equal(rec.origin, 'nebrio')
     assert.equal(rec.mode, 'read-only')
     assert.equal(rec.model, 'gpt-test')
     assert.equal(rec.effort, 'low')
@@ -288,7 +288,7 @@ test('turn rules: read-only and workspace-write objects; a terminal thread gets 
     r.fake.end('term-thread-1')
     await until(() => r.codex.forTests.turnOf('term-thread-1') === null)
 
-    // a hypernova thread whose mode isn't offered still gets read-only
+    // a nebrio thread whose mode isn't offered still gets read-only
     r.codex.saveRecord({ ...r.codex.record(ws)!, mode: 'danger-full-access' })
     await r.codex.sendPrompt(ws, 'x')
     assert.deepEqual(turnStarts(r).at(-1)!.params.sandboxPolicy, RO)
@@ -359,7 +359,7 @@ test('prompts with files, unknown sessions, never-started threads', async () => 
 
     // a record that was never written down can't go on
     const now = Date.now()
-    r.codex.saveRecord({ id: 'never-1', cwd: '/w', title: 'x', model: null, effort: null, mode: 'read-only', createdAt: now, lastActivityAt: now, origin: 'hypernova', started: false })
+    r.codex.saveRecord({ id: 'never-1', cwd: '/w', title: 'x', model: null, effort: null, mode: 'read-only', createdAt: now, lastActivityAt: now, origin: 'nebrio', started: false })
     r.codex.restoreOnBoot()
     const e2 = await r.codex.sendPrompt('never-1', 'x').catch((x) => x)
     assert.equal(e2.status, 409)

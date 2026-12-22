@@ -67,7 +67,7 @@ test('rule 8: the hook secret, settings content and a status line command never 
   attempt(() => i.atStart())
   // an edited block with the secret in the rc file
   fs.writeFileSync(f.settingsFile, '{}')
-  fs.writeFileSync(f.rcPath, `# >>> hypernova shared terminals\n${SECRET}\n`)
+  fs.writeFileSync(f.rcPath, `# >>> nebrio shared terminals\n${SECRET}\n`)
   attempt(() => i.install())
   attempt(() => i.uninstall())
   attempt(() => i.refreshShellBlock())

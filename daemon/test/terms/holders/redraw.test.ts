@@ -76,7 +76,7 @@ async function startAttach(holders: any, name: string, opts: { args?: string[]; 
   const agent = writeAttach(dirs.work, name)
   const s = holders.startHolder({
     file: agent.file, cwd: dirs.work, args: opts.args ?? ['attach', `job-${name}`], env: {},
-    cols: opts.cols ?? 100, rows: opts.rows ?? 30, origin: 'hypernova', sessionId: null, autoTrust: false,
+    cols: opts.cols ?? 100, rows: opts.rows ?? 30, origin: 'nebrio', sessionId: null, autoTrust: false,
   })
   started.push({ holders, s })
   assert.equal(await holders.waitFor(s.id), true)
@@ -308,7 +308,7 @@ test('change 2: a relay to a holder that isn\'t an attach one connects at once, 
 test('change 2: a move to an attach holder is redrawn there before the phone\'s view connects', async () => {
   const { holders } = fresh()
   const a = writeAgent(dirs.work, 'from-a')
-  const sa = holders.startHolder({ file: a.file, cwd: dirs.work, args: [], env: {}, cols: 100, rows: 30, origin: 'hypernova', sessionId: null, autoTrust: false })
+  const sa = holders.startHolder({ file: a.file, cwd: dirs.work, args: [], env: {}, cols: 100, rows: 30, origin: 'nebrio', sessionId: null, autoTrust: false })
   started.push({ holders, s: sa })
   assert.equal(await holders.waitFor(sa.id), true)
   assert.ok(await screenShows(holders, sa.id, /READY from-a/))

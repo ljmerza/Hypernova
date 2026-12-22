@@ -1,4 +1,4 @@
-# The image an isolated session runs in (docs/PROTOCOL.md, "Isolated sessions"). Built by `hypernova isolated
+# The image an isolated session runs in (docs/PROTOCOL.md, "Isolated sessions"). Built by `nebrio isolated
 # image` from the installed server's own copy of this folder, never from a folder a session can write.
 # Claude Code (and Codex, when installed) come from the server, mounted read-only at /opt/claude and /opt/codex.
 FROM ubuntu:24.04@sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8

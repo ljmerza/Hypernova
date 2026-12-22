@@ -1,7 +1,7 @@
 #!/bin/bash
 # The box's firewall (docs/LINUX.md, "The box"; docs/SECURITY-MODEL.md, "The box"), set up by
 # box-entrypoint.sh as root at each start, in the container's own network namespace (it needs
-# --cap-add NET_ADMIN). Two modes, from HYPERNOVA_BOX_NETWORK:
+# --cap-add NET_ADMIN). Two modes, from NEBRIO_BOX_NETWORK:
 #
 #   internet (the default): out to any public address, any port. Refused: the private and special
 #         IPv4 ranges (10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, 127/8 off loopback, 0/8,
@@ -9,22 +9,22 @@
 #         reaches neither the host nor its LAN nor other containers. The standard ranges, nothing of
 #         one particular network. DNS only to the container's own resolvers.
 #   allowlist: after Anthropic's reference devcontainer (init-firewall.sh in anthropics/claude-code):
-#         an ipset of the hosts below, resolved now, plus HYPERNOVA_BOX_ALLOW, and everything else
+#         an ipset of the hosts below, resolved now, plus NEBRIO_BOX_ALLOW, and everything else
 #         refused. Names are resolved once, here: a service whose addresses move later is unreachable
 #         until the next start.
 #
 # Both:
 #   Out:  loopback, the DNS servers in /etc/resolv.conf, and replies to what came in. Refused at once
 #         (icmp-admin-prohibited), so nothing hangs.
-#   In:   the LAN listener's port (47323, or HYPERNOVA_LAN_PORT), where the daemon itself lets in only
+#   In:   the LAN listener's port (47323, or NEBRIO_LAN_PORT), where the daemon itself lets in only
 #         private addresses and, past pairing, only phones with a device certificate; nothing else.
 #   IPv6: dropped, except loopback.
 set -euo pipefail
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-MODE="${1:-${HYPERNOVA_BOX_NETWORK:-internet}}"
-SET=hypernova-box-allow
-LOCAL_SET=hypernova-box-local
-LAN_PORT="${HYPERNOVA_LAN_PORT:-47323}"
+MODE="${1:-${NEBRIO_BOX_NETWORK:-internet}}"
+SET=nebrio-box-allow
+LOCAL_SET=nebrio-box-local
+LAN_PORT="${NEBRIO_LAN_PORT:-47323}"
 say() { echo "box: $*"; }
 
 case "$MODE" in
@@ -151,7 +151,7 @@ fi
 for h in "${HOSTS[@]}"; do resolve "$h"; done
 
 extra=0
-for item in $(printf '%s' "${HYPERNOVA_BOX_ALLOW:-}" | tr ',' ' '); do
+for item in $(printf '%s' "${NEBRIO_BOX_ALLOW:-}" | tr ',' ' '); do
   if [[ "$item" =~ ^[0-9]+(\.[0-9]+){3}(/[0-9]{1,2})?$ ]]; then add "$item"; else resolve "$item"; fi
   extra=$((extra + 1))
 done
@@ -170,4 +170,4 @@ if curl -s --max-time 5 -o /dev/null https://example.com; then
   exit 1
 fi
 if curl -s --max-time 8 -o /dev/null https://api.github.com/zen; then gh=reachable; else gh="not reachable (offline?)"; fi
-say "firewall: allowlist on: ${#HOSTS[@]} hosts and GitHub's ranges ($added addresses), $extra more from HYPERNOVA_BOX_ALLOW; in: port $LAN_PORT only; example.com refused, api.github.com $gh"
+say "firewall: allowlist on: ${#HOSTS[@]} hosts and GitHub's ranges ($added addresses), $extra more from NEBRIO_BOX_ALLOW; in: port $LAN_PORT only; example.com refused, api.github.com $gh"

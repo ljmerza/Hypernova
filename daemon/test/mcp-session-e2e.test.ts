@@ -105,7 +105,7 @@ after(async () => {
   for (const t of timers) clearInterval(t)
   await daemon.close()
   if (realClaude) await stopAgentDaemon(bin, proj)
-  const terms = join(process.env.HYPERNOVA_SUPPORT!, 'terms')
+  const terms = join(process.env.NEBRIO_SUPPORT!, 'terms')
   endRecorded([terms, join(claudeDir, 'sessions')])
   await fake.close()
 })
@@ -119,7 +119,7 @@ const clean = () => {
 
 test('a shared terminal: each action reaches its own process, Settings’ doesn’t, and a turn carries on', { skip, timeout: 240_000 }, async () => {
   clean()
-  const id = createSharedSession({ cwd: proj, prompt: '[Hypernova test] a terminal' })
+  const id = createSharedSession({ cwd: proj, prompt: '[Nebrio test] a terminal' })
   await until('its first reply', () => replied(id))
   await until('its holder', () => !!termOf(id))
   await until('its process', () => claudePid(id) > 0)
@@ -200,7 +200,7 @@ test('a shared terminal: each action reaches its own process, Settings’ doesn�
   // While Claude works: at once, beside the turn, which still finishes.
   const had = (transcript(id).match(new RegExp(CANNED, 'g')) ?? []).length
   await slow(20_000)
-  const sent = await call('POST', `/api/chats/${id}/say`, { content: '[Hypernova test] a slow one' })
+  const sent = await call('POST', `/api/chats/${id}/say`, { content: '[Nebrio test] a slow one' })
   assert.equal(sent.status, 200, JSON.stringify(sent.json))
   await until('the turn', () => transcript(id).includes('a slow one'))
   const inTurn = await live(id)
@@ -231,7 +231,7 @@ test('a shared terminal: each action reaches its own process, Settings’ doesn�
 test('a `claude agents` job: through `claude attach`, on the job’s own process', { skip, timeout: 240_000 }, async () => {
   clean()
   settings.claudeAgents = true
-  const id = await createAgentsSession({ cwd: proj, prompt: '[Hypernova test] a job' })
+  const id = await createAgentsSession({ cwd: proj, prompt: '[Nebrio test] a job' })
   await until('its first reply', () => replied(id))
   await until('the daemon to know the job', () => hub.agentJobOf(id) != null)
   await until('its process', () => claudePid(id) > 0)
@@ -255,9 +255,9 @@ test('a `claude agents` job: through `claude attach`, on the job’s own process
 
 test('an SDK session: at rest it says so; in a turn each action reaches that turn’s process', { skip, timeout: 240_000 }, async () => {
   clean()
-  const id = createSession({ cwd: proj, title: '[Hypernova test] sdk' } as never)
+  const id = createSession({ cwd: proj, title: '[Nebrio test] sdk' } as never)
   const idOf = typeof id === 'string' ? id : (id as { id: string }).id
-  sendPrompt(idOf, '[Hypernova test] a turn')
+  sendPrompt(idOf, '[Nebrio test] a turn')
   await until('its reply', () => replied(idOf), 60_000)
   await until('the turn to end', async () => (await live(idOf)).category === 'remainder')
 
@@ -275,7 +275,7 @@ test('an SDK session: at rest it says so; in a turn each action reaches that tur
 
   await slow(25_000)
   const had = (transcript(idOf).match(new RegExp(CANNED, 'g')) ?? []).length
-  sendPrompt(idOf, '[Hypernova test] a slow turn')
+  sendPrompt(idOf, '[Nebrio test] a slow turn')
   await until('the turn’s process', async () => (await live(idOf)).category === 'round', 20_000)
   await until('its server', () => marks().filter((m) => m.label === 'tiny' && m.w === 'start' && alive(m.pid)).length >= 1)
   const inTurn = await live(idOf)

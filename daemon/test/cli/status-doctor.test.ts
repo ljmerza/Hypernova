@@ -30,8 +30,8 @@ test('status, running', async (t) => {
   setupService(k)
   assert.equal(await cmdStatus(k.m, k.host, {}, []), 0)
   assert.deepEqual(k.tools.lines, [
-    'Hypernova 0.28.99 on box',
-    '  Daemon       running (pid 4321), hypernova.service active, starts at boot',
+    'Nebrio 0.28.99 on box',
+    '  Daemon       running (pid 4321), nebrio.service active, starts at boot',
     `  Phone API    127.0.0.1:${k.m.apiPort}`,
     '  Local route  port 47323 on 192.168.1.20, 10.0.0.5',
     '  Claude Code  2.1.9, signed in (max)',
@@ -40,7 +40,7 @@ test('status, running', async (t) => {
     '  Devices      2 paired (Pixel, iPad)',
     '  Sessions     2 working, 1 need you, 1 idle; 2 in shared terminals',
     '  Account      limited: Usage limit until 15:00',
-    '  Log          ~/.local/state/hypernova/daemon.log',
+    '  Log          ~/.local/state/nebrio/daemon.log',
   ])
   assert.ok(!k.text().includes('example.invalid'))
 })
@@ -49,16 +49,16 @@ test('status, running with little known', async (t) => {
   const k = await kit(t, { status: { lan: null, codex: null, sessions: [{ condition: 'launching' }], account: { condition: 'fine' } }, claude: 'absent' })
   assert.equal(await cmdStatus(k.m, k.host, {}, []), 0)
   assert.deepEqual(k.tools.lines, [
-    'Hypernova on box',
+    'Nebrio on box',
     '  Daemon       running (pid 4321), no service installed',
     `  Phone API    127.0.0.1:${k.m.apiPort}`,
     '  Local route  off',
-    '  Claude Code  not installed (hypernova setup)',
-    '  Codex        not installed (optional: hypernova codex)',
-    '  Integration  not installed (hypernova setup)',
-    '  Devices      none yet (hypernova pair)',
+    '  Claude Code  not installed (nebrio setup)',
+    '  Codex        not installed (optional: nebrio codex)',
+    '  Integration  not installed (nebrio setup)',
+    '  Devices      none yet (nebrio pair)',
     '  Sessions     1 open; 0 in shared terminals',
-    '  Log          ~/.local/state/hypernova/daemon.log',
+    '  Log          ~/.local/state/nebrio/daemon.log',
   ])
 })
 
@@ -67,7 +67,7 @@ test('status: Codex’s other answers and a signed-out Claude Code', async (t) =
   const cases: [any, string][] = [
     [{ ...codex, present: false, release: '0.1.0' }, '0.1.0, too old: needs 0.150.0 (codex update)'],
     [{ ...codex, present: false, release: null }, '?, too old: needs 0.150.0 (codex update)'],
-    [{ ...codex, isOn: false }, '0.200.0, off for Hypernova (hypernova codex on)'],
+    [{ ...codex, isOn: false }, '0.200.0, off for Nebrio (nebrio codex on)'],
     [{ ...codex, identity: { loggedIn: false, variety: null, tier: null }, issue: 'app-server exited' }, '0.200.0, on, not signed in: codex login --device-auth; app-server exited'],
     [{ ...codex, identity: null }, '0.200.0, on'],
   ]
@@ -89,11 +89,11 @@ test('status, not running', async (t) => {
   setupService(k)
   assert.equal(await cmdStatus(k.m, k.host, {}, []), 1)
   const out = k.tools.lines
-  assert.match(out[0], /^Hypernova on \S/)
+  assert.match(out[0], /^Nebrio on \S/)
   assert.deepEqual(out.slice(1), [
-    '  Daemon       not running, hypernova.service stopped, starts at boot',
+    '  Daemon       not running, nebrio.service stopped, starts at boot',
     '',
-    '  Start it: systemctl --user start hypernova (or hypernova run). Why it stopped: hypernova logs',
+    '  Start it: systemctl --user start nebrio (or nebrio run). Why it stopped: nebrio logs',
   ])
 })
 
@@ -103,7 +103,7 @@ test('status on a Mac uses the LaunchAgent', async (t) => {
   assert.equal(k.tools.lines[1], '  Daemon       running (pid 4242), the LaunchAgent active, starts when you log in')
   const down = await kit(t, { os: 'darwin', systemd: 'none', daemon: false })
   await cmdStatus(down.m, down.host, {}, [])
-  assert.equal(down.tools.lines.at(-1), '  Start it: launchctl kickstart gui/501/dev.hypernova.daemon (or hypernova run). Why it stopped: hypernova logs')
+  assert.equal(down.tools.lines.at(-1), '  Start it: launchctl kickstart gui/501/dev.nebrio.daemon (or nebrio run). Why it stopped: nebrio logs')
 })
 
 test('status --json', async (t) => {
@@ -153,13 +153,13 @@ test('doctor: everything working', async (t) => {
   const cpu = process.arch
   const goodCpu = cpu === 'x64' || cpu === 'arm64'
   const expected = [
-    'Hypernova doctor',
+    'Nebrio doctor',
     `  ${goodCpu ? '✓' : '!'} Linux on ${cpu}`,
-    ...(goodCpu ? [] : ['      Hypernova is built and tested on x86_64 and arm64 only.']),
+    ...(goodCpu ? [] : ['      Nebrio is built and tested on x86_64 and arm64 only.']),
     `  ✓ Node.js v24.22.2 (${process.execPath})`,
-    '  ✓ The daemon in ~/.local/share/hypernova/app/daemon',
+    '  ✓ The daemon in ~/.local/share/nebrio/app/daemon',
     '  ✓ Shared terminals: node-pty works',
-    '  ✓ hypernova.service running (pid 4321), starts at boot',
+    '  ✓ nebrio.service running (pid 4321), starts at boot',
     '  ✓ Lingering on: runs with nobody logged in',
     `  ✓ Daemon answering as “box” on 127.0.0.1:${k.m.apiPort} (phone API) and :${k.m.localPort} (local)`,
     '  ✓ Phone API and local API on loopback only',
@@ -169,9 +169,9 @@ test('doctor: everything working', async (t) => {
     '  ✓ Claude Code’s SDK 0.2.1 in the daemon’s packages',
     '  ✓ Hooks and the status line in Claude Code’s settings',
     '  ✓ `claude` in your shell starts a shared terminal',
-    '  ✓ Codex 0.200.0, on for Hypernova',
+    '  ✓ Codex 0.200.0, on for Nebrio',
     '  ✓ Codex signed in (ChatGPT Plus)',
-    '  · Log: ~/.local/state/hypernova/daemon.log',
+    '  · Log: ~/.local/state/nebrio/daemon.log',
     '',
     goodCpu ? 'All good.' : 'Working; 1 thing worth a look.',
   ]
@@ -196,13 +196,13 @@ test('doctor: nothing installed and nothing running', async (t) => {
   assert.equal(code, 1)
   const rows = JSON.parse(k.tools.lines.join('\n'))
   const by = (n: string) => rows.find((r: any) => r.name === n)
-  assert.deepEqual(by('node'), { name: 'node', mark: 'fail', text: 'No Node.js recorded for the service.', fix: 'Run hypernova setup (it downloads Node.js 24 from nodejs.org).' })
-  assert.deepEqual(by('daemon'), { name: 'daemon', mark: 'fail', text: 'The daemon isn’t installed.', fix: 'Run scripts/install-linux.sh, or hypernova setup from the repository.' })
+  assert.deepEqual(by('node'), { name: 'node', mark: 'fail', text: 'No Node.js recorded for the service.', fix: 'Run nebrio setup (it downloads Node.js 24 from nodejs.org).' })
+  assert.deepEqual(by('daemon'), { name: 'daemon', mark: 'fail', text: 'The daemon isn’t installed.', fix: 'Run scripts/install-linux.sh, or nebrio setup from the repository.' })
   assert.deepEqual(by('build'), { name: 'build', mark: 'warn', text: 'Missing build tools: make, python3 (the terminal module is built from source on Linux).', fix: 'sudo apt-get install -y build-essential python3' })
   assert.deepEqual(by('openssl'), { name: 'openssl', mark: 'warn', text: 'No openssl: the local network route has no certificates.', fix: 'sudo apt-get install -y openssl' })
-  assert.deepEqual(by('service'), { name: 'service', mark: 'fail', text: 'hypernova.service isn’t installed.', fix: 'Run hypernova setup.' })
+  assert.deepEqual(by('service'), { name: 'service', mark: 'fail', text: 'nebrio.service isn’t installed.', fix: 'Run nebrio setup.' })
   assert.deepEqual(by('linger'), { name: 'linger', mark: 'warn', text: 'Lingering is off: the service stops when you log out and waits for a login after a reboot.', fix: 'sudo loginctl enable-linger ada' })
-  assert.deepEqual(by('health'), { name: 'health', mark: 'fail', text: `The daemon doesn’t answer on 127.0.0.1:${k.m.apiPort} and :${k.m.localPort}.`, fix: 'hypernova logs shows why; systemctl --user restart hypernova starts it again.' })
+  assert.deepEqual(by('health'), { name: 'health', mark: 'fail', text: `The daemon doesn’t answer on 127.0.0.1:${k.m.apiPort} and :${k.m.localPort}.`, fix: 'nebrio logs shows why; systemctl --user restart nebrio starts it again.' })
   assert.equal(by('exposure'), undefined)
   assert.equal(by('lan'), undefined)
   assert.equal(by('claude').mark, 'fail')
@@ -210,7 +210,7 @@ test('doctor: nothing installed and nothing running', async (t) => {
   assert.equal(by('sdk'), undefined)
   assert.equal(by('integration'), undefined)
   assert.equal(by('codex'), undefined)
-  assert.deepEqual(rows.at(-1), { name: 'logs', mark: 'info', text: 'Log: ~/.local/state/hypernova/daemon.log (not written yet)' })
+  assert.deepEqual(rows.at(-1), { name: 'logs', mark: 'info', text: 'Log: ~/.local/state/nebrio/daemon.log (not written yet)' })
 
   const k2 = await kit(t, { daemon: false, claude: 'absent', locate: ['g++', 'systemctl', 'loginctl'], systemd: { linger: 'no' } })
   assert.equal(await cmdDoctor(k2.m, k2.host, {}, [], { listenersOn: () => [] }), 1)
@@ -228,9 +228,9 @@ test('doctor: an old Node.js, a broken terminal module, a stopped service', asyn
   })
   const rows = await allChecks(k.m, k.host, { listenersOn: loopbackOnly })
   const by = (n: string) => rows.find((r) => r.name === n)!
-  assert.deepEqual(by('node'), { name: 'node', mark: 'fail', text: 'Node.js v24.1.0 is too old or lacks the October 2026 security fixes: Hypernova needs 24.22.1 or newer.', fix: 'Run hypernova setup: it downloads the newest Node.js 24 into Hypernova’s own folder.' })
-  assert.deepEqual(by('pty'), { name: 'pty', mark: 'fail', text: 'Shared terminals can’t start: node-pty doesn’t load (Error: Cannot find module at x).', fix: 'Run hypernova setup to build it again.' })
-  assert.deepEqual(by('service'), { name: 'service', mark: 'fail', text: 'hypernova.service isn’t running.', fix: 'systemctl --user restart hypernova, then hypernova logs to see why it stopped.' })
+  assert.deepEqual(by('node'), { name: 'node', mark: 'fail', text: 'Node.js v24.1.0 is too old or lacks the October 2026 security fixes: Nebrio needs 24.22.1 or newer.', fix: 'Run nebrio setup: it downloads the newest Node.js 24 into Nebrio’s own folder.' })
+  assert.deepEqual(by('pty'), { name: 'pty', mark: 'fail', text: 'Shared terminals can’t start: node-pty doesn’t load (Error: Cannot find module at x).', fix: 'Run nebrio setup to build it again.' })
+  assert.deepEqual(by('service'), { name: 'service', mark: 'fail', text: 'nebrio.service isn’t running.', fix: 'systemctl --user restart nebrio, then nebrio logs to see why it stopped.' })
 })
 
 test('doctor: a disabled service, no manager, and root', async (t) => {
@@ -238,7 +238,7 @@ test('doctor: a disabled service, no manager, and root', async (t) => {
   k.m.uid = 0
   const rows = await allChecks(k.m, k.host, { listenersOn: loopbackOnly })
   const by = (n: string) => rows.find((r) => r.name === n)!
-  assert.deepEqual(by('service'), { name: 'service', mark: 'warn', text: 'hypernova.service running (pid 4321), but not enabled at boot', fix: 'systemctl --user enable hypernova' })
+  assert.deepEqual(by('service'), { name: 'service', mark: 'warn', text: 'nebrio.service running (pid 4321), but not enabled at boot', fix: 'systemctl --user enable nebrio' })
   assert.equal(by('user').mark, 'warn')
   assert.ok(by('user').text.startsWith('Running as root:'))
 
@@ -246,7 +246,7 @@ test('doctor: a disabled service, no manager, and root', async (t) => {
   const rows2 = await allChecks(none.m, none.host, { listenersOn: loopbackOnly })
   assert.deepEqual(rows2.find((r) => r.name === 'service'), {
     name: 'service', mark: 'warn', text: 'No systemd user service here: This system has no systemd (a container?).',
-    fix: 'Start the daemon yourself with hypernova run (a container’s command does), or log in as this user directly (ssh) so systemd starts your user manager.',
+    fix: 'Start the daemon yourself with nebrio run (a container’s command does), or log in as this user directly (ssh) so systemd starts your user manager.',
   })
   assert.equal(rows2.find((r) => r.name === 'linger'), undefined)
 })
@@ -258,7 +258,7 @@ test('doctor: exposure on all addresses', async (t) => {
   const rows = JSON.parse(k.tools.lines.join('\n'))
   assert.deepEqual(rows.find((r: any) => r.name === 'exposure'), {
     name: 'exposure', mark: 'fail',
-    text: `Something listens on 0.0.0.0:${k.m.apiPort}, [::]:${k.m.localPort}: Hypernova’s ports must be on loopback only.`,
+    text: `Something listens on 0.0.0.0:${k.m.apiPort}, [::]:${k.m.localPort}: Nebrio’s ports must be on loopback only.`,
     fix: 'Another program (a proxy, a port forward) exposes them. Stop it; the phone reaches the daemon through the local network route.',
   })
 })
@@ -275,7 +275,7 @@ test('doctor: Codex alone', async (t) => {
   const k = await healthy(t, { claude: 'absent', status: { ...FULL_STATUS, codex } })
   const rows = await allChecks(k.m, k.host, { listenersOn: loopbackOnly })
   const names = rows.map((r) => r.name)
-  assert.deepEqual(rows.find((r) => r.name === 'claude'), { name: 'claude', mark: 'info', text: 'Claude Code isn’t installed: Hypernova works with Codex here.', fix: 'To add it: hypernova setup (Anthropic’s installer)' })
+  assert.deepEqual(rows.find((r) => r.name === 'claude'), { name: 'claude', mark: 'info', text: 'Claude Code isn’t installed: Nebrio works with Codex here.', fix: 'To add it: nebrio setup (Anthropic’s installer)' })
   assert.ok(!names.includes('integration') && !names.includes('shell') && !names.includes('login'))
   assert.equal(rows.find((r) => r.name === 'codex-login')!.mark, 'fail')
   assert.ok(names.includes('sdk'))
@@ -290,8 +290,8 @@ test('doctor: Claude Code that doesn’t run, or isn’t signed in; hooks missin
   const out = await healthy(t, { login: { loggedIn: false }, status: { ...FULL_STATUS, hooks: { installed: false }, shell: { installed: false, supported: true } } })
   const r2 = await allChecks(out.m, out.host, { listenersOn: loopbackOnly })
   assert.deepEqual(r2.find((r) => r.name === 'login'), { name: 'login', mark: 'fail', text: 'Claude Code isn’t signed in.', fix: 'Run claude once on this server and follow its sign-in.' })
-  assert.deepEqual(r2.find((r) => r.name === 'integration'), { name: 'integration', mark: 'fail', text: 'Claude Code’s hooks aren’t installed: the phone won’t see approvals.', fix: 'hypernova setup' })
-  assert.deepEqual(r2.find((r) => r.name === 'shell'), { name: 'shell', mark: 'warn', text: 'The `claude` shell function isn’t installed: sessions typed in a terminal aren’t shared with the phone.', fix: 'hypernova setup' })
+  assert.deepEqual(r2.find((r) => r.name === 'integration'), { name: 'integration', mark: 'fail', text: 'Claude Code’s hooks aren’t installed: the phone won’t see approvals.', fix: 'nebrio setup' })
+  assert.deepEqual(r2.find((r) => r.name === 'shell'), { name: 'shell', mark: 'warn', text: 'The `claude` shell function isn’t installed: sessions typed in a terminal aren’t shared with the phone.', fix: 'nebrio setup' })
 
   const fish = await healthy(t, { status: { ...FULL_STATUS, shell: { installed: false, supported: false } }, hostOver: { isPublicIpv4: () => false, sdkInfo: () => ({ installed: false, version: null }) } })
   const r3 = await allChecks(fish.m, fish.host, { listenersOn: loopbackOnly })
@@ -302,7 +302,7 @@ test('doctor: Claude Code that doesn’t run, or isn’t signed in; hooks missin
 test('doctor: the local route off, and on with a public address', async (t) => {
   const off = await healthy(t, { status: { ...FULL_STATUS, lan: null } })
   const r1 = await allChecks(off.m, off.host, { listenersOn: loopbackOnly })
-  assert.deepEqual(r1.find((r) => r.name === 'lan'), { name: 'lan', mark: 'warn', text: 'Local network route off: it is the phone’s only way in, so no phone can reach this server.', fix: 'hypernova lan on   (only on a network you trust)' })
+  assert.deepEqual(r1.find((r) => r.name === 'lan'), { name: 'lan', mark: 'warn', text: 'Local network route off: it is the phone’s only way in, so no phone can reach this server.', fix: 'nebrio lan on   (only on a network you trust)' })
 
   const own = Object.values(os.networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a!.address)
   const pub = await healthy(t, { hostOver: { isPublicIpv4: () => true } })
@@ -311,7 +311,7 @@ test('doctor: the local route off, and on with a public address', async (t) => {
   if (own.length) {
     assert.equal(lan.mark, 'warn')
     assert.equal(lan.text, `Local network route on port 47323 (${own.join(', ')}), device certificates required`)
-    assert.equal(lan.fix, `This server has a public address (${own.join(', ')}): turn the local route off unless the phone shares its network:\n  hypernova lan off`)
+    assert.equal(lan.fix, `This server has a public address (${own.join(', ')}): turn the local route off unless the phone shares its network:\n  nebrio lan off`)
   } else {
     assert.equal(lan.mark, 'ok')
   }
@@ -319,13 +319,13 @@ test('doctor: the local route off, and on with a public address', async (t) => {
 
 test('doctor under WSL', async (t) => {
   const wsl = { version: 2 as const, systemdRunning: false, container: false, distroName: 'Ubuntu' }
-  const k = await healthy(t, { given: { wsl }, env: { HYPERNOVA_WSL_NETWORKING: 'nat' }, systemd: { managerUp: false } })
+  const k = await healthy(t, { given: { wsl }, env: { NEBRIO_WSL_NETWORKING: 'nat' }, systemd: { managerUp: false } })
   const rows = await allChecks(k.m, k.host, { listenersOn: loopbackOnly })
   const names = rows.map((r) => r.name)
   assert.deepEqual(names.slice(0, 4), ['system', 'wsl', 'wsl-systemd', 'wsl-awake'])
   assert.equal(names.at(-2), 'wsl-network')
-  assert.equal(rows.find((r) => r.name === 'service')!.fix, 'Turn on systemd for WSL (above), then hypernova setup. Until then: hypernova run, in a terminal you keep open.')
-  assert.deepEqual(rows.find((r) => r.name === 'lan'), { name: 'lan', mark: 'warn', text: 'Local network route on port 47323, but behind WSL’s NAT network no phone can reach it', fix: 'hypernova lan off   (or mirrored networking, below)' })
+  assert.equal(rows.find((r) => r.name === 'service')!.fix, 'Turn on systemd for WSL (above), then nebrio setup. Until then: nebrio run, in a terminal you keep open.')
+  assert.deepEqual(rows.find((r) => r.name === 'lan'), { name: 'lan', mark: 'warn', text: 'Local network route on port 47323, but behind WSL’s NAT network no phone can reach it', fix: 'nebrio lan off   (or mirrored networking, below)' })
 })
 
 test('doctor on a Mac', async (t) => {
@@ -345,6 +345,6 @@ test('doctor on a Mac', async (t) => {
 
   const stopped = await healthy(t, { os: 'darwin', systemd: 'none', daemon: false, macOver: { state: async () => ({ installed: true, enabled: false, active: false, pid: null }) } })
   const rows3 = await allChecks(stopped.m, stopped.host, { listenersOn: loopbackOnly })
-  assert.deepEqual(rows3.find((r) => r.name === 'service'), { name: 'service', mark: 'fail', text: 'the LaunchAgent isn’t running.', fix: 'launchctl kickstart -k gui/501/dev.hypernova.daemon, or hypernova setup; hypernova logs and ~/.local/state/hypernova/launchd.err say why it stopped.' })
-  assert.equal(rows3.find((r) => r.name === 'health')!.fix, 'hypernova logs shows why; launchctl kickstart -k gui/501/dev.hypernova.daemon starts it again.')
+  assert.deepEqual(rows3.find((r) => r.name === 'service'), { name: 'service', mark: 'fail', text: 'the LaunchAgent isn’t running.', fix: 'launchctl kickstart -k gui/501/dev.nebrio.daemon, or nebrio setup; nebrio logs and ~/.local/state/nebrio/launchd.err say why it stopped.' })
+  assert.equal(rows3.find((r) => r.name === 'health')!.fix, 'nebrio logs shows why; launchctl kickstart -k gui/501/dev.nebrio.daemon starts it again.')
 })

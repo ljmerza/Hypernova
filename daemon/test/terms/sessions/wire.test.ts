@@ -67,7 +67,7 @@ test('change 7: a terminal session this piece starts is recorded with the new fi
   assert.equal(typeof s.recentTime, 'number')
   for (const p of patchesOf(r, id)) for (const k of OLD_SESSION_KEYS) assert.equal(k in p, false, `old name ${k} in a patch`)
   // The holder is started with the holders' own word for where it came from.
-  assert.equal(starts[0].origin, 'hypernova')
+  assert.equal(starts[0].origin, 'nebrio')
   // Saved under the disk names, every one of them, and nothing else.
   const saved = disk.read()[id]
   assert.deepEqual(Object.keys(saved).sort(), ['context', 'createdAt', 'cwd', 'effort', 'engine', 'id', 'model', 'permissionMode', 'providerId', 'title'])

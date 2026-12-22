@@ -70,12 +70,12 @@ export function diskFailure(err: unknown, what: 'folder' | 'file', machine: stri
         return new FileRefusal(
           403,
           'computer_privacy',
-          `macOS doesn’t let Hypernova open this ${what}. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.`,
+          `macOS doesn’t let Nebrio open this ${what}. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.`,
         )
       }
-      return new FileRefusal(403, 'opening_refused', `Hypernova isn’t allowed to open this ${what} on this computer.`)
+      return new FileRefusal(403, 'opening_refused', `Nebrio isn’t allowed to open this ${what} on this computer.`)
     case 'EACCES':
-      return new FileRefusal(403, 'opening_refused', `Hypernova isn’t allowed to open this ${what} on this computer.`)
+      return new FileRefusal(403, 'opening_refused', `Nebrio isn’t allowed to open this ${what} on this computer.`)
     default:
       return new FileRefusal(500, 'failure_inside', `Couldn’t open that ${what}.`)
   }
@@ -317,7 +317,7 @@ export function openFiles(host: FilesHost) {
       clearTimeout(timer)
     }
     if (outcome === timedOut) {
-      return { code: 'computer_privacy', message: 'The Mac is asking whether Hypernova may open that folder. Allow it on the Mac, then try again.' }
+      return { code: 'computer_privacy', message: 'The Mac is asking whether Nebrio may open that folder. Allow it on the Mac, then try again.' }
     }
     if (outcome === null) return null
     const code = errCode(outcome.err)

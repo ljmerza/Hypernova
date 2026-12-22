@@ -48,14 +48,14 @@ test('log: lines are appended to what is there, the file stays 0600', () =>
 
 test('log: a log file it creates (after the old one was removed) has mode 0600', () =>
   withSandbox((s) => {
-    s.run(`fs.rmSync(path.join(process.env.HYPERNOVA_LOGS, 'daemon.log')); process.umask(0); u.log('fresh')`)
+    s.run(`fs.rmSync(path.join(process.env.NEBRIO_LOGS, 'daemon.log')); process.umask(0); u.log('fresh')`)
     assert.equal(mode(join(s.logs, 'daemon.log')), 0o600)
   }))
 
 test('log: never throws when the log folder is gone', () =>
   withSandbox((s) => {
     const r = s.run(`
-      fs.rmSync(process.env.HYPERNOVA_LOGS, { recursive: true, force: true })
+      fs.rmSync(process.env.NEBRIO_LOGS, { recursive: true, force: true })
       for (let i = 0; i < 3; i++) u.log('into the void', i)
       return 'survived'
     `)
@@ -63,14 +63,14 @@ test('log: never throws when the log folder is gone', () =>
     assert.equal(existsSync(s.logs), false)
   }))
 
-test('log: standard output only with HYPERNOVA_LOG_STDOUT (the child output is a pipe)', () =>
+test('log: standard output only with NEBRIO_LOG_STDOUT (the child output is a pipe)', () =>
   withSandbox((s) => {
     const quiet = s.runRaw(`u.log('hello', 1)`)
     assert.equal(quiet.status, 0)
     assert.equal(quiet.stdout, '')
-    const empty = s.runRaw(`u.log('hello', 1)`, { env: { HYPERNOVA_LOG_STDOUT: '' } })
+    const empty = s.runRaw(`u.log('hello', 1)`, { env: { NEBRIO_LOG_STDOUT: '' } })
     assert.equal(empty.stdout, '', 'an empty variable counts as absent')
-    const loud = s.runRaw(`u.log('hello', 1)`, { env: { HYPERNOVA_LOG_STDOUT: '1' } })
+    const loud = s.runRaw(`u.log('hello', 1)`, { env: { NEBRIO_LOG_STDOUT: '1' } })
     assert.match(loud.stdout, /^\d{4}-\d{2}-\d{2}T\S+Z hello 1\n$/)
     const fileLines = readFileSync(join(s.logs, 'daemon.log'), 'utf8').trim().split('\n')
     assert.equal(fileLines.at(-1) + '\n', loud.stdout, 'the same line as in the file')
@@ -123,7 +123,7 @@ test('rollLog: below the limit, at it, a missing file; .1 replaced, never a .2, 
 test('log: rolls on its first line and then only on every 200th', () =>
   withSandbox((s) => {
     const rolled = s.run<number[]>(`
-      const f = path.join(process.env.HYPERNOVA_LOGS, 'daemon.log')
+      const f = path.join(process.env.NEBRIO_LOGS, 'daemon.log')
       const big = 'x'.repeat(u.LOG_CAP_BYTES) + '\\n'
       const rolledAt = []
       for (let n = 1; n <= 450; n++) {

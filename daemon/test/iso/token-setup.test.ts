@@ -1,6 +1,6 @@
-// `hypernova isolated token --setup` (daemon/src/iso/token-setup.ts; docs/LINUX.md, "The commands"): `claude
+// `nebrio isolated token --setup` (daemon/src/iso/token-setup.ts; docs/LINUX.md, "The commands"): `claude
 // setup-token` in a pseudo-terminal of the command's own, relayed both ways, the token read off its screen and stored
-// 0600 as `hypernova isolated token` stores it, with the relayed screen showing it cut short. The `claude` here is a
+// 0600 as `nebrio isolated token` stores it, with the relayed screen showing it cut short. The `claude` here is a
 // stand-in (fixtures/fake-claude-setup-token.mjs): the opening screen is Claude Code 2.1.340's, recorded with no
 // network; the token screen is built from the binary's strings, since seeing the real one takes a real sign-in.
 // The command needs a real terminal, so it runs in one here (node-pty, as in hn-cli.test.ts).
@@ -18,8 +18,8 @@ const LINUX_ONLY = process.platform !== 'linux' && 'isolated sessions run on a L
 const test = (name: string, fn: () => void | Promise<void>) => anyTest(name, { skip: LINUX_ONLY }, fn)
 
 const place = await throwaway('iso-token-setup-', { real: false, quiet: true, made: ['home', 'tmp', 'support', 'logs', 'given'] })
-const CLI = join(import.meta.dirname, '..', '..', 'src', 'cli', 'hypernova.ts')
-const HN = join(import.meta.dirname, '..', '..', 'src', 'termkeep', 'hn.ts')
+const CLI = join(import.meta.dirname, '..', '..', 'src', 'cli', 'nebrio.ts')
+const HN = join(import.meta.dirname, '..', '..', 'src', 'termkeep', 'nb.ts')
 const FAKE = join(import.meta.dirname, '..', 'fixtures', 'fake-claude-setup-token.mjs')
 const TOKEN_FILE = join(place.support, 'iso', 'token')
 const SHOWN = 17
@@ -41,8 +41,8 @@ function env(mode: string, tokenFile: string): Record<string, string> {
   return {
     PATH: process.env.PATH!,
     HOME: place.home,
-    HYPERNOVA_SUPPORT: place.support,
-    HYPERNOVA_LOGS: place.logs,
+    NEBRIO_SUPPORT: place.support,
+    NEBRIO_LOGS: place.logs,
     TMPDIR: place.tmp!,
     CLAUDE_BIN: bin,
     FAKE_SETUP: mode,
@@ -155,7 +155,7 @@ for (const [name, mode, keys] of [
     assert.notEqual(r.exit(), 0, r.screen())
     assert.equal(existsSync(TOKEN_FILE) ? readFileSync(TOKEN_FILE, 'utf8') : null, before, 'nothing was stored')
     assert.ok(!r.screen().includes('Stored.'))
-    assert.ok(r.screen().includes('claude setup-token') && r.screen().includes('hypernova isolated token'), r.screen())
+    assert.ok(r.screen().includes('claude setup-token') && r.screen().includes('nebrio isolated token'), r.screen())
     if (mode === 'fail') assert.ok(r.screen().includes('OAuth error'), 'the failure was relayed')
     for (const dir of [place.support, place.logs, place.home, place.tmp!]) assert.deepEqual(filesHolding(dir, token.slice(13)), [])
   })
@@ -167,10 +167,10 @@ test('--setup without a terminal stores nothing and says the two-step way', asyn
       resolve({ code: e ? ((e as any).code ?? 1) : 0, out, err }))
   })
   assert.equal(r.code, 2)
-  assert.ok(r.err.includes('claude setup-token') && r.err.includes('hypernova isolated token'), r.err)
+  assert.ok(r.err.includes('claude setup-token') && r.err.includes('nebrio isolated token'), r.err)
 })
 
-test('hn isolated token --setup does the same', async () => {
+test('nb isolated token --setup does the same', async () => {
   forget()
   const token = freshToken()
   const r = run('ok', freshFile(token), 100, [HN, 'isolated', 'token', '--setup'])

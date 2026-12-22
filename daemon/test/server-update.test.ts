@@ -25,17 +25,17 @@ type ApplyJob = import('../src/server-update.ts').ApplyJob
 
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 
-/** A server package as pack-linux.sh makes it: one hypernova-<v>/ with the daemon and the install script. */
+/** A server package as pack-linux.sh makes it: one nebrio-<v>/ with the daemon and the install script. */
 function tarball(version: string): Buffer {
   const d = mkdtempSync(join(scratch, 'pack-'))
-  const top = join(d, `hypernova-${version}`)
+  const top = join(d, `nebrio-${version}`)
   mkdirSync(join(top, 'daemon', 'src'), { recursive: true })
   mkdirSync(join(top, 'scripts'), { recursive: true })
-  writeFileSync(join(top, 'daemon', 'package.json'), JSON.stringify({ name: 'hypernova-daemon', version }))
+  writeFileSync(join(top, 'daemon', 'package.json'), JSON.stringify({ name: 'nebrio-daemon', version }))
   writeFileSync(join(top, 'daemon', 'src', 'main.ts'), '')
   writeFileSync(join(top, 'scripts', 'install-linux.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
   const out = join(d, 'p.tar.gz')
-  execFileSync('tar', ['-czf', out, '-C', d, `hypernova-${version}`])
+  execFileSync('tar', ['-czf', out, '-C', d, `nebrio-${version}`])
   const b = readFileSync(out)
   rmSync(d, { recursive: true, force: true })
   return b
@@ -58,7 +58,7 @@ function fake(req: IncomingMessage, res: ServerResponse): void {
     res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': String(pkg.length) })
     return void res.end(pkg)
   }
-  if (path === '/repos/ljmerza/Hypernova/releases/latest' && latest) {
+  if (path === '/repos/ljmerza/Nebrio/releases/latest' && latest) {
     hits.latest++
     res.writeHead(200, { 'content-type': 'application/json' })
     return void res.end(JSON.stringify(latest))
@@ -159,7 +159,7 @@ test('a newer release: downloaded, checked, unpacked and handed to the installer
   assert.equal(j.to, '0.9.0')
   assert.ok(existsSync(join(j.unpacked, 'scripts', 'install-linux.sh')))
   assert.equal(JSON.parse(readFileSync(join(j.unpacked, 'daemon', 'package.json'), 'utf8')).version, '0.9.0')
-  assert.ok(existsSync(join(j.workDir, 'hypernova-server-v0.9.0-linux.tar.gz')))
+  assert.ok(existsSync(join(j.workDir, 'nebrio-server-v0.9.0-linux.tar.gz')))
   assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith('.')), [])
   assert.equal(u.view().state, 'installing')
   assert.equal(u.view().target, 'v0.9.0')
@@ -335,9 +335,9 @@ test('the release check hands the release over after the APK, with the package a
   pkg = tarball('0.9.0')
   note = { versionCode: 9, versionName: '0.9.0', sha256: sha(apk), serverSha256: sha(pkg) }
   latest = { tag_name: 'v0.9.0', assets: [
-    { name: 'hypernova-v0.9.0.apk', size: apk.length, browser_download_url: `${GH}/dl/apk` },
-    { name: 'hypernova-server-v0.9.0-linux.tar.gz', size: pkg.length, browser_download_url: `${GH}/dl/tgz` },
-    { name: 'hypernova-v0.9.0.json', size: 100, browser_download_url: `${GH}/dl/note` },
+    { name: 'nebrio-v0.9.0.apk', size: apk.length, browser_download_url: `${GH}/dl/apk` },
+    { name: 'nebrio-server-v0.9.0-linux.tar.gz', size: pkg.length, browser_download_url: `${GH}/dl/tgz` },
+    { name: 'nebrio-v0.9.0.json', size: 100, browser_download_url: `${GH}/dl/note` },
   ] }
   const got: unknown[] = []
   let order: string[] = []
@@ -362,16 +362,16 @@ test('the release check hands the release over after the APK, with the package a
 
 // ── Which installs update themselves ─────────────────────────────────────
 function install(o: { marker?: unknown; unit?: string; env?: NodeJS.ProcessEnv; self?: string; container?: boolean; systemdRun?: boolean; platform?: 'linux' | 'darwin' } = {}) {
-  const app = '/home/u/.local/share/hypernova/app'
+  const app = '/home/u/.local/share/nebrio/app'
   const files: Record<string, string> = {}
   if (o.marker !== undefined) files[`${app}/daemon/install.json`] = JSON.stringify(o.marker)
-  files['/home/u/.config/systemd/user/hypernova.service'] = o.unit ?? `ExecStart="/n/node" --x "${app}/daemon/src/main.ts"`
+  files['/home/u/.config/systemd/user/nebrio.service'] = o.unit ?? `ExecStart="/n/node" --x "${app}/daemon/src/main.ts"`
   return installKind({
     platform: o.platform ?? 'linux',
-    env: o.env ?? { INVOCATION_ID: 'abc', HYPERNOVA_CONTAINER: o.container ? '1' : '0' },
+    env: o.env ?? { INVOCATION_ID: 'abc', NEBRIO_CONTAINER: o.container ? '1' : '0' },
     self: o.self ?? `${app}/daemon`,
     appDir: app,
-    unitFile: '/home/u/.config/systemd/user/hypernova.service',
+    unitFile: '/home/u/.config/systemd/user/nebrio.service',
     exists: () => false,
     read: (p) => {
       if (!(p in files)) throw new Error('ENOENT')
@@ -390,10 +390,10 @@ test('not managed: a checkout\'s install, one from before the marker, a test cop
   const why = (m: ReturnType<typeof install>) => (m.ok ? 'ok' : m.reason)
   assert.match(why(install({ marker: { source: 'checkout' } })), /checkout/)
   assert.match(why(install({})), /Installed before servers could update themselves/)
-  assert.match(why(install({ marker: { source: 'package' }, self: '/media/x/hypernova/daemon' })), /doesn’t run from its installed copy/)
+  assert.match(why(install({ marker: { source: 'package' }, self: '/media/x/nebrio/daemon' })), /doesn’t run from its installed copy/)
   assert.match(why(install({ marker: { source: 'package' }, container: true })), /container/)
-  assert.match(why(install({ marker: { source: 'package' }, env: { HYPERNOVA_CONTAINER: '0' } })), /systemd service/)
-  assert.match(why(install({ marker: { source: 'package' }, unit: 'ExecStart=/other/main.ts' })), /hypernova setup/)
+  assert.match(why(install({ marker: { source: 'package' }, env: { NEBRIO_CONTAINER: '0' } })), /systemd service/)
+  assert.match(why(install({ marker: { source: 'package' }, unit: 'ExecStart=/other/main.ts' })), /nebrio setup/)
   assert.match(why(install({ marker: { source: 'package' }, systemdRun: false })), /systemd-run/)
   assert.match(why(install({ marker: { source: 'package' }, platform: 'darwin' })), /A Mac doesn’t update itself yet.*get\.sh \| bash/)
 })
@@ -408,7 +408,7 @@ test('setup marks where an install comes from: a git checkout or a package', () 
   mkdirSync(join(wt, 'daemon'), { recursive: true })
   writeFileSync(join(wt, '.git'), 'gitdir: /x')
   assert.equal(installSource(join(wt, 'daemon')), 'checkout')
-  const unpacked = join(scratch, 'unpacked', 'hypernova-0.9.0')
+  const unpacked = join(scratch, 'unpacked', 'nebrio-0.9.0')
   mkdirSync(join(unpacked, 'daemon'), { recursive: true })
   assert.equal(installSource(join(unpacked, 'daemon')), 'package')
 })
@@ -426,12 +426,12 @@ function runScript(o: { installs: boolean; stopWith?: number; answers: boolean; 
   const bin = join(root, 'bin')
   mkdirSync(join(app, 'daemon'), { recursive: true })
   mkdirSync(bin)
-  writeFileSync(join(app, 'daemon', 'package.json'), JSON.stringify({ name: 'hypernova-daemon', version: '0.5.0' }, null, 2))
+  writeFileSync(join(app, 'daemon', 'package.json'), JSON.stringify({ name: 'nebrio-daemon', version: '0.5.0' }, null, 2))
   writeFileSync(join(app, 'daemon', 'old-file'), 'old')
-  const src = join(root, 'pkg', 'hypernova-0.9.0')
+  const src = join(root, 'pkg', 'nebrio-0.9.0')
   mkdirSync(join(src, 'scripts'), { recursive: true })
   mkdirSync(join(src, 'daemon'), { recursive: true })
-  writeFileSync(join(src, 'daemon', 'package.json'), JSON.stringify({ name: 'hypernova-daemon', version: '0.9.0' }, null, 2))
+  writeFileSync(join(src, 'daemon', 'package.json'), JSON.stringify({ name: 'nebrio-daemon', version: '0.9.0' }, null, 2))
   const calls = join(root, 'calls')
   writeFileSync(join(root, 'pid'), '100')
   writeFileSync(join(src, 'scripts', 'install-linux.sh'), `#!/bin/bash
@@ -463,7 +463,7 @@ test('server-update.sh: an update that takes, with the install script\'s own fla
   assert.equal(r.result.tag, 'v0.9.0')
   assert.equal(r.result.code, 0)
   assert.equal(r.version, '0.9.0')
-  assert.match(r.calls, /install --from .*hypernova-0\.9\.0 --yes --no-claude/)
+  assert.match(r.calls, /install --from .*nebrio-0\.9\.0 --yes --no-claude/)
   assert.doesNotMatch(r.calls, /restart/)
   assert.deepEqual(r.left, ['daemon'])
 })
@@ -480,7 +480,7 @@ test('server-update.sh: a new daemon that does not answer is swapped back out, a
   const r = runScript({ installs: true, answers: false })
   assert.equal(r.result.code, 4)
   assert.equal(r.version, '0.5.0')
-  assert.match(r.calls, /systemctl --user restart hypernova\.service/)
+  assert.match(r.calls, /systemctl --user restart nebrio\.service/)
   assert.deepEqual(r.left, ['daemon'])
   assert.match(r.log, /going back to 0\.5\.0/)
 })
@@ -490,5 +490,5 @@ test('server-update.sh: a swap the service did not restart into is restarted', (
   const r = runScript({ installs: true, answers: true, restarts: false })
   assert.equal(r.result.code, 0)
   assert.equal(r.version, '0.9.0')
-  assert.match(r.calls, /systemctl --user restart hypernova\.service/)
+  assert.match(r.calls, /systemctl --user restart nebrio\.service/)
 })

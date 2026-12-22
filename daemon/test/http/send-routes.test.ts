@@ -35,7 +35,7 @@ describe('POST /api/chats (was POST /v1/sessions)', () => {
     assert.deepEqual(await door.send('POST', '/api/chats', { engine: 'codex', prompt: 'x', workspacePath: p, askMode: 'plan' }), err(400, 'ask_mode_wrong', 'Codex runs read-only or workspace-write.'))
     st.flags.root = true
     assert.deepEqual(await door.send('POST', '/api/chats', { prompt: 'x', workspacePath: p, askMode: 'bypassPermissions' }),
-      err(409, 'skip_asking_as_root', 'Claude Code won’t skip permissions as root. Run Hypernova as a normal user (see docs/LINUX.md), or pick another mode.'))
+      err(409, 'skip_asking_as_root', 'Claude Code won’t skip permissions as root. Run Nebrio as a normal user (see docs/LINUX.md), or pick another mode.'))
     st.flags.root = false
     assert.deepEqual(await door.send('POST', '/api/chats', { prompt: 'x', workspacePath: p, depth: 'huge' }), err(400, 'depth_unknown', 'Claude Code’s effort is low, medium, high, xhigh or max.'))
     assert.deepEqual(await door.send('POST', '/api/chats', { prompt: 'x', workspacePath: p, uploads: ['/etc/passwd'] }), err(410, 'upload_missing', 'An attached file is no longer on the Mac. Attach it again.'))

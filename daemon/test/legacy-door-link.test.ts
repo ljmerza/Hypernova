@@ -7,11 +7,11 @@ import { request } from 'node:http'
 import { join } from 'node:path'
 import { pairedDaemon, throwaway } from './helpers/kit.ts'
 
-const place = await throwaway('hn-door-', { real: false, ports: true, env: { HYPERNOVA_NO_DEV_APK: '1' }, made: ['home', 'support/android'] })
+const place = await throwaway('hn-door-', { real: false, ports: true, env: { NEBRIO_NO_DEV_APK: '1' }, made: ['home', 'support/android'] })
 process.env.CLAUDE_BIN = place.at('no-claude')
 const apkDir = place.at('support', 'android')
-writeFileSync(join(apkDir, 'hypernova.apk'), 'not really an apk')
-writeFileSync(join(apkDir, 'hypernova.json'), JSON.stringify({ versionCode: 4300, versionName: '0.43.0' }))
+writeFileSync(join(apkDir, 'nebrio.apk'), 'not really an apk')
+writeFileSync(join(apkDir, 'nebrio.json'), JSON.stringify({ versionCode: 4300, versionName: '0.43.0' }))
 
 const API = place.api!
 const LOCAL = place.local!
@@ -187,5 +187,5 @@ test('the new protocol is not answered on old paths, and the old shape never on 
   const noHeader = await call(API, 'GET', '/api/overview')
   assert.equal(noHeader.status, 426)
   assert.equal(noHeader.json.refusal.cause, 'app_too_old')
-  assert.ok(!readFileSync(join(apkDir, 'hypernova.json'), 'utf8').includes('build'), 'the release note keeps its own names')
+  assert.ok(!readFileSync(join(apkDir, 'nebrio.json'), 'utf8').includes('build'), 'the release note keeps its own names')
 })

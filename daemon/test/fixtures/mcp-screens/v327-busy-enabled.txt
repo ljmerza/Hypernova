@@ -9,13 +9,13 @@
 ▎ blocks the rest.
 ▎ https://code.claude.com/docs/en/permission-modes
 
-❯ [Hypernova test] record mcp                                                                       
+❯ [Nebrio test] record mcp                                                                       
 
 ● This reply comes from a test stand-in, and no model was used to write it
 
 ✻ Brewed for 0s · done 9:34 PM
 
-❯ [Hypernova test] a slow one                                                                       
+❯ [Nebrio test] a slow one                                                                       
 
 
 

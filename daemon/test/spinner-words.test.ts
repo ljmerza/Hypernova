@@ -16,7 +16,7 @@ const FIX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'spinner-s
 const screen = (name: string): string[] => readFileSync(join(FIX, name), 'utf8').split('\n')
 const RULE = '─'.repeat(100)
 /** A screen with [line] just above an empty input box, as Claude Code draws it. */
-const above = (...lines: string[]): string[] => ['❯ [Hypernova test] a prompt', ...lines, RULE, '❯ ', RULE, '  ⏸ manual mode on · esc to interrupt']
+const above = (...lines: string[]): string[] => ['❯ [Nebrio test] a prompt', ...lines, RULE, '❯ ', RULE, '  ⏸ manual mode on · esc to interrupt']
 
 // ── Reading the screen ───────────────────────────────────────────────────────────────────────────────
 

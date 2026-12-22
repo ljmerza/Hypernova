@@ -1,5 +1,5 @@
 
-❯ [Hypernova test] hi
+❯ [Nebrio test] hi
   ⎿  UserPromptSubmit hook error
   ⎿  connect ECONNREFUSED 127.0.0.1:9
   ⎿  Not logged in · Please run /login

@@ -1,0 +1,152 @@
+package io.github.ljmerza.nebrio.ui.session
+
+import io.github.ljmerza.nebrio.data.EngineKind
+import io.github.ljmerza.nebrio.data.ChatStage
+import io.github.ljmerza.nebrio.data.Chat
+import io.github.ljmerza.nebrio.data.ChatState
+import io.github.ljmerza.nebrio.data.Shortcut
+import io.github.ljmerza.nebrio.data.TtyLine
+import io.github.ljmerza.nebrio.data.Decode
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The session sheet's Commands tab (ui/session/CommandsTabModel.kt). The side question is BtwTabTest's. */
+class CommandsTabTest {
+    private fun cmd(name: String, hint: String = "", builtin: Boolean = true, terminal: Boolean = false, aliases: List<String> = emptyList()) =
+        Shortcut(name, "about $name", hint, aliases, builtin, terminal)
+
+    private val list = listOf(
+        cmd("compact", "<optional custom summarization instructions>"),
+        cmd("model", "<model>"),
+        cmd("usage", aliases = listOf("cost", "stats"), terminal = true),
+        cmd("config", terminal = true),
+        cmd("context"),
+        cmd("clear", "[name]"),
+        cmd("btw", "[question]"),
+        cmd("logout"),
+        cmd("hyper-cosmos", builtin = false),
+        cmd("code-review", "[base]", builtin = false),
+    )
+
+    private fun session(phase: ChatStage = ChatStage.Resting, origin: String? = "terminal", term: TtyLine? = null, agentJob: String? = null, agent: String = EngineKind.CLAUDE) =
+        Chat("00", "s", "s", "p", ChatState.Resting, "claude-opus-5-5", "default", "", 0L, stage = phase, startedIn = origin, tty = term, agentJob = agentJob, engine = agent)
+
+    @Test fun whatACommandTakesComesFromItsHint() {
+        assertEquals(ArgNeed.None, argNeed(""))
+        assertEquals(ArgNeed.Optional, argNeed("[name]"))
+        assertEquals(ArgNeed.Optional, argNeed("<optional custom summarization instructions>"))
+        assertEquals(ArgNeed.Required, argNeed("<model>"))
+        assertEquals(ArgNeed.Required, argNeed("<low|medium|high|xhigh|max|auto>"))
+        assertEquals(ArgNeed.Optional, argNeed("(--wizard posture=… scope=…)"))
+    }
+
+    @Test fun aTapSendsOneThatTakesNothingAndOpensAFieldForTheOthers() {
+        assertTrue(sendsOnTap(cmd("context")))
+        assertFalse(sendsOnTap(cmd("clear", "[name]")))
+        assertFalse(sendsOnTap(cmd("model", "<model>")))
+        // One that must take something waits for it; one that may goes without.
+        assertFalse(canSendCommand(cmd("model", "<model>"), "  "))
+        assertTrue(canSendCommand(cmd("model", "<model>"), "sonnet"))
+        assertTrue(canSendCommand(cmd("clear", "[name]"), ""))
+    }
+
+    @Test fun theLineSentIsTheCommandAndWhatWasTypedAfterIt() {
+        assertEquals("/context", shortcutLine(cmd("context")))
+        assertEquals("/clear", shortcutLine(cmd("clear", "[name]"), "   "))
+        assertEquals("/compact keep the API notes", shortcutLine(cmd("compact"), "  keep the API notes \n"))
+    }
+
+    @Test fun effortModelRenameAndCompactOpenTheirHelpersWhereTheirRoutesReach() {
+        val all = HelperReach(effort = true, model = true, rename = true)
+        assertEquals(ArgHelper.Effort, argHelper(cmd("effort", "<low|medium|high|xhigh|max|auto>"), all))
+        assertEquals(ArgHelper.Model, argHelper(cmd("model", "<model>"), all))
+        assertEquals(ArgHelper.Rename, argHelper(cmd("rename", "[name]"), all))
+        assertEquals(ArgHelper.Compact, argHelper(cmd("compact", "<optional custom summarization instructions>"), all))
+        // The rest keep their field; a skill named as one of Claude Code's is the owner's, a field too.
+        assertEquals(ArgHelper.Field, argHelper(cmd("clear", "[name]"), all))
+        assertEquals(ArgHelper.Field, argHelper(cmd("context"), all))
+        assertEquals(ArgHelper.Field, argHelper(cmd("model", "[name]", builtin = false), all))
+        // Without its route, its field as before; /compact's sheet needs none.
+        val none = HelperReach(effort = false, model = false, rename = false)
+        assertEquals(ArgHelper.Field, argHelper(cmd("effort", "<low|medium|high|xhigh|max|auto>"), none))
+        assertEquals(ArgHelper.Field, argHelper(cmd("model", "<model>"), none))
+        assertEquals(ArgHelper.Field, argHelper(cmd("rename", "[name]"), none))
+        assertEquals(ArgHelper.Compact, argHelper(cmd("compact"), none))
+    }
+
+    @Test fun theRoutesReachAsTheOverviewsPickersDo() {
+        // A shared terminal: all three.
+        assertEquals(HelperReach(effort = true, model = true, rename = true), HelperReach.of(session(term = TtyLine("t", 0, 1)), changeable = true))
+        // One the Mac runs itself: the model and the effort, but /rename has no terminal to be typed into.
+        assertEquals(HelperReach(effort = true, model = true, rename = false), HelperReach.of(session(origin = "this_app"), changeable = true))
+        // A job: the name too, through claude attach.
+        assertTrue(HelperReach.of(session(agentJob = "feedbeef"), changeable = true).rename)
+        // Where the mode can't be changed, neither can the model nor the effort.
+        assertEquals(HelperReach(effort = false, model = false, rename = true), HelperReach.of(session(term = TtyLine("t", 0, 1)), changeable = false))
+        // Ended: none.
+        assertEquals(HelperReach(effort = false, model = false, rename = false), HelperReach.of(session(phase = ChatStage.Over, term = TtyLine("t", 0, 1)), changeable = false))
+    }
+
+    @Test fun compactSendsItsFocusTrimmedOnOneLineOrNothing() {
+        assertEquals("/compact", compactLine(""))
+        assertEquals("/compact", compactLine("   \n "))
+        assertEquals("/compact keep the API notes", compactLine("keep the API notes"))
+        assertEquals("/compact keep the API notes", compactLine("  keep the API notes \n"))
+        assertEquals("/compact keep the API notes and the bugs", compactLine("keep the API notes\nand  the bugs"))
+    }
+
+    @Test fun recentIsMostRecentFirstOnceEachAndPinningToggles() {
+        val p = CommandPicks().used("context").used("compact").used("context")
+        assertEquals(listOf("context", "compact"), p.recent)
+        val many = (1..20).fold(CommandPicks()) { acc, i -> acc.used("c$i") }
+        assertEquals(12, many.recent.size)
+        assertEquals("c20", many.recent.first())
+        val pinned = CommandPicks().pinToggled("model").pinToggled("hyper-cosmos")
+        assertEquals(listOf("model", "hyper-cosmos"), pinned.pinned)
+        assertTrue(pinned.isPinned("model"))
+        assertEquals(listOf("hyper-cosmos"), pinned.pinToggled("model").pinned)
+    }
+
+    @Test fun theListIsRecentThenPinnedThenTheRestYoursFirstAndTerminalOnesLast() {
+        val picks = CommandPicks(recent = listOf("compact", "model", "gone-skill", "cost"), pinned = listOf("model", "hyper-cosmos"))
+        val parts = commandSections(list, picks)
+        // Pinned in the order pinned; recent without the pinned ones or one this project lacks, an alias as its command.
+        assertEquals(listOf("model", "hyper-cosmos"), parts.pinned.map { it.name })
+        assertEquals(listOf("compact", "usage"), parts.recent.map { it.name })
+        assertEquals(listOf("code-review", "clear", "context", "config"), parts.all.map { it.name })
+        // /btw has its own field, /logout would sign Claude Code out with one tap: not in the tab.
+        assertTrue(listOf(parts.recent, parts.pinned, parts.all).flatten().none { it.name in setOf("btw", "logout") })
+    }
+
+    @Test fun recentShowsFiveAtMost() {
+        val names = listOf("compact", "model", "usage", "config", "context", "clear", "hyper-cosmos")
+        val parts = commandSections(list, CommandPicks(recent = names))
+        assertEquals(names.take(RECENT_SHOWN), parts.recent.map { it.name })
+    }
+
+    @Test fun aSearchIsOneListBestFirst() {
+        val parts = commandSections(list, CommandPicks(recent = listOf("context"), pinned = listOf("model")), "/co")
+        assertTrue(parts.recent.isEmpty() && parts.pinned.isEmpty())
+        // A name that starts with it, then a part of a name or an alias ("cosmos", "cost"); the owner's first in each.
+        assertEquals(listOf("code-review", "compact", "config", "context", "hyper-cosmos", "usage"), parts.all.map { it.name })
+        assertTrue(commandSections(list, CommandPicks(), "zzz").isEmpty)
+    }
+
+    @Test fun commandsGoWhereASideQuestionDoesAndToOneTheMacRuns() {
+        // Where a side question goes (ui/session/BtwTabTest), and to one the Mac runs too; a terminal command only where
+        // there's a terminal.
+        assertTrue(commandReach(session(agentJob = "feedbeef")))
+        assertTrue(commandReach(session(origin = "this_app")))
+        assertFalse(commandReach(session(origin = "tty")))
+        assertFalse(terminalReach(session(origin = "this_app")))
+        assertTrue(terminalReach(session(agentJob = "feedbeef")))
+    }
+
+    @Test fun theListSaysWhichOpenAScreenInTheTerminal() {
+        val l = Decode.shortcuts(JSONObject("""{"shortcuts":[{"handle":"config","about":"Open settings","argHint":"","otherNames":[],"stock":true,"inTty":true},{"handle":"context","stock":true}]}"""))
+        assertEquals(listOf(true, false), l.map { it.terminal })
+    }
+}

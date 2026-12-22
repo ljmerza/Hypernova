@@ -371,7 +371,7 @@ export function openSettings(host: SettingsHost): SettingsPiece {
             if (given(body.startMode)) throw startModeMoved('Sandbox')
             throw badValue('Say enabled: true or false.')
           }
-          if (body.isOn && !host.codexInstalled()) throw new Refusal(409, 'codex_missing', 'Codex isn’t installed on this computer, or it’s too old for Hypernova.')
+          if (body.isOn && !host.codexInstalled()) throw new Refusal(409, 'codex_missing', 'Codex isn’t installed on this computer, or it’s too old for Nebrio.')
           host.setCodexEnabled(body.isOn)
           answer(res, 200, { codex: host.codexState() })
           return true

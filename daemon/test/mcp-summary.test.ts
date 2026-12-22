@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { throwaway } from './helpers/kit.ts'
 
-await throwaway('hypernova-test-', { zdot: false, made: [] })
+await throwaway('nebrio-test-', { zdot: false, made: [] })
 
 const { eventSummary, mcpArgument, newToolPost: newToolEvent, toolLine: toolSummary } = await import('../src/normalize.ts')
 const HA = 'mcp__home-assistant__ha_get_state'
@@ -48,7 +48,7 @@ test('blobs are left out and long text is cut', () => {
   assert.equal(mcpArgument({ data: 'data:image/png;base64,iVBORw0KGgo=' }), null)
   assert.equal(mcpArgument({ sha: '3f786850e387550fdab836ed7e6dc881de23001b9', title: 'Fix it' }), 'Fix it')
   // A long path is a path, not a blob.
-  assert.equal(mcpArgument({ path: '/srv/dev/workspaces/projects/hypernova/daemon/src' }), '/srv/dev/workspaces/projects/hypernova/daemon/src')
+  assert.equal(mcpArgument({ path: '/srv/dev/workspaces/projects/nebrio/daemon/src' }), '/srv/dev/workspaces/projects/nebrio/daemon/src')
   const long = mcpArgument({ query: 'x'.repeat(300) })!
   assert.equal(long.length, 80)
   assert.ok(long.endsWith('…'))

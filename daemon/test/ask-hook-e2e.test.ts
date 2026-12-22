@@ -34,11 +34,11 @@ const questionsOf = (n: number) => ({
 })
 const bravos = (n: number): Record<string, string> => Object.fromEntries(Array.from({ length: n }, (_, i) => [`Question number ${i + 1}: which one?`, `Bravo ${i + 1}`]))
 
-// The fake asks the prompt's questions ("[Hypernova test] ask <n> <label>") once, and keeps what the tool answered by label.
+// The fake asks the prompt's questions ("[Nebrio test] ask <n> <label>") once, and keeps what the tool answered by label.
 const { launchStub: startFake } = await import('./fake-provider/server.ts')
 const answered = new Map<string, string>()
 const textOf = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b: { text?: string }) => b?.text ?? '').join(' ') : '')
-// "[Hypernova test] side <label>": a question and a Bash call in one reply; what came back for the Bash call, by label.
+// "[Nebrio test] side <label>": a question and a Bash call in one reply; what came back for the Bash call, by label.
 const SIDE_Q = { question: 'Which side?', header: 'Side', multiSelect: false, options: [{ label: 'Left', description: 'The left' }, { label: 'Right', description: 'The right' }] }
 const sideBash = new Map<string, { content: string; isError: boolean }>()
 const fake = await startFake({
@@ -46,7 +46,7 @@ const fake = await startFake({
   script: (_sid, body) => {
     if (!body.tools?.length || body.stream !== true) return null
     const msgs: { role: string; content: unknown }[] = body.messages ?? []
-    const side = /\[Hypernova test\] side (\w+)/.exec(msgs.map((m) => textOf(m.content)).join(' '))
+    const side = /\[Nebrio test\] side (\w+)/.exec(msgs.map((m) => textOf(m.content)).join(' '))
     if (side) {
       const blocks = msgs.flatMap((m) => (Array.isArray(m.content) ? (m.content as { type?: string; id?: string; name?: string; tool_use_id?: string; content?: unknown; is_error?: boolean }[]) : []))
       const bashId = blocks.find((b) => b?.type === 'tool_use' && b.name === 'Bash')?.id
@@ -58,7 +58,7 @@ const fake = await startFake({
       if (msgs.some((m) => m.role === 'assistant')) return null
       return { blocks: [{ tool: 'AskUserQuestion', input: { questions: [SIDE_Q] } }, { tool: 'Bash', input: { command: `touch ${side[1]}.txt`, description: 'make the side file' } }], outputTokens: 20 }
     }
-    const asked = /\[Hypernova test\] ask (\d) (\w+)/.exec(msgs.map((m) => textOf(m.content)).join(' '))
+    const asked = /\[Nebrio test\] ask (\d) (\w+)/.exec(msgs.map((m) => textOf(m.content)).join(' '))
     if (!asked) return null
     const last = msgs[msgs.length - 1]
     const result = Array.isArray(last?.content) ? (last.content as { type?: string; content?: unknown }[]).find((b) => b?.type === 'tool_result') : null
@@ -109,7 +109,7 @@ after(async () => {
 
 /** A named job asking [n] questions, its approval open, and the terminal the phone types into (its `claude attach`). */
 async function asking(label: string, n: number): Promise<{ id: string; screen: () => Promise<string> }> {
-  const id = await createAgentsSession({ cwd: proj, prompt: `[Hypernova test] ask ${n} ${label}`, extraArgs: ['--name', `Hypernova test ${label}`] })
+  const id = await createAgentsSession({ cwd: proj, prompt: `[Nebrio test] ask ${n} ${label}`, extraArgs: ['--name', `Nebrio test ${label}`] })
   await until('the daemon to know the job', () => hub.agentJobOf(id) != null)
   await until('the question’s approval', () => waitingIn(id).length === 1)
   assert.equal(waitingIn(id)[0]!.category, 'inquiry')
@@ -117,7 +117,7 @@ async function asking(label: string, n: number): Promise<{ id: string; screen: (
   const screen = async () => (await termScreen(term))?.text ?? ''
   // Claude Code shows its own form beside the hook, the name's rule under it.
   await until('the form in the terminal', async () => (await screen()).includes('Question number 1: which one?'))
-  assert.match(await screen(), new RegExp(`─ Hypernova test ${label} ─`))
+  assert.match(await screen(), new RegExp(`─ Nebrio test ${label} ─`))
   return { id, screen }
 }
 
@@ -225,7 +225,7 @@ async function sideCall(id: string, label: string, note: (s: string) => void): P
 }
 
 test('a Bash call beside the question in a claude agents job: left out when Claude Code skips it, shown when it runs', { skip, timeout: 180_000 }, async (t) => {
-  const id = await createAgentsSession({ cwd: proj, prompt: '[Hypernova test] side jobside', extraArgs: ['--name', 'Hypernova test jobside'] })
+  const id = await createAgentsSession({ cwd: proj, prompt: '[Nebrio test] side jobside', extraArgs: ['--name', 'Nebrio test jobside'] })
   await until('the daemon to know the job', () => hub.agentJobOf(id) != null)
   await sideCall(id, 'jobside', (s) => t.diagnostic(s))
 })
@@ -233,7 +233,7 @@ test('a Bash call beside the question in a claude agents job: left out when Clau
 test('a Bash call beside the question in a shared terminal: left out when Claude Code skips it, shown when it runs', { skip, timeout: 180_000 }, async (t) => {
   settings.claudeAgents = false
   try {
-    const r = await daemon.call('POST', '/api/chats', { workspacePath: proj, prompt: '[Hypernova test] side termside', askMode: 'default' })
+    const r = await daemon.call('POST', '/api/chats', { workspacePath: proj, prompt: '[Nebrio test] side termside', askMode: 'default' })
     assert.equal(r.status, 200, JSON.stringify(r.json))
     const id = r.json.chat.ref as string
     assert.equal(hub.agentJobOf(id) ?? null, null, 'a shared terminal, not a job')

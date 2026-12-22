@@ -4,7 +4,7 @@
  ▝▝   ▝▝   /tmp/hn-ask-hook-gWZCL6/proj
 
 
-❯ [Hypernova test] ask 3 hbjob3                                                                     
+❯ [Nebrio test] ask 3 hbjob3                                                                     
 
 
 
@@ -31,5 +31,5 @@ Review your answers
 
 ❯ 1. Submit answers
   2. Cancel
-──────────────────────────────────────────────────────────────────────────── Hypernova test hbjob3 ─
+──────────────────────────────────────────────────────────────────────────── Nebrio test hbjob3 ─
 

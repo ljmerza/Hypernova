@@ -3,7 +3,7 @@
 // the input but in the tool result just before the call, or in an earlier one named by its id. This file finds that table,
 // reads it the way the tool's own description says it reads one, and puts a `chart` on the call's tool event: the form,
 // the labels along it, each series' values, masked and held to sizes a phone can draw. When anything can't be read, or
-// Claude Code didn't draw the chart itself, the event keeps no chart and the apps show the plain tool row. New in Hypernova.
+// Claude Code didn't draw the chart itself, the event keeps no chart and the apps show the plain tool row. New in Nebrio.
 import { hideSecrets, type Ev, type ReadState, type ToolEv } from './normalize.ts'
 
 /** The chart tool's name in a transcript. */

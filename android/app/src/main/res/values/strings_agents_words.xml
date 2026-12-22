@@ -2,7 +2,7 @@
 
     <string name="blank_detail_both">Begin a session from this screen, or launch claude or codex from a server terminal and Home picks it up.</string>
     <string name="blank_detail_codex">Begin a session from this screen, or launch codex from a server terminal and Home picks it up.</string>
-    <string name="blank_detail_codex_off">Begin a session from this screen. Starting a first Codex session switches Codex on for Hypernova; from then on, codex launched in a server terminal also appears on Home.</string>
+    <string name="blank_detail_codex_off">Begin a session from this screen. Starting a first Codex session switches Codex on for Nebrio; from then on, codex launched in a server terminal also appears on Home.</string>
 
     <string name="handoff_heading_codex">Share with Codex</string>
     <string name="handoff_heading_both">Share with Claude or Codex</string>

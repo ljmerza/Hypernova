@@ -4,7 +4,7 @@
  ▝▝   ▝▝   /tmp/hn-sync-6eKrHp/proj
 
 
-❯ [Hypernova test] a job                                                                            
+❯ [Nebrio test] a job                                                                            
 
 ● This reply comes from a test stand-in, and no model was used to write it
 

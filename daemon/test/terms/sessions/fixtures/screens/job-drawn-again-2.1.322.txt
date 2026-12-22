@@ -1,4 +1,4 @@
-❯ [Hypernova test] long                                                                   
+❯ [Nebrio test] long                                                                   
   Line 74 of a long reply.
 
   Line 75 of a long reply.
@@ -13,7 +13,7 @@
 
 ✻ Brewed for 0s · done 3:14 PM
 
-❯ [Hypernova test] agent                                                                  
+❯ [Nebrio test] agent                                                                  
 
 ● Agent(Wait in the background)
   ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
@@ -22,7 +22,7 @@
 
 ✻ Waiting for 1 background agent to finish
 
-❯ [Hypernova test] c                                                                      
+❯ [Nebrio test] c                                                                      
 
 ● All done.
 

@@ -83,12 +83,12 @@ test('real Claude Code: a Monitor against a plain shell', { skip: realClaude ? f
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800), setInterval(agents.pollWorkers, 1000))
 
   // ── A plain shell: counted, and nothing holds the session ──
-  const plain = await start('[Hypernova test] a plain shell', [{ tool: 'Bash', input: { command: 'sleep 90', description: 'Long sleep', run_in_background: true } }])
+  const plain = await start('[Nebrio test] a plain shell', [{ tool: 'Bash', input: { command: 'sleep 90', description: 'Long sleep', run_in_background: true } }])
   await resting(plain, 'the shell at rest', (s) => s.shellsRunning === 1)
   assert.equal('monitorsRunning' in viewOf(plain), false)
 
   // ── A Monitor that runs out, its main agent at rest: told apart, and the registry isn't "busy" ──
-  const timed = await start('[Hypernova test] a Monitor running out', [monitor('Watcher', 'sleep 90', { timeout_ms: 30_000, persistent: false })])
+  const timed = await start('[Nebrio test] a Monitor running out', [monitor('Watcher', 'sleep 90', { timeout_ms: 30_000, persistent: false })])
   await resting(timed, 'the Monitor at rest', (s) => s.monitorsRunning === 1)
   assert.equal(viewOf(timed).shellsRunning, 1)
   assert.equal(agents.listWorkers(timed).processes[0]!.category, 'monitor')
@@ -100,24 +100,24 @@ test('real Claude Code: a Monitor against a plain shell', { skip: realClaude ? f
   await until('its last turn', () => viewOf(timed).condition === 'resting', 30_000)
 
   // ── A Monitor whose stream ends ──
-  const short = await start('[Hypernova test] a Monitor ending', [monitor('Short watcher', 'sleep 20; echo done', { timeout_ms: 60_000, persistent: false })])
+  const short = await start('[Nebrio test] a Monitor ending', [monitor('Short watcher', 'sleep 20; echo done', { timeout_ms: 60_000, persistent: false })])
   await resting(short, 'the Monitor at rest', (s) => s.monitorsRunning === 1)
   await until('its stream ends', () => !('monitorsRunning' in viewOf(short)), 60_000)
   assert.equal(agents.listWorkers(short).processes[0]!.progress, 'finished')
 
   // ── A persistent one: no time of its own, and it goes when its process dies, with no word ──
-  const kept = await start('[Hypernova test] a persistent Monitor', [monitor('Kept watcher', 'sleep 90', { persistent: true })])
+  const kept = await start('[Nebrio test] a persistent Monitor', [monitor('Kept watcher', 'sleep 90', { persistent: true })])
   await resting(kept, 'the Monitor at rest', (s) => s.monitorsRunning === 1)
   // Another turn ends well after it started: the Stop hook's list names it (as "monitor" from Claude Code 2.1.329, as
   // "shell" before), and it stays running and a Monitor (agents-shells CHANGE-1, 2026-11-19).
   await new Promise((r) => setTimeout(r, 3_000))
   // The second turn's request still holds the first prompt, so that prompt's used-up plan goes first.
-  plans.delete('[Hypernova test] a persistent Monitor')
-  plans.set('[Hypernova test] another turn', [{ blocks: [{ text: 'Second turn over.' }], outputTokens: 20 }])
-  const sent = await call('POST', `/api/chats/${kept}/say`, { content: '[Hypernova test] another turn' })
+  plans.delete('[Nebrio test] a persistent Monitor')
+  plans.set('[Nebrio test] another turn', [{ blocks: [{ text: 'Second turn over.' }], outputTokens: 20 }])
+  const sent = await call('POST', `/api/chats/${kept}/say`, { content: '[Nebrio test] another turn' })
   assert.equal(sent.status, 200, JSON.stringify(sent.json))
   // The stand-in provider has served the second turn's reply (its plan is used up), and the session is at rest again.
-  await until('the second turn ends', () => plans.get('[Hypernova test] another turn')!.length === 0 && viewOf(kept).condition === 'resting', 45_000)
+  await until('the second turn ends', () => plans.get('[Nebrio test] another turn')!.length === 0 && viewOf(kept).condition === 'resting', 45_000)
   await new Promise((r) => setTimeout(r, 3_000))
   assert.equal(viewOf(kept).monitorsRunning, 1, 'still one Monitor after the second turn')
   assert.equal(agents.listWorkers(kept).processes[0]!.progress, 'in_flight')

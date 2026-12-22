@@ -273,9 +273,9 @@ describe('readMenu', () => {
     const menu = readMenu(screen('permission-screens/subagent-ask.txt'))
     assert.ok(menu?.permission)
     assert.equal(menu.title, 'Bash command · from the general-purpose agent')
-    assert.equal(menu.permission.command, 'ls /srv/dev/workspaces/projects/hypernova/daemon/test')
+    assert.equal(menu.permission.command, 'ls /srv/dev/workspaces/projects/nebrio/daemon/test')
     assert.deepEqual(menu.options.map(o => o.label), [
-      'Yes', 'Yes, and don’t ask again for ls commands in /srv/dev/workspaces/projects/hypernova', 'No'])
+      'Yes', 'Yes, and don’t ask again for ls commands in /srv/dev/workspaces/projects/nebrio', 'No'])
     assert.deepEqual(menu.body, ["List the daemon's tests", 'Do you want to proceed?'])
   })
 

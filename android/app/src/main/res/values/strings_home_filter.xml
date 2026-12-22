@@ -18,7 +18,7 @@
     <string name="filter_all">All</string>
     <string name="filter_clear">Clear</string>
     <string name="filter_done">Done</string>
-    <!-- The chip over the list: "Showing: Needs you + Working · hypernova". -->
+    <!-- The chip over the list: "Showing: Needs you + Working · nebrio". -->
     <string name="filter_showing">Showing: %1$s</string>
     <!-- Beside the chip, in amber: sessions that need you which the filter leaves out. -->
     <plurals name="filter_waiting_hidden">

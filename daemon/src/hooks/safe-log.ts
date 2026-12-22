@@ -3,7 +3,7 @@
 // are logged by message; anything else is logged by its `code` or `name`, and only when that is a
 // short plain word.
 
-const REFUSAL = Symbol('hypernova refusal')
+const REFUSAL = Symbol('nebrio refusal')
 
 /** One of our own 409 refusals. Its message is ours and safe to log. */
 export function refusal(message: string): Error & { status: number } {

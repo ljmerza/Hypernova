@@ -19,7 +19,7 @@ const scratch = place.dir
 const claudeDir = place.claude!
 const proj = place.at('proj')
 
-const T = '[Hypernova test]'
+const T = '[Nebrio test]'
 const QUESTIONS = [
   { question: 'Which colour should the button be?', header: 'Colour', multiSelect: false, options: [{ label: 'Red', description: 'A red button' }, { label: 'Blue', description: 'A blue button' }] },
   { question: 'Which pages get it?', header: 'Pages', multiSelect: true, options: [{ label: 'Home', description: 'The home page' }, { label: 'Settings', description: 'The settings page' }] },

@@ -9,7 +9,7 @@
 ▎ blocks the rest.
 ▎ https://code.claude.com/docs/en/permission-modes
 
-❯ [Hypernova test] an effort in a terminal                                                          
+❯ [Nebrio test] an effort in a terminal                                                          
 
 ● Fake provider here. Nothing went to a model.
 

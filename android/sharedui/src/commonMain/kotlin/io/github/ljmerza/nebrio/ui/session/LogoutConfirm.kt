@@ -1,0 +1,30 @@
+package io.github.ljmerza.nebrio.ui.session
+
+import androidx.compose.runtime.Composable
+import io.github.ljmerza.nebrio.data.Str
+import io.github.ljmerza.nebrio.ui.components.SheetButton
+import io.github.ljmerza.nebrio.ui.components.CapsuleKind
+import io.github.ljmerza.nebrio.ui.components.PopupDialog
+import io.github.ljmerza.nebrio.ui.platform.stringResource
+import io.github.ljmerza.nebrio.ui.theme.Hue
+
+/**
+ * A /logout from the box, the Commands tab or a pinned command asks first: since Claude Code 2.1.323 it
+ * signs out every session on the computer, not just
+ * this one. The phone's box and Commands tab and the desktop's box use it. Only Claude Code's: Codex's
+ * sessions are left alone. /login has its own sign-in ([isSignInCommand]).
+ */
+fun isSignOutCommand(text: String): Boolean = text.trim() == "/logout"
+
+/** Sign out of Claude Code on [server]? Sign out calls [onSignOut]; Cancel, Back and a tap outside call [onCancel] and send nothing. */
+@Composable
+fun LogoutConfirm(server: String, onSignOut: () -> Unit, onCancel: () -> Unit) {
+    PopupDialog(
+        onDismiss = onCancel,
+        title = stringResource(Str.logout_confirm_title, server),
+        line = stringResource(Str.logout_confirm_line, server),
+        primary = SheetButton(stringResource(Str.logout_confirm_yes), onSignOut, CapsuleKind.Risky),
+        secondary = SheetButton(stringResource(Str.abort), onCancel),
+        tint = Hue.alarm,
+    )
+}

@@ -84,7 +84,7 @@ describe('windows closing', { concurrency: true }, () => {
   })
 
   test('a phone-started holder keeps going when its window closes', async () => {
-    const h = await launch({ origin: 'hypernova', args: ['--quiet'] })
+    const h = await launch({ origin: 'nebrio', args: ['--quiet'] })
     try {
       const ctl = await Conn.hello(h.id, 'control')
       const w = await Conn.hello(h.id, 'tty', { cols: 80, rows: 24 })

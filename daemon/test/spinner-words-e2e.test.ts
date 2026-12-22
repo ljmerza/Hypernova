@@ -24,7 +24,7 @@ const fake = await startFake({
   // The main loop's requests come with tools: a slow reply, so the spinner stands for a while.
   script: (_sid, body) => (body.tools?.length && body.stream === true ? { blocks: [{ text: 'Done.' }], outputTokens: 900, waitMs: 8000 } : null),
 })
-const WORD = 'Hypernova-testing the words'
+const WORD = 'Nebrio-testing the words'
 useProvider(claudeDir, fake.url)
 // The fixture settings file: the project's own words only.
 writeFileSync(join(own, '.claude', 'settings.json'), JSON.stringify({ spinnerVerbs: { mode: 'replace', verbs: [WORD] } }))
@@ -77,7 +77,7 @@ test('real Claude Code: the phone gets the word its spinner shows, the owner’s
   timers.push(setInterval(hub.scanRegistry, 500), setInterval(hub.scanTranscripts, 300), setInterval(scanTerms, 500), setInterval(watchMenus, 800))
 
   // ── The project's spinnerVerbs ──
-  const mine = await start(own, '[Hypernova test] the owner’s word')
+  const mine = await start(own, '[Nebrio test] the owner’s word')
   let s: any = null
   await until('the owner’s word on the phone', async () => (s = await phoneSees(mine))?.verb === WORD, 30_000)
   assert.ok(s.condition === 'launching' || s.condition === 'busy', s.condition)
@@ -88,7 +88,7 @@ test('real Claude Code: the phone gets the word its spinner shows, the owner’s
   assert.deepEqual(link.learnedWords(), [], 'the owner’s word isn’t learned')
 
   // ── No spinnerVerbs: Claude Code's own word, learned ──
-  const plainId = await start(plain, '[Hypernova test] Claude Code’s word')
+  const plainId = await start(plain, '[Nebrio test] Claude Code’s word')
   let drawn: string | null = null
   await until('a spinner on its screen', async () => (drawn = await spinnerLine(plainId)) != null, 30_000)
   const word = /^\s*\S (.+?)…/.exec(drawn!)![1]!

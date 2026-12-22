@@ -23,9 +23,9 @@ Object.assign(process.env, {
   CLAUDE_OUTSIDE: 'outside',
   DISABLE_AUTOUPDATER: 'outside',
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 'outside',
-  HYPERNOVA_API_PORT: 'outside-api',
-  HYPERNOVA_LOCAL_PORT: 'outside-local',
-  HYPERNOVA_LAN_PORT: 'outside-lan',
+  NEBRIO_API_PORT: 'outside-api',
+  NEBRIO_LOCAL_PORT: 'outside-local',
+  NEBRIO_LAN_PORT: 'outside-lan',
 })
 delete process.env.CODEX_HOME
 const a = await throwaway('kit-world-a-', { make: ['m1/m2', 'm3'] })
@@ -47,9 +47,9 @@ Object.assign(process.env, {
   CLAUDE_X: '1',
   CLAUDEISH: '1',
   ANTHROPIC_SOMETHING: '1',
-  HYPERNOVA_SOMETHING: '1',
+  NEBRIO_SOMETHING: '1',
   HN_SOMETHING: '1',
-  HYPERNOVA_API_PORT: 'outside-api',
+  NEBRIO_API_PORT: 'outside-api',
   HNX: 'stays',
   MY_CLAUDE: 'stays',
   ZDOTDIR: 'outside-zdot',
@@ -65,7 +65,7 @@ restore('TMPDIR', outsideTmp)
 
 // F: `env` wins, and `ports` naming the local-network port.
 const lan = await unusedPort()
-const f = await throwaway('kit-world-f-', { quiet: true, ports: lan, env: { DISABLE_AUTOUPDATER: '0', HYPERNOVA_SUPPORT: 'given-support', KIT_EXTRA: 'extra' } })
+const f = await throwaway('kit-world-f-', { quiet: true, ports: lan, env: { DISABLE_AUTOUPDATER: '0', NEBRIO_SUPPORT: 'given-support', KIT_EXTRA: 'extra' } })
 const envF = snapshot()
 restore('TMPDIR', outsideTmp)
 
@@ -100,8 +100,8 @@ test('W1: with real off, the path as made (links not resolved)', () => {
 })
 
 test('W2, W3: support, logs, home, claude and zdot inside the scratch folder; CODEX_HOME only when asked', () => {
-  assert.equal(envA.HYPERNOVA_SUPPORT, join(a.dir, 'support'))
-  assert.equal(envA.HYPERNOVA_LOGS, join(a.dir, 'logs'))
+  assert.equal(envA.NEBRIO_SUPPORT, join(a.dir, 'support'))
+  assert.equal(envA.NEBRIO_LOGS, join(a.dir, 'logs'))
   assert.equal(envA.HOME, join(a.dir, 'home'))
   assert.equal(envA.CLAUDE_CONFIG_DIR, join(a.dir, 'claude'))
   assert.equal(envA.ZDOTDIR, join(a.dir, 'zdot'))
@@ -110,8 +110,8 @@ test('W2, W3: support, logs, home, claude and zdot inside the scratch folder; CO
 })
 
 test('W4: each folder can have its own sub-path; the empty one is the scratch folder', () => {
-  assert.equal(envB.HYPERNOVA_SUPPORT, join(b.dir, 's', 't'))
-  assert.equal(envB.HYPERNOVA_LOGS, b.dir)
+  assert.equal(envB.NEBRIO_SUPPORT, join(b.dir, 's', 't'))
+  assert.equal(envB.NEBRIO_LOGS, b.dir)
   assert.equal(envB.HOME, join(b.dir, 'home', '.x'))
   assert.equal(envB.CLAUDE_CONFIG_DIR, join(b.dir, 'home', '.claude'))
   assert.equal(envB.ZDOTDIR, join(b.dir, 'z'))
@@ -129,8 +129,8 @@ test('W4: false leaves CLAUDE_CONFIG_DIR, ZDOTDIR and CODEX_HOME exactly as they
   assert.equal(envC.HOME, c.home)
 })
 
-test('W5: clean deletes every CLAUDE*, ANTHROPIC*, HYPERNOVA* and HN_* variable first', () => {
-  for (const gone of ['CLAUDE_X', 'CLAUDEISH', 'ANTHROPIC_SOMETHING', 'HYPERNOVA_SOMETHING', 'HN_SOMETHING', 'HYPERNOVA_API_PORT']) {
+test('W5: clean deletes every CLAUDE*, ANTHROPIC*, NEBRIO* and HN_* variable first', () => {
+  for (const gone of ['CLAUDE_X', 'CLAUDEISH', 'ANTHROPIC_SOMETHING', 'NEBRIO_SOMETHING', 'HN_SOMETHING', 'NEBRIO_API_PORT']) {
     assert.notEqual(envBeforeD[gone], undefined, `${gone} was set before`)
     assert.equal(gone in envD, false, gone)
   }
@@ -139,7 +139,7 @@ test('W5: clean deletes every CLAUDE*, ANTHROPIC*, HYPERNOVA* and HN_* variable 
   assert.equal(envD.ZDOTDIR, d.zdot)
   // What the kit sets comes after the cleaning.
   assert.equal(envD.CLAUDE_CONFIG_DIR, d.claude)
-  assert.equal(envD.HYPERNOVA_SUPPORT, d.support)
+  assert.equal(envD.NEBRIO_SUPPORT, d.support)
   assert.equal(envD.CLAUDE_GIVEN, 'given')
 })
 
@@ -164,7 +164,7 @@ test('W6: without quiet, none of those are touched', () => {
 
 test('W7: env is set last, exactly as given', () => {
   assert.equal(envF.DISABLE_AUTOUPDATER, '0')
-  assert.equal(envF.HYPERNOVA_SUPPORT, 'given-support')
+  assert.equal(envF.NEBRIO_SUPPORT, 'given-support')
   assert.equal(envF.KIT_EXTRA, 'extra')
   assert.equal(envF.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, '1')
 })
@@ -192,9 +192,9 @@ test('W9: ports picks two free loopback ports and turns the local-network listen
   assert.equal(typeof e.api, 'number')
   assert.equal(typeof e.local, 'number')
   assert.notEqual(e.api, e.local)
-  assert.equal(envE.HYPERNOVA_API_PORT, `${e.api}`)
-  assert.equal(envE.HYPERNOVA_LOCAL_PORT, `${e.local}`)
-  assert.equal(envE.HYPERNOVA_LAN_PORT, '0')
+  assert.equal(envE.NEBRIO_API_PORT, `${e.api}`)
+  assert.equal(envE.NEBRIO_LOCAL_PORT, `${e.local}`)
+  assert.equal(envE.NEBRIO_LAN_PORT, '0')
   for (const port of [e.api!, e.local!]) {
     assert.ok(![47321, 47322, 47323].includes(port))
     await new Promise<void>((done, fail) => {
@@ -205,16 +205,16 @@ test('W9: ports picks two free loopback ports and turns the local-network listen
 })
 
 test('W9: a number names the local-network port', () => {
-  assert.equal(envF.HYPERNOVA_LAN_PORT, `${lan}`)
-  assert.equal(envF.HYPERNOVA_API_PORT, `${f.api}`)
-  assert.equal(envF.HYPERNOVA_LOCAL_PORT, `${f.local}`)
+  assert.equal(envF.NEBRIO_LAN_PORT, `${lan}`)
+  assert.equal(envF.NEBRIO_API_PORT, `${f.api}`)
+  assert.equal(envF.NEBRIO_LOCAL_PORT, `${f.local}`)
   assert.notEqual(f.api, f.local)
 })
 
 test('W9: without ports, the port variables are not touched', () => {
-  assert.equal(envA.HYPERNOVA_API_PORT, 'outside-api')
-  assert.equal(envA.HYPERNOVA_LOCAL_PORT, 'outside-local')
-  assert.equal(envA.HYPERNOVA_LAN_PORT, 'outside-lan')
+  assert.equal(envA.NEBRIO_API_PORT, 'outside-api')
+  assert.equal(envA.NEBRIO_LOCAL_PORT, 'outside-local')
+  assert.equal(envA.NEBRIO_LAN_PORT, 'outside-lan')
   assert.equal(a.api, undefined)
   assert.equal(a.local, undefined)
 })

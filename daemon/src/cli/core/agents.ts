@@ -36,7 +36,7 @@ export async function readClaudeLogin(m: Machine, bin: string): Promise<ClaudeLo
 export async function fetchClaude(m: Machine, host: CliHost): Promise<string> {
   const bash = m.tools.locate('bash') ?? '/bin/bash'
   let args: string[]
-  const installer = m.env.HYPERNOVA_CLAUDE_INSTALLER
+  const installer = m.env.NEBRIO_CLAUDE_INSTALLER
   if (installer) {
     args = [installer]
   } else {
@@ -76,7 +76,7 @@ export async function applyIntegration(m: Machine, on: boolean): Promise<Integra
     return await daemonCall(m, 'POST', `/local/integration/${word}`)
   }
   const dir = integrationHome(m)
-  if (!dir) throw new Error('The daemon isn’t installed, so nothing knows its hooks. Run hypernova setup first.')
+  if (!dir) throw new Error('The daemon isn’t installed, so nothing knows its hooks. Run nebrio setup first.')
   const node = recordedNodePath(m) ?? process.execPath
   const r = await m.tools.exec(node, ['--disable-warning=ExperimentalWarning', path.join(dir, 'src', 'cli', 'integration.ts'), word], { cwd: dir, timeoutMs: 60000 })
   if (r.code !== 0) {

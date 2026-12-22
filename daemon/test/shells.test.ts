@@ -11,12 +11,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { throwaway } from './helpers/kit.ts'
 
-const place = await throwaway('hypernova-test-', { zdot: false, made: ['tmp'] })
+const place = await throwaway('nebrio-test-', { zdot: false, made: ['tmp'] })
 const scratch = place.dir
 // A machine that's been up for a day, whatever this one's real uptime. The processes below are real pids given start times
 // from before their commands, which main.jsonl spreads over 6 minutes, and a runner may have booted more recently than that:
 // reboot.ts would then skip them as left from before its boot.
-process.env.HYPERNOVA_BOOTED_AT = String(Date.now() - 24 * 3600_000)
+process.env.NEBRIO_BOOTED_AT = String(Date.now() - 24 * 3600_000)
 
 const hub = await import('../src/hub.ts')
 const agents = await import('../src/agents.ts')
@@ -403,7 +403,7 @@ test('a daemon restart reads the same answer back from the transcript, and takes
     process.exit(0)
   `
   const support = join(scratch, 'support-restarted')
-  const out = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', run], { env: { ...process.env, HYPERNOVA_SUPPORT: support, HYPERNOVA_LOGS: join(scratch, 'logs2') }, encoding: 'utf8' }).trim().split('\n').pop()!)
+  const out = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', run], { env: { ...process.env, NEBRIO_SUPPORT: support, NEBRIO_LOGS: join(scratch, 'logs2') }, encoding: 'utf8' }).trim().split('\n').pop()!)
   const by = (l: { ref: string }[]) => [...l].sort((a, b) => a.ref.localeCompare(b.ref))
   assert.deepEqual(by(out.live), by(before))
   assert.equal(out.count, 1)

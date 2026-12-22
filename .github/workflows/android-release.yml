@@ -3,11 +3,11 @@ name: android-release
 # (repo secrets), and the Linux server package (scripts/pack-linux.sh). Every push to main that touches
 # the app, the daemon or the server's install scripts (and a manual run) builds both and publishes the
 # next semantic version, vX.Y.Z from the conventional commits since the last one
-# (scripts/next-version.sh; docs/RELEASING.md, "Versions"), with hypernova-client-vX.Y.Z-android.apk and
-# hypernova-server-vX.Y.Z-linux.tar.gz attached, so a download says which build it is and which side
-# it's for, and hypernova-vX.Y.Z.json (the APK's versionCode, versionName and SHA-256, and the server
+# (scripts/next-version.sh; docs/RELEASING.md, "Versions"), with nebrio-client-vX.Y.Z-android.apk and
+# nebrio-server-vX.Y.Z-linux.tar.gz attached, so a download says which build it is and which side
+# it's for, and nebrio-vX.Y.Z.json (the APK's versionCode, versionName and SHA-256, and the server
 # package's SHA-256: servers read it to offer the phones the release's APK, daemon/src/releases.ts, and
-# to update themselves, daemon/src/server-update.ts). The same APK goes on as hypernova-vX.Y.Z.apk too:
+# to update themselves, daemon/src/server-update.ts). The same APK goes on as nebrio-vX.Y.Z.apk too:
 # servers already running look for that name, and for the note's and the server package's as they are,
 # so those three names never change. The APK's
 # versionName is that version; its versionCode the build minute. One job, so one push makes one release, and every
@@ -22,7 +22,7 @@ name: android-release
 # A failure costs only that file, turns this run red, and leaves a line in the release's notes.
 #
 # Secrets: HYPERNOVA_KEYSTORE_B64 (base64 of the .jks), HYPERNOVA_KEYSTORE_PASSWORD,
-# HYPERNOVA_KEY_ALIAS, HYPERNOVA_KEY_PASSWORD.
+# HYPERNOVA_KEY_ALIAS, HYPERNOVA_KEY_PASSWORD (the names from before the app was called Nebrio).
 on:
   push:
     branches: [main]
@@ -31,6 +31,7 @@ on:
       - 'daemon/**'
       - 'scripts/pack-linux.sh'
       - 'scripts/install-linux.sh'
+      - 'scripts/from-hypernova.sh'
       - 'scripts/install-macos.sh'
       - 'scripts/pack-deb.sh'
       - 'scripts/pack-macos.sh'
@@ -93,7 +94,7 @@ jobs:
             echo "keyAlias=$KEY_ALIAS"
             echo "keyPassword=$KEY_PASSWORD"
           } > "$dir/keystore.properties"
-          echo "HYPERNOVA_KEYSTORE_PROPS=$dir/keystore.properties" >> "$GITHUB_ENV"
+          echo "NEBRIO_KEYSTORE_PROPS=$dir/keystore.properties" >> "$GITHUB_ENV"
       # The release's tag and version. A release made by hand keeps its own tag (the version is the
       # tag without its v). A push or a manual run: the next semantic version from the commits since
       # the last vX.Y.Z tag (scripts/next-version.sh; never under 0.3.0), and that tag as PREV for
@@ -121,7 +122,7 @@ jobs:
       # The Linux server package: the daemon's sources, its lockfile, the font and the install
       # script (no node_modules, no Node: the install script fetches Node for the server's own
       # architecture and builds node-pty there, so one package serves x86_64 and arm64). Its path,
-      # dist/linux/hypernova-<version>.tar.gz, is the script's last line.
+      # dist/linux/nebrio-<version>.tar.gz, is the script's last line.
       - name: Linux server package
         run: |
           # The daemon reports the release it is (daemon/src/util.ts reads its package.json).
@@ -131,33 +132,33 @@ jobs:
           echo "SERVER_TGZ=$tgz" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7
         with:
-          name: hypernova-apk
+          name: nebrio-apk
           path: |
-            dist/hypernova.apk
-            dist/hypernova.json
-            dist/hypernova-mapping.txt
-            dist/linux/hypernova-*.tar.gz
+            dist/nebrio.apk
+            dist/nebrio.json
+            dist/nebrio-mapping.txt
+            dist/linux/nebrio-*.tar.gz
       - name: Attach to the release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=$TAG
-          cp ../dist/hypernova.apk "../dist/hypernova-$tag.apk"
-          cp ../dist/hypernova.apk "../dist/hypernova-client-$tag-android.apk"
-          cp "$SERVER_TGZ" "../dist/hypernova-server-$tag-linux.tar.gz"
+          cp ../dist/nebrio.apk "../dist/nebrio-$tag.apk"
+          cp ../dist/nebrio.apk "../dist/nebrio-client-$tag-android.apk"
+          cp "$SERVER_TGZ" "../dist/nebrio-server-$tag-linux.tar.gz"
           # The version note servers read before fetching the APK (daemon/src/releases.ts): the
           # build's versionCode and versionName, the APK's SHA-256 and the server package's. Uploaded last.
-          sum=$(sha256sum "../dist/hypernova-$tag.apk" | cut -d' ' -f1)
+          sum=$(sha256sum "../dist/nebrio-$tag.apk" | cut -d' ' -f1)
           # And the server package's, for servers that update themselves (daemon/src/server-update.ts).
-          ssum=$(sha256sum "../dist/hypernova-server-$tag-linux.tar.gz" | cut -d' ' -f1)
-          jq -c --arg sha256 "$sum" --arg serverSha256 "$ssum" '{versionCode, versionName, sha256: $sha256, serverSha256: $serverSha256}' ../dist/hypernova.json > "../dist/hypernova-$tag.json"
-          jq -e '(.versionCode | type == "number") and (.versionName | type == "string") and (.sha256 | test("^[0-9a-f]{64}$")) and (.serverSha256 | test("^[0-9a-f]{64}$"))' "../dist/hypernova-$tag.json" > /dev/null
-          gh release upload "$tag" "../dist/hypernova-client-$tag-android.apk" "../dist/hypernova-$tag.apk" "../dist/hypernova-server-$tag-linux.tar.gz" --clobber
-          gh release upload "$tag" "../dist/hypernova-$tag.json" --clobber
+          ssum=$(sha256sum "../dist/nebrio-server-$tag-linux.tar.gz" | cut -d' ' -f1)
+          jq -c --arg sha256 "$sum" --arg serverSha256 "$ssum" '{versionCode, versionName, sha256: $sha256, serverSha256: $serverSha256}' ../dist/nebrio.json > "../dist/nebrio-$tag.json"
+          jq -e '(.versionCode | type == "number") and (.versionName | type == "string") and (.sha256 | test("^[0-9a-f]{64}$")) and (.serverSha256 | test("^[0-9a-f]{64}$"))' "../dist/nebrio-$tag.json" > /dev/null
+          gh release upload "$tag" "../dist/nebrio-client-$tag-android.apk" "../dist/nebrio-$tag.apk" "../dist/nebrio-server-$tag-linux.tar.gz" --clobber
+          gh release upload "$tag" "../dist/nebrio-$tag.json" --clobber
       # A push or a manual run: the release vX.Y.Z (the Version step), with the APK on it as
-      # hypernova-client-vX.Y.Z-android.apk and, for servers that look for that name,
-      # hypernova-vX.Y.Z.apk, and the server as hypernova-server-vX.Y.Z-linux.tar.gz (a download says
+      # nebrio-client-vX.Y.Z-android.apk and, for servers that look for that name,
+      # nebrio-vX.Y.Z.apk, and the server as nebrio-server-vX.Y.Z-linux.tar.gz (a download says
       # which build it is). A release made with the workflow token starts no other workflows.
       - name: Publish the next release
         if: github.event_name != 'release'
@@ -166,20 +167,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           tag=$TAG
-          cp ../dist/hypernova.apk "../dist/hypernova-$tag.apk"
-          cp ../dist/hypernova.apk "../dist/hypernova-client-$tag-android.apk"
-          cp "$SERVER_TGZ" "../dist/hypernova-server-$tag-linux.tar.gz"
+          cp ../dist/nebrio.apk "../dist/nebrio-$tag.apk"
+          cp ../dist/nebrio.apk "../dist/nebrio-client-$tag-android.apk"
+          cp "$SERVER_TGZ" "../dist/nebrio-server-$tag-linux.tar.gz"
           # The version note servers read before fetching the APK (daemon/src/releases.ts): the
           # build's versionCode and versionName, the APK's SHA-256 and the server package's.
-          sum=$(sha256sum "../dist/hypernova-$tag.apk" | cut -d' ' -f1)
+          sum=$(sha256sum "../dist/nebrio-$tag.apk" | cut -d' ' -f1)
           # And the server package's, for servers that update themselves (daemon/src/server-update.ts).
-          ssum=$(sha256sum "../dist/hypernova-server-$tag-linux.tar.gz" | cut -d' ' -f1)
-          jq -c --arg sha256 "$sum" --arg serverSha256 "$ssum" '{versionCode, versionName, sha256: $sha256, serverSha256: $serverSha256}' ../dist/hypernova.json > "../dist/hypernova-$tag.json"
-          jq -e '(.versionCode | type == "number") and (.versionName | type == "string") and (.sha256 | test("^[0-9a-f]{64}$")) and (.serverSha256 | test("^[0-9a-f]{64}$"))' "../dist/hypernova-$tag.json" > /dev/null
+          ssum=$(sha256sum "../dist/nebrio-server-$tag-linux.tar.gz" | cut -d' ' -f1)
+          jq -c --arg sha256 "$sum" --arg serverSha256 "$ssum" '{versionCode, versionName, sha256: $sha256, serverSha256: $serverSha256}' ../dist/nebrio.json > "../dist/nebrio-$tag.json"
+          jq -e '(.versionCode | type == "number") and (.versionName | type == "string") and (.sha256 | test("^[0-9a-f]{64}$")) and (.serverSha256 | test("^[0-9a-f]{64}$"))' "../dist/nebrio-$tag.json" > /dev/null
           # The notes: what changed since the release before, by type, and how to install
           # (scripts/release-notes.sh).
           ../scripts/release-notes.sh "$tag" "$PREV" "$GITHUB_SHA" > ../dist/notes.md
-          gh release create "$tag" "../dist/hypernova-client-$tag-android.apk" "../dist/hypernova-$tag.apk" "../dist/hypernova-server-$tag-linux.tar.gz" "../dist/hypernova-$tag.json" \
+          gh release create "$tag" "../dist/nebrio-client-$tag-android.apk" "../dist/nebrio-$tag.apk" "../dist/nebrio-server-$tag-linux.tar.gz" "../dist/nebrio-$tag.json" \
             --target "$GITHUB_SHA" --title "$tag" --notes-file ../dist/notes.md
 
   # The .deb and the Mac's packages, added to the release just published. Only after it, and only if

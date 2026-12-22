@@ -59,7 +59,7 @@ after(async () => {
   for (const t of timers) clearInterval(t)
   await daemon.close()
   // Only the holders this test started, by their own pids.
-  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms')])
+  endRecorded([join(process.env.NEBRIO_SUPPORT!, 'terms')])
 })
 
 /** The menu drawn, and on the phone; its dialog as the phone reads it. */

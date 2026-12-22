@@ -9,11 +9,11 @@ export const timing = {
   answerPollMs: 300,
   /** userManagerReady's polling interval. */
   managerPollMs: 500,
-  /** hypernova pair's device polling interval. */
+  /** nebrio pair's device polling interval. */
   pairPollMs: 1500,
-  /** hypernova logs -f's polling interval. */
+  /** nebrio logs -f's polling interval. */
   followMs: 500,
-  /** Ends hypernova logs -f when aborted. Production never sets it, so following runs until interrupted. */
+  /** Ends nebrio logs -f when aborted. Production never sets it, so following runs until interrupted. */
   followSignal: undefined as AbortSignal | undefined,
 }
 

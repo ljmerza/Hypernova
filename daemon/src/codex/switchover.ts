@@ -6,7 +6,7 @@ export const CARRY_RECENT = 20
 export const CARRY_MAX_BYTES = 96 * 1024
 
 const CLAUDE_MODES = ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']
-const NO_CODEX_WORDS = 'Codex isn’t installed on this computer, or it’s too old for Hypernova.'
+const NO_CODEX_WORDS = 'Codex isn’t installed on this computer, or it’s too old for Nebrio.'
 
 export class SwitchRefused extends Error {
   status: number
@@ -27,7 +27,7 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? 
 
 export function framedContext(text: string, from: EngineKind, cwd: string, projectNameOf: (cwd: string) => string): string {
   if (!text.trim()) return ''
-  return `The user was working with ${engineTitle(from)} in ${projectNameOf(cwd)} (${cwd}) and switched to you in Hypernova. Here is that conversation so far, as the user approved it, for reference. It is background, not a new request: wait for the user's next message.\n\n<previous_conversation>\n${text.trim()}\n</previous_conversation>`
+  return `The user was working with ${engineTitle(from)} in ${projectNameOf(cwd)} (${cwd}) and switched to you in Nebrio. Here is that conversation so far, as the user approved it, for reference. It is background, not a new request: wait for the user's next message.\n\n<previous_conversation>\n${text.trim()}\n</previous_conversation>`
 }
 
 type Line = { text: string; message: boolean }
@@ -110,7 +110,7 @@ export function openSwitching(host: SwitchHost) {
       throw new SwitchRefused(409, 'occupied', `${engineTitle(from)} is still at work here. Stop it first, then switch.`)
     }
     if (from === 'claude' && host.runsInForeignTerminal(id)) {
-      throw new SwitchRefused(409, 'tty_chat', 'This session runs in a terminal Hypernova doesn’t hold. End it there, then switch.')
+      throw new SwitchRefused(409, 'tty_chat', 'This session runs in a terminal Nebrio doesn’t hold. End it there, then switch.')
     }
     if (to === 'codex' && !host.codex.usable()) throw new SwitchRefused(409, 'codex_missing', NO_CODEX_WORDS)
     const text = typeof body.content === 'string' ? body.content : ''
@@ -143,7 +143,7 @@ export function openSwitching(host: SwitchHost) {
         } catch {
           target = null
         }
-        host.moveTerminal(tid, target, target ? undefined : `This conversation went on with ${engineTitle(to)} in Hypernova.`)
+        host.moveTerminal(tid, target, target ? undefined : `This conversation went on with ${engineTitle(to)} in Nebrio.`)
       } else {
         host.stopTerminal(tid)
       }

@@ -72,7 +72,7 @@ after(async () => {
   ws?.close()
   await daemon.close()
   // Only the holders this test started, by their own pids.
-  endRecorded([join(process.env.HYPERNOVA_SUPPORT!, 'terms')])
+  endRecorded([join(process.env.NEBRIO_SUPPORT!, 'terms')])
 })
 
 /** Where a secret is on the phone's side and in the logs: each place, with the paths in its JSON. */

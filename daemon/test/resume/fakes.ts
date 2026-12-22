@@ -320,7 +320,7 @@ export function storedEntry(over: Partial<Stoppage> & { sid: string }): Stoppage
     resetsAt: T0 + HOUR,
     state: 'off',
     at: T0 + HOUR,
-    by: 'hypernova',
+    by: 'nebrio',
     why: null,
     rearms: 0,
     createdAt: T0 - 10 * MIN,

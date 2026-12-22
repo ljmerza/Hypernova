@@ -47,7 +47,7 @@ test('setup: off by default, with why and how; the fields as data, no token valu
   assert.deepEqual(r.json.fields.map((f: any) => [f.field, f.widget]), [['isolated', 'toggle'], ['token', 'status'], ['image', 'status'], ['isolatedLocalNetwork', 'toggle'], ['isolatedCommand', 'toggle'], ['isolatedNote', 'toggle'], ['isolatedNoteMode', 'choice'], ['isolatedCommandLimit', 'stops']])
   assert.equal(fieldOf(r.json, 'isolated').setTo, false)
   assert.equal(fieldOf(r.json, 'token').condition, 'absent')
-  assert.equal(fieldOf(r.json, 'token').invocation, 'hypernova isolated token --setup')
+  assert.equal(fieldOf(r.json, 'token').invocation, 'nebrio isolated token --setup')
   assert.equal(fieldOf(r.json, 'image').condition, 'absent')
   const net = fieldOf(r.json, 'isolatedLocalNetwork')
   assert.equal(net.heading, 'Allow local network')

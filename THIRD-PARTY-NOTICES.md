@@ -1,12 +1,12 @@
 # Third-party notices
 
-Hypernova uses the following software, each under its own
+Nebrio uses the following software, each under its own
 licence; the full texts are in the packages themselves (`node_modules/*/LICENSE`, the Maven artifacts)
 and in `third_party/`, where `LICENSE-Apache-2.0.txt` is the Apache License 2.0 text of those under it, and
 `LICENSES-mermaid-bundled.txt` and `LICENSES-xterm-bundled.txt` hold those of the
 libraries bundled inside Mermaid's and the unicode-graphemes add-on's single files (in the app, `assets/legal/`).
 
-## Shipped in the Android app (`Hypernova.apk`)
+## Shipped in the Android app (`Nebrio.apk`)
 
 | Component | Licence |
 | --- | --- |
@@ -20,7 +20,7 @@ libraries bundled inside Mermaid's and the unicode-graphemes add-on's single fil
 | Mermaid 12.2.0 (the chat's diagrams, `third_party/mermaid`), with the libraries its `mermaid.min.js` bundles: D3, dagre-d3-es, ELK (elkjs), cytoscape, KaTeX, marked, lodash-es, Langium, Chevrotain, DOMPurify and others (the notices the bundle kept are at its end) | MIT; D3 ISC, d3-sankey BSD-3-Clause, Chevrotain Apache-2.0, DOMPurify MPL-2.0 or Apache-2.0, elkjs 0.9.3 EPL-2.0, unmodified (its source code is available under that license: tag `0.9.3` of https://github.com/kieler/elkjs) |
 | Plus Jakarta Sans 2.071 (variable, "Copyright 2020 The Plus Jakarta Sans Project Authors", https://github.com/tokotype/PlusJakartaSans), JetBrains Mono and Noto Sans (Regular and Bold), all unmodified (`third_party/fonts`) | SIL Open Font License 1.1 |
 
-## In the desktop client's packages (`hypernova-client-*`: `.deb`, `.tar.gz`, `.dmg`, `.msi`)
+## In the desktop client's packages (`nebrio-client-*`: `.deb`, `.tar.gz`, `.dmg`, `.msi`)
 
 Read from the Maven POMs of its runtime classpath, 2026-11-02. Each package holds these in its `resources/legal` folder, beside the app's jars.
 
@@ -33,7 +33,7 @@ Read from the Maven POMs of its runtime classpath, 2026-11-02. Each package hold
 | Plus Jakarta Sans 2.071 (variable), JetBrains Mono and Noto Sans (Regular and Bold), all unmodified (`third_party/fonts`) | SIL Open Font License 1.1 (`OFL-*.txt`) |
 | The Java runtime each package carries, all of its modules: OpenJDK, as Eclipse Temurin 21's build (source: https://github.com/adoptium/jdk21u) | GPL-2.0 with the Classpath Exception, and the licences of what it holds: its own `legal` folder |
 
-## Shipped in the Mac app (`Hypernova.dmg`) and the Linux package (`Hypernova-linux.tar.gz`)
+## Shipped in the Mac app (`Nebrio.dmg`) and the Linux package (`Nebrio-linux.tar.gz`)
 
 | Component | Licence |
 | --- | --- |
@@ -44,6 +44,8 @@ Read from the Maven POMs of its runtime classpath, 2026-11-02. Each package hold
 | zod and the other packages of the daemon's `node_modules` | MIT, ISC or Apache-2.0: see each package's own LICENSE file, which stays in the bundle |
 | The agents' settings schemas, copied unchanged into `daemon/src/schemas/`: SchemaStore's `claude-code-settings.json` (https://github.com/SchemaStore/schemastore) and OpenAI Codex's `codex-rs/core/config.schema.json` at tag `rust-v0.164.0` (https://github.com/openai/codex; "OpenAI Codex, Copyright 2025 OpenAI") | Apache-2.0, each repository's own licence |
 | Node.js (downloaded at first use from nodejs.org, not bundled) | MIT and others: https://github.com/nodejs/node/blob/main/LICENSE |
+| sherpa-onnx, with ONNX Runtime (downloaded from npm when the owner asks for the speech recognizer, not bundled) | Apache-2.0, and MIT |
+| Parakeet TDT 0.6b v2 by NVIDIA, as exported by sherpa-onnx (downloaded from its GitHub releases then, not bundled): https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2 | CC BY 4.0 |
 | JetBrains Mono | SIL Open Font License 1.1 (`Fonts/OFL-*.txt`) |
 
-Hypernova does **not** include Claude Code, Codex or any other agent: it runs the copy you installed.
+Nebrio does **not** include Claude Code, Codex or any other agent: it runs the copy you installed.

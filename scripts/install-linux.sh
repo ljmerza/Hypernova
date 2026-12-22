@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs Hypernova's server on Ubuntu or Debian: system packages, a recent
-# enough Node.js, then hands over to Hypernova's own setup command.
+# Installs Nebrio's server on Ubuntu or Debian: system packages, a recent
+# enough Node.js, then hands over to Nebrio's own setup command.
 set -euo pipefail
 
 say() { local IFS=' '; printf '  %s\n' "$*"; }
@@ -11,10 +11,10 @@ node_ok() { [ -f "$1" ] && [ -x "$1" ] && "$1" -e "var v=String(process.versions
 
 usage() {
   cat <<'EOF'
-Installs Hypernova's server on this Linux machine (Ubuntu or Debian, x86_64
+Installs Nebrio's server on this Linux machine (Ubuntu or Debian, x86_64
 or arm64): installs the system packages it needs (asking sudo), makes sure a
 recent enough Node.js is there (downloading one from nodejs.org into
-Hypernova's own folder if not), then runs Hypernova's setup.
+Nebrio's own folder if not), then runs Nebrio's setup.
 
 Usage:
 scripts/install-linux.sh
@@ -23,7 +23,7 @@ scripts/install-linux.sh --from <file.tar.gz>
 
 Options:
   --from <path>, --from=<path>
-                    Where Hypernova's files are: a checkout of the repository,
+                    Where Nebrio's files are: a checkout of the repository,
                     an unpacked server package, its daemon folder, or a
                     package archive (.tar.gz or .tgz). Without it, the
                     checkout this script is in.
@@ -116,7 +116,7 @@ fi
 # $1: the kernel's version file; $2: a folder that exists only under systemd.
 wsl_hint() {
   local text="" rel="" rest="" distro=""
-  if [ "${HYPERNOVA_WSL:-}" = 0 ] || [ "${HYPERNOVA_CONTAINER:-}" = 1 ]; then
+  if [ "${NEBRIO_WSL:-}" = 0 ] || [ "${NEBRIO_CONTAINER:-}" = 1 ]; then
     return 0
   fi
   text=$(cat -- "${1:-/proc/version}" 2>/dev/null) || text=""
@@ -129,25 +129,25 @@ wsl_hint() {
   case $rel in
     *microsoft* | *Microsoft*) ;;
     *)
-      if [ "${HYPERNOVA_WSL:-}" != 1 ] && [ -z "${WSL_DISTRO_NAME:-}" ]; then
+      if [ "${NEBRIO_WSL:-}" != 1 ] && [ -z "${WSL_DISTRO_NAME:-}" ]; then
         return 0
       fi
       ;;
   esac
   distro=${WSL_DISTRO_NAME:-Ubuntu}
-  say "This is WSL on Windows. Hypernova's support for it is experimental: see docs/INSTALL.md, \"Windows (experimental)\"."
+  say "This is WSL on Windows. Nebrio's support for it is experimental: see docs/INSTALL.md, \"Windows (experimental)\"."
   case $rel in
     *microsoft-standard* | *WSL2*) ;;
-    *Microsoft*) say "This distribution runs on WSL 1, and Hypernova is meant for WSL 2. To convert it, run this in Windows PowerShell: wsl --set-version $distro 2" ;;
+    *Microsoft*) say "This distribution runs on WSL 1, and Nebrio is meant for WSL 2. To convert it, run this in Windows PowerShell: wsl --set-version $distro 2" ;;
   esac
   if [ ! -d "${2:-/run/systemd/system}" ]; then
-    say "WSL doesn't run systemd here, so Hypernova's background service can't be installed yet."
+    say "WSL doesn't run systemd here, so Nebrio's background service can't be installed yet."
     say "To turn systemd on, put these two lines"
     say "    [boot]"
     say "    systemd=true"
     say "in /etc/wsl.conf (sudo nano /etc/wsl.conf), then run  wsl --shutdown  in PowerShell on Windows,"
     say "open $distro again and run this script again."
-    say "Installing anyway: until then, start it with  hypernova run"
+    say "Installing anyway: until then, start it with  nebrio run"
   fi
   say "WSL's default network (NAT) keeps this PC off your phone's Wi-Fi."
   say "Mirrored networking lets the phone in; that, and keeping WSL running with no window open, are in the guide."
@@ -156,18 +156,26 @@ wsl_hint() {
 }
 wsl_hint /proc/version /run/systemd/system
 
-# ── Hypernova's state folder
-if [ -n "${HYPERNOVA_SUPPORT:-}" ]; then
-  SUPPORT=$HYPERNOVA_SUPPORT
+# ── Nebrio's state folder
+if [ -n "${NEBRIO_SUPPORT:-}" ]; then
+  SUPPORT=$NEBRIO_SUPPORT
 else
   case ${XDG_DATA_HOME:-} in
     /*) DATA=$XDG_DATA_HOME ;;
     *) DATA=$HOME/.local/share ;;
   esac
-  SUPPORT=$DATA/hypernova
+  SUPPORT=$DATA/nebrio
+  case ${XDG_STATE_HOME:-} in
+    /*) STATE=$XDG_STATE_HOME ;;
+    *) STATE=$HOME/.local/state ;;
+  esac
+  # This app was called Hypernova until 2.0: what's here of it is taken over first.
+  # shellcheck source=scripts/from-hypernova.sh
+  . "$(dirname -- "${BASH_SOURCE[0]}")/from-hypernova.sh"
+  from_hypernova "$DATA/hypernova" "$SUPPORT" "$STATE/hypernova" "$STATE/nebrio" "$HOME/.local/bin/hypernova" || exit 1
 fi
-NODE_ROOT=${HYPERNOVA_NODE_ROOT:-$SUPPORT/node}
-NODE_PATH_FILE=${HYPERNOVA_NODE_PATH:-$SUPPORT/node-path}
+NODE_ROOT=${NEBRIO_NODE_ROOT:-$SUPPORT/node}
+NODE_PATH_FILE=${NEBRIO_NODE_PATH:-$SUPPORT/node-path}
 mkdir -p -- "$SUPPORT"
 chmod 700 -- "$SUPPORT"
 
@@ -214,7 +222,7 @@ if [ -z "$NODE" ]; then
   if [ -n "$found" ] && node_ok "$found"; then NODE=$found; fi
 fi
 if [ -z "$NODE" ]; then
-  base=${HYPERNOVA_NODE_DIST:-https://nodejs.org/dist}/latest-v24.x
+  base=${NEBRIO_NODE_DIST:-https://nodejs.org/dist}/latest-v24.x
   sums=$(curl -fsSL "$base/SHASUMS256.txt") ||
     die "nodejs.org couldn't be reached to download Node.js; check this server's internet connection and run this again"
 
@@ -256,13 +264,13 @@ if [ -z "$NODE" ]; then
 fi
 say "Node.js $("$NODE" --version) at $NODE"
 
-# ── 3. Hypernova's files
+# ── 3. Nebrio's files
 if [ -z "$FROM" ]; then
   here=${BASH_SOURCE[0]:-}
   if [ -n "$here" ] && [ -e "$(dirname -- "$here")/../daemon/package.json" ]; then
     FILES=$(CDPATH='' cd -- "$(dirname -- "$here")/.." && pwd)
   else
-    die "say where Hypernova's daemon is with --from <repository folder or tarball>: download the server package hypernova-server-<tag>-linux.tar.gz from https://github.com/ljmerza/Hypernova/releases/latest"
+    die "say where Nebrio's daemon is with --from <repository folder or tarball>: download the server package nebrio-server-<tag>-linux.tar.gz from https://github.com/ljmerza/Nebrio/releases/latest"
   fi
 else
   case $FROM in
@@ -271,7 +279,7 @@ else
       unpacked=$(mktemp -d)
       tar -xzf "$FROM" -C "$unpacked" --no-same-owner
       FILES=$(find "$unpacked" -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort | head -n 1)
-      [ -n "$FILES" ] || die "$FROM doesn't hold Hypernova's daemon (no folder inside)"
+      [ -n "$FILES" ] || die "$FROM doesn't hold Nebrio's daemon (no folder inside)"
       ;;
     *) FILES=$FROM ;;
   esac
@@ -282,11 +290,11 @@ if [ -e "$FILES/daemon/package.json" ]; then
 elif [ -e "$FILES/package.json" ]; then
   DAEMON=$FILES
 else
-  die "$FILES doesn't hold Hypernova's daemon (no daemon/package.json or package.json there)"
+  die "$FILES doesn't hold Nebrio's daemon (no daemon/package.json or package.json there)"
 fi
 
 # ── 4. Setup
 setup=(setup --from "$DAEMON" "${SETUP_FLAGS[@]}")
 [ "$YES" = 0 ] || setup+=(--yes)
 echo
-exec "$NODE" --disable-warning=ExperimentalWarning "$DAEMON/src/cli/hypernova.ts" "${setup[@]}"
+exec "$NODE" --disable-warning=ExperimentalWarning "$DAEMON/src/cli/nebrio.ts" "${setup[@]}"
