@@ -74,7 +74,8 @@ class AgentsInListTest {
     private fun running(id: String, caption: String) = WorkerRecord(
         ref = id, chatRef = "s-main", callRef = null, parentWorkerRef = null, pipelineRef = null, stage = null, caption = caption,
         variety = "general-purpose", llm = null, detached = true, progress = "in_flight", busyWith = null,
-        launchTime = Samples.NOW - 60_000L, closeTime = null, recentTime = Samples.NOW - 60_000L, units = null, callCount = null, finalWords = null,
+        // Two hours on: its time is told in minutes, so a slow machine draws the same picture.
+        launchTime = Samples.NOW - 7_290_000L, closeTime = null, recentTime = Samples.NOW - 60_000L, units = null, callCount = null, finalWords = null,
     )
 
     /** A starter with one isolated session; the agent on the board runs for every session the fake hub is asked of. */
