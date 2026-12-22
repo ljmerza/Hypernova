@@ -92,7 +92,7 @@ update itself: [`docs/INSTALL.md`, "On a Mac"](docs/INSTALL.md#on-a-mac).
 
 ## Where it's going
 
-None of this is built yet, and these aren't promises. The desktop client pairs, lists, approves, has History, starts sessions and has each session's chat, top bar, status bar and session sheet, to read, reply with files, and answer what it asks, with no terminal yet; making it the same control room on your desk is next, then an Apple version and maybe a web version after
+None of this is built yet, and these aren't promises. The desktop client pairs, lists, approves, has History, starts sessions and has each session's chat, top bar, status bar and session sheet, to read, reply with files, and answer what it asks, with its terminal; making it the same control room on your desk is next, then an Apple version and maybe a web version after
 that. I also want the phone to control all of each agent's settings instead of today's set list. An
 iPhone version's notifications would have to go through Apple's push, so "no cloud in between" is a
 claim about today's Android app. The server on a Mac is a separate thing and has only run on GitHub's
@@ -103,7 +103,7 @@ Mac runners so far, as Install says.
 The phone API only listens on the server itself and is reached through a mutual-TLS listener on
 your network (port `47323`), with a certificate and token per paired phone. Provider keys never
 leave the server, and dictation uses your phone's speech recognizer (as your keyboard's voice
-typing does), or on-device only if you choose. The full threat model is in
+typing does), on-device only, or your own server's if you choose. The full threat model is in
 [`docs/SECURITY-MODEL.md`](docs/SECURITY-MODEL.md).
 
 ## Develop

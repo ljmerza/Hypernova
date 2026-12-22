@@ -170,12 +170,19 @@ keys from an older build (`files/tsnet`) are still there, but nothing has read t
 
 **The desktop client.** Its device key and each paired server's token are in the system's keychain where one answers: the Secret Service on Linux, the login keychain on a Mac, DPAPI on Windows, the last two **not yet run outside CI**. Otherwise they're in owner-only files in its own folder (`~/.local/share/hypernova-client` on Linux), and Settings says so. The certificates are in that folder either way, and aren't secret. The key and tokens are in the process's memory on every system, and any program running as the user can get them from any of these: on Linux and a Mac it can simply ask once the keychain is unlocked. What a keychain adds is that **a copy of the client's folder alone holds no working token** where one is working, nor the key. It doesn't reach a backup from before the move, a token that fell back to the file, or a copy of the whole login with its password. On Windows the same login can open what's sealed in a copied folder. A token still gets a certificate for any key; that's why it's the token that mustn't be left lying about.
 
-**Dictation's audio** never goes to the Mac. The phone's speech recognizer hears it, as Settings →
+**Dictation's audio** goes to the server only with **Your server** chosen (below). Otherwise the phone's speech recognizer hears it, as Settings →
 Typing and voice chooses (`data/voice/AndroidSpeech.kt`; 2026-10-31): **Phone's recognizer**
 (the default) is the phone's default recognition service, the one the keyboard's voice typing uses,
 normally Google's, which may send the audio to Google's servers; **On-device only** is Android's
 on-device recognizer, and the audio never leaves the phone (no fallback to the other: a phone
 without one has no mic). Hypernova keeps no audio and writes no words down.
+
+**Your server** (2026-12-21; `data/voice/VoiceEngines.kt`, `daemon/src/speech.ts`): the audio goes over the phone's
+paired connection to the server, which hands it to the speech recognizer at `speechAt` (`127.0.0.1:10300` unless the
+owner sets another; one on another machine gets it unencrypted, as the Wyoming protocol has no encryption). The server
+keeps it in memory for the take only: neither the audio nor the words are logged or written to disk. A server that can't
+listen, or can't be reached, hands over to the phone's own recognizer as last chosen there: Phone's recognizer unless
+On-device only was.
 
 ### Client debug logs
 
@@ -283,7 +290,7 @@ The rules are at the write (`daemon/src/debug-scrub.ts`), so no call site has to
 | GitHub (the app's releases, while `releaseCheck` is on, the default, or `autoUpdate`, on by default) | The daemon's unauthenticated `GET` of `api.github.com/repos/ljmerza/Hypernova/releases/latest`, 30 s after start and every 6 hours (with the last ETag; none while a rate limit lasts), from the server's address with a `hypernova-daemon/<version>` user agent; and, for a newer release only, the downloads of its `hypernova-<tag>.json` and `hypernova-<tag>.apk`, and with `autoUpdate` on, of its `hypernova-server-<tag>-linux.tar.gz`. | No token, nothing about sessions, devices or pairing. |
 | `downloads.claude.ai` (a tap of Check for updates, Claude Code) | The daemon's unauthenticated `GET` of `claude-code-releases/latest` or `stable`, at most once in 5 minutes, from the server's address. The file `claude update` itself reads. | No token, nothing about sessions, devices or pairing. |
 | What Codex and Claude Code's updaters reach (a tap of Check or Update) | `codex doctor --json`: npm's registry, Homebrew's API or GitHub for the newest version, and its own checks of OpenAI's addresses. `claude doctor`: its own settings and policy lookups, with the owner's account. `claude update`: Anthropic's downloads, or npm's registry with the owner's `.npmrc`. `codex update`: npm's, or its installer at `chatgpt.com/codex/install.sh`. These are theirs, as at a terminal. | Hypernova sends nothing of its own through them. |
-| The phone's speech recognizer (normally Google's), with Phone's recognizer chosen (the default) | Dictation's audio and words, as when the keyboard's voice typing is used; whether it goes to the recognizer's servers is that service's own choice. Nothing with On-device only. | Sessions, the Mac, pairing. |
+| The phone's speech recognizer (normally Google's), with Phone's recognizer chosen (the default) | Dictation's audio and words, as when the keyboard's voice typing is used; whether it goes to the recognizer's servers is that service's own choice. With Your server chosen, only when the server can't listen. Nothing with On-device only. | Sessions, the Mac, pairing. |
 
 No name service and no DNS record: nothing about the computer or its pairing is published.
 

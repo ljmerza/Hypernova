@@ -6,7 +6,7 @@
     <string name="voice_engine_phone">Phone\'s recognizer</string>
     <string name="voice_engine_on_device">On-device only</string>
     <string name="voice_engine_server">Your server</string>
-    <string name="voice_engine_desc">Phone\'s recognizer: as your keyboard\'s voice typing, may use Google\'s servers. On-device only: never leaves the phone, less accurate. Your server: goes to the server you\'re connected to and nowhere else.</string>
+    <string name="voice_engine_desc">Phone\'s recognizer: as your keyboard\'s voice typing, may use Google\'s servers. On-device only: never leaves the phone, less accurate. Your server: goes to the server you\'re connected to. When that can\'t listen, the phone\'s recognizer does.</string>
     <string name="voice_server_looking">Asking %1$s…</string>
     <string name="voice_server_ready">%1$s can listen.</string>
     <string name="voice_server_none">%1$s has no speech recognizer at %2$s. Until it has, the phone\'s recognizer listens.</string>
