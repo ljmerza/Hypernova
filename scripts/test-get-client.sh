@@ -389,6 +389,9 @@ if mkdir "$WORK/mvT" && "$TOOLS/ln" -s a "$WORK/mvT/x" && "$TOOLS/ln" -s b "$WOR
   hasnt "nothing of the app goes in that folder" "$(ls "$HOMEDIR/.local/share/$PACKAGE")" 'bin'
   [ -z "$(ls -A "$HOMEDIR/tmp")" ] && ok "its temp folder is gone" || bad "left in temp: $(ls -A "$HOMEDIR/tmp")"
   first="$(readlink "$BASE/current")"
+  ENTRY="$HOMEDIR/.local/share/applications/$PACKAGE.desktop"
+  has "a menu entry that takes hypernova:// links" "$(cat "$ENTRY" 2>&1)" 'MimeType=x-scheme-handler/hypernova;'
+  has "and hands the link to the app" "$(cat "$ENTRY" 2>&1)" "Exec=\"$LINK\" %u"
 
   printf '#!/bin/sh\necho "the app, newer"\n' > "$pkg/bin/$PACKAGE"
   tar -czf "$DIST/$TGZ" -C "$WORK/pack" "$PACKAGE"
@@ -453,6 +456,13 @@ if mkdir "$WORK/mvT" && "$TOOLS/ln" -s a "$WORK/mvT/x" && "$TOOLS/ln" -s b "$WOR
   has "says which" "$OUT" "$HOMEDIR/.local/bin/$PACKAGE is already there"
   hasnt "before anything is downloaded" "$(cat "$LOG")" 'curl'
   [ "$(cat "$HOMEDIR/.local/bin/$PACKAGE")" = mine ] && ok "and leaves it" || bad "it was replaced"
+
+  newhome
+  mkdir -p "$HOMEDIR/.local/share/applications"
+  echo mine > "$HOMEDIR/.local/share/applications/$PACKAGE.desktop"
+  run "$FEDORA" --
+  ran "a menu entry of someone's own doesn't stop it"
+  [ "$(cat "$HOMEDIR/.local/share/applications/$PACKAGE.desktop")" = mine ] && ok "and is left as it is" || bad "it was replaced"
 
   newhome
   run "$UBUNTU" -- --tarball

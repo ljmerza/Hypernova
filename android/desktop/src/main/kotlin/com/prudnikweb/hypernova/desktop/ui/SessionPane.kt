@@ -94,6 +94,8 @@ import com.prudnikweb.hypernova.ui.LocalLauncher
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import java.io.File
 import com.prudnikweb.hypernova.ui.components.popupFrost
 import com.prudnikweb.hypernova.ui.home.MenuPage
 import com.prudnikweb.hypernova.ui.home.SessionMenu
@@ -227,7 +229,15 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
     val quick = rememberQuickSend(hub, s.ref, onBusy = shell::say)
     // Review changes of an isolated session, in the side pane, from the session sheet's Isolated part (ui.review).
     val review = remember { ReviewEntry(Ui.desk_review_open.text()) { SidePane.openReview() } }
+    // The box's files, and whether a side view has the chat's place: a drop there puts the box back, where they can be seen.
+    val attach = rememberChatFiles(hub, s.ref, shell)
+    var covered by remember { mutableStateOf(false) }
+    val drop = { files: List<File> ->
+        if (covered) SidePane.close()
+        attachDropped(files, { attach.take(it) }, shell::say)
+    }
     CompositionLocalProvider(LocalLauncher provides opener, LocalUriHandler provides links, LocalReviewEntry provides review) {
+        FileDrop(drop, Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val askMax = maxHeight * ASK_SHARE
             val statusMax = maxHeight * STATUS_SHARE
@@ -241,6 +251,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
             val inPlace = (side is Side.Changes || side is Side.Files || side is Side.Agent || side is Side.Board || side is Side.Review || side is Side.Terminal) && !beside
             // Held here, above where it's drawn: filling the window or a narrower one moves the view, not the connection.
             val terminal = if (side is Side.Terminal && side.session == s.ref) rememberLiveTerminal(hub, s.ref, Kernel.platform.storage.prefs(Zoom.PREFS)) else null
+            SideEffect { covered = inPlace }
             Row(Modifier.fillMaxSize()) {
             if (inPlace) Box(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
                 Column(Modifier.fillMaxSize().testTag(if (side is Side.Terminal) TERM_TAG else if (side is Side.Files) FILES_TAG else if (side is Side.Agent) AGENT_TAG else if (side is Side.Board) BOARD_TAG else if (side is Side.Review) REVIEW_PANE_TAG else CHANGES_TAG).popupFrost(null, radius = 20.dp).padding(18.dp)) {
@@ -269,7 +280,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 }
                 // The status bar over the box, as on the phone; opened, it keeps to a share of the pane, and the chat has the rest.
                 ChatTopLine(hub, s, status, Modifier.fillMaxWidth().heightIn(max = statusMax))
-                ChatBox(hub, s, shell, box, Modifier.fillMaxWidth())
+                ChatBox(hub, s, shell, box, attach, Modifier.fillMaxWidth())
             }
             // The one side pane beside the chat where there's room, so both can be read: the line to drag, then the session sheet or What changed.
             // The sheet comes up over the chat as the phone's card where there's none; the content is the same.
@@ -316,6 +327,7 @@ private fun Details(hub: Station, s: Chat, shell: Shell, menu: SessionMenuState,
                 },
                 copy = { url -> shell.desk.copy(url) },
             )
+        }
         }
     }
 }

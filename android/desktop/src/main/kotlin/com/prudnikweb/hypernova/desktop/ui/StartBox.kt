@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +39,7 @@ import com.prudnikweb.hypernova.ui.session.picked
 import com.prudnikweb.hypernova.ui.session.rememberShortcuts
 import com.prudnikweb.hypernova.ui.session.shortcutQuery
 import com.prudnikweb.hypernova.ui.session.shownShortcuts
+import java.io.File
 
 // What the New session form's box has beside its words: files, and the "/" list. The form itself is NewSessionPane.kt (sealed), which
 // gives each its place; what does the work is the session box's own (EncloseState, Shortcuts.kt).
@@ -66,6 +70,8 @@ internal class StartFiles(private val slot: String, private val shell: Shell, pr
         return true
     }
 
+    internal fun take(sources: List<Any>) = attach.take(sources)
+
     /** The computer's own file dialog holds the window until it's put away. */
     internal fun pick(title: String) = attach.take(shell.desk.pickFiles(title))
     internal fun drop(f: DraftDocument) = attach.drop(f)
@@ -92,6 +98,13 @@ internal fun StartFilesStrip(files: StartFiles) {
 
 @Composable
 internal fun StartFilesButton(files: StartFiles) {
+    // Where the form offers the button, a drop may go; where it doesn't (an isolated start, the folder page), it can't.
+    LocalStartDrop.current?.let { drop ->
+        DisposableEffect(drop, files) {
+            drop.files = files
+            onDispose { if (drop.files === files) drop.files = null }
+        }
+    }
     val title = Ui.enclose.text()
     EncloseButton(false, { files.pick(title) })
 }
@@ -157,5 +170,23 @@ internal fun StartSlashList(slash: StartSlash) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (query != null) ShortcutSuggestions(slash.state, query, onPick = slash::pick, highlighted = slash.on)
         if (hint != null) ShortcutHint(hint, Modifier.padding(horizontal = 14.dp))
+    }
+}
+
+/** What a drop on the form goes to: the form's files while it offers to attach, else null. */
+@Stable
+internal class StartDrop {
+    var files by mutableStateOf<StartFiles?>(null)
+}
+
+private val LocalStartDrop = compositionLocalOf<StartDrop?> { null }
+
+/** The New session pane as a place to drop files, from outside it: [content] is the pane, given this box's own size. */
+@Composable
+internal fun StartDropTarget(shell: Shell, modifier: Modifier, content: @Composable () -> Unit) {
+    val drop = remember { StartDrop() }
+    val files = drop.files
+    FileDrop(files?.let { f -> { dropped: List<File> -> attachDropped(dropped, f::take, shell::say) } }, modifier) {
+        CompositionLocalProvider(LocalStartDrop provides drop, content = content)
     }
 }

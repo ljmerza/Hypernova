@@ -304,7 +304,9 @@ If that stops with an error about a library, it needs your system's `libGL`, `li
 
 With no display, it says so and stops.
 
-The one line's tarball is removed with `rm -rf ~/.local/share/hypernova-client-app ~/.local/bin/hypernova-client`. That leaves your pairing, in `~/.local/share/hypernova-client`, so delete that too if you're done with it.
+A `hypernova://` pairing link opens the client where the `.deb` or the one line installed it; it asks before it adds anything. A tarball you unpacked yourself has no menu entry, so links don't open it.
+
+The one line's tarball is removed with `rm -rf ~/.local/share/hypernova-client-app ~/.local/bin/hypernova-client ~/.local/share/applications/hypernova-client.desktop`. That leaves your pairing, in `~/.local/share/hypernova-client`, so delete that too if you're done with it.
 
 ### The client on a Mac
 

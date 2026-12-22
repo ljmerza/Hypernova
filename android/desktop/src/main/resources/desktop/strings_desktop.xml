@@ -9,6 +9,7 @@
     <string name="desk_closed_body">Your server takes a code only while it shows one. Run hypernova pair on it again and paste the new link.</string>
     <string name="desk_too_many_body">Your server has stopped taking codes for now. Wait a little, run hypernova pair again and paste the new link.</string>
     <string name="desk_pair_another">Pair another</string>
+    <string name="desk_drop_folder">%1$s is a folder. Only files can be attached.</string>
     <string name="desk_link_linked">Linked</string>
     <string name="desk_link_connecting">Connecting…</string>
     <string name="desk_link_reconnecting">Reconnecting…</string>

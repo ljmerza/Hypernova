@@ -33,6 +33,9 @@ sealed interface PairState {
     data class Failed(val title: String, val body: String, val link: EnrolUrl?) : PairState
 }
 
+/** A link from outside the app, waiting on Add, with what Cancel puts back: the field's words, and Settings if it was up. */
+class LinkOffer(val link: EnrolUrl, val before: String, val fromSettings: Boolean)
+
 /** Where the session list's filter and sort are kept on this computer: the phone's own file name, and its keys (HomeFilter, HomeSort). */
 internal const val LIST_VIEW_PREFS = "hypernova_ui"
 
@@ -60,8 +63,16 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
     /** Brings the window to the front: set by Main.kt, which has the window. */
     var raise: () -> Unit = {}
 
-    /** "Pair another" over a server that's already paired. */
-    var adding by mutableStateOf(false)
+    private var pairingAnother by mutableStateOf(false)
+    /** The pairing page is up over a server that's already paired: "Pair another", or a link's question. */
+    var adding: Boolean
+        get() = pairingAnother || offered != null
+        set(on) {
+            pairingAnother = on
+        }
+    /** The question a link from outside put on the pairing page, or null. */
+    var offered by mutableStateOf<LinkOffer?>(null)
+        private set
     /** The Settings screen is up: it goes over whatever was there, and goes back to it. */
     var settings by mutableStateOf(false)
     /** Settings shows its Isolated sessions page; false goes back to Settings' own page. */
@@ -232,6 +243,34 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
         toast = null
     }
 
+    /**
+     * A link from outside the app (DeskLinks.kt): the pairing page, filled as if it had been pasted, and the phone's
+     * question. Nothing is sent until [acceptOffer]. What isn't such a link is dropped without a word.
+     */
+    fun offerLink(text: String?) {
+        val parsed = readAppLink(text) ?: return
+        val earlier = offered
+        offered = LinkOffer(parsed, earlier?.before ?: link, earlier?.fromSettings ?: settings)
+        link = text.orEmpty()
+        settings = false
+        raise()
+    }
+
+    /** Add server. */
+    fun acceptOffer() {
+        val offer = offered ?: return
+        adding = Kernel.running != null
+        offered = null
+        pairWith(offer.link)
+    }
+
+    fun declineOffer() {
+        val offer = offered ?: return
+        offered = null
+        link = offer.before
+        if (offer.fromSettings) settings = true
+    }
+
     /** The pairing field's Pair. */
     fun submit() {
         val text = link.trim()
@@ -277,6 +316,7 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
         closePair()
         link = ""
         adding = false
+        offered = null
     }
 
     /** "Pair again" after the server forgot this computer: that pairing goes, and the pairing field shows. */
@@ -311,7 +351,5 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
     private companion object {
         const val TOAST_MS = 6_000L
         const val ZOOM_NOTE_MS = 1_500L
-        /** A pairing link is a few hundred characters: no need to run its patterns over a pasted file. */
-        const val MAX_LINK = 4_096
     }
 }

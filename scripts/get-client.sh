@@ -288,6 +288,27 @@ in_use() {
   return 1
 }
 
+# The tarball's menu entry, which is also what hands a hypernova:// link to the client (the .deb's entry:
+# android/desktop/packaging/deb-menu-optional.sh). An entry at that name that opens something else is left alone, and
+# nothing here stops an install.
+menu_entry() { # <launcher> <icon>
+  local apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications" file exec_line
+  file="$apps/$CLIENT_PACKAGE.desktop"
+  # What a menu entry wants escaped in a path isn't worth guessing at.
+  case "$1" in *['"`$\\%']*) return 0 ;; esac
+  exec_line="Exec=\"$1\" %u"
+  if [ -e "$file" ] && ! grep -qxF "$exec_line" "$file"; then
+    say "  $file is there already and isn't this script's, so it's left, and links may not open the client."
+    return 0
+  fi
+  if ! { mkdir -p "$apps" && printf '%s\n' '[Desktop Entry]' 'Type=Application' "Name=$CLIENT_TITLE" "$exec_line" "Icon=$2" \
+    'Terminal=false' 'Categories=Development;' 'MimeType=x-scheme-handler/hypernova;' >"$file"; }; then
+    say "  Couldn't write $file: no menu entry."
+    return 0
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$apps" >/dev/null 2>&1 || true; fi
+}
+
 # The app goes in a folder of its own. Not ~/.local/share/$CLIENT_PACKAGE: that's where the client keeps its key and
 # pairing (DesktopStorage.kt), and an install must never touch it.
 #
@@ -327,6 +348,7 @@ install_tarball() {
     [ -d "$d" ] && [ "$d" != "$target" ] || continue
     if in_use "$(cd "$d" && pwd -P)"; then kept=yes; else rm -rf "$d"; fi
   done
+  menu_entry "$link" "$base/current/lib/$CLIENT_PACKAGE.png"
   cat <<EOF
 
   Installed $CLIENT_TITLE $TAG, the tarball, in $base.

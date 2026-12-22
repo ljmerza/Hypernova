@@ -96,13 +96,16 @@ private object WindowIcon : Painter() {
     }
 }
 
-fun main() {
+fun main(args: Array<String>) {
     if (GraphicsEnvironment.isHeadless()) {
         System.err.println("$APP_NAME needs a display, and this session has none. Nothing was started.")
         exitProcess(2)
     }
+    val link = appLink(args)
     val platform = DesktopPlatform()
-    if (!oneCopy(platform.folder.home)) {
+    if (!startOrHandOver(platform.folder.home, link)) {
+        // The window that's there has the link now, and asks.
+        if (link != null) exitProcess(0)
         System.err.println("$APP_NAME is already running with ${platform.folder.home}.")
         exitProcess(1)
     }
@@ -166,6 +169,7 @@ fun main() {
                 }
                 onDispose { shell.raise = {} }
             }
+            LaunchedEffect(Unit) { shell.takeLinks(LinkInbox(platform.folder.home), link) }
             CompositionLocalProvider(LocalWindowState provides state) {
                 Scaled(scale) { Root(shell, platform.tokens) }
             }

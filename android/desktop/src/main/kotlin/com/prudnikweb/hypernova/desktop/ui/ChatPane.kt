@@ -284,7 +284,7 @@ internal fun MouseSelectable(content: @Composable () -> Unit) {
  * goes through the same send as the phone's, so while the server is away it waits in the same queue, and shows as queued in the chat.
  */
 @Composable
-internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, modifier: Modifier = Modifier) {
+internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, attach: EncloseState, modifier: Modifier = Modifier) {
     val sessionId = s.ref
     val draft = ChatDrafts.of(sessionId)
     // Goes on with the session if a rewind replaces it (data/Enclosures.kt, SessionCarry).
@@ -296,7 +296,6 @@ internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, m
         val t = EncloseDrafts.reclaim(sessionId) ?: return@LaunchedEffect
         ChatDrafts.set(sessionId, EncloseDrafts.joined(t, ChatDrafts.of(sessionId)))
     }
-    val attach = remember(sessionId) { EncloseState(sessionId, hub, DeskAttach, Kernel.platform.strings, Kernel.jobs, shell::say) }
     val filesFirst = rememberFilesFirst(sessionId, attach)
     // A /logout waiting on its confirm (LogoutConfirm.kt): the replace it was sent with.
     var signOutPending by remember(sessionId) { mutableStateOf<Boolean?>(null) }
@@ -392,6 +391,11 @@ internal fun ChatBox(hub: Station, s: Chat, shell: Shell, box: FocusRequester, m
         SendLaterSheet(hub, s, words, attach, onSent = { ChatDrafts.set(sessionId, ""); scheduling = null }, onDismiss = { scheduling = null })
     }
 }
+
+/** The files of a session's box: the pane's too, as a drop anywhere in it goes there. */
+@Composable
+internal fun rememberChatFiles(hub: Station, session: String, shell: Shell): EncloseState =
+    remember(session) { EncloseState(session, hub, DeskAttach, Kernel.platform.strings, Kernel.jobs, shell::say) }
 
 /** How tall the box grows before it scrolls. */
 private const val BOX_LINES = 6
