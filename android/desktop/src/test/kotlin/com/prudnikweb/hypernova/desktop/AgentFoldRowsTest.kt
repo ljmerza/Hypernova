@@ -176,8 +176,9 @@ class AgentFoldRowsTest {
         up()
         open()
         row(agents.first()).assertExists()
-        // What it does (it runs), and how long it has run: 90 seconds on the board, a little more by now.
-        onAllNodes(hasText("Read: Parser.kt") and hasAnyAncestor(hasTestTag(LIST_TAG))).fetchSemanticsNodes().let { assertEquals(3, it.size) }
+        // What it does isn't drawn (the owner, 2026-12-21: smaller cards for agents), only heard; and how long it has run: 90 seconds on the board, a little more by now.
+        onAllNodes(hasText("Read: Parser.kt") and hasAnyAncestor(hasTestTag(LIST_TAG))).fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        onAllNodes(hasContentDescription("Read: Parser.kt", substring = true) and hasAnyAncestor(hasTestTag(LIST_TAG))).fetchSemanticsNodes().let { assertEquals(3, it.size) }
         onAllNodes(SemanticsMatcher("a time of 1:30 or so") { n -> (if (SemanticsProperties.Text in n.config) n.config[SemanticsProperties.Text] else null)?.any { Regex("1:[3-5]\\d").matches(it.text) } == true } and hasAnyAncestor(hasTestTag(LIST_TAG))).fetchSemanticsNodes().let { assertTrue("a time at the end", it.isNotEmpty()) }
     }
 

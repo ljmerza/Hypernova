@@ -935,6 +935,8 @@ private fun SessionRow(hub: Station, s: Chat, row: FamilyRow<*>, chosen: Boolean
     val line = rowLine(offer, s)
     val block = s.stopNow(hub.identity, hub.backends, System.currentTimeMillis())
     val needs = s.condition == ChatState.YourTurn
+    // Under its starter and simply at work, it doesn't say what it's doing (the owner, 2026-12-21: smaller cards for agents); it's still heard.
+    val atWork = row.under && s.occupied && !needs && block == null && line.tone == RowLine.Tone.Quiet && line.text.isNotBlank()
     RowCard(chosen, marked, onChoose, modifier, edge = if (needs) Hue.caution else null, trailing = mark) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Ribbon(
@@ -968,7 +970,7 @@ private fun SessionRow(hub: Station, s: Chat, row: FamilyRow<*>, chosen: Boolean
             // Under its starter the place says whose it is; a screen reader hears it with the name.
             val whose = row.starterName?.takeIf { row.under }?.let { startedBySaid(it) }
             val title = @Composable { m: Modifier ->
-                Prose(s.name, if (whose == null) m else m.semantics { contentDescription = "${s.name}. $whose" }, style = Lettering.headline, maxLines = 2)
+                Prose(s.name, if (whose == null) m else m.semantics { contentDescription = listOfNotNull(s.name, whose, line.text.takeIf { atWork }).joinToString(". ") }, style = Lettering.headline, maxLines = 2)
             }
             // A finished one with a reply not read here: the phone's mint point before its title, and a screen reader hears it.
             if (unread) {
@@ -991,7 +993,7 @@ private fun SessionRow(hub: Station, s: Chat, row: FamilyRow<*>, chosen: Boolean
             if (hit != null && findShows(offer, s, block)) {
                 Spacer(Modifier.height(4.dp))
                 Prose(foundSnippet(hit), style = Lettering.codeSmall, color = Hue.textMuted, maxLines = 2)
-            } else if (line.text.isNotBlank()) {
+            } else if (line.text.isNotBlank() && !atWork) {
                 Spacer(Modifier.height(4.dp))
                 val color = when (line.tone) {
                     RowLine.Tone.Ask -> Hue.caution

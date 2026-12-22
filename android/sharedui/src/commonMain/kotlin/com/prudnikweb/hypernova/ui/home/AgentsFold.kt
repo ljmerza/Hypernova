@@ -32,7 +32,7 @@ import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 
 /**
  * [a] as a row of the list: a diamond for its state (solid and lit while it runs, hollow when it's done, struck when it
- * didn't finish or was stopped), its name over what it does or how it ended, and at the end how long it has run (to [now])
+ * didn't finish or was stopped), its name, over how it ended once it has, and at the end how long it has run (to [now])
  * or took. No "sub-agent" tag is drawn (the owner, 2026-12-20: "I know it is from the indent, it takes up too much
  * space"); a screen reader still hears it. One target of at least 48dp calling [onOpen]; heard as "name, sub-agent,
  * state, time". [indent]: how far in from the row's edge. [join]: the thin line that hangs it on the row above, as an isolated
@@ -60,7 +60,8 @@ fun AgentFoldRow(a: WorkerView, now: Long, onOpen: () -> Unit, modifier: Modifie
     ConsoleRow(
         a.caption, look,
         modifier.fillMaxWidth().agentJoin(join, look, gap).padding(start = indent).semantics { contentDescription = said },
-        detail = state, end = time,
+        // What it's doing isn't drawn while it works (the owner, 2026-12-21: smaller cards for agents); it's still heard.
+        detail = state.takeIf { !a.inFlight }, end = time,
         lead = {
             Canvas(Modifier.size(12.dp)) {
                 val c = Offset(size.width / 2f, size.height / 2f)

@@ -45,6 +45,9 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,6 +79,11 @@ import com.prudnikweb.hypernova.ui.components.Mark
 import com.prudnikweb.hypernova.ui.theme.Hue
 import com.prudnikweb.hypernova.ui.theme.Prose
 import android.view.HapticFeedbackConstants
+import com.prudnikweb.hypernova.data.Isolation
+import com.prudnikweb.hypernova.ui.session.isolatedMarkWords
+import com.prudnikweb.hypernova.ui.session.isolatedTag
+import com.prudnikweb.hypernova.ui.session.pendingNameNote
+import com.prudnikweb.hypernova.ui.session.pendingNameSaid
 import com.prudnikweb.hypernova.ui.components.Emblem
 import com.prudnikweb.hypernova.ui.LocalLifeScope
 import androidx.compose.ui.platform.LocalContext
@@ -95,14 +103,6 @@ import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import com.prudnikweb.hypernova.ui.fx.rememberGarbled
 import com.prudnikweb.hypernova.ui.components.chatSaid
 import androidx.compose.ui.res.stringResource
-import com.prudnikweb.hypernova.ui.session.isolatedMarkWords
-import com.prudnikweb.hypernova.ui.session.isolatedTag
-import com.prudnikweb.hypernova.data.Isolation
-import com.prudnikweb.hypernova.ui.session.pendingNameNote
-import com.prudnikweb.hypernova.ui.session.pendingNameSaid
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.pointerInput
 
 // ─── The completed card's stamp ─────────────────────────────────────────────
 
@@ -271,13 +271,20 @@ fun ChatCard(
                 tag = state.tag, tone = state.tone, filled = state.filled,
             )
         }
-        Spacer(Modifier.height(6.dp))
-        TwoLines(L, s, block, ask, answers, hit)
-        if (answers && ask != null) {
-            Spacer(Modifier.height(12.dp))
-            Answers(L, ask, onAnswer, onClick)
+        if (starter != null && under && slotShowsWork(s, block, answers)) {
+            // Change 16: right under its starter, a card at work leaves out the two lines and the 8 dp after them. Only
+            // the 6 dp under the title stay, and they carry the line's words, so a screen reader hears what it did.
+            val doing = workWords(WorkingLine.of(s))
+            Spacer(Modifier.fillMaxWidth().height(6.dp).semantics { text = AnnotatedString(doing) })
+        } else {
+            Spacer(Modifier.height(6.dp))
+            TwoLines(L, s, block, ask, answers, hit)
+            if (answers && ask != null) {
+                Spacer(Modifier.height(12.dp))
+                Answers(L, ask, onAnswer, onClick)
+            }
+            Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.height(8.dp))
         if (starter != null && !under) {
             StartedFrom(starter, L)
             Spacer(Modifier.height(4.dp))
@@ -444,6 +451,16 @@ private fun MeasureScope.measureTagBox(measurer: TextMeasurer, word: String, sty
     return TagBox(height = t.size.height + 2 * padV, baseline = padV + t.firstBaseline.roundToInt())
 }
 
+/** Whether the two-line slot holds the line of what the session is doing at work (a to-do or a doing line). */
+private fun slotShowsWork(s: Chat, block: HoldUp?, answers: Boolean): Boolean =
+    !answers && block == null && s.condition != ChatState.YourTurn && s.occupied
+
+/** The working line's words as [ConsoleLine] writes them in the slot: the mark, the text, and a to-do's tally. */
+private fun workWords(w: WorkingLine): String = when (w) {
+    is WorkingLine.Todo -> "> ${w.text} ${w.tally}"
+    is WorkingLine.Doing -> "> ${w.text}"
+}
+
 /** The slot of exactly two `body` lines under the title. */
 @Composable
 private fun TwoLines(L: ConsoleLook, s: Chat, block: HoldUp?, ask: CardAsk?, answers: Boolean, hit: TextHit?) {
@@ -476,7 +493,7 @@ private fun TwoLines(L: ConsoleLook, s: Chat, block: HoldUp?, ask: CardAsk?, ans
                     ConsoleLine(s.busyWith, L, tone = tone, maxLines = 2)
                 }
             }
-            !needs && s.occupied -> when (val w = WorkingLine.of(s)) {
+            slotShowsWork(s, block, answers) -> when (val w = WorkingLine.of(s)) {
                 is WorkingLine.Todo -> ConsoleLine(w.text, L, mark = ">", after = w.tally, maxLines = 2)
                 is WorkingLine.Doing -> ConsoleLine(w.text, L, mark = ">", maxLines = 2)
             }
