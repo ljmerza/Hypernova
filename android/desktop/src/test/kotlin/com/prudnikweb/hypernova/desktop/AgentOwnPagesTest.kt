@@ -23,7 +23,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
@@ -139,11 +139,34 @@ class AgentOwnPagesTest {
 
     private fun ComposeUiTest.back() = click(onNodeWithText(Ui.go_previous.text()))
 
-    private fun ComposeUiTest.claudePage() = tap(Ui.desk_agent_claude_row.text())
-    private fun ComposeUiTest.codexPage() = tap(Ui.desk_agent_codex_row.text())
-    private fun ComposeUiTest.skills() = tap(str(Str.as_skills_manage))
-    private fun ComposeUiTest.env() = tap(str(Str.env_row))
-    private fun ComposeUiTest.raw() = tap(Ui.desk_agent_raw_row.text())
+    /**
+     * The agent's page with its version on it. The version's rows arrive after the page does and push the rows below them
+     * down, and a row that moves while the mouse is on it isn't clicked. An older server has no version: its words for
+     * that are what arrives.
+     */
+    private fun ComposeUiTest.loaded() = until("the version on the page") {
+        shows("2.1.316") || shows("0.99.1") || shows(str(Str.av_too_old, "vega", str(Str.engine_worker_claude)))
+    }
+
+    private fun ComposeUiTest.claudePage() {
+        tap(Ui.desk_agent_claude_row.text())
+        loaded()
+    }
+
+    private fun ComposeUiTest.codexPage() {
+        tap(Ui.desk_agent_codex_row.text())
+        loaded()
+    }
+
+    // A row of the agent's page, which may just have been come back to, so loading again.
+    private fun ComposeUiTest.pageRow(text: String) {
+        loaded()
+        tap(text)
+    }
+
+    private fun ComposeUiTest.skills() = pageRow(str(Str.as_skills_manage))
+    private fun ComposeUiTest.env() = pageRow(str(Str.env_row))
+    private fun ComposeUiTest.raw() = pageRow(Ui.desk_agent_raw_row.text())
 
     private fun posted(path: String): JSONObject = JSONObject(d.calls("POST", path).last().body)
 

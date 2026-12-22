@@ -30,7 +30,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
-import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import com.prudnikweb.hypernova.data.EncloseDrafts
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.Post
@@ -246,6 +246,9 @@ class MessageMenuBoxTest {
     }
 
     @Test fun rewindAsksFirstAsTheSheetAndGoesBackOnlyWhenSaidSo() = runDesktopComposeUiTest(1200, 900) {
+        // The session a rewind makes is on the list, so the window can go to it as soon as the server has answered.
+        val own = session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices") }
+        d.snapshot = snapshot("vega", sessions = listOf(own, session("s2", state = "resting", title = "After the rewind")))
         up()
         d.ok("POST", "/api/chats/s1/go-back", JSONObject().put("chat", session("s2", state = "resting", title = name)).put("content", "The second question"))
         menuOn("The second question")
@@ -263,6 +266,8 @@ class MessageMenuBoxTest {
         onNodeWithText(word(Str.thread_backtrack_go)).performClick()
         until("rewound") { d.count("POST", "/api/chats/s1/go-back") == 1 }
         assertEquals("u2", d.calls("POST", "/api/chats/s1/go-back").last().json.getString("postRef"))
+        // To its end: a rewind goes on after this screen is gone, and left running it moves the next test's window.
+        until("on the new session") { shell.chosen(Kernel.activeId.orEmpty()) == "s2" }
     }
 
     @Test fun aClickOutsideAndEscapePutItAway() = runDesktopComposeUiTest(1200, 900) {

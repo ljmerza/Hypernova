@@ -9,7 +9,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import com.prudnikweb.hypernova.data.BackendStatus
 import com.prudnikweb.hypernova.data.Issue
 import com.prudnikweb.hypernova.data.Kernel

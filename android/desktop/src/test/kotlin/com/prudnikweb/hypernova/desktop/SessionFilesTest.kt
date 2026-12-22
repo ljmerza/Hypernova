@@ -18,7 +18,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.files.FilesWords
@@ -117,8 +117,7 @@ class SessionFilesTest {
             val at = URLDecoder.decode(r.query.substringAfter("location=").substringBefore('&'), "UTF-8")
             val rows = tree[at]
             if (rows == null) json(404, JSONObject().put("refusal", JSONObject().put("cause", "nothing_there").put("sentence", "No such folder.")))
-            // A real server takes a moment: answered at once, a folder's answer can land before the composition that asked has been applied.
-            else json(200, JSONObject().put("location", at).put("listing", JSONArray(rows)).put("cutShort", false).put("count", rows.size)).setHeadersDelay(120, TimeUnit.MILLISECONDS)
+            else json(200, JSONObject().put("location", at).put("listing", JSONArray(rows)).put("cutShort", false).put("count", rows.size))
         }
         d.on("GET", "/api/document") { r ->
             val at = URLDecoder.decode(r.query.substringAfter("location=").substringBefore('&'), "UTF-8")

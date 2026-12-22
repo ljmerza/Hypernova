@@ -2,7 +2,7 @@ package com.prudnikweb.hypernova.desktop
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import com.prudnikweb.hypernova.data.BackendStatus
 import com.prudnikweb.hypernova.data.Kernel
 import com.prudnikweb.hypernova.data.ReachState

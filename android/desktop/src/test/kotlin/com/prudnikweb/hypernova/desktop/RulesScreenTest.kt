@@ -3,14 +3,16 @@ package com.prudnikweb.hypernova.desktop
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToString
-import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
@@ -39,8 +41,6 @@ private const val DONE = """{"success":true,"engine":"claude","field":"permissio
  * Permission rules on the desktop: the phone's own parts, through the real Settings screen over real mutual TLS, against
  * [FakeDaemon]. A loosening is the same plain confirm here too, never "use your phone".
  */
-// Off for now: under the test window the screen stays on Loading after one request, though the same call answers in 49 ms from the test itself.
-@org.junit.Ignore("stays on Loading under the test window")
 @OptIn(ExperimentalTestApi::class)
 class RulesScreenTest {
     private val daemons = mutableListOf<FakeDaemon>()
@@ -66,8 +66,7 @@ class RulesScreenTest {
     /** The answer comes over a real socket, so a request having been made doesn't mean it's drawn yet. */
     private fun ComposeUiTest.drawn(text: String) {
         try {
-            // Long, for a whole suite on a busy machine: the first GET has a client of its own to connect (Api.getSlow). Under the test body's one minute, so this message is what's seen.
-            until(text, timeoutMs = 45_000) { onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+            until(text) { onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
         } catch (e: Throwable) {
             val asked = daemons.sumOf { it.count("GET", "/api/engines/rule-lists") }
             throw AssertionError("not drawn: $text\nThe rules asked for $asked times.\nOn screen:\n${onRoot(useUnmergedTree = true).printToString()}", e)
@@ -79,7 +78,8 @@ class RulesScreenTest {
         pairedWith(d)
         onNodeWithText(Ui.desk_settings.text()).performClick()
         waitForIdle()
-        onNodeWithText(Ui.desk_rules_for_claude.text()).performScrollTo().performClick()
+        // The rules' own button: the words "Claude Code" head other parts of Settings too.
+        onNode(hasTextExactly(Ui.desk_rules_for_claude.text()) and hasClickAction()).performScrollTo().performClick()
         drawn("Bash(npm run test:*)")
     }
 
@@ -118,8 +118,8 @@ class RulesScreenTest {
         onNodeWithText(String.format(DesktopStrings.text(Str.pr_move_to), DesktopStrings.text(Str.pr_list_deny))).performClick()
         until("the move") { d.count("PUT", "/api/engines/preferences") == 1 }
         val move = JSONObject(d.calls("PUT", "/api/engines/preferences").single().body).getJSONObject("policy")
-        assertEquals("move", move.getString("operation"))
-        assertEquals("deny", move.getString("toward"))
+        assertEquals("shift", move.getString("operation"))
+        assertEquals("refuse", move.getString("toward"))
         assertFalse(move.has("content"))
     }
 
