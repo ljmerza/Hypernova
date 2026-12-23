@@ -2189,45 +2189,6 @@ test('isolated sessions: review a copy, its diffs and its patch, and bring its w
   contract('rest-isolated-review-patch', patch)
 })
 
-// Saved accounts (docs/PROTOCOL.md, "Saved accounts"): the list, a save, the switch's ask and its answer, and two refusals. The sign-ins are fakes in this
-// test's own Claude Code folder, put back after; an account's id is random, so it is named by its place in the list before it is compared.
-test('saved accounts: the list, save, the switch asks first and then swaps, and the refusals', async () => {
-  const credsFile = join(place.claude!, '.credentials.json')
-  const configFile = join(place.claude!, '.claude.json')
-  const configWas = existsSync(configFile) ? readFileSync(configFile, 'utf8') : null
-  const signIn = (who: string) => {
-    writeFileSync(credsFile, JSON.stringify({ claudeAiOauth: { accessToken: `sk-ant-oat01-FAKE-${who}-a`, refreshToken: `sk-ant-ort01-FAKE-${who}-r`, expiresAt: 4102444800000, scopes: ['user:inference'], subscriptionType: 'pro' } }))
-    chmodSync(credsFile, 0o600)
-    const config = configWas === null ? {} : JSON.parse(configWas)
-    config.oauthAccount = { accountUuid: `${who}-uuid`, emailAddress: `${who}@example.com` }
-    writeFileSync(configFile, JSON.stringify(config, null, 2) + '\n')
-  }
-  const ids = new Map<string, string>()
-  // How many sessions run depends on the tests that ran before this one: the fixtures say 2.
-  // Codex is listed only where it's installed, which is the machine's business: the fixtures have Claude Code's alone.
-  const stable = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'engines' && Array.isArray(x) ? x.filter((e) => e.engine !== 'codex') : x))
-    .replace(/"([0-9a-f]{12})"/g, (_, id: string) => `"${ids.get(id) ?? (ids.set(id, `account${ids.size + 1}`.padEnd(12, '0')), ids.get(id))}"`)
-    .replace(/"running":\d+/g, '"running":2')
-    .replace(/(\d+ Claude Code sessions are running\.|1 Claude Code session is running\.|No Claude Code session is running now\.) (They change account|A session started later)[^"]*/g,
-      '2 Claude Code sessions are running. They change account the next time they renew their sign-in or start again; none is stopped or restarted.'))
-  try {
-    signIn('home')
-    contract('rest-accounts-list', stable(await ok(get('/api/accounts'))))
-    contract('rest-accounts-save', stable(await ok(post('/api/accounts/claude/save', { name: 'Home' }))))
-    signIn('work')
-    await ok(post('/api/accounts/claude/save', { name: 'Work' }))
-    contract('rest-accounts-refused-name-taken', stable(await refused(post('/api/accounts/claude/rename', { account: 'Work', name: 'home' }), 409)))
-    contract('rest-accounts-refused-live', stable(await refused(post('/api/accounts/claude/remove', { account: 'Work' }), 409)))
-    contract('rest-accounts-switch-ask', stable(await refused(post('/api/accounts/claude/switch', { account: 'Home' }), 403)))
-    contract('rest-accounts-switch-done', stable(await ok(post('/api/accounts/claude/switch', { account: 'Home', sure: true }))))
-  } finally {
-    rmSync(credsFile, { force: true })
-    if (configWas === null) rmSync(configFile, { force: true })
-    else writeFileSync(configFile, configWas)
-    rmSync(place.at('support', 'logins'), { recursive: true, force: true })
-  }
-})
-
 test('every fixture is one this file checks (none left over from a message that went)', (t) => {
   if (mismatched) return t.skip('a fixture above did not match')
   if (UPDATE) {

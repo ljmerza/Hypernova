@@ -119,8 +119,6 @@ fun ClaudeCodeSection(hub: Station, modifier: Modifier = Modifier) {
             }
             if (status?.installed != false) FollowDefaultRow(hub)
         }
-        // The accounts saved for Claude Code, and for Codex where the server has it (owner, 2026-12-20): drawn only for a server that has them.
-        AccountsSections(hub)
     }
 }
 
