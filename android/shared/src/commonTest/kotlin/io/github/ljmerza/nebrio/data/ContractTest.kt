@@ -1486,7 +1486,7 @@ class ContractTest {
             assertTrue(e.sentence!!.isNotBlank())
             assertEquals(Computer.FEATURE_RAISE_WINDOW, e.trouble?.text("capability"))
         },
-    ) + FeatureContracts.checks + IsolatedContracts.checks + AccountsContracts.checks
+    ) + FeatureContracts.checks + IsolatedContracts.checks
 
     @Test fun everyFixtureHasItsChecksAndEveryCheckItsFixture() {
         val files = dir.listFiles { f -> f.name.endsWith(".json") }!!.map { it.name.removeSuffix(".json") }.toSortedSet()

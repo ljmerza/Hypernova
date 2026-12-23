@@ -1,7 +1,0 @@
-{
-  "status": 409,
-  "refusal": {
-    "cause": "name_taken",
-    "sentence": "There is an account called “home” already."
-  }
-}

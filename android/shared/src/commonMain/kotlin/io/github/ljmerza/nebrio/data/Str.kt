@@ -1127,11 +1127,6 @@ enum class Str {
     login_expiry_title_on, login_expiry_body, login_expiry_until, login_expiry_ended,
     ccs_notice_line, ccs_notice_open, jobs_outdated_line, jobs_restart_all, jobs_release_notes, jobs_restart_body,
     tips_note_title, tips_note_open,
-    // Saved accounts, under an agent's section in Settings (ui/settings/AccountsSection.kt).
-    acc_title_claude, acc_title_codex, acc_tag_main, acc_tag_live, acc_tag_unsaved, acc_none, acc_live_unsaved, acc_live_unsaved_plain, acc_live_none,
-    acc_live_unknown, acc_live_unreadable, acc_save, acc_switch, acc_more, acc_rename, acc_make_main, acc_remove, acc_cancel, acc_name_title,
-    acc_name_hint, acc_name_ok, acc_rename_title, acc_rename_ok, acc_switch_title, acc_switch_yes, acc_remove_title, acc_remove_body, acc_remove_yes,
-    acc_action_failed, acc_unavailable, acc_checking, acc_row_spoken, acc_actions_spoken,
     // Which notifications this device posts (ui/settings/NotificationSwitches.kt).
     shade_prefs, nc_master_desc, nc_master_off_desc, nc_which, nc_which_all, nc_which_some,
     nc_answers, nc_answers_desc, nc_finished, nc_finished_desc, nc_waiting, nc_waiting_desc, nc_errors, nc_errors_desc,

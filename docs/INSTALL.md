@@ -185,7 +185,7 @@ once, and it takes over.
 
 - has Hypernova uninstall itself: its service, command, shell functions, and its hooks and status line in Claude Code's
   settings;
-- moves its data (paired phones, settings, history, schedules, saved accounts) from `~/.local/share/hypernova` to
+- moves its data (paired phones, settings, history, schedules) from `~/.local/share/hypernova` to
   `~/.local/share/nebrio`, and its logs, leaving a link at each old place;
 - installs Nebrio on the same ports.
 
