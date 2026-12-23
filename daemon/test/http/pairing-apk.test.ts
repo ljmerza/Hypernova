@@ -125,7 +125,7 @@ test('download page with an APK: version line, button, grouped checksum, warning
     assert.ok(r.text.includes('Version 2.0.1 (41) · 13 Nov, 14:05 · 1.5 MB'))
     assert.ok(r.text.includes('<title>Get Nebrio</title>'))
     assert.ok(r.text.includes('<h1>Get Nebrio for Android.</h1>'))
-    assert.ok(r.text.includes('href="/download/android/Nebrio.apk" download="Nebrio.apk">Download the app</a>'))
+    assert.ok(r.text.includes('href="/download/android/Nebrio.apk">Download the app</a>'))
     assert.ok(r.text.includes(`SHA-256 of the file<br>`))
     assert.ok(r.text.includes(spacedHex(sha(bytes))))
     assert.ok(r.text.includes('Opened over your own Wi‑Fi, your browser can\'t vouch for this page (the computer\'s certificate is its own), so the checksum above must be the one shown next to the code on your computer. If it isn\'t, don\'t install.'))

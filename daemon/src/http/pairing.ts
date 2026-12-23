@@ -336,10 +336,13 @@ export function openPairing(host: PairingHost): Pairing {
     const ex = live ? extras() : ''
     const q = `pair?v=1&u=${enc(base)}&c=${enc(code)}&n=${enc(name)}${ex}`
     const download = `${base}/download/android`
+    const intentTo = (fallback: string): string => `intent://${q}#Intent;scheme=nebrio;package=io.github.ljmerza.nebrio;S.browser_fallback_url=${enc(fallback)};end`
+    const again = `${base}/pair?c=${enc(code)}&n=${enc(name)}&stay=1`
     html(call.res, 200, enrolPage({
       name,
       appLink: `nebrio://${q}`,
-      intentLink: `intent://${q}#Intent;scheme=nebrio;package=io.github.ljmerza.nebrio;S.browser_fallback_url=${enc(download)};end`,
+      intentLink: intentTo(download),
+      autoLink: call.url.searchParams.get('stay') === '1' ? null : intentTo(again),
       downloadLink: download,
     }))
   }

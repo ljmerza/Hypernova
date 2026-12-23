@@ -6,13 +6,14 @@ import { LAN_ON, scene } from './pairing-setup.ts'
 const enc = encodeURIComponent
 const NOT_FOUND = { error: { code: 'not_found', message: 'Unknown endpoint.' } }
 
-/** The two JSON string literals in the page's script. */
-function scriptLinks(html: string): { app: string; intent: string } {
+/** The links in the page: the app's own, the button's, and the one it follows by itself (null when it follows none). */
+function scriptLinks(html: string): { app: string; intent: string; auto: string | null } {
   const script = html.slice(html.indexOf('<script>'), html.indexOf('</script>'))
   const app = /var app = ("(?:[^"\\]|\\.)*");/.exec(script)
-  const intent = /var intent = ("(?:[^"\\]|\\.)*");/.exec(script)
-  assert.ok(app && intent, 'both links are in the script')
-  return { app: JSON.parse(app[1]!), intent: JSON.parse(intent[1]!) }
+  const auto = /var auto = (null|"(?:[^"\\]|\\.)*");/.exec(script)
+  const button = /<a id="open" class="btn primary" href="([^"]*)">/.exec(html)
+  assert.ok(app && auto && button, 'the links are in the page')
+  return { app: JSON.parse(app[1]!), intent: button[1]!.replaceAll('&amp;', '&'), auto: JSON.parse(auto[1]!) }
 }
 
 test('rule 6: on the local network the pairing page needs a live code (404 otherwise, also with no code)', async () => {
@@ -96,7 +97,6 @@ test('pairing page: loopback base is publicBase, name falls back to machineName,
     assert.equal(app, `nebrio://pair?v=1&u=${enc(base)}&c=&n=Studio`)
     assert.equal(intent, `intent://pair?v=1&u=${enc(base)}&c=&n=Studio#Intent;scheme=nebrio;package=io.github.ljmerza.nebrio;S.browser_fallback_url=${enc(base + '/download/android')};end`)
     assert.ok(r.text.includes(`var app = ${JSON.stringify(app)};`))
-    assert.ok(r.text.includes(`var intent = ${JSON.stringify(intent)};`))
     assert.ok(r.text.includes('<title>Pair with Nebrio</title>'))
     assert.ok(r.text.includes('<h1>Pair with Studio.</h1>'))
     const order = ['nebrio<span>/</span>', 'Pair with Studio.', 'Open Nebrio on this phone to finish pairing.', '>Open Nebrio</a>', '>Get the app first</a>', 'If nothing happens, install the app with the second button, then scan the code again.']
@@ -136,5 +136,26 @@ test('rule 7: everything in the HTML outside the script is escaped; the script l
     const get = /<a class="btn outline" href="([^"]*)">/.exec(r.text)
     assert.ok(get)
     assert.equal(get[1], 'http://x&quot;&gt;&lt;b&gt;y:1/download/android')
+  } finally { await s.done() }
+})
+
+// Chrome opens no app by itself from a page reached through its certificate warning, and goes to the link's fallback: with the
+// download there, whoever had the app was sent to get it (seen on Chrome 133, 2026-12-22).
+test('what the page follows by itself falls back to the page, which then waits for a tap; the button falls back to the download', async () => {
+  const s = await scene(h => { h.lan = LAN_ON })
+  try {
+    const { code } = await s.p.startPairing()
+    const base = 'https://127.0.0.1:8443'
+    const first = scriptLinks((await call(s.port, 'GET', `/pair?c=${code}&n=Box`, { headers: LAN })).text)
+    assert.ok(first.intent.endsWith(`;S.browser_fallback_url=${enc(base + '/download/android')};end`))
+    assert.ok(first.auto!.endsWith(`;S.browser_fallback_url=${enc(`${base}/pair?c=${code}&n=Box&stay=1`)};end`), first.auto!)
+    assert.equal(first.auto!.split('#')[0], first.intent.split('#')[0])
+
+    const again = await call(s.port, 'GET', `/pair?c=${code}&n=Box&stay=1`, { headers: LAN })
+    assert.equal(again.status, 200)
+    const held = scriptLinks(again.text)
+    assert.equal(held.auto, null)
+    assert.equal(held.intent, first.intent)
+    assert.ok(again.text.includes('Tap <b>Open Nebrio</b> to finish pairing.'))
   } finally { await s.done() }
 })

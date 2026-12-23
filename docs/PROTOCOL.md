@@ -309,7 +309,7 @@ sooner.
 |---|---|
 | `webLink` | `https://<address>:<lp>/pair?c=<code>&n=<urlencoded name>&fp=<fingerprint>&lan=<addr1>,<addr2>&lp=<port>` |
 | `appLink` | `nebrio://pair?v=1&u=<urlencoded base URL>&c=…&n=…&fp=…&lan=…&lp=…` |
-| The page's hand-over | `intent://pair?v=1&u=<this listener>&c=…&n=…&fp=…&lan=…&lp=…#Intent;scheme=nebrio;package=io.github.ljmerza.nebrio;S.browser_fallback_url=<this listener>/download/android;end` |
+| The page's hand-over | `intent://pair?v=1&u=<this listener>&c=…&n=…&fp=…&lan=…&lp=…#Intent;scheme=nebrio;package=io.github.ljmerza.nebrio;S.browser_fallback_url=<this listener>/download/android;end`. What the page follows by itself has the page itself, with `stay=1`, as its fallback |
 
 - `link`, what the QR code carries, is `webLink` while the LAN listener is on and has an address, at
   the address a phone's browser is sent to (`pickLanAddress`: IPv4, not a `.1` when there's
@@ -2089,11 +2089,12 @@ route can give are in Errors, and aren't repeated.
 #### GET /pair
 
 - **Query:** `c` (the code), `n` (the server's name, default its own). `fp`, `lan`, `lp` may be on
-  the link; the page uses the daemon's own, never these.
+  the link; the page uses the daemon's own, never these. `stay=1`: the page follows nothing by itself.
 - **Body:** none. No token.
 - **Answer:** `200` HTML: the server's pairing page (`webLink`, what the QR code opens). It offers
   **Open Nebrio**, the intent link of Pairing (followed by itself after a moment on Android), and
-  the download page as the fallback.
+  the download page. Chrome opens no app by itself from a page reached through its certificate warning, so what the page follows
+  by itself falls back to the page with `stay=1`, where a tap opens the app; the button falls back to the download.
 - **Refusals:** on the LAN listener, 404 `not_found` unless the code is being shown.
 - **Rules:** on the listener it needs no device certificate, and `u` is the address the browser came
   in on, read from the socket, never from a header. On the loopback phone API it answers for any
